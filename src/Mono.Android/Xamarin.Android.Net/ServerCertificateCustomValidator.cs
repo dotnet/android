@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Net.Security;
@@ -8,6 +9,7 @@ using Android.OS;
 using Android.Net.Http;
 using Android.Runtime;
 using Javax.Net.Ssl;
+using Java.Security.Cert;
 
 using JavaCertificateException = Java.Security.Cert.CertificateException;
 using JavaX509Certificate = Java.Security.Cert.X509Certificate;
@@ -25,11 +27,15 @@ namespace Xamarin.Android.Net
 			Callback = callback;
 		}
 
-		public ITrustManager[] ReplaceX509TrustManager (ITrustManager[]? trustManagers, HttpRequestMessage requestMessage)
+		public static ITrustManager[] ReplaceX509TrustManager (
+			ITrustManager[]? trustManagers,
+			HttpRequestMessage requestMessage,
+			bool checkCertificateRevocationList,
+			Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? callback)
 		{
 			trustManagers ??= [];
 			var originalX509TrustManager = FindX509TrustManager(trustManagers, out int originalTrustManagerIndex);
-			var trustManagerWithCallback = new TrustManager (originalX509TrustManager, requestMessage, Callback);
+			var trustManagerWithCallback = new TrustManager (originalX509TrustManager, requestMessage, checkCertificateRevocationList, callback);
 			return ModifyTrustManagersArray (trustManagers, originalTrustManagerIndex, trustManagerWithCallback);
 		}
 
@@ -37,15 +43,18 @@ namespace Xamarin.Android.Net
 		{
 			private readonly IX509TrustManager _internalTrustManager;
 			private readonly HttpRequestMessage _request;
-			private readonly Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool> _serverCertificateCustomValidationCallback;
+			private readonly bool _checkCertificateRevocationList;
+			private readonly Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? _serverCertificateCustomValidationCallback;
 
 			public TrustManager (
 				IX509TrustManager internalTrustManager,
 				HttpRequestMessage request,
-				Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool> serverCertificateCustomValidationCallback)
+				bool checkCertificateRevocationList,
+				Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? serverCertificateCustomValidationCallback)
 			{
 				_request = request;
 				_internalTrustManager = internalTrustManager;
+				_checkCertificateRevocationList = checkCertificateRevocationList;
 				_serverCertificateCustomValidationCallback = serverCertificateCustomValidationCallback;
 			}
 
@@ -56,10 +65,17 @@ namespace Xamarin.Android.Net
 				var sslPolicyErrors = SslPolicyErrors.None;
 
 				try {
-					var trustManagerExtensions = new X509TrustManagerExtensions (_internalTrustManager);
-					trustManagerExtensions.CheckServerTrusted (javaChain, authType, _request.RequestUri?.Host);
-				} catch (JavaCertificateException) {
+					using var trustManagerExtensions = new X509TrustManagerExtensions (_internalTrustManager);
+					var trustedChain = trustManagerExtensions.CheckServerTrusted (javaChain, authType, _request.RequestUri?.Host);
+					if (_checkCertificateRevocationList) {
+						CheckRevocation (trustedChain ?? throw new JavaCertificateException ("The verified certificate chain was not available."));
+					}
+				} catch (JavaCertificateException) when (_serverCertificateCustomValidationCallback is not null) {
 					sslPolicyErrors |= SslPolicyErrors.RemoteCertificateChainErrors;
+				}
+
+				if (_serverCertificateCustomValidationCallback is null) {
+					return;
 				}
 
 				var certificates = Convert (javaChain);
@@ -75,8 +91,45 @@ namespace Xamarin.Android.Net
 					sslPolicyErrors |= SslPolicyErrors.RemoteCertificateNameMismatch;
 				}
 
-				if (!_serverCertificateCustomValidationCallback (_request, certificate, CreateChain (certificates), sslPolicyErrors)) {
+				if (!_serverCertificateCustomValidationCallback (_request, certificate, CreateChain (certificates, _checkCertificateRevocationList), sslPolicyErrors)) {
 					throw new JavaCertificateException ("The remote certificate was rejected by the provided RemoteCertificateValidationCallback.");
+				}
+			}
+
+			private static void CheckRevocation (IList<JavaX509Certificate> trustedChain)
+			{
+				if (trustedChain.Count == 0) {
+					throw new JavaCertificateException ("The verified certificate chain was empty.");
+				}
+				if (trustedChain.Count == 1) {
+					// A directly trusted certificate is the trust anchor, which is excluded from revocation checking.
+					return;
+				}
+
+				using var validator = CertPathValidator.GetInstance ("PKIX")
+					?? throw new PlatformNotSupportedException ("The PKIX certificate path validator is not available.");
+				using var checker = validator.RevocationChecker?.JavaCast<PKIXRevocationChecker> ()
+					?? throw new PlatformNotSupportedException ("The PKIX revocation checker is not available.");
+				using var anchor = new TrustAnchor (trustedChain [trustedChain.Count - 1], null);
+				using var parameters = new PKIXParameters (new [] { anchor }) {
+					RevocationEnabled = false,
+				};
+				// An explicit checker runs even with RevocationEnabled=false, avoiding a second implicit checker.
+				parameters.AddCertPathChecker (checker);
+
+				var certificates = new List<Java.Security.Cert.Certificate> (trustedChain.Count - 1);
+				for (int i = 0; i < trustedChain.Count - 1; i++) {
+					certificates.Add (trustedChain [i]);
+				}
+
+				using var factory = CertificateFactory.GetInstance ("X.509")
+					?? throw new InvalidOperationException ("The X.509 certificate factory is not available.");
+				using var path = factory.GenerateCertPath (certificates)
+					?? throw new JavaCertificateException ("The certificate path was not available.");
+				try {
+					using var result = validator.Validate (path, parameters);
+				} catch (CertPathValidatorException ex) {
+					throw new JavaCertificateException ("Certificate revocation validation failed.", ex);
 				}
 			}
 
@@ -101,12 +154,12 @@ namespace Xamarin.Android.Net
 				return hostnameVerifier.Verify(_request.RequestUri?.Host, sslSession);
 			}
 
-			private static X509Chain CreateChain (X509Certificate2[] certificates)
+			private static X509Chain CreateChain (X509Certificate2[] certificates, bool checkCertificateRevocationList)
 			{
 				// the chain initialization is based on dotnet/runtime implementation in System.Net.Security.SecureChannel
 				var chain = new X509Chain ();
 
-				chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+				chain.ChainPolicy.RevocationMode = checkCertificateRevocationList ? X509RevocationMode.Online : X509RevocationMode.NoCheck;
 				chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 
 				chain.ChainPolicy.ExtraStore.AddRange (certificates);

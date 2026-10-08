@@ -677,9 +677,16 @@ namespace Xamarin.Android.Net
 		public int MaxResponseHeadersLength { get; set; } = 64; // Units in K (1024) bytes.
 
 		/// <summary>
-		/// Gets or sets a value that indicates whether the certificate revocation list is checked during
+		/// Gets or sets a value that indicates whether certificate revocation is checked during
 		/// validation. The default value is <see langword="false"/>.
 		/// </summary>
+		/// <remarks>
+		/// Uses Android's PKIX revocation checker to check the server certificate and intermediate
+		/// certificates using OCSP or CRLs. The trust anchor is excluded. Failure to establish
+		/// revocation status rejects the certificate unless a custom validation callback accepts it.
+		/// Requires Android API 24 or later and a provider supporting PKIX revocation checking.
+		/// Cannot be combined with a custom SSL socket factory.
+		/// </remarks>
 		public bool CheckCertificateRevocationList { get; set; } = false;
 
 		ServerCertificateCustomValidator? _serverCertificateCustomValidator = null;
@@ -688,6 +695,11 @@ namespace Xamarin.Android.Net
 		/// Gets or sets a callback to validate the server certificate. When set, the callback is invoked
 		/// during the TLS handshake to perform custom certificate validation.
 		/// </summary>
+		/// <remarks>
+		/// Revocation failures are reported as <see cref="SslPolicyErrors.RemoteCertificateChainErrors"/>.
+		/// The supplied <see cref="X509Chain"/> is not built by the handler; native validation results
+		/// are reported through the <see cref="SslPolicyErrors"/> argument rather than its chain status.
+		/// </remarks>
 		public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateCustomValidationCallback
 		{
 			get => _serverCertificateCustomValidator?.Callback;
@@ -1655,9 +1667,15 @@ namespace Xamarin.Android.Net
 		{
 			if (httpsConnection == null)
 				return;
+			if (CheckCertificateRevocationList && !OperatingSystem.IsAndroidVersionAtLeast (24)) {
+				throw new PlatformNotSupportedException ("Certificate revocation checking requires Android API 24 or later.");
+			}
 
 			var socketFactory = ConfigureCustomSSLSocketFactory (httpsConnection);
 			if (socketFactory != null) {
+				if (CheckCertificateRevocationList) {
+					throw new InvalidOperationException ("Certificate revocation checking cannot be combined with a custom SSL socket factory.");
+				}
 				httpsConnection.SSLSocketFactory = socketFactory;
 				return;
 			}
@@ -1667,7 +1685,7 @@ namespace Xamarin.Android.Net
 			TrustManagerFactory? tmf = ConfigureTrustManagerFactory (keyStore);
 
 			// If there is no customization there is no point in changing the behavior of the default SSL socket factory.
-			if (tmf is null && kmf is null && !HasTrustedCerts && !HasServerCertificateCustomValidationCallback && !HasClientCertificates) {
+			if (tmf is null && kmf is null && !HasTrustedCerts && !HasServerCertificateCustomValidationCallback && !HasClientCertificates && !CheckCertificateRevocationList) {
 				return;
 			}
 
@@ -1736,8 +1754,9 @@ namespace Xamarin.Android.Net
 
 			ITrustManager[]? trustManagers = tmf.GetTrustManagers ();
 
-			if (HasServerCertificateCustomValidationCallback) {
-				trustManagers = _serverCertificateCustomValidator.ReplaceX509TrustManager (trustManagers, requestMessage);
+			if (CheckCertificateRevocationList || HasServerCertificateCustomValidationCallback) {
+				trustManagers = ServerCertificateCustomValidator.ReplaceX509TrustManager (
+					trustManagers, requestMessage, CheckCertificateRevocationList, _serverCertificateCustomValidator?.Callback);
 			}
 
 			return trustManagers;
