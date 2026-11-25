@@ -115,7 +115,12 @@ namespace Xamarin.Android.Net
 				if (response is not null) {
 					// We need to drain the content otherwise the next request
 					// won't reuse the same TCP socket and persistent auth won't work.
-					await response.Content.LoadIntoBufferAsync ().ConfigureAwait (false);
+					try {
+						await response.Content.LoadIntoBufferAsync (cancellationToken).ConfigureAwait (false);
+					} catch {
+						response.Dispose ();
+						throw;
+					}
 				}
 
 				SetAuthorizationHeader (request, requestedAuth, challengeResponse);
