@@ -140,6 +140,73 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (TPL.Task.Run (() => task.Daemon.WaitForJobsToComplete (task.Jobs)).Wait (TimeSpan.FromSeconds (10)), "Disposing the pool did not stop the blocked job.");
 		}
 
+		[Test]
+		[Platform ("Linux,MacOsX")]
+		public void CancellingAapt2JobRestartsDaemonForOtherJobs ()
+		{
+			var executable = CreateFakeAapt2 ();
+			try {
+				using var daemon = new Aapt2Daemon (executable, 1, 1, _ => {});
+				using var cancellation = new CancellationTokenSource ();
+				var blocked = daemon.QueueCommand (["block"], "", cancellation.Token);
+				Assert.IsTrue (SpinWait.SpinUntil (() => daemon.JobsRunning, TimeSpan.FromSeconds (10)), "The first job did not start.");
+				cancellation.Cancel ();
+				var next = daemon.QueueCommand (["success"], "", CancellationToken.None);
+
+				var completion = TPL.Task.Run (() => daemon.WaitForJobsToComplete ([blocked, next]));
+				Assert.IsTrue (completion.Wait (TimeSpan.FromSeconds (10)), "Cancellation left the daemon blocked.");
+				Assert.IsFalse (completion.Result [0].Succeeded);
+				Assert.IsTrue (completion.Result [1].Succeeded, "An unrelated job should run on a replacement daemon.");
+			} finally {
+				File.Delete (executable);
+			}
+		}
+
+		[TestCase (false)]
+		[TestCase (true)]
+		[Platform ("Linux,MacOsX")]
+		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon (bool staleOutput)
+		{
+			var executable = CreateFakeAapt2 ();
+			var output = Path.GetTempFileName ();
+			if (!staleOutput)
+				File.Delete (output);
+			try {
+				using var daemon = new Aapt2Daemon (executable, 1, 1, _ => {});
+				var failed = daemon.QueueCommand (["exit"], output, CancellationToken.None);
+				var next = daemon.QueueCommand (["success"], "", CancellationToken.None);
+
+				var completion = TPL.Task.Run (() => daemon.WaitForJobsToComplete ([failed, next]));
+				Assert.IsTrue (completion.Wait (TimeSpan.FromSeconds (10)), "An unexpected EOF left the job blocked.");
+				Assert.IsFalse (completion.Result [0].Succeeded, "An unexpected EOF must not accept a missing or stale output.");
+				Assert.IsNotEmpty (completion.Result [0].Output, "The failed job should report the daemon failure.");
+				Assert.IsTrue (completion.Result [1].Succeeded, "The next job should run on a replacement daemon.");
+			} finally {
+				File.Delete (output);
+				File.Delete (executable);
+			}
+		}
+
+		static string CreateFakeAapt2 ()
+		{
+			if (OperatingSystem.IsWindows ())
+				throw new PlatformNotSupportedException ();
+			var executable = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			File.WriteAllText (executable, """
+				#!/bin/sh
+				while IFS= read -r command; do
+					case "$command" in
+						block) exec sleep 60 ;;
+						exit) exit 0 ;;
+						success) echo Done >&2 ;;
+						quit) exit 0 ;;
+					esac
+				done
+				""");
+			File.SetUnixFileMode (executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			return executable;
+		}
+
 		class BlockingAapt2 : Aapt2
 		{
 			public override string TaskPrefix => "A2T";

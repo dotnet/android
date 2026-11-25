@@ -198,25 +198,32 @@ namespace Microsoft.Android.Tasks
 
 		private void Aapt2DaemonStart ()
 		{
-			using var aapt2 = StartAapt2Daemon ();
-			Action stopProcess = () => {
-				try {
-					aapt2.Kill ();
-				} catch (InvalidOperationException) {
-					// The process already exited.
-				}
-			};
+			Process? aapt2 = StartAapt2Daemon ();
 			try {
 				foreach (var job in pendingJobs.GetConsumingEnumerable (tcs.Token)) {
 					Interlocked.Add (ref jobsRunning, 1);
 					bool errored = false;
+					bool jobStarted = false;
 					try {
-						// Unblocks a hung aapt2 when the pool is disposed at the end of the build.
-						using var cancellation = tcs.Token.Register (stopProcess);
+						tcs.Token.ThrowIfCancellationRequested ();
+						job.Token.ThrowIfCancellationRequested ();
+						if (aapt2 == null || aapt2.HasExited) {
+							aapt2?.Dispose ();
+							aapt2 = StartAapt2Daemon ();
+						}
+						var process = aapt2;
+						jobStarted = true;
+						int stopRequested = 0;
+						Action stopProcess = () => {
+							if (Interlocked.Exchange (ref stopRequested, 1) == 0)
+								StopProcess (process);
+						};
+						using var poolCancellation = tcs.Token.Register (stopProcess);
+						using var jobCancellation = job.Token.Register (stopProcess);
 						tcs.Token.ThrowIfCancellationRequested ();
 						job.Token.ThrowIfCancellationRequested ();
 						// try to write Unicode UTF8 to aapt2
-						using (StreamWriter writer = new StreamWriter (aapt2.StandardInput.BaseStream, Files.UTF8withoutBOM, bufferSize: 1024, leaveOpen: true)) {
+						using (StreamWriter writer = new StreamWriter (process.StandardInput.BaseStream, Files.UTF8withoutBOM, bufferSize: 1024, leaveOpen: true)) {
 							foreach (var arg in job.Commands) {
 								writer.WriteLine (arg);
 							}
@@ -224,10 +231,12 @@ namespace Microsoft.Android.Tasks
 							writer.Flush ();
 						}
 						string? line;
+						bool completed = false;
 
 						Queue<string> stdError = new Queue<string> ();
-						while ((line = aapt2.StandardError.ReadLine ()) != null) {
+						while ((line = process.StandardError.ReadLine ()) != null) {
 							if (string.Equals (line, "Done", StringComparison.OrdinalIgnoreCase)) {
+								completed = true;
 								break;
 							}
 							if (string.Equals (line, "Error", StringComparison.OrdinalIgnoreCase)) {
@@ -241,11 +250,15 @@ namespace Microsoft.Android.Tasks
 						}
 						tcs.Token.ThrowIfCancellationRequested ();
 						job.Token.ThrowIfCancellationRequested ();
+						if (!completed)
+							errored = true;
 						//now processed the output we queued up
 						while (stdError.Count > 0) {
 							line = stdError.Dequeue ();
 							job.Output.Add (new OutputLine (line, stdError: !IsAapt2Warning (line), errored: errored, jobId: job.JobId));
 						}
+						if (!completed)
+							throw new InvalidOperationException ($"{ToolName} daemon exited before completing the job.");
 						// wait for the file we expect to be created. There can be a delay between
 						// the daemon saying "Done" and the file finally being written to disk.
 						if (!job.OutputFile.IsNullOrEmpty () && !errored) {
@@ -259,31 +272,53 @@ namespace Microsoft.Android.Tasks
 					} catch (Exception ex) {
 						errored = true;
 						job.Output.Add (new OutputLine (ex.Message, stdError: true, errored: errored, job.JobId));
+						if (jobStarted && aapt2 != null) {
+							try {
+								StopProcess (aapt2);
+								aapt2.WaitForExit ();
+							} catch (Exception cleanupException) {
+								job.Output.Add (new OutputLine (cleanupException.Message, stdError: true, errored: true, job.JobId));
+							} finally {
+								aapt2.Dispose ();
+								aapt2 = null;
+							}
+						}
 					} finally {
 						Interlocked.Decrement (ref jobsRunning);
 						jobs [job.JobId].Complete (errored);
 					}
 				}
-			}
-			catch (OperationCanceledException)
-			{
+			} catch (OperationCanceledException) {
 				// Ignore this error. It occurs when the Task is cancelled.
-			}
-			try {
-				aapt2.StandardInput.WriteLine ("quit");
-				aapt2.StandardInput.WriteLine ();
-			} catch (IOException) {
-				// Ignore this error. It occurs when the Build it cancelled.
-				try {
-					logger?.Invoke ($"{nameof (Aapt2Daemon)}: Ignoring IOException. Build was cancelled.");
-				} catch  {
-					// The Logger might not exist if the daemon exits after the logger has been
-					// collected.
+			} finally {
+				if (aapt2 != null) {
+					try {
+						aapt2.StandardInput.WriteLine ("quit");
+						aapt2.StandardInput.WriteLine ();
+					} catch (IOException) {
+						// Ignore this error. It occurs when the Build it cancelled.
+						try {
+							logger?.Invoke ($"{nameof (Aapt2Daemon)}: Ignoring IOException. Build was cancelled.");
+						} catch  {
+							// The Logger might not exist if the daemon exits after the logger has been
+							// collected.
+						}
+					}
+					if (!aapt2.WaitForExit (TimeSpan.FromSeconds (5))) {
+						StopProcess (aapt2);
+						aapt2.WaitForExit ();
+					}
+					aapt2.Dispose ();
 				}
 			}
-			if (!aapt2.WaitForExit (TimeSpan.FromSeconds (5))) {
-				stopProcess ();
-				aapt2.WaitForExit ();
+		}
+
+		static void StopProcess (Process process)
+		{
+			try {
+				process.Kill ();
+			} catch (InvalidOperationException) {
+				// The process already exited.
 			}
 		}
 
