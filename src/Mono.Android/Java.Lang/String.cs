@@ -45,7 +45,11 @@ namespace Java.Lang {
 
 		public override string ToString ()
 		{
-			return JNIEnv.GetCharSequence (Handle, JniHandleOwnership.DoNotTransfer)!;
+			try {
+				return JNIEnv.GetCharSequence (Handle, JniHandleOwnership.DoNotTransfer)!;
+			} finally {
+				GC.KeepAlive (this);
+			}
 		}
 	}
 }

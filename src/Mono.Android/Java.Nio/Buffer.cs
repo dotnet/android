@@ -8,8 +8,11 @@ namespace Java.Nio {
 		public IntPtr GetDirectBufferAddress ()
 		{
 #if ANDROID_9
-			if (IsDirect)
-				return JNIEnv.GetDirectBufferAddress (Handle);
+			if (IsDirect) {
+				IntPtr address = JNIEnv.GetDirectBufferAddress (Handle);
+				GC.KeepAlive (this);
+				return address;
+			}
 #endif
 			return IntPtr.Zero;
 		}

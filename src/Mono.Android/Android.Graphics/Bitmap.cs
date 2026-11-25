@@ -39,6 +39,7 @@ namespace Android.Graphics {
 		{
 			AndroidBitmapInfo info;
 			int r = JNIEnv.AndroidBitmap_getInfo (Handle, out info);
+			GC.KeepAlive (this);
 			CheckNdkError ("AndroidBitmap_getInfo", r);
 			return info;
 		}
@@ -55,6 +56,7 @@ namespace Android.Graphics {
 		{
 			IntPtr p;
 			int r = JNIEnv.AndroidBitmap_lockPixels (Handle, out p);
+			GC.KeepAlive (this);
 			CheckNdkError ("AndroidBitmap_lockPixels", r);
 			return p;
 		}
@@ -66,6 +68,7 @@ namespace Android.Graphics {
 		public void UnlockPixels ()
 		{
 			int r = JNIEnv.AndroidBitmap_unlockPixels (Handle);
+			GC.KeepAlive (this);
 			CheckNdkError ("AndroidBitmap_unlockPixels", r);
 		}
 #endif  // ANDROID_8
