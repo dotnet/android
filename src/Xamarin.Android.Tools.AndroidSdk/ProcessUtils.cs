@@ -56,24 +56,38 @@ namespace Xamarin.Android.Tools
 			Task exit = WaitForExitAsync (process);
 			using (process) {
 				process.Start ();
-				if (onStarted != null)
-					onStarted (process);
+				try {
+					// Redirected streams without a writer must still be drained so the process cannot block.
+					using (cancellationToken.Register (() => KillProcess (process))) {
+						onStarted?.Invoke (process);
 
-				// If the token is cancelled while we're running, kill the process.
-				// Otherwise once we finish the Task.WhenAll we can remove this registration
-				// as there is no longer any need to Kill the process.
-				//
-				// We wrap `stdout` and `stderr` in syncronized wrappers for safety in case they
-				// end up writing to the same buffer, or they are the same object.
-				// Redirected streams without a writer must still be drained so the process cannot block.
-				using (cancellationToken.Register (() => KillProcess (process))) {
-					if (psi.RedirectStandardOutput)
-						output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null));
+						if (psi.RedirectStandardOutput)
+							output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null));
 
-					if (psi.RedirectStandardError)
-						error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null));
+						if (psi.RedirectStandardError)
+							error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null));
 
-					await Task.WhenAll (new [] { output, error, exit }).ConfigureAwait (false);
+						// Observe a failed reader immediately rather than waiting for the still-running process.
+						var pending = new List<Task> { output, error, exit };
+						while (pending.Count > 0) {
+							var completed = await Task.WhenAny (pending).ConfigureAwait (false);
+							await completed.ConfigureAwait (false);
+							pending.Remove (completed);
+						}
+					}
+				} catch (Exception failure) {
+					try {
+						KillProcess (process);
+						await exit.ConfigureAwait (false);
+						try {
+							await Task.WhenAll (output, error).ConfigureAwait (false);
+						} catch (Exception streamFailure) when (ReferenceEquals (streamFailure, failure)) {
+							// The original reader failure is rethrown below.
+						}
+					} catch (Exception cleanupFailure) {
+						throw new AggregateException (failure, cleanupFailure);
+					}
+					throw;
 				}
 				// If we invoke 'KillProcess' our output, error and exit tasks will all complete normally.
 				// To protected against passing the user incomplete data we have to call
@@ -141,7 +155,13 @@ namespace Xamarin.Android.Tools
 				}
 
 				if (t.Result == 0) {
-					tcs.TrySetResult (result != null ? result (output) : default (TResult)!);
+					try {
+#pragma warning disable CS8604 // A null converter has historically returned default(TResult).
+						tcs.TrySetResult (result != null ? result (output) : default);
+#pragma warning restore CS8604
+					} catch (Exception ex) {
+						tcs.TrySetException (ex);
+					}
 				} else {
 					var errorMessage = !string.IsNullOrEmpty (errorOutput) ? errorOutput : output;
 					errorMessage = string.IsNullOrEmpty (errorMessage)
