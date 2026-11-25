@@ -289,10 +289,10 @@ public class EmulatorRunnerTests
 		var runner = new EmulatorRunner ("/fake/emulator");
 		var options = new EmulatorBootOptions { BootTimeout = TimeSpan.FromMilliseconds (200) };
 		using var cts = new CancellationTokenSource ();
-		if (cancelCaller)
-			cts.CancelAfter (TimeSpan.FromMilliseconds (100));
-
 		var boot = runner.BootEmulatorAsync ("test", new StalledAdbRunner (), options, cts.Token);
+		if (cancelCaller)
+			cts.Cancel ();
+
 		if (await Task.WhenAny (boot, Task.Delay (TimeSpan.FromSeconds (3))) != boot) {
 			cts.Cancel ();
 			try {
