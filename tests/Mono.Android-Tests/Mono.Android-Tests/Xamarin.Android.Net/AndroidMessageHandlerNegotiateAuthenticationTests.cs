@@ -75,6 +75,7 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
+		[TestCategory ("AndroidNegotiateCancellation")]
 		public async Task CancellationInterruptsChallengeBodyDrain ()
 		{
 			using var server = new FakeNtlmServer (port: 47664, stallChallenge: true);
