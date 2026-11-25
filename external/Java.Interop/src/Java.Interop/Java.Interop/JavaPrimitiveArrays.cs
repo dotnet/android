@@ -115,8 +115,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniBooleanArrayElements (JniObjectReference arrayHandle, Boolean* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniBooleanArrayElements (JniObjectReference arrayHandle, Boolean* elements, int size, JavaBooleanArray owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -176,12 +176,14 @@ namespace Java.Interop {
 
 		public new unsafe JniBooleanArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetBooleanArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Boolean);
+			var elements = JniEnvironment.Arrays.GetBooleanArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetBooleanArrayElements()` returned NULL!");
-			return new JniBooleanArrayElements (PeerReference, elements, Length*sizeof (Boolean));
+			return new JniBooleanArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Boolean item)
@@ -222,6 +224,7 @@ namespace Java.Interop {
 
 			fixed (Boolean* b = destinationArray)
 				JniEnvironment.Arrays.GetBooleanArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Boolean[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -234,6 +237,7 @@ namespace Java.Interop {
 
 			fixed (Boolean* b = sourceArray)
 				JniEnvironment.Arrays.SetBooleanArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -317,8 +321,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniSByteArrayElements (JniObjectReference arrayHandle, SByte* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniSByteArrayElements (JniObjectReference arrayHandle, SByte* elements, int size, JavaSByteArray owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -378,12 +382,14 @@ namespace Java.Interop {
 
 		public new unsafe JniSByteArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetByteArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (SByte);
+			var elements = JniEnvironment.Arrays.GetByteArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetByteArrayElements()` returned NULL!");
-			return new JniSByteArrayElements (PeerReference, elements, Length*sizeof (SByte));
+			return new JniSByteArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (SByte item)
@@ -424,6 +430,7 @@ namespace Java.Interop {
 
 			fixed (SByte* b = destinationArray)
 				JniEnvironment.Arrays.GetByteArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (SByte[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -436,6 +443,7 @@ namespace Java.Interop {
 
 			fixed (SByte* b = sourceArray)
 				JniEnvironment.Arrays.SetByteArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -519,8 +527,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniCharArrayElements (JniObjectReference arrayHandle, Char* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniCharArrayElements (JniObjectReference arrayHandle, Char* elements, int size, JavaCharArray owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -580,12 +588,14 @@ namespace Java.Interop {
 
 		public new unsafe JniCharArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetCharArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Char);
+			var elements = JniEnvironment.Arrays.GetCharArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetCharArrayElements()` returned NULL!");
-			return new JniCharArrayElements (PeerReference, elements, Length*sizeof (Char));
+			return new JniCharArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Char item)
@@ -626,6 +636,7 @@ namespace Java.Interop {
 
 			fixed (Char* b = destinationArray)
 				JniEnvironment.Arrays.GetCharArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Char[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -638,6 +649,7 @@ namespace Java.Interop {
 
 			fixed (Char* b = sourceArray)
 				JniEnvironment.Arrays.SetCharArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -721,8 +733,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniInt16ArrayElements (JniObjectReference arrayHandle, Int16* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniInt16ArrayElements (JniObjectReference arrayHandle, Int16* elements, int size, JavaInt16Array owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -782,12 +794,14 @@ namespace Java.Interop {
 
 		public new unsafe JniInt16ArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetShortArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Int16);
+			var elements = JniEnvironment.Arrays.GetShortArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetShortArrayElements()` returned NULL!");
-			return new JniInt16ArrayElements (PeerReference, elements, Length*sizeof (Int16));
+			return new JniInt16ArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Int16 item)
@@ -828,6 +842,7 @@ namespace Java.Interop {
 
 			fixed (Int16* b = destinationArray)
 				JniEnvironment.Arrays.GetShortArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Int16[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -840,6 +855,7 @@ namespace Java.Interop {
 
 			fixed (Int16* b = sourceArray)
 				JniEnvironment.Arrays.SetShortArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -924,8 +940,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniInt32ArrayElements (JniObjectReference arrayHandle, Int32* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniInt32ArrayElements (JniObjectReference arrayHandle, Int32* elements, int size, JavaInt32Array owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -985,12 +1001,14 @@ namespace Java.Interop {
 
 		public new unsafe JniInt32ArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetIntArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Int32);
+			var elements = JniEnvironment.Arrays.GetIntArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetIntArrayElements()` returned NULL!");
-			return new JniInt32ArrayElements (PeerReference, elements, Length*sizeof (Int32));
+			return new JniInt32ArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Int32 item)
@@ -1031,6 +1049,7 @@ namespace Java.Interop {
 
 			fixed (Int32* b = destinationArray)
 				JniEnvironment.Arrays.GetIntArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Int32[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -1043,6 +1062,7 @@ namespace Java.Interop {
 
 			fixed (Int32* b = sourceArray)
 				JniEnvironment.Arrays.SetIntArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -1126,8 +1146,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniInt64ArrayElements (JniObjectReference arrayHandle, Int64* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniInt64ArrayElements (JniObjectReference arrayHandle, Int64* elements, int size, JavaInt64Array owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -1187,12 +1207,14 @@ namespace Java.Interop {
 
 		public new unsafe JniInt64ArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetLongArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Int64);
+			var elements = JniEnvironment.Arrays.GetLongArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetLongArrayElements()` returned NULL!");
-			return new JniInt64ArrayElements (PeerReference, elements, Length*sizeof (Int64));
+			return new JniInt64ArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Int64 item)
@@ -1233,6 +1255,7 @@ namespace Java.Interop {
 
 			fixed (Int64* b = destinationArray)
 				JniEnvironment.Arrays.GetLongArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Int64[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -1245,6 +1268,7 @@ namespace Java.Interop {
 
 			fixed (Int64* b = sourceArray)
 				JniEnvironment.Arrays.SetLongArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -1328,8 +1352,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniSingleArrayElements (JniObjectReference arrayHandle, Single* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniSingleArrayElements (JniObjectReference arrayHandle, Single* elements, int size, JavaSingleArray owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -1389,12 +1413,14 @@ namespace Java.Interop {
 
 		public new unsafe JniSingleArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetFloatArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Single);
+			var elements = JniEnvironment.Arrays.GetFloatArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetFloatArrayElements()` returned NULL!");
-			return new JniSingleArrayElements (PeerReference, elements, Length*sizeof (Single));
+			return new JniSingleArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Single item)
@@ -1435,6 +1461,7 @@ namespace Java.Interop {
 
 			fixed (Single* b = destinationArray)
 				JniEnvironment.Arrays.GetFloatArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Single[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -1447,6 +1474,7 @@ namespace Java.Interop {
 
 			fixed (Single* b = sourceArray)
 				JniEnvironment.Arrays.SetFloatArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
@@ -1530,8 +1558,8 @@ namespace Java.Interop {
 
 		JniObjectReference      arrayHandle;
 
-		internal unsafe JniDoubleArrayElements (JniObjectReference arrayHandle, Double* elements, int size)
-			: base ((IntPtr) elements, size)
+		internal unsafe JniDoubleArrayElements (JniObjectReference arrayHandle, Double* elements, int size, JavaDoubleArray owner)
+			: base ((IntPtr) elements, size, owner)
 		{
 			this.arrayHandle = arrayHandle;
 		}
@@ -1591,12 +1619,14 @@ namespace Java.Interop {
 
 		public new unsafe JniDoubleArrayElements GetElements ()
 		{
-			if (!PeerReference.IsValid)
+			var peerReference = PeerReference;
+			if (!peerReference.IsValid)
 				throw JniEnvironment.CreateObjectDisposedException (this);
-			var elements = JniEnvironment.Arrays.GetDoubleArrayElements (PeerReference, null);
+			int size = JniEnvironment.Arrays.GetArrayLength (peerReference) * sizeof (Double);
+			var elements = JniEnvironment.Arrays.GetDoubleArrayElements (peerReference, null);
 			if (elements == null)
 				throw new InvalidOperationException ("`JniEnvironment.Arrays.GetDoubleArrayElements()` returned NULL!");
-			return new JniDoubleArrayElements (PeerReference, elements, Length*sizeof (Double));
+			return new JniDoubleArrayElements (peerReference, elements, size, this);
 		}
 
 		public override unsafe int IndexOf (Double item)
@@ -1637,6 +1667,7 @@ namespace Java.Interop {
 
 			fixed (Double* b = destinationArray)
 				JniEnvironment.Arrays.GetDoubleArrayRegion (PeerReference, sourceIndex, length, (b+destinationIndex));
+			GC.KeepAlive (this);
 		}
 
 		public override unsafe void CopyFrom (Double[] sourceArray, int sourceIndex, int destinationIndex, int length)
@@ -1649,6 +1680,7 @@ namespace Java.Interop {
 
 			fixed (Double* b = sourceArray)
 				JniEnvironment.Arrays.SetDoubleArrayRegion (PeerReference, destinationIndex, length, (b+sourceIndex));
+			GC.KeepAlive (this);
 		}
 
 		internal override bool TargetTypeIsCurrentType (Type? targetType)
