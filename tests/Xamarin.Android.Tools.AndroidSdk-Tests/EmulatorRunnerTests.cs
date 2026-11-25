@@ -282,6 +282,36 @@ public class EmulatorRunnerTests
 	}
 
 	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public async Task BootTimeout_CoversInitialDeviceDiscovery (bool cancelCaller)
+	{
+		var runner = new EmulatorRunner ("/fake/emulator");
+		var options = new EmulatorBootOptions { BootTimeout = TimeSpan.FromMilliseconds (200) };
+		using var cts = new CancellationTokenSource ();
+		if (cancelCaller)
+			cts.CancelAfter (TimeSpan.FromMilliseconds (100));
+
+		var boot = runner.BootEmulatorAsync ("test", new StalledAdbRunner (), options, cts.Token);
+		if (await Task.WhenAny (boot, Task.Delay (TimeSpan.FromSeconds (3))) != boot) {
+			cts.Cancel ();
+			try {
+				await boot;
+			} catch (OperationCanceledException) {
+			}
+			Assert.Fail ("Initial device discovery exceeded the boot timeout.");
+		}
+
+		if (cancelCaller) {
+			await Assert.ThrowsAsync<OperationCanceledException> (() => boot);
+		} else {
+			var result = await boot;
+			Assert.IsFalse (result.Success);
+			Assert.AreEqual (EmulatorBootErrorKind.Timeout, result.ErrorKind);
+		}
+	}
+
+	[TestMethod]
 	public async Task BootEmulatorAsync_InvalidBootTimeout_Throws ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
@@ -511,6 +541,19 @@ public class EmulatorRunnerTests
 	}
 
 	// --- Helpers ---
+
+	sealed class StalledAdbRunner : AdbRunner
+	{
+		public StalledAdbRunner () : base ("/fake/adb")
+		{
+		}
+
+		public override async Task<IReadOnlyList<AdbDeviceInfo>> ListDevicesAsync (CancellationToken cancellationToken = default)
+		{
+			await Task.Delay (Timeout.Infinite, cancellationToken);
+			return [];
+		}
+	}
 
 	static void WriteEnvironmentProbe (string emulatorPath, string marker)
 	{

@@ -216,8 +216,20 @@ public class EmulatorRunner
 
 		logger.Invoke (TraceLevel.Info, $"Booting emulator for '{deviceOrAvdName}'...");
 
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
+		timeoutCts.CancelAfter (options.BootTimeout);
+
 		// Phase 1: Check if deviceOrAvdName is already an online ADB device by serial
-		var devices = await adbRunner.ListDevicesAsync (cancellationToken).ConfigureAwait (false);
+		IReadOnlyList<AdbDeviceInfo> devices;
+		try {
+			devices = await adbRunner.ListDevicesAsync (timeoutCts.Token).ConfigureAwait (false);
+		} catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
+			return new EmulatorBootResult {
+				Success = false,
+				ErrorKind = EmulatorBootErrorKind.Timeout,
+				ErrorMessage = $"Timed out waiting for emulator '{deviceOrAvdName}' to boot within {options.BootTimeout.TotalSeconds}s.",
+			};
+		}
 		var onlineDevice = devices.FirstOrDefault (d =>
 			d.Status == AdbDeviceStatus.Online &&
 			string.Equals (d.Serial, deviceOrAvdName, StringComparison.OrdinalIgnoreCase));
@@ -226,10 +238,6 @@ public class EmulatorRunner
 			logger.Invoke (TraceLevel.Info, $"Device '{deviceOrAvdName}' is already online.");
 			return new EmulatorBootResult { Success = true, Serial = onlineDevice.Serial, ErrorKind = EmulatorBootErrorKind.None };
 		}
-
-		// Single timeout CTS for the entire boot operation (covers Phase 2 and Phase 3).
-		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
-		timeoutCts.CancelAfter (options.BootTimeout);
 
 		// Phase 2: Check if AVD is already running (possibly still booting)
 		var runningSerial = FindRunningAvdSerial (devices, deviceOrAvdName);
