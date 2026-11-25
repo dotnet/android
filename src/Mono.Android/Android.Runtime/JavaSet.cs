@@ -58,6 +58,7 @@ namespace Android.Runtime {
 						JniHandleOwnership.TransferLocalRef);
 			}
 			JNIEnv.FinishCreateInstance (Handle, "()V");
+			GC.KeepAlive (this);
 		}
 
 		public JavaSet (IntPtr handle, JniHandleOwnership transfer)
@@ -302,6 +303,7 @@ namespace Android.Runtime {
 						JniHandleOwnership.TransferLocalRef);
 			}
 			JNIEnv.FinishCreateInstance (Handle, "()V");
+			GC.KeepAlive (this);
 		}
 
 		public JavaSet (IntPtr handle, JniHandleOwnership transfer)

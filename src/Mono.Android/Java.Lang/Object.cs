@@ -49,6 +49,7 @@ namespace Java.Lang {
 					JNIEnv.StartCreateInstance (GetType (), "()V"),
 					JniHandleOwnership.TransferLocalRef);
 			JNIEnv.FinishCreateInstance (Handle, "()V");
+			GC.KeepAlive (this);
 		}
 
 		[EditorBrowsable (EditorBrowsableState.Never)]

@@ -82,6 +82,7 @@ namespace Android.Widget {
 				JNIEnv.FinishCreateInstance (Handle, "(Landroid/content/Context;)V", new JValue (context));
 			}
 			GC.KeepAlive (context);
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_ctor_Landroid_content_Context_Landroid_util_AttributeSet_;
@@ -107,6 +108,7 @@ namespace Android.Widget {
 			}
 			GC.KeepAlive (context);
 			GC.KeepAlive (attrs);
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_ctor_Landroid_content_Context_Landroid_util_AttributeSet_I;
@@ -132,6 +134,7 @@ namespace Android.Widget {
 			}
 			GC.KeepAlive (context);
 			GC.KeepAlive (attrs);
+			GC.KeepAlive (this);
 		}
 
 		protected override Java.Lang.Object? RawAdapter {
