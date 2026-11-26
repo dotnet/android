@@ -98,6 +98,33 @@ internal struct HandleContext
 		}
 	}
 
+	/// <summary>
+	/// Removes the context's handle so it can be passed to the runtime to be freed. Afterwards,
+	/// <see cref="GetTargetUnsafe"/> returns <c>null</c> for the context instead of reading the freed handle.
+	/// </summary>
+	public static GCHandle TakeAssociatedGCHandle (HandleContext* context)
+	{
+		lock (referenceTrackingHandles) {
+			if (!referenceTrackingHandles.Remove ((IntPtr) context, out GCHandle handle))
+				throw new InvalidOperationException ("Unknown reference tracking handle.");
+			return handle;
+		}
+	}
+
+	/// <summary>
+	/// Reads the peer through its crossreference handle. Unlike a <see cref="WeakReference{T}"/> read,
+	/// this does not wait for bridge processing, so it can return a peer that the bridge is about to
+	/// report as collected.
+	/// </summary>
+	public static IJavaPeerable? GetTargetUnsafe (HandleContext* context)
+	{
+		lock (referenceTrackingHandles) {
+			return referenceTrackingHandles.TryGetValue ((IntPtr) context, out GCHandle handle)
+				? handle.Target as IJavaPeerable
+				: null;
+		}
+	}
+
 	/// <safety>
 	/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
 	/// component/context arrays for the entire callback. Checking registry membership does not validate native memory.
