@@ -23,11 +23,12 @@ namespace Java.InteropTests
 		[Test]
 		public void TestMyPaintColor ()
 		{
-			using (var p = new MyPaint ()) {
-				var g = JNIEnv.GetMethodID(p.Class.Handle, "getColor", "()I");
-				int c = JNIEnv.CallIntMethod(p.Handle, g);
+			using (var p = new MyPaint ())
+			using (var klass = p.Class) {
+				var g = JNIEnv.GetMethodID (klass.Handle, "getColor", "()I");
+				int c = JNIEnv.CallIntMethod (p.Handle, g);
 				Assert.AreEqual (0x11223344, c);
-				var s = JNIEnv.GetMethodID(p.Class.Handle, "setColor", "(I)V");
+				var s = JNIEnv.GetMethodID (klass.Handle, "setColor", "(I)V");
 				JNIEnv.CallVoidMethod (p.Handle, s, new JValue (0x22331144));
 				Assert.AreEqual (0x22331144, p.SetColor.ToArgb ());
 			}
@@ -322,8 +323,9 @@ namespace Java.InteropTests
 		[Test]
 		public void SetField_PermitNullValues ()
 		{
-			using (var resource = new Intent.ShortcutIconResource ()) {
-				var f = JNIEnv.GetFieldID (resource.Class.Handle, "packageName", "Ljava/lang/String;");
+			using (var resource = new Intent.ShortcutIconResource ())
+			using (var klass = resource.Class) {
+				var f = JNIEnv.GetFieldID (klass.Handle, "packageName", "Ljava/lang/String;");
 				Console.WriteLine ("# f=0x{0}", f.ToString ("x"));
 				resource.PackageName = null;
 				Assert.AreEqual (null, resource.PackageName);
@@ -333,10 +335,11 @@ namespace Java.InteropTests
 		[Test, Category ("Export")]
 		public void CreateTypeWithExportedMethods ()
 		{
-			using (var e = new ContainsExportedMethods ()) {
+			using (var e = new ContainsExportedMethods ())
+			using (var klass = e.Class) {
 				e.Exported ();
 				Assert.AreEqual (1, e.Count);
-				IntPtr m = JNIEnv.GetMethodID (e.Class.Handle, "Exported", "()V");
+				IntPtr m = JNIEnv.GetMethodID (klass.Handle, "Exported", "()V");
 				JNIEnv.CallVoidMethod (e.Handle, m);
 				Assert.AreEqual (2, e.Count);
 			}

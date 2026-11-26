@@ -25,9 +25,10 @@ namespace Java.InteropTests
 			TrimmableRuntimeTextWatcher.Reset ();
 
 			using var watcher = new TrimmableRuntimeTextWatcher ();
+			using var klass = watcher.Class;
 			using var text = new Java.Lang.String ("managed");
 
-			var method = JNIEnv.GetMethodID (watcher.Class.Handle, "onTextChanged", "(Ljava/lang/CharSequence;III)V");
+			var method = JNIEnv.GetMethodID (klass.Handle, "onTextChanged", "(Ljava/lang/CharSequence;III)V");
 			JNIEnv.CallVoidMethod (
 				watcher.Handle,
 				method,
@@ -50,9 +51,10 @@ namespace Java.InteropTests
 			TrimmableRuntimeClickListener.Reset ();
 
 			using var listener = new TrimmableRuntimeClickListener ();
+			using var klass = listener.Class;
 			using var view = new View (Android.App.Application.Context);
 
-			var method = JNIEnv.GetMethodID (listener.Class.Handle, "onClick", "(Landroid/view/View;)V");
+			var method = JNIEnv.GetMethodID (klass.Handle, "onClick", "(Landroid/view/View;)V");
 			JNIEnv.CallVoidMethod (listener.Handle, method, new JValue (view.Handle));
 
 			Assert.AreEqual (1, TrimmableRuntimeClickListener.OnClickInvocations);
@@ -66,9 +68,10 @@ namespace Java.InteropTests
 			TrimmableRuntimeClickListener.Reset ();
 
 			using var listener = new TrimmableRuntimeClickListener ();
+			using var klass = listener.Class;
 			using var view = new View (Android.App.Application.Context);
 
-			var method = JNIEnv.GetMethodID (listener.Class.Handle, "onLongClick", "(Landroid/view/View;)Z");
+			var method = JNIEnv.GetMethodID (klass.Handle, "onLongClick", "(Landroid/view/View;)Z");
 			var handled = JNIEnv.CallBooleanMethod (listener.Handle, method, new JValue (view.Handle));
 
 			Assert.IsTrue (handled);
@@ -83,12 +86,13 @@ namespace Java.InteropTests
 			TrimmableRuntimeInvocationHandler.Reset ();
 
 			using var handler = new TrimmableRuntimeInvocationHandler ();
+			using var klass = handler.Class;
 			using var first = new Java.Lang.String ("first");
 			using var second = new Java.Lang.String ("second");
 			var args = JNIEnv.NewArray (new Java.Lang.Object [] { first, second });
 
 			try {
-				var method = JNIEnv.GetMethodID (handler.Class.Handle, "invoke", "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");
+				var method = JNIEnv.GetMethodID (klass.Handle, "invoke", "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");
 				var result = JNIEnv.CallObjectMethod (handler.Handle, method, JValue.Zero, JValue.Zero, new JValue (args));
 				JNIEnv.DeleteLocalRef (result);
 
@@ -189,10 +193,12 @@ namespace Java.InteropTests
 					var values = new View [1];
 					CopyToJavaCollection (arrayList, values);
 					Assert.IsTrue (JNIEnv.IsSameObject (viewHandle, values [0].Handle));
+					GC.KeepAlive (values [0]);
 
 					values = new View [1];
 					CopyToJavaList (arrayList, values);
 					Assert.IsTrue (JNIEnv.IsSameObject (viewHandle, values [0].Handle));
+					GC.KeepAlive (values [0]);
 				} finally {
 					JNIEnv.DeleteLocalRef (viewHandle);
 					JniObjectReference.Dispose (ref viewClass);
@@ -244,6 +250,7 @@ namespace Java.InteropTests
 			using (var collection = new JavaCollection (arrayList.Handle, JniHandleOwnership.DoNotTransfer)) {
 				collection.CopyTo (values, 0);
 			}
+			GC.KeepAlive (arrayList);
 		}
 
 		static void CopyToJavaList (Java.Util.ArrayList arrayList, Array values)
@@ -251,12 +258,15 @@ namespace Java.InteropTests
 			using (var list = new JavaList (arrayList.Handle, JniHandleOwnership.DoNotTransfer)) {
 				list.CopyTo (values, 0);
 			}
+			GC.KeepAlive (arrayList);
 		}
 
 		static void AddToJavaCollection (Java.Util.ArrayList arrayList, IntPtr handle)
 		{
-			var add = JNIEnv.GetMethodID (arrayList.Class.Handle, "add", "(Ljava/lang/Object;)Z");
+			using var klass = arrayList.Class;
+			var add = JNIEnv.GetMethodID (klass.Handle, "add", "(Ljava/lang/Object;)Z");
 			JNIEnv.CallBooleanMethod (arrayList.Handle, add, new JValue (handle));
+			GC.KeepAlive (arrayList);
 		}
 
 		static T CreateFromJava<T> ()
