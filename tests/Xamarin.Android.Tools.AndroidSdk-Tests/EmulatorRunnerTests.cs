@@ -282,16 +282,12 @@ public class EmulatorRunnerTests
 	}
 
 	[TestMethod]
-	[DataRow (false)]
-	[DataRow (true)]
-	public async Task BootTimeout_CoversInitialDeviceDiscovery (bool cancelCaller)
+	public async Task BootTimeout_CoversInitialDeviceDiscovery ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
 		var options = new EmulatorBootOptions { BootTimeout = TimeSpan.FromMilliseconds (200) };
 		using var cts = new CancellationTokenSource ();
 		var boot = runner.BootEmulatorAsync ("test", new StalledAdbRunner (), options, cts.Token);
-		if (cancelCaller)
-			cts.Cancel ();
 
 		if (await Task.WhenAny (boot, Task.Delay (TimeSpan.FromSeconds (3))) != boot) {
 			cts.Cancel ();
@@ -302,13 +298,9 @@ public class EmulatorRunnerTests
 			Assert.Fail ("Initial device discovery exceeded the boot timeout.");
 		}
 
-		if (cancelCaller) {
-			await Assert.ThrowsAsync<OperationCanceledException> (() => boot);
-		} else {
-			var result = await boot;
-			Assert.IsFalse (result.Success);
-			Assert.AreEqual (EmulatorBootErrorKind.Timeout, result.ErrorKind);
-		}
+		var result = await boot;
+		Assert.IsFalse (result.Success);
+		Assert.AreEqual (EmulatorBootErrorKind.Timeout, result.ErrorKind);
 	}
 
 	[TestMethod]

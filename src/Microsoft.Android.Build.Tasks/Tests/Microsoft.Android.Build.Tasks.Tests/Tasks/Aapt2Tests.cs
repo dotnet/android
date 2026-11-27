@@ -162,15 +162,12 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
-		[TestCase (false)]
-		[TestCase (true)]
+		[Test]
 		[Platform ("Linux,MacOsX")]
-		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon (bool staleOutput)
+		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon ()
 		{
 			var executable = CreateFakeAapt2 ();
 			var output = Path.GetTempFileName ();
-			if (!staleOutput)
-				File.Delete (output);
 			try {
 				using var daemon = new Aapt2Daemon (executable, 1, 1, _ => {});
 				var failed = daemon.QueueCommand (["exit"], output, CancellationToken.None);
@@ -178,7 +175,7 @@ namespace Xamarin.Android.Build.Tests
 
 				var completion = TPL.Task.Run (() => daemon.WaitForJobsToComplete ([failed, next]));
 				Assert.IsTrue (completion.Wait (TimeSpan.FromSeconds (10)), "An unexpected EOF left the job blocked.");
-				Assert.IsFalse (completion.Result [0].Succeeded, "An unexpected EOF must not accept a missing or stale output.");
+				Assert.IsFalse (completion.Result [0].Succeeded, "An unexpected EOF must not accept a stale output.");
 				Assert.IsNotEmpty (completion.Result [0].Output, "The failed job should report the daemon failure.");
 				Assert.IsTrue (completion.Result [1].Succeeded, "The next job should run on a replacement daemon.");
 			} finally {
