@@ -136,7 +136,8 @@ namespace Xamarin.Android.RuntimeTests {
 			Java.Lang.Runnable animationSentinel = null;
 			try {
 				Application.Context.StartActivity (intent);
-				activity = await ready.Task.WaitAsync (TimeSpan.FromSeconds (10));
+				// Readiness requires the first traversal, which can take several seconds on loaded CI emulators.
+				activity = await ready.Task.WaitAsync (TimeSpan.FromSeconds (30));
 				await OnMainThread (() => {
 					Assert.IsTrue (activity.Content.IsAttachedToWindow);
 					test (activity.Content);
