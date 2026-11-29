@@ -165,7 +165,7 @@ namespace Xamarin.Android.RuntimeTests {
 							animationSentinel.Dispose ();
 						}
 						activity.Finish ();
-					}, cancellationToken);
+					}, CancellationToken.None);
 			}
 		}
 
