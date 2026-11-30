@@ -87,6 +87,8 @@ namespace Xamarin.Android.Build.Tests
 
 			var rules = writer.ToString ();
 			StringAssert.DoesNotContain ("-dontobfuscate", rules);
+			StringAssert.DoesNotContain ("-keepnames public class *", rules);
+			StringAssert.DoesNotContain ("-keepnames class **$*", rules);
 			StringAssert.Contains ("-keepclassmembernames interface * { *; }", rules);
 			StringAssert.Contains ("-keepclassmembernames,includedescriptorclasses class * { native <methods>; }", rules);
 			StringAssert.Contains ("-keep class mono.android.Runtime { *; }", rules);

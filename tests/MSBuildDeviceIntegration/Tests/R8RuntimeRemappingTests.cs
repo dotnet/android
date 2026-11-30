@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Android.Tasks.JniRemapping;
 using Microsoft.Build.Logging.StructuredLogger;
 using NUnit.Framework;
 using Xamarin.Android.Tasks;
@@ -170,6 +171,11 @@ namespace Xamarin.Android.Build.Tests
 								public int add (int amount) { return value + amount; }
 								public int add (String text) { return value + text.length (); }
 								public int unusedMethod () { return -1; }
+								public NestedPeer createNested () { return new NestedPeer (); }
+
+								public static class NestedPeer {
+									public int answer () { return 42; }
+								}
 							}
 
 							class HiddenPeer extends RuntimePeer {
@@ -177,6 +183,8 @@ namespace Xamarin.Android.Build.Tests
 								public HiddenPeer () {}
 								public int hiddenAdd () { return hiddenValue + 2; }
 							}
+
+							class ReflectionPeer {}
 							""",
 					},
 				},
@@ -197,7 +205,8 @@ namespace Xamarin.Android.Build.Tests
 				proj.SetProperty ("_AndroidR8CompressBinaryBlobs", "true");
 			proj.SetProperty ("AndroidCreateProguardMappingFile", "false");
 			proj.SetProperty ("ProguardConfigFiles", "r8-custom.pro");
-			string extraRules = "";
+			const string reflectionRules = "-keep class example.ReflectionPeer { *; }";
+			string extraRules = reflectionRules;
 			proj.OtherBuildItems.Add (new BuildItem ("None", "r8-custom.pro") {
 				TextContent = () => extraRules,
 			});
@@ -240,13 +249,19 @@ namespace Xamarin.Android.Build.Tests
 				using var created = Example.RuntimePeer.Create ();
 				var echoed = peer.Echo (created);
 				using var hidden = Example.RuntimePeer.CreateHidden ();
+				using var nested = peer.CreateNested ();
 				using var constructedHidden = new HiddenPeerBinding ();
+				using var reflectionClass = Java.Lang.Class.ForName ("example.ReflectionPeer");
+				IntPtr reflectionHandle = Android.Runtime.JNIEnv.FindClass ("example/ReflectionPeer");
+				Android.Runtime.JNIEnv.DeleteGlobalRef (reflectionHandle);
 				var boundHidden = (HiddenPeerBinding) hidden;
 				boundHidden.HiddenValue = 29;
 				if (peer.Add (2) != 15 || peer.Add ("abc") != 16 ||
 						Example.RuntimePeer.StaticValue != 17 || echoed.Value != 7 ||
 						boundHidden.HiddenAdd () != 31 || constructedHidden.HiddenValue != 23 ||
 						boundHidden.Add (1) != 8 ||
+						nested is null || nested.Answer () != 42 ||
+						nested.GetType () != typeof (Example.RuntimePeer.NestedPeer) ||
 						echoed.GetType () != typeof (Example.RuntimePeer) ||
 						hidden.GetType () != HiddenPeerBinding.GetBindingType ())
 					throw new InvalidOperationException ("Obfuscated JNI lookup returned an incorrect value or managed type.");
@@ -311,6 +326,12 @@ namespace Xamarin.Android.Build.Tests
 				StringAssert.Contains ("-keepclassmembernames class * { <fields>; }",
 					File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg")),
 					$"{runtime} runtime-remapping must preserve field names to avoid inherited lookup collisions.");
+				foreach (string name in new [] { "example/RuntimePeer", "example/RuntimePeer$NestedPeer" }) {
+					Assert.IsTrue (elements.Any (e => e.Name == "replace-type" &&
+						(string) e.Attribute ("from") == name &&
+						(string) e.Attribute ("to") is string target && target != name),
+						$"Managed-to-Java binding must exercise renamed public class '{name}'.");
+				}
 				Assert.IsTrue (elements.Any (e => e.Name == "replace-type" &&
 					(string) e.Attribute ("from") == "example/HiddenPeer" &&
 					(string) e.Attribute ("to") != "example/HiddenPeer"), "Java-to-managed activation must exercise a genuinely renamed class.");
@@ -391,17 +412,21 @@ namespace Xamarin.Android.Build.Tests
 				AssertDataOnlyNativeWork (builder, runtime);
 				CollectionAssert.AreEqual (data, File.ReadAllBytes (binaryBlob));
 
-				extraRules = "-keepclassmembernames class example.RuntimePeer { public int add(int); }";
+				extraRules = reflectionRules + "\n-keepclassmembernames class example.RuntimePeer { public int add(int); }";
 				proj.Touch ("r8-custom.pro");
 				Assert.IsTrue (builder.Install (proj), "Changed R8 rules must update the binary blobs.");
 				AssertR8Invocations (builder, 1, runtime);
 				CollectionAssert.AreNotEqual (data, File.ReadAllBytes (binaryBlob), "Changed member mappings must change the payload.");
 				var changedElements = Directory.GetFiles (intermediate, "r8-jni-remap.xml", SearchOption.AllDirectories)
 					.SelectMany (file => XDocument.Load (file).Root.Elements ()).ToList ();
+				var changedMapping = R8Mapping.Load (finalMapping);
+				Assert.IsTrue (changedMapping.TryGetRenamedMethod ("example/RuntimePeer", "add", ["int"], "int", out string keptMethod));
+				Assert.AreEqual ("add", keptMethod, "The changed rule should preserve the int overload's name.");
 				Assert.IsFalse (changedElements.Any (e => e.Name == "replace-method" &&
 					(string) e.Attribute ("source-method-name") == "add" &&
-					(string) e.Attribute ("source-method-signature") == "(I)I"),
-					"The changed rule should remove the int overload's remapping entry.");
+					(string) e.Attribute ("source-method-signature") == "(I)I" &&
+					(string) e.Attribute ("target-method-name") != "add"),
+					"The changed rule should not rename the int overload.");
 				Assert.IsTrue (changedElements.Any (e => e.Name == "replace-method" &&
 					(string) e.Attribute ("source-method-name") == "add" &&
 					(string) e.Attribute ("source-method-signature") == "(Ljava/lang/String;)I" &&
