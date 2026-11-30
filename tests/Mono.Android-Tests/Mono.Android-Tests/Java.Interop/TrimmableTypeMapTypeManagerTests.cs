@@ -18,6 +18,13 @@ namespace Java.InteropTests
 	[TestClass]
 	public class TrimmableTypeMapTypeManagerTests
 	{
+		readonly TestContext testContext;
+
+		public TrimmableTypeMapTypeManagerTests (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
+
 		// Test subclass that allows instantiation without full TrimmableTypeMap initialization.
 		// Built-in type-signature and static-method fallback lookups do not use
 		// TrimmableTypeMap.Instance, so those tests can run without an initialized singleton.
@@ -70,6 +77,12 @@ namespace Java.InteropTests
 				result = manager.GetType (signature);
 			}
 
+			// CoreCLR and NativeAOT share a GC whose GetAllocatedBytesForCurrentThread subtracts
+			// the unused tail of the thread's allocation context. A concurrent background GC can
+			// void that context without accounting for the tail, inflating the counter even though
+			// this thread allocated nothing. A blocking GC retires the context first.
+			// See https://github.com/dotnet/android/issues/13726
+			GC.Collect (GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
 			long before = GC.GetAllocatedBytesForCurrentThread ();
 			for (int i = 0; i < iterationCount; i++) {
 				result = manager.GetType (signature);
@@ -349,6 +362,7 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RegisteredPeer_Dispose_Finalized ()
 		{
 			var disposed = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
@@ -364,13 +378,10 @@ namespace Java.InteropTests
 				});
 				JniEnvironment.Runtime.ValueManager.CollectPeers ();
 			});
-			JniEnvironment.Runtime.ValueManager.CollectPeers ();
-
-			await WaitForGC (() => disposed.Task.IsCompleted || finalized.Task.IsCompleted,
-				"Expected TrimmableRegisteredDisposedObject.Dispose(disposing: false) to run.");
+			await GCBridgeTestHelpers.CollectUnreachablePeersAsync (testContext.CancellationToken);
 
 			Assert.IsFalse (disposed.Task.IsCompleted);
-			Assert.IsTrue (finalized.Task.IsCompleted);
+			Assert.IsTrue (finalized.Task.IsCompleted, "Expected TrimmableRegisteredDisposedObject.Dispose(disposing: false) to run.");
 		}
 
 		[TestMethod]
@@ -570,26 +581,15 @@ namespace Java.InteropTests
 			return fallbacks ?? throw new InvalidOperationException ("Expected fallback types.");
 		}
 
-
-		static async Task WaitForGC (Func<bool> predicate, string message, int timeoutMilliseconds = 2000)
-		{
-			var timeout = TimeSpan.FromMilliseconds (timeoutMilliseconds);
-			var start = DateTime.UtcNow;
-			while (!predicate () && DateTime.UtcNow - start < timeout) {
-				GC.Collect (generation: 2, mode: GCCollectionMode.Forced, blocking: true);
-				GC.WaitForPendingFinalizers ();
-				JniEnvironment.Runtime.ValueManager.CollectPeers ();
-				await Task.Yield ();
-			}
-			Assert.IsTrue (predicate (), message);
-		}
-
 		static IntPtr noPinActionPointer;
 
-		static unsafe void NoPinActionHelper (int depth, Action action)
+		static void NoPinActionHelper (int depth, Action action)
 		{
-			int* values = stackalloc int [20];
-			noPinActionPointer = new IntPtr (values);
+			// SAFETY: Only the address is retained for conservative-stack testing; it is never dereferenced.
+			unsafe {
+				int* values = stackalloc int [20];
+				noPinActionPointer = new IntPtr (values);
+			}
 
 			if (depth <= 0) {
 				new object ();
@@ -612,8 +612,51 @@ namespace Java.InteropTests
 
 		class OpenT<T> { }
 		class OpenT2<T1, T2> { }
+		class DerivedOpenT<T> : OpenT<T> { }
 		class ClosedOfIntOpenT : OpenT<int> { }
 		class DeepClosedOfOpenT : ClosedOfIntOpenT { }
+
+		[TestMethod]
+		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
+		public void TryGetProxyType_GenericAlias_PrefersExactTarget ()
+		{
+			var typeMap = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> {
+					["base"] = typeof (BaseGenericAliasProxy),
+					["derived"] = typeof (DerivedGenericAliasProxy),
+				},
+				new Dictionary<Type, Type> {
+					[typeof (DerivedOpenT<>)] = typeof (GenericAliasHolder),
+				});
+
+			Assert.IsTrue (typeMap.TryGetProxyType (typeof (DerivedOpenT<>), out var proxyType));
+			Assert.AreEqual (typeof (DerivedGenericAliasProxy), proxyType);
+		}
+
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
+		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
+		[TestCategory ("NativeAOTTrimmable")]
+		public void JniProxyCacheBuilder_PrefersNonGenericAcrossUniverses (bool reverseOrder)
+		{
+			var genericUniverse = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> { ["test"] = typeof (BaseGenericAliasProxy) },
+				new Dictionary<Type, Type> ());
+			var nonGenericUniverse = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> { ["test"] = typeof (NonGenericAliasProxy) },
+				new Dictionary<Type, Type> ());
+			var typeMap = new AggregateTypeMap (reverseOrder
+				? [nonGenericUniverse, genericUniverse]
+				: [genericUniverse, nonGenericUniverse]);
+			var builder = new JniProxyCacheBuilder ();
+			typeMap.CollectProxyTypes ("test", ref builder);
+			var proxies = TrimmableTypeMap.GetProxyArrayCacheEntry (builder.Build ());
+
+			Assert.AreEqual (2, proxies.Length, "Both bindings must remain available.");
+			Assert.AreEqual (typeof (object), proxies [0].TargetType, "Untyped lookup must not select an open generic.");
+			Assert.AreEqual (typeof (OpenT<>), proxies [1].TargetType, "Closed-generic lookup still needs its proxy.");
+		}
 
 		[TestMethod]
 		public void TargetTypeMatches_DirectAssignable_ReturnsTrue ()
@@ -655,6 +698,33 @@ namespace Java.InteropTests
 		public void TargetTypeMatches_UnrelatedNonGeneric_ReturnsFalse ()
 		{
 			Assert.IsFalse (TrimmableTypeMap.TargetTypeMatches (typeof (string), typeof (int)));
+		}
+
+		[JavaPeerAliases ("base", "derived")]
+		sealed class GenericAliasHolder { }
+
+		[BaseGenericAliasProxy]
+		sealed class BaseGenericAliasProxy : JavaPeerProxy
+		{
+			public BaseGenericAliasProxy () : base ("test", typeof (OpenT<>)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
+		}
+
+		[DerivedGenericAliasProxy]
+		sealed class DerivedGenericAliasProxy : JavaPeerProxy
+		{
+			public DerivedGenericAliasProxy () : base ("test", typeof (DerivedOpenT<>)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
+		}
+
+		[NonGenericAliasProxy]
+		sealed class NonGenericAliasProxy : JavaPeerProxy
+		{
+			public NonGenericAliasProxy () : base ("test", typeof (object)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
 		}
 	}
 
