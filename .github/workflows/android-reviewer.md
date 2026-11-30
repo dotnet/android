@@ -74,6 +74,9 @@ safe-outputs:
   submit-pull-request-review:
     max: 1
     allowed-events: [COMMENT]
+runtimes:
+  dotnet:
+    version: "11.0"
 ---
 
 # Android PR Reviewer
