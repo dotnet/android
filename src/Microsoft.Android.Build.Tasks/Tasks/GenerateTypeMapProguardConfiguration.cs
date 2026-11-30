@@ -80,8 +80,7 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 		writer.WriteLine ($"-keep interface {name}");
 		if (KeepInterfaceImplementations) {
 			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot see.
-			// R8 matches "implements" transitively, but also matches subclasses of a class,
-			// so apply the rule only when the key is an interface.
+			// R8 "implements" also matches subclasses, so limit the rule to interface keys.
 			writer.WriteLine ($"-if interface {name}");
 			writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {name}");
 		}

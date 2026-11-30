@@ -105,17 +105,9 @@ namespace Xamarin.Android.Build.Tests {
 			CollectionAssert.AreEqual (
 				keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => {
 					var name = key.Replace ('/', '.');
-					return runtime == AndroidRuntime.CoreCLR
-						? new [] {
-							"-keep class " + name,
-							"-keep interface " + name,
-							"-if interface " + name,
-							"-keep,allowshrinking,allowobfuscation class * implements " + name,
-						}
-						: new [] {
-							"-keep class " + name,
-							"-keep interface " + name,
-						};
+					string [] rules = ["-keep class " + name, "-keep interface " + name];
+					return runtime != AndroidRuntime.CoreCLR ? rules :
+						[.. rules, "-if interface " + name, "-keep,allowshrinking,allowobfuscation class * implements " + name];
 				}).ToArray (),
 				File.ReadAllLines (configuration));
 			var common = File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg"));

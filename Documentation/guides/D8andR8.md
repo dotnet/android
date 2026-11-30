@@ -59,18 +59,13 @@ On CoreCLR, the root generator also writes these rules for each key:
 -keep,allowshrinking,allowobfuscation class * implements example.Outer$Inner
 ```
 
-Managed interface proxy selection calls `Class.getInterfaces ()` on the Java
-class and on its superclasses and super-interfaces. R8 cannot see this use.
-These rules stop R8 from optimizing away the interface edges of classes that
-implement a bound interface. R8 matches `implements` transitively, so a class
-that implements an unbound interface which extends a bound interface also
-matches. R8 also matches `implements` against superclasses, so the `-if
-interface` condition applies the rule only when the key is an interface.
-R8 does not remove library interfaces, such as `android.*` interfaces, from
-the classes that implement them, so these rules have effect only for
-interfaces in the application's Java code (for example AndroidX or Kotlin).
-The rules allow obfuscation because proxy selection compares interface names,
-not the names of the implementing classes.
+Managed interface proxy selection calls `Class.getInterfaces ()`, which R8
+cannot see, so implementers of bound interfaces keep their interface edges.
+R8 also matches `implements` against superclasses; `-if interface` limits the
+rule to keys that are interfaces. The rule matches indirect implementers too.
+It only has an effect on interfaces in the app's Java code (AndroidX, Kotlin,
+and so on), because R8 never removes library interfaces such as `android.*`.
+Proxy selection compares interface names, so implementers can be renamed.
 CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
