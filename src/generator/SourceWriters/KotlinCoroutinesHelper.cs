@@ -3,8 +3,7 @@ using MonoDroid.Generation;
 namespace generator.SourceWriters
 {
 	// Writes `__KotlinCoroutines`, which the generated `*Async` methods for Kotlin `suspend` functions call.
-	// It uses the bound Kotlin types, so Mono.Android needs no Kotlin-specific code, and R8 keeps
-	// these Java types because managed code uses them.
+	// It uses the bound Kotlin types, which R8 keeps because managed code uses them.
 	public static class KotlinCoroutinesHelper
 	{
 		public const string TypeName = "global::__KotlinCoroutines";
@@ -29,6 +28,9 @@ namespace generator.SourceWriters
 			var job = GetTypeName (opt, "kotlinx.coroutines.Job");
 			var job_kt = GetTypeName (opt, "kotlinx.coroutines.JobKt");
 			var use_job = job != null && job_kt != null;
+			var job_field = use_job ? $"readonly {job} job = {job_kt}.Job (null);" : "";
+			var context_value = use_job ? "job" : empty_context + ".Instance";
+			var cancel_job = use_job ? " job.Cancel (null);" : "";
 
 			using var sw = gen_info.OpenStream (opt.GetFileName ("__KotlinCoroutines__"));
 			sw.Write ($$"""
@@ -56,14 +58,7 @@ namespace generator.SourceWriters
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
 						readonly CancellationTokenRegistration registration;
-
-				""");
-			if (use_job)
-				sw.Write ($$"""
-						readonly {{job}} job = {{job_kt}}.Job (null);
-
-				""");
-			sw.Write ($$"""
+						{{job_field}}
 
 						Continuation (CancellationToken cancellationToken)
 						{
@@ -87,7 +82,7 @@ namespace generator.SourceWriters
 							return continuation.completion.Task;
 						}
 
-						public {{context}} Context => {{(use_job ? "job" : empty_context + ".Instance")}};
+						public {{context}} Context => {{context_value}};
 
 						public void ResumeWith (global::Java.Lang.Object result)
 						{
@@ -115,29 +110,13 @@ namespace generator.SourceWriters
 							registration.Unregister ();
 						}
 
-				""");
-			if (use_job)
-				sw.Write ("""
 						void Cancel ()
 						{
-							try {
-								job.Cancel (null);
-							} finally {
-								completion.TrySetCanceled (cancellationToken);
-							}
+							completion.TrySetCanceled (cancellationToken);{{cancel_job}}
 						}
-
-				""");
-			else
-				sw.Write ("""
-						void Cancel () => completion.TrySetCanceled (cancellationToken);
-
-				""");
-			sw.Write ("""
 					}
 				}
 
-				""");
-		}
+				""");		}
 	}
 }
