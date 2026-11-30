@@ -5,8 +5,6 @@
 
   <PropertyGroup>
     <TargetFramework>$(DotNetAndroidTargetFramework)</TargetFramework>
-    <LangVersion>preview</LangVersion>
-    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <SupportedOSPlatformVersion>$(AndroidMinimumDotNetApiLevel)</SupportedOSPlatformVersion>
     <RootNamespace>Java.Interop_Tests</RootNamespace>
     <AssemblyName>Java.Interop-Tests</AssemblyName>
@@ -20,11 +18,6 @@
 
   <ItemGroup>
     <PackageReference Include="Mono.Linq.Expressions" Version="2.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- JNIEnv is internal to Java.Interop and is not exposed to this Android test assembly. -->
-    <Compile Remove="Java.Interop\JniNativeInterfaceTests.cs" />
   </ItemGroup>
 
   <!-- Import Microsoft.NET.Sdk targets before our targets so we can override build/clean behavior -->

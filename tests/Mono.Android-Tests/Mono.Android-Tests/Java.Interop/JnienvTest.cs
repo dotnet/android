@@ -46,11 +46,12 @@ namespace Java.InteropTests
 		[TestMethod]
 		public void TestMyPaintColor ()
 		{
-			using (var p = new MyPaint ()) {
-				var g = JNIEnv.GetMethodID(p.Class.Handle, "getColor", "()I");
-				int c = JNIEnv.CallIntMethod(p.Handle, g);
+			using (var p = new MyPaint ())
+			using (var klass = p.Class) {
+				var g = JNIEnv.GetMethodID (klass.Handle, "getColor", "()I");
+				int c = JNIEnv.CallIntMethod (p.Handle, g);
 				Assert.AreEqual (0x11223344, c);
-				var s = JNIEnv.GetMethodID(p.Class.Handle, "setColor", "(I)V");
+				var s = JNIEnv.GetMethodID (klass.Handle, "setColor", "(I)V");
 				JNIEnv.CallVoidMethod (p.Handle, s, new JValue (0x22331144));
 				Assert.AreEqual (0x22331144, p.LastSetColor.ToArgb ());
 			}
@@ -70,13 +71,17 @@ namespace Java.InteropTests
 #pragma warning restore CA1422
 		}
 
+		/// <safety>
+		/// class_loader must remain a live JNI global reference until the native worker has joined.
+		/// </safety>
 		[DllImport ("reuse-threads")]
-		static extern int rt_register_type_on_new_thread (string java_type_namem, IntPtr class_loader);
+		static unsafe extern int rt_register_type_on_new_thread (string java_type_namem, IntPtr class_loader);
 
 		delegate void CB (IntPtr jnienv, IntPtr java_instance);
 
+		// The native fixture joins the worker before returning; the marshaled callback never outlives this call.
 		[DllImport ("reuse-threads")]
-		static extern int rt_invoke_callback_on_new_thread (CB cb);
+		static safe extern int rt_invoke_callback_on_new_thread (CB cb);
 
 		[TestMethod]
 		public void RegisterTypeOnNewNativeThread ()
@@ -84,7 +89,8 @@ namespace Java.InteropTests
 			var classLoader = Application.Context.ClassLoader;
 			if (classLoader == null)
 				throw new AssertFailedException ("Application context has no class loader");
-			int ret = rt_register_type_on_new_thread ("from.NewNativeThreadOne", classLoader.Handle);
+			// SAFETY: classLoader owns the global reference through the synchronous native worker join.
+			int ret = unsafe (rt_register_type_on_new_thread ("from.NewNativeThreadOne", classLoader.Handle));
 			GC.KeepAlive (classLoader);
 			Assert.AreEqual (0, ret, $"Java type registration on a new thread failed with code {ret}");
 		}
@@ -122,13 +128,9 @@ namespace Java.InteropTests
 			CB cb = (env, instance) => {
 				IntPtr priorEnvironment = JNIEnv.Handle;
 				// NOTE: this callback runs on a raw native pthread spawned by
-				// libreuse-threads.so and attached to the JVM. NUnit 3 replaces
-				// Console.Out with a TextCapture that resolves the current
-				// TestExecutionContext on every write; from a thread NUnit doesn't
-				// know about it tries to manufacture an AdhocContext and NREs in
-				// MethodWrapper.get_Name, which SIGABRTs the entire process and
-				// causes the test host to report "0 tests ran" for the assembly.
-				// Route diagnostics through Android.Util.Log instead.
+				// libreuse-threads.so and attached to the JVM, outside of any
+				// test execution context. Route diagnostics through
+				// Android.Util.Log instead of the test framework's captured Console.Out.
 				if (instance == IntPtr.Zero)
 					return;
 				using (var o = Java.Lang.Object.GetObject<Java.Lang.Object>(env, instance, JniHandleOwnership.DoNotTransfer)) {
@@ -184,7 +186,10 @@ namespace Java.InteropTests
 		{
 			try {
 				var lrefInstance = JNIEnv.AllocObject (typeof (JniEnvGenericHolder<>));
-				JNIEnv.FinishCreateInstance (lrefInstance, "()V"u8);
+				// SAFETY: The literal is terminated and the allocated local peer takes no arguments.
+				unsafe {
+					JNIEnv.FinishCreateInstance (lrefInstance, "()V"u8);
+				}
 				Assert.Fail ("SHOULD NOT BE REACHED: creation of open generic types is not supported");
 			} catch (NotSupportedException) {
 			}
@@ -217,8 +222,9 @@ namespace Java.InteropTests
 			// The element type only reaches the runtime as a Type through GetArray<T>, so nothing statically keeps
 			// its (IntPtr, JniHandleOwnership) constructor: the generated proxy for the open generic definition must.
 			IntPtr array;
-			using (var element = new T ()) {
-				array = JNIEnv.NewObjectArray (1, element.Class.Handle, element.Handle);
+			using (var element = new T ())
+			using (var klass = element.Class) {
+				array = JNIEnv.NewObjectArray (1, klass.Handle, element.Handle);
 			}
 			try {
 				var items = JNIEnv.GetArray<T> (array);
@@ -355,21 +361,24 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
-		[Ignore ("This crashes on the emulator")]
 		public void NewObjectArrayWithBadValues ()
 		{
+			IntPtr elementClass = JNIEnv.FindClass (typeof (Java.Lang.Object));
 			try {
-				JNIEnv.NewObjectArray (-1, JNIEnv.FindClass (typeof (Java.Lang.Object)));
-				Assert.Fail ("Must throw");
-			} catch (Java.Lang.OutOfMemoryError) {
-				//XXX shouldn't this exception be an ArgumentException?
-			}
+				var negativeLength = Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => JNIEnv.NewObjectArray (-1, elementClass));
+				Assert.AreEqual ("length", negativeLength.ParamName);
+				Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => JNIEnv.NewObjectArray (int.MinValue, elementClass, IntPtr.Zero));
+				Assert.ThrowsExactly<ArgumentException> (() => JNIEnv.NewObjectArray (1, IntPtr.Zero));
+				Assert.ThrowsExactly<ArgumentException> (() => JNIEnv.NewObjectArray (1, IntPtr.Zero, IntPtr.Zero));
 
-			try {
-				JNIEnv.NewObjectArray (1, IntPtr.Zero);
-				Assert.Fail ("Must throw");
-			} catch (Java.Lang.NullPointerException) {
-				//XXX shouldn't this exception be an ArgumentException?
+				IntPtr array = JNIEnv.NewObjectArray (0, elementClass);
+				try {
+					Assert.AreEqual (0, JNIEnv.GetArrayLength (array));
+				} finally {
+					JNIEnv.DeleteLocalRef (array);
+				}
+			} finally {
+				JNIEnv.DeleteGlobalRef (elementClass);
 			}
 		}
 
@@ -391,8 +400,9 @@ namespace Java.InteropTests
 		[TestMethod]
 		public void SetField_PermitNullValues ()
 		{
-			using (var resource = new Intent.ShortcutIconResource ()) {
-				var f = JNIEnv.GetFieldID (resource.Class.Handle, "packageName", "Ljava/lang/String;");
+			using (var resource = new Intent.ShortcutIconResource ())
+			using (var klass = resource.Class) {
+				var f = JNIEnv.GetFieldID (klass.Handle, "packageName", "Ljava/lang/String;");
 				Console.WriteLine ("# f=0x{0}", f.ToString ("x"));
 				resource.PackageName = null;
 				Assert.AreEqual (null, resource.PackageName);
@@ -402,10 +412,11 @@ namespace Java.InteropTests
 		[TestMethod, TestCategory ("Export")]
 		public void CreateTypeWithExportedMethods ()
 		{
-			using (var e = new ContainsExportedMethods ()) {
+			using (var e = new ContainsExportedMethods ())
+			using (var klass = e.Class) {
 				e.Exported ();
 				Assert.AreEqual (1, e.Count);
-				IntPtr m = JNIEnv.GetMethodID (e.Class.Handle, "Exported", "()V");
+				IntPtr m = JNIEnv.GetMethodID (klass.Handle, "Exported", "()V");
 				JNIEnv.CallVoidMethod (e.Handle, m);
 				Assert.AreEqual (2, e.Count);
 			}

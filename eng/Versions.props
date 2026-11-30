@@ -13,6 +13,7 @@
     <MicrosoftDotNetCecilPackageVersion>0.11.5-preview.26578.109</MicrosoftDotNetCecilPackageVersion>
     <MSTestPackageVersion>5.0.0-preview.26571.1</MSTestPackageVersion>
     <MicrosoftTestingExtensionsTrxReportPackageVersion>3.0.0-preview.26571.1</MicrosoftTestingExtensionsTrxReportPackageVersion>
+    <MicrosoftTestingExtensionsRetryPackageVersion>3.0.0-preview.26571.1</MicrosoftTestingExtensionsRetryPackageVersion>
     <SystemIOHashingPackageVersion>12.0.0-alpha.1.26578.109</SystemIOHashingPackageVersion>
     <SystemReflectionMetadataPackageVersion>11.0.0-preview.1.26104.118</SystemReflectionMetadataPackageVersion>
     <!-- Previous .NET Android version -->
