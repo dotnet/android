@@ -5,21 +5,23 @@ using System.Xml.Linq;
 
 using Microsoft.Android.Sdk.TrimmableTypeMap;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
+[DoNotParallelize]
 public class TrimmableTypeMapManifestAliasTests
 {
 	const string GeneratedActivityName = "crc64deadbeefcafebabe.UnnamedActivity";
 
-	[TestCase ("${applicationId}.UnnamedAlias", "my.app.UnnamedAlias")]
-	[TestCase (".legacy-alias", ".legacy-alias")]
-	[TestCase ("my.app.legacy-alias", "my.app.legacy-alias")]
-	[TestCase ("${applicationId}.legacy-alias", "my.app.legacy-alias")]
-	[TestCase ("${applicationId}.\u00a2Alias", "my.app.\u00a2Alias")]
-	[TestCase ("${applicationId}.for", "my.app.for")]
+	[TestMethod]
+	[DataRow ("${applicationId}.UnnamedAlias", "my.app.UnnamedAlias")]
+	[DataRow (".legacy-alias", ".legacy-alias")]
+	[DataRow ("my.app.legacy-alias", "my.app.legacy-alias")]
+	[DataRow ("${applicationId}.legacy-alias", "my.app.legacy-alias")]
+	[DataRow ("${applicationId}.\u00a2Alias", "my.app.\u00a2Alias")]
+	[DataRow ("${applicationId}.for", "my.app.for")]
 	public void ActivityAliasKeepsNameWhileRootingAndRewritingTarget (string aliasName, string expectedAliasName)
 	{
 		var peer = new JavaPeerInfo {
@@ -62,7 +64,7 @@ public class TrimmableTypeMapManifestAliasTests
 		Assert.AreEqual (GeneratedActivityName, (string) alias.Attribute (android + "targetActivity"));
 	}
 
-	[Test]
+	[TestMethod]
 	public void PackageNameTokenIsReplacedOnlyInGeneratedAttributes ()
 	{
 		var provider = new JavaPeerInfo {
@@ -110,7 +112,7 @@ public class TrimmableTypeMapManifestAliasTests
 		Assert.AreEqual ("my.app.permission.READ", (string) generatedProvider.Attribute (android + "readPermission"));
 	}
 
-	[Test]
+	[TestMethod]
 	public void InstrumentationEmitsIntentFilters ()
 	{
 		var peer = new JavaPeerInfo {
@@ -142,7 +144,7 @@ public class TrimmableTypeMapManifestAliasTests
 		var instrumentation = document.Root?.Element ("instrumentation");
 		Assert.IsNotNull (instrumentation);
 		CollectionAssert.AreEqual (new [] { "meta-data", "intent-filter", "property" },
-			instrumentation.Elements ().Select (element => element.Name.LocalName));
+			instrumentation.Elements ().Select (element => element.Name.LocalName).ToArray ());
 		var filter = instrumentation.Element ("intent-filter");
 		Assert.IsNotNull (filter);
 		XNamespace android = "http://schemas.android.com/apk/res/android";
@@ -151,7 +153,7 @@ public class TrimmableTypeMapManifestAliasTests
 		Assert.AreEqual ("my.app.TEST", (string) filter.Element ("category")?.Attribute (android + "name"));
 	}
 
-	[Test]
+	[TestMethod]
 	public void MultipleAssemblyApplicationAttributesAreRejected ()
 	{
 		var manifestGenerator = new ManifestGenerator {
@@ -169,14 +171,15 @@ public class TrimmableTypeMapManifestAliasTests
 			ApplicationAttributeCount = 2,
 		};
 
-		var exception = Assert.Throws<InvalidOperationException> (
+		var exception = Assert.ThrowsExactly<InvalidOperationException> (
 			() => manifestGenerator.Generate (manifest, [], assemblyInfo));
 		Assert.AreEqual ("There can be only one [assembly:Application] attribute defined.", exception.Message);
 	}
 
-	[TestCase ("", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory")]
-	[TestCase ("tools:replace=\"android:label\"", "net.dot.android.CoreClrAppComponentFactory", "android:label,android:appComponentFactory")]
-	[TestCase ("android:appComponentFactory=\"my.app.Factory\"", "my.app.Factory", null)]
+	[TestMethod]
+	[DataRow ("", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory")]
+	[DataRow ("tools:replace=\"android:label\"", "net.dot.android.CoreClrAppComponentFactory", "android:label,android:appComponentFactory")]
+	[DataRow ("android:appComponentFactory=\"my.app.Factory\"", "my.app.Factory", null)]
 	public void AppComponentFactoryIsAddedUnlessTemplateDeclaresOne (string applicationAttributes, string expectedFactory, string? expectedReplace)
 	{
 		var manifest = XDocument.Parse ($$"""
@@ -202,6 +205,6 @@ public class TrimmableTypeMapManifestAliasTests
 		Assert.IsNotNull (application);
 		Assert.AreEqual (expectedFactory, (string?) application.Attribute (android + "appComponentFactory"));
 		Assert.AreEqual (expectedReplace, (string?) application.Attribute (tools + "replace"));
-		StringAssert.Contains ("xmlns:tools=\"http://schemas.android.com/tools\"", document.ToString ());
+		Assert.Contains ("xmlns:tools=\"http://schemas.android.com/tools\"", document.ToString ());
 	}
 }
