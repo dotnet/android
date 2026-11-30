@@ -5,6 +5,9 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
@@ -39,6 +42,10 @@ namespace Xamarin.Android.Tasks
 		public bool UseTypeMapProguardConfiguration { get; set; }
 		public bool UseScopedTypeMapMembers { get; set; }
 		public string ObfuscationMode { get; set; } = "private-members";
+
+		// Final managed assemblies. Their [Register] Java types are the types that managed code can
+		// reference by name, so 'private-members' keeps only the names of these types.
+		public ITaskItem []? ManagedAssemblies { get; set; }
 
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
 		// therefore absent from the acw-map, so they must be kept explicitly when shrinking is enabled.
@@ -197,9 +204,13 @@ namespace Xamarin.Android.Tasks
 				}
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
-						WriteObfuscationRules (
-							xamcfg,
-							UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode);
+						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
+						var javaTypes = new SortedSet<string> (StringComparer.Ordinal);
+						var javaInterfaces = new SortedSet<string> (StringComparer.Ordinal);
+						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
+							ReadRegisteredJavaTypes (javaTypes, javaInterfaces);
+						}
+						WriteObfuscationRules (xamcfg, obfuscationMode, javaTypes, javaInterfaces);
 						xamcfg.WriteLine ();
 						xamcfg.Flush ();
 						if (UseTypeMapProguardConfiguration) {
@@ -265,7 +276,7 @@ namespace Xamarin.Android.Tasks
 
 		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
 
-		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode)
+		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, ICollection<string> javaTypes, ICollection<string> javaInterfaces)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
 				writer.WriteLine ("-dontobfuscate");
@@ -296,15 +307,78 @@ namespace Xamarin.Android.Tasks
 				throw new InvalidOperationException ($"Unsupported R8 obfuscation mode '{obfuscationMode}'.");
 			}
 
-			writer.WriteLine ("-keep,allowshrinking,allowoptimization class **");
-			writer.WriteLine ("-keepclassmembers,allowshrinking,allowoptimization class ** {");
-			writer.WriteLine ("   public protected *;");
-			writer.WriteLine ("}");
+			// Managed code finds bound Java types and members by name, so keep the names of the
+			// [Register] types in the managed assemblies. R8 can rename all other types.
+			foreach (var type in javaTypes) {
+				if (!javaInterfaces.Contains (type)) {
+					writer.WriteLine ($"-keep,allowshrinking,allowoptimization class {type} {{ public protected *; }}");
+				}
+			}
 			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot infer.
-			writer.WriteLine ("-keep,allowoptimization interface ** {");
-			writer.WriteLine ("   public protected *;");
-			writer.WriteLine ("}");
-			writer.WriteLine ("-keep,allowshrinking class * implements **");
+			// Proxy selection matches interface names only, so implementing classes can be renamed.
+			foreach (var type in javaInterfaces) {
+				writer.WriteLine ($"-keep,allowoptimization interface {type} {{ public protected *; }}");
+				writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {type}");
+			}
+		}
+
+		void ReadRegisteredJavaTypes (ISet<string> javaTypes, ISet<string> javaInterfaces)
+		{
+			if (ManagedAssemblies == null) {
+				return;
+			}
+			var seen = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+			foreach (var assembly in ManagedAssemblies) {
+				var path = Path.GetFullPath (assembly.ItemSpec);
+				if (seen.Add (path)) {
+					ReadRegisteredJavaTypes (path, javaTypes, javaInterfaces, Log);
+				}
+			}
+		}
+
+		internal static void ReadRegisteredJavaTypes (string assemblyPath, ISet<string> javaTypes, ISet<string> javaInterfaces, TaskLoggingHelper log)
+		{
+			using var stream = File.OpenRead (assemblyPath);
+			using var pe = new PEReader (stream);
+			if (!pe.HasMetadata) {
+				return;
+			}
+			var reader = pe.GetMetadataReader ();
+			if (!reader.IsAssembly || !ContainsRegisteredTypes (reader)) {
+				return;
+			}
+			foreach (var handle in reader.TypeDefinitions) {
+				var type = reader.GetTypeDefinition (handle);
+				foreach (var attributeHandle in type.GetCustomAttributes ()) {
+					var attribute = reader.GetCustomAttribute (attributeHandle);
+					if (reader.GetCustomAttributeFullName (attribute, log) != "Android.Runtime.RegisterAttribute") {
+						continue;
+					}
+					var args = attribute.GetCustomAttributeArguments ();
+					if (args.FixedArguments.Length > 0 && args.FixedArguments [0].Value is string jniName && jniName.Length > 0) {
+						var javaName = jniName.Replace ('/', '.');
+						javaTypes.Add (javaName);
+						if ((type.Attributes & TypeAttributes.Interface) != 0) {
+							javaInterfaces.Add (javaName);
+						}
+					}
+					break;
+				}
+			}
+		}
+
+		// Only Mono.Android and the assemblies that reference it can declare [Register] types.
+		static bool ContainsRegisteredTypes (MetadataReader reader)
+		{
+			if (reader.StringComparer.Equals (reader.GetAssemblyDefinition ().Name, "Mono.Android")) {
+				return true;
+			}
+			foreach (var handle in reader.AssemblyReferences) {
+				if (reader.StringComparer.Equals (reader.GetAssemblyReference (handle).Name, "Mono.Android")) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		// ProGuard "global" options that affect the whole build and are not allowed inside

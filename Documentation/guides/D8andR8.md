@@ -112,6 +112,24 @@ CoreCLR generates `proguard/proguard_project_references.cfg` from the
 untrimmed publish assemblies in each inner RID build before R8 runs.
 Disabling managed trimming does not disable Java shrinking or optimization.
 
+When this pipeline is not used and `AndroidR8ObfuscationMode` is
+`private-members` (the default), the `R8` task reads the `[Register]` Java
+types of the final managed assemblies (`@(_ResolvedAssemblies)`) and writes
+keep rules for these types only into `proguard/proguard_xamarin.cfg`:
+
+```
+-keep,allowshrinking,allowoptimization class example.Bound { public protected *; }
+-keep,allowoptimization interface example.IBound { public protected *; }
+-keep,allowshrinking,allowobfuscation class * implements example.IBound
+```
+
+Managed code finds these types and their members by name. R8 can rename
+all other Java types, for example library-internal AndroidX and Kotlin
+classes. Classes that implement a registered interface are not optimized,
+because managed interface proxy selection uses `Class.getInterfaces()`.
+Their names can change, because proxy selection matches interface names
+only.
+
 # Runtime JNI remapping
 
 [`AndroidR8ObfuscationMode=runtime-remapping`](../docs-mobile/building-apps/build-properties.md#androidr8obfuscationmode)

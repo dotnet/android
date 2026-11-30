@@ -58,17 +58,14 @@ namespace Xamarin.Android.Build.Tests
 		public void WritePrivateMemberObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "private-members");
+			R8.WriteObfuscationRules (writer, "private-members",
+				javaTypes: ["android.view.View$OnClickListener", "androidx.example.Bound"],
+				javaInterfaces: ["android.view.View$OnClickListener"]);
 
 			var expected = """
-				-keep,allowshrinking,allowoptimization class **
-				-keepclassmembers,allowshrinking,allowoptimization class ** {
-				   public protected *;
-				}
-				-keep,allowoptimization interface ** {
-				   public protected *;
-				}
-				-keep,allowshrinking class * implements **
+				-keep,allowshrinking,allowoptimization class androidx.example.Bound { public protected *; }
+				-keep,allowoptimization interface android.view.View$OnClickListener { public protected *; }
+				-keep,allowshrinking,allowobfuscation class * implements android.view.View$OnClickListener
 
 				""";
 			Assert.AreEqual (expected.ReplaceLineEndings (System.Environment.NewLine), writer.ToString ());
@@ -78,7 +75,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteDisabledObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "disabled");
+			R8.WriteObfuscationRules (writer, "disabled", [], []);
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
@@ -87,7 +84,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteRuntimeRemappingRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "runtime-remapping");
+			R8.WriteObfuscationRules (writer, "runtime-remapping", [], []);
 
 			var rules = writer.ToString ();
 			Assert.DoesNotContain ("-dontobfuscate", rules);
