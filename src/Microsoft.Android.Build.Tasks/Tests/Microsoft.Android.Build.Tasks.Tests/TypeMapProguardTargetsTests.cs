@@ -692,7 +692,7 @@ public class TypeMapProguardTargetsTests : BaseTest
 		string.Concat (names.Select (name => $"-keep class {name}\n-keep interface {name}\n"));
 
 	static string MemberRules (params string [] names) =>
-		string.Concat (names.Select (name => $"-keepclassmembers class {name} {{ *; }}\n-keepclassmembers interface {name} {{ *; }}\n"));
+		string.Concat (names.Select (name => $"-keepclassmembers class {name} {{ public protected *; native <methods>; }}\n-keepclassmembers interface {name} {{ public protected *; native <methods>; }}\n"));
 
 	string CreateProject (string runtime, params string [] sourceItems)
 	{
