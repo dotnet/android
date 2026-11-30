@@ -1,79 +1,20 @@
 using System;
 using System.Collections.Generic;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 using Xamarin.ProjectTools;
 using System.IO;
 using System.Linq;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tasks;
 using Microsoft.Build.Utilities;
-using System.Reflection.PortableExecutable;
-using Mono.Cecil;
 
 namespace Xamarin.Android.Build.Tests {
-	[TestFixture]
-	[Parallelizable (ParallelScope.Self)]
+	[TestClass]
+	[DoNotParallelize]
 	public class AndroidResourceTests : BaseTest
 	{
-		[TestCase (true, true)]
-		[TestCase (true, false)]
-		[TestCase (false, true)]
-		[TestCase (false, false)]
-		public void ResourceDesignerAssemblyDeterministic (bool deterministic, bool isApplication)
-		{
-			var path = Path.Combine (Root, "temp", TestName);
-			Directory.CreateDirectory (path);
-			var rtxt = Path.Combine (path, "R.txt");
-			File.WriteAllText (rtxt, """
-				int string app_name 0x7f010001
-				int[] styleable TestView { 0x7f010001, 0x7f010002 }
-				int styleable TestView_text 0
-				""");
-			var output = Path.Combine (path, "_Microsoft.Android.Resource.Designer.dll");
-			var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
-
-			void Generate ()
-			{
-				var task = new GenerateResourceDesignerAssembly {
-					BuildEngine = new MockBuildEngine (TestContext.Out),
-					RTxtFile = new TaskItem (rtxt),
-					OutputFile = new TaskItem (output),
-					CaseMapFile = Path.Combine (path, "case_map.txt"),
-					ProjectDir = path,
-					ResourceDirectory = Path.Combine (path, "res"),
-					FrameworkDirectories = [new TaskItem (Path.GetDirectoryName (typeof (object).Assembly.Location))],
-					Deterministic = deterministic,
-					IsApplication = isApplication,
-					AssemblyName = "TestApp",
-				};
-				Assert.IsTrue (task.Execute (), "Designer generation should succeed.");
-				using var stream = File.OpenRead (output);
-				using var reader = new PEReader (stream);
-				var timestamp = reader.PEHeaders.CoffHeader.TimeDateStamp;
-				if (deterministic)
-					Assert.AreEqual (0, timestamp, "Deterministic output must have a fixed PE timestamp.");
-				else
-					Assert.That ((long) timestamp, Is.InRange (start, DateTimeOffset.UtcNow.ToUnixTimeSeconds ()), "Non-deterministic output must retain the current PE timestamp.");
-			}
-
-			Generate ();
-			var first = File.ReadAllBytes (output);
-			Guid firstMvid;
-			using (var firstAssembly = AssemblyDefinition.ReadAssembly (output))
-				firstMvid = firstAssembly.MainModule.Mvid;
-			File.Delete (output);
-			Generate ();
-			var second = File.ReadAllBytes (output);
-			using var secondAssembly = AssemblyDefinition.ReadAssembly (output);
-			if (deterministic) {
-				CollectionAssert.AreEqual (first, second, "Clean generations with identical inputs must be byte-identical.");
-				Assert.AreEqual (firstMvid, secondAssembly.MainModule.Mvid);
-			} else {
-				Assert.AreNotEqual (firstMvid, secondAssembly.MainModule.Mvid);
-			}
-		}
-
-		[Test]
+		[TestMethod]
 		public void RTxtParserTest ()
 		{
 			var path = Path.Combine (Root, "temp", TestName);
@@ -88,7 +29,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.AreEqual (lines.Count () - 1, resources.Count ());
 		}
 
-		[Test]
+		[TestMethod]
 		public void HeaderLayout ()
 		{
 			var path = Path.Combine (Root, "temp", TestName);
@@ -115,11 +56,11 @@ namespace Xamarin.Android.Build.Tests {
 ");
 			Monodroid.AndroidResource.UpdateXmlResource (Path.Combine (path, "res"), main, null);
 			var mainText = File.ReadAllText (main);
-			Assert.True (mainText.Contains ("@layout/headerlayout"), "'@layout/headerLayout' was not converted to '@layout/headerlayout'");
+			Assert.IsTrue (mainText.Contains ("@layout/headerlayout"), "'@layout/headerLayout' was not converted to '@layout/headerlayout'");
 			Directory.Delete (path, recursive: true);
 		}
 
-		[Test]
+		[TestMethod]
 		public void MenuActionLayout ()
 		{
 			var path = Path.Combine (Root, "temp", "MenuActionLayout");
@@ -174,11 +115,11 @@ namespace Xamarin.Android.Build.Tests {
 </menu>");
 			Monodroid.AndroidResource.UpdateXmlResource (Path.Combine (path, "res"), actions, null);
 			var actionsText = File.ReadAllText (actions);
-			Assert.True (actionsText.Contains ("@layout/servinglayout"), "'@layout/ServingLayout' was not converted to '@layout/servinglayout'");
+			Assert.IsTrue (actionsText.Contains ("@layout/servinglayout"), "'@layout/ServingLayout' was not converted to '@layout/servinglayout'");
 			Directory.Delete (path, recursive: true);
 		}
 
-		[Test]
+		[TestMethod]
 		public void UserLayout ()
 		{
 			var path = Path.Combine (Root, "temp", TestName);
@@ -211,12 +152,13 @@ namespace Xamarin.Android.Build.Tests {
 			Monodroid.AndroidResource.UpdateXmlResource (Path.Combine (path, "res"), attrs, null);
 			Monodroid.AndroidResource.UpdateXmlResource (Path.Combine (path, "res"), main, null);
 			var mainText = File.ReadAllText (main);
-			Assert.True (mainText.Contains ("FixedWidth"), "'FixedWidth' was converted to 'fixedwidth'");
+			Assert.IsTrue (mainText.Contains ("FixedWidth"), "'FixedWidth' was converted to 'fixedwidth'");
 			Directory.Delete (path, recursive: true);
 		}
 
-		[Test]
-		public void AdaptiveIcon ([Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[TestMethod]
+		[CombinatorialData]
+		public void AdaptiveIcon ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {

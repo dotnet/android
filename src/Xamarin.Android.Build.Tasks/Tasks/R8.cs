@@ -225,6 +225,7 @@ namespace Xamarin.Android.Tasks
 				WriteArg (response, "--no-minification");
 				// Rules to turn off optimizations
 				var temp = Path.GetTempFileName ();
+				tempFiles.Add (temp);
 				var lines = new List<string> {
 					"-dontoptimize",
 					"-dontpreverify",
@@ -239,7 +240,6 @@ namespace Xamarin.Android.Tasks
 					lines.Add ($"-printmapping \"{Path.GetFullPath (ProguardMappingFileOutput)}\"");
 				}
 				File.WriteAllLines (temp, lines);
-				tempFiles.Add (temp);
 				WriteArg (response, "--pg-conf");
 				WriteArg (response, temp);
 			}
@@ -286,6 +286,10 @@ namespace Xamarin.Android.Tasks
 				writer.WriteLine ("-keepclassmembernames class * { <fields>; }");
 				writer.WriteLine ("-keepnames public class *");
 				writer.WriteLine ("-keepnames class **$*");
+				// Kotlin value-class structs call these helpers by name over JNI.
+				writer.WriteLine ("-keepclassmembernames class * { *** box?impl(...); *** unbox?impl(...); *** constructor?impl(...); }");
+				// Kotlin default-argument overloads call these helpers by name over JNI.
+				writer.WriteLine ("-keepclassmembernames class * { static *** *$default(...); }");
 				return;
 			}
 			if (!string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {

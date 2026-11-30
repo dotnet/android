@@ -70,8 +70,7 @@ static class JavaMarshalRegisteredPeers
 		CollectPeers ();
 
 		var r = value.PeerReference;
-		if (!r.IsValid)
-			throw new ObjectDisposedException (value.GetType ().FullName);
+		ObjectDisposedException.ThrowIf (!r.IsValid, value);
 
 		if (r.Type != JniObjectReferenceType.Global) {
 			value.SetPeerReference (r.NewGlobalRef ());
@@ -91,8 +90,10 @@ static class JavaMarshalRegisteredPeers
 					RegisteredInstances [key] = peers;
 					return;
 				}
-				if (result == PeerReconciliationResult.Keep)
+				if (result == PeerReconciliationResult.Keep) {
+					GC.KeepAlive (value);
 					return;
+				}
 			}
 
 			peers.Add (new ReferenceTrackingHandle (value));
@@ -116,7 +117,9 @@ static class JavaMarshalRegisteredPeers
 		replacement = default;
 		if (registered.Target is not IJavaPeerable target)
 			return PeerReconciliationResult.NoMatch;
-		if (!JniEnvironment.Types.IsSameObject (target.PeerReference, value.PeerReference))
+		bool same = JniEnvironment.Types.IsSameObject (target.PeerReference, value.PeerReference);
+		GC.KeepAlive (target);
+		if (!same)
 			return PeerReconciliationResult.NoMatch;
 
 		// JNIEnv.NewObject/JNIEnv.CreateInstance() compatibility.
@@ -191,8 +194,7 @@ static class JavaMarshalRegisteredPeers
 		// Remove any collected contexts before modifying RegisteredInstances
 		CollectPeers ();
 
-		if (value == null)
-			throw new ArgumentNullException (nameof (value));
+		ArgumentNullException.ThrowIfNull (value);
 
 		lock (s_instancesLock) {
 			int key = value.JniIdentityHashCode;

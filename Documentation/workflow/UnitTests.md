@@ -4,11 +4,9 @@ Unit test infrastructure for .NET for Android.
 
 # Tools
 
-Most of our unit test infrastructure uses NUnit.
-Many of the BCL tests for Classic Xamarin.Android rely on an xUnit test runner.
-
- 1. [NUnit](https://github.com/nunit/nunit)
- 2. [xUnit](https://github.com/xunit/xunit)
+Our unit tests use [MSTest](https://github.com/microsoft/testfx) and run on
+[Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro)
+(MTP). The repository `global.json` selects MTP for `dotnet test`.
 
 # Project Test Types
 
@@ -26,7 +24,7 @@ There are five types of unit tests within this repo:
     MSBuild Integration Tests, these exercise an entire MSBuild "pipeline"
     *and also* install and run the resulting app on-device.
 
- 4. [On-Device Unit Tests](#device-unit-tests): A set of NUnit unit tests which
+ 4. [On-Device Unit Tests](#device-unit-tests): A set of runtime unit tests which
     run on-device.
 
  5. [Other Tests](#other-tests): Tests which don't easily fit into the previous
@@ -63,13 +61,13 @@ To run ALL the [MSBuild Integration Tests](#msbuild-integration-tests) *and*
 all the [MSBuild Task Unit Tests](#msbuild-task-tests), run:
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll
 ```
 
 To run ALL the supported [Device Integration Tests](#devive-integration-tests), run:
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/net7.0/MSBuildDeviceIntegration.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/net7.0/MSBuildDeviceIntegration.dll
 ```
 
 If no Android device is attached, then the emulator will be created.
@@ -79,20 +77,20 @@ Android device should be used when running Device Integration Tests.
 To run a specific test you can use the `Name=Value` argument for `--filter`,
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll --filter=Name=BuildBasicApplication
+./dotnet-local.sh test --test-modules bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll --filter=Name=BuildBasicApplication
 ```
 
 If the test has arguments then the `=` will not match the name. Instead use the `~`,
 this does a "Contains" check for the Name.
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll --filter=Name~BuildBasicApplication
+./dotnet-local.sh test --test-modules bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll --filter=Name~BuildBasicApplication
 ```
 
-To list all the available tests use the `-lt` argument
+To list all the available tests use the `--list-tests` argument
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll -lt
+./dotnet-local.sh test --test-modules bin/TestDebug/net7.0/Xamarin.Android.Build.Tests.dll --list-tests
 ```
 
 ## Running on Windows
@@ -103,13 +101,13 @@ To run ALL the [MSBuild Integration Tests](#msbuild-integration-tests) *and*
 all the [MSBuild Task Unit Tests](#msbuild-task-tests), run:
 
 ```cmd
-dotnet-local.cmd test bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll
+dotnet-local.cmd test --test-modules bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll
 ```
 
 To run ALL the supported [Device Integration Tests](#devive-integration-tests), runs:
 
 ```cmd
-dotnet-local.cmd test bin\TestDebug\MSBuildDeviceIntegration\net7.0\MSBuildDeviceIntegration.dll
+dotnet-local.cmd test --test-modules bin\TestDebug\MSBuildDeviceIntegration\net7.0\MSBuildDeviceIntegration.dll
 ```
 
 If no Android device is attached, then the emulator will be created.
@@ -119,20 +117,20 @@ Android device should be used when running Device Integration Tests.
 To run a specific test you can use the `Name=Value` argument for the `--filter`,
 
 ```cmd
-dotnet-local.cmd test bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll --filter=Name=BuildBasicApplication
+dotnet-local.cmd test --test-modules bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll --filter=Name=BuildBasicApplication
 ```
 
 If the test has arguments then the `=` will not match the name. Instead use the `~`,
 this does a "Contains" check for the Name.
 
 ```sh
-./dotnet-local.cmd test bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll --filter=Name~BuildBasicApplication
+./dotnet-local.cmd test --test-modules bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll --filter=Name~BuildBasicApplication
 ```
 
-To list all the available tests use the `-lt` argument
+To list all the available tests use the `--list-tests` argument
 
 ```cmd
-dotnet-local.cmd test bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll -lt
+dotnet-local.cmd test --test-modules bin\TestDebug\net7.0\Xamarin.Android.Build.Tests.dll --list-tests
 ```
 
 # Writing Tests
@@ -235,7 +233,7 @@ If you are testing if a `Task` produces a specific error it will need its own
 `MockBuildEngine`, just in case the test is run in parallel.
 
 ```csharp
-var engine = new MockBuildEngine (TestContext.Out);
+var engine = new MockBuildEngine (Console.Out);
 ```
 
 Once you have a `MockBuildEngine` you can then create an instance
@@ -265,7 +263,7 @@ If you want to capture warnings and errors you need to provide the
 var errors   = new List<BuildErrorEventArgs> ();
 var warnings = new List<BuildWarningEventArgs> ();
 var messages = new List<BuildMessageEventArgs> ();
-var engine   = new MockBuildEngine (TestContext.Out, errors: errors, warnings: warnings messages: messages);
+var engine   = new MockBuildEngine (Console.Out, errors: errors, warnings: warnings messages: messages);
 ```
 
 You can then check these collections for specific output from the `Task`.
@@ -273,12 +271,12 @@ You can then check these collections for specific output from the `Task`.
 Putting it all together
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyTaskShouldSucceedWithNoWarnings
 {
     var warnings = new List<BuildWarningEventArgs> ();
     var messages = new List<BuildMessageEventArgs> ();
-    var engine   = new MockBuildEngine (TestContext.Out, warnings: warnings);
+    var engine   = new MockBuildEngine (Console.Out, warnings: warnings);
     var task     = new MyTask () {
         BuildEngine = engine,
     };
@@ -292,12 +290,12 @@ properties to the Task can be done just like setting normal properties.
 This way you can test out all sorts of scenarios.
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyTaskShouldSucceedWithNoWarnings
 {
     var warnings = new List<BuildWarningEventArgs> ();
     var messages = new List<BuildMessageEventArgs> ();
-    var engine   = new MockBuildEngine (TestContext.Out, warnings: warnings);
+    var engine   = new MockBuildEngine (Console.Out, warnings: warnings);
     var task     = new MyTask () {
         BuildEngine = engine,
         SomeItem    = new TaskItem ("somefile.txt"),
@@ -342,8 +340,10 @@ The `WaitForActivityToStart()` method is the one which monitors the
 `adb logcat` output to detect when the app starts.
 
 ```csharp
-[Test]
-public void MyAppShouldRun ([Values (true, false)] bool isRelease)
+[TestMethod]
+[DataRow (true)]
+[DataRow (false)]
+public void MyAppShouldRun (bool isRelease)
 {
     var proj = new XamarinAndroidApplicationProject () {
         IsRelease = isRelease,
@@ -368,7 +368,7 @@ click a specific part of the screen. While the method is called `ClickButton()`
 it actually sends a `tap` to the screen at a specific point.
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyAppShouldRunAndRespondToClick ()
 {
     var proj = new XamarinAndroidApplicationProject ();
@@ -391,8 +391,8 @@ public void MyAppShouldRunAndRespondToClick ()
 ## On-Device Unit Tests
 
 There are a category of tests which run on the device itself, these test the
-runtime behaviour. The main runtime tests use stock `NUnit` through Microsoft
-Testing Platform (MTP). We build and install them within the repo, then run
+runtime behaviour. The main runtime tests use MSTest through Microsoft Testing
+Platform (MTP). We build and install them within the repo, then run
 `dotnet test` from the test project directory.
 
 These tests are generally found in:
@@ -416,11 +416,17 @@ For example:
 
 Pass the same `-c` and `-p:` properties to both commands. After running the
 tests, `.trx` result files will be created under `bin/TestDebug/TestResults`.
+To run a subset, pass `-p:IncludeCategories=<Category>` to both commands;
+`--filter` is not supported.
+
+`MSTest.SourceGeneration` registers the tests at build time, so test assemblies
+don't need to be rooted for test discovery. Use `TrimmerRoots.xml` only for code
+the tests reach via reflection, Java, or native code.
 
 The following is an example unit test.
 
 ```csharp
-[Test]
+[TestMethod]
 public void ApplicationContextIsApp ()
 {
     Assert.IsTrue (Application.Context is App);

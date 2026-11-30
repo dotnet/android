@@ -33,7 +33,7 @@ namespace Xamarin.Android.Tasks
 		CodeTypeDeclaration layout, ids, drawable, strings, colors, dimension, raw, animator, animation, attrib, boolean, font, ints, interpolators, menu, mipmaps, plurals, styleable, style, arrays, xml, transition;
 		Dictionary<string, string> map;
 		bool app;
-		SortedDictionary<string, CodeTypeDeclaration> custom_types = new SortedDictionary<string, CodeTypeDeclaration> ();
+		SortedDictionary<string, CodeTypeDeclaration> custom_types = new SortedDictionary<string, CodeTypeDeclaration> (StringComparer.Ordinal);
 		List<CodeTypeDeclaration> declarationIds = new List<CodeTypeDeclaration> ();
 		List<CodeTypeDeclaration> typeIds = new List<CodeTypeDeclaration> ();
 		Dictionary<CodeMemberField, CodeMemberField []> arrayMapping = new Dictionary<CodeMemberField, CodeMemberField []> ();
@@ -384,7 +384,7 @@ namespace Xamarin.Android.Tasks
 		CodeMemberField CreateIntField (CodeTypeDeclaration parentType, string name, int value = -1)
 		{
 			string mappedName = ResourceIdentifier.GetResourceName (parentType.Name, name, map, Log);
-			CodeMemberField f = (CodeMemberField)parentType.Members.OfType<CodeTypeMember> ().FirstOrDefault (x => string.Compare (x.Name, mappedName, StringComparison.Ordinal) == 0);
+			CodeMemberField f = (CodeMemberField)parentType.Members.OfType<CodeTypeMember> ().FirstOrDefault (x => string.Equals (x.Name, mappedName, StringComparison.Ordinal));
 			if (f != null)
 				return f;
 			f = new CodeMemberField (typeof (int), mappedName) {
@@ -404,7 +404,7 @@ namespace Xamarin.Android.Tasks
 		CodeMemberField CreateIntArrayField (CodeTypeDeclaration parentType, string name, int count, params int[] values)
 		{
 			string mappedName = ResourceIdentifier.GetResourceName (parentType.Name, name, map, Log);
-			CodeMemberField f = (CodeMemberField)parentType.Members.OfType<CodeTypeMember> ().FirstOrDefault (x => string.Compare (x.Name, mappedName, StringComparison.Ordinal) == 0);
+			CodeMemberField f = (CodeMemberField)parentType.Members.OfType<CodeTypeMember> ().FirstOrDefault (x => string.Equals (x.Name, mappedName, StringComparison.Ordinal));
 			if (f != null)
 				return f;
 			f = new CodeMemberField (typeof (int []), name) {

@@ -5,19 +5,37 @@ using System.Runtime.InteropServices;
 
 using Java.Interop;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Java.InteropTests {
 
-	[TestFixture]
-	[NonParallelizable]
-	[Category ("JniRegistrationSafety")]
-	[Category ("NativeAOTIgnore")]
+	[TestClass]
+	[DoNotParallelize]
+	[TestCategory ("JniRegistrationSafety")]
+	[TestCategory ("NativeAOTIgnore")]
 	public class JniNativeRegistrationTests {
 
 		const string ClassName = "net/dot/jni/test/RegisterNativesTestType";
 
-		[Test]
+		[TestMethod]
+		[TestCategory ("JniModifiedUtf8")]
+		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
+		public void RegisterNativeMethods_RejectsNullNameOrSignature ()
+		{
+			using (var type = new JniType (ClassName)) {
+				var nullName = default (JniNativeMethodRegistration);
+				nullName.Signature = "()V";
+				nullName.Marshaler = new Action (() => {});
+				var nullSignature = default (JniNativeMethodRegistration);
+				nullSignature.Name = "x";
+				nullSignature.Marshaler = new Action (() => {});
+				// SAFETY: Null names and signatures are rejected before JNI can retain the callback.
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Name), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullName); } }).ParamName);
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Signature), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullSignature); } }).ParamName);
+			}
+		}
+
+		[TestMethod]
 		public void RetainsTransferredArrayUntilUnregistration ()
 		{
 			using (var type = new JniType (ClassName)) {
@@ -44,7 +62,7 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void RuntimeRetainsOwnerAfterSuccessfulRegistration ()
 		{
 			var references = RegisterWithoutKeepingOwner ();
@@ -65,7 +83,7 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
 		public void RegistrationFailurePropagatesJavaException ()
 		{
@@ -76,7 +94,7 @@ namespace Java.InteropTests {
 					new JniNativeMethodRegistration ("__missing_native_method__", "(II)I", callback),
 				};
 				try {
-					var error = Assert.Throws<Java.Lang.NoSuchMethodError> (() => {
+					var error = Assert.ThrowsExactly<Java.Lang.NoSuchMethodError> (() => {
 						unsafe {
 							// SAFETY: Callback matches JNI; the caller keeps methods rooted through fixture cleanup.
 							type.RegisterNativeMethods (methods);
@@ -96,8 +114,9 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[TestCase (false)]
-		[TestCase (true)]
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
 		public void PreparationFailureAllowsValidRetry (bool alreadyTracked)
 		{
 			using (var type = new JniType (ClassName)) {
@@ -116,7 +135,7 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void PreparationFailurePreservesPreviousRegistration ()
 		{
 			using (var type = new JniType (ClassName)) {
@@ -131,7 +150,7 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void DisposingAfterPreparationFailurePreservesOtherOwner ()
 		{
 			using (var owner = new JniType (ClassName)) {
@@ -146,7 +165,7 @@ namespace Java.InteropTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void DisposeUnregistersMethodsAndReleasesOwner ()
 		{
 			var references = RegisterAndDispose ();
@@ -168,7 +187,7 @@ namespace Java.InteropTests {
 					Assert.IsFalse (owner.PeerReference.IsValid);
 					Assert.IsTrue (independent.PeerReference.IsValid);
 
-					var error = Assert.Throws<Java.Lang.UnsatisfiedLinkError> (() => InvokeAdd (independent));
+					var error = Assert.ThrowsExactly<Java.Lang.UnsatisfiedLinkError> (() => InvokeAdd (independent));
 					if (error == null)
 						throw new InvalidOperationException ("The disposed owner's native method is still registered.");
 					error.Dispose ();
@@ -212,7 +231,7 @@ namespace Java.InteropTests {
 				new JniNativeMethodRegistration ("add", "(II)I", callback),
 				default (JniNativeMethodRegistration),
 			};
-			var error = Assert.Throws<ArgumentException> (() => {
+			var error = Assert.ThrowsExactly<ArgumentException> (() => {
 				unsafe {
 					// SAFETY: The valid callback matches JNI; the null marshaler must be rejected before JNI.
 					type.RegisterNativeMethods (methods);
@@ -236,10 +255,12 @@ namespace Java.InteropTests {
 
 		static int InvokeAdd (JniType type)
 		{
-			var constructor = JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "<init>", "()V");
-			var instance = JniEnvironment.Object.NewObject (type.PeerReference, constructor);
+			// SAFETY: The live type and terminated managed signatures identify its no-argument constructor.
+			var constructor = unsafe (JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "<init>", "()V"));
+			var instance = unsafe (JniEnvironment.Object.NewObject (type.PeerReference, constructor));
 			try {
-				var method = JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "add", "(II)I");
+				// SAFETY: The live type and managed signatures identify the registered (II)I method.
+				var method = unsafe (JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "add", "(II)I"));
 				unsafe {
 					// SAFETY: JNI synchronously reads this two-element argument buffer for the matching (II)I method.
 					var args = stackalloc JniArgumentValue [2];

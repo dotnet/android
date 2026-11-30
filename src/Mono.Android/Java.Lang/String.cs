@@ -13,15 +13,13 @@ namespace Java.Lang {
 
 		static char[] ValidateData (char[] data)
 		{
-			if (data == null)
-				throw new ArgumentNullException ("data");
+			ArgumentNullException.ThrowIfNull (data);
 			return data;
 		}
 
 		static int GetLength (char[] data)
 		{
-			if (data == null)
-				throw new ArgumentNullException ("data");
+			ArgumentNullException.ThrowIfNull (data);
 			return data.Length;
 		}
 
@@ -45,8 +43,11 @@ namespace Java.Lang {
 
 		public override string ToString ()
 		{
-			// SAFETY: this String peer supplies the live CharSequence reference during ToString; the JNI result is marshaled synchronously.
-			return unsafe(JNIEnv.GetCharSequence (Handle, JniHandleOwnership.DoNotTransfer)!);
+			// SAFETY: this String peer supplies the live CharSequence reference during ToString,
+			// retained by GC.KeepAlive (this); the JNI result is marshaled synchronously.
+			string result = unsafe (JNIEnv.GetCharSequence (Handle, JniHandleOwnership.DoNotTransfer)!);
+			GC.KeepAlive (this);
+			return result;
 		}
 	}
 }

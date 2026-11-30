@@ -4,14 +4,59 @@ using System.Diagnostics;
 using System.Linq;
 using System.IO;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Tools.Tests
 {
-	[TestFixture]
+	[TestClass]
 	public class JdkInfoTests
 	{
-		[Test]
+		[TestMethod]
+		[DataRow ("JI_JAVA_HOME")]
+		[DataRow ("JAVA_HOME")]
+		[DataRow ("PATH")]
+		public void FindJdk_UsesEnvironment (string variable)
+		{
+			var root = Path.Combine (Path.GetTempPath (), Guid.NewGuid ().ToString ("N"));
+			try {
+				CreateFauxJdk (root, "999.123.456", "", OS.IsWindows ? "%DISCOVERY_JAVA_VERSION%" : "$DISCOVERY_JAVA_VERSION");
+				var project = Path.Combine (root, "project");
+				if (variable == "PATH") {
+					Directory.CreateDirectory (project);
+					File.WriteAllText (Path.Combine (project, "probe.txt"), "");
+					var java = Path.Combine (root, "bin", OS.IsWindows ? "java.cmd" : "java");
+					File.WriteAllText (java, (OS.IsWindows ?
+						"@if not exist probe.txt exit /b 1\n" :
+						"#!/bin/sh\n[ -f probe.txt ] || exit 1\n") + File.ReadAllText (java));
+				}
+				var messages    = new List<string> ();
+				var environment = new Dictionary<string, string> {
+					[OS.IsWindows && variable == "PATH" ? "Path" : variable] = variable == "PATH" ? Path.Combine ("..", "bin") : root,
+					[OS.IsWindows ? "PathExt" : "PATHEXT"] = ".CMD",
+					["DISCOVERY_JAVA_VERSION"] = variable,
+				};
+				if (variable != "JI_JAVA_HOME")
+					environment ["JI_JAVA_HOME"] = Path.Combine (root, "missing");
+				if (Environment.GetEnvironmentVariable ("SystemRoot") is string systemRoot)
+					environment ["SystemRoot"] = systemRoot;
+				var versionRange = new Version (999, 123, 456);
+				Action<TraceLevel, string> logger = (_, message) => messages.Add (message);
+				var jdk = variable == "PATH"
+					? JdkInfo.FindJdk (logger, null, versionRange, versionRange, environment, project)
+					: JdkInfo.FindJdk (logger, null, versionRange, versionRange, environment);
+				Assert.IsNotNull (jdk);
+				Assert.AreEqual (root, jdk.HomePath);
+				Assert.AreEqual ($"${variable}", jdk.Locator);
+				Assert.IsTrue (jdk.GetJavaSettingsPropertyValue ("java.version", out var version));
+				Assert.AreEqual (variable, version);
+				if (variable != "JI_JAVA_HOME")
+					Assert.IsTrue (messages.Any (message => message.Contains ("$JI_JAVA_HOME") && message.Contains ("missing")));
+			} finally {
+				Directory.Delete (root, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		public void GetKnownSystemJdkInfos_PrefersJiJavaHome ()
 		{
 			var previous = Environment.GetEnvironmentVariable ("JI_JAVA_HOME", EnvironmentVariableTarget.Process);
@@ -28,26 +73,26 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void Constructor_NullPath ()
 		{
-			Assert.Throws<ArgumentNullException>(() => new JdkInfo (null));
+			Assert.ThrowsExactly<ArgumentNullException>(() => new JdkInfo (null));
 		}
 
-		[Test]
+		[TestMethod]
 		public void Constructor_InvalidPath ()
 		{
 			var dir = Path.GetTempFileName ();
 			File.Delete (dir);
 			Directory.CreateDirectory (dir);
-			Assert.Throws<ArgumentException>(() => new JdkInfo (dir));
+			Assert.ThrowsExactly<ArgumentException>(() => new JdkInfo (dir));
 			Directory.Delete (dir);
 		}
 
-		string  FauxJdkDir;
+		static string FauxJdkDir;
 
-		[OneTimeSetUp]
-		public void CreateFauxJdk ()
+		[ClassInitialize]
+		public static void CreateFauxJdk (TestContext context)
 		{
 			var dir = Path.GetTempFileName();
 			File.Delete (dir);
@@ -99,15 +144,15 @@ namespace Xamarin.Android.Tools.Tests
 			CreateShellScript (Path.Combine (jre, "jvm.dll"), "");
 		}
 
-		[OneTimeTearDown]
-		public void DeleteFauxJdk ()
+		[ClassCleanup]
+		public static void DeleteFauxJdk ()
 		{
 			Directory.Delete (FauxJdkDir, recursive: true);
 		}
 
 		static void CreateShellScript (string path, string contents)
 		{
-			if (OS.IsWindows && string.Compare (Path.GetExtension (path), ".dll", true) != 0)
+			if (OS.IsWindows && !string.Equals (Path.GetExtension (path), ".dll", StringComparison.CurrentCultureIgnoreCase))
 				path += ".cmd";
 			using (var script = new StreamWriter (path)) {
 				if (!OS.IsWindows) {
@@ -117,21 +162,10 @@ namespace Xamarin.Android.Tools.Tests
 			}
 			if (OS.IsWindows)
 				return;
-			var chmod = new ProcessStartInfo {
-				FileName                    = "chmod",
-				Arguments                   = $"+x \"{path}\"",
-				UseShellExecute             = false,
-				RedirectStandardInput       = false,
-				RedirectStandardOutput      = true,
-				RedirectStandardError       = true,
-				CreateNoWindow              = true,
-				WindowStyle                 = ProcessWindowStyle.Hidden,
-			};
-			var p = Process.Start (chmod);
-			p.WaitForExit ();
+			Process.Run ("chmod", ["+x", path]);
 		}
 
-		[Test]
+		[TestMethod]
 		public void PathPropertyValidation ()
 		{
 			var jdk     = new JdkInfo (FauxJdkDir);
@@ -144,7 +178,7 @@ namespace Xamarin.Android.Tools.Tests
 			Assert.IsTrue (Directory.Exists (jdk.IncludePath [0]));
 		}
 
-		[Test]
+		[TestMethod]
 		public void VersionPrefersRelease ()
 		{
 			var jdk     = new JdkInfo (FauxJdkDir);
@@ -153,7 +187,7 @@ namespace Xamarin.Android.Tools.Tests
 			Assert.AreEqual (jdk.Version, new Version ("1.2.3.42"));
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReleaseProperties ()
 		{
 			var jdk     = new JdkInfo (FauxJdkDir);
@@ -164,7 +198,7 @@ namespace Xamarin.Android.Tools.Tests
 			Assert.AreEqual ("",        jdk.ReleaseProperties ["JUST_A_KEY"]);
 		}
 
-		[Test]
+		[TestMethod]
 		public void JavaSettingsProperties ()
 		{
 			var jdk     = new JdkInfo (FauxJdkDir);
@@ -184,7 +218,7 @@ namespace Xamarin.Android.Tools.Tests
 			Assert.AreEqual ("Xamarin.Android Unit Tests", vendor);
 			Assert.AreEqual (vendor, jdk.Vendor);
 
-			Assert.Throws<InvalidOperationException>(() => jdk.GetJavaSettingsPropertyValue ("xamarin.multi-line", out var _));
+			Assert.ThrowsExactly<InvalidOperationException>(() => jdk.GetJavaSettingsPropertyValue ("xamarin.multi-line", out var _));
 			Assert.IsTrue (jdk.GetJavaSettingsPropertyValues ("xamarin.multi-line", out var lines));
 			Assert.AreEqual (3,                     lines.Count ());
 			Assert.AreEqual ("line the first",      lines.ElementAt (0));
@@ -192,7 +226,7 @@ namespace Xamarin.Android.Tools.Tests
 			Assert.AreEqual (".",                   lines.ElementAt (2));
 		}
 
-		[Test]
+		[TestMethod]
 		public void ParseOracleReleaseVersion ()
 		{
 			var dir = Path.GetTempFileName();
@@ -208,7 +242,7 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void ParseOracleJavaVersion ()
 		{
 			var dir = Path.GetTempFileName();
@@ -224,7 +258,7 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void ParseMicrosoftReleaseVersion ()
 		{
 			var dir = Path.GetTempFileName();
@@ -240,7 +274,7 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void ParseMicrosoftJavaVersion()
 		{
 			var dir = Path.GetTempFileName();
@@ -256,7 +290,7 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void Version_ThrowsNotSupportedException ()
 		{
 			var dir = Path.GetTempFileName();
@@ -265,21 +299,21 @@ namespace Xamarin.Android.Tools.Tests
 			try {
 				CreateFauxJdk (dir, releaseVersion: "", releaseBuildNumber: "", javaVersion: "");
 				var jdk     = new JdkInfo (dir);
-				Assert.Throws<NotSupportedException> (() => { var _ = jdk.Version; });
+				Assert.ThrowsExactly<NotSupportedException> (() => { var _ = jdk.Version; });
 			}
 			finally {
 				Directory.Delete (dir, recursive: true);
 			}
 		}
 
-		[Test]
-		[TestCase ("jdk-21.0.99")]
-		[TestCase ("jdk-21.0.8.1-hotspot")]
-		[TestCase ("microsoft-21.jdk")]
+		[TestMethod]
+		[DataRow ("jdk-21.0.99")]
+		[DataRow ("jdk-21.0.8.1-hotspot")]
+		[DataRow ("microsoft-21.jdk")]
 		public void GetKnownSystemJdkInfos_DiscoversWindowsUserJdk (string folderName)
 		{
 			if (!OS.IsWindows) {
-				Assert.Ignore ("This test is only valid on Windows.");
+				Assert.Inconclusive ("This test is only valid on Windows.");
 				return;
 			}
 
@@ -309,15 +343,15 @@ namespace Xamarin.Android.Tools.Tests
 			}
 		}
 
-		[Test]
-		[TestCase ("microsoft-21.jdk", false)]
-		[TestCase ("jdk-21", true)]
-		[TestCase ("jdk-21.0.8.1-hotspot", true)]
-		[TestCase ("temurin-21.jdk", false)]
+		[TestMethod]
+		[DataRow ("microsoft-21.jdk", false)]
+		[DataRow ("jdk-21", true)]
+		[DataRow ("jdk-21.0.8.1-hotspot", true)]
+		[DataRow ("temurin-21.jdk", false)]
 		public void GetKnownSystemJdkInfos_DiscoversMacOSUserJdk (string folderName, bool isFlat)
 		{
 			if (!OS.IsMac) {
-				Assert.Ignore ("This test is only valid on macOS.");
+				Assert.Inconclusive ("This test is only valid on macOS.");
 				return;
 			}
 
