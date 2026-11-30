@@ -100,25 +100,23 @@ namespace Xamarin.Android.Build.Tests {
 			var keys = File.ReadAllLines (keysFile);
 			var live = keys.Single (key => key.EndsWith ("/MainActivity", StringComparison.Ordinal));
 			const string dead = "mono/android/animation/Animator_AnimatorListenerImplementor";
-			CollectionAssert.DoesNotContain (keys, dead);
+			Assert.DoesNotContain (dead, keys);
 			var configuration = Path.Combine (intermediate, "proguard", "proguard_project_references.cfg");
-			CollectionAssert.AreEqual (
+			Assert.AreSequenceEqual (
 				keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
 					"-keep class " + key.Replace ('/', '.'),
 					"-keep interface " + key.Replace ('/', '.'),
-				}).ToArray (),
-				File.ReadAllLines (configuration));
+				}).ToArray (), File.ReadAllLines (configuration));
 			var common = File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg"));
 			Assert.Contains ("-dontobfuscate", common);
 			var members = Path.Combine (intermediate, "proguard", "proguard_typemap_members.cfg");
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.DoesNotContain ("-keepclassmembers class * {", common);
-				CollectionAssert.AreEqual (
+				Assert.AreSequenceEqual (
 					keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
 						"-keepclassmembers class " + key.Replace ('/', '.') + " { *; }",
 						"-keepclassmembers interface " + key.Replace ('/', '.') + " { *; }",
-					}).ToArray (),
-					File.ReadAllLines (members));
+					}).ToArray (), File.ReadAllLines (members));
 			} else {
 				Assert.Contains ("-keepclassmembers class * {", common);
 				Assert.Contains ("-keepclassmembers interface * {", common);
@@ -1957,10 +1955,10 @@ namespace Xamarin.Android.Build.Tests {
 			File.WriteAllText (expected [2], "Managed, Assembly;com/example/Peer");
 			File.WriteAllText (expected [3], "public int VALUE = InitialValue ();");
 
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				expected,
-				FindExportOutputs (typemapDirectory, acwMapFile, Path.Combine (root, "android", "src"), "VALUE")
-			);
+				FindExportOutputs (typemapDirectory, acwMapFile, Path.Combine (root, "android", "src"), "VALUE"),
+				SequenceOrder.InAnyOrder);
 		}
 
 		static void AssertNoExportOutputs (ProjectBuilder builder, string memberName)
@@ -2949,7 +2947,7 @@ namespace Xamarin.Android.Build.Tests {
 					path => Path.GetRelativePath (linkedJavaDirectory, path),
 					path => (Hash: ComputeFileHash (path), WriteTime: File.GetLastWriteTimeUtc (path)),
 					StringComparer.Ordinal);
-			CollectionAssert.AreEquivalent (linkedJavaBefore.Keys, linkedJavaAfter.Keys, "A managed method-body change should not alter the JCW set.");
+			Assert.AreSequenceEqual (linkedJavaBefore.Keys, linkedJavaAfter.Keys, SequenceOrder.InAnyOrder, "A managed method-body change should not alter the JCW set.");
 			foreach (var pair in linkedJavaBefore) {
 				var current = linkedJavaAfter [pair.Key];
 				Assert.IsTrue (pair.Value.Hash.SequenceEqual (current.Hash), $"{pair.Key} content should be unchanged.");
@@ -3356,7 +3354,7 @@ namespace Xamarin.Android.Build.Tests {
 			var apk = FindOutputFile (builder, app, $"{app.PackageName}-Signed.apk");
 			var architectures = new [] { AndroidTargetArch.Arm64, AndroidTargetArch.X86_64 };
 			foreach (var arch in architectures) {
-				CollectionAssert.Contains (ReadPackagedManagedAssemblyNames (apk, arch).ToArray (), removedTypeMap);
+				Assert.Contains (removedTypeMap, ReadPackagedManagedAssemblyNames (apk, arch).ToArray ());
 			}
 			foreach (var rid in app.GetRuntimeIdentifiers ()) {
 				Assert.IsTrue (File.Exists (builder.Output.GetIntermediaryPath (Path.Combine (rid, "linked", removedTypeMap))));
@@ -3371,12 +3369,12 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (builder.Build (app, doNotCleanupOnUpdate: true), "Removing the binding should build incrementally.");
 			var inventory = File.ReadAllLines (builder.Output.GetIntermediaryPath (Path.Combine ("typemap", "typemap-assemblies.txt")))
 				.Select (Path.GetFileName).ToArray ();
-			CollectionAssert.DoesNotContain (inventory, removedTypeMap);
+			Assert.DoesNotContain (removedTypeMap, inventory);
 			var incrementalTypeMaps = new Dictionary<AndroidTargetArch, string []> ();
 			foreach (var arch in architectures) {
 				var typeMaps = ReadPackagedManagedAssemblyNames (apk, arch).Where (IsTypeMapAssemblyName).ToArray ();
-				CollectionAssert.DoesNotContain (typeMaps, removedTypeMap, "Removed bindings must not leave packaged typemaps.");
-				CollectionAssert.AreEquivalent (inventory, typeMaps, "Only current typemap assemblies should be packaged.");
+				Assert.DoesNotContain (removedTypeMap, typeMaps, "Removed bindings must not leave packaged typemaps.");
+				Assert.AreSequenceEqual (inventory, typeMaps, SequenceOrder.InAnyOrder, "Only current typemap assemblies should be packaged.");
 				incrementalTypeMaps.Add (arch, typeMaps);
 			}
 			foreach (var rid in app.GetRuntimeIdentifiers ()) {
@@ -3388,15 +3386,12 @@ namespace Xamarin.Android.Build.Tests {
 
 			Assert.IsTrue (builder.Build (app, doNotCleanupOnUpdate: true, saveProject: false), "A no-change rebuild should succeed.");
 			foreach (var arch in architectures) {
-				CollectionAssert.AreEquivalent (incrementalTypeMaps [arch],
-					ReadPackagedManagedAssemblyNames (apk, arch).Where (IsTypeMapAssemblyName).ToArray ());
+				Assert.AreSequenceEqual (incrementalTypeMaps [arch], ReadPackagedManagedAssemblyNames (apk, arch).Where (IsTypeMapAssemblyName).ToArray (), SequenceOrder.InAnyOrder);
 			}
 			Assert.IsTrue (builder.Clean (app, doNotCleanupOnUpdate: true));
 			Assert.IsTrue (builder.Build (app, doNotCleanupOnUpdate: true), "A clean build without the binding should succeed.");
 			foreach (var arch in architectures) {
-				CollectionAssert.AreEquivalent (incrementalTypeMaps [arch],
-					ReadPackagedManagedAssemblyNames (apk, arch).Where (IsTypeMapAssemblyName).ToArray (),
-					"Clean and incremental builds should package the same typemap inventory.");
+				Assert.AreSequenceEqual (incrementalTypeMaps [arch], ReadPackagedManagedAssemblyNames (apk, arch).Where (IsTypeMapAssemblyName).ToArray (), SequenceOrder.InAnyOrder, "Clean and incremental builds should package the same typemap inventory.");
 			}
 		}
 
@@ -3736,10 +3731,10 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (builder.Build (app), "Java-only exports should survive full trimming.");
 
 			var keys = File.ReadAllLines (builder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "typemap.keys.txt")));
-			CollectionAssert.IsSubsetOf (new [] { "example/MethodPeer", "example/FieldPeer", "example/ConstructorPeer" }, keys,
+			Assert.ContainsAll (new [] { "example/MethodPeer", "example/FieldPeer", "example/ConstructorPeer" }, keys,
 				"Exported peers must have surviving typemap entries, including in the NativeAOT object.");
-			CollectionAssert.DoesNotContain (keys, "example/UnusedPeer");
-			CollectionAssert.DoesNotContain (keys, "example/InheritedPeer");
+			Assert.DoesNotContain ("example/UnusedPeer", keys);
+			Assert.DoesNotContain ("example/InheritedPeer", keys);
 			var dex = builder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClassWithMethod ("Lexample/MethodPeer;", "getValue", "()I", dex, AndroidSdkPath));
 			Assert.IsTrue (DexUtils.ContainsClassWithMethod ("Lexample/MethodPeer;", "echo", "(Ljava/lang/String;)Ljava/lang/String;", dex, AndroidSdkPath));
@@ -3751,7 +3746,7 @@ namespace Xamarin.Android.Build.Tests {
 				using var assembly = AssemblyDefinition.ReadAssembly (linkedApp);
 				var methodPeer = assembly.MainModule.GetType ("JavaOnlyExports.MethodPeer");
 				Assert.IsNotNull (methodPeer);
-				CollectionAssert.IsSubsetOf (new [] { "GetValue", "Echo" }, methodPeer.Methods.Select (method => method.Name).ToArray ());
+				Assert.ContainsAll (new [] { "GetValue", "Echo" }, methodPeer.Methods.Select (method => method.Name).ToArray ());
 				Assert.AreEqual (2, methodPeer.Methods.Count (method => method.IsConstructor && !method.IsStatic),
 					"Both Java-visible constructors should survive.");
 				Assert.IsFalse (methodPeer.Methods.Any (method => method.Name == "UnusedMethod"));

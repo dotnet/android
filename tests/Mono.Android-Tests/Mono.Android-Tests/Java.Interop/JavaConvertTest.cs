@@ -612,7 +612,7 @@ namespace Java.InteropTests
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (typeof (JavaDictionary<,>), convertedType.GetGenericTypeDefinition ());
-					CollectionAssert.AreEqual (new [] { typeof (string), typeof (int) }, convertedType.GetGenericArguments ());
+					Assert.AreSequenceEqual (new [] { typeof (string), typeof (int) }, convertedType.GetGenericArguments ());
 
 					var dictionary = (IDictionary<string, int>) converted;
 					Assert.AreEqual (1, dictionary ["one"]);
@@ -637,7 +637,7 @@ namespace Java.InteropTests
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (typeof (JavaDictionary<,>), convertedType.GetGenericTypeDefinition ());
-					CollectionAssert.AreEqual (new [] { typeof (string), typeof (bool?) }, convertedType.GetGenericArguments ());
+					Assert.AreSequenceEqual (new [] { typeof (string), typeof (bool?) }, convertedType.GetGenericArguments ());
 
 					var dictionary = (IDictionary<string, bool?>) converted;
 					Assert.AreEqual ((bool?) true, dictionary ["present"]);

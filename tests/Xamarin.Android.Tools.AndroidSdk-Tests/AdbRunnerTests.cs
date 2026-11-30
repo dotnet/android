@@ -1236,7 +1236,7 @@ public class AdbRunnerTests
 
 		await runner.RemoveAllForwardPortsAsync ("emulator-5554");
 
-		CollectionAssert.AreEqual (new [] { "emulator-5554" }, listedSerials, "ListForwardPortsAsync should be called exactly once with the target serial.");
+		Assert.AreSequenceEqual (new [] { "emulator-5554" }, listedSerials, "ListForwardPortsAsync should be called exactly once with the target serial.");
 		Assert.AreEqual (2, removed.Count, "Both listed rules should be removed.");
 		Assert.IsTrue (removed.Select (r => r.Serial).All (value => value == "emulator-5554"), "Removes must target only the requested serial.");
 		Assert.AreEqual (5000, removed [0].Local.Port);

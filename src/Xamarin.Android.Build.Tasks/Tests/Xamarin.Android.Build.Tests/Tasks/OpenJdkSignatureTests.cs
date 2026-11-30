@@ -290,7 +290,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			using (var client = new HttpClient (handler)) {
 				var result = await InstallAndroidDependencies.DownloadVerificationFileAsync (client, new Uri ("https://example.test/jdk.zip.sig"), CancellationToken.None, pool);
-				CollectionAssert.AreEqual (contents, result);
+				Assert.AreSequenceEqual (contents, result);
 			}
 			Assert.IsTrue (pool.Returned);
 		}

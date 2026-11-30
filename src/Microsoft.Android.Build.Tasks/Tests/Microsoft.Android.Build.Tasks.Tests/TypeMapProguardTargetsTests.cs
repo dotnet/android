@@ -74,9 +74,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 
 	void AssertPathsAreEqual (string [] expected, string [] actual)
 	{
-		CollectionAssert.AreEqual (
-			expected.Select (path => Path.GetFullPath (path, directory)).ToArray (),
-			actual.Select (path => Path.GetFullPath (path, directory)).ToArray ());
+		Assert.AreSequenceEqual (
+			expected.Select (path => Path.GetFullPath (path, directory)).ToArray (), actual.Select (path => Path.GetFullPath (path, directory)).ToArray ());
 	}
 
 	[TestMethod]
@@ -208,8 +207,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 		var output = string.Join ("\n", lines);
 		Assert.DoesNotContain ("--scandgmllog:", output);
 		Assert.DoesNotContain ("--dgmllog:", output);
-		CollectionAssert.Contains (lines, "Parallel=");
-		CollectionAssert.Contains (lines, "Scoped=");
+		Assert.Contains ("Parallel=", lines);
+		Assert.Contains ("Scoped=", lines);
 		Assert.Contains ("Diagnostics=" + diagnostics, output);
 	}
 
@@ -567,10 +566,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 			"Microsoft.VisualStudio.CodeCoverage.Shim.dll",
 			"System.Text.Json.dll",
 		];
-		CollectionAssert.AreEquivalent (
-			applicationFiles.Select (file => $"{file}|{file}|{rid}|PreserveNewest").ToArray (),
-			File.ReadAllLines (Path.Combine (directory, "published.txt")),
-			"Only application dependencies should be returned, with their publish metadata preserved.");
+		Assert.AreSequenceEqual (
+			applicationFiles.Select (file => $"{file}|{file}|{rid}|PreserveNewest").ToArray (), File.ReadAllLines (Path.Combine (directory, "published.txt")), SequenceOrder.InAnyOrder, "Only application dependencies should be returned, with their publish metadata preserved.");
 	}
 
 	[TestMethod]

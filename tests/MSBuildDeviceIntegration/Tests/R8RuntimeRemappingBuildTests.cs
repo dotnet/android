@@ -581,8 +581,8 @@ namespace Xamarin.Android.Build.Tests
 						.Where (symbol => !symbol.IsPointedIndexSpecial && symbol.PointedSection.Name == ".rodata")
 						.Select (symbol => symbol.Name).ToArray ();
 					foreach (string name in new [] { "dotnet_android_nativeaot_bootstrap", "dotnet_android_nativeaot_remapping_data" }) {
-						CollectionAssert.Contains (symbols, name, "The final app must retain SDK-qualified bootstrap and remapping data.");
-						CollectionAssert.Contains (symbols, name + "_size");
+						Assert.Contains (name, symbols, "The final app must retain SDK-qualified bootstrap and remapping data.");
+						Assert.Contains (name + "_size", symbols);
 					}
 				}
 			}

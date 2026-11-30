@@ -59,7 +59,7 @@ namespace Xamarin.Android.Build.Tests
 			JniDescriptorText.MethodDescriptorToJavaTypes ("(Landroid/os/Bundle;I[Ljava/lang/String;)Z",
 				out var parameters, out string returnType);
 
-			CollectionAssert.AreEqual (new [] { "android.os.Bundle", "int", "java.lang.String[]" }, parameters);
+			Assert.AreSequenceEqual (new [] { "android.os.Bundle", "int", "java.lang.String[]" }, parameters);
 			Assert.AreEqual ("boolean", returnType);
 		}
 	}

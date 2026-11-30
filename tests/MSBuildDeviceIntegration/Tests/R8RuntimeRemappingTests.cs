@@ -375,7 +375,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (builder.Build (proj), "A missing binary-blob library should be regenerated.");
 				AssertR8Invocations (builder, 0, runtime);
 				Assert.IsTrue (File.Exists (binaryBlob));
-				CollectionAssert.AreEqual (data, File.ReadAllBytes (binaryBlob), "Recovery must reproduce the same remapping payload.");
+				Assert.AreSequenceEqual (data, File.ReadAllBytes (binaryBlob), "Recovery must reproduce the same remapping payload.");
 				Assert.IsFalse (builder.Output.IsTargetSkipped (blobTarget));
 				AssertDataOnlyNativeWork (builder, runtime);
 				if (ilcObject != null)
@@ -390,13 +390,13 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (File.Exists (binaryBlob));
 				Assert.IsFalse (builder.Output.IsTargetSkipped (blobTarget));
 				AssertDataOnlyNativeWork (builder, runtime);
-				CollectionAssert.AreEqual (data, File.ReadAllBytes (binaryBlob));
+				Assert.AreSequenceEqual (data, File.ReadAllBytes (binaryBlob));
 
 				extraRules = "-keepclassmembernames class example.RuntimePeer { public int add(int); }";
 				proj.Touch ("r8-custom.pro");
 				Assert.IsTrue (builder.Install (proj), "Changed R8 rules must update the binary blobs.");
 				AssertR8Invocations (builder, 1, runtime);
-				CollectionAssert.AreNotEqual (data, File.ReadAllBytes (binaryBlob), "Changed member mappings must change the payload.");
+				Assert.AreNotSequenceEqual (data, File.ReadAllBytes (binaryBlob), "Changed member mappings must change the payload.");
 				var changedElements = Directory.GetFiles (intermediate, "r8-jni-remap.xml", SearchOption.AllDirectories)
 					.SelectMany (file => XDocument.Load (file).Root.Elements ()).ToList ();
 				Assert.IsFalse (changedElements.Any (e => e.Name == "replace-method" &&

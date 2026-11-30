@@ -146,7 +146,7 @@ namespace Xamarin.Android.Build.Tests
 
 			expectedFiles.Sort(StringComparer.OrdinalIgnoreCase);
 
-			CollectionAssert.AreEquivalent (expectedFiles, files, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
+			Assert.AreSequenceEqual (expectedFiles, files, SequenceOrder.InAnyOrder, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
 
 			var assemblyPath = Path.Combine (outputPath, $"{proj.ProjectName}.dll");
 			Assert.IsTrue (File.Exists (assemblyPath));

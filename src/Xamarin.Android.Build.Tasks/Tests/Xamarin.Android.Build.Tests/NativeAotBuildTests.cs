@@ -95,7 +95,7 @@ namespace Xamarin.Android.Build.Tests
 			string llvmNm = Path.Combine (GetNdkToolchainDirectory (), "bin", TestEnvironment.IsWindows ? "llvm-nm.exe" : "llvm-nm");
 			var (exitCode, standardOutput, standardError) = RunProcessWithExitCode (llvmNm, $"--undefined-only \"{nativeObject}\"");
 			Assert.AreEqual (0, exitCode, $"llvm-nm failed:{Environment.NewLine}{standardError}");
-			CollectionAssert.Contains (standardOutput.Split ('\n').Select (line => line.Trim ()).ToArray (), "U AndroidCryptoNative_InitLibraryOnLoad",
+			Assert.Contains ("U AndroidCryptoNative_InitLibraryOnLoad", standardOutput.Split ('\n').Select (line => line.Trim ()).ToArray (),
 				"The managed JNI_OnLoad must retain a direct crypto initializer reference even without application crypto calls.");
 			string applicationLibrary = Directory.GetFiles (
 				Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath), $"lib{proj.ProjectName}.so", SearchOption.AllDirectories).Single ();
@@ -107,11 +107,11 @@ namespace Xamarin.Android.Build.Tests
 			using var elf = NativeToolTestHelper.ReadElf (applicationLibrary);
 			var exports = elf.RootElement [0].GetProperty ("DynamicSymbols").EnumerateArray ()
 				.Select (entry => entry.GetProperty ("Symbol").GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ();
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_bootstrap");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_bootstrap_size");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_remapping_data");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_remapping_data_size");
-			CollectionAssert.DoesNotContain (exports, "NativeAOT_InitializeEnvironment");
+			Assert.DoesNotContain ("dotnet_android_nativeaot_bootstrap", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_bootstrap_size", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_remapping_data", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_remapping_data_size", exports);
+			Assert.DoesNotContain ("NativeAOT_InitializeEnvironment", exports);
 			string definitions = NativeToolTestHelper.Run ("llvm-nm", "--demangle", "--defined-only",
 				Path.ChangeExtension (applicationLibrary, ".dbg.so"));
 			Assert.Contains ("BinaryBlobLoader::read_uncompressed(", definitions);
@@ -296,8 +296,7 @@ namespace Xamarin.Android.Build.Tests
 				"AssemblyName=BootstrapOriginal", "_BootstrapEnvironmentFlavor=second", "DefineConstants=BOOTSTRAP_SECOND",
 			]));
 			Assert.IsGreaterThan (nativeObjectTimestamp, File.GetLastWriteTimeUtc (nativeObject), "The managed build flavor must recompile.");
-			CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (),
-				"Selecting a pre-existing environment file must not change the other bootstrap inputs.");
+			Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "Selecting a pre-existing environment file must not change the other bootstrap inputs.");
 			Assert.AreEqual ("second", EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate) ["BOOTSTRAP_TEST"]);
 			Assert.AreEqual ("5678", EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate, systemProperties: true) ["debug.dotnet.max_grefc"]);
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapObject");
@@ -312,8 +311,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (expectedValue, EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate) ["BOOTSTRAP_TEST"]);
 				string expectedProperty = expectedValue == "first" ? "1234" : "5678";
 				Assert.AreEqual (expectedProperty, EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate, systemProperties: true) ["debug.dotnet.max_grefc"]);
-				CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (),
-					"Reordering pre-existing files must update override precedence without changing their timestamps.");
+				Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "Reordering pre-existing files must update override precedence without changing their timestamps.");
 				builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapObject");
 				builder.Output.AssertTargetIsSkipped ("_AndroidGenerateNativeAotBootstrapSources", defaultIfNotUsed: true);
 				Assert.AreEqual (bootstrapSourceTimestamp, File.GetLastWriteTimeUtc (sourceFile), "Environment order must not regenerate Java.");
@@ -324,8 +322,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: renamedParameters, saveProject: false));
 			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapRenamed\", context);", File.ReadAllText (sourceFile));
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapSources");
-			CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (),
-				"The manifest, environment and project must stay unchanged during the command-line AssemblyName change.");
+			Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "The manifest, environment and project must stay unchanged during the command-line AssemblyName change.");
 
 			string packagePath = Path.Combine (projectDirectory, proj.OutputPath, proj.PackageName + "-Signed.apk");
 			using (var package = ZipHelper.OpenZip (packagePath)) {
@@ -488,15 +485,14 @@ namespace Xamarin.Android.Build.Tests
 			byte [] stripped = ZipHelper.ReadFileFromZip (package, archivePath);
 			Assert.IsNotNull (stripped, "The stripped native input should be packaged.");
 			Assert.IsLessThan (original.Length, stripped.Length, "The packaged native library should be smaller after stripping.");
-			CollectionAssert.AreEqual (wrapper, ZipHelper.ReadFileFromZip (package, $"{(packageFormat == "aab" ? "base/" : "")}lib/arm64-v8a/wrap.sh"),
-				"Linked wrapper scripts must be packaged unchanged.");
+			Assert.AreSequenceEqual (wrapper, ZipHelper.ReadFileFromZip (package, $"{(packageFormat == "aab" ? "base/" : "")}lib/arm64-v8a/wrap.sh"), "Linked wrapper scripts must be packaged unchanged.");
 			using (var stream = new MemoryStream (stripped)) {
 				using IELF elf = ELFReader.Load (stream, shouldOwnStream: false);
 				Assert.AreEqual (FileType.SharedObject, elf.Type);
 				Assert.AreEqual (Machine.AArch64, elf.Machine);
 				Assert.IsFalse (elf.Sections.Any (section => section.Type == SectionType.SymbolTable || section.Name == ".debug_info"));
 				var symbols = (ISymbolTable)elf.GetSection (".dynsym");
-				CollectionAssert.Contains (symbols.Entries.Select (symbol => symbol.Name).ToArray (), "JNI_OnLoad", "Stripping must preserve dynamic exports.");
+				Assert.Contains ("JNI_OnLoad", symbols.Entries.Select (symbol => symbol.Name).ToArray (), "Stripping must preserve dynamic exports.");
 			}
 			string intermediateDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
 			string strippedLibrary = Path.Combine (intermediateDirectory, "android-arm64", "stripped", "libstrip-input.so");
@@ -507,16 +503,16 @@ namespace Xamarin.Android.Build.Tests
 				"AndroidStripNativeLibraries=false",
 				"_SkipNdkResolution=true",
 			]), "Disabling stripping should not require the NDK.");
-			CollectionAssert.AreEqual (original, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping off must repackage the original.");
+			Assert.AreSequenceEqual (original, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping off must repackage the original.");
 
 			builder.BuildLogFile = "stripping-enabled.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: [
 				"AndroidStripNativeLibraries=true",
 				"_SkipNdkResolution=false",
 			]), "Re-enabling stripping should use the NDK on an incremental build.");
-			CollectionAssert.AreEqual (stripped, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping on must repackage the stripped copy.");
-			CollectionAssert.AreEqual (original, File.ReadAllBytes (Path.Combine (Root, builder.ProjectDirectory, nativeLibrary)), "Stripping must not modify project inputs.");
-			CollectionAssert.AreEqual (original, File.ReadAllBytes (fixture), "Stripping must not modify the installed runtime pack.");
+			Assert.AreSequenceEqual (stripped, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping on must repackage the stripped copy.");
+			Assert.AreSequenceEqual (original, File.ReadAllBytes (Path.Combine (Root, builder.ProjectDirectory, nativeLibrary)), "Stripping must not modify project inputs.");
+			Assert.AreSequenceEqual (original, File.ReadAllBytes (fixture), "Stripping must not modify the installed runtime pack.");
 
 			Assert.IsTrue (builder.Clean (proj), "Clean should remove intermediate stripped libraries.");
 			Assert.IsFalse (File.Exists (strippedLibrary));
