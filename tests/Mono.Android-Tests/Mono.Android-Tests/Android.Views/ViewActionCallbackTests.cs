@@ -17,7 +17,15 @@ namespace Xamarin.Android.RuntimeTests {
 	[TestClass]
 	public class ViewActionCallbackTests {
 
+		readonly TestContext testContext;
+
+		public ViewActionCallbackTests (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
+
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RemoveCallbacksPreservesSiblingViewPosts ()
 		{
 			int calls = 0;
@@ -31,13 +39,14 @@ namespace Xamarin.Android.RuntimeTests {
 				Assert.IsTrue (first.Post (action));
 				Assert.IsTrue (first.Post (action));
 				Assert.IsTrue (first.RemoveCallbacks (action));
-			});
+			}, testContext.CancellationToken);
 			Assert.AreEqual (1, calls);
 		}
 
 		[TestMethod]
 		[DataRow (false)]
 		[DataRow (true)]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RemoveCallbacksPreservesDrawableCallbacks (bool primeViewSchedule)
 		{
 			int calls = 0;
@@ -55,13 +64,14 @@ namespace Xamarin.Android.RuntimeTests {
 				background.ScheduleSelf (action, now);
 				Assert.IsTrue (view.Post (action));
 				Assert.IsTrue (view.RemoveCallbacks (action));
-			});
+			}, testContext.CancellationToken);
 			Assert.AreEqual (1, calls);
 		}
 
 		[TestMethod]
 		[DataRow (false)]
 		[DataRow (true)]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task UnscheduleCancelsViewScheduledDrawable (bool unscheduleSelf)
 		{
 			int calls = 0;
@@ -79,11 +89,12 @@ namespace Xamarin.Android.RuntimeTests {
 					background.UnscheduleSelf (action);
 				else
 					view.UnscheduleDrawable (background, action);
-			});
+			}, testContext.CancellationToken);
 			Assert.AreEqual (1, calls);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RemoveCallbacksCancelsScheduledDrawable ()
 		{
 			int calls = 0;
@@ -102,7 +113,7 @@ namespace Xamarin.Android.RuntimeTests {
 				view.ScheduleDrawable (background, action, now);
 				sibling.ScheduleDrawable (siblingBackground, action, now);
 				Assert.IsTrue (view.RemoveCallbacks (action));
-			});
+			}, testContext.CancellationToken);
 			Assert.AreEqual (1, calls);
 		}
 
@@ -124,7 +135,7 @@ namespace Xamarin.Android.RuntimeTests {
 			Assert.AreEqual (0, callback.Pending.Count);
 		}
 
-		static async Task WithActivity (Action<ViewGroup> test)
+		static async Task WithActivity (Action<ViewGroup> test, CancellationToken cancellationToken)
 		{
 			var ready = new TaskCompletionSource<ViewActionCallbackActivity> (TaskCreationOptions.RunContinuationsAsynchronously);
 			var handlerDone = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
@@ -136,15 +147,15 @@ namespace Xamarin.Android.RuntimeTests {
 			Java.Lang.Runnable animationSentinel = null;
 			try {
 				Application.Context.StartActivity (intent);
-				activity = await ready.Task.WaitAsync (TimeSpan.FromSeconds (10));
+				activity = await ready.Task.WaitAsync (cancellationToken);
 				await OnMainThread (() => {
 					Assert.IsTrue (activity.Content.IsAttachedToWindow);
 					test (activity.Content);
 					Assert.IsTrue (activity.Content.Post (() => handlerDone.TrySetResult ()));
 					animationSentinel = new Java.Lang.Runnable (() => animationDone.TrySetResult ());
 					activity.Content.PostOnAnimation (animationSentinel);
-				});
-				await Task.WhenAll (handlerDone.Task, animationDone.Task).WaitAsync (TimeSpan.FromSeconds (30));
+				}, cancellationToken);
+				await Task.WhenAll (handlerDone.Task, animationDone.Task).WaitAsync (cancellationToken);
 			} finally {
 				ViewActionCallbackActivity.Ready = null;
 				if (activity != null)
@@ -154,11 +165,11 @@ namespace Xamarin.Android.RuntimeTests {
 							animationSentinel.Dispose ();
 						}
 						activity.Finish ();
-					});
+					}, CancellationToken.None);
 			}
 		}
 
-		static Task OnMainThread (Action action)
+		static Task OnMainThread (Action action, CancellationToken cancellationToken)
 		{
 			var context = ExecutionContext.Capture ();
 			var done = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,7 +185,7 @@ namespace Xamarin.Android.RuntimeTests {
 					done.TrySetException (e);
 				}
 			}));
-			return done.Task.WaitAsync (TimeSpan.FromSeconds (10));
+			return done.Task.WaitAsync (cancellationToken);
 		}
 
 		sealed class RecordingCallback : Java.Lang.Object, Drawable.ICallback {
