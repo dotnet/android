@@ -3864,7 +3864,6 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			bool completed = process.WaitForExitAndOutput (output, TimeSpan.FromMinutes (5));
 			string logPath = Path.Combine (Root, builder.ProjectDirectory, "dotnet-run-console-benchmarkdotnet.log");
 			File.WriteAllText (logPath, output.ToString ());
-			TestContext.AddResultFile (logPath);
 
 			Assert.IsTrue (completed, $"`dotnet run` did not complete in time. See {logPath}.");
 			Assert.AreEqual (0, process.ExitCode, $"`dotnet run` should succeed. See {logPath}.");
