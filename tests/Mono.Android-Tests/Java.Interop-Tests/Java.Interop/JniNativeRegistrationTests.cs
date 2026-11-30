@@ -19,6 +19,24 @@ namespace Java.InteropTests {
 		const string ClassName = "net/dot/jni/test/RegisterNativesTestType";
 
 		[TestMethod]
+		[TestCategory ("JniModifiedUtf8")]
+		[RequiresDynamicCode ("Tests delegate-based native registration.")]
+		public void RegisterNativeMethods_RejectsNullNameOrSignature ()
+		{
+			using (var type = new JniType (ClassName)) {
+				var nullName = default (JniNativeMethodRegistration);
+				nullName.Signature = "()V";
+				nullName.Marshaler = new Action (() => {});
+				var nullSignature = default (JniNativeMethodRegistration);
+				nullSignature.Name = "x";
+				nullSignature.Marshaler = new Action (() => {});
+				// SAFETY: Null names and signatures are rejected before JNI can retain the callback.
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Name), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullName); } }).ParamName);
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Signature), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullSignature); } }).ParamName);
+			}
+		}
+
+		[TestMethod]
 		[RequiresDynamicCode ("Tests delegate-based native registration.")]
 		public void RetainsTransferredArrayUntilUnregistration ()
 		{
