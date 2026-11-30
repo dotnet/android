@@ -15,11 +15,9 @@ using Xamarin.Android.Tools;
 using Mono.Cecil;
 
 
-#if MSBUILD
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-#endif
 
 namespace Xamarin.Android.Tasks
 {
@@ -137,83 +135,6 @@ namespace Xamarin.Android.Tasks
 			return Path.Combine (toolsDir, "lib", $"host-{GetOSBinDirName ()}");
 		}
 
-		class SizeAndContentFileComparer : IEqualityComparer<FileInfo>
-#if MSBUILD
-			, IEqualityComparer<ITaskItem>
-#endif  // MSBUILD
-		{
-			public  static  readonly  SizeAndContentFileComparer  DefaultComparer     = new SizeAndContentFileComparer ();
-
-#if MSBUILD
-			readonly TaskEnvironment taskEnvironment;
-
-			public SizeAndContentFileComparer (TaskEnvironment? taskEnvironment = null)
-			{
-				this.taskEnvironment = taskEnvironment ?? TaskEnvironment.Fallback;
-			}
-#endif
-
-			public bool Equals (FileInfo x, FileInfo y)
-			{
-				if (x.Exists != y.Exists || x.Length != y.Length)
-					return false;
-				string xHash = Files.HashFile (x.FullName);
-				string yHash = Files.HashFile (y.FullName);
-				return xHash == yHash;
-			}
-
-			public int GetHashCode (FileInfo obj)
-			{
-				return (int) obj.Length;
-			}
-
-#if MSBUILD
-			public bool Equals (ITaskItem x, ITaskItem y)
-			{
-				return Equals (new FileInfo (taskEnvironment.GetAbsolutePath (x.ItemSpec)), new FileInfo (taskEnvironment.GetAbsolutePath (y.ItemSpec)));
-			}
-
-			public int GetHashCode (ITaskItem obj)
-			{
-				return GetHashCode (new FileInfo (taskEnvironment.GetAbsolutePath (obj.ItemSpec)));
-			}
-#endif  // MSBUILD
-		}
-
-#if MSBUILD
-		public static IEnumerable<string> ExpandFiles (ITaskItem[] libraryProjectJars)
-		{
-			libraryProjectJars  = libraryProjectJars ?? [];
-			return (from path in libraryProjectJars
-					let     dir     = Path.GetDirectoryName (path.ItemSpec)
-					let     pattern = Path.GetFileName (path.ItemSpec)
-					where   Directory.Exists (dir)
-					select  Directory.GetFiles (dir, pattern))
-				.SelectMany (paths => paths);
-		}
-
-		public static IEnumerable<ITaskItem> DistinctFilesByContent (IEnumerable<ITaskItem> filePaths)
-		{
-			return filePaths.Distinct (MonoAndroidHelper.SizeAndContentFileComparer.DefaultComparer);
-		}
-
-		public static IEnumerable<ITaskItem> DistinctFilesByContent (IEnumerable<ITaskItem> filePaths, TaskEnvironment taskEnvironment)
-		{
-			return filePaths.Distinct (new MonoAndroidHelper.SizeAndContentFileComparer (taskEnvironment));
-		}
-
-		public static IEnumerable<string> DistinctFilesByContent (IEnumerable<string> filePaths, TaskEnvironment taskEnvironment)
-		{
-			return filePaths.Select (p => new FileInfo (taskEnvironment.GetAbsolutePath (p))).ToArray ()
-				.Distinct (new MonoAndroidHelper.SizeAndContentFileComparer ()).Select (f => f.FullName).ToArray ();
-		}
-#endif
-
-		public static IEnumerable<string> DistinctFilesByContent (IEnumerable<string> filePaths)
-		{
-			return filePaths.Select (p => new FileInfo (p)).ToArray ().Distinct (new MonoAndroidHelper.SizeAndContentFileComparer ()).Select (f => f.FullName).ToArray ();
-		}
-
 		public static IEnumerable<string> GetDuplicateFileNames (IEnumerable<string> fullPaths, string [] excluded)
 		{
 			var files = fullPaths.Select (full => Path.GetFileName (full)).Where (f => excluded == null || !excluded.Contains (f, StringComparer.OrdinalIgnoreCase)).ToArray ();
@@ -223,14 +144,8 @@ namespace Xamarin.Android.Tasks
 						yield return files [i];
 		}
 
-		public static bool IsEmbeddedReferenceJar (string jar)
-		{
-			return jar.StartsWith ("__reference__", StringComparison.Ordinal);
-		}
-
 		public static void LogWarning (object log, string msg, params object [] args)
 		{
-#if MSBUILD
 			var helper = log as TaskLoggingHelper;
 			if (helper != null) {
 				helper.LogWarning (msg, args);
@@ -241,12 +156,8 @@ namespace Xamarin.Android.Tasks
 				action (string.Format (msg, args));
 				return;
 			}
-#else
-			Console.Error.WriteLine (msg, args);
-#endif
 		}
 
-#if MSBUILD
 		public static bool IsAndroidAssembly (ITaskItem source)
 		{
 			string name = Path.GetFileNameWithoutExtension (source.ItemSpec);
@@ -287,7 +198,6 @@ namespace Xamarin.Android.Tasks
 			var reader = pe.GetMetadataReader ();
 			return HasMonoAndroidReference (reader);
 		}
-#endif
 
 		public static bool HasMonoAndroidReference (MetadataReader reader)
 		{
@@ -356,7 +266,6 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-#if MSBUILD
 		public static bool IsFrameworkAssembly (ITaskItem assembly)
 		{
 			// Known assembly names: Mono.Android, Java.Interop, etc.
@@ -387,7 +296,7 @@ namespace Xamarin.Android.Tasks
 		{
 			engine?.RegisterTaskObjectAssemblyLocal (mapFile, map, RegisteredTaskObjectLifetime.Build);
 			using (var writer = MemoryStreamPool.Shared.CreateStreamWriter ()) {
-				foreach (var i in map.OrderBy (x => x.Key)) {
+				foreach (var i in map.OrderBy (x => x.Key, StringComparer.Ordinal)) {
 					writer.WriteLine ($"{i.Key};{i.Value}");
 				}
 				writer.Flush ();
@@ -412,15 +321,14 @@ namespace Xamarin.Android.Tasks
 		{
 			engine?.RegisterTaskObjectAssemblyLocal (mapFile, map, RegisteredTaskObjectLifetime.Build);
 			using (var writer = MemoryStreamPool.Shared.CreateStreamWriter ()) {
-				foreach (var i in map.OrderBy (x => x.Key)) {
-					foreach (var v in i.Value.OrderBy (x => x))
+				foreach (var i in map.OrderBy (x => x.Key, StringComparer.Ordinal)) {
+					foreach (var v in i.Value.OrderBy (x => x, StringComparer.Ordinal))
 						writer.WriteLine ($"{i.Key};{v}");
 				}
 				writer.Flush ();
 				return Files.CopyIfStreamChanged (writer.BaseStream, mapFile);
 			}
 		}
-#endif // MSBUILD
 
 		public static string [] GetProguardEnvironmentVaribles (string proguardHome)
 		{
@@ -433,7 +341,6 @@ namespace Xamarin.Android.Tasks
 				new string [] { proguardHomeVariable, "JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF8" };
 		}
 
-#if MSBUILD
 		public static string TryGetAndroidJarPath (TaskLoggingHelper log, string platform, AndroidVersions supportedVersions, bool designTimeBuild = false, bool buildingInsideVisualStudio = false, string targetFramework = "", string androidSdkDirectory = "")
 		{
 			if (string.IsNullOrEmpty (androidSdkDirectory)) {
@@ -454,9 +361,7 @@ namespace Xamarin.Android.Tasks
 			}
 			return Path.Combine (platformPath, "android.jar");
 		}
-#endif // MSBUILD
 		static readonly char [] DirectorySeparators = new [] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
-#if MSBUILD
 		/// <summary>
 		/// Returns the relative path that should be used for an @(AndroidAsset) item
 		/// </summary>
@@ -468,7 +373,6 @@ namespace Xamarin.Android.Tasks
 			path = head.Length == path.Length ? path : path.Substring ((head.Length == 0 ? 0 : head.Length + 1) + assetsDirectory.Length).TrimStart (DirectorySeparators);
 			return path;
 		}
-#endif // MSBUILD
 
 
 
@@ -489,7 +393,6 @@ namespace Xamarin.Android.Tasks
 			return apiLevel;
 		}
 
-#if MSBUILD
 		public static string GetAssemblyRid (ITaskItem asmItem)
 		{
 			string? abi = asmItem.GetMetadata ("RuntimeIdentifier");
@@ -510,7 +413,6 @@ namespace Xamarin.Android.Tasks
 
 			return ret;
 		}
-#endif // MSBUILD
 
 		public static uint ZipAlignmentToPageSize (int alignment) => ZipAlignmentToMaskOrPageSize (alignment, needMask: false);
 

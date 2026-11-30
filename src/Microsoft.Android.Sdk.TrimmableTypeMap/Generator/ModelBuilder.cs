@@ -118,7 +118,12 @@ static class ModelBuilder
 
 	static int CompareAliasesForRuntimeResolution (JavaPeerInfo a, JavaPeerInfo b)
 	{
-		// Keep alias [0] aligned with the native java→managed map, which processes Mono.Android first.
+		// Java cannot supply type arguments for untyped peer activation.
+		if (a.IsGenericDefinition != b.IsGenericDefinition) {
+			return a.IsGenericDefinition ? 1 : -1;
+		}
+
+		// Prefer Mono.Android among equally activatable aliases.
 		bool aMonoAndroid = string.Equals (a.AssemblyName, "Mono.Android", StringComparison.Ordinal);
 		bool bMonoAndroid = string.Equals (b.AssemblyName, "Mono.Android", StringComparison.Ordinal);
 		if (aMonoAndroid != bMonoAndroid) {
@@ -137,6 +142,10 @@ static class ModelBuilder
 		if (!isAliasGroup) {
 			// Single peer — no aliases needed, emit directly with the base JNI name
 			var peer = peersForName [0];
+			if (peer.IsKotlinValueClass) {
+				model.Entries.Add (BuildEntry (peer, proxy: null, assemblyName, jniName));
+				return;
+			}
 			// A concrete type that supplies its own Java peer ([JniTypeSignature(GenerateJavaPeer=false)]
 			// or an MCW binding without an activation ctor) is constructed managed-side via `new`, so its
 			// managed→Java JNI name must still be resolvable in order to instantiate the correct Java class.
