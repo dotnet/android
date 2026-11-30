@@ -1,17 +1,17 @@
 using System.IO;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
-	[Category ("UsesDevice")]
+	[TestClass]
+	[TestCategory ("UsesDevice")]
 	public class KotlinSuspendTests : DeviceTest
 	{
 		// Binds a Gradle module with Kotlin `suspend` functions and awaits the generated `*Async` methods.
 		// R8 checks the keep rules for the Kotlin members that KotlinCoroutines finds by name.
-		[Test]
+		[TestMethod]
 		public void SuspendFunctionsAsTasks ()
 		{
 			const string Expected = "KotlinSuspend: sum=5 greeting=Hello, Kotlin nothing=True failure=boom canceled=True";

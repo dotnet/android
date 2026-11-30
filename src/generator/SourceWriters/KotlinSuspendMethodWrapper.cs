@@ -13,6 +13,8 @@ namespace generator.SourceWriters
 	{
 		const string Runtime = "global::Android.Runtime.KotlinCoroutines";
 
+		readonly bool suppress_obsolete_warning;
+
 		public static bool ShouldGenerate (Method method, GenBase type) =>
 			method.KotlinSuspendReturnType != null &&
 			method.IsValid &&
@@ -69,6 +71,14 @@ namespace generator.SourceWriters
 				: "CallSuspendFunctionAsync";
 			ReturnType = new TypeReferenceWriter ("global::System.Threading.Tasks.Task" + (result == null ? "" : $"<{result}>"));
 			Body.Add ($"return {Runtime}.{call}<{result ?? "global::Java.Lang.Object"}> ({invoke}, {token});");
+
+			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
+				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
+		}
+
+		public override void Write (CodeWriter writer)
+		{
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
 		}
 
 		// Maps the Kotlin result type (e.g. `kotlin/Int?`) to a C# type.

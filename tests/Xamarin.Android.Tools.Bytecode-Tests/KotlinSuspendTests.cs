@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using System.Linq;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tools.Bytecode;
 
 namespace Xamarin.Android.Tools.BytecodeTests
 {
-	[TestFixture]
+	[TestClass]
 	public class KotlinSuspendTests : ClassFileFixture
 	{
-		[Test]
+		[TestMethod]
 		public void Fixup_SetsKotlinSuspendReturnType ()
 		{
 			var klass = LoadClassFile ("SuspendFunctions.class");
