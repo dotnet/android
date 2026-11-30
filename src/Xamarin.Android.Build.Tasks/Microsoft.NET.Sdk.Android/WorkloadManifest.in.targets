@@ -45,6 +45,14 @@
     <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' != 'true' ">true</PublishReadyToRun>
   </PropertyGroup>
 
+  <!--
+    During restore only: Android does not use Mono AOT, so the Mono workload must not request its AOT packs (NETSDK1147).
+    The build reports XA1044 instead. This file is imported before the Mono workload's WorkloadManifest.targets.
+  -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and $([MSBuild]::VersionEquals($(TargetFrameworkVersion), '@DOTNET_TARGET_FRAMEWORK_VERSION@')) and '$(MicrosoftAndroidSdkTargetsImported)' != 'true' ">
+    <RunAOTCompilation Condition=" '$(RunAOTCompilation)' == 'true' ">false</RunAOTCompilation>
+  </PropertyGroup>
+
   <Target Name="_AndroidCheckForMicrosoftAndroidPackageReference"
       BeforeTargets="_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences"
       Condition=" '$(TargetPlatformIdentifier)' == 'android' and $([MSBuild]::VersionEquals($(TargetFrameworkVersion), '@DOTNET_TARGET_FRAMEWORK_VERSION@')) ">
