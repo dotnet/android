@@ -140,8 +140,9 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (TPL.Task.Run (() => task.Daemon.WaitForJobsToComplete (task.Jobs)).Wait (TimeSpan.FromSeconds (10)), "Disposing the pool did not stop the blocked job.");
 		}
 
-		[Test]
-		[Platform ("Linux,MacOsX")]
+#nullable enable
+		[TestMethod]
+		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 		public void CancellingAapt2JobRestartsDaemonForOtherJobs ()
 		{
 			var executable = CreateFakeAapt2 ();
@@ -162,8 +163,8 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
-		[Test]
-		[Platform ("Linux,MacOsX")]
+		[TestMethod]
+		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon ()
 		{
 			var executable = CreateFakeAapt2 ();
@@ -203,6 +204,7 @@ namespace Xamarin.Android.Build.Tests
 			File.SetUnixFileMode (executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 			return executable;
 		}
+#nullable restore
 
 		class BlockingAapt2 : Aapt2
 		{
