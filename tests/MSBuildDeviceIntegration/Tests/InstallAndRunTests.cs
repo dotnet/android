@@ -2433,7 +2433,7 @@ namespace UnnamedProject
 
 		static Import CreateAndroidReferencePackageAssertion (string targetFramework, string apiLevel)
 		{
-			// Only the current .NET version uses the Microsoft.Android NuGet packages
+			// net11.0 uses the Microsoft.Android.Ref.[API] targeting pack; net12.0 uses the Microsoft.Android.net12.0.Ref.[API] NuGet
 			string latest = XABuildConfig.LatestDotNetTargetFramework;
 			string packageId = targetFramework.StartsWith (latest, StringComparison.Ordinal) ?
 				$"Microsoft.Android.{latest}.Ref.{apiLevel}" :
@@ -2441,13 +2441,14 @@ namespace UnnamedProject
 			return new Import (() => "Directory.Build.targets") {
 				TextContent = () => $"""
 <Project>
-	<Target Name="_AssertAndroidReferencePackage" AfterTargets="ResolveLockFileReferences">
+	<Target Name="_AssertAndroidReferencePackage" AfterTargets="ResolveAssemblyReferences">
 		<ItemGroup>
-			<_MonoAndroidReference Include="@(Reference)" Condition=" '%(Filename)' == 'Mono.Android' " />
+			<_MonoAndroidReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Mono.Android' " />
+			<_ExpectedMonoAndroidReference Include="@(_MonoAndroidReference)" Condition=" $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('{packageId.ToLowerInvariant ()}')) " />
 		</ItemGroup>
 		<Error
-			Condition=" '@(_MonoAndroidReference->WithMetadataValue('NuGetPackageId', '{packageId}'))' == '' "
-			Text="Expected Mono.Android from {packageId}, but selected '@(_MonoAndroidReference->'%(NuGetPackageId)')'." />
+			Condition=" '@(_ExpectedMonoAndroidReference)' == '' "
+			Text="Expected Mono.Android from {packageId}, but selected '@(_MonoAndroidReference)'." />
 	</Target>
 </Project>
 """
