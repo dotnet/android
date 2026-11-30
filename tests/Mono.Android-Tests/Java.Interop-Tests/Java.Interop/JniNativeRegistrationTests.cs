@@ -18,6 +18,24 @@ namespace Java.InteropTests {
 		const string ClassName = "net/dot/jni/test/RegisterNativesTestType";
 
 		[TestMethod]
+		[TestCategory ("JniModifiedUtf8")]
+		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
+		public void RegisterNativeMethods_RejectsNullNameOrSignature ()
+		{
+			using (var type = new JniType (ClassName)) {
+				var nullName = default (JniNativeMethodRegistration);
+				nullName.Signature = "()V";
+				nullName.Marshaler = new Action (() => {});
+				var nullSignature = default (JniNativeMethodRegistration);
+				nullSignature.Name = "x";
+				nullSignature.Marshaler = new Action (() => {});
+				// SAFETY: Null names and signatures are rejected before JNI can retain the callback.
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Name), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullName); } }).ParamName);
+				Assert.AreEqual (nameof (JniNativeMethodRegistration.Signature), Assert.ThrowsExactly<ArgumentNullException> (() => { unsafe { type.RegisterNativeMethods (nullSignature); } }).ParamName);
+			}
+		}
+
+		[TestMethod]
 		public void RetainsTransferredArrayUntilUnregistration ()
 		{
 			using (var type = new JniType (ClassName)) {
@@ -237,10 +255,12 @@ namespace Java.InteropTests {
 
 		static int InvokeAdd (JniType type)
 		{
-			var constructor = JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "<init>", "()V");
-			var instance = JniEnvironment.Object.NewObject (type.PeerReference, constructor);
+			// SAFETY: The live type and terminated managed signatures identify its no-argument constructor.
+			var constructor = unsafe (JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "<init>", "()V"));
+			var instance = unsafe (JniEnvironment.Object.NewObject (type.PeerReference, constructor));
 			try {
-				var method = JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "add", "(II)I");
+				// SAFETY: The live type and managed signatures identify the registered (II)I method.
+				var method = unsafe (JniEnvironment.InstanceMethods.GetMethodID (type.PeerReference, "add", "(II)I"));
 				unsafe {
 					// SAFETY: JNI synchronously reads this two-element argument buffer for the matching (II)I method.
 					var args = stackalloc JniArgumentValue [2];

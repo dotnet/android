@@ -22,8 +22,11 @@ namespace generator.SourceWriters
 			PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property));
 
 			IsPublic = true;
+			if (GenBase.RequiresNewForJavaObject (Name, null, opt))
+				IsShadow = true;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);
+			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
 
 			HasGet = property.Getter != null;
 

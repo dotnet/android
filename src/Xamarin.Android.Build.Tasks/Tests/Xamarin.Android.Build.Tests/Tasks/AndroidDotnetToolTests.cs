@@ -2,7 +2,7 @@ using System;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -13,7 +13,8 @@ using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
+	[TestClass]
+	[DoNotParallelize]
 	public class AndroidDotnetToolTests : BaseTest
 	{
 		MockBuildEngine engine;
@@ -21,16 +22,16 @@ namespace Xamarin.Android.Build.Tests
 		List<BuildWarningEventArgs> warnings;
 		List<BuildMessageEventArgs> messages;
 
-		[SetUp]
+		[TestInitialize]
 		public void Setup ()
 		{
-			engine = new MockBuildEngine (TestContext.Out,
+			engine = new MockBuildEngine (Console.Out,
 				errors: errors = new List<BuildErrorEventArgs> (),
 				warnings: warnings = new List<BuildWarningEventArgs> (),
 				messages: messages = new List<BuildMessageEventArgs> ());
 		}
 
-		[Test]
+		[TestMethod]
 		public void ShouldUseFullToolPath ()
 		{
 			var dotnetDir = TestEnvironment.DotNetPreviewDirectory;
@@ -42,16 +43,16 @@ namespace Xamarin.Android.Build.Tests
 				ToolExe = "class-parse.dll",
 			};
 
-			Assert.True (classParseTask.Execute (), "Task should have succeeded.");
+			Assert.IsTrue (classParseTask.Execute (), "Task should have succeeded.");
 			Assert.IsTrue (messages.Any (m => m.Message.StartsWith (dotnetPath)), "Task did not use expected tool path.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void ClassParseWritesReferenceArguments ()
 		{
 			var outputDirectory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (outputDirectory);
-			TestOutputDirectories [TestContext.CurrentContext.Test.ID] = outputDirectory;
+			TestOutputDirectories [TestId] = outputDirectory;
 			var output = Path.Combine (outputDirectory, "api.xml");
 			var referenceOutput = Path.Combine (outputDirectory, "reference-api.xml");
 			var sourceJar = Path.Combine (outputDirectory, "source.jar");
@@ -67,20 +68,20 @@ namespace Xamarin.Android.Build.Tests
 			task.GenerateArguments ();
 
 			var responseFile = File.ReadAllLines (Path.Combine (outputDirectory, "class-parse.rsp"));
-			Assert.That (responseFile, Does.Contain ($"--reference-output=\"{referenceOutput}\""));
-			Assert.That (responseFile, Does.Contain ($"--reference=\"{referenceJar}\""));
-			Assert.That (responseFile, Does.Contain ($"\"{sourceJar}\""));
+			Assert.Contains ($"--reference-output=\"{referenceOutput}\"", responseFile);
+			Assert.Contains ($"--reference=\"{referenceJar}\"", responseFile);
+			Assert.Contains ($"\"{sourceJar}\"", responseFile);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ConsoleRunnerStopsAdbWhenOutputIsInvalid ()
 		{
 			if (OperatingSystem.IsWindows ())
-				Assert.Ignore ("The fake adb is a Unix shell executable.");
+				Assert.Inconclusive ("The fake adb is a Unix shell executable.");
 
 			var outputDirectory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (outputDirectory);
-			TestOutputDirectories [TestContext.CurrentContext.Test.ID] = outputDirectory;
+			TestOutputDirectories [TestId] = outputDirectory;
 			string adb = Path.Combine (outputDirectory, "adb");
 			string pidFile = Path.Combine (outputDirectory, "adb.pid");
 			File.Delete (pidFile);
@@ -116,22 +117,22 @@ namespace Xamarin.Android.Build.Tests
 				} catch (ArgumentException) {
 				}
 			}
-			Assert.That (result.ExitStatus.Canceled, Is.False, "The runner should not hang on invalid output.");
-			Assert.That (result.ExitStatus.ExitCode, Is.Not.Zero);
-			Assert.That (result.StandardError, Does.Contain ("Base-64"));
-			Assert.That (File.Exists (pidFile), Is.True, "The fake adb should have started.");
-			Assert.That (stillRunning, Is.False, "The runner must terminate adb when processing its output fails.");
+			Assert.IsFalse (result.ExitStatus.Canceled, "The runner should not hang on invalid output.");
+			Assert.AreNotEqual (0, result.ExitStatus.ExitCode);
+			Assert.Contains ("Base-64", result.StandardError);
+			Assert.IsTrue (File.Exists (pidFile), "The fake adb should have started.");
+			Assert.IsFalse (stillRunning, "The runner must terminate adb when processing its output fails.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void ConsoleRunnerDoesNotInheritUnrelatedHandles ()
 		{
 			if (OperatingSystem.IsWindows ())
-				Assert.Ignore ("The fake adb is a Unix shell executable.");
+				Assert.Inconclusive ("The fake adb is a Unix shell executable.");
 
 			var outputDirectory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (outputDirectory);
-			TestOutputDirectories [TestContext.CurrentContext.Test.ID] = outputDirectory;
+			TestOutputDirectories [TestId] = outputDirectory;
 			string adb = Path.Combine (outputDirectory, "adb");
 			string sentinel = Path.Combine (outputDirectory, "sentinel");
 			File.WriteAllText (sentinel, "sentinel");
@@ -160,8 +161,8 @@ namespace Xamarin.Android.Build.Tests
 			}
 
 			var control = Process.RunAndCaptureText (CreateStartInfo (adb), TimeSpan.FromSeconds (15));
-			Assert.That (control.ExitStatus.ExitCode, Is.Zero);
-			Assert.That (control.StandardOutput, Does.Contain ("stdout-b64=aW5oZXJpdGVkCg=="), control.StandardError);
+			Assert.AreEqual (0, control.ExitStatus.ExitCode);
+			Assert.Contains ("stdout-b64=aW5oZXJpdGVkCg==", control.StandardOutput, control.StandardError);
 			stream.Seek (0, SeekOrigin.Begin);
 
 			var runner = CreateStartInfo (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "dotnet"));
@@ -169,12 +170,12 @@ namespace Xamarin.Android.Build.Tests
 			foreach (var arg in new [] { "--adb", adb, "--package", "test", "--instrument", "test", "--console" })
 				runner.ArgumentList.Add (arg);
 			var result = Process.RunAndCaptureText (runner, TimeSpan.FromSeconds (15));
-			Assert.That (result.ExitStatus.Canceled, Is.False);
-			Assert.That (result.ExitStatus.ExitCode, Is.Zero, result.StandardError);
-			Assert.That (result.StandardOutput, Is.EqualTo ("closed\n"));
+			Assert.IsFalse (result.ExitStatus.Canceled);
+			Assert.AreEqual (0, result.ExitStatus.ExitCode, result.StandardError);
+			Assert.AreEqual ("closed\n", result.StandardOutput);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ConsoleRunnerRejectsNoWait ()
 		{
 			var startInfo = new ProcessStartInfo (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "dotnet")) {
@@ -186,20 +187,21 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			var result = Process.RunAndCaptureText (startInfo, TimeSpan.FromSeconds (15));
-			Assert.That (result.ExitStatus.ExitCode, Is.Not.Zero);
-			Assert.That (result.StandardError, Does.Contain ("--console cannot be used with --no-wait"));
+			Assert.AreNotEqual (0, result.ExitStatus.ExitCode);
+			Assert.Contains ("--console cannot be used with --no-wait", result.StandardError);
 		}
 
-		[TestCase ("INSTRUMENTATION_CODE: 0", "The instrumentation reported failure")]
-		[TestCase ("INSTRUMENTATION_CODE: -1", "The application did not report an exit code")]
-		[TestCase ("", "The instrumentation did not complete")]
+		[TestMethod]
+		[DataRow ("INSTRUMENTATION_CODE: 0", "The instrumentation reported failure")]
+		[DataRow ("INSTRUMENTATION_CODE: -1", "The application did not report an exit code")]
+		[DataRow ("", "The instrumentation did not complete")]
 		public void ConsoleRunnerReportsMissingExitCode (string terminalCode, string expected)
 		{
 			if (OperatingSystem.IsWindows ())
-				Assert.Ignore ("The fake adb is a Unix shell executable.");
+				Assert.Inconclusive ("The fake adb is a Unix shell executable.");
 			var outputDirectory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (outputDirectory);
-			TestOutputDirectories [TestContext.CurrentContext.Test.ID] = outputDirectory;
+			TestOutputDirectories [TestId] = outputDirectory;
 			string adb = Path.Combine (outputDirectory, "adb");
 			File.WriteAllText (adb, $"#!/bin/sh\necho '{terminalCode}'\n");
 			if (!OperatingSystem.IsWindows ())
@@ -213,20 +215,20 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			var result = Process.RunAndCaptureText (startInfo, TimeSpan.FromSeconds (15));
-			Assert.That (result.ExitStatus.ExitCode, Is.Not.Zero);
-			Assert.That (result.StandardError, Does.Contain (expected));
+			Assert.AreNotEqual (0, result.ExitStatus.ExitCode);
+			Assert.Contains (expected, result.StandardError);
 			if (terminalCode.Length > 0)
-				Assert.That (result.StandardError, Does.Contain (terminalCode));
+				Assert.Contains (terminalCode, result.StandardError);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ConsoleRunnerEncodesArguments ()
 		{
 			if (OperatingSystem.IsWindows ())
-				Assert.Ignore ("The fake adb is a Unix shell executable.");
+				Assert.Inconclusive ("The fake adb is a Unix shell executable.");
 			var outputDirectory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (outputDirectory);
-			TestOutputDirectories [TestContext.CurrentContext.Test.ID] = outputDirectory;
+			TestOutputDirectories [TestId] = outputDirectory;
 			string adb = Path.Combine (outputDirectory, "adb");
 			string argumentsFile = Path.Combine (outputDirectory, "arguments");
 			File.WriteAllText (adb, """
@@ -249,7 +251,7 @@ namespace Xamarin.Android.Build.Tests
 				startInfo.ArgumentList.Add (arg);
 			startInfo.Environment ["ADB_ARGUMENTS_FILE"] = argumentsFile;
 			var result = Process.RunAndCaptureText (startInfo, TimeSpan.FromSeconds (15));
-			Assert.That (result.ExitStatus.ExitCode, Is.Zero, result.StandardError);
+			Assert.AreEqual (0, result.ExitStatus.ExitCode, result.StandardError);
 			var expected = new List<string> { "shell", "am", "instrument", "-w", "-r", "-e", "argc", args.Length.ToString () };
 			for (int i = 0; i < args.Length; i++)
 				expected.AddRange (["-e", $"arg{i}", $"'{Convert.ToBase64String (Encoding.UTF8.GetBytes (args [i]))}'"]);
