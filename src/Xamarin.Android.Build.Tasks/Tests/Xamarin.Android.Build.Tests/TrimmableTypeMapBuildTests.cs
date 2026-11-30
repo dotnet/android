@@ -103,9 +103,19 @@ namespace Xamarin.Android.Build.Tests {
 			CollectionAssert.DoesNotContain (keys, dead);
 			var configuration = Path.Combine (intermediate, "proguard", "proguard_project_references.cfg");
 			CollectionAssert.AreEqual (
-				keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
-					"-keep class " + key.Replace ('/', '.'),
-					"-keep interface " + key.Replace ('/', '.'),
+				keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => {
+					var name = key.Replace ('/', '.');
+					return runtime == AndroidRuntime.CoreCLR
+						? new [] {
+							"-keep class " + name,
+							"-keep interface " + name,
+							"-if interface " + name,
+							"-keep,allowshrinking,allowobfuscation class * implements " + name,
+						}
+						: new [] {
+							"-keep class " + name,
+							"-keep interface " + name,
+						};
 				}).ToArray (),
 				File.ReadAllLines (configuration));
 			var common = File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg"));
@@ -4273,9 +4283,11 @@ namespace UnnamedProject {
 			Assert.IsNotEmpty (rules, "Retained typemap keys should provide type roots.");
 			Assert.IsTrue (rules.All (line =>
 				(line.StartsWith ("-keep class ", StringComparison.Ordinal) ||
-				line.StartsWith ("-keep interface ", StringComparison.Ordinal)) &&
+				line.StartsWith ("-keep interface ", StringComparison.Ordinal) ||
+				line.StartsWith ("-if interface ", StringComparison.Ordinal) ||
+				line.StartsWith ("-keep,allowshrinking,allowobfuscation class * implements ", StringComparison.Ordinal)) &&
 				!line.Contains ('{')),
-				"Typemap ProGuard rules must contain only class and interface roots, not member rules.");
+				"Typemap ProGuard rules must contain only class, interface, and interface-implementation roots, not member rules.");
 			Assert.IsFalse (rules.Any (line => line.Contains (deadJavaDotName, StringComparison.Ordinal)),
 				"Retained typemap type roots should exclude trimmed framework implementors.");
 			var common = File.ReadAllText (Path.Combine (proguardDirectory, "proguard_xamarin.cfg"));

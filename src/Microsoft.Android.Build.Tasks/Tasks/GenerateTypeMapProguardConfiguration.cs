@@ -19,6 +19,8 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 	[Required]
 	public string OutputFile { get; set; } = "";
 
+	public bool KeepInterfaceImplementations { get; set; }
+
 	public override bool RunTask ()
 	{
 		var classes = new SortedSet<string> (StringComparer.Ordinal);
@@ -76,6 +78,13 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 	{
 		writer.WriteLine ($"-keep class {name}");
 		writer.WriteLine ($"-keep interface {name}");
+		if (KeepInterfaceImplementations) {
+			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot see.
+			// R8 matches "implements" transitively, but also matches subclasses of a class,
+			// so apply the rule only when the key is an interface.
+			writer.WriteLine ($"-if interface {name}");
+			writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {name}");
+		}
 	}
 
 	internal static bool IsClassName (string name)

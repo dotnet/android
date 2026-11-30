@@ -183,7 +183,7 @@ namespace Xamarin.Android.Build.Tests
 					Assert.DoesNotContain ("-keepclassmembers class * {", common);
 					Assert.Contains ("-keep class mono.android.Runtime { *; }", common);
 					Assert.Contains ("-keep interface mono.android.IGCUserPeer { *; }", common);
-					Assert.Contains ("-keep,allowshrinking class * implements **", common);
+					Assert.DoesNotContain ("implements", common);
 				} else {
 					Assert.Contains ("-keepclassmembers class * {", common);
 				}

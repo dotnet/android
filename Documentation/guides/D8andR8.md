@@ -51,6 +51,26 @@ union of keys files and writes deterministic type-root rules to
 Each retained key emits both alternatives because the key format does not
 encode whether the Java type is a class or interface. The root generator
 never emits member rules or global R8 options.
+
+On CoreCLR, the root generator also writes these rules for each key:
+
+```text
+-if interface example.Outer$Inner
+-keep,allowshrinking,allowobfuscation class * implements example.Outer$Inner
+```
+
+Managed interface proxy selection calls `Class.getInterfaces ()` on the Java
+class and on its superclasses and super-interfaces. R8 cannot see this use.
+These rules stop R8 from optimizing away the interface edges of classes that
+implement a bound interface. R8 matches `implements` transitively, so a class
+that implements an unbound interface which extends a bound interface also
+matches. R8 also matches `implements` against superclasses, so the `-if
+interface` condition applies the rule only when the key is an interface.
+R8 does not remove library interfaces, such as `android.*` interfaces, from
+the classes that implement them, so these rules have effect only for
+interfaces in the application's Java code (for example AndroidX or Kotlin).
+The rules allow obfuscation because proxy selection compares interface names,
+not the names of the implementing classes.
 CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
@@ -65,8 +85,7 @@ This preserves JNI-facing methods, constructors, and fields without also
 preserving every member of Java-only dependencies. R8's member matching
 includes inherited accessible methods and superclass fields. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
-classes and their members, reflection-visible interface implementation
-relationships used for managed proxy selection, plus framework-driven view
+classes and their members, plus framework-driven view
 members. Dynamic JNI or reflection access to types or members not represented
 by retained managed bindings still needs application/library ProGuard rules.
 
