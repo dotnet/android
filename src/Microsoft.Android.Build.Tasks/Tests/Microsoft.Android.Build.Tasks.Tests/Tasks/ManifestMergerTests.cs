@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
 public class ManifestMergerTests
 {
-	[TestCase (true)]
-	[TestCase (false)]
+	[TestMethod]
+	[DataRow (true)]
+	[DataRow (false)]
 	public void SaveMergedManifest (bool removeNodes)
 	{
 		string template = Path.GetTempFileName ();
@@ -39,7 +40,7 @@ public class ManifestMergerTests
 			var root = document.Root;
 			Assert.IsNotNull (root);
 			Assert.AreEqual ("com.example", (string?)root.Attribute ("package"));
-			Assert.That (document.Nodes ().OfType<XComment> ().Single ().Value, Does.Contain (Path.GetFileName (template)));
+			Assert.Contains (Path.GetFileName (template), document.Nodes ().OfType<XComment> ().Single ().Value);
 			XNamespace android = "http://schemas.android.com/apk/res/android";
 			var application = root.Element ("application");
 			Assert.IsNotNull (application);
@@ -53,7 +54,7 @@ public class ManifestMergerTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void PreserveExistingComment ()
 	{
 		string template = Path.GetTempFileName ();
