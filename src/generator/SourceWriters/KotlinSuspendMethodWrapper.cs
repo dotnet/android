@@ -64,7 +64,7 @@ namespace generator.SourceWriters
 			var target = selfType != null ? $"{self}.{method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
-			// A `kotlin/Unit` result is a non-generic `Task`, which `Task<Java.Lang.Object?>` is.
+			// For `kotlin/Unit`, the `Task<Java.Lang.Object?>` is returned as a non-generic `Task`.
 			var result = GetResultType (method.KotlinSuspendReturnType, opt);
 			var call = result == null || method.KotlinSuspendReturnType.EndsWith ("?", StringComparison.Ordinal)
 				? "CallNullableSuspendFunctionAsync"
