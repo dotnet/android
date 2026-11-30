@@ -3745,7 +3745,6 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				string outputText = output.ToString ();
 				string logPath = Path.Combine (Root, builder.ProjectDirectory, $"run-{scenario.Mode}-{value}.log");
 				File.WriteAllText (logPath, outputText);
-				TestContext.AddResultFile (logPath);
 
 				Assert.IsTrue (completed, $"`dotnet run` did not complete in time. See {logPath}.");
 				Assert.AreEqual (scenario.ExitCode, process.ExitCode,
@@ -3779,7 +3778,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			string sourcePath = Path.Combine (absoluteDirectory, "AndroidConsole.cs");
 			var dotnet = new DotNetCLI (sourcePath);
 			Assert.IsTrue (dotnet.New ("android-console"), "`dotnet new android-console` should succeed.");
-			dotnet.EnvironmentVariables ["ANDROID_SERIAL"] = RunAdbCommand ("get-serialno").Trim ();
+			dotnet.EnvironmentVariables ["Device"] = RunAdbCommand ("get-serialno").Trim ();
 
 			string source = File.ReadAllText (sourcePath) + "\nConsole.WriteLine ($\"PACKAGE_ID={Android.App.Application.Context.PackageName}\");\n";
 			var project = new DotNetStandard ();
