@@ -59,6 +59,14 @@ steps:
       $finalHashes = @($final | ForEach-Object { (Get-FileHash $_.FullName).Hash })
       $attempts = @(Get-ChildItem -Path $retries -Recurse -Filter *.trx | Where-Object { $finalHashes -notcontains (Get-FileHash $_.FullName).Hash })
       $firstAttempts = @($attempts | Where-Object { $_.Directory.Name -eq "1" })
+      # Each TRX refers to its attachments relative to its own location, under its run deployment directory.
+      function Copy-Attachments ($trx, $destination) {
+        [xml] $xml = Get-Content -Raw $trx.FullName
+        $root = $xml.TestRun.TestSettings.Deployment.runDeploymentRoot
+        if ($root -and (Test-Path (Join-Path $trx.DirectoryName $root))) {
+          Copy-Item -Recurse -Force (Join-Path $trx.DirectoryName $root) $destination
+        }
+      }
       if ($firstAttempts.Count -gt 0) {
         Write-Host "##vso[task.setvariable variable=MSTestTestsRetried]true"
         foreach ($trx in $firstAttempts) {
@@ -67,12 +75,17 @@ steps:
             [void] $result.ParentNode.RemoveChild($result)
           }
           $xml.Save((Join-Path $first "$($trx.Directory.Parent.Name)-$($trx.Name)"))
+          Copy-Attachments $trx $first
         }
         foreach ($trx in @($attempts | Where-Object { $_.Directory.Name -ne "1" }) + $final) {
           Copy-Item $trx.FullName (Join-Path $retried "$($trx.Directory.Name)-$($trx.Directory.Parent.Name)-$($trx.Name)")
+          Copy-Attachments $trx $retried
         }
       } else {
-        $final | Copy-Item -Destination $first
+        foreach ($trx in $final) {
+          Copy-Item $trx.FullName $first
+          Copy-Attachments $trx $first
+        }
       }
     }
 

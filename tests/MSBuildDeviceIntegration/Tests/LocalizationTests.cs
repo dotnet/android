@@ -112,7 +112,10 @@ using System.Globalization;");
 		[TestCleanup]
 		public override void CleanupTest ()
 		{
-			string output = Path.Combine (Root, builder?.ProjectDirectory);
+			// MSTest also runs cleanup after a failed [TestInitialize], before the app was built.
+			if (builder is null)
+				return;
+			string output = Path.Combine (Root, builder.ProjectDirectory);
 			if (TestContext.CurrentTestOutcome == UnitTestOutcome.Failed && Directory.Exists (output)) {
 				foreach (var setupFile in Directory.GetFiles (output, $"*onetimesetup*log", SearchOption.AllDirectories)) {
 					TestContext.AddResultFile (setupFile);
