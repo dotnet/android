@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.ProjectTools;
 using System.IO;
 using System.Xml;
@@ -13,9 +13,9 @@ namespace Xamarin.Android.Build.Tests
 {
 	public partial class ManifestTest : BaseTest
 	{
-		static IEnumerable<TestCaseData> Get_DebuggerAttributeCases_Data ()
+		static IEnumerable<TestDataRow<(string debugType, bool isRelease, bool expected, AndroidRuntime runtime)>> Get_DebuggerAttributeCases_Data ()
 		{
-			var ret = new List<TestCaseData> ();
+			var ret = new List<TestDataRow<(string, bool, bool, AndroidRuntime)>> ();
 
 			foreach (AndroidRuntime runtime in new[] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
 				AddTestData ( "", true, false, runtime);
@@ -37,15 +37,9 @@ namespace Xamarin.Android.Build.Tests
 
 			void AddTestData (string debugType, bool isRelease, bool expected, AndroidRuntime runtime)
 			{
-				var testCase = new TestCaseData (
-					debugType,
-					isRelease,
-					expected,
-					runtime);
-				if (debugType != "" || runtime != AndroidRuntime.CoreCLR) {
-					testCase.SetCategory ("NightlyOnly");
-				}
-				ret.Add (testCase);
+				ret.Add (new ((debugType, isRelease, expected, runtime)) {
+					TestCategories = debugType != "" || runtime != AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				});
 			}
 		}
 	}
