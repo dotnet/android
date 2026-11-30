@@ -45,7 +45,9 @@ While no longer supported, Classic Xamarin.Android installers are still availabl
 
 # File-based apps
 
-With .NET 12, create and run a console-style Android app from a single C# file:
+With .NET 12, create and run a console-style Android app from a single C# file.
+File-based apps currently select the first available device without prompting;
+set the `Device` MSBuild property to an ADB serial to choose another device.
 
 ```sh
 dotnet new android-console -n HelloAndroid
