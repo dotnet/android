@@ -78,7 +78,7 @@ namespace Microsoft.Android.Tasks
 					}
 					sw.WriteLine (deliveryType);
 					sw.Flush (); 
-					Files.CopyIfStreamChanged (sw.BaseStream, cacheFile); 
+					Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (cacheFile), TaskEnvironment.Fallback); 
 				}
 			}
 

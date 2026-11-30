@@ -89,6 +89,10 @@ unsafe environment APIs, relative file access, unsafe source helper calls,
 and invalid task declarations are build errors. The analyzer follows source
 calls within one compilation.
 Review helpers in referenced assemblies separately.
+To check a shared helper class directly, mark it with
+`[MSBuildMultiThreadableTaskAnalyzed]`, as `Files` in
+`Microsoft.Android.Build.BaseTasks` does. Give its path parameters the
+`AbsolutePath` type, so that callers in other assemblies must root each path.
 For example, pass `TaskEnvironment` to `AndroidRidAbiHelper.GetNativeLibraryAbi`
 so relative `Link` metadata and item paths use the project's directory.
 For generated files, use `Files.CopyIfStreamChanged` with a resolved

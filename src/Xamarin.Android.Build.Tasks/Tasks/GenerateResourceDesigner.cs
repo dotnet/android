@@ -216,7 +216,7 @@ namespace Xamarin.Android.Tasks
 					provider.GenerateCodeFromCompileUnit(new CodeSnippetCompileUnit("#pragma warning restore 1591"), o, options);
 
 				o.Flush ();
-				if (Files.CopyIfStreamChanged (o.BaseStream, file)) {
+				if (Files.CopyIfStreamChanged (o.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (file), TaskEnvironment.Fallback)) {
 					Log.LogDebugMessage ($"Writing to: {file}");
 				} else {
 					Log.LogDebugMessage ($"Up to date: {file}");
