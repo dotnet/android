@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -58,14 +59,15 @@ namespace Xamarin.Android.Build.Tests
 		public void WritePrivateMemberObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "private-members",
-				javaTypes: ["android.view.View$OnClickListener", "androidx.example.Bound"],
-				javaInterfaces: ["android.view.View$OnClickListener"]);
+			R8.WriteObfuscationRules (writer, "private-members", new SortedDictionary<string, bool> {
+				["android.view.View$OnClickListener"] = true,
+				["androidx.example.Bound"] = false,
+			});
 
 			var expected = """
-				-keep,allowshrinking,allowoptimization class androidx.example.Bound { public protected *; }
-				-keep,allowoptimization interface android.view.View$OnClickListener { public protected *; }
+				-keep,allowoptimization,includedescriptorclasses interface android.view.View$OnClickListener { public protected *; }
 				-keep,allowshrinking,allowobfuscation class * implements android.view.View$OnClickListener
+				-keep,allowshrinking,allowoptimization,includedescriptorclasses class androidx.example.Bound { public protected *; }
 
 				""";
 			Assert.AreEqual (expected.ReplaceLineEndings (System.Environment.NewLine), writer.ToString ());
@@ -75,7 +77,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteDisabledObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "disabled", [], []);
+			R8.WriteObfuscationRules (writer, "disabled", new Dictionary<string, bool> ());
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
@@ -84,7 +86,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteRuntimeRemappingRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "runtime-remapping", [], []);
+			R8.WriteObfuscationRules (writer, "runtime-remapping", new Dictionary<string, bool> ());
 
 			var rules = writer.ToString ();
 			Assert.DoesNotContain ("-dontobfuscate", rules);

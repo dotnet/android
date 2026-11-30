@@ -43,8 +43,7 @@ namespace Xamarin.Android.Tasks
 		public bool UseScopedTypeMapMembers { get; set; }
 		public string ObfuscationMode { get; set; } = "private-members";
 
-		// Final managed assemblies. Their [Register] Java types are the types that managed code can
-		// reference by name, so 'private-members' keeps only the names of these types.
+		// 'private-members' keeps the names of the [Register] types in these assemblies only.
 		public ITaskItem []? ManagedAssemblies { get; set; }
 
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
@@ -205,12 +204,13 @@ namespace Xamarin.Android.Tasks
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
 						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
-						var javaTypes = new SortedSet<string> (StringComparer.Ordinal);
-						var javaInterfaces = new SortedSet<string> (StringComparer.Ordinal);
+						var registeredTypes = new SortedDictionary<string, bool> (StringComparer.Ordinal);
 						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
-							ReadRegisteredJavaTypes (javaTypes, javaInterfaces);
+							foreach (var assembly in ManagedAssemblies ?? []) {
+								ReadRegisteredTypes (assembly.ItemSpec, registeredTypes, Log);
+							}
 						}
-						WriteObfuscationRules (xamcfg, obfuscationMode, javaTypes, javaInterfaces);
+						WriteObfuscationRules (xamcfg, obfuscationMode, registeredTypes);
 						xamcfg.WriteLine ();
 						xamcfg.Flush ();
 						if (UseTypeMapProguardConfiguration) {
@@ -276,7 +276,8 @@ namespace Xamarin.Android.Tasks
 
 		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
 
-		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, ICollection<string> javaTypes, ICollection<string> javaInterfaces)
+		// registeredTypes: Java name of each [Register] type -> true if it is an interface.
+		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, IDictionary<string, bool> registeredTypes)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
 				writer.WriteLine ("-dontobfuscate");
@@ -307,36 +308,22 @@ namespace Xamarin.Android.Tasks
 				throw new InvalidOperationException ($"Unsupported R8 obfuscation mode '{obfuscationMode}'.");
 			}
 
-			// Managed code finds bound Java types and members by name, so keep the names of the
-			// [Register] types in the managed assemblies. R8 can rename all other types.
-			foreach (var type in javaTypes) {
-				if (!javaInterfaces.Contains (type)) {
-					writer.WriteLine ($"-keep,allowshrinking,allowoptimization class {type} {{ public protected *; }}");
+			// Managed code finds bound Java types and members by name and JNI signature, so keep the
+			// [Register] types in the managed assemblies and the types in their member signatures.
+			// R8 can rename all other types.
+			foreach (var type in registeredTypes) {
+				if (!type.Value) {
+					writer.WriteLine ($"-keep,allowshrinking,allowoptimization,includedescriptorclasses class {type.Key} {{ public protected *; }}");
+					continue;
 				}
-			}
-			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot infer.
-			// Proxy selection matches interface names only, so implementing classes can be renamed.
-			foreach (var type in javaInterfaces) {
-				writer.WriteLine ($"-keep,allowoptimization interface {type} {{ public protected *; }}");
-				writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {type}");
+				// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot infer.
+				// It matches interface names only, so implementing classes can be renamed.
+				writer.WriteLine ($"-keep,allowoptimization,includedescriptorclasses interface {type.Key} {{ public protected *; }}");
+				writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {type.Key}");
 			}
 		}
 
-		void ReadRegisteredJavaTypes (ISet<string> javaTypes, ISet<string> javaInterfaces)
-		{
-			if (ManagedAssemblies == null) {
-				return;
-			}
-			var seen = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
-			foreach (var assembly in ManagedAssemblies) {
-				var path = Path.GetFullPath (assembly.ItemSpec);
-				if (seen.Add (path)) {
-					ReadRegisteredJavaTypes (path, javaTypes, javaInterfaces, Log);
-				}
-			}
-		}
-
-		internal static void ReadRegisteredJavaTypes (string assemblyPath, ISet<string> javaTypes, ISet<string> javaInterfaces, TaskLoggingHelper log)
+		static void ReadRegisteredTypes (string assemblyPath, IDictionary<string, bool> registeredTypes, TaskLoggingHelper log)
 		{
 			using var stream = File.OpenRead (assemblyPath);
 			using var pe = new PEReader (stream);
@@ -356,10 +343,17 @@ namespace Xamarin.Android.Tasks
 					}
 					var args = attribute.GetCustomAttributeArguments ();
 					if (args.FixedArguments.Length > 0 && args.FixedArguments [0].Value is string jniName && jniName.Length > 0) {
+						bool isInterface = (type.Attributes & TypeAttributes.Interface) != 0;
+						// Static members of interfaces are bound on a companion class registered as
+						// "mono/internal/<interface>"; it finds the real interface by name.
+						if (jniName.StartsWith ("mono/internal/", StringComparison.Ordinal)) {
+							jniName = jniName.Substring ("mono/internal/".Length);
+							isInterface = true;
+						}
 						var javaName = jniName.Replace ('/', '.');
-						javaTypes.Add (javaName);
-						if ((type.Attributes & TypeAttributes.Interface) != 0) {
-							javaInterfaces.Add (javaName);
+						// An interface and its *Invoker class have the same [Register] name.
+						if (isInterface || !registeredTypes.ContainsKey (javaName)) {
+							registeredTypes [javaName] = isInterface;
 						}
 					}
 					break;
