@@ -9,7 +9,7 @@
     "default": {
       "name": "default",
       "createdDate": "2025-02-05 11:48:04Z",
-      "lastUpdatedDate": "2025-02-05 11:48:04Z"
+      "lastUpdatedDate": "2026-11-30 18:32:48Z"
     }
   },
   "results": {
@@ -79,8 +79,8 @@
       "justification": "Reference to an Android logging function.",
       "createdDate": "2023-02-22 23:55:29Z"
     },
-    "b34b42aa41018376a31460c142f2ae910704725d9e9a4470f92b587df682369b": {
-      "signature": "b34b42aa41018376a31460c142f2ae910704725d9e9a4470f92b587df682369b",
+    "6af29067e9394975b63bab382be2f9938978073b0323c4a99c2a404aafc74736": {
+      "signature": "6af29067e9394975b63bab382be2f9938978073b0323c4a99c2a404aafc74736",
       "alternativeSignatures": [
         "3901d031f3ac168bb1a84d06bb234355af514c59a0ed9da325b11a8861ff0b05"
       ],
@@ -161,128 +161,128 @@
       "justification": "'country' is the X.509 distinguished-name field (C=) used when generating Android signing keystores. Required by the spec.",
       "createdDate": "2026-05-28 00:00:00Z"
     },
-    "a0e948514523326635048c6ee0cbc97367731c21b2dd92bbe8eeaed44ba4b9a1": {
-      "signature": "a0e948514523326635048c6ee0cbc97367731c21b2dd92bbe8eeaed44ba4b9a1",
+    "e6baa197de66e332fd5bbf336eadc9f76a939b9607649a811a40fabd9c16dd3f": {
+      "signature": "e6baa197de66e332fd5bbf336eadc9f76a939b9607649a811a40fabd9c16dd3f",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "033dfe9eb4aef0323a350e6dd6bd0cd2c41378f59ef94e42c738880e87945b48": {
-      "signature": "033dfe9eb4aef0323a350e6dd6bd0cd2c41378f59ef94e42c738880e87945b48",
+    "f84ae70aa380cababede2afa416af13bbe9bff0302f5a89dd14384b9e564bda7": {
+      "signature": "f84ae70aa380cababede2afa416af13bbe9bff0302f5a89dd14384b9e564bda7",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "8217a3c04a6aa50532cdad59201d3bef0b1ec84c0b4cb08ab107d455554953d6": {
-      "signature": "8217a3c04a6aa50532cdad59201d3bef0b1ec84c0b4cb08ab107d455554953d6",
+    "4d832f2ffb9d354c2865069b1e3155e88b911b3d2a7180059870a27d22a781eb": {
+      "signature": "4d832f2ffb9d354c2865069b1e3155e88b911b3d2a7180059870a27d22a781eb",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "7f29203d683db072390bd6e9903bc174149c4efb5d2bb968950078ac12ec2de3": {
-      "signature": "7f29203d683db072390bd6e9903bc174149c4efb5d2bb968950078ac12ec2de3",
+    "519f21e2f1e452d1056d6aa57d8932873f0310373237602807b1915cca327743": {
+      "signature": "519f21e2f1e452d1056d6aa57d8932873f0310373237602807b1915cca327743",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "82fe02d7739bef798b996a4830f934ad94bc53e0e5f2a4da7b7b729ab4d6a547": {
-      "signature": "82fe02d7739bef798b996a4830f934ad94bc53e0e5f2a4da7b7b729ab4d6a547",
+    "29ce65337e7d5cacdff1271746a12effae240899307cec2e82a2f62dfd111ac1": {
+      "signature": "29ce65337e7d5cacdff1271746a12effae240899307cec2e82a2f62dfd111ac1",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "0979aaf8f6f2432ca4d180cfbef3f1af8d7f5c7ce31ce937ca1f643b7e5e1da6": {
-      "signature": "0979aaf8f6f2432ca4d180cfbef3f1af8d7f5c7ce31ce937ca1f643b7e5e1da6",
+    "2231365b093d5e82bac8e02770349529d28dd877aa060c79e33d96fb4e585529": {
+      "signature": "2231365b093d5e82bac8e02770349529d28dd877aa060c79e33d96fb4e585529",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "b0fa94c74d47d90d023ed1000d40aa79d9776b258eb1e49b2370692adb19a16f": {
-      "signature": "b0fa94c74d47d90d023ed1000d40aa79d9776b258eb1e49b2370692adb19a16f",
+    "5fab37be81c548d496f1d76e7e012739f5349de9f905a91cf1c554b00fd862de": {
+      "signature": "5fab37be81c548d496f1d76e7e012739f5349de9f905a91cf1c554b00fd862de",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "87026159c3fdf4aa2df78596485ea7d86e30b2a1d5fdabc83b01f8671b9c9c7e": {
-      "signature": "87026159c3fdf4aa2df78596485ea7d86e30b2a1d5fdabc83b01f8671b9c9c7e",
+    "e84130589c53b537ebb035afd290a233ab9945d4c8b75ba0a0f2df3be72177c6": {
+      "signature": "e84130589c53b537ebb035afd290a233ab9945d4c8b75ba0a0f2df3be72177c6",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "a5326eb0963ed824ec2cb923f641bb26bf13d9d891c0a590d49d355003933d60": {
-      "signature": "a5326eb0963ed824ec2cb923f641bb26bf13d9d891c0a590d49d355003933d60",
+    "150e0672de831c3d7fd4bae1a57b3b9f5bf46a873c806265230d3ec27928418b": {
+      "signature": "150e0672de831c3d7fd4bae1a57b3b9f5bf46a873c806265230d3ec27928418b",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "677f1486b22ca60adc3d3585f3d866a6c90db63747fa1fafd0d617e9f0bdeb6d": {
-      "signature": "677f1486b22ca60adc3d3585f3d866a6c90db63747fa1fafd0d617e9f0bdeb6d",
+    "922d4692a2cf2b3feb5ef575a7c2a287be8b9ef4ab365d45733f273b8b66bb0b": {
+      "signature": "922d4692a2cf2b3feb5ef575a7c2a287be8b9ef4ab365d45733f273b8b66bb0b",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "513c0f620f144d3487fcd8dc2a2cb0d5095f750f8fb3df38bc7d6f07c9ad66e8": {
-      "signature": "513c0f620f144d3487fcd8dc2a2cb0d5095f750f8fb3df38bc7d6f07c9ad66e8",
+    "124b5ba31a15e1fd87b9dbfa4855c4e43db0760e1930ec3c72a45ff11f47ef6c": {
+      "signature": "124b5ba31a15e1fd87b9dbfa4855c4e43db0760e1930ec3c72a45ff11f47ef6c",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "43dffec2f9a7dbc4e1749fbd8bbfbadc48a663a2c576a95312faa682402dad4a": {
-      "signature": "43dffec2f9a7dbc4e1749fbd8bbfbadc48a663a2c576a95312faa682402dad4a",
+    "8de1c6e75a17387e903967e67d43ed4a4c3b41c8767cfd102aa0ab37fc857854": {
+      "signature": "8de1c6e75a17387e903967e67d43ed4a4c3b41c8767cfd102aa0ab37fc857854",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "df8d626fcc7507a5f9b51e390092eb37cddd4606148e6dca886ab0883a503286": {
-      "signature": "df8d626fcc7507a5f9b51e390092eb37cddd4606148e6dca886ab0883a503286",
+    "ff4811e02b3f2aced3444f46869b52b0ba42fe7341699f6c80cb1a802fdc61b2": {
+      "signature": "ff4811e02b3f2aced3444f46869b52b0ba42fe7341699f6c80cb1a802fdc61b2",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "53221abf96d49aebaff75d59276f135e4f6248051584efa08fb55f52c63fec49": {
-      "signature": "53221abf96d49aebaff75d59276f135e4f6248051584efa08fb55f52c63fec49",
+    "89b62f9e2e77c396ee8cd29c4b8425bc59307b287fb1ddd91bd7bfca4d3dce36": {
+      "signature": "89b62f9e2e77c396ee8cd29c4b8425bc59307b287fb1ddd91bd7bfca4d3dce36",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "b46fed778b7ed28541c1788476a3af23fe93b9d93c2ac80c7424388e73ecbde9": {
-      "signature": "b46fed778b7ed28541c1788476a3af23fe93b9d93c2ac80c7424388e73ecbde9",
+    "7a561774d8c5491215103a740c05166d4802422511893b3cdcdda93f8a6d6534": {
+      "signature": "7a561774d8c5491215103a740c05166d4802422511893b3cdcdda93f8a6d6534",
       "memberOf": [
         "default"
       ],
       "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
-    "c52d3ff6ce1b6bd645841371b74b30c7893b14c44d29125158dac434eca6c4ab": {
-      "signature": "c52d3ff6ce1b6bd645841371b74b30c7893b14c44d29125158dac434eca6c4ab",
+    "b8d667513416de96032e1f8ef5fa822a5f75b8d6846b8da5df1bf463ec41634a": {
+      "signature": "b8d667513416de96032e1f8ef5fa822a5f75b8d6846b8da5df1bf463ec41634a",
       "memberOf": [
         "default"
       ],
