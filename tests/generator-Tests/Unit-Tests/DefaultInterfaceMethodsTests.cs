@@ -3,11 +3,11 @@ using System.IO;
 using System.Linq;
 using Mono.Cecil;
 using MonoDroid.Generation;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
 {
-	[TestFixture]
+	[TestClassAttribute]
 	class XAJavaInteropDefaultInterfaceMethodsTests : CodeGeneratorTestBase
 	{
 		protected override CodeGenerationOptions CreateOptions ()
@@ -20,7 +20,7 @@ namespace generatortests
 			return options;
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -35,7 +35,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceDefaultMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void DefaultInterfaceNullabilityPreservesNullableOverridesAcrossLevels ()
 		{
 			options.SupportNullableReferenceTypes = true;
@@ -69,18 +69,18 @@ namespace generatortests
 			var middle = gens.Single (g => g.Name == "IMiddle").Methods.Single ();
 			var leaf = gens.Single (g => g.Name == "ILeaf").Methods.Single ();
 
-			Assert.False (middle.Parameters [0].NotNull);
-			Assert.False (leaf.Parameters [0].NotNull);
-			Assert.True (leaf.Parameters [1].NotNull);
-			Assert.True (leaf.RetVal.NotNull);
+			Assert.IsFalse (middle.Parameters [0].NotNull);
+			Assert.IsFalse (leaf.Parameters [0].NotNull);
+			Assert.IsTrue (leaf.Parameters [1].NotNull);
+			Assert.IsTrue (leaf.RetVal.NotNull);
 
 			foreach (var gen in gens)
 				GetGeneratedTypeOutput (gen);
 			var source = writer.ToString ();
-			StringAssert.Contains ("Com.Example.IArgument? value, string required", source);
-			StringAssert.DoesNotContain ("value ?? throw", source);
-			StringAssert.Contains ("required ?? throw new global::Java.Lang.NullPointerException ()", source);
-			StringAssert.Contains ("TransferLocalRef) ?? throw new global::Java.Lang.NullPointerException ()", source);
+			Assert.Contains ("Com.Example.IArgument? value, string required", source);
+			Assert.DoesNotContain ("value ?? throw", source);
+			Assert.Contains ("required ?? throw new global::Java.Lang.NullPointerException ()", source);
+			Assert.Contains ("TransferLocalRef) ?? throw new global::Java.Lang.NullPointerException ()", source);
 
 			var support = $$"""
 				using System;
@@ -93,10 +93,10 @@ namespace generatortests
 				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
 				support,
 			], out var hasErrors, out var output, out _, allowWarnings: false);
-			Assert.False (hasErrors, output + "\n" + source);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ClassAndInterfaceNullabilityVarianceReconciliation ()
 		{
 			options.SupportNullableReferenceTypes = true;
@@ -139,21 +139,21 @@ namespace generatortests
 				""");
 
 			var derivedIface = gens.Single (g => g.Name == "IDerivedContract");
-			Assert.True (derivedIface.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+			Assert.IsTrue (derivedIface.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
 
 			var baseImpl = gens.Single (g => g.Name == "BaseImpl");
-			Assert.True (baseImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
-			Assert.True (baseImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
-			Assert.False (baseImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
+			Assert.IsTrue (baseImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
+			Assert.IsTrue (baseImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+			Assert.IsFalse (baseImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
 
 			var subImpl = gens.Single (g => g.Name == "SubImpl");
-			Assert.True (subImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
-			Assert.True (subImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
-			Assert.False (subImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
-			Assert.True (subImpl.Methods.Single (m => m.Name == "Self").RetVal.NotNull);
+			Assert.IsTrue (subImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
+			Assert.IsTrue (subImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+			Assert.IsFalse (subImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
+			Assert.IsTrue (subImpl.Methods.Single (m => m.Name == "Self").RetVal.NotNull);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void InterfaceInvokerAndImplementorNullability ()
 		{
 			options.SupportNullableReferenceTypes = true;
@@ -180,17 +180,17 @@ namespace generatortests
 			var source = writer.ToString ();
 
 			// Public interface retains nullable ToString(), internal invoker overrides Java.Lang.Object's non-null ToString()
-			StringAssert.Contains ("string? ToString ();", source);
-			StringAssert.Contains ("public override string ToString ()", source);
-			StringAssert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
+			Assert.Contains ("string? ToString ();", source);
+			Assert.Contains ("public override string ToString ()", source);
+			Assert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
 
 			// Implementor emits null-forgiveness only for non-null reference return types
-			StringAssert.Contains ("return __h != null ? __h () : default (string)!;", source);
-			StringAssert.Contains ("return __h != null ? __h () : default (string?);", source);
-			StringAssert.Contains ("return __h != null ? __h () : default (int);", source);
+			Assert.Contains ("return __h != null ? __h () : default (string)!;", source);
+			Assert.Contains ("return __h != null ? __h () : default (string?);", source);
+			Assert.Contains ("return __h != null ? __h () : default (int);", source);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void PropertyNullabilityReconciliationWithAllowNullAndHiddenBase ()
 		{
 			options.SupportNullableReferenceTypes = true;
@@ -235,24 +235,24 @@ namespace generatortests
 
 			var overrideWithInterface = gens.Single (g => g.Name == "OverrideWithInterface");
 			var overrideProp = overrideWithInterface.Properties.Single (p => p.Name == "Value");
-			Assert.True (overrideProp.Getter.RetVal.NotNull);
-			Assert.False (overrideProp.Setter.Parameters [0].NotNull);
+			Assert.IsTrue (overrideProp.Getter.RetVal.NotNull);
+			Assert.IsFalse (overrideProp.Setter.Parameters [0].NotNull);
 
 			var subOverride = gens.Single (g => g.Name == "SubOverride");
 			var subProp = subOverride.Properties.Single (p => p.Name == "Value");
-			Assert.True (subProp.Getter.RetVal.NotNull);
-			Assert.False (subProp.Setter.Parameters [0].NotNull);
+			Assert.IsTrue (subProp.Getter.RetVal.NotNull);
+			Assert.IsFalse (subProp.Setter.Parameters [0].NotNull);
 
 			var hiddenBase = gens.Single (g => g.Name == "HiddenBase");
 			var hiddenProp = hiddenBase.Properties.Single (p => p.Name == "Value");
-			Assert.True (hiddenProp.Getter.RetVal.NotNull);
-			Assert.True (hiddenProp.Setter.Parameters [0].NotNull);
+			Assert.IsTrue (hiddenProp.Getter.RetVal.NotNull);
+			Assert.IsTrue (hiddenProp.Setter.Parameters [0].NotNull);
 
 			foreach (var gen in gens.Where (g => g.Namespace == "Com.Example"))
 				GetGeneratedTypeOutput (gen);
 			var source = writer.ToString ();
-			StringAssert.Contains ("[global::System.Diagnostics.CodeAnalysis.AllowNull]", source);
-			StringAssert.Contains ("public new string Value", source);
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.AllowNull]", source);
+			Assert.Contains ("public new string Value", source);
 
 			var support = $$"""
 				using System;
@@ -263,10 +263,10 @@ namespace generatortests
 				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
 				support,
 			], out var hasErrors, out var output, out _, allowWarnings: false);
-			Assert.False (hasErrors, output + "\n" + source);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void InterfaceInvokerToStringUsesImportedUnvalidatedJavaObject ()
 		{
 			options.SupportNullableReferenceTypes = true;
@@ -282,12 +282,12 @@ namespace generatortests
 					}
 				}
 				"""], out var refHasErrors, out var refOutput, out var refImage, allowWarnings: true);
-			Assert.False (refHasErrors, refOutput);
+			Assert.IsFalse (refHasErrors, refOutput);
 
 			using var ms = new MemoryStream (refImage);
 			using var module = ModuleDefinition.ReadModule (ms);
 			var jloType = module.GetType ("Java.Lang.Object");
-			Assert.NotNull (jloType);
+			Assert.IsNotNull (jloType);
 			var importedJlo = CecilApiImporter.CreateClass (jloType, options);
 			options.SymbolTable.AddType (importedJlo);
 
@@ -306,9 +306,9 @@ namespace generatortests
 			GetGeneratedTypeOutput (iface);
 			var source = writer.ToString ();
 
-			StringAssert.Contains ("string? ToString ();", source);
-			StringAssert.Contains ("public override string ToString ()", source);
-			StringAssert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
+			Assert.Contains ("string? ToString ();", source);
+			Assert.Contains ("public override string ToString ()", source);
+			Assert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
 
 			var toStringMethod = iface.Methods.Single (m => m.Name == "ToString");
 			var support = $$"""
@@ -319,10 +319,10 @@ namespace generatortests
 				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
 				support,
 			], out var hasErrors, out var output, out _, allowWarnings: false);
-			Assert.False (hasErrors, output + "\n" + source);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceRedeclaredDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -344,7 +344,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceRedeclaredDefaultMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultProperty ()
 		{
 			// Create an interface with a default method
@@ -363,7 +363,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceDefaultProperty), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultPropertyGetterOnly ()
 		{
 			// Create an interface with a default method
@@ -383,7 +383,7 @@ namespace generatortests
 		}
 
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteDefaultInterfaceMethodInvoker ()
 		{
 			// Create an interface with a default method
@@ -401,7 +401,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteDefaultInterfaceMethodInvoker), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteSealedOverriddenDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -424,10 +424,10 @@ namespace generatortests
 			generator.Context.ContextTypes.Pop ();
 
 			// The method should not be marked as 'virtual sealed'
-			Assert.False (writer.ToString ().Contains ("virtual sealed"));
+			Assert.IsFalse (writer.ToString ().Contains ("virtual sealed"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceRedeclaredChainDefaultMethod ()
 		{
 			// Fix a case where a property declared in this hierarchy was generated as "override" instead of "virtual"
@@ -466,10 +466,10 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			Assert.True (writer.ToString ().Contains ("public virtual int Bar"));
+			Assert.IsTrue (writer.ToString ().Contains ("public virtual int Bar"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteStaticInterfaceMethod ()
 		{
 			// Create an interface with a static method
@@ -483,7 +483,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteStaticInterfaceMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteStaticInterfaceProperty ()
 		{
 			// Create an interface with a static property
@@ -530,7 +530,7 @@ namespace generatortests
 			  </package>
 			</api>";
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteUnnestedInterfaceTypes ()
 		{
 			// Ensure we don't break the original un-nested interface types
@@ -545,7 +545,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteUnnestedInterfaceTypes), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteNestedInterfaceTypes ()
 		{
 			// Traditionally this would have created namespace.IParent and namespace.IParentChild
@@ -563,7 +563,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteNestedInterfaceTypes), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteNestedInterfaceClass ()
 		{
 			// Traditionally this would have created namespace.IParent and namespace.IParentChild
@@ -581,7 +581,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteNestedInterfaceClass), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void DontWriteInterfaceConstsClass ()
 		{
 			// If SupportInterfaceConstants is true we no longer write the legacy
@@ -606,10 +606,10 @@ namespace generatortests
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
-			Assert.False (writer.ToString ().Contains ("class ParentConsts"));
+			Assert.IsFalse (writer.ToString ().Contains ("class ParentConsts"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoleteInterfaceAlternativeClass ()
 		{
 			// If SupportInterfaceConstants and SupportDefaultInterfaceMethods is true we want to
@@ -641,7 +641,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (ObsoleteInterfaceAlternativeClass), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void RespectNoAlternativesForInterfaces ()
 		{
 			// If an interface is marked with no-alternatives='true', do
@@ -670,11 +670,11 @@ namespace generatortests
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
-			Assert.False (writer.ToString ().Contains ("class ParentConsts"));
-			Assert.False (writer.ToString ().Contains ("class Parent"));
+			Assert.IsFalse (writer.ToString ().Contains ("class ParentConsts"));
+			Assert.IsFalse (writer.ToString ().Contains ("class Parent"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void DontInvalidateInterfaceDueToStaticOrDefaultMethods ()
 		{
 			// This interface contains a static and a default interface method that cannot
@@ -697,19 +697,19 @@ namespace generatortests
 			var result = iface.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ());
 
 			// Inteface should pass validation despite invalid static/default methods
-			Assert.True (result);
+			Assert.IsTrue (result);
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
 			var generated = writer.ToString ();
 
-			Assert.True (generated.Contains ("interface IParent"));
-			Assert.True (generated.Contains ("NormalMethod"));
-			Assert.False (generated.Contains ("StaticMethod"));
-			Assert.False (generated.Contains ("DefaultMethod"));
+			Assert.IsTrue (generated.Contains ("interface IParent"));
+			Assert.IsTrue (generated.Contains ("NormalMethod"));
+			Assert.IsFalse (generated.Contains ("StaticMethod"));
+			Assert.IsFalse (generated.Contains ("DefaultMethod"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void GenerateProperNestedInterfaceSignatures ()
 		{
 			// https://github.com/dotnet/java-interop/issues/661
@@ -736,11 +736,11 @@ namespace generatortests
 
 			var generated = writer.ToString ();
 
-			Assert.True (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application/IActivityLifecycleInterface, MyAssembly"));
-			Assert.False (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application.IActivityLifecycleInterface, MyAssembly"));
+			Assert.IsTrue (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application/IActivityLifecycleInterface, MyAssembly"));
+			Assert.IsFalse (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application.IActivityLifecycleInterface, MyAssembly"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceFieldAsDimProperty ()
 		{
 			// Ensure we write interface fields that are not constant, and thus must be written as properties
@@ -757,7 +757,7 @@ namespace generatortests
 			var iface = gens.OfType<InterfaceGen> ().Single ();
 
 			var result = iface.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ());
-			Assert.True (result);
+			Assert.IsTrue (result);
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
@@ -766,7 +766,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceFieldAsDimProperty), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void CompatVirtualMethod_Interface ()
 		{
 			var xml = @"<api>
@@ -788,11 +788,11 @@ namespace generatortests
 			generator.Context.ContextTypes.Pop ();
 
 			var generated = writer.ToString ();
-			Assert.True (generated.NormalizeLineEndings ().Contains ("catch (Java.Lang.NoSuchMethodError) { throw new Java.Lang.AbstractMethodError (__id); }".NormalizeLineEndings ()), $"was: `{writer}`");
+			Assert.IsTrue (generated.NormalizeLineEndings ().Contains ("catch (Java.Lang.NoSuchMethodError) { throw new Java.Lang.AbstractMethodError (__id); }".NormalizeLineEndings ()), $"was: `{writer}`");
 			Assert.AreEqual (generated.Count (c => c == '{'), generated.Count (c => c == '}'), generated);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void FixDefaultInterfaceMethodStackOverflow ()
 		{
 			// The bug was that this causes a stack overflow, but this also tests
