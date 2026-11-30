@@ -4,13 +4,13 @@ using System;
 using System.Diagnostics;
 using Android.Runtime;
 using Java.Interop;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.RuntimeTests;
 
-[TestFixture]
-[NonParallelizable]
-[Category ("JniCallbackBoundaryOwnership")]
+[TestClass]
+[DoNotParallelize]
+[TestCategory ("JniCallbackBoundaryOwnership")]
 public class JniCallbackBoundaryOwnershipTests
 {
 	internal static Exception? CallbackException;
@@ -24,20 +24,21 @@ public class JniCallbackBoundaryOwnershipTests
 		return 42;
 	}
 
-	[TearDown]
+	[TestCleanup]
 	public void ClearCallback ()
 	{
 		CallbackException = null;
 		JniEnvironment.Exceptions.ExceptionClear ();
 	}
 
-	[TestCase (0, false)]
-	[TestCase (0, true)]
-	[TestCase (1, false)]
-	[TestCase (1, true)]
-	[TestCase (2, false)]
-	[TestCase (2, true)]
-	public unsafe void GeneratedUcoPublishesAfterPolicyAndJavaRunsCatchFinally (int shape, bool handled)
+	[TestMethod]
+	[DataRow (0, false)]
+	[DataRow (0, true)]
+	[DataRow (1, false)]
+	[DataRow (1, true)]
+	[DataRow (2, false)]
+	[DataRow (2, true)]
+	public void GeneratedUcoPublishesAfterPolicyAndJavaRunsCatchFinally (int shape, bool handled)
 	{
 		using var peer = CreatePeer (shape);
 		using var type = new JniType ("net/dot/android/test/JniCallbackBoundaryOwnership");
@@ -50,16 +51,12 @@ public class JniCallbackBoundaryOwnershipTests
 			notifications++;
 			Assert.AreSame (expected, args.Exception);
 			pendingInPolicy = JniEnvironment.Exceptions.ExceptionCheck ();
-			Assert.Greater (Java.Lang.JavaSystem.CurrentTimeMillis (), 0, "Policy runs before the Java exception is published.");
+			Assert.IsGreaterThan (0, Java.Lang.JavaSystem.CurrentTimeMillis (), "Policy runs before the Java exception is published.");
 			args.Handled = handled;
 		};
 		AndroidEnvironment.UnhandledExceptionRaiser += handler;
 		try {
-			JniArgumentValue* args = stackalloc JniArgumentValue [2];
-			args [0] = new JniArgumentValue (peer.Handle);
-			args [1] = new JniArgumentValue (true);
-			int result = JniEnvironment.StaticMethods.CallStaticIntMethod (type.PeerReference,
-				type.GetStaticMethod ("invoke", "(Lnet/dot/android/test/JniCallbackBoundaryOwnership$Callback;Z)I"), args);
+			int result = InvokeJava (type, peer, swallow: true);
 			Assert.AreEqual (handled ? 0 : -1, result);
 			Assert.AreEqual (handled ? 0 : 1, Counter (type, "caught"));
 			Assert.AreEqual (1, Counter (type, "finished"));
@@ -73,10 +70,11 @@ public class JniCallbackBoundaryOwnershipTests
 		}
 	}
 
-	[TestCase (0)]
-	[TestCase (1)]
-	[TestCase (2)]
-	public unsafe void GeneratedUcoJavaRethrowPreservesExceptionIdentity (int shape)
+	[TestMethod]
+	[DataRow (0)]
+	[DataRow (1)]
+	[DataRow (2)]
+	public void GeneratedUcoJavaRethrowPreservesExceptionIdentity (int shape)
 	{
 		using var peer = CreatePeer (shape);
 		using var type = new JniType ("net/dot/android/test/JniCallbackBoundaryOwnership");
@@ -90,13 +88,7 @@ public class JniCallbackBoundaryOwnershipTests
 		};
 		AndroidEnvironment.UnhandledExceptionRaiser += handler;
 		try {
-			var actual = Assert.Throws<InvalidOperationException> (() => {
-				JniArgumentValue* args = stackalloc JniArgumentValue [2];
-				args [0] = new JniArgumentValue (peer.Handle);
-				args [1] = new JniArgumentValue (false);
-				JniEnvironment.StaticMethods.CallStaticIntMethod (type.PeerReference,
-					type.GetStaticMethod ("invoke", "(Lnet/dot/android/test/JniCallbackBoundaryOwnership$Callback;Z)I"), args);
-			});
+			var actual = Assert.ThrowsExactly<InvalidOperationException> (() => InvokeJava (type, peer, swallow: false));
 			Assert.AreSame (expected, actual);
 			Assert.AreEqual (1, Counter (type, "caught"));
 			Assert.AreEqual (1, Counter (type, "finished"));
@@ -109,19 +101,16 @@ public class JniCallbackBoundaryOwnershipTests
 		}
 	}
 
-	[TestCase (0)]
-	[TestCase (1)]
-	[TestCase (2)]
-	public unsafe void GeneratedUcoPreservesSuccessfulReturn (int shape)
+	[TestMethod]
+	[DataRow (0)]
+	[DataRow (1)]
+	[DataRow (2)]
+	public void GeneratedUcoPreservesSuccessfulReturn (int shape)
 	{
 		using var peer = CreatePeer (shape);
 		using var type = new JniType ("net/dot/android/test/JniCallbackBoundaryOwnership");
 		Invocations = 0;
-		JniArgumentValue* args = stackalloc JniArgumentValue [2];
-		args [0] = new JniArgumentValue (peer.Handle);
-		args [1] = new JniArgumentValue (false);
-		Assert.AreEqual (42, JniEnvironment.StaticMethods.CallStaticIntMethod (type.PeerReference,
-			type.GetStaticMethod ("invoke", "(Lnet/dot/android/test/JniCallbackBoundaryOwnership$Callback;Z)I"), args));
+		Assert.AreEqual (42, InvokeJava (type, peer, swallow: false));
 		Assert.AreEqual (1, Invocations);
 		Assert.AreEqual (1, Counter (type, "continued"));
 		Assert.AreEqual (1, Counter (type, "finished"));
@@ -133,6 +122,22 @@ public class JniCallbackBoundaryOwnershipTests
 		2 => new InlineCallbackOwnershipPeer (),
 		_ => throw new ArgumentOutOfRangeException (nameof (shape)),
 	};
+	static int InvokeJava (JniType type, CallbackOwnershipPeer peer, bool swallow)
+	{
+		try {
+			// SAFETY: The method consumes these initialized arguments synchronously; both borrowed peers stay alive.
+			unsafe {
+				JniArgumentValue* args = stackalloc JniArgumentValue [2];
+				args [0] = new JniArgumentValue (peer.Handle);
+				args [1] = new JniArgumentValue (swallow);
+				return JniEnvironment.StaticMethods.CallStaticIntMethod (type.PeerReference,
+					type.GetStaticMethod ("invoke", "(Lnet/dot/android/test/JniCallbackBoundaryOwnership$Callback;Z)I"), args);
+			}
+		} finally {
+			GC.KeepAlive (peer);
+			GC.KeepAlive (type);
+		}
+	}
 	static int Counter (JniType type, string name)
 		=> JniEnvironment.StaticFields.GetStaticIntField (type.PeerReference, type.GetStaticField (name, "I"));
 }
@@ -164,8 +169,9 @@ public sealed class HelperCallbackOwnershipPeer : CallbackOwnershipPeer
 	[Register ("invoke", "()I", "GetInvokeHandler:Xamarin.Android.RuntimeTests.HelperCallbackOwnershipPeer, Mono.Android.NET-Tests")]
 	public override int Invoke () => JniCallbackBoundaryOwnershipTests.Callback (IntPtr.Zero, IntPtr.Zero);
 	static Delegate GetInvokeHandler () => throw new InvalidOperationException ("The scanner must not invoke a connector factory.");
-	static unsafe int n_Invoke (IntPtr env, IntPtr self)
-		=> JniMarshal.SafeInvokeFunc (env, self, &JniCallbackBoundaryOwnershipTests.Callback);
+	// SAFETY: The managed callback pointer exactly matches the helper's signature and does not escape.
+	static int n_Invoke (IntPtr env, IntPtr self)
+		=> unsafe (JniMarshal.SafeInvokeFunc (env, self, &JniCallbackBoundaryOwnershipTests.Callback));
 }
 
 [Register ("net/dot/android/test/InlineCallbackOwnershipPeer")]
