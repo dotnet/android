@@ -3059,6 +3059,8 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			builder.Save (proj);
 
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			// `dotnet run` only finds DeployToDevice from the Microsoft.Android NuGet after restore: https://github.com/dotnet/sdk/issues/57403
+			Assert.IsTrue (dotnet.Restore (), "`dotnet restore` should succeed");
 			Assert.IsTrue (dotnet.Run (noBuild: false, parameters: new [] { "-e", "DOTNET_RUN_FOO=TestValue123", "-e", "DOTNET_RUN_BAR=AnotherValue456" }), "`dotnet run` should succeed");
 
 			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
