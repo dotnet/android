@@ -23,6 +23,8 @@ public class GenerateNativeAotProguardConfiguration : AndroidTask
 	[Required]
 	public string OutputFile { get; set; } = "";
 
+	public bool EnableObfuscation { get; set; }
+
 	// When false, the ILC DGML is not consulted (it may not have been generated at all) and a
 	// -keep rule is emitted for every Java type in the ACW map, so R8 keeps them all instead of
 	// shrinking the unused ones. Large binding closures can add several MB of compressed DEX, but
@@ -61,8 +63,9 @@ public class GenerateNativeAotProguardConfiguration : AndroidTask
 
 		using var writer = new StringWriter ();
 		writer.WriteLine ("# ACWs retained by NativeAOT ILC");
+		string keepOption = EnableObfuscation ? "-keep,allowobfuscation" : "-keep";
 		foreach (var javaTypeName in javaTypes) {
-			writer.WriteLine ($"-keep class {javaTypeName} {{ *; }}");
+			writer.WriteLine ($"{keepOption} class {javaTypeName} {{ *; }}");
 		}
 		Files.CopyIfStringChanged (writer.ToString (), OutputFile);
 

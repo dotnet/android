@@ -84,6 +84,14 @@ void Host::OnInit (jstring_wrapper &language, jstring_wrapper &files_dir, jstrin
 	initArgs->grefGcThreshold = static_cast<int>(AndroidSystem::get_gref_gc_threshold ());
 	initArgs->grefIGCUserPeer = env->NewGlobalRef (lrefIGCUserPeer);
 	initArgs->grefGCUserPeerable = env->NewGlobalRef (lrefGCUserPeerable);
+	if (initArgs->grefGCUserPeerable == nullptr) [[unlikely]] {
+		if (env->ExceptionCheck ()) {
+			env->ExceptionDescribe ();
+			env->ExceptionClear ();
+		}
+		abort_unless (false, "Failed to create a global reference for net/dot/jni/GCUserPeerable");
+	}
+	initArgs->jniRemappingData = &jni_remapping_data;
 
 	env->DeleteLocalRef (lrefIGCUserPeer);
 	env->DeleteLocalRef (lrefGCUserPeerable);

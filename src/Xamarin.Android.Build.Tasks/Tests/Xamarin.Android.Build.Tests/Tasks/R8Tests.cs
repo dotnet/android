@@ -77,5 +77,20 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
+
+		[Test]
+		public void WriteRuntimeRemappingRules ()
+		{
+			using var writer = new StringWriter ();
+			R8.WriteObfuscationRules (writer, "runtime-remapping");
+
+			var rules = writer.ToString ();
+			StringAssert.DoesNotContain ("-dontobfuscate", rules);
+			StringAssert.Contains ("-keepclassmembernames interface * { *; }", rules);
+			StringAssert.Contains ("-keepclassmembernames,includedescriptorclasses class * { native <methods>; }", rules);
+			StringAssert.Contains ("-keepclassmembernames class * { <fields>; }", rules);
+			StringAssert.Contains ("-keep class mono.android.Runtime { *; }", rules);
+			Assert.AreEqual ("-keep,allowobfuscation", new R8 { ObfuscationMode = "runtime-remapping" }.KeepOption);
+		}
 	}
 }

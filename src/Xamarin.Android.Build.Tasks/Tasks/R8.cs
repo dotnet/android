@@ -169,7 +169,7 @@ namespace Xamarin.Android.Tasks
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
 						appcfg.WriteLine ("# ACW keep rules are generated from NativeAOT ILC metadata.");
 						foreach (var java in GetUserJavaTypes ()) {
-							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
+							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
 						}
 					}
 				} else if (!AcwMapFile.IsNullOrEmpty ()) {
@@ -181,12 +181,12 @@ namespace Xamarin.Android.Tasks
 					javaTypes.Sort (StringComparer.Ordinal);
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
 						foreach (var java in javaTypes) {
-							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
+							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
 						}
 						// User-authored AndroidJavaSource (Bind != true) has no managed peer and is absent
 						// from the acw-map, so keep it explicitly; otherwise shrinking removes it.
 						foreach (var java in GetUserJavaTypes ()) {
-							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
+							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
 						}
 					}
 				}
@@ -256,11 +256,32 @@ namespace Xamarin.Android.Tasks
 			return responseFile;
 		}
 
+		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
+
 		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
 				writer.WriteLine ("-dontobfuscate");
 				return;
+			}
+
+			if (string.Equals (obfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase)) {
+				// Keep names used by bootstrap JNI and resource/interface lookups that do not
+				// pass through the generated member-remapping tables.
+				writer.WriteLine ("-keep class mono.NativeLibraryHelper { *; <init>(...); }");
+				writer.WriteLine ("-keep class mono.android.Runtime { *; }");
+				writer.WriteLine ("-keep class mono.android.GCUserPeer { <init>(); }");
+				writer.WriteLine ("-keepclassmembernames interface * { *; }");
+				writer.WriteLine ("-keepclassmembernames,includedescriptorclasses class * { native <methods>; }");
+				// Inherited lookups try the original field name before consulting base remaps.
+				// Renaming a subclass field can otherwise make that lookup select the wrong field.
+				writer.WriteLine ("-keepclassmembernames class * { <fields>; }");
+				writer.WriteLine ("-keepnames public class *");
+				writer.WriteLine ("-keepnames class **$*");
+				return;
+			}
+			if (!string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
+				throw new InvalidOperationException ($"Unsupported R8 obfuscation mode '{obfuscationMode}'.");
 			}
 
 			writer.WriteLine ("-keep,allowshrinking,allowoptimization class **");

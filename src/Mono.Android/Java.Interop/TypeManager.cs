@@ -18,6 +18,7 @@ namespace Java.Interop {
 	static class TypeManagerMapDictionaries
 	{
 		static Dictionary<string, Type>? _jniToManaged;
+		static Dictionary<string, Type>? _registeredJniToManaged;
 		static Dictionary<Type, string>? _managedToJni;
 
 		public static readonly object AccessLock = new object ();
@@ -30,6 +31,14 @@ namespace Java.Interop {
 				if (_jniToManaged == null)
 					_jniToManaged = new Dictionary<string, Type> (StringComparer.Ordinal);
 				return _jniToManaged;
+			}
+		}
+
+		public static Dictionary<string, Type> RegisteredJniToManaged {
+			get {
+				if (_registeredJniToManaged == null)
+					_registeredJniToManaged = new Dictionary<string, Type> (StringComparer.Ordinal);
+				return _registeredJniToManaged;
 			}
 		}
 
@@ -271,7 +280,18 @@ namespace Java.Interop {
 
 		static Type? GetJavaToManagedTypeCore (string class_name)
 		{
-			if (TypeManagerMapDictionaries.JniToManaged.TryGetValue (class_name, out Type? type)) {
+			if (TypeManagerMapDictionaries.RegisteredJniToManaged.TryGetValue (class_name, out Type? type)) {
+				return type;
+			}
+
+			if (TypeManagerMapDictionaries.JniToManaged.TryGetValue (class_name, out type)) {
+				return type;
+			}
+
+			string lookupName = RuntimeFeature.JniRemapping
+				? JniRemappingLookup.GetReverseType (class_name) ?? class_name
+				: class_name;
+			if (TypeManagerMapDictionaries.RegisteredJniToManaged.TryGetValue (lookupName, out type)) {
 				return type;
 			}
 
@@ -281,9 +301,9 @@ namespace Java.Interop {
 					$"{nameof (RuntimeFeature.TrimmableTypeMap)} is enabled. The trimmable path should resolve " +
 					$"types through {nameof (TrimmableTypeMapTypeManager)}.");
 			} else if (RuntimeFeature.IsMonoRuntime) {
-				type = monovm_typemap_java_to_managed (class_name);
+				type = monovm_typemap_java_to_managed (lookupName);
 			} else if (RuntimeFeature.IsCoreClrRuntime) {
-				type = clr_typemap_java_to_managed (class_name);
+				type = clr_typemap_java_to_managed (lookupName);
 			} else {
 				throw new NotSupportedException ("Internal error: unknown runtime not supported");
 			}
@@ -497,8 +517,8 @@ namespace Java.Interop {
 		{
 			string jniFromType = JNIEnv.GetJniName (t);
 			lock (TypeManagerMapDictionaries.AccessLock) {
-				if (!TypeManagerMapDictionaries.JniToManaged.TryGetValue (java_class, out var lookup)) {
-					TypeManagerMapDictionaries.JniToManaged.Add (java_class, t);
+				if (!TypeManagerMapDictionaries.RegisteredJniToManaged.TryGetValue (java_class, out var lookup)) {
+					TypeManagerMapDictionaries.RegisteredJniToManaged.Add (java_class, t);
 					if (String.Compare (jniFromType, java_class, StringComparison.OrdinalIgnoreCase) != 0) {
 						TypeManagerMapDictionaries.ManagedToJni.Add (t, java_class);
 					}

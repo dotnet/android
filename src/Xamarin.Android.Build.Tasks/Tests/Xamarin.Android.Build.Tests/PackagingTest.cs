@@ -20,7 +20,7 @@ namespace Xamarin.Android.Build.Tests
 		[Test]
 		public void CheckR8MetadataFilesExist (
 			[Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime,
-			[Values ("disabled", "private-members")] string obfuscationMode)
+			[Values ("disabled", "private-members", "runtime-remapping")] string obfuscationMode)
 		{
 			const bool isRelease = true;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -33,6 +33,9 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetRuntime (runtime);
 			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidLinkTool, "r8");
 			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidR8ObfuscationMode, obfuscationMode);
+			if (obfuscationMode == "runtime-remapping") {
+				proj.SetProperty ("AndroidTypeMapImplementation", "trimmable");
+			}
 			// Projects must set $(AndroidCreateProguardMappingFile) to true to opt in
 			proj.SetProperty (proj.ReleaseProperties, "AndroidCreateProguardMappingFile", true);
 			proj.SetProperty ("AndroidPackageFormat", "aab");
@@ -41,6 +44,25 @@ namespace Xamarin.Android.Build.Tests
 				string mappingFile = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, "mapping.txt");
 				Assert.IsTrue (b.Build (proj), "build should have succeeded.");
 				FileAssert.Exists (mappingFile, $"'{mappingFile}' should have been generated.");
+				var runtimeConfigFiles = Directory.GetFiles (
+					Path.Combine (Root, b.ProjectDirectory, proj.OutputPath),
+					$"{proj.ProjectName}.runtimeconfig.json",
+					SearchOption.AllDirectories);
+				Assert.AreEqual (1, runtimeConfigFiles.Length, "The build should produce one runtimeconfig.json.");
+				using (var runtimeConfig = JsonDocument.Parse (File.ReadAllText (runtimeConfigFiles [0]))) {
+					var configProperties = runtimeConfig.RootElement
+						.GetProperty ("runtimeOptions")
+						.GetProperty ("configProperties");
+					bool expectedJniRemapping = obfuscationMode == "runtime-remapping";
+					Assert.AreEqual (
+						expectedJniRemapping,
+						configProperties.GetProperty ("Java.Interop.RuntimeFeature.JniRemapping").GetBoolean (),
+						"Java.Interop JNI remapping must be retained only for runtime-remapping builds.");
+					Assert.AreEqual (
+						expectedJniRemapping,
+						configProperties.GetProperty ("Microsoft.Android.Runtime.RuntimeFeature.JniRemapping").GetBoolean (),
+						"Microsoft.Android.Runtime JNI remapping must be retained only for runtime-remapping builds.");
+				}
 				var aab = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
 				FileAssert.Exists (aab, $"'{aab}' should have been generated.");
 				using (var zip = ZipHelper.OpenZip (aab)) {
@@ -52,7 +74,7 @@ namespace Xamarin.Android.Build.Tests
 					using var stream = metadata.Open ();
 					using var document = JsonDocument.Parse (stream);
 					var options = document.RootElement.GetProperty ("options");
-					Assert.AreEqual (obfuscationMode == "private-members", options.GetProperty ("isOptimizationsEnabled").GetBoolean ());
+					Assert.AreEqual (obfuscationMode != "disabled", options.GetProperty ("isOptimizationsEnabled").GetBoolean ());
 				}
 
 				Assert.IsTrue (b.Build (proj), "second build should have succeeded.");
