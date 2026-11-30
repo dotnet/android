@@ -11703,6 +11703,3 @@ static Android.Runtime.JNIEnv.NewArray(uint[]? array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ulong[]? array) -> nint
 *REMOVED*static Android.Runtime.JNIEnv.NewArray(ushort[]! array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ushort[]? array) -> nint
-Android.Runtime.KotlinCoroutines
-static Android.Runtime.KotlinCoroutines.CallSuspendFunctionAsync<T>(System.Func<Android.Runtime.IJavaObject!, Java.Lang.Object?>! invoke, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
-static Android.Runtime.KotlinCoroutines.CallNullableSuspendFunctionAsync<T>(System.Func<Android.Runtime.IJavaObject!, Java.Lang.Object?>! invoke, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T?>!

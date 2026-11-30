@@ -8,24 +8,25 @@ namespace generator.SourceWriters
 {
 	// Exposes a Kotlin `suspend` function as a `Task`-returning `*Async` method.
 	// The bound method keeps its trailing `Continuation` parameter;
-	// `Android.Runtime.KotlinCoroutines` supplies that parameter at run time.
+	// the generated `__KotlinCoroutines` type (see KotlinCoroutinesHelper) supplies it at run time.
 	public class KotlinSuspendMethodWrapper : MethodWriter
 	{
-		const string Runtime = "global::Android.Runtime.KotlinCoroutines";
-
 		readonly bool suppress_obsolete_warning;
 
-		public static bool ShouldGenerate (Method method, GenBase type) =>
+		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt) =>
 			method.KotlinSuspendReturnType != null &&
 			method.IsValid &&
 			!method.IsOverride &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			method.Parameters.Count > 0 &&
 			!method.Asyncify &&
-			!type.ContainsName (method.AdjustedName + "Async");
+			!type.ContainsName (method.AdjustedName + "Async") &&
+			KotlinCoroutinesHelper.IsSupported (opt);
 
 		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null)
 		{
+			opt.UsesKotlinCoroutines = true;
+
 			Name = method.AdjustedName + "Async";
 			IsStatic = method.IsStatic || selfType != null;
 
@@ -50,27 +51,28 @@ namespace generator.SourceWriters
 			var self = GetFreeName ("self");
 			var token = GetFreeName ("cancellationToken");
 			var continuation = GetFreeName ("__continuation");
+			var value = GetFreeName ("__value");
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			this.AddMethodParameters (parameters, opt);
 			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
-			var continuation_type = opt.GetOutputName (method.Parameters [method.Parameters.Count - 1].Type);
 			var args = parameters.GetCall (opt);
 			if (args.Length > 0)
 				args += ", ";
-			args += $"global::Android.Runtime.Extensions.JavaCast<{continuation_type}> ({continuation})";
+			args += continuation;
 			var target = selfType != null ? $"{self}.{method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
-			// For `kotlin/Unit`, the `Task<Java.Lang.Object?>` is returned as a non-generic `Task`.
-			var result = GetResultType (method.KotlinSuspendReturnType, opt);
-			var call = result == null || method.KotlinSuspendReturnType.EndsWith ("?", StringComparison.Ordinal)
-				? "CallNullableSuspendFunctionAsync"
-				: "CallSuspendFunctionAsync";
-			ReturnType = new TypeReferenceWriter ("global::System.Threading.Tasks.Task" + (result == null ? "" : $"<{result}>"));
-			Body.Add ($"return {Runtime}.{call}<{result ?? "global::Java.Lang.Object"}> ({invoke}, {token});");
+			var result = GetResult (method.KotlinSuspendReturnType, value, opt);
+			if (result.Type == null) {
+				ReturnType = new TypeReferenceWriter ("global::System.Threading.Tasks.Task");
+				Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.InvokeAsync ({invoke}, {token});");
+			} else {
+				ReturnType = new TypeReferenceWriter ($"global::System.Threading.Tasks.Task<{result.Type}>");
+				Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.InvokeAsync<{result.Type}> ({invoke}, {value} => {result.Convert}, {token});");
+			}
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
 				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
@@ -81,40 +83,45 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
 		}
 
-		// Maps the Kotlin result type (e.g. `kotlin/Int?`) to a C# type.
-		// Returns null for `kotlin/Unit`, which becomes a non-generic `Task`.
-		static string GetResultType (string kotlinType, CodeGenerationOptions opt)
+		// Maps the Kotlin result type (e.g. `kotlin/Int?`) to a C# type, and an expression that converts `value` to it.
+		// Returns a null type for `kotlin/Unit`, which becomes a non-generic `Task`.
+		static (string Type, string Convert) GetResult (string kotlinType, string value, CodeGenerationOptions opt)
 		{
 			var nullable = kotlinType.EndsWith ("?", StringComparison.Ordinal);
 			var name = nullable ? kotlinType.Substring (0, kotlinType.Length - 1) : kotlinType;
+			var deref = nullable ? "?" : opt.NullForgivingOperator;
 
-			var value_type = name switch {
-				"kotlin/Boolean" => "bool",
-				"kotlin/Byte"    => "sbyte",
-				"kotlin/Char"    => "char",
-				"kotlin/Short"   => "short",
-				"kotlin/Int"     => "int",
-				"kotlin/Long"    => "long",
-				"kotlin/Float"   => "float",
-				"kotlin/Double"  => "double",
-				_                => null,
+			(string type, string box, string getter) primitive = name switch {
+				"kotlin/Boolean" => ("bool",   "Boolean",   "BooleanValue"),
+				"kotlin/Byte"    => ("sbyte",  "Byte",      "ByteValue"),
+				"kotlin/Char"    => ("char",   "Character", "CharValue"),
+				"kotlin/Short"   => ("short",  "Short",     "ShortValue"),
+				"kotlin/Int"     => ("int",    "Integer",   "IntValue"),
+				"kotlin/Long"    => ("long",   "Long",      "LongValue"),
+				"kotlin/Float"   => ("float",  "Float",     "FloatValue"),
+				"kotlin/Double"  => ("double", "Double",    "DoubleValue"),
+				_                => default,
 			};
-			if (value_type != null)
-				return nullable ? value_type + "?" : value_type;
+			if (primitive.type != null)
+				return (nullable ? primitive.type + "?" : primitive.type,
+					$"{JavaCast ($"global::Java.Lang.{primitive.box}", value)}{deref}.{primitive.getter} ()");
 
 			if (name == "kotlin/Unit" && !nullable)
-				return null;
+				return (null, null);
 
-			string reference;
+			var reference_nullable = nullable ? opt.NullableOperator : "";
 			if (name == "kotlin/String")
-				reference = "string";
-			// Inline classes are boxed in this position; generic, invalid or non-public types are not generated.
-			else if (opt.SymbolTable.Lookup (name.Replace ('/', '.')) is GenBase { IsValid: true, IsGeneric: false, RawVisibility: "public" } gen && gen is not ClassGen { IsKotlinInlineClass: true })
-				reference = opt.GetOutputName (gen.FullName);
-			else
-				reference = "global::Java.Lang.Object";
+				return ("string" + reference_nullable, $"{value}{deref}.ToString ()" + (nullable ? "" : opt.NullForgivingOperator));
 
-			return nullable ? reference + opt.NullableOperator : reference;
+			// Inline classes are boxed in this position; generic, invalid or non-public types are not generated.
+			if (opt.SymbolTable.Lookup (name.Replace ('/', '.')) is GenBase { IsValid: true, IsGeneric: false, RawVisibility: "public" } gen && gen is not ClassGen { IsKotlinInlineClass: true }) {
+				var type = opt.GetOutputName (gen.FullName);
+				return (type + reference_nullable, JavaCast (type, value) + (nullable ? "" : opt.NullForgivingOperator));
+			}
+
+			return ("global::Java.Lang.Object" + reference_nullable, value);
 		}
+
+		static string JavaCast (string type, string value) => $"global::Android.Runtime.Extensions.JavaCast<{type}> ({value})";
 	}
 }

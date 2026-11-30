@@ -1307,7 +1307,11 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 			Assert.IsTrue (File.Exists (cs_file));
 			var code = File.ReadAllText (cs_file);
 			Assert.Contains ("public static global::System.Threading.Tasks.Task<global::Androidx.Datastore.Preferences.Core.Preferences> EditAsync (global::AndroidX.DataStore.Core.IDataStore obj, global::Kotlin.Jvm.Functions.IFunction2 transform, global::System.Threading.CancellationToken cancellationToken = default)", code);
-			Assert.Contains ("global::Android.Runtime.KotlinCoroutines.CallSuspendFunctionAsync<global::Androidx.Datastore.Preferences.Core.Preferences> (__continuation => Edit (", code);
+			Assert.Contains ("global::__KotlinCoroutines.InvokeAsync<global::Androidx.Datastore.Preferences.Core.Preferences> (__continuation => Edit (", code);
+
+			// DataStore references kotlinx.coroutines, so cancellation uses a `Job`.
+			var helper = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "__KotlinCoroutines__.cs")));
+			Assert.Contains ("JobKt.Job (null)", helper);
 		}
 
 		[TestMethod]

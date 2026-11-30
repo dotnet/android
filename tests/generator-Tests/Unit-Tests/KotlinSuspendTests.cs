@@ -1,5 +1,8 @@
+using System.IO;
 using System.Xml.Linq;
+using generator.SourceWriters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MonoDroid.Generation;
 
 namespace generatortests
 {
@@ -7,36 +10,41 @@ namespace generatortests
 	[TestClass]
 	public class KotlinSuspendTests
 	{
-		const string Call = "global::Android.Runtime.KotlinCoroutines.CallSuspendFunctionAsync";
-		const string CallNullable = "global::Android.Runtime.KotlinCoroutines.CallNullableSuspendFunctionAsync";
-		const string Continuation = "global::Android.Runtime.Extensions.JavaCast<Kotlin.Coroutines.IContinuation> (__continuation)";
+		const string Call = "global::__KotlinCoroutines.InvokeAsync";
 		const string Token = "global::System.Threading.CancellationToken cancellationToken = default";
+
+		// In a real build, these types come from the Kotlin standard library binding.
+		const string KotlinStdLib =
+			"<package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
+			"<interface abstract='true' deprecated='not deprecated' final='false' name='Continuation' static='false' visibility='public' jni-signature='Lkotlin/coroutines/Continuation;' />" +
+			"<interface abstract='true' deprecated='not deprecated' final='false' name='CoroutineContext' static='false' visibility='public' jni-signature='Lkotlin/coroutines/CoroutineContext;' />" +
+			"<class abstract='false' deprecated='not deprecated' final='true' name='EmptyCoroutineContext' static='false' visibility='public' jni-signature='Lkotlin/coroutines/EmptyCoroutineContext;' />" +
+			"</package>" +
+			"<package name='kotlin.coroutines.intrinsics' jni-name='kotlin/coroutines/intrinsics'>" +
+			"<class abstract='false' deprecated='not deprecated' final='true' name='IntrinsicsKt' static='false' visibility='public' jni-signature='Lkotlin/coroutines/intrinsics/IntrinsicsKt;' />" +
+			"</package>";
 
 		[TestMethod]
 		public void GeneratesTaskWrappersForSuspendFunctions ()
 		{
-			// In a real build, `Continuation` comes from the Kotlin.StdLib reference assembly.
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendFunctions.class", "SuspendCallback.class"));
-			api.Root.AddFirst (XElement.Parse (
-				"<package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
-				"<interface abstract='true' deprecated='not deprecated' final='false' name='Continuation' static='false' visibility='public' jni-signature='Lkotlin/coroutines/Continuation;' />" +
-				"</package>"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
 
 			// The bound method that takes the Continuation is unchanged.
 			Assert.Contains ("public Java.Lang.Object GetInt (int value, Kotlin.Coroutines.IContinuation _completion)", output);
 
 			Assert.Contains ($"public global::System.Threading.Tasks.Task<int> GetIntAsync (int value, {Token})", output);
-			Assert.Contains ($"return {Call}<int> (__continuation => GetInt (value, {Continuation}), cancellationToken);", output);
+			Assert.Contains ($"return {Call}<int> (__continuation => GetInt (value, __continuation), __value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__value).IntValue (), cancellationToken);", output);
 
 			Assert.Contains ($"public global::System.Threading.Tasks.Task<string> GetNullableStringAsync ({Token})", output);
-			Assert.Contains ($"return {CallNullable}<string> (__continuation => GetNullableString ({Continuation}), cancellationToken);", output);
+			Assert.Contains ("__value => __value?.ToString ()", output);
 
 			Assert.Contains ($"public global::System.Threading.Tasks.Task<int?> GetNullableIntAsync ({Token})", output);
-			Assert.Contains ($"return {CallNullable}<int?> (__continuation => GetNullableInt ({Continuation}), cancellationToken);", output);
+			Assert.Contains ("__value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__value)?.IntValue ()", output);
 
 			Assert.Contains ($"public global::System.Threading.Tasks.Task DoWorkAsync ({Token})", output);
-			Assert.Contains ($"return {CallNullable}<global::Java.Lang.Object> (__continuation => DoWork ({Continuation}), cancellationToken);", output);
+			Assert.Contains ($"return {Call} (__continuation => DoWork (__continuation), cancellationToken);", output);
 
 			// A type parameter result is not inferred.
 			Assert.Contains ("public global::System.Threading.Tasks.Task<global::Java.Lang.Object> EchoAsync (Java.Lang.Object value, ", output);
@@ -45,7 +53,40 @@ namespace generatortests
 
 			// Generated names do not collide with Kotlin parameter names.
 			Assert.Contains ("MergeAsync (this Xat.Bytecode.Tests.ISuspendCallback _self, bool self, int cancellationToken, global::System.Threading.CancellationToken _cancellationToken = default)", output);
-			Assert.Contains ("(__continuation => _self.Merge (self, cancellationToken, ", output);
+			Assert.Contains ("(__continuation => _self.Merge (self, cancellationToken, __continuation), ", output);
+		}
+
+		[TestMethod]
+		public void UsesKotlinxJobWhenAvailable ()
+		{
+			string Generate (string extraApi)
+			{
+				var opt = new CodeGenerationOptions ();
+				foreach (var gen in XmlApiImporter.Parse (XDocument.Parse ("<api>" + KotlinStdLib + extraApi + "</api>"), opt))
+					opt.SymbolTable.AddType (gen);
+				Assert.IsTrue (KotlinCoroutinesHelper.IsSupported (opt));
+
+				var dir = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+				try {
+					KotlinCoroutinesHelper.Generate (opt, new GenerationInfo (dir, "", "MyAssembly"));
+					return File.ReadAllText (Path.Combine (dir, "__KotlinCoroutines__.cs"));
+				} finally {
+					Directory.Delete (dir, recursive: true);
+				}
+			}
+
+			var without_kotlinx = Generate ("");
+			Assert.Contains ("public global::Kotlin.Coroutines.ICoroutineContext Context => global::Kotlin.Coroutines.EmptyCoroutineContext.Instance;", without_kotlinx);
+			Assert.DoesNotContain ("Job", without_kotlinx);
+
+			var with_kotlinx = Generate (
+				"<package name='kotlinx.coroutines' jni-name='kotlinx/coroutines'>" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='Job' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/Job;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='JobKt' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/JobKt;' />" +
+				"</package>");
+			Assert.Contains ("readonly global::Kotlinx.Coroutines.IJob job = global::Kotlinx.Coroutines.JobKt.Job (null);", with_kotlinx);
+			Assert.Contains ("public global::Kotlin.Coroutines.ICoroutineContext Context => job;", with_kotlinx);
+			Assert.Contains ("job.Cancel (null);", with_kotlinx);
 		}
 	}
 }

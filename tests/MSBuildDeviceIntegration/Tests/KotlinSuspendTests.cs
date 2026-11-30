@@ -10,7 +10,7 @@ namespace Xamarin.Android.Build.Tests
 	public class KotlinSuspendTests : DeviceTest
 	{
 		// Binds a Gradle module with Kotlin `suspend` functions and awaits the generated `*Async` methods.
-		// R8 checks the keep rules for the Kotlin members that KotlinCoroutines finds by name.
+		// R8 checks that the Java types the generated `__KotlinCoroutines` uses are kept.
 		[TestMethod]
 		public void SuspendFunctionsAsTasks ()
 		{
