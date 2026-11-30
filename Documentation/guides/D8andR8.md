@@ -68,7 +68,7 @@ includes inherited accessible methods and superclass fields. The separate
 classes and their members, reflection-visible interface implementation
 relationships used for managed proxy selection, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
-keeps the public single-argument setters that property animations use.
+keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
 by retained managed bindings still needs application/library ProGuard rules.
 
