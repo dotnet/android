@@ -1288,6 +1288,7 @@ namespace UnamedProject
 		}
 
 		[Test]
+		[Category ("NightlyOnly")]
 		public void TargetFrameworkMonikerAssemblyAttributesPath ([Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const string filePattern = ".NETCoreApp,Version=*.AssemblyAttributes.cs";
@@ -1506,6 +1507,7 @@ namespace UnamedProject
 		}
 
 		[Test]
+		[Category ("NightlyOnly")]
 		public void BuildIncrementingClassName ([Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;

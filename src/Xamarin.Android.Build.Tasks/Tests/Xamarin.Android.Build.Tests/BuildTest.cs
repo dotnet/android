@@ -442,6 +442,7 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
+		[Category ("NightlyOnly")]
 		[TestCase (false, AndroidRuntime.NativeAOT)]
 		[TestCase (true, AndroidRuntime.CoreCLR)]
 		[TestCase (true, AndroidRuntime.NativeAOT)]
@@ -1308,12 +1309,19 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 			}
 		}
 
-		[Test]
+		[TestCase (true, true, true, AndroidRuntime.CoreCLR, Category = "NightlyOnly")]
+		[TestCase (true, true, false, AndroidRuntime.CoreCLR)]
+		[TestCase (true, false, true, AndroidRuntime.CoreCLR, Category = "NightlyOnly")]
+		[TestCase (true, false, false, AndroidRuntime.CoreCLR)]
+		[TestCase (false, true, true, AndroidRuntime.CoreCLR, Category = "NightlyOnly")]
+		[TestCase (false, true, false, AndroidRuntime.CoreCLR)]
+		[TestCase (false, false, true, AndroidRuntime.CoreCLR, Category = "NightlyOnly")]
+		[TestCase (false, false, false, AndroidRuntime.CoreCLR)]
 		public void AndroidEnableFastDeployment (
-			[Values (true, false)] bool enabled,
-			[Values (true, false)] bool isRelease,
-			[Values (true, false)] bool globalProperty,
-			[Values (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
+			bool enabled,
+			bool isRelease,
+			bool globalProperty,
+			AndroidRuntime runtime)
 		{
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
@@ -1363,6 +1371,7 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 		}
 
 		[Test]
+		[Category ("NightlyOnly")]
 		public void BuildOutsideVisualStudio ([Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -1676,6 +1685,7 @@ namespace UnnamedProject
 		}
 
 		[Test]
+		[Category ("NightlyOnly")]
 		[TestCaseSource (nameof (Get_EnvironmentVariablesData))]
 		public void EnvironmentVariables (string packageNamingPolicy, string diagnosticConfiguration, AndroidRuntime runtime, bool enableCrashReport, bool enableDiagnostics, string androidEnableProfiler)
 		{

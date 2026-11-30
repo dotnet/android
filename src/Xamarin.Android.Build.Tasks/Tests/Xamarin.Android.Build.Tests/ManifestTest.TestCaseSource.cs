@@ -13,9 +13,9 @@ namespace Xamarin.Android.Build.Tests
 {
 	public partial class ManifestTest : BaseTest
 	{
-		static IEnumerable<object[]> Get_DebuggerAttributeCases_Data ()
+		static IEnumerable<TestCaseData> Get_DebuggerAttributeCases_Data ()
 		{
-			var ret = new List<object[]> ();
+			var ret = new List<TestCaseData> ();
 
 			foreach (AndroidRuntime runtime in new[] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
 				AddTestData ( "", true, false, runtime);
@@ -37,12 +37,15 @@ namespace Xamarin.Android.Build.Tests
 
 			void AddTestData (string debugType, bool isRelease, bool expected, AndroidRuntime runtime)
 			{
-				ret.Add (new object[] {
+				var testCase = new TestCaseData (
 					debugType,
 					isRelease,
 					expected,
-					runtime,
-				});
+					runtime);
+				if (debugType != "" || runtime != AndroidRuntime.CoreCLR) {
+					testCase.SetCategory ("NightlyOnly");
+				}
+				ret.Add (testCase);
 			}
 		}
 	}

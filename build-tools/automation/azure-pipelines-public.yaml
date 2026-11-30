@@ -203,7 +203,7 @@ stages:
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux BuildTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = BuildTest"
+        dotNetTestExtraArgs: --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.BuildTest.$(BuildTestFilterSuffix)"
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -237,19 +237,19 @@ stages:
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux PackagingTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = PackagingTest"
+        dotNetTestExtraArgs: --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.PackagingTest.$(BuildTestFilterSuffix)"
 
     - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux XASdkTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = XASdkTests & Name != XamarinLegacySdk"
+        dotNetTestExtraArgs: --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.XASdkTests.&Name!=XamarinLegacySdk$(BuildTestFilterSuffix)"
 
     - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux AndroidDependenciesTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = AndroidDependenciesTests"
+        dotNetTestExtraArgs: --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.AndroidDependenciesTests.$(BuildTestFilterSuffix)"
 
     - task: ShellScript@2
       displayName: Test dotnet-local.sh
@@ -305,7 +305,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        testFilter: ''
+        testFilter: $(BuildTestFilter)
         testRunTitle: Xamarin.Android.Build.Tests - macOS
         retryFailedTests: false
         xaSourcePath: $(System.DefaultWorkingDirectory)
@@ -356,7 +356,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        testFilter: ''
+        testFilter: $(BuildTestFilter)
         testRunTitle: Xamarin.Android.Build.Tests - Windows
         retryFailedTests: false
         xaSourcePath: $(System.DefaultWorkingDirectory)

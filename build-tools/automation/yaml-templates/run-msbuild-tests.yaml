@@ -3,7 +3,7 @@ parameters:
   jobName: ''             # Name of the job
   jobDisplayName: ''      # Display name of the job
   agentCount: 1           # Number of build agents to run in parallel
-  testFilter: ''          # Filter used to select tests (Microsoft.Testing.Platform --filter syntax, for example: TestCategory!=Localization)
+  testFilter: '$(BuildTestFilter)' # Filter used to select tests (Microsoft.Testing.Platform --filter syntax)
   xaSourcePath: $(System.DefaultWorkingDirectory)
   repositoryAlias: 'self'
   commit: ''

@@ -72,7 +72,7 @@ steps:
   parameters:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
-    dotNetTestExtraArgs: --filter "TestCategory = SmokeTests"
+    dotNetTestExtraArgs: --filter "TestCategory = SmokeTests$(BuildTestFilterSuffix)"
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
