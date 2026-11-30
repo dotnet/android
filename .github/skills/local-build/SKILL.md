@@ -38,13 +38,13 @@ Use the same commands on Windows.
 |---|---|
 | No output for 10+ minutes, idle MSBuild nodes | Stop only your build, then run `DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 dotnetup dotnet build Microsoft.Android.slnx -c <cfg> -nr:false -m:1 -p:UseSharedCompilation=false` |
 | SourceLink `Repository has no commit` in a fresh worktree | Commit on the branch, or for local-only checks pass `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false`. Don't change this in source. |
-| Phantom errors after switching branches | `rm -rf bin obj`, then rebuild |
-| `No space left on device` | Delete `bin/` and `obj/` in unused worktrees. `~/android-toolchain` is already shared; don't redirect it. |
+| Suspected stale outputs | Inspect binlogs and resolved SDK paths first; clean only affected, owned outputs when stale state is established. |
+| `No space left on device` | Inspect disk usage and clean only regenerable outputs you own; don't delete other worktrees or shared toolchains/caches. |
 
 ## Parallel sessions on one host
 
 - Build the full SDK only when the change requires it (see the validation table in the `tests` skill).
 - Run at most one or two full builds at once; cap others with `-m:4`.
 - Queue heavy builds and device runs; don't invent lease protocols between sessions.
-- Never kill processes you didn't start.
+- Never kill processes you didn't start. Before parallel provisioning or `Clean`/`Rebuild`, verify resolved SDK/JDK/NDK, archive-cache, and `XAPackagesDir` paths; a private `HOME` alone doesn't isolate them. Use owned paths or coordinate one provisioner. `java-runtime` Clean can delete a shared JDK.
 - Before fanning out, check that no existing PR, branch, or session already covers the work.

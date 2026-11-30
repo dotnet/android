@@ -3,7 +3,7 @@ name: tests
 description: >-
   Runs, discovers, or recommends dotnet/android tests. Handles standalone tests
   (dotnetup dotnet test), full-build tests (local Android workload required), and on-device
-  MTP/NUnit tests. Maps source files to relevant test suites. Trigger on test
+  MTP tests. Maps source files to relevant test suites. Trigger on test
   execution requests, questions about available tests, or "which tests should I
   run for this change?"
 ---
@@ -14,7 +14,7 @@ Consult `references/test-catalog.md` for the full mapping of test areas → asse
 
 ## Test categories
 
-- **Standalone** — `dotnetup dotnet test <project>.csproj`. Only the pinned shared SDK is needed, not a local Android build.
+- **Standalone** — `dotnetup dotnet test --project <project>.csproj`. Only the pinned shared SDK is needed, not a local Android build.
 - **Full-build** — requires worktree-local Android packs and manifests. Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows) with the shared SDK.
 
 Install the pinned SDK with `dotnetup sdk install` from the repository root.
@@ -29,6 +29,8 @@ Validate locally before pushing: build missing prerequisites, run focused tests,
 then expand coverage as needed. Do not skip required builds/device tests because
 of presumed duration or use CI as a substitute. Report exact commands and outcomes,
 including concrete blockers and remaining unvalidated coverage.
+
+Validation and test-adding rules are in `.github/copilot-instructions.md` (Testing).
 
 ## Workflow
 
@@ -77,31 +79,30 @@ The `${TFM}` placeholder = `DotNetStableTargetFramework` from `Directory.Build.p
 
 ### Standalone
 ```bash
-dotnetup dotnet test <project>.csproj -v minimal
-dotnetup dotnet test <project>.csproj -v minimal --filter "Name~TestName"
+dotnetup dotnet test --project <project>.csproj -v minimal
+dotnetup dotnet test --project <project>.csproj -v minimal --filter "Name~TestName"
 ```
+In a worktree with no commits on its branch, SourceLink fails with `Repository has no commit`; add `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false` locally. Omit `--no-restore` from test commands in new worktrees and scratch projects (NETSDK1004).
 
 ### Host-side MSBuild tests (full-build)
 ```bash
-./dotnet-local.sh test bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll
-./dotnet-local.sh test bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter "Name~BuildBasicApplication"
-./dotnet-local.sh test bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~NativeAotBuildTests"
+./dotnet-local.sh test --test-modules bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter "Name~BuildBasicApplication"
+./dotnet-local.sh test --test-modules bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~NativeAotBuildTests"
 ```
 
 ### Device integration tests (full-build + device)
 ```bash
-./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll
-./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll --filter "Name~InstallAndRunTests"
+./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll --filter "Name~InstallAndRunTests"
 # With more than one device attached:
-ADB_TARGET='-s emulator-5554' ./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll --filter "Name~InstallAndRunTests"
+ADB_TARGET='-s emulator-5554' ./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll --filter "Name~InstallAndRunTests"
 ```
 
-CI runs these assemblies with Microsoft Testing Platform, and splits them across jobs with
-`build-tools/automation/scripts/RunSlicedTests.cs`:
+CI runs these assemblies with Microsoft Testing Platform. `build-tools/automation/yaml-templates/run-mstest-tests.yaml` splits them across jobs: it lists the tests with `--list-tests json`, takes every N-th test UID for its slice, and runs them with `--filter-uid`. To run a single slice locally the same way:
 ```bash
-dotnetup dotnet run build-tools/automation/scripts/RunSlicedTests.cs -- \
-  --test-assembly bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --results-directory bin/TestDebug/TestResults \
-  --filter "FullyQualifiedName~BuildTest2" --slice 1 --total-slices 4
+dotnetup dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --list-tests json --filter "FullyQualifiedName~BuildTest2"
+dotnetup dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter-uid <uid> [<uid> ...]
 ```
 
 ### On-device runtime tests (native MSTest/MTP, full-build + device)
@@ -111,7 +112,7 @@ Build and install the APK first, then run `dotnet-local test` from the test proj
 ./dotnet-local.sh build -t:Install -c Debug tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
 (
   cd tests/Mono.Android-Tests/Mono.Android-Tests
-  ../../../dotnet-local.sh test Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
+  ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
 )
 ```
 Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet-local test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.

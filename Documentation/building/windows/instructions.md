@@ -112,25 +112,26 @@ For Release tests, set `CONFIGURATION=Release` and pass `-c Release`.
 
 ## Running Unit Tests
 
-Run the host-side build tests with:
+Host test projects are MSTest apps on Microsoft.Testing.Platform; the
+repository `global.json` selects it for `dotnet test`. Run a built test
+assembly with `dotnet-local.cmd`:
 
-    dotnet-local.cmd test bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll
+    dotnet-local.cmd test --test-modules bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll
 
-Append `--list-tests` to list tests or `--filter "FullyQualifiedName~Aapt2Tests"`
-to select a subset. Standalone test projects use
-`dotnetup dotnet test <project>.csproj`; see [Running Tests](../../workflow/UnitTests.md)
-for other test assemblies.
+List the tests with `--list-tests`, and select tests with `--filter`:
+
+    dotnet-local.cmd test --test-modules bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile"
 
 ## Running On-Device Tests
 
 The on-device test apps are ordinary `dotnet test` projects that run their
-NUnit tests inside an Android instrumentation. Install the app, then run the
+MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
     set CONFIGURATION=Release
     dotnet-local.cmd build -t:Install -c Release tests\Mono.Android-Tests\Mono.Android-Tests\Mono.Android.NET-Tests.csproj
     pushd tests\Mono.Android-Tests\Mono.Android-Tests
-    ..\..\..\dotnet-local.cmd test Mono.Android.NET-Tests.csproj --no-build -c Release --report-trx --results-directory ..\..\..\bin\TestRelease\TestResults
+    ..\..\..\dotnet-local.cmd test --project Mono.Android.NET-Tests.csproj --no-build -c Release --report-trx --results-directory ..\..\..\bin\TestRelease\TestResults
     popd
 
 The same pattern works for
@@ -148,11 +149,11 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 
 `dotnet test` filtering options apply, for example:
 
-    ..\..\..\dotnet-local.cmd test Mono.Android.NET-Tests.csproj --no-build --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
+    ..\..\..\dotnet-local.cmd test --project Mono.Android.NET-Tests.csproj --no-build --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
 
 ### Running On-Device Tests with Include/Exclude
 
-If an on-device test uses the NUnit `[Category]` custom attribute, then those
+If an on-device test uses the MSTest `[TestCategory]` attribute, then those
 tests can be explicitly included or excluded from execution by setting the
 `$(IncludeCategories)` or `$(ExcludeCategories)` MSBuild properties when
 building the test app. These flow to the on-device instrumentation through

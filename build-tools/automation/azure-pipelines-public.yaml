@@ -199,11 +199,11 @@ stages:
         artifactName: $(TestAssembliesArtifactName)
         downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux BuildTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = BuildTest"
+        testFilter: ClassName=Xamarin.Android.Build.Tests.BuildTest
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -233,23 +233,23 @@ stages:
         artifactName: $(TestAssembliesArtifactName)
         downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux PackagingTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = PackagingTest"
+        testFilter: ClassName=Xamarin.Android.Build.Tests.PackagingTest
 
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux XASdkTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = XASdkTests & Name != XamarinLegacySdk"
+        testFilter: ClassName=Xamarin.Android.Build.Tests.XASdkTests
 
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux AndroidDependenciesTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        dotNetTestExtraArgs: --filter "Name = AndroidDependenciesTests"
+        testFilter: ClassName=Xamarin.Android.Build.Tests.AndroidDependenciesTests
 
     - task: ShellScript@2
       displayName: Test dotnet-local.sh
@@ -304,13 +304,12 @@ stages:
         artifactName: $(TestAssembliesArtifactName)
         downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-    - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        testFilter: ''
         testRunTitle: Xamarin.Android.Build.Tests - macOS
-        retryFailedTests: false
         xaSourcePath: $(System.DefaultWorkingDirectory)
+        sliceTests: true
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -355,13 +354,12 @@ stages:
         artifactName: $(TestAssembliesArtifactName)
         downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-    - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-        testFilter: ''
         testRunTitle: Xamarin.Android.Build.Tests - Windows
-        retryFailedTests: false
         xaSourcePath: $(System.DefaultWorkingDirectory)
+        sliceTests: true
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -415,11 +413,13 @@ stages:
 
     - template: /build-tools/automation/yaml-templates/start-stop-emulator.yaml
 
-    - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
         testFilter: $(ExcludedNightlyTestCategories)
         testRunTitle: MSBuildDeviceIntegration On Device - macOS
+        sliceTests: true
+        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -435,11 +435,24 @@ stages:
   - job: mac_trimming_tests
     displayName: "macOS > Tests > Trimming+Emulator"
     # NOTE: AcesShared pool cannot boot Android emulators, so these jobs must use hosted images
+    # One job per configuration: each case builds a Release app, which takes 1-2 minutes on a hosted agent.
+    strategy:
+      matrix:
+        CoreClrFullTrimming:
+          TrimmingConfiguration: CoreClrFullTrimming
+          TrimmingTestFilter: Name~CoreClrFullTrimming
+        NativeAot:
+          TrimmingConfiguration: NativeAot
+          TrimmingTestFilter: Name~NativeAot
+        # Also runs the tests that don't take a configuration.
+        CoreClrPartialTrimming:
+          TrimmingConfiguration: CoreClrPartialTrimming
+          TrimmingTestFilter: Name!~CoreClrFullTrimming&Name!~NativeAot
     pool:
       name: Azure Pipelines
       vmImage: $(HostedMacImageWithEmulator)
       os: macOS
-    timeoutInMinutes: 120
+    timeoutInMinutes: 180
     cancelTimeoutInMinutes: 5
     workspace:
       clean: all
@@ -465,17 +478,17 @@ stages:
 
     - template: /build-tools/automation/yaml-templates/start-stop-emulator.yaml
 
-    # Two tests at a time share the emulator, matching [assembly: LevelOfParallelism (2)].
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    # Two tests at a time share the emulator ([assembly: Parallelize (Workers = 2)]).
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/TrimmingTests/$(DotNetStableTargetFramework)/TrimmingTests.dll
-        testRunTitle: TrimmingTests On Device - macOS
-        workers: 2
-        timeoutInMinutes: 90
+        testFilter: $(TrimmingTestFilter)
+        testRunTitle: TrimmingTests On Device - macOS - $(TrimmingConfiguration)
+        timeoutInMinutes: 120
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
-        artifactName: Test Results - Trimming With Emulator - macOS
+        artifactName: Test Results - Trimming With Emulator - macOS - $(TrimmingConfiguration)
         xaSourcePath: $(System.DefaultWorkingDirectory)
         use1ESTemplate: false
 

@@ -4,12 +4,9 @@ Unit test infrastructure for .NET for Android.
 
 # Tools
 
-Most of our unit test infrastructure uses NUnit.
-Many of the BCL tests for Classic Xamarin.Android rely on an xUnit test runner.
-
- 1. [NUnit](https://github.com/nunit/nunit)
- 2. [xUnit](https://github.com/xunit/xunit)
- 3. [MSTest](https://github.com/microsoft/testfx)
+Our unit tests use [MSTest](https://github.com/microsoft/testfx) and run on
+[Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro)
+(MTP). The repository `global.json` selects MTP for `dotnet test`.
 
 # Project Test Types
 
@@ -49,7 +46,7 @@ Running tests in an IDE is not currently supported.
 After [building the repo](../building), use
 [`dotnet-local.sh`](../../dotnet-local.sh) or
 [`dotnet-local.cmd`](../../dotnet-local.cmd) to run tests against the local
-Android workload. Standalone test projects use `dotnetup dotnet test <project>.csproj`.
+Android workload. Standalone test projects use `dotnetup dotnet test --project <project>.csproj`.
 
 The wrappers default to Debug workload paths. For Release, set
 `CONFIGURATION=Release` in the environment and use `bin/TestRelease` below.
@@ -60,15 +57,15 @@ The test assembly framework is `DotNetStableTargetFramework` in `Directory.Build
 ## Running on macOS & Linux
 
 ```sh
-./dotnet-local.sh test bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll
-./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/net11.0/MSBuildDeviceIntegration.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll
+./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/net11.0/MSBuildDeviceIntegration.dll
 ```
 
 ## Running on Windows
 
 ```cmd
-dotnet-local.cmd test bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll
-dotnet-local.cmd test bin\TestDebug\MSBuildDeviceIntegration\net11.0\MSBuildDeviceIntegration.dll
+dotnet-local.cmd test --test-modules bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll
+dotnet-local.cmd test --test-modules bin\TestDebug\MSBuildDeviceIntegration\net11.0\MSBuildDeviceIntegration.dll
 ```
 
 The first command runs host-side build and task tests; the second runs device
@@ -179,7 +176,7 @@ If you are testing if a `Task` produces a specific error it will need its own
 `MockBuildEngine`, just in case the test is run in parallel.
 
 ```csharp
-var engine = new MockBuildEngine (TestContext.Out);
+var engine = new MockBuildEngine (Console.Out);
 ```
 
 Once you have a `MockBuildEngine` you can then create an instance
@@ -209,7 +206,7 @@ If you want to capture warnings and errors you need to provide the
 var errors   = new List<BuildErrorEventArgs> ();
 var warnings = new List<BuildWarningEventArgs> ();
 var messages = new List<BuildMessageEventArgs> ();
-var engine   = new MockBuildEngine (TestContext.Out, errors: errors, warnings: warnings messages: messages);
+var engine   = new MockBuildEngine (Console.Out, errors: errors, warnings: warnings messages: messages);
 ```
 
 You can then check these collections for specific output from the `Task`.
@@ -217,12 +214,12 @@ You can then check these collections for specific output from the `Task`.
 Putting it all together
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyTaskShouldSucceedWithNoWarnings
 {
     var warnings = new List<BuildWarningEventArgs> ();
     var messages = new List<BuildMessageEventArgs> ();
-    var engine   = new MockBuildEngine (TestContext.Out, warnings: warnings);
+    var engine   = new MockBuildEngine (Console.Out, warnings: warnings);
     var task     = new MyTask () {
         BuildEngine = engine,
     };
@@ -236,12 +233,12 @@ properties to the Task can be done just like setting normal properties.
 This way you can test out all sorts of scenarios.
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyTaskShouldSucceedWithNoWarnings
 {
     var warnings = new List<BuildWarningEventArgs> ();
     var messages = new List<BuildMessageEventArgs> ();
-    var engine   = new MockBuildEngine (TestContext.Out, warnings: warnings);
+    var engine   = new MockBuildEngine (Console.Out, warnings: warnings);
     var task     = new MyTask () {
         BuildEngine = engine,
         SomeItem    = new TaskItem ("somefile.txt"),
@@ -286,8 +283,10 @@ The `WaitForActivityToStart()` method is the one which monitors the
 `adb logcat` output to detect when the app starts.
 
 ```csharp
-[Test]
-public void MyAppShouldRun ([Values (true, false)] bool isRelease)
+[TestMethod]
+[DataRow (true)]
+[DataRow (false)]
+public void MyAppShouldRun (bool isRelease)
 {
     var proj = new XamarinAndroidApplicationProject () {
         IsRelease = isRelease,
@@ -312,7 +311,7 @@ click a specific part of the screen. While the method is called `ClickButton()`
 it actually sends a `tap` to the screen at a specific point.
 
 ```csharp
-[Test]
+[TestMethod]
 public void MyAppShouldRunAndRespondToClick ()
 {
     var proj = new XamarinAndroidApplicationProject ();
@@ -354,7 +353,7 @@ For example:
 ./dotnet-local.sh build -t:Install -c Debug tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
 (
   cd tests/Mono.Android-Tests/Mono.Android-Tests
-  ../../../dotnet-local.sh test Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
+  ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
 )
 ```
 

@@ -110,43 +110,43 @@ switches back to source-build output.
 
 The `dotnet/android` repo contains several unit tests:
 
-  * NUnit-based unit tests, for stand-alone assemblies and utilities.
+  * MSTest-based unit tests, for stand-alone assemblies and utilities.
 
   * `.apk`/instrumentation-based unit tests, which need to execute on an
     Android device.
 
 Run the host-side build tests with:
 
-    ./dotnet-local.sh test bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll
+    ./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll
 
-Standalone test projects can be run with `dotnetup dotnet test <project>.csproj`.
+Standalone test projects can be run with `dotnetup dotnet test --project <project>.csproj`.
 
 All `.apk`-based (on-device) unit tests are run with `dotnetup dotnet test`; see
 [Running On-Device Tests](#running-on-device-tests) below.
 
 
-## Listing Nunit Tests
+## Listing Host Tests
 
-    ./dotnet-local.sh test bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll --list-tests
+    ./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll --list-tests
 
 This lists the tests in the specified assembly.
 
-## Running Specific Nunit Tests
+## Running Specific Host Tests
 
-    ./dotnet-local.sh test bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll \
+    ./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll \
         --filter "FullyQualifiedName~Aapt2Tests.Aapt2Compile"
 
 ## Running On-Device Tests
 
 The on-device test apps are ordinary `dotnetup dotnet test` projects that run their
-NUnit tests inside an Android instrumentation. Install the app, then run the
+MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
     $ export CONFIGURATION=Release
     $ ./dotnet-local.sh build -t:Install -c Release \
         tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
     $ (cd tests/Mono.Android-Tests/Mono.Android-Tests && \
-        ../../../dotnet-local.sh test Mono.Android.NET-Tests.csproj --no-build -c Release \
+        ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build -c Release \
             --report-trx --results-directory ../../../bin/TestRelease/TestResults)
 
 The same pattern works for
@@ -164,12 +164,12 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 
 `dotnetup dotnet test` filtering options apply, for example:
 
-    $ ../../../dotnet-local.sh test Mono.Android.NET-Tests.csproj --no-build \
+    $ ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build \
         --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
 
 ### Running On-Device Tests with Include/Exclude
 
-If an on-device test uses the NUnit `[Category]` custom attribute, then those
+If an on-device test uses the MSTest `[TestCategory]` attribute, then those
 tests can be explicitly included or excluded from execution by setting the
 `$(IncludeCategories)` or `$(ExcludeCategories)` MSBuild properties when
 building the test app. These flow to the on-device instrumentation through
@@ -196,7 +196,7 @@ test; the category filter selects it without adding it to ordinary full-suite ru
         -p:AdbTarget="-s emulator-PORT" \
         tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests/Xamarin.Android.JcwGen-Tests.csproj
     $ (cd tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests && \
-        ../../../dotnet-local.sh test Xamarin.Android.JcwGen-Tests.csproj --device emulator-PORT --no-build -c Debug \
+        ../../../dotnet-local.sh test --project Xamarin.Android.JcwGen-Tests.csproj --device emulator-PORT --no-build -c Debug \
             -p:IncludeCategories=JniReferenceLeak -p:RuntimeIdentifier=android-arm64 \
             -p:AdbTarget="-s emulator-PORT" \
             --report-trx --results-directory ../../../bin/TestDebug/JniReferenceLeakResults)

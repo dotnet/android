@@ -128,13 +128,9 @@ namespace Java.InteropTests
 			CB cb = (env, instance) => {
 				IntPtr priorEnvironment = JNIEnv.Handle;
 				// NOTE: this callback runs on a raw native pthread spawned by
-				// libreuse-threads.so and attached to the JVM. NUnit 3 replaces
-				// Console.Out with a TextCapture that resolves the current
-				// TestExecutionContext on every write; from a thread NUnit doesn't
-				// know about it tries to manufacture an AdhocContext and NREs in
-				// MethodWrapper.get_Name, which SIGABRTs the entire process and
-				// causes the test host to report "0 tests ran" for the assembly.
-				// Route diagnostics through Android.Util.Log instead.
+				// libreuse-threads.so and attached to the JVM, outside of any
+				// test execution context. Route diagnostics through
+				// Android.Util.Log instead of the test framework's captured Console.Out.
 				if (instance == IntPtr.Zero)
 					return;
 				using (var o = Java.Lang.Object.GetObject<Java.Lang.Object>(env, instance, JniHandleOwnership.DoNotTransfer)) {
@@ -365,21 +361,24 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
-		[Ignore ("This crashes on the emulator")]
 		public void NewObjectArrayWithBadValues ()
 		{
+			IntPtr elementClass = JNIEnv.FindClass (typeof (Java.Lang.Object));
 			try {
-				JNIEnv.NewObjectArray (-1, JNIEnv.FindClass (typeof (Java.Lang.Object)));
-				Assert.Fail ("Must throw");
-			} catch (Java.Lang.OutOfMemoryError) {
-				//XXX shouldn't this exception be an ArgumentException?
-			}
+				var negativeLength = Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => JNIEnv.NewObjectArray (-1, elementClass));
+				Assert.AreEqual ("length", negativeLength.ParamName);
+				Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => JNIEnv.NewObjectArray (int.MinValue, elementClass, IntPtr.Zero));
+				Assert.ThrowsExactly<ArgumentException> (() => JNIEnv.NewObjectArray (1, IntPtr.Zero));
+				Assert.ThrowsExactly<ArgumentException> (() => JNIEnv.NewObjectArray (1, IntPtr.Zero, IntPtr.Zero));
 
-			try {
-				JNIEnv.NewObjectArray (1, IntPtr.Zero);
-				Assert.Fail ("Must throw");
-			} catch (Java.Lang.NullPointerException) {
-				//XXX shouldn't this exception be an ArgumentException?
+				IntPtr array = JNIEnv.NewObjectArray (0, elementClass);
+				try {
+					Assert.AreEqual (0, JNIEnv.GetArrayLength (array));
+				} finally {
+					JNIEnv.DeleteLocalRef (array);
+				}
+			} finally {
+				JNIEnv.DeleteGlobalRef (elementClass);
 			}
 		}
 
