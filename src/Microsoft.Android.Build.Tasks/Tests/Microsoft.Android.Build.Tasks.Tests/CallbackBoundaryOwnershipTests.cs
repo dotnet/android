@@ -7,45 +7,47 @@ using MethodDefinitionHandle = System.Reflection.Metadata.MethodDefinitionHandle
 using Microsoft.Android.Sdk.TrimmableTypeMap;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
+[DoNotParallelize]
 public class CallbackBoundaryOwnershipTests
 {
-	[TestCase ("raw", false)]
-	[TestCase ("helper", true)]
-	[TestCase ("typed", true)]
-	[TestCase ("inline", true)]
-	[TestCase ("inline-guard-nop", true)]
-	[TestCase ("missing-attribute", false)]
-	[TestCase ("fake-attribute", false)]
-	[TestCase ("fake-helper", false)]
-	[TestCase ("unsigned-helper", false)]
-	[TestCase ("wrong-helper-signature", false)]
-	[TestCase ("modified-helper", false)]
-	[TestCase ("wrong-arguments", false)]
-	[TestCase ("helper-before", false)]
-	[TestCase ("helper-after", false)]
-	[TestCase ("narrow-catch", false)]
-	[TestCase ("missing-guard", false)]
-	[TestCase ("wrong-environment", false)]
-	[TestCase ("wrong-transition", false)]
-	[TestCase ("mutated-runtime", false)]
-	[TestCase ("mutated-transition", false)]
-	[TestCase ("boundary-local-exposed", false)]
-	[TestCase ("fake-transition-scope", false)]
-	[TestCase ("conditional-escape", false)]
-	[TestCase ("switch-escape", false)]
-	[TestCase ("extra-finally", false)]
-	[TestCase ("before-inline", false)]
-	[TestCase ("after-inline", false)]
-	[TestCase ("missing-finally", false)]
-	[TestCase ("missing-notify", false)]
-	[TestCase ("rethrow", false)]
-	[TestCase ("skipped-notify", false)]
-	[TestCase ("reference-stub", false)]
+	[TestMethod]
+	[DataRow ("raw", false)]
+	[DataRow ("helper", true)]
+	[DataRow ("typed", true)]
+	[DataRow ("inline", true)]
+	[DataRow ("inline-guard-nop", true)]
+	[DataRow ("missing-attribute", false)]
+	[DataRow ("fake-attribute", false)]
+	[DataRow ("fake-helper", false)]
+	[DataRow ("unsigned-helper", false)]
+	[DataRow ("wrong-helper-signature", false)]
+	[DataRow ("modified-helper", false)]
+	[DataRow ("wrong-arguments", false)]
+	[DataRow ("helper-before", false)]
+	[DataRow ("helper-after", false)]
+	[DataRow ("narrow-catch", false)]
+	[DataRow ("missing-guard", false)]
+	[DataRow ("wrong-environment", false)]
+	[DataRow ("wrong-transition", false)]
+	[DataRow ("mutated-runtime", false)]
+	[DataRow ("mutated-transition", false)]
+	[DataRow ("boundary-local-exposed", false)]
+	[DataRow ("fake-transition-scope", false)]
+	[DataRow ("conditional-escape", false)]
+	[DataRow ("switch-escape", false)]
+	[DataRow ("extra-finally", false)]
+	[DataRow ("before-inline", false)]
+	[DataRow ("after-inline", false)]
+	[DataRow ("missing-finally", false)]
+	[DataRow ("missing-notify", false)]
+	[DataRow ("rethrow", false)]
+	[DataRow ("skipped-notify", false)]
+	[DataRow ("reference-stub", false)]
 	public void RecognizesOnlyCompleteTrustedBoundaries (string shape, bool protectedCallback)
 	{
 		using var stream = CreateFixture (shape);
@@ -57,13 +59,14 @@ public class CallbackBoundaryOwnershipTests
 			Assert.AreEqual (CallbackBoundaryKind.Unavailable, result.Kind);
 	}
 
-	[TestCase ("System.Int32", "I")]
-	[TestCase ("System.IntPtr", "Ljava/lang/Object;")]
-	[TestCase ("System.Boolean", "Z")]
-	[TestCase ("System.Char", "C")]
-	[TestCase ("System.Int64", "J")]
-	[TestCase ("System.Single", "F")]
-	[TestCase ("System.Double", "D")]
+	[TestMethod]
+	[DataRow ("System.Int32", "I")]
+	[DataRow ("System.IntPtr", "Ljava/lang/Object;")]
+	[DataRow ("System.Boolean", "Z")]
+	[DataRow ("System.Char", "C")]
+	[DataRow ("System.Int64", "J")]
+	[DataRow ("System.Single", "F")]
+	[DataRow ("System.Double", "D")]
 	public void InlineReturnDefaultsAreRecognized (string type, string jniReturn)
 	{
 		using var stream = CreateFixture ("inline", type);
@@ -72,7 +75,7 @@ public class CallbackBoundaryOwnershipTests
 		Assert.IsTrue (index.ClassifyCallback (FindCallback (index)).IsProtected);
 	}
 
-	[Test]
+	[TestMethod]
 	public void UnmarkedUcoIsNeverManagedCallable ()
 	{
 		using var stream = CreateFixture ("uco");
@@ -81,11 +84,12 @@ public class CallbackBoundaryOwnershipTests
 		Assert.AreEqual (CallbackBoundaryKind.UnmanagedCallersOnly, index.ClassifyCallback (FindCallback (index)).Kind);
 	}
 
-	[TestCase ("helper", false)]
-	[TestCase ("inline", false)]
-	[TestCase ("raw", true)]
-	[TestCase ("missing-attribute", true)]
-	[TestCase ("reference-stub", true)]
+	[TestMethod]
+	[DataRow ("helper", false)]
+	[DataRow ("inline", false)]
+	[DataRow ("raw", true)]
+	[DataRow ("missing-attribute", true)]
+	[DataRow ("reference-stub", true)]
 	public void EmittedForwarderUsesClassifiedOwnership (string shape, bool safeInvoke)
 	{
 		using var fixture = CreateFixture (shape);
@@ -106,13 +110,14 @@ public class CallbackBoundaryOwnershipTests
 		Assert.IsFalse (emitted.MainModule.GetMemberReferences ().Any (m => m.Name == "GetInvokeHandler"), "Connectors are not invoked or rooted.");
 	}
 
-	[TestCase ("System.Boolean", "Z", "System.Byte")]
-	[TestCase ("System.SByte", "Z", "System.Byte")]
-	[TestCase ("System.Byte", "Z", "System.Byte")]
-	[TestCase ("System.Char", "C", "System.UInt16")]
-	[TestCase ("System.UInt16", "C", "System.UInt16")]
-	[TestCase ("System.IntPtr", "Ljava/lang/Object;", "System.IntPtr")]
-	[TestCase ("System.Double", "D", "System.Double")]
+	[TestMethod]
+	[DataRow ("System.Boolean", "Z", "System.Byte")]
+	[DataRow ("System.SByte", "Z", "System.Byte")]
+	[DataRow ("System.Byte", "Z", "System.Byte")]
+	[DataRow ("System.Char", "C", "System.UInt16")]
+	[DataRow ("System.UInt16", "C", "System.UInt16")]
+	[DataRow ("System.IntPtr", "Ljava/lang/Object;", "System.IntPtr")]
+	[DataRow ("System.Double", "D", "System.Double")]
 	public void SafeInvokeFunctionPointerUsesManagedSignature (string managedType, string jniType, string abiType)
 	{
 		var peer = CreatePeer (CallbackBoundary.Unavailable) with {
@@ -131,7 +136,7 @@ public class CallbackBoundaryOwnershipTests
 		Assert.AreEqual (managedType, target.ReturnType.FullName);
 		Assert.AreEqual (managedType, target.Parameters [2].ParameterType.FullName);
 		var helper = Calls (forwarder).OfType<GenericInstanceMethod> ().Single (m => m.Name == "SafeInvokeFunc");
-		CollectionAssert.AreEqual (new [] { managedType, managedType }, helper.GenericArguments.Select (a => a.FullName));
+		CollectionAssert.AreEqual (new [] { managedType, managedType }, helper.GenericArguments.Select (a => a.FullName).ToArray ());
 		var pointer = (FunctionPointerType) helper.ElementMethod.Parameters [^1].ParameterType;
 		Assert.AreEqual (MethodCallingConvention.Default, pointer.CallingConvention);
 		Assert.AreEqual (3, pointer.Parameters.Count);
@@ -139,8 +144,9 @@ public class CallbackBoundaryOwnershipTests
 		Assert.AreEqual ("!!1", pointer.ReturnType.FullName);
 	}
 
-	[TestCase (17, "System.Int32")]
-	[TestCase (1, "System.Void*")]
+	[TestMethod]
+	[DataRow (17, "System.Int32")]
+	[DataRow (1, "System.Void*")]
 	public void HelperIneligibleSignaturesKeepFullPolicy (int count, string returnType)
 	{
 		var peer = CreatePeer (CallbackBoundary.Unavailable) with {
@@ -154,14 +160,14 @@ public class CallbackBoundaryOwnershipTests
 		using var assembly = AssemblyDefinition.ReadAssembly (stream);
 		var forwarder = assembly.MainModule.Types.SelectMany (t => t.Methods).Single (m => m.Name == "n_Invoke_uco_0");
 		CollectionAssert.AreEquivalent (new [] { ExceptionHandlerType.Catch, ExceptionHandlerType.Finally },
-			forwarder.Body.ExceptionHandlers.Select (h => h.HandlerType));
+			forwarder.Body.ExceptionHandlers.Select (h => h.HandlerType).ToArray ());
 		foreach (var name in new [] { "BeginMarshalMethod", "OnUserUnhandledException", "EndMarshalMethod", "n_Invoke" })
 			Assert.AreEqual (1, Calls (forwarder).Count (m => m.Name == name));
 		Assert.IsTrue (forwarder.CustomAttributes.Any (a => a.AttributeType.Name == "DebuggerDisableUserUnhandledExceptionsAttribute"));
 		Assert.IsFalse (Calls (forwarder).Any (m => m.Name is "UnhandledException" or "WaitForBridgeProcessing"));
 	}
 
-	[Test]
+	[TestMethod]
 	public void BodyOnlyOwnershipChangeInvalidatesModelFingerprint ()
 	{
 		var generator = new TypeMapAssemblyGenerator (new Version (11, 0));
@@ -170,8 +176,9 @@ public class CallbackBoundaryOwnershipTests
 		CollectionAssert.AreNotEqual (generator.ComputeFingerprints (raw, false, true).Content, generator.ComputeFingerprints (inline, false, true).Content);
 	}
 
-	[TestCase (true)]
-	[TestCase (false)]
+	[TestMethod]
+	[DataRow (true)]
+	[DataRow (false)]
 	public void ImplementationWinsOverReferenceRegardlessOfOrdering (bool referenceFirst)
 	{
 		using var reference = CreateFixture ("reference-stub");
@@ -201,7 +208,7 @@ public class CallbackBoundaryOwnershipTests
 		return peers;
 	}
 
-	[Test]
+	[TestMethod]
 	public void RidSpecificLegacyOwnershipMismatchIsRejected ()
 	{
 		using var raw = CreateFixture ("raw");
@@ -209,28 +216,31 @@ public class CallbackBoundaryOwnershipTests
 		using var left = new PEReader (raw);
 		using var right = new PEReader (inline);
 		using var scanner = new JavaPeerScanner ();
-		var exception = Assert.Throws<InvalidOperationException> (() => scanner.Scan ([
+		var exception = Assert.ThrowsExactly<InvalidOperationException> (() => scanner.Scan ([
 			new AssemblyInput ("BoundaryFixture", "/arm64/BoundaryFixture.dll", left),
 			new AssemblyInput ("BoundaryFixture", "/x64/BoundaryFixture.dll", right),
 		]));
-		StringAssert.Contains ("different Java peer callback metadata", exception?.Message);
+		Assert.Contains ("different Java peer callback metadata", exception.Message);
 	}
 
-	[Test]
+	[TestMethod]
 	public void DifferentProtectedBodiesHaveEquivalentRidCodegenDecisions ()
 	{
 		using var helper = CreateFixture ("helper");
 		using var inline = CreateFixture ("inline");
 		using var left = new PEReader (helper);
 		using var right = new PEReader (inline);
-		CollectionAssert.AreEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata (),
-			AssemblyIndex.Create (right, "BoundaryFixture").GetCallbackMetadata ());
+		CollectionAssert.AreEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata ().ToArray (),
+			AssemblyIndex.Create (right, "BoundaryFixture").GetCallbackMetadata ().ToArray ());
 	}
 
-	[Test]
-	[Explicit ("Requires locally built Mono.Android and the optional pinned public-package corpus; never downloads packages.")]
+	[TestMethod]
+	[TestCategory ("OptionalCorpus")]
 	public void ProductionClassifierMatchesImplementationCorpus ()
 	{
+		if (Environment.GetEnvironmentVariable ("JNI_CALLBACK_MONO_ANDROID") == null &&
+		    Environment.GetEnvironmentVariable ("JNI_CALLBACK_CORPUS") == null)
+			Assert.Inconclusive ("Set JNI_CALLBACK_MONO_ANDROID and JNI_CALLBACK_CORPUS to opt into the local implementation corpus; never downloads packages.");
 		string mono = Environment.GetEnvironmentVariable ("JNI_CALLBACK_MONO_ANDROID")
 			?? throw new InvalidOperationException ("Set JNI_CALLBACK_MONO_ANDROID to the locally built implementation DLL.");
 		string corpus = Environment.GetEnvironmentVariable ("JNI_CALLBACK_CORPUS")
@@ -253,7 +263,7 @@ public class CallbackBoundaryOwnershipTests
 		}) {
 			string path = Directory.GetFiles (Path.Combine (corpus, asset), "*.dll").Single ();
 			var boundaries = ClassifyAssembly (path);
-			TestContext.Out.WriteLine ($"{asset}: {boundaries.Count} callbacks, {boundaries.Count (b => b.Kind == kind)} {kind}");
+			Console.WriteLine ($"{asset}: {boundaries.Count} callbacks, {boundaries.Count (b => b.Kind == kind)} {kind}");
 			Assert.AreEqual (count, boundaries.Count, asset);
 			Assert.IsTrue (boundaries.All (b => b.Kind == kind), asset);
 		}
@@ -276,7 +286,7 @@ public class CallbackBoundaryOwnershipTests
 			var result = index.ClassifyCallback (handle);
 			results.Add (result);
 			if (!result.IsProtected && result.Kind != CallbackBoundaryKind.Raw)
-				TestContext.Out.WriteLine ($"{index.Reader.GetString (method.Name)}: {result.Kind}: {result.Reason}");
+				Console.WriteLine ($"{index.Reader.GetString (method.Name)}: {result.Kind}: {result.Reason}");
 		}
 		return results;
 	}
