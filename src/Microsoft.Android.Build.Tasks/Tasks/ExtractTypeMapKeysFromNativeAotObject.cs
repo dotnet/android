@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -117,19 +118,19 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 	// Preserve the virtual async hooks for task subclasses while running the tools on the task thread.
 	protected virtual Task<string> ReadObjectMetadataAsync (string objectFile)
 	{
-		using var stdout = new StringWriter (CultureInfo.InvariantCulture);
-		using var stderr = new StringWriter (CultureInfo.InvariantCulture);
 		var startInfo = TaskEnvironment.GetProcessStartInfo ();
 		startInfo.FileName = TaskEnvironment.GetAbsolutePath (LlvmReadObjPath);
 		foreach (var argument in new [] { "--elf-output-style=JSON", "--file-headers", "--sections", TaskEnvironment.GetAbsolutePath (objectFile).ToString () }) {
 			startInfo.ArgumentList.Add (argument);
 		}
-		int exitCode = ProcessUtils.StartProcess (startInfo, stdout, stderr, CancellationToken).GetAwaiter ().GetResult ();
-		if (exitCode != 0) {
-			throw new InvalidOperationException ($"llvm-readobj exited with code {exitCode}: {stderr}");
+		startInfo.RedirectStandardOutput = true;
+		startInfo.RedirectStandardError = true;
+		var readobj = Process.RunAndCaptureTextAsync (startInfo, CancellationToken).GetAwaiter ().GetResult ();
+		if (readobj.ExitStatus.ExitCode != 0) {
+			throw new InvalidOperationException ($"llvm-readobj exited with code {readobj.ExitStatus.ExitCode}: {readobj.StandardError}");
 		}
 
-		using var document = JsonDocument.Parse (stdout.ToString ());
+		using var document = JsonDocument.Parse (readobj.StandardOutput);
 		if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength () != 1) {
 			throw new BadImageFormatException ("Expected llvm-readobj metadata for one native object.");
 		}

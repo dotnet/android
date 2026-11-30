@@ -16,6 +16,11 @@ using Microsoft.Android.Runtime;
 using RuntimeFeature = Microsoft.Android.Runtime.RuntimeFeature;
 
 namespace Android.Runtime {
+	/// <remarks>
+	/// Released JNI entry points remain safe-callable for compatibility; the compiler does not enforce
+	/// their documented reference, buffer, ABI, thread or ownership obligations.
+	/// The new UTF-8 allocation and construction overloads retain caller-unsafe declarations.
+	/// </remarks>
 	public static partial class JNIEnv {
 		const DynamicallyAccessedMemberTypes Constructors = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
 
@@ -43,7 +48,7 @@ namespace Android.Runtime {
 		/// <paramref name="jnienv"/> must be a live JNI environment for the current thread and current runtime, with readable matching JNI table storage.
 		/// It and its VM must remain usable through transition disposal, including if transition setup throws.
 		/// </safety>
-		public static unsafe void CheckHandle (IntPtr jnienv)
+		public static void CheckHandle (IntPtr jnienv)
 		{
 			new JniTransition (jnienv).Dispose ();
 		}
@@ -65,7 +70,7 @@ namespace Android.Runtime {
 		{
 			if (t == null) {
 				Logger.Log (LogLevel.Warn,
-				               "monodroid",
+				               "DOTNET",
 				               $"ShouldWrapJavaException was not passed a valid `Java.Lang.Throwable` instance. Called from method `{caller}`");
 				return false;
 			}
@@ -74,7 +79,7 @@ namespace Android.Runtime {
 			if (!wrap) {
 				Logger.Log (
 					LogLevel.Warn,
-					"monodroid",
+					"DOTNET",
 					$"Not wrapping exception of type {t.GetType().FullName} from method `{caller}`. This will change in a future release."
 				);
 			}
@@ -103,12 +108,12 @@ namespace Android.Runtime {
 					var jltp = javaException as JavaProxyThrowable;
 					Exception? innerException = jltp?.InnerException;
 
-					Logger.Log (LogLevel.Info, "MonoDroid", "UNHANDLED EXCEPTION:");
-					Logger.Log (LogLevel.Info, "MonoDroid", javaException.ToString ());
+					Logger.Log (LogLevel.Info, "DOTNET", "UNHANDLED EXCEPTION:");
+					Logger.Log (LogLevel.Info, "DOTNET", javaException.ToString ());
 
 					ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent (innerException ?? javaException);
 				} catch (Exception e) {
-					Logger.Log (LogLevel.Error, "monodroid", "Exception thrown while raising AppDomain.UnhandledException event: " + e.ToString ());
+					Logger.Log (LogLevel.Error, "DOTNET", "Exception thrown while raising AppDomain.UnhandledException event: " + e.ToString ());
 				}
 			}
 		}
@@ -176,7 +181,7 @@ namespace Android.Runtime {
 		/// <paramref name="jclass"/> must be a live allocatable JNI class from this VM, usable on the current thread
 		/// until allocation returns or throws. No constructor ID or argument is read in this phase.
 		/// </safety>
-		public static unsafe IntPtr StartCreateInstance (IntPtr jclass, IntPtr constructorId, JValue* constructorParameters)
+		public static IntPtr StartCreateInstance (IntPtr jclass, IntPtr constructorId, JValue* constructorParameters)
 		{
 			// SAFETY: only jclass is consumed by AllocObject; constructorId and constructorParameters are deliberately unused in this allocation-only phase.
 			return unsafe(AllocObject (jclass));
@@ -186,7 +191,7 @@ namespace Android.Runtime {
 		/// <paramref name="jclass"/> must be a live allocatable JNI class from this VM, usable on the current thread
 		/// until allocation returns or throws. No constructor ID or argument is read in this phase.
 		/// </safety>
-		public static unsafe IntPtr StartCreateInstance (IntPtr jclass, IntPtr constructorId, params JValue[] constructorParameters)
+		public static IntPtr StartCreateInstance (IntPtr jclass, IntPtr constructorId, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: constructorParameters stays pinned while forwarding, but the allocation-only pointer overload never reads it or constructorId; only jclass must be live.
@@ -202,7 +207,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe void FinishCreateInstance (IntPtr instance, IntPtr jclass, IntPtr constructorId, JValue* constructorParameters)
+		public static void FinishCreateInstance (IntPtr instance, IntPtr jclass, IntPtr constructorId, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: the caller supplies instance/jclass and the void constructor ABI; constructorParameters is forwarded without a copy or any extension of its lifetime.
@@ -216,7 +221,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorId"/> must be a live instance constructor ID for the supplied class with the matching JNI argument signature and void return ABI.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe void FinishCreateInstance (IntPtr instance, IntPtr jclass, IntPtr constructorId, params JValue[] constructorParameters)
+		public static void FinishCreateInstance (IntPtr instance, IntPtr jclass, IntPtr constructorId, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: fixed pins constructorParameters until FinishCreateInstance returns or throws; the caller supplies its count, constructor ABI and referenced-object lifetimes.
@@ -259,7 +264,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe void FinishCreateInstance (IntPtr instance, string jniCtorSignature, JValue* constructorParameters)
+		public static void FinishCreateInstance (IntPtr instance, string jniCtorSignature, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: InvokeConstructor consumes the caller's live instance and matching constructor arguments synchronously; forwarding neither validates nor retains the raw storage.
@@ -272,7 +277,7 @@ namespace Android.Runtime {
 		/// <paramref name="jniCtorSignature"/> must describe the supplied arguments and a void-returning instance constructor of the requested class.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe void FinishCreateInstance (IntPtr instance, string jniCtorSignature, params JValue[] constructorParameters)
+		public static void FinishCreateInstance (IntPtr instance, string jniCtorSignature, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: fixed pins constructorParameters through InvokeConstructor; the caller retains instance and all referenced arguments with the declared constructor ABI.
@@ -314,7 +319,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe void InvokeConstructor (IntPtr instance, string jniCtorSignature, JValue* constructorParameters)
+		public static void InvokeConstructor (IntPtr instance, string jniCtorSignature, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: the caller retains instance and its constructor arguments; GetObjectClass supplies the owned class used for lookup and released in finally.
@@ -336,7 +341,7 @@ namespace Android.Runtime {
 		/// <paramref name="jniCtorSignature"/> must describe the supplied arguments and a void-returning instance constructor of the requested class.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe void InvokeConstructor (IntPtr instance, string jniCtorSignature, params JValue[] constructorParameters)
+		public static void InvokeConstructor (IntPtr instance, string jniCtorSignature, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: constructorParameters remains pinned until InvokeConstructor returns or throws; its entries and instance are the caller's matching constructor inputs.
@@ -381,7 +386,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (IntPtr jniClass, string signature, JValue* constructorParameters)
+		public static IntPtr CreateInstance (IntPtr jniClass, string signature, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: the caller retains jniClass; GetMethodID resolves <init> with signature, and NewObject consumes the caller's matching argument count/storage synchronously.
@@ -398,7 +403,7 @@ namespace Android.Runtime {
 		/// <paramref name="signature"/> must describe the supplied arguments and a void-returning instance constructor of the requested class.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (IntPtr jniClass, string signature, params JValue[] constructorParameters)
+		public static IntPtr CreateInstance (IntPtr jniClass, string signature, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: fixed pins constructorParameters through CreateInstance; jniClass, signature and referenced argument lifetimes remain the caller's contract.
@@ -412,7 +417,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (string jniClassName, string signature, JValue* constructorParameters)
+		public static IntPtr CreateInstance (string jniClassName, string signature, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: FindClass supplies an owned global class released in finally; the caller retains the matching constructor argument storage until NewObject returns or throws.
@@ -430,7 +435,7 @@ namespace Android.Runtime {
 		/// <paramref name="signature"/> must describe the supplied arguments and a void-returning instance constructor of the requested class.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (string jniClassName, string signature, params JValue[] constructorParameters)
+		public static IntPtr CreateInstance (string jniClassName, string signature, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: fixed pins constructorParameters while forwarding the caller's signature and arguments; FindClass owns the class used by the pointer overload.
@@ -444,7 +449,7 @@ namespace Android.Runtime {
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="constructorParameters"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (Type type, string signature, JValue* constructorParameters)
+		public static IntPtr CreateInstance (Type type, string signature, JValue* constructorParameters)
 		{
 			unsafe {
 				// SAFETY: FindClass supplies type's owned global class released in finally; the caller retains the argument buffer and references for the matching constructor ABI.
@@ -462,7 +467,7 @@ namespace Android.Runtime {
 		/// <paramref name="signature"/> must describe the supplied arguments and a void-returning instance constructor of the requested class.
 		/// <paramref name="constructorParameters"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe IntPtr CreateInstance (Type type, string signature, params JValue[] constructorParameters)
+		public static IntPtr CreateInstance (Type type, string signature, params JValue[] constructorParameters)
 		{
 			unsafe {
 				// SAFETY: fixed pins constructorParameters while forwarding the caller's signature and arguments; the pointer overload owns its FindClass result.
@@ -485,7 +490,7 @@ namespace Android.Runtime {
 			} catch (Java.Lang.Throwable e) {
 				if (!((e is Java.Lang.NoClassDefFoundError) || (e is Java.Lang.ClassNotFoundException)))
 					throw;
-				Logger.Log (LogLevel.Warn, "monodroid", $"JNIEnv.FindClass(Type) caught unexpected exception: {e}");
+				Logger.Log (LogLevel.Warn, "DOTNET", $"JNIEnv.FindClass(Type) caught unexpected exception: {e}");
 				var jni = JavaNativeTypeManager.ToJniNameFromAttributes (type);
 				if (jni != null) {
 					e.Dispose ();
@@ -539,7 +544,7 @@ namespace Android.Runtime {
 		/// A nonzero <paramref name="obj"/> must be a live JNI Throwable reference from this VM on the current
 		/// thread, retained until JNI returns or throws. Zero is rejected before the JNI call.
 		/// </safety>
-		public static unsafe void Throw (IntPtr obj)
+		public static void Throw (IntPtr obj)
 		{
 			if (obj == IntPtr.Zero)
 				throw new ArgumentException ("'obj' must not be IntPtr.Zero.", "obj");
@@ -551,7 +556,7 @@ namespace Android.Runtime {
 		/// <paramref name="clazz"/> must be a live class reference for Throwable or a subclass with a String
 		/// constructor, usable on this thread until JNI returns or throws. Retain the class during exception creation.
 		/// </safety>
-		public static unsafe void ThrowNew (IntPtr clazz, string message)
+		public static void ThrowNew (IntPtr clazz, string message)
 		{
 			if (message == null)
 				throw new ArgumentNullException ("message");
@@ -615,7 +620,7 @@ namespace Android.Runtime {
 		/// <safety>
 		/// <paramref name="jobject"/> must be null where supported, or a live JNI object reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe IntPtr NewGlobalRef (IntPtr jobject)
+		public static IntPtr NewGlobalRef (IntPtr jobject)
 		{
 			var r = new JniObjectReference (jobject);
 			return r.NewGlobalRef ().Handle;
@@ -626,7 +631,7 @@ namespace Android.Runtime {
 		/// Exclude concurrent release/use through aliases during deletion and stop using this reference afterward;
 		/// an exception does not prove the handle is still valid. Deleting it does not delete other JNI references to the same object.
 		/// </safety>
-		public static unsafe void DeleteGlobalRef (IntPtr jobject)
+		public static void DeleteGlobalRef (IntPtr jobject)
 		{
 			var r = new JniObjectReference (jobject, JniObjectReferenceType.Global);
 			JniObjectReference.Dispose (ref r);
@@ -635,7 +640,7 @@ namespace Android.Runtime {
 		/// <safety>
 		/// <paramref name="jobject"/> must be null where supported, or a live JNI object reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe IntPtr NewLocalRef (IntPtr jobject)
+		public static IntPtr NewLocalRef (IntPtr jobject)
 		{
 			return new JniObjectReference (jobject).NewLocalRef ().Handle;
 		}
@@ -645,7 +650,7 @@ namespace Android.Runtime {
 		/// Exclude alias access while deleting and do not reuse this local handle afterward, including on failure.
 		/// Other references to the same Java object retain their independent lifetimes.
 		/// </safety>
-		public static unsafe void DeleteLocalRef (IntPtr jobject)
+		public static void DeleteLocalRef (IntPtr jobject)
 		{
 			var r = new JniObjectReference (jobject, JniObjectReferenceType.Local);
 			JniObjectReference.Dispose (ref r);
@@ -655,7 +660,7 @@ namespace Android.Runtime {
 		/// <paramref name="jobject"/> must be null or a live JNI weak-global reference whose release the caller owns.
 		/// Exclude concurrent release/use of aliases and do not reuse this weak handle afterward, including on failure.
 		/// </safety>
-		public static unsafe void DeleteWeakGlobalRef (IntPtr jobject)
+		public static void DeleteWeakGlobalRef (IntPtr jobject)
 		{
 			var r = new JniObjectReference (jobject, JniObjectReferenceType.WeakGlobal);
 			JniObjectReference.Dispose (ref r);
@@ -666,7 +671,7 @@ namespace Android.Runtime {
 		/// its live instance constructor ID with the exact zero-argument <c>()V</c> JNI signature.
 		/// Both must remain usable on the current thread for the call.
 		/// </safety>
-		public static unsafe IntPtr NewObject (IntPtr jclass, IntPtr jmethod)
+		public static IntPtr NewObject (IntPtr jclass, IntPtr jmethod)
 		{
 			unsafe {
 				// SAFETY: the caller supplies the live class and a constructor ID with the zero-argument constructor ABI.
@@ -681,7 +686,7 @@ namespace Android.Runtime {
 		/// <paramref name="parms"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// The pointer storage in <paramref name="parms"/> must remain readable for that argument count throughout the call.
 		/// </safety>
-		public static unsafe IntPtr NewObject (IntPtr jclass, IntPtr jmethod, JValue* parms)
+		public static IntPtr NewObject (IntPtr jclass, IntPtr jmethod, JValue* parms)
 		{
 			unsafe {
 				// SAFETY: jclass/jmethod and the matching argument buffer are caller-owned for this call; JValue and JniArgumentValue use the same JNI union layout.
@@ -695,7 +700,7 @@ namespace Android.Runtime {
 		/// <paramref name="jmethod"/> must be a live instance constructor ID for the supplied class with the matching JNI argument signature and void return ABI.
 		/// <paramref name="parms"/> must supply every constructor argument in the declared JNI order and types; all referenced objects must stay live.
 		/// </safety>
-		public static unsafe IntPtr NewObject (IntPtr jclass, IntPtr jmethod, params JValue[] parms)
+		public static IntPtr NewObject (IntPtr jclass, IntPtr jmethod, params JValue[] parms)
 		{
 			unsafe {
 				// SAFETY: fixed pins parms for NewObject; the caller supplies the constructor's complete argument count/types and retains all referenced objects.
@@ -707,7 +712,7 @@ namespace Android.Runtime {
 		/// <safety>
 		/// <paramref name="jobject"/> must be null where supported, or a live JNI object reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe string? GetClassNameFromInstance (IntPtr jobject)
+		public static string? GetClassNameFromInstance (IntPtr jobject)
 		{
 			return JniEnvironment.Types.GetJniTypeNameFromInstance (new JniObjectReference (jobject));
 		}
@@ -764,7 +769,7 @@ namespace Android.Runtime {
 		/// This implementation does not consume <paramref name="transfer"/> or release the input handle.
 		/// Retain it through Object.toString and copying the returned String, including exception unwinding.
 		/// </safety>
-		public static unsafe string? GetCharSequence (IntPtr jobject, JniHandleOwnership transfer)
+		public static string? GetCharSequence (IntPtr jobject, JniHandleOwnership transfer)
 		{
 			if (jobject == IntPtr.Zero)
 				return null;
@@ -778,7 +783,7 @@ namespace Android.Runtime {
 		/// <paramref name="transfer"/> must describe ownership the caller holds. On successful conversion the requested
 		/// reference is released; do not access aliases during or after release. A conversion exception occurs before that release.
 		/// </safety>
-		public static unsafe string? GetString (IntPtr value, JniHandleOwnership transfer)
+		public static string? GetString (IntPtr value, JniHandleOwnership transfer)
 		{
 			if (value == IntPtr.Zero)
 				return null;
@@ -929,7 +934,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, bool[] dest)
+		public static void CopyArray (IntPtr src, bool[] dest)
 		{
 			if (dest == null)
 				throw new ArgumentNullException ("dest");
@@ -947,7 +952,7 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/>.Length elements. Retain it and exclude conflicting mutation or release
 		/// until return or throw. Each element is checked for null or java.lang.String before string access.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, string[] dest)
+		public static void CopyArray (IntPtr src, string[] dest)
 		{
 			if (dest == null)
 				throw new ArgumentNullException ("dest");
@@ -1057,11 +1062,15 @@ namespace Android.Runtime {
 				{ typeof (double?), (type, source, index) => GetNullableArrayElement (source, index, typeof (double?)) },
 				{ typeof (string), (type, source, index) => {
 					unsafe {
-						// SAFETY: the checked local is null or a String before its existing conversion consumes it.
+						// SAFETY: the checked local is null or a String; conversion transfers it to the peer or releases it in finally.
 						IntPtr elem = GetStringArrayElement (source, index);
 						if (type == typeof (Java.Lang.String))
 							return new Java.Lang.String (elem, JniHandleOwnership.TransferLocalRef);
-						return GetString (elem, JniHandleOwnership.TransferLocalRef);
+						try {
+							return GetString (elem, JniHandleOwnership.DoNotTransfer);
+						} finally {
+							DeleteLocalRef (elem);
+						}
 					}
 				} },
 				{ typeof (IJavaObject), (type, source, index) => {
@@ -1073,14 +1082,8 @@ namespace Android.Runtime {
 						IntPtr elem = type == typeof (Java.Lang.String)
 							? GetStringArrayElement (source, index)
 							: GetObjectArrayElement (source, index);
-						return GetObject (elem, type);
+						return Java.Lang.Object.GetObject (elem, JniHandleOwnership.TransferLocalRef, type);
 					}
-
-					// FIXME: Since a Dictionary<Type, Func> is used here, the trimmer will not be able to properly analyze `Type t`
-					// error IL2111: Method 'lambda expression' with parameters or return value with `DynamicallyAccessedMembersAttribute` is accessed via reflection. Trimmer can't guarantee availability of the requirements of the method.
-					[UnconditionalSuppressMessage ("Trimming", "IL2067", Justification = "FIXME: https://github.com/dotnet/android/issues/8724")]
-					static object? GetObject (IntPtr e, Type? t) =>
-						Java.Lang.Object.GetObject (e, JniHandleOwnership.TransferLocalRef, t);
 				} },
 				{ typeof (Array), (type, source, index) => {
 					unsafe {
@@ -1279,7 +1282,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, Array dest, Type? elementType = null)
+		public static void CopyArray (IntPtr src, Array dest, Type? elementType = null)
 #pragma warning restore RS0027 // API with optional parameter(s) should have the most parameters amongst its public overloads
 		{
 			if (dest == null)
@@ -1323,7 +1326,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray<T> (IntPtr src, T[] dest)
+		public static void CopyArray<T> (IntPtr src, T[] dest)
 		{
 			if (dest == null)
 				throw new ArgumentNullException ("dest");
@@ -1349,7 +1352,7 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (bool[] src, IntPtr dest)
+		public static void CopyArray (bool[] src, IntPtr dest)
 		{
 			if (src == null)
 				throw new ArgumentNullException ("src");
@@ -1367,17 +1370,20 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (string[] src, IntPtr dest)
+		public static void CopyArray (string[] src, IntPtr dest)
 		{
 			if (src == null)
 				throw new ArgumentNullException ("src");
 
 			unsafe {
-				// SAFETY: the caller retains dest as a String-compatible object array; each temporary NewString reference is passed to SetObjectArrayElement before normal-path deletion.
+				// SAFETY: the caller retains dest as a String-compatible object array; each temporary String local is released in finally.
 				for (int i = 0; i < src.Length; i++) {
 					IntPtr native = NewString (src [i]);
-					JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (native));
-					DeleteLocalRef (native);
+					try {
+						JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (native));
+					} finally {
+						DeleteLocalRef (native);
+					}
 				}
 			}
 		}
@@ -1386,15 +1392,18 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IJavaObject[] src, IntPtr dest)
+		public static void CopyArray (IJavaObject[] src, IntPtr dest)
 		{
 			if (src == null)
 				throw new ArgumentNullException ("src");
 
 			for (int i = 0; i < src.Length; i++) {
 				IJavaObject o = src [i];
-				JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
-				GC.KeepAlive (o);
+				try {
+					JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
+				} finally {
+					GC.KeepAlive (o);
+				}
 			}
 		}
 
@@ -1509,11 +1518,17 @@ namespace Android.Runtime {
 					int len = source.GetLength (0);
 					for (int i = 0; i < len; ++i) {
 						unsafe {
-							// SAFETY: dest/i supply the nested array; conversion and the existing local release stay together.
+							// SAFETY: dest/i supply the nested array; its local reference is released even when conversion fails.
 							IntPtr _dest = GetObjectArrayElement (dest, i);
-							Array  _source  = (Array) source.GetValue (i)!;
-							CopyArray (_source, _source.GetType ().GetElementType ()!, _dest);
-							JNIEnv.DeleteLocalRef (_dest);
+							try {
+								Array? _source = (Array?) source.GetValue (i);
+								if (_source == null)
+									throw new NullReferenceException ();
+								Type elementType = _source.GetType ().GetElementType () ?? throw new InvalidOperationException ("The source must be an array.");
+								CopyArray (_source, elementType, _dest);
+							} finally {
+								JNIEnv.DeleteLocalRef (_dest);
+							}
 						}
 					}
 				} },
@@ -1544,7 +1559,7 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (Array source, Type elementType, IntPtr dest)
+		public static void CopyArray (Array source, Type elementType, IntPtr dest)
 		{
 			if (source == null)
 				throw new ArgumentNullException ("source");
@@ -1563,7 +1578,7 @@ namespace Android.Runtime {
 		/// <paramref name="dest"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray<T> (T[] src, IntPtr dest)
+		public static void CopyArray<T> (T[] src, IntPtr dest)
 		{
 			if (src == null)
 				throw new ArgumentNullException ("src");
@@ -1579,13 +1594,16 @@ namespace Android.Runtime {
 		/// <paramref name="transfer"/> must describe reference ownership the caller holds; transferred handles must not be used after their release.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe Array? GetArray (IntPtr array_ptr, JniHandleOwnership transfer, Type? element_type = null)
+		public static Array? GetArray (IntPtr array_ptr, JniHandleOwnership transfer, Type? element_type = null)
 		{
 			try {
 				return _GetArray (array_ptr, element_type);
 			}
 			finally {
-				DeleteRef (array_ptr, transfer);
+				unsafe {
+					// SAFETY: the caller's transfer contract covers array_ptr; it is released once after conversion.
+					DeleteRef (array_ptr, transfer);
+				}
 			}
 		}
 
@@ -1780,7 +1798,7 @@ namespace Android.Runtime {
 		/// <paramref name="array_ptr"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe object?[]? GetObjectArray (IntPtr array_ptr, Type[] element_types)
+		public static object?[]? GetObjectArray (IntPtr array_ptr, Type[] element_types)
 		{
 			if (array_ptr == IntPtr.Zero)
 				return null;
@@ -1813,7 +1831,7 @@ namespace Android.Runtime {
 		/// that kind, including when their values are boxed. Retain the reference and exclude conflicting
 		/// mutation or release until conversion returns or throws.
 		/// </safety>
-		public static unsafe T[]? GetArray<T> (IntPtr array_ptr)
+		public static T[]? GetArray<T> (IntPtr array_ptr)
 		{
 			if (array_ptr == IntPtr.Zero)
 				return null;
@@ -1847,7 +1865,7 @@ namespace Android.Runtime {
 		/// <paramref name="array_ptr"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe T GetArrayItem<T> (IntPtr array_ptr, int index)
+		public static T GetArrayItem<T> (IntPtr array_ptr, int index)
 		{
 			if (array_ptr == IntPtr.Zero)
 				throw new ArgumentException ("array_ptr");
@@ -1865,7 +1883,7 @@ namespace Android.Runtime {
 		/// <safety>
 		/// <paramref name="array_ptr"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe int GetArrayLength (IntPtr array_ptr)
+		public static int GetArrayLength (IntPtr array_ptr)
 		{
 			if (array_ptr == IntPtr.Zero)
 				return 0;
@@ -1895,26 +1913,31 @@ namespace Android.Runtime {
 				return IntPtr.Zero;
 
 			unsafe {
-				// SAFETY: NewObjectArray creates a String array of array.Length; CopyArray uses that owned local reference and exactly the managed source's elements.
+				// SAFETY: NewObjectArray creates a String array of array.Length; a failed copy releases that owned local.
 				IntPtr result = NewObjectArray (array.Length, Java.Lang.Class.String, IntPtr.Zero);
-				CopyArray (array, result);
-
-				return result;
+				try {
+					CopyArray (array, result);
+					return result;
+				} catch {
+					DeleteLocalRef (result);
+					throw;
+				}
 			}
 		}
 
 		// We do these translations here instead of in the binding to force a compile
 		// time error if using an older Java.Interop.dll instead of a runtime error
-		public static IntPtr NewArray (uint[] array) => NewArray ((int[])(object)array);
+		public static IntPtr NewArray (uint[]? array) => NewArray ((int[]?) (object?) array);
 
-		public static IntPtr NewArray (ushort[] array) => NewArray ((short[])(object)array);
+		public static IntPtr NewArray (ushort[]? array) => NewArray ((short[]?) (object?) array);
 
-		public static IntPtr NewArray (ulong[] array) => NewArray ((long[])(object)array);
+		public static IntPtr NewArray (ulong[]? array) => NewArray ((long[]?) (object?) array);
 
 		/// <safety>
 		/// <paramref name="elementClass"/> must be null where supported, or a live JNI class reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe IntPtr NewObjectArray (int length, IntPtr elementClass)
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+		public static IntPtr NewObjectArray (int length, IntPtr elementClass)
 		{
 			// SAFETY: the caller retains elementClass as a live class; the three-argument overload initializes each new element with the JNI null reference.
 			return unsafe(NewObjectArray (length, elementClass, IntPtr.Zero));
@@ -1924,8 +1947,12 @@ namespace Android.Runtime {
 		/// <paramref name="elementClass"/> must be null where supported, or a live JNI class reference of the required type usable on the current thread for the call.
 		/// <paramref name="initialElement"/> must be null where supported, or a live JNI object reference of the required type usable on the current thread for the call.
 		/// </safety>
-		public static unsafe IntPtr NewObjectArray (int length, IntPtr elementClass, IntPtr initialElement)
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+		public static IntPtr NewObjectArray (int length, IntPtr elementClass, IntPtr initialElement)
 		{
+			if (length < 0)
+				throw new ArgumentOutOfRangeException (nameof (length));
+
 			return JniEnvironment.Arrays.NewObjectArray (length, new JniObjectReference (elementClass), new JniObjectReference (initialElement)).Handle;
 		}
 
@@ -1937,26 +1964,30 @@ namespace Android.Runtime {
 					return IntPtr.Zero;
 
 				IntPtr grefArrayElementClass = GetArrayElementClass (values);
-				if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (grefArrayElementClass)) == "mono/android/runtime/JavaObject") {
-					DeleteGlobalRef (grefArrayElementClass);
-					grefArrayElementClass = NewGlobalRef (Java.Lang.Class.Object);
-				}
 				try {
-					IntPtr lrefArray = NewObjectArray (values.Length, grefArrayElementClass, IntPtr.Zero);
-
-					for (int i = 0; i < values.Length; ++i) {
-						JavaConvert.WithLocalJniHandle (values [i], lref => {
-								SetObjectArrayElement (lrefArray, i, lref);
-								return IntPtr.Zero;
-						});
+					if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (grefArrayElementClass)) == "mono/android/runtime/JavaObject") {
+						IntPtr objectClass = NewGlobalRef (Java.Lang.Class.Object);
+						DeleteGlobalRef (grefArrayElementClass);
+						grefArrayElementClass = objectClass;
 					}
 
-					return lrefArray;
-				}
-				finally {
+					IntPtr lrefArray = NewObjectArray (values.Length, grefArrayElementClass, IntPtr.Zero);
+					try {
+						for (int i = 0; i < values.Length; ++i) {
+							JavaConvert.WithLocalJniHandle (values [i], lref => {
+									SetObjectArrayElement (lrefArray, i, lref);
+									return IntPtr.Zero;
+							});
+						}
+
+						return lrefArray;
+					} catch {
+						DeleteLocalRef (lrefArray);
+						throw;
+					}
+				} finally {
 					DeleteGlobalRef (grefArrayElementClass);
 				}
-
 			}
 		}
 
@@ -1981,7 +2012,7 @@ namespace Android.Runtime {
 		/// <paramref name="source"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyObjectArray<
+		public static void CopyObjectArray<
 				[DynamicallyAccessedMembers (Constructors)]
 				T
 		>(IntPtr source, T[] destination)
@@ -2005,7 +2036,7 @@ namespace Android.Runtime {
 		/// <paramref name="destination"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyObjectArray<T>(T[]? source, IntPtr destination)
+		public static void CopyObjectArray<T>(T[]? source, IntPtr destination)
 		{
 			if (source == null)
 				return;
@@ -2039,9 +2070,13 @@ namespace Android.Runtime {
 					DeleteGlobalRef (grefClass);
 				}
 
-				CopyArray (array, result);
-
-				return result;
+				try {
+					CopyArray (array, result);
+					return result;
+				} catch {
+					DeleteLocalRef (result);
+					throw;
+				}
 			}
 		}
 
@@ -2168,15 +2203,18 @@ namespace Android.Runtime {
 				throw new ArgumentNullException ("value");
 
 			unsafe {
-				// SAFETY: elementClass is retained by the calling factory; the new array has value.Length slots and each generated subarray is inserted before normal-path local deletion.
+				// SAFETY: elementClass is retained by the calling factory; the new array and each generated subarray are released on failure.
 				IntPtr array = IntPtr.Zero;
 				try {
 					array = NewObjectArray (value.Length, elementClass, IntPtr.Zero);
 
 					for (int i = 0; i < value.Length; ++i) {
 						IntPtr subarray = NewArray ((Array) value.GetValue (i)!, elementType.GetElementType ());
-						SetObjectArrayElement (array, i, subarray);
-						DeleteLocalRef (subarray);
+						try {
+							SetObjectArrayElement (array, i, subarray);
+						} finally {
+							DeleteLocalRef (subarray);
+						}
 					}
 
 					return array;
@@ -2295,9 +2333,12 @@ namespace Android.Runtime {
 				{ typeof (Array), (dest, index, value) => {
 					IntPtr _v = NewArray ((Array) value!);
 					unsafe {
-						// SAFETY: the marshaler retains dest and the local element for this in-range set.
-						SetObjectArrayElement (dest, index, _v);
-						JNIEnv.DeleteLocalRef (_v);
+						// SAFETY: the marshaler retains dest and the local element for this in-range set; the local is released in finally.
+						try {
+							SetObjectArrayElement (dest, index, _v);
+						} finally {
+							JNIEnv.DeleteLocalRef (_v);
+						}
 					}
 				} },
 			};
@@ -2435,7 +2476,7 @@ namespace Android.Runtime {
 		/// <paramref name="array_ptr"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void SetArrayItem<T> (IntPtr array_ptr, int index, T value)
+		public static void SetArrayItem<T> (IntPtr array_ptr, int index, T value)
 		{
 			if (array_ptr == IntPtr.Zero)
 				throw new ArgumentException ("array_ptr");
@@ -2465,7 +2506,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, uint[] dest)
+		public static void CopyArray (IntPtr src, uint[] dest)
 		{
 			if (src == IntPtr.Zero)
 				return;
@@ -2480,7 +2521,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, ushort[] dest)
+		public static void CopyArray (IntPtr src, ushort[] dest)
 		{
 			if (src == IntPtr.Zero)
 				return;
@@ -2495,7 +2536,7 @@ namespace Android.Runtime {
 		/// <paramref name="src"/> must be null where supported, or a live JNI array reference of the required type usable on the current thread for the call.
 		/// The JNI array element type must match the requested managed conversion and all requested element ranges must lie within the live array.
 		/// </safety>
-		public static unsafe void CopyArray (IntPtr src, ulong[] dest)
+		public static void CopyArray (IntPtr src, ulong[] dest)
 		{
 			if (src == IntPtr.Zero)
 				return;
@@ -2505,7 +2546,6 @@ namespace Android.Runtime {
 					JniEnvironment.Arrays.GetLongArrayRegion (new JniObjectReference (src), 0, dest.Length, (long*) __p);
 			}
 		}
-#if ANDROID_8
 		/// <safety>
 		/// <paramref name="env"/> must be the current thread's live JNI environment; <paramref name="jbitmap"/>
 		/// must be a live Bitmap reference for the call. The native output layout must match <paramref name="info"/>.
@@ -2559,6 +2599,5 @@ namespace Android.Runtime {
 			// SAFETY: Handle is this thread's environment; the caller owns the matching lock and has stopped pixel access.
 			return unsafe(AndroidBitmap_unlockPixels (Handle, jbitmap));
 		}
-#endif  // ANDROID_8
 	}
 }

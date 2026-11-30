@@ -221,15 +221,6 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Failed to get the Java SDK version. Please ensure you have Java {0} or above installed..
-        /// </summary>
-        public static string XA0034 {
-            get {
-                return ResourceManager.GetString("XA0034", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Unable to determine the Android ABI from the value &apos;{0}&apos;. Edit the project file in a text editor and set the &apos;RuntimeIdentifiers&apos; MSBuild property to contain only valid identifiers for the Android platform..
         /// </summary>
         public static string XA0035 {
@@ -275,11 +266,11 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Could not get version from &apos;{0}&apos;. Defaulting to 1.0.
+        ///   Looks up a localized string similar to The &apos;AndroidLintEnabled&apos; MSBuild property is no longer supported. Remove it. If needed, run the Android &apos;lint&apos; tool directly..
         /// </summary>
-        public static string XA0108 {
+        public static string XA0108_LintEnabled {
             get {
-                return ResourceManager.GetString("XA0108", resourceCulture);
+                return ResourceManager.GetString("XA0108_LintEnabled", resourceCulture);
             }
         }
         
@@ -343,15 +334,6 @@ namespace Xamarin.Android.Tasks.Properties {
         public static string XA0121 {
             get {
                 return ResourceManager.GetString("XA0121", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Removing {0} from {1}. Lint {2} does not support this check..
-        /// </summary>
-        public static string XA0123 {
-            get {
-                return ResourceManager.GetString("XA0123", resourceCulture);
             }
         }
         
@@ -816,15 +798,6 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The type &apos;{0}&apos; must provide a public default constructor.
-        /// </summary>
-        public static string XA4213 {
-            get {
-                return ResourceManager.GetString("XA4213", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Type `{0}` implements `Android.Runtime.IJavaObject` but does not inherit `Java.Lang.Object` or `Java.Lang.Throwable`. This is not supported..
         /// </summary>
         public static string XA4212 {
@@ -956,15 +929,6 @@ namespace Xamarin.Android.Tasks.Properties {
         public static string XA4226 {
             get {
                 return ResourceManager.GetString("XA4226", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Unable to find specified //activity-alias/@android:targetActivity: &apos;{0}&apos;.
-        /// </summary>
-        public static string XA4228 {
-            get {
-                return ResourceManager.GetString("XA4228", resourceCulture);
             }
         }
         
@@ -1648,15 +1612,6 @@ namespace Xamarin.Android.Tasks.Properties {
         public static string XA5205 {
             get {
                 return ResourceManager.GetString("XA5205", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Cannot find `{0}` in the Android SDK. Please set its path via /p:LintToolPath..
-        /// </summary>
-        public static string XA5205_Lint {
-            get {
-                return ResourceManager.GetString("XA5205_Lint", resourceCulture);
             }
         }
         

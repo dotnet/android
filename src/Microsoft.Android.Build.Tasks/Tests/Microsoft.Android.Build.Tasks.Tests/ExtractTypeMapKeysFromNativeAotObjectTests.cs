@@ -1,24 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TaskItem = Microsoft.Build.Utilities.TaskItem;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 {
 	const string JavaGroup = "_ZTV29Mono_Android_Java_Lang_Object";
 
-	[TestCase (false)]
-	[TestCase (true)]
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
 	public void RelativeObjectAndOutputPathsUseTaskDirectory (bool failWrite)
 	{
 		var fixture = CreateFixture ();
@@ -42,11 +43,11 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.IsEmpty (Directory.GetFiles (fixture.OutputDirectory, "*.tmp"));
 	}
 
-	[Test]
-	public void ConcurrentToolsUseProjectEnvironments ()
+	[TestMethod]
+	public void ConcurrentLlvmToolsUseProjectEnvironments ()
 	{
 		if (OperatingSystem.IsWindows ()) {
-			Assert.Ignore ("The fake LLVM tools are shell scripts.");
+			Assert.Inconclusive ("The fake LLVM tools are shell scripts.");
 			return;
 		}
 
@@ -55,19 +56,20 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		var executions = Task.WhenAll (Task.Run (first.Task.Execute), Task.Run (second.Task.Execute));
 
 		Assert.IsTrue (executions.Wait (TimeSpan.FromSeconds (10)), "The LLVM tasks did not finish.");
-		Assert.That (executions.Result, Is.EqualTo (new [] { true, true }));
+		CollectionAssert.AreEqual (new [] { true, true }, executions.Result);
 		AssertProcessResult (first, "one");
 		AssertProcessResult (second, "two");
 	}
 
-	[TestCase (false)]
-	[TestCase (true)]
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
 	public void AsyncHooksDoNotCaptureCallingSynchronizationContext (bool fail)
 	{
 		var fixture = CreateFixture ();
 		var errors = new List<BuildErrorEventArgs> ();
 		var task = new AsyncMetadataTask {
-			BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+			BuildEngine = new MockBuildEngine (Console.Out, errors),
 			NativeObjectFiles = [new TaskItem (fixture.ObjectFile)],
 			LlvmReadObjPath = Path.Combine (Path.GetDirectoryName (fixture.ObjectFile) ?? throw new InvalidOperationException (), "llvm-readobj-placeholder"),
 			OutputFile = fixture.OutputFile,
@@ -80,7 +82,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		try {
 			SynchronizationContext.SetSynchronizationContext (context);
 			Assert.AreEqual (!fail, task.Execute ());
-			Assert.That (errors, Has.Count.EqualTo (fail ? 1 : 0));
+			Assert.HasCount (fail ? 1 : 0, errors);
 			Assert.IsNull (task.MetadataContext);
 			Assert.AreSame (context, SynchronizationContext.Current);
 		} finally {
@@ -88,11 +90,11 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void CancellationStopsToolAndReacquires ()
 	{
 		if (OperatingSystem.IsWindows ()) {
-			Assert.Ignore ("The fake LLVM tool is a shell script.");
+			Assert.Inconclusive ("The fake LLVM tool is a shell script.");
 			return;
 		}
 
@@ -103,7 +105,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		File.WriteAllText (tool, "#!/bin/sh\nprintf started > tool-started\nexec /bin/sleep 30\n");
 		File.SetUnixFileMode (tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 		var errors = new List<BuildErrorEventArgs> ();
-		var engine = new MockBuildEngine (TestContext.Out, errors);
+		var engine = new MockBuildEngine (Console.Out, errors);
 		var task = new ExtractTypeMapKeysFromNativeAotObject {
 			BuildEngine = engine,
 			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
@@ -121,21 +123,22 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.IsTrue (execution.Wait (TimeSpan.FromSeconds (10)), "The cancelled task did not finish.");
 		Assert.IsTrue (started, "The LLVM tool did not start.");
 		Assert.IsFalse (execution.Result);
-		Assert.That (errors, Has.Count.EqualTo (1));
+		Assert.HasCount (1, errors);
 		Assert.IsFalse (File.Exists (fixture.OutputFile));
 		Assert.AreEqual (1, engine.YieldCount);
 		Assert.AreEqual (1, engine.ReacquireCount);
 	}
 
-	[TestCase ("Mono_Android_Android_Runtime_JavaDictionary")]
-	[TestCase ("Mono_Android_Java_Lang_ObjectExtra")]
-	[TestCase ("ThirdParty_TypeMap___TypeMapAnchor")]
-	[TestCase ("_Other_TypeMap___TypeMapAnchorExtra")]
-	[TestCase ("Mono_Android_0_Android_Runtime_JavaDictionary")]
-	[TestCase ("Mono_Android_x_Java_Lang_Object")]
-	[TestCase ("Mono_Android_01_Java_Lang_Object")]
-	[TestCase ("_Owner_TypeMap_x___TypeMapAnchor")]
-	[TestCase ("_Owner_TypeMap_0___TypeMapAnchorExtra")]
+	[TestMethod]
+	[DataRow ("Mono_Android_Android_Runtime_JavaDictionary")]
+	[DataRow ("Mono_Android_Java_Lang_ObjectExtra")]
+	[DataRow ("ThirdParty_TypeMap___TypeMapAnchor")]
+	[DataRow ("_Other_TypeMap___TypeMapAnchorExtra")]
+	[DataRow ("Mono_Android_0_Android_Runtime_JavaDictionary")]
+	[DataRow ("Mono_Android_x_Java_Lang_Object")]
+	[DataRow ("Mono_Android_01_Java_Lang_Object")]
+	[DataRow ("_Owner_TypeMap_x___TypeMapAnchor")]
+	[DataRow ("_Owner_TypeMap_0___TypeMapAnchorExtra")]
 	public void MissingRecognizedJavaGroupIsNotAnEmptySuccess (string typeName)
 	{
 		var fixture = CreateFixture ();
@@ -150,12 +153,13 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.IsFalse (File.Exists (fixture.OutputFile), "Non-Java groups must not produce an empty key file.");
 	}
 
-	[TestCase ("Mono_Android_0_Java_Lang_Object")]
-	[TestCase ("Mono_Android_12_Java_Lang_Object")]
-	[TestCase ("_Owner_TypeMap_0___TypeMapAnchor")]
-	[TestCase ("_Owner_TypeMap_12___TypeMapAnchor")]
-	[TestCase ("Mono_Android_0_Java_Lang_Object_1")]
-	[TestCase ("_Owner_TypeMap_12___TypeMapAnchor_0")]
+	[TestMethod]
+	[DataRow ("Mono_Android_0_Java_Lang_Object")]
+	[DataRow ("Mono_Android_12_Java_Lang_Object")]
+	[DataRow ("_Owner_TypeMap_0___TypeMapAnchor")]
+	[DataRow ("_Owner_TypeMap_12___TypeMapAnchor")]
+	[DataRow ("Mono_Android_0_Java_Lang_Object_1")]
+	[DataRow ("_Owner_TypeMap_12___TypeMapAnchor_0")]
 	public void DisambiguatedJavaGroupRetainsKeys (string typeName)
 	{
 		var fixture = CreateFixture ();
@@ -167,13 +171,14 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.OutputFile));
 	}
 
-	[TestCase ("", TestName = "MalformedToolJsonFailsWithFileContext_Empty")]
-	[TestCase ("not JSON", TestName = "MalformedToolJsonFailsWithFileContext_InvalidJson")]
-	[TestCase ("{}", TestName = "MalformedToolJsonFailsWithFileContext_Object")]
-	[TestCase ("[]", TestName = "MalformedToolJsonFailsWithFileContext_EmptyArray")]
-	[TestCase ("[{},{}]", TestName = "MalformedToolJsonFailsWithFileContext_MultipleObjects")]
-	[TestCase ("[null]", TestName = "MalformedToolJsonFailsWithFileContext_Null")]
-	[TestCase ("[{}]", TestName = "MalformedToolJsonFailsWithFileContext_MissingMetadata")]
+	[TestMethod]
+	[DataRow ("", DisplayName = "MalformedToolJsonFailsWithFileContext_Empty")]
+	[DataRow ("not JSON", DisplayName = "MalformedToolJsonFailsWithFileContext_InvalidJson")]
+	[DataRow ("{}", DisplayName = "MalformedToolJsonFailsWithFileContext_Object")]
+	[DataRow ("[]", DisplayName = "MalformedToolJsonFailsWithFileContext_EmptyArray")]
+	[DataRow ("[{},{}]", DisplayName = "MalformedToolJsonFailsWithFileContext_MultipleObjects")]
+	[DataRow ("[null]", DisplayName = "MalformedToolJsonFailsWithFileContext_Null")]
+	[DataRow ("[{}]", DisplayName = "MalformedToolJsonFailsWithFileContext_MissingMetadata")]
 	public void MalformedToolJsonFailsWithFileContext (string json)
 	{
 		var fixture = CreateFixture ();
@@ -188,7 +193,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.IsFalse (File.Exists (fixture.OutputFile), "Invalid tool output must not produce a partial key file.");
 	}
 
-	[Test]
+	[TestMethod]
 	public void OutputWriteFailurePreservesExistingOutputAndRemovesTemporaryFile ()
 	{
 		var fixture = CreateFixture ();
@@ -200,9 +205,62 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.IsFalse (task.Execute ());
 		AssertCodedError (errors, fixture.OutputFile, "Could not finish writing output.");
 		Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.OutputFile));
-		Assert.That (task.PartialOutputFile, Is.Not.Null.And.Not.EqualTo (fixture.OutputFile));
+		Assert.IsNotNull (task.PartialOutputFile);
+		Assert.AreNotEqual (fixture.OutputFile, task.PartialOutputFile);
 		Assert.IsFalse (File.Exists (task.PartialOutputFile));
 		Assert.IsEmpty (Directory.GetFiles (fixture.OutputDirectory, "*.tmp"));
+	}
+
+	[TestMethod]
+	public void ObjdumpStreamsOutputBeforeProcessExit ()
+	{
+		if (OperatingSystem.IsWindows ()) {
+			Assert.Inconclusive ("The fake llvm-objdump is a shell script.");
+			return;
+		}
+
+		string directory = Path.Combine (Root, "temp", TestName);
+		Directory.CreateDirectory (directory);
+		string signalFile = Path.Combine (directory, "received");
+		File.Delete (signalFile);
+		string objdump = Path.Combine (directory, "llvm-objdump");
+		File.WriteAllText (objdump, """
+			#!/bin/sh
+			cd "$(dirname "$0")" || exit 1
+			printf 'symbol output\n'
+			i=0
+			while [ "$i" -lt 10000 ]; do
+				printf 'stderr output\n' >&2
+				i=$((i + 1))
+			done
+			i=0
+			while [ "$i" -lt 100 ]; do
+				[ -f received ] && exit 0
+				sleep 0.05
+				i=$((i + 1))
+			done
+			echo "stdout was not delivered before exit" >&2
+			exit 1
+			""");
+		File.SetUnixFileMode (objdump, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+		var task = new ExtractTypeMapKeysFromNativeAotObject {
+			LlvmReadObjPath = Path.Combine (directory, "llvm-readobj"),
+		};
+		using var stdout = new SignalingWriter (signalFile);
+		var method = typeof (ExtractTypeMapKeysFromNativeAotObject).GetMethod ("RunObjdump", BindingFlags.Instance | BindingFlags.NonPublic)
+			?? throw new InvalidOperationException ("RunObjdump not found.");
+		method.Invoke (task, [stdout, new [] { "--syms", "map.o" }]);
+		Assert.AreEqual ("symbol output\n", stdout.ToString ());
+	}
+
+	sealed class SignalingWriter (string signalFile) : StringWriter
+	{
+		public override void Write (char [] buffer, int index, int count)
+		{
+			base.Write (buffer, index, count);
+			File.WriteAllText (signalFile, "");
+		}
 	}
 
 	Fixture CreateFixture () => new (Path.Combine (Root, "temp", TestName));
@@ -238,7 +296,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 
 		var errors = new List<BuildErrorEventArgs> ();
 		var task = new ExtractTypeMapKeysFromNativeAotObject {
-			BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+			BuildEngine = new MockBuildEngine (Console.Out, errors),
 			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> { ["TASK_VALUE"] = value }),
 			NativeObjectFiles = [new TaskItem ("map.o")],
 			LlvmReadObjPath = Path.Combine (directory, "llvm-readobj"),
@@ -268,18 +326,18 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	{
 		Assert.IsEmpty (fixture.Errors);
 		Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.Fixture.OutputFile));
-		Assert.That (File.ReadAllLines (Path.Combine (fixture.Directory, "readobj-environment")), Is.EqualTo (new [] { fixture.Directory, value }));
-		Assert.That (File.ReadAllLines (Path.Combine (fixture.Directory, "objdump-environment")),
-			Is.EqualTo (new [] { fixture.Directory, value, fixture.Directory, value }));
+		CollectionAssert.AreEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "readobj-environment")));
+		CollectionAssert.AreEqual (new [] { fixture.Directory, value, fixture.Directory, value },
+			File.ReadAllLines (Path.Combine (fixture.Directory, "objdump-environment")));
 	}
 
 	static void AssertCodedError (IList<BuildErrorEventArgs> errors, string file, string? reason = null)
 	{
-		Assert.That (errors, Has.Count.EqualTo (1));
-		Assert.That (errors [0].Code, Is.EqualTo ("XA4327"));
-		StringAssert.Contains (file, errors [0].Message);
+		Assert.HasCount (1, errors);
+		Assert.AreEqual ("XA4327", errors [0].Code);
+		Assert.Contains (file, errors [0].Message);
 		if (reason != null) {
-			StringAssert.Contains (reason, errors [0].Message);
+			Assert.Contains (reason, errors [0].Message);
 		}
 	}
 
@@ -332,7 +390,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		{
 			var errors = new List<BuildErrorEventArgs> ();
 			return (new MetadataTask {
-				BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+				BuildEngine = new MockBuildEngine (Console.Out, errors),
 				NativeObjectFiles = [new TaskItem (ObjectFile)],
 				LlvmReadObjPath = toolPath,
 				OutputFile = OutputFile,

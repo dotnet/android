@@ -7,12 +7,11 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class LinkNativeAotSharedLibraryTests : BaseTest
 {
 	const string LinkerScript = """
@@ -28,11 +27,12 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		done
 		""";
 
-	[Test]
-	public void ConcurrentToolsUseProjectEnvironments ()
+	[TestMethod]
+	public void ConcurrentLinkersUseProjectEnvironments ()
 	{
 		if (OperatingSystem.IsWindows ()) {
-			Assert.Ignore ("The fake linker is a shell script.");
+			Assert.Inconclusive ("The fake linker is a shell script.");
+			return;
 		}
 
 		var first = CreateTask ("first", "one", LinkerScript);
@@ -44,17 +44,19 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 
 		var executions = Task.WhenAll (Task.Run (first.Task.Execute), Task.Run (second.Task.Execute));
 		Assert.IsTrue (executions.Wait (TimeSpan.FromSeconds (10)), "The linker tasks did not finish.");
-		Assert.That (executions.Result, Is.EqualTo (new [] { true, true }));
+		CollectionAssert.AreEqual (new [] { true, true }, executions.Result);
 		AssertProjectResult (first, "one");
 		AssertProjectResult (second, "two");
 	}
 
-	[TestCase (false)]
-	[TestCase (true)]
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
 	public void ToolRunsUnderMsbuild (bool multithreaded)
 	{
 		if (OperatingSystem.IsWindows ()) {
-			Assert.Ignore ("The fake linker is a shell script.");
+			Assert.Inconclusive ("The fake linker is a shell script.");
+			return;
 		}
 
 		var fixture = CreateTask ("msbuild", "unused", LinkerScript);
@@ -89,11 +91,12 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		Assert.AreEqual ("linked", File.ReadAllText (output));
 	}
 
-	[Test]
+	[TestMethod]
 	public void CancellationStopsToolAndCleansOutput ()
 	{
 		if (OperatingSystem.IsWindows ()) {
-			Assert.Ignore ("The fake linker is a shell script.");
+			Assert.Inconclusive ("The fake linker is a shell script.");
+			return;
 		}
 
 		var fixture = CreateTask ("cancel", "cancelled", """
@@ -113,7 +116,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		Assert.IsTrue (execution.Wait (TimeSpan.FromSeconds (10)), "The cancelled task did not finish.");
 		Assert.IsTrue (started, "The linker did not start.");
 		Assert.IsFalse (execution.Result);
-		Assert.That (fixture.Errors, Has.Count.EqualTo (1));
+		Assert.HasCount (1, fixture.Errors);
 		Assert.IsFalse (File.Exists (output));
 		Assert.AreEqual (1, fixture.Engine.YieldCount);
 		Assert.AreEqual (1, fixture.Engine.ReacquireCount);
@@ -152,7 +155,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		(LinkNativeAotSharedLibrary Task, MockBuildEngine Engine, List<BuildErrorEventArgs> Errors, string Directory) fixture, string value)
 	{
 		Assert.IsEmpty (fixture.Errors);
-		Assert.That (File.ReadAllLines (Path.Combine (fixture.Directory, "tool-environment")), Is.EqualTo (new [] { fixture.Directory, value }));
+		CollectionAssert.AreEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "tool-environment")));
 		Assert.AreEqual ("linked", File.ReadAllText (Path.Combine (fixture.Directory, "out", "libapp.so")));
 		Assert.AreEqual (1, fixture.Engine.YieldCount);
 		Assert.AreEqual (1, fixture.Engine.ReacquireCount);

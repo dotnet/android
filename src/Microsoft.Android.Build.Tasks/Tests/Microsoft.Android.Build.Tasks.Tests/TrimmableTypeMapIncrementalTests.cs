@@ -4,14 +4,39 @@ using System.Linq;
 
 using Microsoft.Android.Sdk.TrimmableTypeMap;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
+[DoNotParallelize]
 public class TrimmableTypeMapIncrementalTests
 {
-	[Test]
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public void ChangingFrameworkSealednessRegeneratesTypeMap (bool isSealed)
+	{
+		var peer = CreatePeer ("Mono.Android", "Java.Lang.String", "java/lang/String") with {
+			IsSealed = isSealed,
+		};
+		var changedPeer = peer with { IsSealed = !isSealed };
+
+		CollectionAssert.AreEqual (
+			new [] { "_Mono.Android.TypeMap" },
+			GetChangedAssemblyNames ([peer], [changedPeer]));
+
+		var version = new Version (12, 0);
+		var generator = new TypeMapAssemblyGenerator (version);
+		var initial = generator.CreateModel ([peer], "_Mono.Android.TypeMap");
+		var changed = generator.CreateModel ([changedPeer], "_Mono.Android.TypeMap");
+		CollectionAssert.AreNotEqual (
+			MetadataHelper.ComputeFingerprints (initial, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,
+			MetadataHelper.ComputeFingerprints (changed, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,
+			"Changing the emitted base class must also change the deterministic MVID.");
+	}
+
+	[TestMethod]
 	public void ChangedCrossAssemblyAliasRegeneratesOwner ()
 	{
 		var owner = CreatePeer ("Owner", "Owner.JavaObject", "java/lang/Object");
@@ -34,7 +59,7 @@ public class TrimmableTypeMapIncrementalTests
 			GetChangedAssemblyNames (initialPeers, changedPeers));
 	}
 
-	[Test]
+	[TestMethod]
 	public void AddingAssemblyRegeneratesItsTypeMapAndRoot ()
 	{
 		var initialPeers = new List<JavaPeerInfo> {

@@ -1,11 +1,13 @@
 using System;
+using System.IO;
 using System.Linq;
+using Mono.Cecil;
 using MonoDroid.Generation;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
 {
-	[TestFixture]
+	[TestClassAttribute]
 	class XAJavaInteropDefaultInterfaceMethodsTests : CodeGeneratorTestBase
 	{
 		protected override CodeGenerationOptions CreateOptions ()
@@ -18,7 +20,7 @@ namespace generatortests
 			return options;
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -33,7 +35,294 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceDefaultMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
+		public void DefaultInterfaceNullabilityPreservesNullableOverridesAcrossLevels ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='Argument' visibility='public' abstract='true' deprecated='not deprecated' />
+				    <interface name='Root' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='transform' return='java.lang.String' return-not-null='false' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='value' type='com.example.Argument' not-null='true' />
+				        <parameter name='required' type='java.lang.String' not-null='true' />
+				      </method>
+				    </interface>
+				    <interface name='Middle' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Root' name-generic-aware='com.example.Root' />
+				      <method name='transform' return='java.lang.String' return-not-null='true' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='value' type='com.example.Argument' not-null='false' />
+				        <parameter name='required' type='java.lang.String' not-null='true' />
+				      </method>
+				    </interface>
+				    <interface name='Leaf' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Middle' name-generic-aware='com.example.Middle' />
+				      <method name='transform' return='java.lang.String' return-not-null='false' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='value' type='com.example.Argument' not-null='true' />
+				        <parameter name='required' type='java.lang.String' not-null='true' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""");
+			var middle = gens.Single (g => g.Name == "IMiddle").Methods.Single ();
+			var leaf = gens.Single (g => g.Name == "ILeaf").Methods.Single ();
+
+			Assert.IsFalse (middle.Parameters [0].NotNull);
+			Assert.IsFalse (leaf.Parameters [0].NotNull);
+			Assert.IsTrue (leaf.Parameters [1].NotNull);
+			Assert.IsTrue (leaf.RetVal.NotNull);
+
+			foreach (var gen in gens)
+				GetGeneratedTypeOutput (gen);
+			var source = writer.ToString ();
+			Assert.Contains ("Com.Example.IArgument? value, string required", source);
+			Assert.DoesNotContain ("value ?? throw", source);
+			Assert.Contains ("required ?? throw new global::Java.Lang.NullPointerException ()", source);
+			Assert.Contains ("TransferLocalRef) ?? throw new global::Java.Lang.NullPointerException ()", source);
+
+			var support = $$"""
+				using System;
+				delegate IntPtr {{middle.GetDelegateType (options)}} (IntPtr env, IntPtr self, IntPtr value, IntPtr required);
+				namespace Java.Lang {
+					public class NullPointerException : Exception { }
+				}
+				""";
+			Compiler.CompileSources ([
+				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
+				support,
+			], out var hasErrors, out var output, out _, allowWarnings: false);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
+		}
+
+		[TestMethodAttribute]
+		public void ClassAndInterfaceNullabilityVarianceReconciliation ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name="java.lang" jni-name="java/lang">
+				    <class abstract="false" deprecated="not deprecated" final="false" name="Object" static="false" visibility="public" jni-signature="Ljava/lang/Object;" />
+				  </package>
+				  <package name="com.example" jni-name="com/example">
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="BaseContract" static="false" visibility="public" jni-signature="Lcom/example/BaseContract;">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="getRequired" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="true" deprecated="not deprecated" final="false" name="acceptNullable" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="arg" type="java.lang.String" jni-type="Ljava/lang/String;" />
+				      </method>
+				      <method abstract="true" deprecated="not deprecated" final="false" name="produce" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </interface>
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="DerivedContract" static="false" visibility="public" jni-signature="Lcom/example/DerivedContract;">
+				      <implements name="com.example.BaseContract" name-generic-aware="com.example.BaseContract" jni-type="Lcom/example/BaseContract;" />
+				      <method abstract="true" deprecated="not deprecated" final="false" name="produce" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </interface>
+				    <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="BaseImpl" static="false" visibility="public" jni-signature="Lcom/example/BaseImpl;">
+				      <implements name="com.example.DerivedContract" name-generic-aware="com.example.DerivedContract" jni-type="Lcom/example/DerivedContract;" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getRequired" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="acceptNullable" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="arg" type="java.lang.String" jni-type="Ljava/lang/String;" not-null="true" />
+				      </method>
+				      <method abstract="false" deprecated="not deprecated" final="false" name="produce" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="self" jni-signature="()Lcom/example/BaseImpl;" bridge="false" native="false" return="com.example.BaseImpl" jni-return="Lcom/example/BaseImpl;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </class>
+				    <class abstract="false" deprecated="not deprecated" extends="com.example.BaseImpl" extends-generic-aware="com.example.BaseImpl" jni-extends="Lcom/example/BaseImpl;" final="false" name="SubImpl" static="false" visibility="public" jni-signature="Lcom/example/SubImpl;">
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getRequired" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="acceptNullable" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="arg" type="java.lang.String" jni-type="Ljava/lang/String;" not-null="true" />
+				      </method>
+				      <method abstract="false" deprecated="not deprecated" final="false" name="produce" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="self" jni-signature="()Lcom/example/SubImpl;" bridge="false" native="false" return="com.example.SubImpl" jni-return="Lcom/example/SubImpl;" static="false" synchronized="false" synthetic="false" visibility="public" managedOverride="override" />
+				    </class>
+				  </package>
+				</api>
+				""");
+
+			var derivedIface = gens.Single (g => g.Name == "IDerivedContract");
+			Assert.IsTrue (derivedIface.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+
+			var baseImpl = gens.Single (g => g.Name == "BaseImpl");
+			Assert.IsTrue (baseImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
+			Assert.IsTrue (baseImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+			Assert.IsFalse (baseImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
+
+			var subImpl = gens.Single (g => g.Name == "SubImpl");
+			Assert.IsTrue (subImpl.Properties.Single (p => p.Name == "Required").Getter.RetVal.NotNull);
+			Assert.IsTrue (subImpl.Methods.Single (m => m.Name == "Produce").RetVal.NotNull);
+			Assert.IsFalse (subImpl.Methods.Single (m => m.Name == "AcceptNullable").Parameters [0].NotNull);
+			Assert.IsTrue (subImpl.Methods.Single (m => m.Name == "Self").RetVal.NotNull);
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerAndImplementorNullability ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name="java.lang" jni-name="java/lang">
+				    <class abstract="false" deprecated="not deprecated" final="false" name="Object" static="false" visibility="public" jni-signature="Ljava/lang/Object;">
+				      <method abstract="false" deprecated="not deprecated" final="false" name="toString" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </class>
+				  </package>
+				  <package name="com.example" jni-name="com/example">
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="OnStringListener" static="false" visibility="public" jni-signature="Lcom/example/OnStringListener;">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="toString" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="true" deprecated="not deprecated" final="false" name="onRequired" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="true" deprecated="not deprecated" final="false" name="onOptional" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="true" deprecated="not deprecated" final="false" name="onCount" jni-signature="()I" bridge="false" native="false" return="int" jni-return="I" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var iface = (InterfaceGen) gens.Single (g => g.Name == "IOnStringListener");
+			generator.WriteType (iface, string.Empty, new GenerationInfo (null, null, null));
+			var source = writer.ToString ();
+
+			// Public interface retains nullable ToString(), internal invoker overrides Java.Lang.Object's non-null ToString()
+			Assert.Contains ("string? ToString ();", source);
+			Assert.Contains ("public override string ToString ()", source);
+			Assert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
+
+			// Implementor emits null-forgiveness only for non-null reference return types
+			Assert.Contains ("return __h != null ? __h () : default (string)!;", source);
+			Assert.Contains ("return __h != null ? __h () : default (string?);", source);
+			Assert.Contains ("return __h != null ? __h () : default (int);", source);
+		}
+
+		[TestMethodAttribute]
+		public void PropertyNullabilityReconciliationWithAllowNullAndHiddenBase ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name="java.lang" jni-name="java/lang">
+				    <class abstract="false" deprecated="not deprecated" final="false" name="Object" static="false" visibility="public" jni-signature="Ljava/lang/Object;" />
+				  </package>
+				  <package name="com.example" jni-name="com/example">
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="RequiredValue" static="false" visibility="public" jni-signature="Lcom/example/RequiredValue;">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="getValue" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </interface>
+				    <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="NullableBase" static="false" visibility="public" jni-signature="Lcom/example/NullableBase;">
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getValue" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="setValue" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="value" type="java.lang.String" jni-type="Ljava/lang/String;" />
+				      </method>
+				    </class>
+				    <class abstract="false" deprecated="not deprecated" extends="com.example.NullableBase" extends-generic-aware="com.example.NullableBase" jni-extends="Lcom/example/NullableBase;" final="false" name="OverrideWithInterface" static="false" visibility="public" jni-signature="Lcom/example/OverrideWithInterface;">
+				      <implements name="com.example.RequiredValue" name-generic-aware="com.example.RequiredValue" jni-type="Lcom/example/RequiredValue;" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getValue" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="setValue" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="value" type="java.lang.String" jni-type="Ljava/lang/String;" />
+				      </method>
+				    </class>
+				    <class abstract="false" deprecated="not deprecated" extends="com.example.OverrideWithInterface" extends-generic-aware="com.example.OverrideWithInterface" jni-extends="Lcom/example/OverrideWithInterface;" final="false" name="SubOverride" static="false" visibility="public" jni-signature="Lcom/example/SubOverride;">
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getValue" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="setValue" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="value" type="java.lang.String" jni-type="Ljava/lang/String;" />
+				      </method>
+				    </class>
+				    <class abstract="false" deprecated="not deprecated" extends="com.example.NullableBase" extends-generic-aware="com.example.NullableBase" jni-extends="Lcom/example/NullableBase;" final="false" name="HiddenBase" static="false" visibility="public" jni-signature="Lcom/example/HiddenBase;">
+				      <implements name="com.example.RequiredValue" name-generic-aware="com.example.RequiredValue" jni-type="Lcom/example/RequiredValue;" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="getValue" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" managedOverride="new" />
+				      <method abstract="false" deprecated="not deprecated" final="false" name="setValue" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
+				        <parameter name="value" type="java.lang.String" jni-type="Ljava/lang/String;" not-null="true" />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""");
+
+			var overrideWithInterface = gens.Single (g => g.Name == "OverrideWithInterface");
+			var overrideProp = overrideWithInterface.Properties.Single (p => p.Name == "Value");
+			Assert.IsTrue (overrideProp.Getter.RetVal.NotNull);
+			Assert.IsFalse (overrideProp.Setter.Parameters [0].NotNull);
+
+			var subOverride = gens.Single (g => g.Name == "SubOverride");
+			var subProp = subOverride.Properties.Single (p => p.Name == "Value");
+			Assert.IsTrue (subProp.Getter.RetVal.NotNull);
+			Assert.IsFalse (subProp.Setter.Parameters [0].NotNull);
+
+			var hiddenBase = gens.Single (g => g.Name == "HiddenBase");
+			var hiddenProp = hiddenBase.Properties.Single (p => p.Name == "Value");
+			Assert.IsTrue (hiddenProp.Getter.RetVal.NotNull);
+			Assert.IsTrue (hiddenProp.Setter.Parameters [0].NotNull);
+
+			foreach (var gen in gens.Where (g => g.Namespace == "Com.Example"))
+				GetGeneratedTypeOutput (gen);
+			var source = writer.ToString ();
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.AllowNull]", source);
+			Assert.Contains ("public new string Value", source);
+
+			var support = $$"""
+				using System;
+				delegate IntPtr {{overrideProp.Getter.GetDelegateType (options)}} (IntPtr env, IntPtr self);
+				delegate void {{overrideProp.Setter.GetDelegateType (options)}} (IntPtr env, IntPtr self, IntPtr value);
+				""";
+			Compiler.CompileSources ([
+				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
+				support,
+			], out var hasErrors, out var output, out _, allowWarnings: false);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerToStringUsesImportedUnvalidatedJavaObject ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			options.UseShallowReferencedTypes = true;
+
+			Compiler.CompileSources (["""
+				#nullable enable
+				namespace Java.Lang {
+					[Android.Runtime.Register ("java/lang/Object")]
+					public partial class Object {
+						[Android.Runtime.Register ("toString", "()Ljava/lang/String;", "GetToStringHandler")]
+						public override string ToString () => "";
+					}
+				}
+				"""], out var refHasErrors, out var refOutput, out var refImage, allowWarnings: true);
+			Assert.IsFalse (refHasErrors, refOutput);
+
+			using var ms = new MemoryStream (refImage);
+			using var module = ModuleDefinition.ReadModule (ms);
+			var jloType = module.GetType ("Java.Lang.Object");
+			Assert.IsNotNull (jloType);
+			var importedJlo = CecilApiImporter.CreateClass (jloType, options);
+			options.SymbolTable.AddType (importedJlo);
+
+			// Interface-only binding: nothing extends java.lang.Object, so importedJlo stays unvalidated until looked up.
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name="com.example" jni-name="com/example">
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="Describable" static="false" visibility="public" jni-signature="Lcom/example/Describable;">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="toString" jni-signature="()Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public" />
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var iface = (InterfaceGen) gens.Single (g => g.Name == "IDescribable");
+			GetGeneratedTypeOutput (iface);
+			var source = writer.ToString ();
+
+			Assert.Contains ("string? ToString ();", source);
+			Assert.Contains ("public override string ToString ()", source);
+			Assert.Contains ("return JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)!;", source);
+
+			var toStringMethod = iface.Methods.Single (m => m.Name == "ToString");
+			var support = $$"""
+				using System;
+				delegate IntPtr {{toStringMethod.GetDelegateType (options)}} (IntPtr env, IntPtr self);
+				""";
+			Compiler.CompileSources ([
+				"#nullable enable\nusing System; using Android.Runtime; using Java.Interop; namespace Com.Example {\n" + source + "\n}",
+				support,
+			], out var hasErrors, out var output, out _, allowWarnings: false);
+			Assert.IsFalse (hasErrors, output + "\n" + source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteInterfaceRedeclaredDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -55,7 +344,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceRedeclaredDefaultMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultProperty ()
 		{
 			// Create an interface with a default method
@@ -74,7 +363,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceDefaultProperty), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultPropertyGetterOnly ()
 		{
 			// Create an interface with a default method
@@ -94,7 +383,7 @@ namespace generatortests
 		}
 
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteDefaultInterfaceMethodInvoker ()
 		{
 			// Create an interface with a default method
@@ -112,7 +401,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteDefaultInterfaceMethodInvoker), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteSealedOverriddenDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -135,10 +424,10 @@ namespace generatortests
 			generator.Context.ContextTypes.Pop ();
 
 			// The method should not be marked as 'virtual sealed'
-			Assert.False (writer.ToString ().Contains ("virtual sealed"));
+			Assert.IsFalse (writer.ToString ().Contains ("virtual sealed"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceRedeclaredChainDefaultMethod ()
 		{
 			// Fix a case where a property declared in this hierarchy was generated as "override" instead of "virtual"
@@ -177,10 +466,10 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			Assert.True (writer.ToString ().Contains ("public virtual int Bar"));
+			Assert.IsTrue (writer.ToString ().Contains ("public virtual int Bar"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteStaticInterfaceMethod ()
 		{
 			// Create an interface with a static method
@@ -194,7 +483,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteStaticInterfaceMethod), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteStaticInterfaceProperty ()
 		{
 			// Create an interface with a static property
@@ -241,7 +530,7 @@ namespace generatortests
 			  </package>
 			</api>";
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteUnnestedInterfaceTypes ()
 		{
 			// Ensure we don't break the original un-nested interface types
@@ -256,7 +545,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteUnnestedInterfaceTypes), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteNestedInterfaceTypes ()
 		{
 			// Traditionally this would have created namespace.IParent and namespace.IParentChild
@@ -274,7 +563,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteNestedInterfaceTypes), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteNestedInterfaceClass ()
 		{
 			// Traditionally this would have created namespace.IParent and namespace.IParentChild
@@ -292,7 +581,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteNestedInterfaceClass), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void DontWriteInterfaceConstsClass ()
 		{
 			// If SupportInterfaceConstants is true we no longer write the legacy
@@ -317,10 +606,10 @@ namespace generatortests
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
-			Assert.False (writer.ToString ().Contains ("class ParentConsts"));
+			Assert.IsFalse (writer.ToString ().Contains ("class ParentConsts"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoleteInterfaceAlternativeClass ()
 		{
 			// If SupportInterfaceConstants and SupportDefaultInterfaceMethods is true we want to
@@ -352,7 +641,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (ObsoleteInterfaceAlternativeClass), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void RespectNoAlternativesForInterfaces ()
 		{
 			// If an interface is marked with no-alternatives='true', do
@@ -381,11 +670,11 @@ namespace generatortests
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
-			Assert.False (writer.ToString ().Contains ("class ParentConsts"));
-			Assert.False (writer.ToString ().Contains ("class Parent"));
+			Assert.IsFalse (writer.ToString ().Contains ("class ParentConsts"));
+			Assert.IsFalse (writer.ToString ().Contains ("class Parent"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void DontInvalidateInterfaceDueToStaticOrDefaultMethods ()
 		{
 			// This interface contains a static and a default interface method that cannot
@@ -408,19 +697,19 @@ namespace generatortests
 			var result = iface.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ());
 
 			// Inteface should pass validation despite invalid static/default methods
-			Assert.True (result);
+			Assert.IsTrue (result);
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
 			var generated = writer.ToString ();
 
-			Assert.True (generated.Contains ("interface IParent"));
-			Assert.True (generated.Contains ("NormalMethod"));
-			Assert.False (generated.Contains ("StaticMethod"));
-			Assert.False (generated.Contains ("DefaultMethod"));
+			Assert.IsTrue (generated.Contains ("interface IParent"));
+			Assert.IsTrue (generated.Contains ("NormalMethod"));
+			Assert.IsFalse (generated.Contains ("StaticMethod"));
+			Assert.IsFalse (generated.Contains ("DefaultMethod"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void GenerateProperNestedInterfaceSignatures ()
 		{
 			// https://github.com/dotnet/java-interop/issues/661
@@ -447,11 +736,11 @@ namespace generatortests
 
 			var generated = writer.ToString ();
 
-			Assert.True (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application/IActivityLifecycleInterface, MyAssembly"));
-			Assert.False (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application.IActivityLifecycleInterface, MyAssembly"));
+			Assert.IsTrue (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application/IActivityLifecycleInterface, MyAssembly"));
+			Assert.IsFalse (generated.Contains ("GetOnActivityDestroyed_IHandler:Com.Xamarin.Android.Application.IActivityLifecycleInterface, MyAssembly"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteInterfaceFieldAsDimProperty ()
 		{
 			// Ensure we write interface fields that are not constant, and thus must be written as properties
@@ -468,7 +757,7 @@ namespace generatortests
 			var iface = gens.OfType<InterfaceGen> ().Single ();
 
 			var result = iface.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ());
-			Assert.True (result);
+			Assert.IsTrue (result);
 
 			generator.WriteType (iface, string.Empty, new GenerationInfo (string.Empty, string.Empty, "MyAssembly"));
 
@@ -477,7 +766,7 @@ namespace generatortests
 			AssertTargetedExpected (nameof (WriteInterfaceFieldAsDimProperty), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void CompatVirtualMethod_Interface ()
 		{
 			var xml = @"<api>
@@ -499,11 +788,11 @@ namespace generatortests
 			generator.Context.ContextTypes.Pop ();
 
 			var generated = writer.ToString ();
-			Assert.True (generated.NormalizeLineEndings ().Contains ("catch (Java.Lang.NoSuchMethodError) { throw new Java.Lang.AbstractMethodError (__id); }".NormalizeLineEndings ()), $"was: `{writer}`");
+			Assert.IsTrue (generated.NormalizeLineEndings ().Contains ("catch (Java.Lang.NoSuchMethodError) { throw new Java.Lang.AbstractMethodError (__id); }".NormalizeLineEndings ()), $"was: `{writer}`");
 			Assert.AreEqual (generated.Count (c => c == '{'), generated.Count (c => c == '}'), generated);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void FixDefaultInterfaceMethodStackOverflow ()
 		{
 			// The bug was that this causes a stack overflow, but this also tests

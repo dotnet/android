@@ -2,19 +2,195 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Xml.Linq;
 using Microsoft.Android.Sdk.TrimmableTypeMap;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 
 namespace Xamarin.Android.Build.Tests {
-	[TestFixture]
-	[Parallelizable (ParallelScope.Children)]
+	[TestClass]
 	public class GenerateTrimmableTypeMapTests : BaseTest {
 
-		[Test]
+		[TestMethod]
+		[CombinatorialData]
+		public void AliasResolutionPrefersNonGenericBinding (
+			[CombinatorialValues ("AGenericBinding", "Mono.Android")] string genericAssembly,
+			bool reverseOrder)
+		{
+			JavaPeerInfo CreatePeer (string ns, string name, string assemblyName, bool generic) => new JavaPeerInfo {
+				JavaName = "example/AliasPeer",
+				CompatJniName = "example/AliasPeer",
+				ManagedTypeName = $"{ns}.{name}",
+				ManagedTypeNamespace = ns,
+				ManagedTypeShortName = name,
+				AssemblyName = assemblyName,
+				IsGenericDefinition = generic,
+				DoNotGenerateAcw = true,
+				ActivationCtor = new ActivationCtorInfo {
+					DeclaringTypeName = $"{ns}.{name}",
+					DeclaringAssemblyName = assemblyName,
+					DeclaringType = new TypeRefData { ManagedTypeName = $"{ns}.{name}", AssemblyName = assemblyName },
+					Style = ActivationCtorStyle.XamarinAndroid,
+				},
+			};
+			var genericPeer = CreatePeer ("A", "GenericPeer`1", genericAssembly, generic: true);
+			var nonGenericPeer = CreatePeer ("Z", "NonGenericPeer", "ZNonGenericBinding", generic: false);
+			var peers = reverseOrder
+				? new List<JavaPeerInfo> { nonGenericPeer, genericPeer }
+				: new List<JavaPeerInfo> { genericPeer, nonGenericPeer };
+
+			var model = new TypeMapAssemblyGenerator (new Version (12, 0)).CreateModel (peers, "_Alias.TypeMap");
+			var aliases = model.AliasHolders.Single ();
+			var firstEntry = model.Entries.Single (entry => entry.MapKey == aliases.AliasKeys [0]);
+			var firstProxy = model.ProxyTypes.Single (proxy =>
+				firstEntry.ProxyTypeReference == $"{proxy.Namespace}.{proxy.TypeName}, _Alias.TypeMap");
+
+			Assert.AreEqual ("Z.NonGenericPeer", firstProxy.TargetType.ManagedTypeName,
+				"An untyped Java-to-managed lookup must prefer a non-generic binding, regardless of assembly or type-name order.");
+			Assert.AreEqual (2, model.ProxyTypes.Count, "The generic binding must remain available for closed-generic lookups.");
+		}
+
+		[TestMethod]
+		[CombinatorialData]
+		public void SealedFrameworkProxiesPassIsSealedToBase (
+			[CombinatorialValues ("Mono.Android", "Other")] string assemblyName,
+			bool isSealed,
+			bool alias,
+			bool generic)
+		{
+			var peer = new JavaPeerInfo {
+				JavaName = "example/Peer",
+				CompatJniName = "example/Peer",
+				ManagedTypeName = generic ? "Example.Peer`1" : "Example.Peer",
+				ManagedTypeNamespace = "Example",
+				ManagedTypeShortName = generic ? "Peer`1" : "Peer",
+				AssemblyName = assemblyName,
+				IsFrameworkAssembly = true,
+				IsSealed = isSealed,
+				IsGenericDefinition = generic,
+				DoNotGenerateAcw = true,
+				ActivationCtor = new ActivationCtorInfo {
+					DeclaringTypeName = generic ? "Example.Peer`1" : "Example.Peer",
+					DeclaringAssemblyName = assemblyName,
+					DeclaringType = new TypeRefData {
+						ManagedTypeName = generic ? "Example.Peer`1" : "Example.Peer",
+						AssemblyName = assemblyName,
+					},
+					Style = ActivationCtorStyle.XamarinAndroid,
+				},
+				JavaConstructors = [new JavaConstructorInfo { JniSignature = "()V", ConstructorIndex = 0 }],
+			};
+			var peers = new List<JavaPeerInfo> { peer };
+			if (alias) {
+				peers.Add (peer with {
+					ManagedTypeName = "Example.OtherPeer",
+					ManagedTypeShortName = "OtherPeer",
+					IsSealed = false,
+					IsGenericDefinition = false,
+					ActivationCtor = new ActivationCtorInfo {
+						DeclaringTypeName = "Example.OtherPeer",
+						DeclaringAssemblyName = assemblyName,
+						DeclaringType = new TypeRefData {
+							ManagedTypeName = "Example.OtherPeer",
+							AssemblyName = assemblyName,
+						},
+						Style = ActivationCtorStyle.XamarinAndroid,
+					},
+				});
+			}
+
+			var generator = new TypeMapAssemblyGenerator (new Version (12, 0));
+			var model = generator.CreateModel (peers, "_Example.TypeMap");
+			using var stream = new MemoryStream ();
+			generator.Generate (model, stream, useSharedTypemapUniverse: true);
+			stream.Position = 0;
+			using var assembly = Mono.Cecil.AssemblyDefinition.ReadAssembly (stream);
+			Assert.AreEqual (alias ? 2 : 1, model.ProxyTypes.Count, "Every peer must emit a proxy.");
+			foreach (var proxy in model.ProxyTypes) {
+				bool eligible = assemblyName == "Mono.Android" && isSealed && proxy.TargetType.ManagedTypeName == peer.ManagedTypeName;
+				const string expectedBase = "Java.Interop.JavaPeerProxy";
+				var type = assembly.MainModule.Types.Single (type => type.Name == proxy.TypeName);
+				Assert.AreEqual (expectedBase, type.BaseType.FullName, type.FullName);
+				var constructor = type.Methods.Single (method => method.IsConstructor);
+				var baseCall = constructor.Body.Instructions
+					.Single (instruction => instruction.Operand is Mono.Cecil.MethodReference { Name: ".ctor" });
+				var baseConstructor = (Mono.Cecil.MethodReference) baseCall.Operand;
+				Assert.AreEqual (expectedBase, baseConstructor.DeclaringType.FullName, "The constructor must call the selected base.");
+				Assert.AreEqual (3, baseConstructor.Parameters.Count, "The constructor must pass IsSealed to the base.");
+				Assert.AreEqual ("System.Boolean", baseConstructor.Parameters [2].ParameterType.FullName);
+				var expectedIsSealed = eligible ? Mono.Cecil.Cil.Code.Ldc_I4_1 : Mono.Cecil.Cil.Code.Ldc_I4_0;
+				Assert.AreEqual (expectedIsSealed, baseCall.Previous.OpCode.Code, type.FullName);
+				Assert.IsFalse (type.Properties.Any (property => property.Name == "IsSealed"), "Proxies must not override IsSealed.");
+			}
+		}
+
+		[TestMethod]
+		[CombinatorialData]
+		public void OpenGenericProxiesKeepTheReflectionActivationConstructor (
+			bool generic,
+			bool inherited,
+			[CombinatorialValues (ActivationCtorStyle.XamarinAndroid, ActivationCtorStyle.JavaInterop)] ActivationCtorStyle style)
+		{
+			// JavaPeerProxy activates closed instantiations of an open generic peer through the leaf type's
+			// (IntPtr, JniHandleOwnership) constructor, so the generated proxy must keep it.
+			string managedTypeName = generic ? "Example.Peer`1" : "Example.Peer";
+			string declaringTypeName = inherited ? "Example.BasePeer" : managedTypeName;
+			var peer = new JavaPeerInfo {
+				JavaName = "example/Peer",
+				CompatJniName = "example/Peer",
+				ManagedTypeName = managedTypeName,
+				ManagedTypeNamespace = "Example",
+				ManagedTypeShortName = generic ? "Peer`1" : "Peer",
+				AssemblyName = "Example",
+				IsGenericDefinition = generic,
+				DoNotGenerateAcw = true,
+				ActivationCtor = new ActivationCtorInfo {
+					DeclaringTypeName = declaringTypeName,
+					DeclaringAssemblyName = "Example",
+					DeclaringType = new TypeRefData {
+						ManagedTypeName = declaringTypeName,
+						AssemblyName = "Example",
+					},
+					Style = style,
+				},
+				JavaConstructors = [new JavaConstructorInfo { JniSignature = "()V", ConstructorIndex = 0 }],
+			};
+
+			var generator = new TypeMapAssemblyGenerator (new Version (12, 0));
+			var model = generator.CreateModel ([peer], "_Example.TypeMap");
+			using var stream = new MemoryStream ();
+			generator.Generate (model, stream, useSharedTypemapUniverse: true);
+			stream.Position = 0;
+			using var assembly = Mono.Cecil.AssemblyDefinition.ReadAssembly (stream);
+
+			var proxyType = assembly.MainModule.Types.Single (type => type.Name == model.ProxyTypes.Single ().TypeName);
+			var overrides = proxyType.Methods.Where (method => method.Name == "GetGenericTargetTypeDefinition").ToList ();
+			if (!generic || inherited || style != ActivationCtorStyle.XamarinAndroid) {
+				Assert.IsEmpty (overrides, "Only leaf activation constructors of open generic peers are activated through the generic definition.");
+				return;
+			}
+
+			var method = overrides.Single ();
+			Assert.IsTrue (method.IsFamily && method.IsVirtual && method.IsReuseSlot, "The method must override the protected base method.");
+			Assert.AreEqual ("System.Type", method.ReturnType.FullName);
+
+			var annotation = method.MethodReturnType.CustomAttributes.Single ();
+			Assert.AreEqual ("System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute", annotation.AttributeType.FullName);
+			Assert.AreEqual ("System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes", annotation.ConstructorArguments [0].Type.FullName);
+			Assert.AreEqual (0x0003 | 0x0004, annotation.ConstructorArguments [0].Value, "PublicConstructors | NonPublicConstructors");
+
+			var target = (Mono.Cecil.TypeReference) method.Body.Instructions.Single (i => i.OpCode == Mono.Cecil.Cil.OpCodes.Ldtoken).Operand;
+			Assert.AreEqual ("Example.Peer`1", target.FullName);
+			Assert.AreEqual ("Example", target.Scope.Name);
+		}
+
+		[TestMethod]
 		public void AssemblyQualifiedApplicationTypeReferencesSelectCorrectPeer ()
 		{
 			var wrongPeer = new JavaPeerInfo {
@@ -50,9 +226,10 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.AreEqual ("expected.Agent", (string?)application.Attribute (android + "backupAgent"));
 		}
 
-		[TestCase ("GetZzaHandler")]
-		[TestCase ("")]
-		[TestCase (null)]
+		[TestMethod]
+		[DataRow ("GetZzaHandler")]
+		[DataRow ("")]
+		[DataRow (null)]
 		public void RegisteredMethodsDoNotRequireJavaOverrides (string? connector)
 		{
 			var peer = new JavaPeerInfo {
@@ -78,24 +255,25 @@ namespace Xamarin.Android.Build.Tests {
 			new JcwJavaSourceGenerator ().Generate (peer, writer);
 			var java = writer.ToString ();
 
-			StringAssert.Contains ("example.ListenerInterface", java);
-			StringAssert.Contains ("public void zza (java.lang.String p0)", java);
-			StringAssert.Contains ("n_zza (p0);", java);
-			StringAssert.Contains ("public native void n_zza (java.lang.String p0);", java);
-			StringAssert.DoesNotContain ("@Override", java,
+			Assert.Contains ("example.ListenerInterface", java);
+			Assert.Contains ("public void zza (java.lang.String p0)", java);
+			Assert.Contains ("n_zza (p0);", java);
+			Assert.Contains ("public native void n_zza (java.lang.String p0);", java);
+			Assert.DoesNotContain ("@Override", java,
 				"A registered compatibility method can exist only in the managed interface, not its Java counterpart.");
 		}
 
-		[TestCase ("method", true, false)]
-		[TestCase ("method", true, true)]
-		[TestCase ("constructor", true, false)]
-		[TestCase ("constructor", true, true)]
-		[TestCase ("register", false, false)]
-		[TestCase ("register", false, true)]
-		[TestCase ("binding", false, false)]
-		[TestCase ("binding", false, true)]
-		[TestCase ("interface", false, false)]
-		[TestCase ("interface", false, true)]
+		[TestMethod]
+		[DataRow ("method", true, false)]
+		[DataRow ("method", true, true)]
+		[DataRow ("constructor", true, false)]
+		[DataRow ("constructor", true, true)]
+		[DataRow ("register", false, false)]
+		[DataRow ("register", false, true)]
+		[DataRow ("binding", false, false)]
+		[DataRow ("binding", false, true)]
+		[DataRow ("interface", false, false)]
+		[DataRow ("interface", false, true)]
 		public void ExplicitExportsAreUnconditionalEntries (string shape, bool unconditional, bool alias)
 		{
 			var peer = new JavaPeerInfo {
@@ -155,14 +333,15 @@ namespace Xamarin.Android.Build.Tests {
 				"Only unconditional entries should use the rooting two-argument TypeMap attribute.");
 		}
 
-		[TestCase (false, false, false)]
-		[TestCase (false, false, true)]
-		[TestCase (false, true, false)]
-		[TestCase (false, true, true)]
-		[TestCase (true, false, false)]
-		[TestCase (true, false, true)]
-		[TestCase (true, true, false)]
-		[TestCase (true, true, true)]
+		[TestMethod]
+		[DataRow (false, false, false)]
+		[DataRow (false, false, true)]
+		[DataRow (false, true, false)]
+		[DataRow (false, true, true)]
+		[DataRow (true, false, false)]
+		[DataRow (true, false, true)]
+		[DataRow (true, true, false)]
+		[DataRow (true, true, true)]
 		public void ConstructorCallbacksMatchJavaCallSites (bool isAbstract, bool deferred, bool hasCallback)
 		{
 			var constructor = new MarshalMethodInfo {
@@ -201,11 +380,11 @@ namespace Xamarin.Android.Build.Tests {
 			using var writer = new StringWriter ();
 			new JcwJavaSourceGenerator ().Generate (peer, writer);
 			var java = writer.ToString ();
-			StringAssert.Contains ("public Peer ()", java);
-			StringAssert.Contains ("super ();", java);
-			StringAssert.Contains ("mono.android.IGCUserPeer", java);
-			StringAssert.Contains ("private java.util.ArrayList refList;", java);
-			StringAssert.DoesNotContain ("__md_methods", java);
+			Assert.Contains ("public Peer ()", java);
+			Assert.Contains ("super ();", java);
+			Assert.Contains ("mono.android.IGCUserPeer", java);
+			Assert.Contains ("private java.util.ArrayList refList;", java);
+			Assert.DoesNotContain ("__md_methods", java);
 
 			bool hasNativeConstructor = !isAbstract && !deferred;
 			Assert.AreEqual (hasNativeConstructor, java.Contains ("if (getClass () == Peer.class) nctor_0 ();", StringComparison.Ordinal));
@@ -223,7 +402,7 @@ namespace Xamarin.Android.Build.Tests {
 				? (hasCallback ? ["nctor_0", "n_onCallback"] : ["nctor_0"])
 				: (hasCallback ? ["n_onCallback"] : []);
 			CollectionAssert.AreEquivalent (expectedRegistrations,
-				proxy.NativeRegistrations.Select (registration => registration.JniMethodName));
+				proxy.NativeRegistrations.Select (registration => registration.JniMethodName).ToArray ());
 			Assert.IsNotNull (proxy.ActivationCtor, "Managed peer creation must retain its activation constructor.");
 
 			using var stream = new MemoryStream ();
@@ -242,10 +421,10 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.AreEqual ("Android.Runtime.AndroidEnvironment", unhandledException.DeclaringType.FullName);
 				Assert.AreEqual ("Mono.Android", unhandledException.DeclaringType.Scope.Name);
 			}
-			TestContext.Out.WriteLine ($"abstract={isAbstract}, deferred={deferred}, callback={hasCallback}: Java nctor={hasNativeConstructor}, native registrations=[{string.Join (", ", proxy.NativeRegistrations.Select (registration => registration.JniMethodName))}]");
+			Console.Out.WriteLine ($"abstract={isAbstract}, deferred={deferred}, callback={hasCallback}: Java nctor={hasNativeConstructor}, native registrations=[{string.Join (", ", proxy.NativeRegistrations.Select (registration => registration.JniMethodName))}]");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_EmptyAssemblyList_Succeeds ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -259,9 +438,10 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsEmpty (task.GeneratedJavaFiles);
 		}
 
-		[TestCase ("java", "java/../java", TestName = "Execute_EquivalentJavaDirectoriesAreRejected_DotSegments")]
-		[TestCase ("java", "java/", TestName = "Execute_EquivalentJavaDirectoriesAreRejected_OutputSeparator")]
-		[TestCase ("java/", "java", TestName = "Execute_EquivalentJavaDirectoriesAreRejected_InputSeparator")]
+		[TestMethod]
+		[DataRow ("java", "java/../java", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_DotSegments")]
+		[DataRow ("java", "java/", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_OutputSeparator")]
+		[DataRow ("java/", "java", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_InputSeparator")]
 		public void Execute_EquivalentJavaDirectoriesAreRejected (string inputDirectory, string outputDirectory)
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -277,11 +457,12 @@ namespace Xamarin.Android.Build.Tests {
 
 			Assert.IsFalse (task.Execute (), "Equivalent input and output directories must be rejected before cleanup.");
 			Assert.IsTrue (errors.Any (error => error.Code == "XA4254"));
-			FileAssert.Exists (inputFile, "Cleanup must not delete input Java sources.");
+			Assert.IsTrue (File.Exists (inputFile), "Cleanup must not delete input Java sources.");
 		}
 
-		[TestCase (false)]
-		[TestCase (true)]
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
 		public void Execute_DeletesOnlyStaleJavaSources (bool cleanOutput)
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -300,14 +481,14 @@ namespace Xamarin.Android.Build.Tests {
 
 			Assert.IsTrue (task.Execute ());
 			Assert.AreEqual (1, task.GeneratedJavaFiles.Length);
-			FileAssert.Exists (generatedPath, "A regenerated Java source must not be deleted as stale.");
-			FileAssert.DoesNotExist (stalePath);
+			Assert.IsTrue (File.Exists (generatedPath), "A regenerated Java source must not be deleted as stale.");
+			Assert.IsFalse (File.Exists (stalePath));
 			var deleted = task.DeletedJavaFiles.Single ();
 			Assert.AreEqual (stalePath, deleted.ItemSpec);
 			Assert.AreEqual (Path.Combine ("old", "Stale.java"), deleted.GetMetadata ("RelativePath"));
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_EquivalentAssemblyPathsAreRecognized ()
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -330,12 +511,12 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.AreEqual (3, peer.ConstructorArguments.Count, "The equivalent framework path must identify the peer as a framework type.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_RelativePathsUseTaskDirectory ()
 		{
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -366,12 +547,12 @@ namespace Xamarin.Android.Build.Tests {
 				first.RuntimeProviderJavaName = "mono.MonoRuntimeProvider";
 
 				Assert.IsTrue (first.Execute ());
-				CollectionAssert.AreEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec),
+				CollectionAssert.AreEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec).ToArray (),
 					File.ReadAllLines (Path.Combine (directory, first.GeneratedAssembliesListFile)));
 				Assert.IsTrue (first.GeneratedAssemblies.All (item => !Path.IsPathRooted (item.ItemSpec)));
-				FileAssert.Exists (Path.Combine (directory, first.AcwMapOutputFile));
-				FileAssert.Exists (Path.Combine (directory, first.ApplicationRegistrationOutputFile));
-				StringAssert.Contains ($"Project{i}", File.ReadAllText (Path.Combine (directory, first.MergedAndroidManifestOutput)));
+				Assert.IsTrue (File.Exists (Path.Combine (directory, first.AcwMapOutputFile)));
+				Assert.IsTrue (File.Exists (Path.Combine (directory, first.ApplicationRegistrationOutputFile)));
+				Assert.Contains ($"Project{i}", File.ReadAllText (Path.Combine (directory, first.MergedAndroidManifestOutput)));
 				using (var typeMap = Mono.Cecil.AssemblyDefinition.ReadAssembly (Path.Combine (directory, output, "_Mono.Android.TypeMap.dll"))) {
 					var view = typeMap.CustomAttributes.Single (attribute =>
 						attribute.AttributeType.Name == "TypeMapAttribute`1" &&
@@ -397,15 +578,15 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.IsTrue (second.Execute ());
 				Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Mono.Android.TypeMap: unchanged, skipping emission", StringComparison.Ordinal) == true));
 				var copiedPath = Path.Combine (directory, linkedJava, Path.GetRelativePath (java, javaItem.ItemSpec));
-				StringAssert.Contains ("// copied input", File.ReadAllText (copiedPath));
-				FileAssert.DoesNotExist (stalePath);
+				Assert.Contains ("// copied input", File.ReadAllText (copiedPath));
+				Assert.IsFalse (File.Exists (stalePath));
 				var deleted = second.DeletedJavaFiles.Single ();
 				Assert.AreEqual (stalePath, deleted.ItemSpec);
 				Assert.AreEqual (staleRelativePath, deleted.GetMetadata ("RelativePath"));
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_InvalidTargetFrameworkVersion_Fails ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -414,7 +595,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var errors = new List<BuildErrorEventArgs> ();
 			var task = new GenerateTrimmableTypeMap {
-				BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+				BuildEngine = new MockBuildEngine (Console.Out, errors),
 				ResolvedAssemblies = [],
 				OutputDirectory = outputDir,
 				JavaSourceOutputDirectory = javaDir,
@@ -425,7 +606,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsNotEmpty (errors, "Should have logged an error.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void LoadCustomViewTypeNames_ParsesKeysAndIgnoresBlankLines ()
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -435,10 +616,10 @@ namespace Xamarin.Android.Build.Tests {
 
 			var typeNames = GenerateTrimmableTypeMap.LoadCustomViewTypeNames (mapFile);
 
-			CollectionAssert.AreEquivalent (new [] { "Example.View", "Other.View" }, typeNames);
+			CollectionAssert.AreEquivalent (new [] { "Example.View", "Other.View" }, typeNames.ToArray ());
 		}
 
-		[Test]
+		[TestMethod]
 		public void LoadCustomViewTypeNames_InvalidEntryThrows ()
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -446,12 +627,63 @@ namespace Xamarin.Android.Build.Tests {
 			Directory.CreateDirectory (directory);
 			File.WriteAllText (mapFile, "invalid");
 
-			var exception = Assert.Throws<InvalidDataException> (() => GenerateTrimmableTypeMap.LoadCustomViewTypeNames (mapFile));
+			var exception = Assert.ThrowsExactly<InvalidDataException> (() => GenerateTrimmableTypeMap.LoadCustomViewTypeNames (mapFile));
 
-			StringAssert.Contains ("Invalid custom view map entry 'invalid'", exception?.Message);
+			Assert.Contains ("Invalid custom view map entry 'invalid'", exception?.Message);
 		}
 
-		[Test]
+		[TestMethod]
+		public void ScannerRecordsIsSealedFromTypeMetadata ()
+		{
+			var pe = new PEAssemblyBuilder (new Version (11, 0, 0, 0));
+			pe.EmitPreamble ("ScannerPeers", "ScannerPeers.dll");
+			var registerAttribute = pe.Metadata.AddTypeReference (
+				pe.MonoAndroidRef,
+				pe.Metadata.GetOrAddString ("Android.Runtime"),
+				pe.Metadata.GetOrAddString ("RegisterAttribute"));
+			var registerCtor = pe.AddMemberRef (registerAttribute, ".ctor",
+				sig => sig.MethodSignature (isInstanceMethod: true).Parameters (1,
+					rt => rt.Void (),
+					p => p.AddParameter ().Type ().String ()));
+			var objectType = pe.Metadata.AddTypeReference (
+				pe.SystemRuntimeRef,
+				pe.Metadata.GetOrAddString ("System"),
+				pe.Metadata.GetOrAddString ("Object"));
+			var nonsealedType = pe.Metadata.AddTypeDefinition (
+				TypeAttributes.Public | TypeAttributes.Class,
+				pe.Metadata.GetOrAddString ("Example"),
+				pe.Metadata.GetOrAddString ("NonsealedPeer"),
+				objectType,
+				MetadataTokens.FieldDefinitionHandle (1),
+				MetadataTokens.MethodDefinitionHandle (1));
+			var sealedType = pe.Metadata.AddTypeDefinition (
+				TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed,
+				pe.Metadata.GetOrAddString ("Example"),
+				pe.Metadata.GetOrAddString ("SealedPeer"),
+				nonsealedType,
+				MetadataTokens.FieldDefinitionHandle (1),
+				MetadataTokens.MethodDefinitionHandle (1));
+			foreach (var (type, javaName) in new [] {
+				(nonsealedType, "example/NonsealedPeer"),
+				(sealedType, "example/SealedPeer"),
+			}) {
+				pe.Metadata.AddCustomAttribute (type, registerCtor, pe.BuildAttributeBlob (blob => blob.WriteSerializedString (javaName)));
+			}
+
+			using var stream = new MemoryStream ();
+			pe.WritePE (stream);
+			stream.Position = 0;
+			using var reader = new PEReader (stream);
+			using var scanner = new JavaPeerScanner ();
+			var peers = scanner.Scan ([new AssemblyInput ("ScannerPeers", "", reader)]);
+
+			var sealedPeer = peers.Single (peer => peer.JavaName == "example/SealedPeer");
+			var nonsealedPeer = peers.Single (peer => peer.JavaName == "example/NonsealedPeer");
+			Assert.IsTrue (sealedPeer.IsSealed, sealedPeer.ManagedTypeName);
+			Assert.IsFalse (nonsealedPeer.IsSealed, nonsealedPeer.ManagedTypeName);
+		}
+
+		[TestMethod]
 		public void Execute_WithMonoAndroid_ProducesOutputs ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -460,7 +692,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -477,11 +709,11 @@ namespace Xamarin.Android.Build.Tests {
 				"Should produce _Mono.Android.TypeMap.dll");
 
 			foreach (var assembly in task.GeneratedAssemblies) {
-				FileAssert.Exists (assembly.ItemSpec);
+				Assert.IsTrue (File.Exists (assembly.ItemSpec));
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_SecondRun_OutputsAreUpToDate ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -490,7 +722,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -517,7 +749,7 @@ namespace Xamarin.Android.Build.Tests {
 				"Second run should skip typemap PE emission based on the persisted model fingerprint.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_MissingTypeMapAssembly_RegeneratesWithMatchingFingerprint ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -526,7 +758,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -543,12 +775,12 @@ namespace Xamarin.Android.Build.Tests {
 			var task2 = CreateTask (assemblies, outputDir, javaDir, messages: messages);
 			Assert.IsTrue (task2.Execute (), "Second run should recover the missing typemap assembly.");
 
-			FileAssert.Exists (typeMapPath, "A missing typemap assembly should be regenerated even when its persisted fingerprint matches.");
+			Assert.IsTrue (File.Exists (typeMapPath), "A missing typemap assembly should be regenerated even when its persisted fingerprint matches.");
 			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Mono.Android.TypeMap: changed, generating", StringComparison.Ordinal) == true),
 				"A missing typemap assembly should be reported as changed rather than unchanged.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReadTypeMapFingerprints_UnreadableCache_Regenerates ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -564,7 +796,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsEmpty (task.ReadTypeMapFingerprints (), "An unreadable incremental cache should regenerate every typemap assembly.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReadTypeMapFingerprints_InvalidCache_Regenerates ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -577,7 +809,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsEmpty (task.ReadTypeMapFingerprints (), "An invalid incremental cache should regenerate every typemap assembly.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_MissingJavaSource_DoesNotPruneExistingOutput ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -587,7 +819,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -613,10 +845,10 @@ namespace Xamarin.Android.Build.Tests {
 
 			Assert.IsFalse (secondTask.Execute (), "The missing pre-trim Java source should fail with XA4255.");
 			Assert.IsTrue (errors.Any (e => e.Code == "XA4255"), "The task should report the missing Java source.");
-			FileAssert.Exists (existingOutput, "A failing in-place update should preserve the last known-good linked Java source.");
+			Assert.IsTrue (File.Exists (existingOutput), "A failing in-place update should preserve the last known-good linked Java source.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_WritesGeneratedAssembliesListFile ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -627,7 +859,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -645,7 +877,7 @@ namespace Xamarin.Android.Build.Tests {
 			CollectionAssert.DoesNotContain (listedAssemblies, staleAssembly);
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_GeneratesFrameworkJcws ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -654,7 +886,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -681,9 +913,10 @@ namespace Xamarin.Android.Build.Tests {
 				Path.Combine (javaDir, "android/app/Activity.java"));
 		}
 
-		[TestCase ("v11.0")]
-		[TestCase ("v10.0")]
-		[TestCase ("11.0")]
+		[TestMethod]
+		[DataRow ("v11.0")]
+		[DataRow ("v10.0")]
+		[DataRow ("11.0")]
 		public void Execute_ParsesTargetFrameworkVersion (string tfv)
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -694,7 +927,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (task.Execute (), $"Task should succeed with TargetFrameworkVersion='{tfv}'.");
 		}
 
-		[Test]
+		[TestMethod]
 		public void Execute_ManifestPlaceholdersAreResolvedForRooting ()
 		{
 			var path = Path.Combine ("temp", TestName);
@@ -707,7 +940,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var monoAndroidItem = FindMonoAndroidDll ();
 			if (monoAndroidItem is null) {
-				Assert.Ignore ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -735,13 +968,13 @@ namespace Xamarin.Android.Build.Tests {
 			task.ManifestPlaceholders = "applicationId=android.app";
 
 			Assert.IsTrue (task.Execute (), "Task should succeed.");
-			FileAssert.Exists (applicationRegistration);
+			Assert.IsTrue (File.Exists (applicationRegistration));
 
 			var registrationText = File.ReadAllText (applicationRegistration);
-			StringAssert.Contains ("mono.android.Runtime.registerNatives (android.app.Application.class);", registrationText);
-			StringAssert.Contains ("mono.android.Runtime.registerNatives (android.app.Instrumentation.class);", registrationText);
-			StringAssert.DoesNotContain ("android.test.InstrumentationTestRunner.class", registrationText);
-			StringAssert.DoesNotContain ("android.test.mock.MockApplication.class", registrationText);
+			Assert.Contains ("mono.android.Runtime.registerNatives (android.app.Application.class);", registrationText);
+			Assert.Contains ("mono.android.Runtime.registerNatives (android.app.Instrumentation.class);", registrationText);
+			Assert.DoesNotContain ("android.test.InstrumentationTestRunner.class", registrationText);
+			Assert.DoesNotContain ("android.test.mock.MockApplication.class", registrationText);
 			Assert.IsFalse (warnings.Any (w => w.Code == "XA4250"), "Resolved placeholder-based manifest references should not log XA4250.");
 		}
 
@@ -750,7 +983,7 @@ namespace Xamarin.Android.Build.Tests {
 			IList<BuildErrorEventArgs>? errors = null, string tfv = "v11.0")
 		{
 			return new GenerateTrimmableTypeMap {
-				BuildEngine = new MockBuildEngine (TestContext.Out, errors: errors, warnings: warnings, messages: messages),
+				BuildEngine = new MockBuildEngine (Console.Out, errors: errors, warnings: warnings, messages: messages),
 				ResolvedAssemblies = assemblies,
 				OutputDirectory = outputDir,
 				JavaSourceOutputDirectory = javaDir,

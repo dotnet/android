@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -224,30 +224,28 @@ public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask, ICancelableT
 
 	bool RunTool (string tool, string errorCode, string errorMessage, params string [] arguments)
 	{
-		using var stdout = new StringWriter (CultureInfo.InvariantCulture);
-		using var stderr = new StringWriter (CultureInfo.InvariantCulture);
 		Log.LogMessage (MessageImportance.Low, "{0} {1}", tool, string.Join (" ", arguments));
-		int exitCode;
+		var startInfo = TaskEnvironment.GetProcessStartInfo ();
+		startInfo.FileName = TaskEnvironment.GetAbsolutePath (tool);
+		foreach (var argument in arguments) {
+			startInfo.ArgumentList.Add (argument);
+		}
+		startInfo.RedirectStandardOutput = true;
+		startInfo.RedirectStandardError = true;
+		ProcessTextOutput result;
 		try {
-			var startInfo = TaskEnvironment.GetProcessStartInfo ();
-			startInfo.FileName = TaskEnvironment.GetAbsolutePath (tool);
-			foreach (var argument in arguments) {
-				startInfo.ArgumentList.Add (argument);
-			}
-			exitCode = ProcessUtils.StartProcess (
-				startInfo, stdout, stderr, CancellationToken
-			).GetAwaiter ().GetResult ();
+			result = Process.RunAndCaptureTextAsync (startInfo, CancellationToken).GetAwaiter ().GetResult ();
 		} catch (Win32Exception e) {
 			Log.LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary), Environment.NewLine + e.Message);
 			return false;
 		}
-		if (exitCode != 0) {
+		if (result.ExitStatus.ExitCode != 0) {
 			Log.LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary),
-				$"{Environment.NewLine}{Path.GetFileName (tool)} exited with code {exitCode}.{Environment.NewLine}{stdout}{stderr}");
+				$"{Environment.NewLine}{Path.GetFileName (tool)} exited with code {result.ExitStatus.ExitCode}.{Environment.NewLine}{result.StandardOutput}{result.StandardError}");
 			return false;
 		}
-		Log.LogMessage (MessageImportance.Low, stdout.ToString ());
-		Log.LogMessage (MessageImportance.Low, stderr.ToString ());
+		Log.LogMessage (MessageImportance.Low, result.StandardOutput);
+		Log.LogMessage (MessageImportance.Low, result.StandardError);
 		return true;
 	}
 

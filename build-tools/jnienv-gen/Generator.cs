@@ -55,6 +55,7 @@ namespace Xamarin.Android.JniEnv
 			o.WriteLine ("// Generated file; DO NOT EDIT!");
 			o.WriteLine ("//");
 			o.WriteLine ("// To make changes, edit build-tools/jnienv-gen and rerun with -o=src/Mono.Android/Android.Runtime/JNIEnv.g.cs");
+			o.WriteLine ("#nullable enable");
 			o.WriteLine ();
 			o.WriteLine ("using System;");
 			o.WriteLine ("using System.Runtime.ExceptionServices;");
@@ -87,7 +88,7 @@ namespace Xamarin.Android.JniEnv
 					var copyArray = JNIEnvEntries.Single (e => e.Name.StartsWith ("Get", StringComparison.Ordinal) && e.Name.EndsWith ("ArrayRegion", StringComparison.Ordinal) &&
 							e.Parameters [0].Type.Type == entry.ReturnType.Type);
 					o.Write ("\t\t{2} static {0} {1} (", entry.ReturnType.ManagedType, entry.ApiName, entry.Visibility);
-					o.WriteLine ("{0} array)", copyArray.Parameters [3].Type.ManagedType);
+					o.WriteLine ("{0}? array)", copyArray.Parameters [3].Type.ManagedType);
 					o.WriteLine ("\t\t{");
 					o.WriteLine ("\t\t\tif (array == null)");
 					o.WriteLine ("\t\t\t\treturn IntPtr.Zero;");
@@ -102,7 +103,7 @@ namespace Xamarin.Android.JniEnv
 				case "CopyArray":
 					WriteSafetyRequirements (o, entry.CallerSafetyRequirements);
 					o.Write ("\t\t{2} static {3}{0} {1} (", entry.ReturnType.ManagedType, entry.ApiName, entry.Visibility,
-						entry.RequiresUnsafe ? "unsafe " : "");
+						DeclarationModifier (entry));
 					if (entry.Name.StartsWith ("G", StringComparison.Ordinal)) {
 						o.WriteLine ("IntPtr src, {0} dest)", entry.Parameters [3].Type.ManagedType);
 						o.WriteLine ("\t\t{");
@@ -182,7 +183,7 @@ namespace Xamarin.Android.JniEnv
 						entry.Visibility,
 						entry.ReturnType.ManagedType,
 						entry.ApiName,
-						entry.RequiresUnsafe ? "unsafe " : "");
+						DeclarationModifier (entry));
 			bool is_void = entry.ReturnType.ManagedType == "void";
 			WriteJniFunctionParameters (o, entry, generateParamsOverload);
 			o.WriteLine ("\t\t{");
@@ -242,7 +243,7 @@ namespace Xamarin.Android.JniEnv
 			o.WriteLine ();
 			WriteSafetyRequirements (o, entry.CallerSafetyRequirements);
 			o.Write ("\t\t{0} static {1}{2} {3} ",
-					entry.Visibility, entry.RequiresUnsafe ? "unsafe " : "", entry.ReturnType.ManagedType, entry.ApiName);
+					entry.Visibility, DeclarationModifier (entry), entry.ReturnType.ManagedType, entry.ApiName);
 			WriteJniFunctionParameters (o, entry, false);
 			o.WriteLine ("\t\t{");
 			o.WriteLine ("\t\t\tunsafe {");
@@ -256,6 +257,10 @@ namespace Xamarin.Android.JniEnv
 			o.WriteLine ("\t\t\t}");
 			o.WriteLine ("\t\t}");
 		}
+
+		// Public JNIEnv members shipped before memory-safety rules v2 remain safe-callable for compatibility.
+		static string DeclarationModifier (JniFunction entry) =>
+			entry.RequiresUnsafe && entry.Visibility != "public" ? "unsafe " : "";
 
 		static void WriteSafetyRequirements (TextWriter o, string [] requirements)
 		{

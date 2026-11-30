@@ -1,13 +1,14 @@
 using System.IO;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
+	[TestClass]
+	[DoNotParallelize]
 	public class BundleToolTaskTests
 	{
-		[Test]
+		[TestMethod]
 		public void BuildApkSetCommand ()
 		{
 			var task = new BuildApkSet {
@@ -30,8 +31,13 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual ($"-jar bundletool.jar build-apks --connected-device --mode default --adb \"{adb}\" --device-id emulator-5554 --bundle foo.aab --output foo.apks --aapt2 \"{aapt2}\" --ks foo.keystore --ks-key-alias alias --key-pass pass:keypass --ks-pass pass:storepass", cmd);
 		}
 
-		[Test]
-		public void InstallApkSetCommand ()
+		[TestMethod]
+		[DataRow (null, "_ALL_", false)]
+		[DataRow (new [] { "base" }, "base", false)]
+		[DataRow (new [] { "base", "feature" }, "\"base,feature\"", false)]
+		[DataRow (null, "_ALL_", true)]
+		[DataRow (new [] { "base", "feature" }, "\"base,feature\"", true)]
+		public void InstallApkSetCommand (string [] modules, string expectedModules, bool isTestOnly)
 		{
 			var task = new InstallApkSet {
 				ApkSet = "foo.apks",
@@ -39,10 +45,13 @@ namespace Xamarin.Android.Build.Tests
 				AdbToolExe = "adb",
 				AdbTarget = "-s emulator-5554",
 				JarPath = "bundletool.jar",
+				Modules = modules,
+				IsTestOnly = isTestOnly,
 			};
 			string adb = Path.Combine (task.AdbToolPath, task.AdbToolExe);
 			string cmd = task.GetCommandLineBuilder ().ToString ();
-			Assert.AreEqual ($"-jar bundletool.jar install-apks --apks foo.apks --adb \"{adb}\" --device-id emulator-5554 --allow-downgrade --modules _ALL_", cmd);
+			string allowTestOnly = isTestOnly ? " --allow-test-only" : "";
+			Assert.AreEqual ($"-jar bundletool.jar install-apks --apks foo.apks --adb \"{adb}\" --device-id emulator-5554 --allow-downgrade{allowTestOnly} --modules {expectedModules}", cmd);
 		}
 	}
 }

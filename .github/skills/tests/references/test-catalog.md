@@ -7,7 +7,7 @@ Mapping of test area keywords to assemblies, filters, and build prerequisites.
 - **Filter**: The `--filter` argument for host-side `dotnet test`, or on-device MTP category/property notes.
 - **Build**: What must be built before running:
   - **Standalone** — Can run with plain `dotnet test <project>.csproj`. No local SDK needed.
-  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `./dotnet-local.sh build Microsoft.Android.slnx -c Debug` or `make prepare && make all`.
+  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `make prepare && make leeroy`.
 - **Device**: Whether an Android device/emulator is required.
 
 ---
@@ -24,8 +24,9 @@ These tests can be run immediately with `dotnet test` on the `.csproj`, even if 
 | **compression metadata and MT configuration isolation** | `src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/` | `dotnet test src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj -v minimal --filter FullyQualifiedName~CompressionMetadataTests` — includes production compression targets with ordinary and strict `-m -mt -nr:false -warnaserror:MSB4286,MSB4287,MSB4288` builds |
 | **temporary-directory target execution/inference** | `src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/` | `dotnet test src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj -v minimal --filter FullyQualifiedName~TemporaryDirectoryTargetsTests` |
 | **package manager Java generation** | `src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/` | `dotnet test src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj -v minimal --filter FullyQualifiedName~GeneratePackageManagerJavaTests` |
+| **Gradle targets command quoting/environment** | `src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/` | `dotnet test src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj -v minimal --filter FullyQualifiedName~AndroidGradleTargetsTests` |
 | **aidl** | `tests/Xamarin.Android.Tools.Aidl-Tests/` | `dotnet test tests/Xamarin.Android.Tools.Aidl-Tests/Xamarin.Android.Tools.Aidl-Tests.csproj -v minimal` |
-| **source writer** | `tests/Xamarin.SourceWriter-Tests/` | `dotnet test tests/Xamarin.SourceWriter-Tests/Xamarin.SourceWriter-Tests.csproj -v minimal` |
+| **source writer** | `tests/Xamarin.SourceWriter-Tests/` | `dotnet test --project tests/Xamarin.SourceWriter-Tests/Xamarin.SourceWriter-Tests.csproj -c Debug --report-trx` |
 | **java source** | `tests/Java.Interop.Tools.JavaSource-Tests/` | `dotnet test tests/Java.Interop.Tools.JavaSource-Tests/Java.Interop.Tools.JavaSource-Tests.csproj -v minimal` |
 | **maven** | `tests/Java.Interop.Tools.Maven-Tests/` | `dotnet test tests/Java.Interop.Tools.Maven-Tests/Java.Interop.Tools.Maven-Tests.csproj -v minimal` |
 | **api xml adjuster** | `tests/Xamarin.Android.Tools.ApiXmlAdjuster-Tests/` | `dotnet test tests/Xamarin.Android.Tools.ApiXmlAdjuster-Tests/Xamarin.Android.Tools.ApiXmlAdjuster-Tests.csproj -v minimal` |
@@ -46,6 +47,16 @@ It uses the production raw-only envelope reader and checks compressed/truncated 
 On macOS/Linux, these tests require a C++23 compiler (`clang++`, or `CXX`); they do not
 require an Android device or a locally built Android SDK.
 
+`GetAndroidDefineConstantsTests` executes both registered task names through `dotnet msbuild`.
+On Windows it also runs them through the full-framework `MSBuild.exe` from the pinned
+`Microsoft.Build.Runtime` test dependency. `Runtime="NET"` hosting requires MSBuild 18 or
+newer; Visual Studio 2022's MSBuild 17 cannot host these tasks. The generated test project
+supplies the build SDK's `NetCoreSdkRoot` and `DOTNET_HOST_PATH`, which normally come from
+the .NET SDK imports, so the Full host can launch its .NET task worker. Missing tools or
+failed task-host execution fail the tests. Other platforms skip only the Full MSBuild cases.
+Run the focused standalone suite with:
+`dotnet test src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj -v minimal --filter FullyQualifiedName~GetAndroidDefineConstantsTests`.
+
 ---
 
 The `TypeMapProguardTargetsTests` NativeAOT cases in the modern build-task suite
@@ -58,13 +69,13 @@ skipped. Other target regression cases do not require native tools.
 ## Host-Side MSBuild Tests (full-build — requires local SDK)
 
 Assembly: `bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll`
-Build: Full-build — `./dotnet-local.sh build Microsoft.Android.slnx -c Debug` or `make prepare && make all`
+Build: Full-build — `make prepare && make leeroy`
 Device: No
 
 | Test Area | Filter | Test Classes / Notes |
 |-----------|--------|---------------------|
 | **build** (general) | `--filter "FullyQualifiedName~BuildTest"` | `BuildTest`, `BuildTest2`, `BuildTest3` — core build pipeline tests |
-| **smoke** | `--filter "cat=SmokeTests"` | Quick subset of build, packaging, and asset pack tests |
+| **smoke** | `--filter "TestCategory=SmokeTests"` | Quick subset of build, packaging, and asset pack tests |
 | **native aot** | `--filter "FullyQualifiedName~NativeAotBuildTests"` | NativeAOT build and packaging tests |
 | **bindings** | `--filter "FullyQualifiedName~BindingBuildTest"` | Java binding generation and build tests |
 | **packaging** | `--filter "FullyQualifiedName~PackagingTest"` | APK/AAB packaging, signing, zipalign |
@@ -74,7 +85,7 @@ Device: No
 | **manifest** | `--filter "FullyQualifiedName~ManifestTest"` | AndroidManifest.xml generation and merging |
 | **sdk** | `--filter "FullyQualifiedName~XASdkTests"` | .NET SDK-style project tests |
 | **single project** | `--filter "FullyQualifiedName~SingleProjectTest"` | Android single-project build and packaging tests |
-| **fsharp** | `--filter "cat=FSharp"` | F# project build tests |
+| **fsharp** | `--filter "TestCategory=FSharp"` | F# project build tests |
 | **wear** | `--filter "FullyQualifiedName~WearTests"` | Wear OS build tests |
 | **code behind** | `--filter "FullyQualifiedName~CodeBehindTests"` | Layout code-behind generation |
 | **asset packs** | `--filter "FullyQualifiedName~AssetPackTests"` | Play Asset Delivery tests |
@@ -96,9 +107,49 @@ Same assembly as above. These test individual MSBuild tasks in isolation with `M
 | **d8/dex** | `--filter "FullyQualifiedName~D8Tests"` | D8 dexing task |
 | **filter assemblies** | `--filter "FullyQualifiedName~FilterAssembliesTests"` | Assembly filtering |
 | **resource generation** | `--filter "FullyQualifiedName~GenerateResourceCaseMapTests"` | Resource case map generation |
-| **key tool** | `--filter "FullyQualifiedName~KeyToolTests"` | Keystore/signing tasks |
+| **debug key** | `--filter "FullyQualifiedName~AndroidCreateDebugKeyTests"` | Debug keystore creation task |
 | **bundletool commands** | `--filter "FullyQualifiedName~BundleToolTaskTests"` | Command-line generation only; no project builds or device |
 | **ndk** | `--filter "FullyQualifiedName~AndroidNdkToolsTests"` | Canonical NDK tools and Clang runtime discovery |
+
+---
+
+## Trimming and AOT Tests (full-build — requires local SDK + device)
+
+Assembly: `bin/TestDebug/TrimmingTests/${TFM}/TrimmingTests.dll`
+Build: Full-build + device/emulator connected
+Device: **Yes** (`[TestCategory("UsesDevice")]`)
+
+Each case is a purpose-built single-file app in `tests/TrimmingTests/Cases/` (`#:property` and `#:package` directives, its own
+`ApplicationId`, `#:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj`, and one `TRIMMING_TEST_RESULT: PASS`/`FAIL`
+log line). A case that needs more files lives in `Cases/<Case>/<Case>.cs` next to its `Resources/`, `AndroidManifest.xml`, or a
+`Case.targets` with MSBuild items. Cases for reported bugs start with a comment linking the issue or PR; known failures are
+`[Ignore]`d (or `Assert.Inconclusive` for one configuration) with the link to the open issue.
+A test takes `[TrimmingConfigurations] TrimmingConfiguration configuration`, which runs it with CoreCLR full trimming, NativeAOT, and
+CoreCLR partial trimming (the CoreCLR Release default, which trims only trimmable assemblies and suppresses trimming warnings), or
+only in the configurations it lists, and calls `var app = BuildAndRun ("Cases/<Case>.cs", configuration, expectedWarnings: [...])`, which copies the case into its own
+directory shielded from the repository's `Directory.Build.*` files, builds it in that configuration, fails on any build
+warning whose code is not in `expectedWarnings` (with `TrimmerSingleWarn=false`) or on an expected one that is missing, and then installs
+and launches it and requires PASS.
+
+The test then calls `AssertTrimmingExpectations (app)`, which checks `[Kept]`, `[Removed]`, `[KeptMember]` and
+`[Kept|Removed][Type|Member]InAssembly` (optionally `By = Tool.FullTrimming|Tool.PartialTrimming|Tool.NativeAot`, or `Tool.Trimmer` for both ILLink modes) against ILLink's `linked/` assemblies (CoreCLR)
+or ILC's mstat file (NativeAOT). In partial mode, expectations on assemblies ILLink doesn't trim (the app's own, unless marked
+`IsTrimmable`) are replaced by a check that the whole assembly was kept. On NativeAOT, `*TypeInAssembly` also checks generic instantiations such as
+``JavaDictionary`2<System.Int32,System.Int64>``. `Cases/Directory.Build.targets` disables JIT inlining for NativeAOT cases, because the mstat omits
+inlined methods.
+
+Two tests run at a time (`[assembly: Parallelize (Workers = 2)]`), also on the device: each configuration installs its
+own package (`<ApplicationId>.coreclr`/`.nativeaot`) and results are matched by process ID in a logcat stream started before the launch, so never clear logcat in a test. Expectation attributes take strings only, never `typeof`, so they cannot keep anything themselves. Never root anything in a case
+unless rooting is the behavior under test.
+
+| Test Area | Filter | Notes |
+|-----------|--------|-------|
+| **trimming** (all) | (no filter) | Every case on CoreCLR full trimming and NativeAOT |
+| **Java peer activation** | `--filter "FullyQualifiedName~JavaPeerActivationTests"` | Reflection-based activation of closed generic Java peers |
+
+```bash
+ADB_TARGET='-s emulator-5554' ./dotnet-local.sh test --test-modules bin/TestDebug/TrimmingTests/${TFM}/TrimmingTests.dll
+```
 
 ---
 
@@ -106,7 +157,7 @@ Same assembly as above. These test individual MSBuild tasks in isolation with `M
 
 Assembly: `bin/TestDebug/MSBuildDeviceIntegration/${TFM}/MSBuildDeviceIntegration.dll`
 Build: Full-build + device/emulator connected
-Device: **Yes** (most tests have `[Category("UsesDevice")]`)
+Device: **Yes** (most tests have `[TestCategory("UsesDevice")]`)
 
 | Test Area | Filter | Notes |
 |-----------|--------|-------|
@@ -114,10 +165,10 @@ Device: **Yes** (most tests have `[Category("UsesDevice")]`)
 | **install and run** | `--filter "FullyQualifiedName~InstallAndRunTests"` | App installation and launch |
 | **install** | `--filter "FullyQualifiedName~InstallTests"` | Installation-only tests |
 | **debugging** | `--filter "FullyQualifiedName~DebuggingTest"` | Debugger attach and breakpoint tests |
-| **performance** | `--filter "cat=Performance"` | Startup time, build time measurements |
-| **localization** | `--filter "cat=Localization"` | Locale/culture device tests |
-| **timezone** | `--filter "cat=TimeZoneInfo"` | Time zone handling on device |
-| **wear** | `--filter "cat=WearOS"` | Wear OS device tests |
+| **performance** | `--filter "TestCategory=Performance"` | Startup time, build time measurements |
+| **localization** | `--filter "TestCategory=Localization"` | Locale/culture device tests |
+| **timezone** | `--filter "TestCategory=TimeZoneInfo"` | Time zone handling on device |
+| **wear** | `--filter "TestCategory=WearOS"` | Wear OS device tests |
 | **export** | `--filter "FullyQualifiedName~ExportAttributeBuildTest"` | `[Export]` attribute tests |
 | **bundletool** | `--filter "FullyQualifiedName~BundleToolTests"` | One combined archive/signing/APK-set check per runtime, sharing a single project build per case |
 | **uncaught exceptions** | `--filter "FullyQualifiedName~UncaughtExceptionTests"` | Java exception handling and fatal managed main-thread process termination on CoreCLR and NativeAOT |
@@ -132,9 +183,9 @@ architecture. Local workload setup installs the previous Android SDK.
 
 ## On-Device Runtime Tests (full-build — requires local SDK + device)
 
-Mono.Android device tests use stock NUnit through Microsoft Testing Platform (MTP), not NUnitLite. This changed in dotnet/android#11224.
+`Mono.Android.NET-Tests` (including the Java.Interop fixtures) and `Xamarin.Android.JcwGen-Tests` use MSTest with `MSTest.SourceGeneration` through Microsoft Testing Platform (MTP), like every other test project; the repository `global.json` selects the MTP runner.
 
-Build/install with `-t:Install`, then run `dotnet test --no-build --report-trx` from the test project's directory so the project-local `global.json` selects the MTP runner.
+Build/install with `-t:Install`, then run `dotnet test --no-build --report-trx` from the test project's directory.
 
 Build: Full-build + the test project itself
 Device: **Yes**
@@ -158,9 +209,12 @@ Device: **Yes**
 
 The `Mono.Android.NET-Tests.csproj` dynamically excludes categories based on runtime:
 - **CoreCLR runtime**: Excludes `CoreCLRIgnore`, `NTLM`
-- **NativeAOT runtime**: Excludes `NativeAOTIgnore`, `SSL`, `NTLM`
+- **NativeAOT runtime**: Also excludes `NativeAOTIgnore`, `SSL`
+- **Both runtimes**: Excludes `JniReferenceLeak` unless it is the only explicitly included category
 
 Other categories: `SSL`, `InetAccess`, `JavaList`, `RuntimeConfig`, `Intune`, `NTLM`
+
+To run a subset, pass `-p:IncludeCategories=<Category>` to **both** install and test; `--filter` is not supported.
 
 Command:
 ```bash
@@ -173,6 +227,13 @@ Command:
 
 Results are `.trx` files under `bin/TestDebug/TestResults/` and are published as VSTest results in CI. Always pass the same configuration and MSBuild properties to the install and `dotnet test --no-build` commands (for example, `-c Release -p:PublishAot=true`).
 
+The Android CI `apk-instrumentation.yaml` template uses this project-local MTP
+entry point and the existing Android streaming protocol. Host test assemblies
+use `run-mstest-tests.yaml` instead. Native TRX,
+`NativeTestNodes.xml`, and arbitrary attachments remain in the app's external
+`TestResults` directory; pull that directory separately when validating
+attachment contents, since the host does not automatically copy every file.
+
 For `Xamarin.Android.JcwGen-Tests`, use the same pattern from `tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests/`:
 ```bash
 ./dotnet-local.sh build -t:Install -c Debug tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests/Xamarin.Android.JcwGen-Tests.csproj
@@ -181,6 +242,18 @@ For `Xamarin.Android.JcwGen-Tests`, use the same pattern from `tests/CodeGen-Bin
   ../../../dotnet-local.sh test Xamarin.Android.JcwGen-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
 )
 ```
+
+For Release full-trim validation on API 35 arm64, the accepted exact matrices
+are Mono CoreCLR 1,043 rows (1,035 passed/eight skipped), Mono actual NativeAOT
+980 rows (972 passed/eight skipped), and JCW CoreCLR 47 rows (46 passed/one
+skipped). Check identities, category sets, duplicate multiplicity, native
+UID/TRX agreement, and installed APK runtime contents, not totals or flags
+alone. Generated descriptors retain bounded reflection fallback.
+JCW retains its whole-app root: NativeAOT aborts in `JavaAbstractMethodTest` at `ic.NewMethod()` (`RhFailFast`);
+do not exclude/weaken that test or claim completed JCW NativeAOT coverage.
+These results do not certify other ABIs or the Mono runtime, whose import is
+absent from the selected SDK. See [runtime migration details](../../../../Documentation/workflow/UnitTests.md#native-metadata-and-trimming)
+for root boundaries and retained historical failures.
 
 ## Java.Interop Tests — Mixed Tiers
 
@@ -245,7 +318,7 @@ For attached CoreCLR acceptance, build with `Optimize=false` and use
 `JavaSideThrowingConstructorPropagatesException` and
 `Export_Method_Throws_PrimitiveReturn_SurfacesAsManagedException`: their catches
 remain in user code so JNI's managed rethrow does not add another user-unhandled
-stop inside NUnit's external `Assert.Catch`. Each should stop once at the original
+stop inside an external assertion helper such as `Assert.Throws`. Each should stop once at the original
 throw, then pass after Continue. The handled-policy tests above should not stop.
 Java evaluation while stopped must be checked separately.
 
