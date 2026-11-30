@@ -26,7 +26,6 @@
 #include <runtime-base/jni-wrappers.hh>
 #include <runtime-base/monodroid-dl.hh>
 #include <runtime-base/runtime-environment.hh>
-#include <runtime-base/monodroid-state.hh>
 #include <runtime-base/util.hh>
 #include <shared/log_functions.hh>
 #include <shared/log_types.hh>
@@ -429,11 +428,12 @@ void Host::Java_net_dot_android_Runtime_initInternal (
 
 	log_debugf (LOG_DEFAULT, "Calling into managed runtime init");
 	initialize (&init);
+	// JniRuntime has copied the class loader into its own global reference.
+	env->DeleteGlobalRef (init.grefLoader);
+	init.grefLoader = nullptr;
 
 	jnienv_propagate_uncaught_exception = init.propagateUncaughtExceptionFn;
 	abort_unless (jnienv_propagate_uncaught_exception != nullptr, "Failed to obtain unmanaged-callers-only function pointer to the PropagateUncaughtException method.");
-
-	MonodroidState::mark_startup_done ();
 }
 
 auto HostCommon::Java_JNI_OnLoad (JavaVM *vm, [[maybe_unused]] void *reserved) noexcept -> jint
