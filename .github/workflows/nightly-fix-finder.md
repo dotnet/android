@@ -81,6 +81,9 @@ safe-outputs:
   report-incomplete:
     create-issue: false
   report-failure-as-issue: false
+runtimes:
+  dotnet:
+    version: "11.0"
 steps:
 - env:
     INPUT_SCRIPT: ${{ inputs.script }}
