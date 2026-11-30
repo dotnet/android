@@ -63,13 +63,13 @@ write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 ```
 
 This preserves JNI-facing methods, constructors, and fields without also
-preserving every member of Java-only dependencies. Managed bindings bind only
-public and protected Java members, and Java callable wrappers call managed
-code through `native` methods. Private members of bound Java types are not
-kept by name, so R8 can remove or optimize them. The first rule keeps the
-private methods of Java callable wrappers, which can come from private
-`[Export]` methods. R8's member matching includes inherited accessible methods
-and superclass fields. The separate
+preserving every member of Java-only dependencies. Bindings use only public
+and protected Java members, and Java callable wrappers call managed code
+through `native` methods, so private and package-private members are not
+kept by name. The first rule keeps private `[Export]` methods of Java
+callable wrappers. Fields generated for a non-public `[ExportField]` are not
+kept. R8's member matching includes inherited accessible methods and
+superclass fields. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
 classes and their members, reflection-visible interface implementation
 relationships used for managed proxy selection, plus framework-driven view
