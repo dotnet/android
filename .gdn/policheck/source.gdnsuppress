@@ -9,7 +9,7 @@
     "default": {
       "name": "default",
       "createdDate": "2025-02-05 11:48:04Z",
-      "lastUpdatedDate": "2026-11-30 18:32:48Z"
+      "lastUpdatedDate": "2026-11-30 20:17:45Z"
     }
   },
   "results": {
@@ -81,9 +81,6 @@
     },
     "6af29067e9394975b63bab382be2f9938978073b0323c4a99c2a404aafc74736": {
       "signature": "6af29067e9394975b63bab382be2f9938978073b0323c4a99c2a404aafc74736",
-      "alternativeSignatures": [
-        "3901d031f3ac168bb1a84d06bb234355af514c59a0ed9da325b11a8861ff0b05"
-      ],
       "memberOf": [
         "default"
       ],
@@ -100,66 +97,6 @@
       ],
       "justification": "Reference to ffs(3) find first set bit function.",
       "createdDate": "2025-02-10 19:44:17Z"
-    },
-    "a5555a74b0e940543802a63a6465b4d965eff4f6c858552813df633186794c45": {
-      "signature": "a5555a74b0e940543802a63a6465b4d965eff4f6c858552813df633186794c45",
-      "alternativeSignatures": [
-        "c5aa7148967f346e897301d8c424af20d89620c75ba9b966a0d42985102717bc"
-      ],
-      "memberOf": [
-        "default"
-      ],
-      "justification": "Reference to ffs(3) find first set bit function.",
-      "createdDate": "2025-02-05 11:48:04Z"
-    },
-    "fd1572e08e818076a2ceaab7a032186f70236fb82ab3663756d69632a9615329": {
-      "signature": "fd1572e08e818076a2ceaab7a032186f70236fb82ab3663756d69632a9615329",
-      "alternativeSignatures": [
-        "c5aa7148967f346e897301d8c424af20d89620c75ba9b966a0d42985102717bc"
-      ],
-      "memberOf": [
-        "default"
-      ],
-      "justification": "Reference to ffs(3) find first set bit function.",
-      "createdDate": "2025-02-05 11:48:04Z"
-    },
-    "2593da2393fe547b441ddfdfc614dd1448add1bf7d7ccc0696ab91f75fa6f29b": {
-      "signature": "2593da2393fe547b441ddfdfc614dd1448add1bf7d7ccc0696ab91f75fa6f29b",
-      "alternativeSignatures": [
-        "c5aa7148967f346e897301d8c424af20d89620c75ba9b966a0d42985102717bc"
-      ],
-      "memberOf": [
-        "default"
-      ],
-      "justification": "Reference to ffs(3) find first set bit function.",
-      "createdDate": "2025-02-05 11:48:04Z"
-    },
-    "1b604a2a60556cfca51c34a0e8d5f89174379ea1fc2598170147a7ce57a25fba": {
-      "signature": "1b604a2a60556cfca51c34a0e8d5f89174379ea1fc2598170147a7ce57a25fba",
-      "alternativeSignatures": [
-        "c5aa7148967f346e897301d8c424af20d89620c75ba9b966a0d42985102717bc"
-      ],
-      "memberOf": [
-        "default"
-      ],
-      "justification": "Reference to ffs(3) find first set bit function.",
-      "createdDate": "2025-02-05 11:48:04Z"
-    },
-    "dd3653a71847ff622e134c85d308328bd803a0ccadff0e0918ee7dda8a7cbfc5": {
-      "signature": "dd3653a71847ff622e134c85d308328bd803a0ccadff0e0918ee7dda8a7cbfc5",
-      "memberOf": [
-        "default"
-      ],
-      "justification": "'country' is the X.509 distinguished-name field (C=) used when generating Android signing keystores. Required by the spec.",
-      "createdDate": "2026-05-28 00:00:00Z"
-    },
-    "d91e97a7a1124eef0a8666e84b775855e74a3bdd74e3ead9a77bd351372183f5": {
-      "signature": "d91e97a7a1124eef0a8666e84b775855e74a3bdd74e3ead9a77bd351372183f5",
-      "memberOf": [
-        "default"
-      ],
-      "justification": "'country' is the X.509 distinguished-name field (C=) used when generating Android signing keystores. Required by the spec.",
-      "createdDate": "2026-05-28 00:00:00Z"
     },
     "e6baa197de66e332fd5bbf336eadc9f76a939b9607649a811a40fabd9c16dd3f": {
       "signature": "e6baa197de66e332fd5bbf336eadc9f76a939b9607649a811a40fabd9c16dd3f",
@@ -198,7 +135,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim Intel Android system image license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "2231365b093d5e82bac8e02770349529d28dd877aa060c79e33d96fb4e585529": {
@@ -206,7 +143,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim Intel Android system image license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "5fab37be81c548d496f1d76e7e012739f5349de9f905a91cf1c554b00fd862de": {
@@ -214,7 +151,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim MIPS Android system image license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "e84130589c53b537ebb035afd290a233ab9945d4c8b75ba0a0f2df3be72177c6": {
@@ -222,7 +159,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim MIPS Android system image license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "150e0672de831c3d7fd4bae1a57b3b9f5bf46a873c806265230d3ec27928418b": {
@@ -246,7 +183,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim Google Android XR Emulator license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "8de1c6e75a17387e903967e67d43ed4a4c3b41c8767cfd102aa0ab37fc857854": {
@@ -254,7 +191,7 @@
       "memberOf": [
         "default"
       ],
-      "justification": "Verbatim Google Android SDK / Google TV Add-on / GDK license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
+      "justification": "Verbatim Google Android XR Emulator license text in AndroidManifestFeed_d18.0.xml. Must not be modified.",
       "createdDate": "2026-06-02 00:00:00Z"
     },
     "ff4811e02b3f2aced3444f46869b52b0ba42fe7341699f6c80cb1a802fdc61b2": {
