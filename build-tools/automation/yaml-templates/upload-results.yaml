@@ -3,7 +3,8 @@ parameters:
   configuration: $(XA.Build.Configuration)
   artifactName: results
   includeBuildResults: false
-  condition: or(ne(variables['Agent.JobStatus'], 'Succeeded'), eq(variables['XA.PublishAllLogs'], 'true'))
+  # TestsRetried: run-sliced-nunit-tests.yaml retried failed tests, and the first attempt's logs should be kept even if the retry passed
+  condition: or(ne(variables['Agent.JobStatus'], 'Succeeded'), eq(variables['XA.PublishAllLogs'], 'true'), eq(variables['TestsRetried'], 'true'))
   use1ESTemplate: true
 
 steps:

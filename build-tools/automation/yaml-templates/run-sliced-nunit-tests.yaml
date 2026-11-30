@@ -32,7 +32,8 @@ steps:
 
 - template: /build-tools/automation/yaml-templates/diagnose-hanging-processes.yaml
 
-# RunSlicedTests.cs removes failed results that it ran again
+# RunSlicedTests.cs removes failed results that it ran again. Their messages remain in the
+# step log, and upload-results.yaml uploads their test directories when TestsRetried is true.
 - task: PublishTestResults@2
   displayName: publish ${{ parameters.testRunTitle }} results
   inputs:
