@@ -41,7 +41,7 @@
   <!-- During restore only: request the ILLink and Crossgen2 packs that application builds use -->
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and $([MSBuild]::VersionEquals($(TargetFrameworkVersion), '@DOTNET_TARGET_FRAMEWORK_VERSION@')) and '$(MicrosoftAndroidSdkTargetsImported)' != 'true' and ('$(AndroidApplication)' == 'true' or ('$(AndroidApplication)' == '' and '$(OutputType)' == 'Exe')) ">
     <EnableSingleFileAnalyzer Condition=" '$(EnableSingleFileAnalyzer)' == '' ">true</EnableSingleFileAnalyzer>
-    <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and '$(_IsPublishing)' != 'true' and '$(Configuration)' == 'Release' ">true</PublishReadyToRun>
+    <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and '$(_IsPublishing)' != 'true' and '$(Optimize)' == 'true' ">true</PublishReadyToRun>
     <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' != 'true' ">true</PublishReadyToRun>
   </PropertyGroup>
 

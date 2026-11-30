@@ -505,12 +505,6 @@ public class TrimmableTypeMap
 		return RegisterCreatedPeer (peer);
 	}
 
-	internal IJavaPeerable? CreateInstanceWithoutReflectionFallback (IntPtr handle, Type? targetType = null)
-	{
-		var peer = GetProxyForJavaObject (handle, targetType)?.CreateInstance (handle, ImplicitPeerOwnership);
-		return RegisterCreatedPeer (peer);
-	}
-
 	const JniHandleOwnership ImplicitPeerOwnership = JniHandleOwnership.DoNotTransfer | JniHandleOwnership.DoNotRegister;
 
 	static bool ShouldActivateClosedGenericTarget (
@@ -653,7 +647,12 @@ struct JniProxyCacheBuilder
 		}
 
 		multiple ??= new List<JavaPeerProxy> (2) { firstProxy };
-		multiple.Add (proxy);
+		// Debug collects separate library universes, so generator alias ordering is not enough.
+		if (multiple [0].TargetType.IsGenericTypeDefinition && !proxy.TargetType.IsGenericTypeDefinition) {
+			multiple.Insert (0, proxy);
+		} else {
+			multiple.Add (proxy);
+		}
 	}
 
 	public object Build ()

@@ -95,6 +95,65 @@ namespace Xamarin.Android.Build.Tests
 			StartActivityAndAssert (proj);
 		}
 
+		[Test]
+		public void TrimmableTypeMapGenericBindingAliases (
+			[Values] bool reverseReferences)
+		{
+			const string success = "NON_GENERIC_BINDING_ACTIVATED";
+			var proj = new XamarinAndroidApplicationProject (
+				packageName: PackageUtils.MakePackageName (AndroidRuntime.CoreCLR, "genericalias"));
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.SetDefaultTargetDevice ();
+			var caseDirectory = Path.Combine (XABuildPaths.TopDirectory, "tests", "TrimmingTests", "Cases", "GenericBindingAliases");
+			var libraries = new [] { ("AGenericBinding", "GenericPeer.cs"), ("ZNonGenericBinding", "NonGenericPeer.cs") };
+			foreach (var (name, source) in reverseReferences ? libraries.Reverse () : libraries) {
+				var library = new XamarinAndroidLibraryProject { ProjectName = name };
+				library.Sources.Add (new BuildItem.Source (source) {
+					TextContent = () => File.ReadAllText (Path.Combine (caseDirectory, name, source)),
+				});
+				library.AndroidResources.Clear ();
+				library.SetProperty ("AndroidGenerateResourceDesigner", "false");
+				proj.AddReference (library);
+				proj.OtherBuildItems.Add (new BuildItem ("TrimmerRootAssembly", library.ProjectName));
+				using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, library.ProjectName));
+				Assert.IsTrue (libraryBuilder.Build (library), $"{library.ProjectName} should build.");
+			}
+			proj.AndroidJavaSources.Add (new AndroidItem.AndroidJavaSource ("example/AliasPeer.java") {
+				TextContent = () => "package example; public class AliasPeer {}",
+				Encoding = new UTF8Encoding (encoderShouldEmitUTF8Identifier: false),
+				Metadata = { { "Bind", "False" } },
+			});
+			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", """
+				var runtime = Java.Interop.JniEnvironment.Runtime;
+				var mappedType = runtime.TypeManager.GetType (new Java.Interop.JniTypeSignature ("example/AliasPeer"));
+				var reference = new Java.Interop.JniObjectReference (
+					Android.Runtime.JNIEnv.CreateInstance ("example/AliasPeer", "()V"), Java.Interop.JniObjectReferenceType.Local);
+				using var peer = runtime.ValueManager.CreatePeer (
+					ref reference, Java.Interop.JniObjectReferenceOptions.CopyAndDispose, targetType: null);
+				using var genericPeer = Java.Lang.Object.GetObject<A.GenericPeer<Java.Lang.Object>> (
+					Android.Runtime.JNIEnv.CreateInstance ("example/AliasPeer", "()V"), Android.Runtime.JniHandleOwnership.TransferLocalRef);
+				if (mappedType != typeof (Z.NonGenericPeer) || peer?.GetType () != typeof (Z.NonGenericPeer) ||
+						genericPeer?.GetType () != typeof (A.GenericPeer<Java.Lang.Object>)) {
+					throw new InvalidOperationException ($"Wrong peers: {mappedType}, {peer?.GetType ()}, {genericPeer?.GetType ()}");
+				}
+				Android.Util.Log.Info ("GenericAliases", "NON_GENERIC_BINDING_ACTIVATED");
+				""");
+
+			using var builder = CreateApkBuilder (Path.Combine ("temp", TestName, "App"));
+			Assert.IsTrue (builder.Install (proj), "The two-library alias app should install.");
+			ClearAdbLogcat ();
+			AdbStartActivity ($"{proj.PackageName}/{proj.JavaPackageName}.MainActivity");
+			try {
+				Assert.IsTrue (MonitorAdbLogcat (line => line.Contains (success, StringComparison.Ordinal),
+					Path.Combine (Root, builder.ProjectDirectory, "generic-alias-logcat.log"),
+					ActivityStartTimeoutInSeconds),
+					"Untyped activation should use the non-generic binding and closed-generic activation should still work.");
+			} finally {
+				Assert.IsTrue (builder.Uninstall (proj), "The alias app should uninstall.");
+			}
+		}
+
 		[TestCase (true)]
 		[TestCase (false)]
 		public void CoreCLRAssemblyStoreConcurrentLoads (bool compressed)
@@ -1046,7 +1105,8 @@ $@"button.ViewTreeObserver.GlobalLayout += Button_ViewTreeObserver_GlobalLayout;
 		[Test]
 		public void TabLayoutOnTabSelectedListener2_ShouldFire_OnActivityLaunch ()
 		{
-			const string expectedLogcatOutput = "OnTabSelected called!";
+			// The monitor checks buffered logcat before launching, so use a per-run marker.
+			var expectedLogcatOutput = $"OnTabSelected called! {Guid.NewGuid ():N}";
 
 			var proj = new XamarinAndroidApplicationProject {
 				PackageReferences = {
@@ -1073,7 +1133,7 @@ $@"button.ViewTreeObserver.GlobalLayout += Button_ViewTreeObserver_GlobalLayout;
 
 		public void OnTabSelected (TabLayout.Tab tab)
 		{
-			Android.Util.Log.Debug ("TabLayoutTest", "OnTabSelected called!");
+			Android.Util.Log.Info ("TabLayoutTest", "${EXPECTED_LOGCAT_OUTPUT}");
 		}
 
 		public void OnTabUnselected (TabLayout.Tab tab)
@@ -1082,16 +1142,19 @@ $@"button.ViewTreeObserver.GlobalLayout += Button_ViewTreeObserver_GlobalLayout;
 
 		public void OnTabReselected (TabLayout.Tab tab)
 		{
-""");
+""")
+				.Replace ("${EXPECTED_LOGCAT_OUTPUT}", expectedLogcatOutput, StringComparison.Ordinal);
 
 			builder = CreateApkBuilder (Path.Combine ("temp", "TabLayoutOnTabSelectedListener2"));
 			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
 			ClearAdbLogcat ();
-			RunProjectAndAssert (proj, builder);
+			if (!MonitorAdbLogcat (line => line.Contains (expectedLogcatOutput, StringComparison.Ordinal),
+				Path.Combine (Root, builder.ProjectDirectory, "tab-selected-logcat.log"), ActivityStartTimeoutInSeconds,
+				onMonitoringStarted: () => RunProjectAndAssert (proj, builder, doNotCleanupOnUpdate: true))) {
+				Assert.Fail ($"Output did not contain {expectedLogcatOutput}!\n{RunAdbCommand ("logcat -d -s TabLayoutTest:I AndroidRuntime:V *:F")}");
+			}
 			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
 				Path.Combine (Root, builder.ProjectDirectory, "startup-logcat.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
-			Assert.IsTrue (MonitorAdbLogcat (line => line.Contains (expectedLogcatOutput),
-				Path.Combine (Root, builder.ProjectDirectory, "tab-selected-logcat.log"), 60), $"Output did not contain {expectedLogcatOutput}!");
 		}
 
 		[Test]
@@ -1621,16 +1684,13 @@ using System.Runtime.Serialization.Json;
 				return;
 			}
 
-			if (testOnly && runtime == AndroidRuntime.NativeAOT) {
-				// TODO: NativeAOT Release deploys an app bundle through InstallApkSet, which does not pass
-				// bundletool's `--allow-test-only`, so installing a test-only bundle fails with INSTALL_FAILED_TEST_ONLY.
-				Assert.Ignore ("Installing a test-only app bundle fails with INSTALL_FAILED_TEST_ONLY.");
-			}
-
 			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
 				IsRelease = isRelease,
 			};
 			proj.SetRuntime (runtime);
+			proj.SetDefaultTargetDevice ();
+			if (runtime == AndroidRuntime.CoreCLR)
+				proj.SetProperty ("AndroidPackageFormat", "aab");
 			proj.SetProperty ("ApplicationId", "com.i.should.get.overridden.by.the.manifest");
 			if (testOnly)
 				proj.AndroidManifest = proj.AndroidManifest.Replace ("<application", "<application android:testOnly=\"true\"");
@@ -1638,6 +1698,7 @@ using System.Runtime.Serialization.Json;
 			proj.SetRuntimeIdentifiers (new[] { DeviceAbi });
 			builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_DeployAppBundle"), "The app bundle should be installed.");
 			RunProjectAndAssert (proj, builder);
 
 			var didStart = WaitForActivityToStart (proj.PackageName, "MainActivity",
