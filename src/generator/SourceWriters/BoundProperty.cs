@@ -13,8 +13,9 @@ namespace generator.SourceWriters
 	{
 		readonly MethodCallback getter_callback;
 		readonly MethodCallback setter_callback;
+		List<string> disabled_warnings;
 
-		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false)
+		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false, bool omitObsolete = false, bool? isObsoleteContext = null)
 		{
 			Name = property.AdjustedName;
 			ExplicitInterfaceImplementation = property.ExplicitInterface;
@@ -28,7 +29,6 @@ namespace generator.SourceWriters
 
 			if (is_virtual && withCallbacks) {
 				IsVirtual = true;
-				IsShadow = gen.RequiresNew (property);
 
 				getter_callback = new MethodCallback (gen, property.Getter, opt, property.AdjustedName, false);
 
@@ -36,7 +36,8 @@ namespace generator.SourceWriters
 					setter_callback = new MethodCallback (gen, property.Setter, opt, property.AdjustedName, false);
 			}
 
-			if (forceOverride || ShouldForceOverride (property)) {
+			var forced_adapter_override = !forceOverride && ShouldForceOverride (property);
+			if (forceOverride || forced_adapter_override) {
 				IsVirtual = false;
 				IsOverride = true;
 			}
@@ -66,26 +67,36 @@ namespace generator.SourceWriters
 			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "none", StringComparison.OrdinalIgnoreCase)) {
 				IsVirtual = false;
 				IsOverride = false;
+			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "new", StringComparison.OrdinalIgnoreCase)) {
+				IsVirtual = false;
+				IsOverride = false;
+				IsShadow = true;
 			}
 
-			// Add [Obsolete] or [ObsoletedOSPlatform]
-			if (property.IsWholePropertyDeprecated) {
-				// This case applies [Obsolete] to the entire property
-				SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter.DeprecatedSince);
-			} else {
-				// This case applies [Obsolete] to just the getter
-				if (property.Getter?.Deprecated != null)
-					SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter?.DeprecatedSince);
+			if (!IsOverride && !ExplicitInterfaceImplementation.HasValue () && gen.RequiresNew (property, opt))
+				IsShadow = true;
 
-				// This case applies [Obsolete] to just the setter
-				if (property.Setter?.Deprecated != null)
-					SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, deprecatedSince: property.Setter?.DeprecatedSince);
+			// Add [Obsolete] or [ObsoletedOSPlatform]
+			if (!omitObsolete) {
+				if (property.IsWholePropertyDeprecated) {
+					// This case applies [Obsolete] to the entire property
+					SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter.DeprecatedSince);
+				} else {
+					// This case applies [Obsolete] to just the getter
+					if (property.Getter?.Deprecated != null)
+						SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter?.DeprecatedSince);
+
+					// This case applies [Obsolete] to just the setter
+					if (property.Setter?.Deprecated != null)
+						SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, deprecatedSince: property.Setter?.DeprecatedSince);
+				}
 			}
 
 			SourceWriterExtensions.AddRestrictToWarning (GetterAttributes, property.Getter.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddRestrictToWarning (SetterAttributes, property.Setter?.AnnotatedVisibility, false, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);
+			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
 
 			SourceWriterExtensions.AddMethodCustomAttributes (GetterAttributes, property.Getter);
 
@@ -119,6 +130,20 @@ namespace generator.SourceWriters
 			}
 
 			AddJavadocs (property);
+
+			var hasObsoleteAttr = Attributes.OfType<ObsoleteAttr> ().Any ();
+			var hasAccessorObsoleteAttr = GetterAttributes.OfType<ObsoleteAttr> ().Any () || SetterAttributes.OfType<ObsoleteAttr> ().Any ();
+			var inObsoleteContext = isObsoleteContext ?? SourceWriterExtensions.IsTypeObsolete (gen, opt);
+
+			if (!inObsoleteContext && !hasObsoleteAttr && SourceWriterExtensions.ReferencesObsoleteType (property, opt))
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0618");
+
+			if (IsOverride && string.IsNullOrEmpty (ExplicitInterfaceImplementation) && (hasObsoleteAttr || hasAccessorObsoleteAttr) &&
+					!SourceWriterExtensions.WillBasePropertyEmitObsolete (gen, property, opt))
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0809");
+
+			if (opt.SupportNullableReferenceTypes && forced_adapter_override)
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "8764");
 		}
 
 		public override void Write (CodeWriter writer)
@@ -127,7 +152,7 @@ namespace generator.SourceWriters
 			getter_callback?.Write (writer);
 			setter_callback?.Write (writer);
 
-			base.Write (writer);
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () => base.Write (writer));
 		}
 
 		bool ShouldForceOverride (Property property)

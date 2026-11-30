@@ -133,9 +133,10 @@ namespace Java.Interop
 
 				// Class names here are binary/JNI names, so `NewStringUTF()` lets the fallback
 				// avoid a managed UTF-16 allocation while still calling `Class.forName()`.
-				Span<byte> javaName = classname.Length + 1 <= 256
-					? stackalloc byte [classname.Length + 1]
-					: new byte [classname.Length + 1];
+				int javaNameLength = checked (classname.Length + 1);
+				Span<byte> javaName = javaNameLength <= 256
+					? stackalloc byte [javaNameLength]
+					: new byte [javaNameLength];
 
 				classname.Replace (javaName, (byte) '/', (byte) '.');
 				javaName [classname.Length] = 0;
@@ -161,15 +162,11 @@ namespace Java.Interop
 			/// </safety>
 			static unsafe bool TryRawFindClass (IntPtr env, string classname, out IntPtr klass, out IntPtr thrown)
 			{
-				var _classname_ptr = Marshal.StringToCoTaskMemUTF8 (classname);
+				using var nativeName = new JniUtf8String (classname);
 				unsafe {
-					// SAFETY: This helper owns the UTF8 allocation until JNI and exception polling finish; env comes from the calling thread's JniEnvironmentInfo.
-					klass   = JniNativeMethods.FindClass (env, _classname_ptr);
+					// SAFETY: This helper owns the terminated allocation through lookup and exception polling; env belongs to this thread.
+					klass   = JniNativeMethods.FindClass (env, nativeName.Pointer);
 					thrown  = JniNativeMethods.ExceptionOccurred (env);
-				}
-				unsafe {
-					// SAFETY: Release only this call's CoTaskMemUTF8 allocation after JNI has finished reading it.
-					Marshal.ZeroFreeCoTaskMemUTF8 (_classname_ptr);
 				}
 				if (thrown == IntPtr.Zero) {
 					return true;
@@ -327,18 +324,21 @@ namespace Java.Interop
 				// data, which corrupts the registered method names. See https://github.com/dotnet/android/issues/11633.
 				const int MaxStackAllocatedNativeMethods = 32;
 				bool useStackAllocatedBuffers = numMethods <= MaxStackAllocatedNativeMethods;
+				int unmanagedStringCount = checked (numMethods * 2);
 				Span<JniNativeMethod> natives = useStackAllocatedBuffers
 					? stackalloc JniNativeMethod [numMethods]
 					: new JniNativeMethod [numMethods];
 				Span<IntPtr> unmanagedStrings = useStackAllocatedBuffers
-					? stackalloc IntPtr [numMethods * 2]
-					: new IntPtr [numMethods * 2];
+					? stackalloc IntPtr [unmanagedStringCount]
+					: new IntPtr [unmanagedStringCount];
 				unmanagedStrings.Clear ();
 				try {
 					for (int i = 0; i < numMethods; ++i) {
 						var m       = methods [i];
 						if (m.Marshaler == null)
 							throw new ArgumentException ($"JniNativeMethodRegistration[{i}] ({m.Name}{m.Signature}) has a null Marshaler delegate.", nameof (methods));
+						ArgumentNullException.ThrowIfNull (m.Name, nameof (m.Name));
+						ArgumentNullException.ThrowIfNull (m.Signature, nameof (m.Signature));
 						IntPtr name = Marshal.StringToCoTaskMemUTF8 (m.Name);
 						unmanagedStrings [i * 2] = name;
 						IntPtr sig  = Marshal.StringToCoTaskMemUTF8 (m.Signature);
@@ -364,11 +364,12 @@ namespace Java.Interop
 
 			/// <summary>
 			/// Registers JNI native methods using blittable <see cref="JniNativeMethod"/> structs
-			/// with raw function pointers and UTF-8 name/signature pointers.
+			/// with raw function pointers and NUL-terminated JNI modified UTF-8 name/signature pointers.
 			/// Calls the JNI RegisterNatives function directly without delegate marshaling.
+			/// Malformed or truncated UTF-8 throws <see cref="ArgumentException"/> before JNI reads it.
 			/// </summary>
 			/// <safety>
-			/// Each method's name and signature must address readable NUL-terminated UTF-8 memory
+			/// Each method's name and signature must address readable NUL-terminated JNI modified UTF-8 memory
 			/// through this call. Each callback must match its JNI descriptor's ABI, including
 			/// the leading JNIEnv and receiver/class pointers. Keep callback storage callable and
 			/// rooted for as long as JNI can invoke it, including after failed or partial registration.
@@ -383,6 +384,13 @@ namespace Java.Interop
 			{
 				if (!type.IsValid)
 					throw new ArgumentException ("Handle must be valid.", nameof (type));
+
+				foreach (var method in methods) {
+					unsafe {
+						// SAFETY: The caller retains every descriptor string through registration.
+						method.EnsureValidModifiedUtf8Strings ();
+					}
+				}
 
 				IntPtr env = JniEnvironment.EnvironmentPointer;
 				int r;
@@ -419,49 +427,41 @@ namespace Java.Interop
 			}
 
 			/// <summary>
-			/// Finds a Java class using a null-terminated UTF-8 class name span.
-			/// Use with <c>"java/lang/Object"u8</c> literals to avoid string marshalling overhead.
+			/// Finds a Java class using a UTF-8 class name span, ending at the span length or an earlier NUL byte.
 			/// </summary>
 			/// <safety>
-			/// The caller must ensure the backing storage remains readable and NUL-terminated
-			/// for the duration of the call. C# UTF-8 literals provide a
-			/// terminator immediately beyond the span length; copies and slices do not carry that guarantee.
-			/// Keep the backing bytes readable and unchanged until completion, including failure;
-			/// another thread must not mutate or reclaim an alias. The wrapper pins managed
-			/// backing storage during the JNI read.
+			/// Keep the bytes in <paramref name="classname"/> readable and unchanged until completion,
+			/// including failure; another thread must not mutate or reclaim an alias. The wrapper pins
+			/// managed backing storage during the JNI read.
 			/// </safety>
 			public static unsafe JniObjectReference FindClass (ReadOnlySpan<byte> classname)
 			{
-				// SAFETY: The caller guarantees the terminator and byte lifetime; lookup pins the span only for JNI's synchronous read.
+				// SAFETY: The caller keeps the span readable and unchanged; lookup bounds reads to the span length or an earlier NUL.
 				return unsafe (TryFindClass (classname, throwOnError: true));
 			}
 
 			/// <summary>
-			/// Tries to find a Java class using a null-terminated UTF-8 class name span.
+			/// Tries to find a Java class using a UTF-8 class name span, ending at the span length or an earlier NUL byte.
 			/// Returns <c>true</c> if the class was found, <c>false</c> otherwise.
 			/// </summary>
 			/// <safety>
-			/// The caller must ensure the backing storage remains readable and NUL-terminated
-			/// for the duration of the call. C# UTF-8 literals provide a
-			/// terminator immediately beyond the span length; copies and slices do not carry that guarantee.
-			/// Keep the backing bytes readable and unchanged until completion, including failure;
-			/// another thread must not mutate or reclaim an alias. The wrapper pins managed
-			/// backing storage during the JNI read.
+			/// Keep the bytes in <paramref name="classname"/> readable and unchanged until completion,
+			/// including failure; another thread must not mutate or reclaim an alias. The wrapper pins
+			/// managed backing storage during the JNI read.
 			/// </safety>
 			public static unsafe bool TryFindClass (ReadOnlySpan<byte> classname, out JniObjectReference instance)
 			{
-				// SAFETY: The caller supplies readable terminated bytes through failed or successful lookup; the helper owns JNI pinning.
+				// SAFETY: The caller keeps the span readable and unchanged; lookup bounds reads to the span length or an earlier NUL.
 				instance = unsafe (TryFindClass (classname, throwOnError: false));
 				return instance.IsValid;
 			}
 
 			/// <safety>
-			/// <paramref name="classname"/> must have readable, unchanged NUL-terminated backing
-			/// storage through lookup and fallback, even when the terminator is beyond its length.
+			/// <paramref name="classname"/> must remain readable and unchanged through lookup and fallback.
 			/// </safety>
 			static unsafe JniObjectReference TryFindClass (ReadOnlySpan<byte> classname, bool throwOnError)
 			{
-				if (classname.Length == 0)
+				if (classname.Length == 0 || classname [0] == 0)
 					throw new ArgumentException ("'classname' cannot be a zero-length string.", nameof (classname));
 
 				var info = JniEnvironment.CurrentInfo;
@@ -472,16 +472,16 @@ namespace Java.Interop
 				// Convert dot-separated names (e.g. "java.lang.Object"u8) to JNI form ("java/lang/Object")
 				// before calling FindClass, because ART's CheckJNI aborts the process on dot-separated names.
 				bool hasDots = classname.Slice (0, nameLength).IndexOf ((byte) '.') >= 0;
-				if (!hasDots) {
-					// SAFETY: No copy is made; the caller's termination guarantee applies to the pinned classname storage.
+				if (terminator >= 0 && !hasDots) {
+					// SAFETY: classname contains an in-bounds NUL terminator and no dots, so pinning it directly cannot read past classname.Length.
 					return unsafe (TryFindClassFromPtr (info, classname, classname, terminator, throwOnError));
 				}
 
-				Span<byte> jniClassName = nameLength + 1 <= 256
-					? stackalloc byte [nameLength + 1]
-					: new byte [nameLength + 1];
-				for (int i = 0; i < nameLength; ++i)
-					jniClassName [i] = classname [i] == (byte) '.' ? (byte) '/' : classname [i];
+				int jniClassNameLength = checked (nameLength + 1);
+				Span<byte> jniClassName = jniClassNameLength <= 256
+					? stackalloc byte [jniClassNameLength]
+					: new byte [jniClassNameLength];
+				classname.Slice (0, nameLength).Replace (jniClassName, (byte) '.', (byte) '/');
 				jniClassName [nameLength] = 0;
 
 				// SAFETY: jniClassName owns its appended NUL; the original caller-owned span remains readable for bounded fallback conversion.
