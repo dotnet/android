@@ -330,10 +330,7 @@ namespace Android.Runtime {
 
 		protected override IEnumerable<Type> GetTypesForSimpleReference (string jniSimpleReference)
 		{
-			string lookupReference = RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference
-				: jniSimpleReference;
-
+			string lookupReference = JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference;
 			foreach (var ti in base.GetTypesForSimpleReference (lookupReference))
 				yield return ti;
 
@@ -344,9 +341,7 @@ namespace Android.Runtime {
 
 		protected override Type? GetTypeForSimpleReference (string jniSimpleReference)
 		{
-			string lookupReference = RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference
-				: jniSimpleReference;
+			string lookupReference = JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference;
 			var type = base.GetTypeForSimpleReference (lookupReference);
 			if (type != null) {
 				return type;
@@ -359,7 +354,7 @@ namespace Android.Runtime {
 		{
 			string? j = JNIEnv.TypemapManagedToJava (type);
 			if (j != null) {
-				return RuntimeFeature.JniRemapping ? GetReplacementTypeCore (j) ?? j : j;
+				return GetReplacementTypeCore (j) ?? j;
 			}
 			// Intentionally don't call base.GetSimpleReference(type): Android's
 			// non-trimmable runtime uses the generated/registered typemap, not
@@ -370,9 +365,7 @@ namespace Android.Runtime {
 		protected override IEnumerable<string> GetSimpleReferences (Type type)
 		{
 			string? j = JNIEnv.TypemapManagedToJava (type);
-			if (RuntimeFeature.JniRemapping) {
-				j = GetReplacementTypeCore (j) ?? j;
-			}
+			j	   = GetReplacementTypeCore (j) ?? j;
 
 			if (j != null) {
 				return [j];
@@ -383,57 +376,22 @@ namespace Android.Runtime {
 
 		protected override IReadOnlyList<string>? GetStaticMethodFallbackTypesCore (string jniSimpleReference)
 		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetStaticMethodFallbackTypes (jniSimpleReference, useReplacementTypes: true)
-				: JniStaticMethodFallback.GetTypes (jniSimpleReference);
+			return JniRemappingLookup.GetStaticMethodFallbackTypes (jniSimpleReference, useReplacementTypes: true);
 		}
 
 		protected override string? GetReplacementTypeCore (string? jniSimpleReference)
 		{
-			return RuntimeFeature.JniRemapping ? JniRemappingLookup.GetReplacementType (jniSimpleReference) : null;
-		}
-
-		protected override void GetReplacementTypeInfoCore (string jniSimpleReference, out string? replacement, out IntPtr replacementUtf8)
-		{
-			replacement = null;
-			replacementUtf8 = RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementTypeUtf8 (jniSimpleReference)
-				: IntPtr.Zero;
+			return JniRemappingLookup.GetReplacementType (jniSimpleReference);
 		}
 
 		protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (string jniSourceType, string jniMethodName, string jniMethodSignature)
 		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature)
-				: null;
+			return JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature);
 		}
 
 		protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (string jniSourceType, ReadOnlySpan<char> jniMethodName, ReadOnlySpan<char> jniMethodSignature)
 		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature)
-				: null;
-		}
-
-		protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (IntPtr jniSourceTypeUtf8, ReadOnlySpan<char> jniMethodName, ReadOnlySpan<char> jniMethodSignature)
-		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementMethodInfo (jniSourceTypeUtf8, jniMethodName, jniMethodSignature)
-				: null;
-		}
-
-		protected override JniRuntime.ReplacementFieldInfo? GetReplacementFieldInfoCore (string jniSourceType, string jniFieldName, string jniFieldSignature)
-		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementFieldInfo (jniSourceType, jniFieldName, jniFieldSignature)
-				: null;
-		}
-
-		protected override JniRuntime.ReplacementFieldInfo? GetReplacementFieldInfoCore (string jniSourceType, ReadOnlySpan<char> jniFieldName, ReadOnlySpan<char> jniFieldSignature)
-		{
-			return RuntimeFeature.JniRemapping
-				? JniRemappingLookup.GetReplacementFieldInfo (jniSourceType, jniFieldName, jniFieldSignature)
-				: null;
+			return JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature);
 		}
 
 		protected override Type? GetInvokerTypeCore (Type type)
@@ -533,8 +491,11 @@ namespace Android.Runtime {
 		{
 			try {
 				if (methods.IsEmpty) {
-					if (jniAddNativeMethodRegistrationAttributePresent)
+					if (jniAddNativeMethodRegistrationAttributePresent) {
+#pragma warning disable CS0618 // ReflectionJniTypeManager has not migrated its registration override to spans.
 						base.RegisterNativeMembers (nativeClass, type, methods.ToString ());
+#pragma warning restore CS0618
+					}
 					return;
 				} else if (FastRegisterNativeMembers (nativeClass, type, methods)) {
 					return;
@@ -543,7 +504,9 @@ namespace Android.Runtime {
 				int methodCount = CountMethods (methods);
 				if (methodCount < 1) {
 					if (jniAddNativeMethodRegistrationAttributePresent) {
+#pragma warning disable CS0618 // ReflectionJniTypeManager has not migrated its registration override to spans.
 						base.RegisterNativeMembers (nativeClass, type, methods.ToString ());
+#pragma warning restore CS0618
 					}
 					return;
 				}

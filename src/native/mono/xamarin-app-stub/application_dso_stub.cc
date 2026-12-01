@@ -312,14 +312,3 @@ const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[] = {
 		.replacement = "another/replacement/java/type",
 	},
 };
-
-const JniRemappingData jni_remapping_data {
-	.type_replacements = jni_remapping_type_replacements,
-	.reverse_type_replacements = nullptr,
-	.method_replacement_index = jni_remapping_method_replacement_index,
-	.field_replacement_index = nullptr,
-	.type_replacement_count = 2,
-	.reverse_type_replacement_count = 0,
-	.method_replacement_index_count = 2,
-	.field_replacement_index_count = 0,
-};

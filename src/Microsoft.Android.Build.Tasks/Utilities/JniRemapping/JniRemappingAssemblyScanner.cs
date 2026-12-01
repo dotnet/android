@@ -46,16 +46,6 @@ namespace Microsoft.Android.Tasks.JniRemapping
 			foreach (MethodDefinitionHandle methodHandle in type.GetMethods ()) {
 				ScanMethod (reader, mapping, log, ownerJniName, methodHandle);
 			}
-
-			foreach (FieldDefinitionHandle fieldHandle in type.GetFields ()) {
-				ScanFieldLikeMember (reader, mapping, log, ownerJniName, reader.GetFieldDefinition (fieldHandle).GetCustomAttributes ());
-			}
-			foreach (PropertyDefinitionHandle propertyHandle in type.GetProperties ()) {
-				ScanFieldLikeMember (reader, mapping, log, ownerJniName, reader.GetPropertyDefinition (propertyHandle).GetCustomAttributes ());
-			}
-			foreach (EventDefinitionHandle eventHandle in type.GetEvents ()) {
-				ScanFieldLikeMember (reader, mapping, log, ownerJniName, reader.GetEventDefinition (eventHandle).GetCustomAttributes ());
-			}
 		}
 
 		static string? ResolveOwnerJniName (MetadataReader reader, TaskLoggingHelper log,
@@ -162,25 +152,6 @@ namespace Microsoft.Android.Tasks.JniRemapping
 					mapping.TryGetRenamedMethod (ownerJniName, R8Mapping.JniMemberNameToMappingName (methodName), parameterTypes, returnType, out _);
 				} else {
 					mapping.TryGetRenamedMethodByNameOnly (ownerJniName, R8Mapping.JniMemberNameToMappingName (methodName), out _);
-				}
-			}
-		}
-
-		static void ScanFieldLikeMember (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log,
-			string? ownerJniName, CustomAttributeHandleCollection attributes)
-		{
-			if (ownerJniName == null) {
-				return;
-			}
-
-			foreach (CustomAttributeHandle attributeHandle in attributes) {
-				CustomAttribute attribute = reader.GetCustomAttribute (attributeHandle);
-				if (reader.GetCustomAttributeFullName (attribute, log) != RegisterAttributeFullName) {
-					continue;
-				}
-				var arguments = attribute.GetCustomAttributeArguments ().FixedArguments;
-				if (arguments.Length > 0 && arguments [0].Value is string fieldName && fieldName.Length > 0) {
-					mapping.RecordFieldAccess (ownerJniName, fieldName);
 				}
 			}
 		}

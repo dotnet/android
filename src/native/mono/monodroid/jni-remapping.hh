@@ -1,6 +1,8 @@
 #if !defined (__JNI_REMAPPING_HH)
 #define __JNI_REMAPPING_HH
 
+#include <mono/utils/mono-publib.h>
+
 #include "xamarin-app.hh"
 
 namespace xamarin::android::internal
@@ -8,11 +10,12 @@ namespace xamarin::android::internal
 	class JniRemapping final
 	{
 	public:
-		static auto is_in_use () noexcept -> bool;
-		static auto lookup_replacement_type (const char *jniSimpleReference) noexcept -> const char*;
-		static auto lookup_reverse_type (const char *jniSimpleReference) noexcept -> const char*;
-		static auto lookup_replacement_method_info (const char *jniSourceType, const char *jniMethodName, const char *jniMethodSignature) noexcept -> const JniRemappingReplacementMethod*;
-		static auto lookup_replacement_field_info (const char *jniSourceType, const char *jniFieldName, const char *jniFieldSignature) noexcept -> const JniRemappingReplacementField*;
+		static const char* lookup_replacement_type (const char *jniSimpleReference) noexcept;
+		static const JniRemappingReplacementMethod* lookup_replacement_method_info (const char *jniSourceType, const char *jniMethodName, const char *jniMethodSignature) noexcept;
+
+	private:
+		[[gnu::nonnull (2)]]
+		static bool equal (JniRemappingString const& left, const char *right, size_t right_len) noexcept;
 	};
 }
 #endif

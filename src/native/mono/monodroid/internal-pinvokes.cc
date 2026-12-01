@@ -289,15 +289,9 @@ _monodroid_lookup_replacement_method_info (const char *jniSourceType, const char
 	return JniRemapping::lookup_replacement_method_info (jniSourceType, jniMethodName, jniMethodSignature);
 }
 
+// R8 runtime remapping (the only producer of reverse type mappings) is not supported with MonoVM.
 const char*
-_monodroid_lookup_reverse_type (const char *jniSimpleReference)
+_monodroid_lookup_reverse_type ([[maybe_unused]] const char *jniSimpleReference)
 {
-	return JniRemapping::lookup_reverse_type (jniSimpleReference);
+	return nullptr;
 }
-
-const JniRemappingReplacementField*
-_monodroid_lookup_replacement_field_info (const char *jniSourceType, const char *jniFieldName, const char *jniFieldSignature)
-{
-	return JniRemapping::lookup_replacement_field_info (jniSourceType, jniFieldName, jniFieldSignature);
-}
-

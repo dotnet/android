@@ -307,43 +307,8 @@ struct JniRemappingTypeReplacementEntry
 	const char      *replacement;
 };
 
-struct JniRemappingReplacementField
-{
-	const char    *target_type;
-	const char    *target_name;
-	const char    *target_signature;
-};
-
-struct JniRemappingIndexFieldEntry
-{
-	const JniRemappingString           name;
-	const JniRemappingString           signature;
-	const JniRemappingReplacementField replacement;
-};
-
-struct JniRemappingIndexFieldTypeEntry
-{
-	const JniRemappingString           name;
-	const uint32_t                     field_count;
-	const JniRemappingIndexFieldEntry *fields;
-};
-
-// MUST match src/Xamarin.Android.Build.Tasks/Utilities/JniRemappingAssemblyGenerator.cs
-struct JniRemappingData
-{
-	const JniRemappingTypeReplacementEntry *type_replacements;
-	const JniRemappingTypeReplacementEntry *reverse_type_replacements;
-	const JniRemappingIndexTypeEntry       *method_replacement_index;
-	const JniRemappingIndexFieldTypeEntry  *field_replacement_index;
-	const uint32_t                          type_replacement_count;
-	const uint32_t                          reverse_type_replacement_count;
-	const uint32_t                          method_replacement_index_count;
-	const uint32_t                          field_replacement_index_count;
-};
-
 MONO_API MONO_API_EXPORT const JniRemappingIndexTypeEntry jni_remapping_method_replacement_index[];
 MONO_API MONO_API_EXPORT const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[];
-MONO_API MONO_API_EXPORT const JniRemappingData jni_remapping_data;
 
 MONO_API MONO_API_EXPORT const uint64_t format_tag;
 

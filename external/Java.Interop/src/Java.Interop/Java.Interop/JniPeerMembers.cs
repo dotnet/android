@@ -41,8 +41,6 @@ namespace Java.Interop {
 
 		static JniPeerTypeNameInfo GetReplacementType (string jniPeerTypeName)
 		{
-			if (jniPeerTypeName == null)
-				throw new ArgumentNullException (nameof (jniPeerTypeName));
 			var typeManager = JniEnvironment.Runtime.TypeManager;
 			typeManager.GetReplacementTypeInfo (jniPeerTypeName, out var replacement, out var replacementUtf8);
 			return new JniPeerTypeNameInfo (jniPeerTypeName, replacement, replacementUtf8);
@@ -86,7 +84,7 @@ namespace Java.Interop {
 
 		static JniPeerMembers CreatePeerMembers (string jniPeerTypeName, Type managedPeerType)
 		{
-			return new JniPeerMembers (GetReplacementType (jniPeerTypeName), managedPeerType, checkManagedPeerType: false);
+			return new JniPeerMembers (new JniPeerTypeNameInfo (jniPeerTypeName, null, IntPtr.Zero), managedPeerType, checkManagedPeerType: false);
 		}
 
 		JniType?            jniPeerType;
@@ -147,25 +145,6 @@ namespace Java.Interop {
 			return Interlocked.CompareExchange (ref dictionary, candidate, null) ?? candidate;
 		}
 
-		static TValue GetOrAdd<TKey, TValue, TState> (
-			ConcurrentDictionary<TKey, TValue> dictionary,
-			TKey key,
-			Func<TKey, TState, TValue> valueFactory,
-			TState state,
-			Action<TValue> dispose)
-			where TKey : notnull
-			where TValue : class
-		{
-			if (dictionary.TryGetValue (key, out var value))
-				return value;
-
-			var candidate = valueFactory (key, state);
-			value = dictionary.GetOrAdd (key, candidate);
-			if (!ReferenceEquals (value, candidate))
-				dispose (candidate);
-			return value;
-		}
-
 		static void Clear<TKey, TValue> (ref ConcurrentDictionary<TKey, TValue>? dictionary, Action<TValue>? dispose = null)
 			where TKey : notnull
 		{
@@ -181,14 +160,14 @@ namespace Java.Interop {
 
 		protected virtual void Dispose (bool disposing)
 		{
-			if (!disposing)
+			if (!disposing || jniPeerType == null)
 				return;
 
 			instanceMethods.Dispose ();
 			instanceFields.Dispose ();
 			staticMethods.Dispose ();
 			staticFields.Dispose ();
-			jniPeerType?.Dispose ();
+			jniPeerType.Dispose ();
 
 			jniPeerType     = null;
 		}
@@ -221,7 +200,13 @@ namespace Java.Interop {
 
 		static JniType CreateTargetType (JniRuntime.ReplacementMethodInfo info, JniPeerMembers fallback)
 		{
-			return CreateTargetType (info, fallback.JniPeerTypeName);
+			if (info.TargetJniTypeUtf8 != IntPtr.Zero)
+				return new JniType (info.TargetJniTypeUtf8);
+			if (info.TargetJniType != null)
+				return new JniType (info.TargetJniType);
+			return fallback.jniPeerTypeNameUtf8 != IntPtr.Zero
+				? new JniType (fallback.jniPeerTypeNameUtf8)
+				: new JniType (fallback.jniPeerTypeName ?? fallback.sourceJniPeerTypeName);
 		}
 
 		static JniType CreateTargetType (JniRuntime.ReplacementMethodInfo info, string fallbackTypeName)
@@ -368,31 +353,6 @@ namespace Java.Interop {
 			return null;
 		}
 
-		internal static JniRuntime.ReplacementFieldInfo? GetReplacementFieldInfo (
-			string jniTypeName,
-			ReadOnlySpan<char> field,
-			ReadOnlySpan<char> signature)
-		{
-			return JniEnvironment.Runtime.TypeManager.GetReplacementFieldInfo (jniTypeName, field, signature);
-		}
-
-		internal static JniRuntime.ReplacementFieldInfo? GetBaseReplacementFieldInfo (
-			Type managedPeerType,
-			ReadOnlySpan<char> field,
-			ReadOnlySpan<char> signature)
-		{
-			if (!RuntimeFeature.JniRemapping)
-				return null;
-			var typeManager = JniEnvironment.Runtime.TypeManager;
-			foreach (var effectiveBaseType in GetEffectiveBaseTypeNames (typeManager, managedPeerType)) {
-				var info = typeManager.GetReplacementFieldInfo (effectiveBaseType, field, signature);
-				if (info != null) {
-					return info;
-				}
-			}
-			return null;
-		}
-
 		// JNI member lookup searches superclasses, so a direct hit may be an unrelated
 		// base member that R8 renamed to the requested name. A member found through the
 		// superclass with the same ID is inherited rather than declared by `type`.
@@ -402,30 +362,6 @@ namespace Java.Interop {
 			return superclass == null ||
 				!superclass.TryGetInstanceMethod (name, signature, out var inherited) ||
 				inherited.ID != method.ID;
-		}
-
-		internal static bool IsStaticMethodDeclaredBy (JniType type, JniMethodInfo method, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
-		{
-			using var superclass = type.GetSuperclass ();
-			return superclass == null ||
-				!superclass.TryGetStaticMethod (name, signature, out var inherited) ||
-				inherited.ID != method.ID;
-		}
-
-		internal static bool IsInstanceFieldDeclaredBy (JniType type, JniFieldInfo field, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
-		{
-			using var superclass = type.GetSuperclass ();
-			return superclass == null ||
-				!superclass.TryGetInstanceField (name, signature, out var inherited) ||
-				inherited.ID != field.ID;
-		}
-
-		internal static bool IsStaticFieldDeclaredBy (JniType type, JniFieldInfo field, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
-		{
-			using var superclass = type.GetSuperclass ();
-			return superclass == null ||
-				!superclass.TryGetStaticField (name, signature, out var inherited) ||
-				inherited.ID != field.ID;
 		}
 
 		internal static void AssertSelf (IJavaPeerable self)

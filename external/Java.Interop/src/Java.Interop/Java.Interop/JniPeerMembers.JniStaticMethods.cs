@@ -21,21 +21,16 @@ namespace Java.Interop
 
 		internal void Dispose ()
 		{
-			Clear (ref staticMethods, static method => method.StaticRedirect?.Dispose ());
+			Clear (ref staticMethods);
 		}
 
 		public JniMethodInfo GetMethodInfo (string encodedMember)
 		{
-			return GetOrAdd (
-				StaticMethods,
-				encodedMember,
-				static (member, methods) => {
-					ReadOnlySpan<char> method, signature;
-					JniPeerMembers.GetNameAndSignature (member, out method, out signature);
-					return methods.GetMethodInfo (method, signature);
-				},
-				this,
-				static method => method.StaticRedirect?.Dispose ());
+			return StaticMethods.GetOrAdd (encodedMember, static (member, methods) => {
+				ReadOnlySpan<char> method, signature;
+				JniPeerMembers.GetNameAndSignature (member, out method, out signature);
+				return methods.GetMethodInfo (method, signature);
+			}, this);
 		}
 
 		JniMethodInfo GetMethodInfo (ReadOnlySpan<char> method, ReadOnlySpan<char> signature)
@@ -44,37 +39,13 @@ namespace Java.Interop
 			var newMethod      = Members.GetReplacementMethodInfo (method, signature);
 			if (newMethod.HasValue) {
 				var info = newMethod.Value;
-				JniType? t = CreateTargetType (info, Members);
-				try {
-					if (TryGetStaticMethod (t, info, method, signature, out m)) {
-						m.StaticRedirect = t;
-						t = null;
-						return m;
-					}
-				} finally {
-					t?.Dispose ();
+				using var t = CreateTargetType (info, Members);
+				if (TryGetStaticMethod (t, info, method, signature, out m)) {
+					return m;
 				}
 			}
-			newMethod = JniPeerMembers.GetBaseReplacementMethodInfo (Members.ManagedPeerType, method, signature);
-			if (Members.JniPeerType.TryGetStaticMethod (method, signature, out var directMethod) &&
-					(!newMethod.HasValue || JniPeerMembers.IsStaticMethodDeclaredBy (Members.JniPeerType, directMethod, method, signature))) {
-				return directMethod;
-			}
-			if (newMethod.HasValue) {
-				var info = newMethod.Value;
-				JniType? t = CreateTargetType (info, Members);
-				try {
-					if (TryGetStaticMethod (t, info, method, signature, out m)) {
-						m.StaticRedirect = t;
-						t = null;
-						return m;
-					}
-				} finally {
-					t?.Dispose ();
-				}
-			}
-			if (directMethod != null) {
-				return directMethod;
+			if (Members.JniPeerType.TryGetStaticMethod (method, signature, out m)) {
+				return m;
 			}
 			m   = FindInFallbackTypes (method, signature);
 			if (m != null) {

@@ -19,16 +19,11 @@ namespace Xamarin.Android.Tasks
 		{
 			public int ReplacementTypeCount             { get; }
 			public int ReplacementMethodIndexEntryCount { get; }
-			public int ReverseTypeCount                 { get; }
-			public int ReplacementFieldIndexEntryCount  { get; }
 
-			public JniRemappingNativeCodeInfo (int replacementTypeCount, int replacementMethodIndexEntryCount,
-			                                   int reverseTypeCount = 0, int replacementFieldIndexEntryCount = 0)
+			public JniRemappingNativeCodeInfo (int replacementTypeCount, int replacementMethodIndexEntryCount)
 			{
 				ReplacementTypeCount = replacementTypeCount;
 				ReplacementMethodIndexEntryCount = replacementMethodIndexEntryCount;
-				ReverseTypeCount = reverseTypeCount;
-				ReplacementFieldIndexEntryCount = replacementFieldIndexEntryCount;
 			}
 		}
 
@@ -61,7 +56,7 @@ namespace Xamarin.Android.Tasks
 
 		void GenerateEmpty ()
 		{
-			Generate (new JniRemappingAssemblyGenerator (Log));
+			Generate (new JniRemappingAssemblyGenerator (Log), typeReplacementsCount: 0);
 		}
 
 		void Generate (string remappingXmlFilePath)
@@ -69,7 +64,6 @@ namespace Xamarin.Android.Tasks
 			var typeReplacements = new List<JniRemappingTypeReplacement> ();
 			var reverseTypeReplacements = new List<JniRemappingTypeReplacement> ();
 			var methodReplacements = new List<JniRemappingMethodReplacement> ();
-			var fieldReplacements = new List<JniRemappingFieldReplacement> ();
 
 			var readerSettings = new XmlReaderSettings {
 				XmlResolver = null,
@@ -79,14 +73,14 @@ namespace Xamarin.Android.Tasks
 				if (reader.MoveToContent () != XmlNodeType.Element || reader.LocalName != "replacements") {
 					Log.LogCodedError ("XA1045", Properties.Resources.XA1045, remappingXmlFilePath);
 				} else {
-					ReadXml (reader, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements, remappingXmlFilePath);
+					ReadXml (reader, typeReplacements, reverseTypeReplacements, methodReplacements, remappingXmlFilePath);
 				}
 			}
 
-			Generate (new JniRemappingAssemblyGenerator (Log, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements));
+			Generate (new JniRemappingAssemblyGenerator (Log, typeReplacements, reverseTypeReplacements, methodReplacements), typeReplacements.Count);
 		}
 
-		void Generate (JniRemappingAssemblyGenerator jniRemappingComposer)
+		void Generate (JniRemappingAssemblyGenerator jniRemappingComposer, int typeReplacementsCount)
 		{
 			LLVMIR.LlvmIrModule module =  jniRemappingComposer.Construct ();
 
@@ -103,21 +97,12 @@ namespace Xamarin.Android.Tasks
 
 			BuildEngine4.RegisterTaskObjectAssemblyLocal (
 				ProjectSpecificTaskObjectKey (JniRemappingNativeCodeInfoKey),
-				new JniRemappingNativeCodeInfo (
-					jniRemappingComposer.ReplacementTypeCount,
-					jniRemappingComposer.ReplacementMethodIndexEntryCount,
-					jniRemappingComposer.ReverseTypeCount,
-					jniRemappingComposer.ReplacementFieldIndexEntryCount
-				),
+				new JniRemappingNativeCodeInfo (typeReplacementsCount, jniRemappingComposer.ReplacementMethodIndexEntryCount),
 				RegisteredTaskObjectLifetime.Build
 			);
 		}
 
-		void ReadXml (XmlReader reader, List<JniRemappingTypeReplacement> typeReplacements,
-		              List<JniRemappingTypeReplacement> reverseTypeReplacements,
-		              List<JniRemappingMethodReplacement> methodReplacements,
-		              List<JniRemappingFieldReplacement> fieldReplacements,
-		              string remappingXmlFilePath)
+		void ReadXml (XmlReader reader, List<JniRemappingTypeReplacement> typeReplacements, List<JniRemappingTypeReplacement> reverseTypeReplacements, List<JniRemappingMethodReplacement> methodReplacements, string remappingXmlFilePath)
 		{
 			bool haveAllAttributes;
 
@@ -158,7 +143,7 @@ namespace Xamarin.Android.Tasks
 						continue;
 					}
 
-					string sourceMethodSignature = reader.GetAttribute ("source-method-signature") ?? "";
+					string sourceMethodSignature = reader.GetAttribute ("source-method-signature");
 					// Optional: inputs which predate it (for example the Intune/MAM mapping) keep
 					// the source signature on the target method.
 					string? targetMethodSignature = reader.GetAttribute ("target-method-signature");
@@ -166,23 +151,6 @@ namespace Xamarin.Android.Tasks
 						new JniRemappingMethodReplacement (
 							sourceType, sourceMethodName, sourceMethodSignature,
 							targetType, targetMethodName, targetMethodSignature, isStatic
-						)
-					);
-				} else if (MonoAndroidHelper.StringEquals ("replace-field", reader.LocalName)) {
-					haveAllAttributes &= GetRequiredAttribute ("source-type", out string sourceType);
-					haveAllAttributes &= GetRequiredAttribute ("source-field-name", out string sourceFieldName);
-					haveAllAttributes &= GetRequiredAttribute ("target-type", out string targetType);
-					haveAllAttributes &= GetRequiredAttribute ("target-field-name", out string targetFieldName);
-					if (!haveAllAttributes) {
-						continue;
-					}
-
-					string sourceFieldSignature = reader.GetAttribute ("source-field-signature") ?? "";
-					string? targetFieldSignature = reader.GetAttribute ("target-field-signature");
-					fieldReplacements.Add (
-						new JniRemappingFieldReplacement (
-							sourceType, sourceFieldName, sourceFieldSignature,
-							targetType, targetFieldName, targetFieldSignature
 						)
 					);
 				}

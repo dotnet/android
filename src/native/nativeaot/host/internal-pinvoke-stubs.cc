@@ -50,14 +50,6 @@ const char* _monodroid_lookup_reverse_type ([[maybe_unused]] const char *jniSimp
 	pinvoke_unreachable ();
 }
 
-const JniRemappingReplacementField* _monodroid_lookup_replacement_field_info (
-	[[maybe_unused]] const char *jniSourceType,
-	[[maybe_unused]] const char *jniFieldName,
-	[[maybe_unused]] const char *jniFieldSignature)
-{
-	pinvoke_unreachable ();
-}
-
 managed_timing_sequence* monodroid_timing_start ([[maybe_unused]] const char *message)
 {
 	pinvoke_unreachable ();

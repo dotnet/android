@@ -1771,8 +1771,6 @@ because xbuild doesn't support framework reference assemblies.
     _PrepareAssemblies;
     _PrepareEnvironmentAssemblySources;
     _GenerateEnvironmentFiles;
-    _ConvertAndroidMamMappingFileToXml;
-    _CollectAndroidRemapMembers;
     _GenerateAndroidRemapNativeCode;
     UpdateAndroidAssets;
     _GenerateEmptyAndroidRemapNativeCode;
@@ -3147,8 +3145,18 @@ because xbuild doesn't support framework reference assemblies.
       ResourceName="XA1050"
       FormatArguments="$(AndroidR8ObfuscationMode)"
       Condition=" '$(AndroidLinkTool)' == 'r8' and '$(AndroidR8ObfuscationMode)' != 'disabled' and '$(AndroidR8ObfuscationMode)' != 'private-members' and '$(AndroidR8ObfuscationMode)' != 'runtime-remapping' " />
-  <CallTarget Targets="_ValidateAndroidR8RuntimeRemapping"
-      Condition=" '$(AndroidApplication)' == 'true' and '$(AndroidR8ObfuscationMode)' == 'runtime-remapping' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="AndroidLinkTool;r8;'$(AndroidLinkTool)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(AndroidLinkTool)' != 'r8' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="PublishTrimmed;true;'$(PublishTrimmed)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(PublishTrimmed)' != 'true' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="AndroidTypeMapImplementation;llvm-ir;'$(AndroidTypeMapImplementation)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(AndroidTypeMapImplementation)' != '' and '$(AndroidTypeMapImplementation)' != 'llvm-ir' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_UnsupportedRuntime"
+      FormatArguments="$(_AndroidRuntime)"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' != 'CoreCLR' " />
 </Target>
 
 <Import Project="$(MSBuildThisFileDirectory)Xamarin.Installer.Common.targets"
@@ -3173,20 +3181,6 @@ because xbuild doesn't support framework reference assemblies.
         Condition=" '$(AndroidApplication)' == 'true' and '$(AndroidR8ObfuscationMode)' == 'runtime-remapping' ">true</_AndroidR8RuntimeRemappingEnabled>
   </PropertyGroup>
 
-  <Target Name="_ValidateAndroidR8RuntimeRemapping">
-    <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
-        FormatArguments="AndroidLinkTool;r8;'$(AndroidLinkTool)'"
-        Condition=" '$(AndroidLinkTool)' != 'r8' " />
-    <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
-        FormatArguments="PublishTrimmed;true;'$(PublishTrimmed)'"
-        Condition=" '$(PublishTrimmed)' != 'true' " />
-    <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
-        FormatArguments="AndroidTypeMapImplementation;llvm-ir;'$(AndroidTypeMapImplementation)'"
-        Condition=" '$(AndroidTypeMapImplementation)' != '' and '$(AndroidTypeMapImplementation)' != 'llvm-ir' " />
-    <AndroidError Code="XA4329" ResourceName="XA4329_UnsupportedRuntime"
-        FormatArguments="$(_AndroidRuntime)"
-        Condition=" '$(_AndroidRuntime)' != 'CoreCLR' " />
-  </Target>
   <Target Name="_LinkAssemblies"
       DependsOnTargets="_ResolveAssemblies;_CreatePackageWorkspace;$(_BeforeLinkAssemblies);_LinkAssembliesNoShrink"
   />

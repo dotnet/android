@@ -33,24 +33,16 @@ namespace Microsoft.Android.Tasks
 		[Required]
 		public string OutputFile { get; set; } = "";
 
-		public ITaskItem []? ExistingRemapXmlFiles { get; set; }
-
 		public ITaskItem []? LinkedAssemblies { get; set; }
 
-		readonly Dictionary<string, string> existingEntries = new Dictionary<string, string> (StringComparer.Ordinal);
-		readonly HashSet<string> preexistingEntryKeys = new HashSet<string> (StringComparer.Ordinal);
+		readonly HashSet<string> emittedEntries = new HashSet<string> (StringComparer.Ordinal);
 		readonly JniTypeHierarchy hierarchy = new JniTypeHierarchy ();
 
 		public override bool RunTask ()
 		{
 			MappingFile = TaskEnvironment.GetAbsolutePath (MappingFile).Value;
 			OutputFile = TaskEnvironment.GetAbsolutePath (OutputFile).Value;
-			existingEntries.Clear ();
-			preexistingEntryKeys.Clear ();
-			if (!File.Exists (TaskEnvironment.GetAbsolutePath (MappingFile))) {
-				LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_MappingNotFound, MappingFile));
-				return false;
-			}
+			emittedEntries.Clear ();
 
 			R8Mapping mapping;
 			try {
@@ -61,8 +53,6 @@ namespace Microsoft.Android.Tasks
 				LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_MappingDataFailure, MappingFile, ex.Message));
 				return false;
 			}
-
-			ReadExistingEntries ();
 
 			ScanLinkedAssemblies (mapping);
 			HashSet<string>? requiredEntries = LinkedAssemblies?.Length > 0
@@ -96,22 +86,11 @@ namespace Microsoft.Android.Tasks
 				if (!seen.Add (path)) {
 					continue;
 				}
-				if (!File.Exists (TaskEnvironment.GetAbsolutePath (path))) {
-					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyNotFound, path));
-					continue;
-				}
-
 				try {
 					using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (path));
 					using var peReader = new PEReader (stream);
-					if (!peReader.HasMetadata) {
-						LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyHasNoMetadata, path));
-						continue;
-					}
 					JniRemappingAssemblyScanner.Scan (peReader.GetMetadataReader (), mapping, hierarchy, Log);
-				} catch (BadImageFormatException ex) {
-					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyReadFailure, path, ex.Message));
-				} catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+				} catch (Exception ex) when (ex is BadImageFormatException || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException) {
 					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyReadFailure, path, ex.Message));
 				}
 			}
@@ -157,23 +136,10 @@ namespace Microsoft.Android.Tasks
 			var output = new StringBuilder ();
 			using (var writer = XmlWriter.Create (output, settings)) {
 				writer.WriteStartElement ("replacements");
-				var skippedClasses = new HashSet<string> (StringComparer.Ordinal);
 				foreach (R8ClassMapping classMapping in classMappings) {
-					if (!WriteClass (writer, classMapping, requiredOriginalClasses)) {
-						skippedClasses.Add (classMapping.OriginalJniName);
-					}
+					WriteClass (writer, classMapping, requiredOriginalClasses);
 				}
 				foreach (R8ClassMapping classMapping in classMappings) {
-					if (skippedClasses.Contains (classMapping.OriginalJniName)) {
-						continue;
-					}
-					foreach (R8FieldMapping field in classMapping.Fields) {
-						if (requiredEntries != null &&
-								!requiredEntries.Contains (R8Mapping.BuildFieldEntry (classMapping.OriginalJniName, field.OriginalName))) {
-							continue;
-						}
-						WriteField (writer, classMapping, field, RenameClass);
-					}
 					foreach (R8MethodMapping method in classMapping.Methods) {
 						string methodKey = R8Mapping.BuildMethodKey (method.OriginalName, method.JavaParameterTypes, method.JavaReturnType);
 						if (requiredEntries != null &&
@@ -190,82 +156,30 @@ namespace Microsoft.Android.Tasks
 			return output.ToString ();
 		}
 
-		bool WriteClass (XmlWriter writer, R8ClassMapping classMapping, Dictionary<string, string?> requiredOriginalClasses)
+		void WriteClass (XmlWriter writer, R8ClassMapping classMapping, Dictionary<string, string?> requiredOriginalClasses)
 		{
-			bool ownedExternally = preexistingEntryKeys.Contains (BuildTypeKey (classMapping.OriginalJniName));
-			if (classMapping.IsRenamed) {
-				string key = BuildTypeKey (classMapping.OriginalJniName);
-				if (existingEntries.TryGetValue (key, out string? existingTarget) &&
-						string.Equals (existingTarget, classMapping.ObfuscatedJniName, StringComparison.Ordinal)) {
-					Log.LogDebugMessage ($"Skipping duplicate `replace-type` entry for `{key.Replace ('\t', ' ')}`.");
-					ownedExternally = false;
-				} else if (TryClaimEntry ("replace-type", key, classMapping.ObfuscatedJniName)) {
-					writer.WriteStartElement ("replace-type");
-					writer.WriteAttributeString ("from", classMapping.OriginalJniName);
-					writer.WriteAttributeString ("to", classMapping.ObfuscatedJniName);
-					writer.WriteEndElement ();
-				} else {
-					ownedExternally = true;
-				}
+			if (!classMapping.IsRenamed) {
+				return;
 			}
 
-			if (ownedExternally) {
-				return false;
+			if (TryClaimEntry ("replace-type", $"T\t{classMapping.OriginalJniName}")) {
+				writer.WriteStartElement ("replace-type");
+				writer.WriteAttributeString ("from", classMapping.OriginalJniName);
+				writer.WriteAttributeString ("to", classMapping.ObfuscatedJniName);
+				writer.WriteEndElement ();
 			}
-			if (!classMapping.IsRenamed ||
-					!requiredOriginalClasses.TryGetValue (classMapping.ObfuscatedJniName, out string? originalJniName) ||
+
+			if (!requiredOriginalClasses.TryGetValue (classMapping.ObfuscatedJniName, out string? originalJniName) ||
 					!string.Equals (originalJniName, classMapping.OriginalJniName, StringComparison.Ordinal)) {
-				return true;
+				return;
 			}
 
-			if (TryClaimEntry ("reverse-type", BuildReverseTypeKey (classMapping.ObfuscatedJniName), classMapping.OriginalJniName)) {
+			if (TryClaimEntry ("reverse-type", $"R\t{classMapping.ObfuscatedJniName}")) {
 				writer.WriteStartElement ("reverse-type");
 				writer.WriteAttributeString ("from", classMapping.ObfuscatedJniName);
 				writer.WriteAttributeString ("to", classMapping.OriginalJniName);
 				writer.WriteEndElement ();
 			}
-			return true;
-		}
-
-		void WriteField (XmlWriter writer, R8ClassMapping classMapping, R8FieldMapping field, Func<string, string?> renameClass)
-		{
-			if (field.JavaFieldType.Length == 0) {
-				return;
-			}
-
-			string sourceSignature;
-			try {
-				sourceSignature = JniDescriptorText.JavaSourceTypeToJniTypeToken (field.JavaFieldType);
-			} catch (ArgumentException) {
-				LogR8JniRemappingWarning (string.Format (
-					CultureInfo.InvariantCulture,
-					Properties.Resources.XA4326_UnsupportedSignature,
-					$"{classMapping.OriginalJniName}.{field.OriginalName}",
-					field.JavaFieldType));
-				return;
-			}
-
-			JniDescriptorText.TryRewriteDescriptor (sourceSignature, renameClass, out string targetSignature);
-			if (!classMapping.IsRenamed && !field.IsRenamed &&
-					string.Equals (sourceSignature, targetSignature, StringComparison.Ordinal)) {
-				return;
-			}
-
-			if (!TryClaimEntry (
-					"replace-field",
-					BuildFieldKey (classMapping.ObfuscatedJniName, field.OriginalName, sourceSignature),
-					$"{classMapping.ObfuscatedJniName}\t{field.ObfuscatedName}\t{targetSignature}")) {
-				return;
-			}
-
-			writer.WriteStartElement ("replace-field");
-			writer.WriteAttributeString ("source-type", classMapping.ObfuscatedJniName);
-			writer.WriteAttributeString ("source-field-name", field.OriginalName);
-			writer.WriteAttributeString ("source-field-signature", sourceSignature);
-			writer.WriteAttributeString ("target-type", classMapping.ObfuscatedJniName);
-			writer.WriteAttributeString ("target-field-name", field.ObfuscatedName);
-			writer.WriteAttributeString ("target-field-signature", targetSignature);
-			writer.WriteEndElement ();
 		}
 
 		void WriteMethod (XmlWriter writer, R8ClassMapping classMapping, R8MethodMapping method, Func<string, string?> renameClass)
@@ -273,12 +187,8 @@ namespace Microsoft.Android.Tasks
 			string sourceSignature;
 			try {
 				sourceSignature = JniDescriptorText.JavaSourceTypesToMethodDescriptor (method.JavaParameterTypes, method.JavaReturnType);
-			} catch (ArgumentException) {
-				LogR8JniRemappingWarning (string.Format (
-					CultureInfo.InvariantCulture,
-					Properties.Resources.XA4326_UnsupportedSignature,
-					$"{classMapping.OriginalJniName}.{method.OriginalName}",
-					R8Mapping.BuildMethodKey (method.OriginalName, method.JavaParameterTypes, method.JavaReturnType)));
+			} catch (ArgumentException ex) {
+				LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_MappingDataFailure, MappingFile, ex.Message));
 				return;
 			}
 
@@ -288,10 +198,7 @@ namespace Microsoft.Android.Tasks
 				return;
 			}
 
-			if (!TryClaimEntry (
-					"replace-method",
-					BuildMethodKey (classMapping.ObfuscatedJniName, method.OriginalName, sourceSignature),
-					$"{classMapping.ObfuscatedJniName}\t{method.ObfuscatedName}\t{targetSignature}")) {
+			if (!TryClaimEntry ("replace-method", $"M\t{classMapping.ObfuscatedJniName}\t{method.OriginalName}\t{sourceSignature}")) {
 				return;
 			}
 
@@ -342,126 +249,17 @@ namespace Microsoft.Android.Tasks
 			}
 		}
 
-		bool TryClaimEntry (string elementName, string key, string target)
+		bool TryClaimEntry (string elementName, string key)
 		{
-			if (!existingEntries.TryGetValue (key, out string? existingTarget)) {
-				existingEntries [key] = target;
+			if (emittedEntries.Add (key)) {
 				return true;
 			}
 
-			if (string.Equals (existingTarget, target, StringComparison.Ordinal)) {
-				Log.LogDebugMessage ($"Skipping duplicate `{elementName}` entry for `{key.Replace ('\t', ' ')}`.");
-				return false;
-			}
-
-			if (!preexistingEntryKeys.Contains (key)) {
-				LogR8JniRemappingError (string.Format (
-					CultureInfo.InvariantCulture,
-					Properties.Resources.XA4325_AmbiguousEntry,
-					elementName,
-					key.Replace ('\t', ' '),
-					existingTarget.Replace ('\t', ' '),
-					target.Replace ('\t', ' ')));
-				return false;
-			}
-
-			LogR8JniRemappingWarning (string.Format (
-				CultureInfo.InvariantCulture,
-				Properties.Resources.XA4326_ConflictingEntry,
-				elementName,
-				key.Replace ('\t', ' '),
-				existingTarget.Replace ('\t', ' '),
-				target.Replace ('\t', ' ')));
+			Log.LogDebugMessage ($"Skipping duplicate `{elementName}` entry for `{key.Replace ('\t', ' ')}`.");
 			return false;
 		}
 
-		void ReadExistingEntries ()
-		{
-			if (ExistingRemapXmlFiles == null) {
-				return;
-			}
-
-			var readerSettings = new XmlReaderSettings {
-				XmlResolver = null,
-			};
-			foreach (ITaskItem item in ExistingRemapXmlFiles) {
-				string file = TaskEnvironment.GetAbsolutePath (item.ItemSpec).Value;
-				if (string.Equals (Path.GetRelativePath (TaskEnvironment.ProjectDirectory, TaskEnvironment.GetAbsolutePath (file)),
-						Path.GetRelativePath (TaskEnvironment.ProjectDirectory, TaskEnvironment.GetAbsolutePath (OutputFile)), StringComparison.OrdinalIgnoreCase)) {
-					continue;
-				}
-				if (!File.Exists (TaskEnvironment.GetAbsolutePath (file))) {
-					Log.LogDebugMessage ($"Existing remapping input `{file}` does not exist yet.");
-					continue;
-				}
-
-				try {
-					using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (file));
-					using var reader = XmlReader.Create (stream, readerSettings);
-					if (reader.MoveToContent () != XmlNodeType.Element || reader.LocalName != "replacements") {
-						Log.LogDebugMessage ($"Existing remapping input `{file}` has no replacements root; MergeRemapXml will ignore it.");
-						continue;
-					}
-					var entries = ReadExistingEntries (reader);
-					foreach (var entry in entries) {
-						AddExistingEntry (entry.Key, entry.Target);
-					}
-				} catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException) {
-					Log.LogDebugMessage ($"Existing remapping input `{file}` could not be read: {ex.Message}");
-				}
-			}
-		}
-
-		List<(string Key, string? Target)> ReadExistingEntries (XmlReader reader)
-		{
-			var entries = new List<(string Key, string? Target)> ();
-			while (reader.Read ()) {
-				if (reader.NodeType != XmlNodeType.Element) {
-					continue;
-				}
-
-				switch (reader.LocalName) {
-				case "replace-type":
-					entries.Add ((BuildTypeKey (reader.GetAttribute ("from")), reader.GetAttribute ("to")));
-					break;
-				case "reverse-type":
-					entries.Add ((BuildReverseTypeKey (reader.GetAttribute ("from")), reader.GetAttribute ("to")));
-					break;
-				case "replace-field":
-					entries.Add ((
-						BuildFieldKey (reader.GetAttribute ("source-type"), reader.GetAttribute ("source-field-name"), reader.GetAttribute ("source-field-signature")),
-						$"{reader.GetAttribute ("target-type")}\t{reader.GetAttribute ("target-field-name")}\t{reader.GetAttribute ("target-field-signature")}"));
-					break;
-				case "replace-method":
-					entries.Add ((
-						BuildMethodKey (reader.GetAttribute ("source-type"), reader.GetAttribute ("source-method-name"), reader.GetAttribute ("source-method-signature")),
-						$"{reader.GetAttribute ("target-type")}\t{reader.GetAttribute ("target-method-name")}\t{reader.GetAttribute ("target-method-signature")}"));
-					break;
-				}
-			}
-			return entries;
-		}
-
-		void AddExistingEntry (string key, string? target)
-		{
-			if (key.Length == 0) {
-				return;
-			}
-			existingEntries [key] = target ?? "";
-			preexistingEntryKeys.Add (key);
-		}
-
-		static string BuildTypeKey (string? from) => from.IsNullOrEmpty () ? "" : $"T\t{from}";
-		static string BuildReverseTypeKey (string? from) => from.IsNullOrEmpty () ? "" : $"R\t{from}";
-		static string BuildFieldKey (string? sourceType, string? fieldName, string? signature)
-			=> sourceType.IsNullOrEmpty () || fieldName.IsNullOrEmpty () ? "" : $"F\t{sourceType}\t{fieldName}\t{signature}";
-		static string BuildMethodKey (string? sourceType, string? methodName, string? signature)
-			=> sourceType.IsNullOrEmpty () || methodName.IsNullOrEmpty () ? "" : $"M\t{sourceType}\t{methodName}\t{signature}";
-
 		void LogR8JniRemappingError (string detail)
 			=> Log.LogCodedError ("XA4325", Properties.Resources.XA4325, detail);
-
-		void LogR8JniRemappingWarning (string detail)
-			=> Log.LogCodedWarning ("XA4326", Properties.Resources.XA4326, detail);
 	}
 }

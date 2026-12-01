@@ -263,7 +263,6 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA4323](xa4323.md): Ignoring directory '{directory}' as it does not exist.
 + [XA4324](xa4324.md): [{arch}] Unable to delete source file '{file}'.
 + [XA4325](xa4325.md): Failed to generate the R8 JNI remapping data. {0}
-+ [XA4326](xa4326.md): The R8 JNI remapping data is incomplete. {0}
 + [XA4329](xa4329.md): Invalid or unsupported R8 obfuscation configuration.
 
 ## XA5xxx: GCC and toolchain

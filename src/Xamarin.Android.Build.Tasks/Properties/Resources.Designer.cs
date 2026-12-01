@@ -2009,12 +2009,6 @@ namespace Xamarin.Android.Tasks.Properties {
             }
         }
 
-        public static string XA4325_MappingNotFound {
-            get {
-                return ResourceManager.GetString("XA4325_MappingNotFound", resourceCulture);
-            }
-        }
-
         public static string XA4325_MappingDataFailure {
             get {
                 return ResourceManager.GetString("XA4325_MappingDataFailure", resourceCulture);
@@ -2024,42 +2018,6 @@ namespace Xamarin.Android.Tasks.Properties {
         public static string XA4325_AssemblyReadFailure {
             get {
                 return ResourceManager.GetString("XA4325_AssemblyReadFailure", resourceCulture);
-            }
-        }
-
-        public static string XA4325_AssemblyNotFound {
-            get {
-                return ResourceManager.GetString("XA4325_AssemblyNotFound", resourceCulture);
-            }
-        }
-
-        public static string XA4325_AssemblyHasNoMetadata {
-            get {
-                return ResourceManager.GetString("XA4325_AssemblyHasNoMetadata", resourceCulture);
-            }
-        }
-
-        public static string XA4325_AmbiguousEntry {
-            get {
-                return ResourceManager.GetString("XA4325_AmbiguousEntry", resourceCulture);
-            }
-        }
-
-        public static string XA4326 {
-            get {
-                return ResourceManager.GetString("XA4326", resourceCulture);
-            }
-        }
-
-        public static string XA4326_ConflictingEntry {
-            get {
-                return ResourceManager.GetString("XA4326_ConflictingEntry", resourceCulture);
-            }
-        }
-
-        public static string XA4326_UnsupportedSignature {
-            get {
-                return ResourceManager.GetString("XA4326_UnsupportedSignature", resourceCulture);
             }
         }
         

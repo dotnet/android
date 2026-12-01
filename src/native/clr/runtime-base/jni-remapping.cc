@@ -73,8 +73,7 @@ auto JniRemapping::is_in_use () noexcept -> bool
 	return
 		jni_remapping_data.type_replacement_count > 0 ||
 		jni_remapping_data.reverse_type_replacement_count > 0 ||
-		jni_remapping_data.method_replacement_index_count > 0 ||
-		jni_remapping_data.field_replacement_index_count > 0;
+		jni_remapping_data.method_replacement_index_count > 0;
 }
 
 auto JniRemapping::lookup_replacement_type (const char *jniSimpleReference) noexcept -> const char*
@@ -138,54 +137,6 @@ auto JniRemapping::lookup_replacement_method_info (const char *jniSourceType, co
 	}
 
 	for (const JniRemappingIndexMethodEntry *entry = first; entry != last; entry++) {
-		if (entry->signature.length == 0) {
-			return &entry->replacement;
-		}
-	}
-
-	return nullptr;
-}
-
-auto JniRemapping::lookup_replacement_field_info (const char *jniSourceType, const char *jniFieldName, const char *jniFieldSignature) noexcept -> const JniRemappingReplacementField*
-{
-	if (jni_remapping_data.field_replacement_index_count == 0 ||
-	    jniSourceType == nullptr || *jniSourceType == '\0' ||
-	    jniFieldName == nullptr || *jniFieldName == '\0') {
-		return nullptr;
-	}
-
-	const JniRemappingIndexFieldTypeEntry *type = find_first (
-		jni_remapping_data.field_replacement_index,
-		jni_remapping_data.field_replacement_index_count,
-		jniSourceType,
-		strlen (jniSourceType)
-	);
-	if (type == nullptr || type->field_count == 0 || type->fields == nullptr) {
-		return nullptr;
-	}
-
-	size_t field_name_len = strlen (jniFieldName);
-	const JniRemappingIndexFieldEntry *first = find_first (type->fields, type->field_count, jniFieldName, field_name_len);
-	if (first == nullptr) {
-		return nullptr;
-	}
-
-	const JniRemappingIndexFieldEntry *end = type->fields + type->field_count;
-	const JniRemappingIndexFieldEntry *last = first + 1;
-	while (last != end && equal (last->name, jniFieldName, field_name_len)) {
-		last++;
-	}
-
-	size_t signature_len = jniFieldSignature == nullptr ? static_cast<size_t>(0) : strlen (jniFieldSignature);
-	if (signature_len > 0) {
-		for (const JniRemappingIndexFieldEntry *entry = first; entry != last; entry++) {
-			if (entry->signature.length != 0 && equal (entry->signature, jniFieldSignature, signature_len)) {
-				return &entry->replacement;
-			}
-		}
-	}
-
-	for (const JniRemappingIndexFieldEntry *entry = first; entry != last; entry++) {
 		if (entry->signature.length == 0) {
 			return &entry->replacement;
 		}

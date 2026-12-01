@@ -7,15 +7,8 @@
   <UsingTask TaskName="Microsoft.Android.Tasks.GenerateR8JniRemapping" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
   <UsingTask TaskName="Microsoft.Android.Tasks.GenerateR8JniRemapping" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 
-  <Target Name="_AndroidR8JniRemappingInputs">
-    <PropertyGroup>
-      <_AndroidR8JniTaskAssembly>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '$(_MicrosoftAndroidBuildTasksAssembly)'))</_AndroidR8JniTaskAssembly>
-      <_AndroidR8JniLegacyTaskAssembly>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '$(_XamarinAndroidBuildTasksAssembly)'))</_AndroidR8JniLegacyTaskAssembly>
-    </PropertyGroup>
-  </Target>
-
   <Target Name="_AndroidGenerateR8JniRemappingInputs"
-      DependsOnTargets="_AndroidR8JniRemappingInputs;_ConvertAndroidMamMappingFileToXml;_AndroidPrepareR8JniRemappingAssemblies">
+      DependsOnTargets="_ConvertAndroidMamMappingFileToXml;_AndroidPrepareR8JniRemappingAssemblies">
     <PropertyGroup>
       <_AndroidR8JniGeneratedRemappingXml>$(IntermediateOutputPath)r8-jni-generated-remap.xml</_AndroidR8JniGeneratedRemappingXml>
       <_AndroidR8JniRemappingXml>$(IntermediateOutputPath)r8-jni-remap.xml</_AndroidR8JniRemappingXml>
@@ -23,8 +16,7 @@
   </Target>
 
   <Target Name="_AndroidPrepareR8JniRemappingAssemblies"
-      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' "
-      DependsOnTargets="_PrepareLinkedAssembliesForProguard">
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' ">
     <ItemGroup>
       <_AndroidR8JniRemappingAssembly Include="@(ResolvedFileToPublish)"
           Condition=" '%(Extension)' == '.dll' " />
@@ -34,11 +26,10 @@
   <Target Name="_AndroidGenerateR8JniRemapping"
       Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' "
       DependsOnTargets="_AndroidGenerateR8JniRemappingInputs"
-      Inputs="$(_AndroidR8JniMappingFile);@(_AndroidRemapMembers);@(_AndroidR8JniRemappingAssembly);$(_AndroidBuildPropertiesCache);$(_AndroidR8JniTaskAssembly);$(_AndroidR8JniLegacyTaskAssembly)"
+      Inputs="$(_AndroidR8JniMappingFile);@(_AndroidRemapMembers);@(_AndroidR8JniRemappingAssembly);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
       Outputs="$(_AndroidR8JniGeneratedRemappingXml);$(_AndroidR8JniRemappingXml)">
     <GenerateR8JniRemapping
         MappingFile="$(_AndroidR8JniMappingFile)"
-        ExistingRemapXmlFiles="@(_AndroidRemapMembers)"
         LinkedAssemblies="@(_AndroidR8JniRemappingAssembly)"
         OutputFile="$(_AndroidR8JniGeneratedRemappingXml)" />
     <MergeRemapXml
@@ -53,7 +44,7 @@
   <Target Name="_AndroidGenerateR8JniRemappingNativeCode"
       Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' "
       DependsOnTargets="_AndroidGenerateR8JniRemapping;_PrepareAndroidRemapNativeAssemblySources"
-      Inputs="$(_AndroidR8JniRemappingXml);$(_AndroidBuildPropertiesCache);$(_AndroidR8JniTaskAssembly);$(_AndroidR8JniLegacyTaskAssembly)"
+      Inputs="$(_AndroidR8JniRemappingXml);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
       Outputs="@(_AndroidRemapAssemblySource)">
     <GenerateJniRemappingNativeCode
         OutputDirectory="$(_NativeAssemblySourceDir)"

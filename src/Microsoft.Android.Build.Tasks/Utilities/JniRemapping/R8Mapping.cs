@@ -27,11 +27,8 @@ namespace Microsoft.Android.Tasks.JniRemapping
 		// original classes to one residual class, so reverse lookup must disambiguate this list.
 		readonly Dictionary<string, List<string>> originalClasses = new Dictionary<string, List<string>> (StringComparer.Ordinal);
 
-		// Name-only lookup index. An empty target denotes descriptor-distinct ambiguous renames.
+		// Original JNI class name -> (original field name -> obfuscated field name).
 		readonly Dictionary<string, Dictionary<string, string>> fields = new Dictionary<string, Dictionary<string, string>> (StringComparer.Ordinal);
-
-		// Full JVM field identity includes the declared type, not just the field name.
-		readonly Dictionary<string, Dictionary<(string Name, string Type), string>> typedFields = new (StringComparer.Ordinal);
 
 		// Original JNI class name -> ("name(javaParam,javaParam,...):javaReturn" -> obfuscated method name).
 		readonly Dictionary<string, Dictionary<string, string>> methods = new Dictionary<string, Dictionary<string, string>> (StringComparer.Ordinal);
@@ -138,20 +135,7 @@ namespace Microsoft.Android.Tasks.JniRemapping
 					if (!mapping.fields.TryGetValue (currentOriginalClass, out var classFields)) {
 						mapping.fields [currentOriginalClass] = classFields = new Dictionary<string, string> (StringComparer.Ordinal);
 					}
-					if (classFields.TryGetValue (memberName, out string? existing) && existing != obfuscatedName) {
-						classFields [memberName] = "";
-					} else if (existing == null) {
-						classFields [memberName] = obfuscatedName;
-					}
-					if (!mapping.typedFields.TryGetValue (currentOriginalClass, out var classTypedFields)) {
-						mapping.typedFields [currentOriginalClass] = classTypedFields = new ();
-					}
-					var fieldKey = (memberName, javaReturnType ?? "");
-					if (classTypedFields.TryGetValue (fieldKey, out string? existingField) && existingField != obfuscatedName) {
-						classTypedFields [fieldKey] = "";
-					} else if (existingField == null) {
-						classTypedFields [fieldKey] = obfuscatedName;
-					}
+					classFields [memberName] = obfuscatedName;
 				} else {
 					string key = BuildMethodKey (memberName, javaParameterTypes, javaReturnType ?? "");
 					if (positionRange == null) {
@@ -208,19 +192,14 @@ namespace Microsoft.Android.Tasks.JniRemapping
 
 		void BuildReverseMemberIndexes ()
 		{
-			foreach (var classEntry in typedFields) {
+			foreach (var classEntry in fields) {
 				var reverse = new Dictionary<string, List<string>> (StringComparer.Ordinal);
 				originalFields [classEntry.Key] = reverse;
 				foreach (var field in classEntry.Value) {
-					if (field.Value.Length == 0) {
-						continue;
-					}
 					if (!reverse.TryGetValue (field.Value, out var originalNames)) {
 						reverse [field.Value] = originalNames = new List<string> ();
 					}
-					if (!originalNames.Contains (field.Key.Name)) {
-						originalNames.Add (field.Key.Name);
-					}
+					originalNames.Add (field.Key);
 				}
 			}
 
@@ -309,18 +288,11 @@ namespace Microsoft.Android.Tasks.JniRemapping
 			return true;
 		}
 
-		internal void RecordFieldAccess (string owningJniClassName, string originalFieldName)
-		{
-			if (fields.TryGetValue (owningJniClassName, out var classFields) && classFields.ContainsKey (originalFieldName)) {
-				RecordAccess (BuildClassEntry (owningJniClassName), BuildFieldEntry (owningJniClassName, originalFieldName));
-			}
-		}
-
 		internal bool TryPeekRenamedField (string owningJniClassName, string originalFieldName, out string obfuscatedFieldName)
 		{
 			obfuscatedFieldName = "";
 			if (!fields.TryGetValue (owningJniClassName, out var classFields) ||
-					!classFields.TryGetValue (originalFieldName, out string? renamed) || renamed.Length == 0) {
+					!classFields.TryGetValue (originalFieldName, out string? renamed)) {
 				return false;
 			}
 			obfuscatedFieldName = renamed;
@@ -415,15 +387,12 @@ namespace Microsoft.Android.Tasks.JniRemapping
 					break;
 				case "F" when parts.Length == 3:
 					if (!finalMapping.IsRemovedClass (parts [1]) &&
-							typedFields.TryGetValue (parts [1], out var seedFields) &&
-							finalMapping.typedFields.TryGetValue (parts [1], out var finalFields)) {
-						foreach (var field in seedFields) {
-							if (field.Key.Name == parts [2] && field.Value.Length != 0 &&
-									finalFields.TryGetValue (field.Key, out string? finalName) && finalName.Length != 0 &&
-									!String.Equals (field.Value, finalName, StringComparison.Ordinal)) {
-								yield return $"field '{parts [1]}.{parts [2]}': seed name '{field.Value}', final name '{finalName}'";
-							}
-						}
+							fields.TryGetValue (parts [1], out var seedFields) &&
+							seedFields.TryGetValue (parts [2], out string? seedFieldName) &&
+							finalMapping.fields.TryGetValue (parts [1], out var finalFields) &&
+							finalFields.TryGetValue (parts [2], out string? finalFieldName) &&
+							!String.Equals (seedFieldName, finalFieldName, StringComparison.Ordinal)) {
+						yield return $"field '{parts [1]}.{parts [2]}': seed name '{seedFieldName}', final name '{finalFieldName}'";
 					}
 					break;
 				case "M" when parts.Length == 3:
@@ -473,14 +442,7 @@ namespace Microsoft.Android.Tasks.JniRemapping
 						}
 						continue;
 					}
-					bool missingField = !finalMapping.typedFields.TryGetValue (parts [1], out var finalFields);
-					foreach (var field in typedFields [parts [1]]) {
-						if (field.Key.Name == parts [2] && field.Value.Length != 0 &&
-								(finalFields == null || !finalFields.TryGetValue (field.Key, out string? finalName) || finalName.Length == 0)) {
-							missingField = true;
-						}
-					}
-					if (missingField) {
+					if (!finalMapping.fields.TryGetValue (parts [1], out var finalFields) || !finalFields.ContainsKey (parts [2])) {
 						yield return $"field '{parts [1]}.{parts [2]}'";
 					}
 					break;
@@ -522,29 +484,8 @@ namespace Microsoft.Android.Tasks.JniRemapping
 				yield return new R8ClassMapping (
 					originalClassName,
 					obfuscatedClassName,
-					EnumerateFieldMappings (originalClassName),
 					EnumerateMethodMappings (originalClassName));
 			}
-		}
-
-		List<R8FieldMapping> EnumerateFieldMappings (string originalClassName)
-		{
-			var result = new List<R8FieldMapping> ();
-			if (!typedFields.TryGetValue (originalClassName, out var classFields)) {
-				return result;
-			}
-
-			var fieldKeys = new List<(string Name, string Type)> (classFields.Keys);
-			fieldKeys.Sort ((left, right) => {
-				int comparison = StringComparer.Ordinal.Compare (left.Name, right.Name);
-				return comparison != 0 ? comparison : StringComparer.Ordinal.Compare (left.Type, right.Type);
-			});
-			foreach (var key in fieldKeys) {
-				if (classFields [key].Length != 0) {
-					result.Add (new R8FieldMapping (key.Name, classFields [key], key.Type));
-				}
-			}
-			return result;
 		}
 
 		List<R8MethodMapping> EnumerateMethodMappings (string originalClassName)
@@ -865,7 +806,7 @@ namespace Microsoft.Android.Tasks.JniRemapping
 
 				name = left.Substring (lastSpace + 1);
 				javaParameterTypes = null;
-				javaReturnType = left.Substring (0, lastSpace);
+				javaReturnType = null;
 				return name.Length > 0;
 			}
 		}
@@ -938,33 +879,15 @@ namespace Microsoft.Android.Tasks.JniRemapping
 	{
 		public string OriginalJniName { get; }
 		public string ObfuscatedJniName { get; }
-		public IReadOnlyList<R8FieldMapping> Fields { get; }
 		public IReadOnlyList<R8MethodMapping> Methods { get; }
 
 		public bool IsRenamed => !String.Equals (OriginalJniName, ObfuscatedJniName, StringComparison.Ordinal);
 
-		public R8ClassMapping (string originalJniName, string obfuscatedJniName, IReadOnlyList<R8FieldMapping> fields, IReadOnlyList<R8MethodMapping> methods)
+		public R8ClassMapping (string originalJniName, string obfuscatedJniName, IReadOnlyList<R8MethodMapping> methods)
 		{
 			OriginalJniName = originalJniName;
 			ObfuscatedJniName = obfuscatedJniName;
-			Fields = fields;
 			Methods = methods;
-		}
-	}
-
-	sealed class R8FieldMapping
-	{
-		public string OriginalName { get; }
-		public string ObfuscatedName { get; }
-		public string JavaFieldType { get; }
-
-		public bool IsRenamed => !String.Equals (OriginalName, ObfuscatedName, StringComparison.Ordinal);
-
-		public R8FieldMapping (string originalName, string obfuscatedName, string javaFieldType)
-		{
-			OriginalName = originalName;
-			ObfuscatedName = obfuscatedName;
-			JavaFieldType = javaFieldType;
 		}
 	}
 

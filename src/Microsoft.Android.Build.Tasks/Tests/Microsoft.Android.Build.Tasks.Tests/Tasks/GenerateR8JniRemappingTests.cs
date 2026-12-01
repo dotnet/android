@@ -37,7 +37,6 @@ namespace Xamarin.Android.Build.Tests.Tasks
 
 		string TestDirectory => directory ?? throw new AssertionException ("Test directory was not initialized.");
 		List<BuildErrorEventArgs> Errors => errors ?? throw new AssertionException ("Error list was not initialized.");
-		List<BuildWarningEventArgs> Warnings => warnings ?? throw new AssertionException ("Warning list was not initialized.");
 
 		string Run (string mapping, string? linkedAssembly = null)
 		{
@@ -61,7 +60,6 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			string xml = Run ("""
 				com.contoso.Peer -> a.b:
 				    com.contoso.Peer run(com.contoso.Peer[]) -> c
-				    com.contoso.Peer[] peers -> d
 
 				""");
 
@@ -69,8 +67,6 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			StringAssert.Contains ("""<reverse-type from="a/b" to="com/contoso/Peer" />""", xml);
 			StringAssert.Contains ("source-method-signature=\"([Lcom/contoso/Peer;)Lcom/contoso/Peer;\"", xml);
 			StringAssert.Contains ("target-method-signature=\"([La/b;)La/b;\"", xml);
-			StringAssert.Contains ("source-field-signature=\"[Lcom/contoso/Peer;\"", xml);
-			StringAssert.Contains ("target-field-signature=\"[La/b;\"", xml);
 		}
 
 		[Test]
@@ -141,27 +137,6 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""");
 
 			StringAssert.DoesNotContain ("reverse-type", xml);
-		}
-
-		[TestCase ("method")]
-		[TestCase ("field")]
-		public void ConflictingMergedMembersFailInsteadOfChoosingOne (string memberKind)
-		{
-			string memberMappings = memberKind == "method"
-				? "    void run(int) -> c\ncom.contoso.Second -> a.b:\n    void run(int) -> d\n"
-				: "    int value -> c\ncom.contoso.Second -> a.b:\n    int value -> d\n";
-			string mappingFile = Path.Combine (TestDirectory, "mapping.txt");
-			string outputFile = Path.Combine (TestDirectory, "output.xml");
-			File.WriteAllText (mappingFile, "com.contoso.First -> a.b:\n" + memberMappings);
-			var task = new GenerateR8JniRemapping {
-				BuildEngine = engine,
-				MappingFile = mappingFile,
-				OutputFile = outputFile,
-			};
-
-			Assert.IsFalse (task.Execute ());
-			Assert.That (Errors, Has.Some.Property ("Code").EqualTo ("XA4325"));
-			FileAssert.DoesNotExist (outputFile);
 		}
 	}
 }

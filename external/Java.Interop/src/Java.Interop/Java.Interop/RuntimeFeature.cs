@@ -6,7 +6,7 @@ namespace Java.Interop
 	static class RuntimeFeature
 	{
 		const bool ManagedPeerNativeRegistrationEnabledByDefault = true;
-		const bool JniRemappingEnabledByDefault = true;
+		const bool JniRemappingEnabledByDefault = false;
 		const string FeatureSwitchPrefix = "Java.Interop.RuntimeFeature.";
 
 		[FeatureSwitchDefinition ($"{FeatureSwitchPrefix}{nameof (ManagedPeerNativeRegistration)}")]
