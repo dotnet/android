@@ -16,6 +16,8 @@ _ResolveAssemblies MSBuild target.
   <PropertyGroup Condition=" '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' ">
     <!-- Rebuilding references with inner-build properties invalidates their compile-input caches. -->
     <BuildProjectReferences>false</BuildProjectReferences>
+    <!-- Inner builds force AppendRuntimeIdentifierToOutputPath=true; references must keep their own value. -->
+    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);AppendRuntimeIdentifierToOutputPath</_GlobalPropertiesToRemoveFromProjectReferences>
     <OutputPath Condition=" '$(_OuterOutputPath)' != '' ">$(_OuterOutputPath)</OutputPath>
     <OutDir     Condition=" '$(_OuterOutputPath)' != '' ">$(_OuterOutputPath)</OutDir>
     <PublishDir>$(OutputPath)</PublishDir>
