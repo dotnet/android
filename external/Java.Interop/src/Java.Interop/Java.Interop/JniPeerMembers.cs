@@ -336,6 +336,8 @@ namespace Java.Interop {
 			ReadOnlySpan<char> method,
 			ReadOnlySpan<char> signature)
 		{
+			if (!RuntimeFeature.JniRemapping)
+				return null;
 			var typeManager = JniEnvironment.Runtime.TypeManager;
 			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
 				string? effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
@@ -362,6 +364,8 @@ namespace Java.Interop {
 			ReadOnlySpan<char> field,
 			ReadOnlySpan<char> signature)
 		{
+			if (!RuntimeFeature.JniRemapping)
+				return null;
 			var typeManager = JniEnvironment.Runtime.TypeManager;
 			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
 				string? effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
@@ -373,6 +377,41 @@ namespace Java.Interop {
 				}
 			}
 			return null;
+		}
+
+		// JNI member lookup searches superclasses, so a direct hit may be an unrelated
+		// base member that R8 renamed to the requested name. A member found through the
+		// superclass with the same ID is inherited rather than declared by `type`.
+		internal static bool IsInstanceMethodDeclaredBy (JniType type, JniMethodInfo method, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
+		{
+			using var superclass = type.GetSuperclass ();
+			return superclass == null ||
+				!superclass.TryGetInstanceMethod (name, signature, out var inherited) ||
+				inherited.ID != method.ID;
+		}
+
+		internal static bool IsStaticMethodDeclaredBy (JniType type, JniMethodInfo method, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
+		{
+			using var superclass = type.GetSuperclass ();
+			return superclass == null ||
+				!superclass.TryGetStaticMethod (name, signature, out var inherited) ||
+				inherited.ID != method.ID;
+		}
+
+		internal static bool IsInstanceFieldDeclaredBy (JniType type, JniFieldInfo field, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
+		{
+			using var superclass = type.GetSuperclass ();
+			return superclass == null ||
+				!superclass.TryGetInstanceField (name, signature, out var inherited) ||
+				inherited.ID != field.ID;
+		}
+
+		internal static bool IsStaticFieldDeclaredBy (JniType type, JniFieldInfo field, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
+		{
+			using var superclass = type.GetSuperclass ();
+			return superclass == null ||
+				!superclass.TryGetStaticField (name, signature, out var inherited) ||
+				inherited.ID != field.ID;
 		}
 
 		internal static void AssertSelf (IJavaPeerable self)

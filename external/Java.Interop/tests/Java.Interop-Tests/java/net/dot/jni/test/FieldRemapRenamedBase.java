@@ -16,6 +16,13 @@ public class FieldRemapRenamedBase
 	public static int remappedStaticMethod () { return 21; }
 	public static int remappedInheritedStaticMethod () { return 22; }
 
+	// Keeps instance field IDs (offsets) distinct from FieldRemapBase.reusedInstanceField.
+	public boolean reusedFieldPadding;
+	public boolean remappedReusedInstanceField;
+	public static String remappedReusedStaticField = "reused";
+	public int remappedReusedInstanceMethod () { return 31; }
+	public static int remappedReusedStaticMethod () { return 41; }
+
 	public static int specificityExact (int value) { return value + 100; }
 	public static int specificityValue;
 	public static void specificityParameters (int value) { specificityValue = value + 200; }

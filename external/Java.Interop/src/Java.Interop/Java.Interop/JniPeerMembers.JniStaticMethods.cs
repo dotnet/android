@@ -55,10 +55,11 @@ namespace Java.Interop
 					t?.Dispose ();
 				}
 			}
-			if (Members.JniPeerType.TryGetStaticMethod (method, signature, out m)) {
-				return m;
-			}
 			newMethod = JniPeerMembers.GetBaseReplacementMethodInfo (Members.ManagedPeerType, method, signature);
+			if (Members.JniPeerType.TryGetStaticMethod (method, signature, out var directMethod) &&
+					(!newMethod.HasValue || JniPeerMembers.IsStaticMethodDeclaredBy (Members.JniPeerType, directMethod, method, signature))) {
+				return directMethod;
+			}
 			if (newMethod.HasValue) {
 				var info = newMethod.Value;
 				JniType? t = CreateTargetType (info, Members);
@@ -71,6 +72,9 @@ namespace Java.Interop
 				} finally {
 					t?.Dispose ();
 				}
+			}
+			if (directMethod != null) {
+				return directMethod;
 			}
 			m   = FindInFallbackTypes (method, signature);
 			if (m != null) {

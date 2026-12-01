@@ -291,9 +291,6 @@ namespace Java.Interop {
 			string lookupName = RuntimeFeature.JniRemapping
 				? JniRemappingLookup.GetReverseType (class_name) ?? class_name
 				: class_name;
-			if (TypeManagerMapDictionaries.RegisteredJniToManaged.TryGetValue (lookupName, out type)) {
-				return type;
-			}
 
 			if (RuntimeFeature.TrimmableTypeMap) {
 				throw new System.Diagnostics.UnreachableException (

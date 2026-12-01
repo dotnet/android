@@ -46,11 +46,12 @@ namespace Java.Interop
 					return f;
 				}
 			}
-			if (Members.JniPeerType.TryGetInstanceField (field, signature, out var originalField)) {
+			newField = JniPeerMembers.GetBaseReplacementFieldInfo (Members.ManagedPeerType, field, signature);
+			if (Members.JniPeerType.TryGetInstanceField (field, signature, out var originalField) &&
+					(!newField.HasValue || JniPeerMembers.IsInstanceFieldDeclaredBy (Members.JniPeerType, originalField, field, signature))) {
 				return originalField;
 			}
 
-			newField = JniPeerMembers.GetBaseReplacementFieldInfo (Members.ManagedPeerType, field, signature);
 			if (newField.HasValue) {
 				var typeName     = newField.Value.TargetJniType ?? Members.JniPeerTypeName;
 				var fieldName    = newField.Value.TargetJniFieldName is string name ? name.AsSpan () : field;
@@ -61,7 +62,7 @@ namespace Java.Interop
 					return f;
 				}
 			}
-			return Members.JniPeerType.GetInstanceField (field, signature);
+			return originalField ?? Members.JniPeerType.GetInstanceField (field, signature);
 		}
 	}}
 }

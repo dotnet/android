@@ -157,10 +157,11 @@ namespace Java.Interop
 				var targetSignature = GetTargetMethodSignatureForDiagnostics (info, signature);
 				Console.Error.WriteLine ($"warning: For declared method `{Members.JniPeerTypeName}.{method}.{signature}`, could not find requested method `{targetType}.{targetName}.{targetSignature}`!");
 			}
-			if (JniPeerType.TryGetInstanceMethod (method, signature, out m))
-				return m;
-
 			newMethod = JniPeerMembers.GetBaseReplacementMethodInfo (DeclaringType, method, signature);
+			if (JniPeerType.TryGetInstanceMethod (method, signature, out var directMethod) &&
+					(!newMethod.HasValue || JniPeerMembers.IsInstanceMethodDeclaredBy (JniPeerType, directMethod, method, signature)))
+				return directMethod;
+
 			if (newMethod.HasValue) {
 				var info = newMethod.Value;
 				JniType? t = CreateTargetType (info, TargetJniTypeName);
@@ -179,7 +180,7 @@ namespace Java.Interop
 				}
 			}
 
-			return JniPeerType.GetInstanceMethod (method, signature);
+			return directMethod ?? JniPeerType.GetInstanceMethod (method, signature);
 		}
 
 		public unsafe JniObjectReference StartCreateInstance (string constructorSignature, Type declaringType, JniArgumentValue* parameters)

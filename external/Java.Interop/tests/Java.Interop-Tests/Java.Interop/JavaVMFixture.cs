@@ -195,6 +195,8 @@ namespace Java.InteropTests {
 			[(FieldRemapBase.RuntimeJniTypeName,  "inheritedStaticMethod",   "()I")] = (null, "remappedInheritedStaticMethod", null, null, false, ReplacementMethodStorage.Strings),
 			[(FieldRemapDerived.JniTypeName,      "inheritedInstanceMethod", "()I")] = (null, "missingInstanceMethod", null, null, false, ReplacementMethodStorage.Strings),
 			[(FieldRemapDerived.JniTypeName,      "inheritedStaticMethod",   "()I")] = (null, "missingStaticMethod", null, null, false, ReplacementMethodStorage.Strings),
+			[(FieldRemapBase.RuntimeJniTypeName,  "reusedInstanceMethod", "()I")] = (null, "remappedReusedInstanceMethod", null, null, false, ReplacementMethodStorage.Strings),
+			[(FieldRemapBase.RuntimeJniTypeName,  "reusedStaticMethod",   "()I")] = (null, "remappedReusedStaticMethod", null, null, false, ReplacementMethodStorage.Strings),
 			[(FieldRemapBase.RuntimeJniTypeName,  "remappedSpecificity",  "(I)I")] = (null, "specificityExact", "(I)I", null, false, ReplacementMethodStorage.Strings),
 			[(FieldRemapBase.RuntimeJniTypeName,  "remappedSpecificity",  "(I)")] = (null, "specificityParameters", "(I)V", null, false, ReplacementMethodStorage.Strings),
 			[(FieldRemapBase.RuntimeJniTypeName,  "remappedSpecificity",  null)] = (null, "specificityWildcard", null, null, false, ReplacementMethodStorage.Strings),
@@ -208,6 +210,8 @@ namespace Java.InteropTests {
 			[(FieldRemapBase.RuntimeJniTypeName, "hiddenStaticField",    "Ljava/lang/String;")] = (null, "remappedStaticField", null),
 			[(FieldRemapBase.RuntimeJniTypeName, "inheritedInstanceField", "Z")] = (null, "remappedInheritedInstanceField", null),
 			[(FieldRemapBase.RuntimeJniTypeName, "inheritedStaticField", "Ljava/lang/String;")] = (null, "remappedInheritedStaticField", null),
+			[(FieldRemapBase.RuntimeJniTypeName, "reusedInstanceField",  "Z")]   = (null, "remappedReusedInstanceField", null),
+			[(FieldRemapBase.RuntimeJniTypeName, "reusedStaticField",    "Ljava/lang/String;")] = (null, "remappedReusedStaticField", null),
 			[(FieldRemapDerived.JniTypeName,    "inheritedInstanceField", "Z")] = (null, "missingInstanceField", null),
 			[(FieldRemapDerived.JniTypeName,    "inheritedStaticField", "Ljava/lang/String;")] = (null, "missingStaticField", null),
 		};

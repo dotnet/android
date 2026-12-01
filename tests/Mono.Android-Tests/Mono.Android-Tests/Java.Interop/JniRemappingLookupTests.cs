@@ -84,6 +84,24 @@ namespace Java.InteropTests
 			}
 		}
 
+		[Test]
+		[NonParallelizable]
+		public void RuntimeRegistrationDoesNotMatchReverseTypeWithLlvmIrTypeMap ()
+		{
+			if (Microsoft.Android.Runtime.RuntimeFeature.TrimmableTypeMap)
+				Assert.Ignore ("This test validates the nontrimmable LLVM-IR typemap path.");
+
+			// Runtime registrations are keyed by runtime class names, so the reverse-mapped
+			// declared name must only be used for the native typemap lookup.
+			global::Java.Interop.TypeManager.RegisterType (
+				RegisteredDeclaredPeer.DeclaredJniName,
+				typeof (RegisteredWrongPeer));
+
+			Assert.AreEqual (
+				typeof (RegisteredDeclaredPeer),
+				JniEnvironment.Runtime.TypeManager.GetType (new JniTypeSignature (RegisteredDeclaredPeer.RuntimeJniName)));
+		}
+
 		[TestCase ("(I)I", "exact", "(I)I")]
 		[TestCase ("(I)V", "parameters", "(I)V")]
 		[TestCase ("(J)I", "wildcard", "(J)I")]
@@ -144,6 +162,27 @@ namespace Java.InteropTests
 	sealed class IncomingWrongPeer : Java.Lang.Object
 	{
 		public IncomingWrongPeer (IntPtr handle, JniHandleOwnership transfer)
+			: base (handle, transfer)
+		{
+		}
+	}
+
+	[Register (DeclaredJniName, DoNotGenerateAcw = true)]
+	sealed class RegisteredDeclaredPeer : Java.Lang.Object
+	{
+		public const string DeclaredJniName = "net/dot/android/remap/RegisteredDeclaredPeer";
+		public const string RuntimeJniName = "net/dot/android/remap/RegisteredRenamedPeer";
+
+		public RegisteredDeclaredPeer (IntPtr handle, JniHandleOwnership transfer)
+			: base (handle, transfer)
+		{
+		}
+	}
+
+	[Register ("net/dot/android/remap/RegisteredWrongPeer", DoNotGenerateAcw = true)]
+	sealed class RegisteredWrongPeer : Java.Lang.Object
+	{
+		public RegisteredWrongPeer (IntPtr handle, JniHandleOwnership transfer)
 			: base (handle, transfer)
 		{
 		}

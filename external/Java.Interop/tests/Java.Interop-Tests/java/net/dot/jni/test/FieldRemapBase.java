@@ -16,6 +16,12 @@ public class FieldRemapBase
 	public static int remappedStaticMethod () { return 21; }
 	public static int remappedInheritedStaticMethod () { return 22; }
 
+	// Simulates R8 reusing remapped member names for unrelated members.
+	public boolean reusedInstanceField;
+	public static String reusedStaticField = "wrong";
+	public int reusedInstanceMethod () { return 30; }
+	public static int reusedStaticMethod () { return 40; }
+
 	public static int specificityExact (int value) { return value + 100; }
 	public static int specificityValue;
 	public static void specificityParameters (int value) { specificityValue = value + 200; }

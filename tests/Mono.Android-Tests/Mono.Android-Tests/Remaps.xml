@@ -26,12 +26,18 @@
   <replace-type
       from="net/dot/android/remap/ExplicitRegisteredPeer"
       to="net/dot/android/remap/ExplicitRuntimePeer" />
+  <replace-type
+      from="net/dot/android/remap/RegisteredDeclaredPeer"
+      to="net/dot/android/remap/RegisteredRenamedPeer" />
   <reverse-type
       from="net/dot/android/remap/IncomingRenamedPeer"
       to="net/dot/android/remap/IncomingDeclaredPeer" />
   <reverse-type
       from="net/dot/android/remap/IncomingDeclaredPeer"
       to="net/dot/android/remap/IncomingWrongPeer" />
+  <reverse-type
+      from="net/dot/android/remap/RegisteredRenamedPeer"
+      to="net/dot/android/remap/RegisteredDeclaredPeer" />
   <reverse-type
       from="net/dot/android/remap/ExplicitRuntimePeer"
       to="net/dot/android/remap/ExplicitMissingDeclaredPeer" />

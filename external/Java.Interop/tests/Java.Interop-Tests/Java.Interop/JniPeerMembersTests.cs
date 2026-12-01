@@ -430,6 +430,90 @@ namespace Java.InteropTests
 		[Test]
 		[Category ("NativeAOTIgnore")]
 		[Category ("TrimmableTypeMapUnsupported")]
+		public void InheritedReusedInstanceFieldNameUsesBaseRemap ()
+		{
+			var members = new JniPeerMembers (FieldRemapDerived.JniTypeName, typeof (FieldRemapDerived));
+			try {
+				using var inheritedType = new JniType (FieldRemapDerived.JniTypeName);
+				var inherited = inheritedType.GetInstanceField ("reusedInstanceField", "Z");
+				using var type = new JniType (FieldRemapBase.RuntimeJniTypeName);
+				var expected = type.GetInstanceField ("remappedReusedInstanceField", "Z");
+				Assert.AreNotEqual (inherited.ID, expected.ID, "Fixture members must have distinct IDs.");
+				var actual = members.InstanceFields.GetFieldInfo ("reusedInstanceField.Z");
+
+				Assert.AreEqual (expected.ID, actual.ID);
+				Assert.AreNotEqual (inherited.ID, actual.ID);
+			} finally {
+				JniPeerMembers.Dispose (members);
+			}
+		}
+
+		[Test]
+		[Category ("NativeAOTIgnore")]
+		[Category ("TrimmableTypeMapUnsupported")]
+		public void InheritedReusedStaticFieldNameUsesBaseRemap ()
+		{
+			var members = new JniPeerMembers (FieldRemapDerived.JniTypeName, typeof (FieldRemapDerived));
+			try {
+				using var inheritedType = new JniType (FieldRemapDerived.JniTypeName);
+				var inherited = inheritedType.GetStaticField ("reusedStaticField", "Ljava/lang/String;");
+				using var type = new JniType (FieldRemapBase.RuntimeJniTypeName);
+				var expected = type.GetStaticField ("remappedReusedStaticField", "Ljava/lang/String;");
+				Assert.AreNotEqual (inherited.ID, expected.ID, "Fixture members must have distinct IDs.");
+				var actual = members.StaticFields.GetFieldInfo ("reusedStaticField.Ljava/lang/String;");
+
+				Assert.AreEqual (expected.ID, actual.ID);
+				Assert.AreNotEqual (inherited.ID, actual.ID);
+			} finally {
+				JniPeerMembers.Dispose (members);
+			}
+		}
+
+		[Test]
+		[Category ("NativeAOTIgnore")]
+		[Category ("TrimmableTypeMapUnsupported")]
+		public void InheritedReusedInstanceMethodNameUsesBaseRemap ()
+		{
+			var members = new JniPeerMembers (FieldRemapDerived.JniTypeName, typeof (FieldRemapDerived));
+			try {
+				using var inheritedType = new JniType (FieldRemapDerived.JniTypeName);
+				var inherited = inheritedType.GetInstanceMethod ("reusedInstanceMethod", "()I");
+				using var type = new JniType (FieldRemapBase.RuntimeJniTypeName);
+				var expected = type.GetInstanceMethod ("remappedReusedInstanceMethod", "()I");
+				Assert.AreNotEqual (inherited.ID, expected.ID, "Fixture members must have distinct IDs.");
+				var actual = members.InstanceMethods.GetMethodInfo ("reusedInstanceMethod.()I");
+
+				Assert.AreEqual (expected.ID, actual.ID);
+				Assert.AreNotEqual (inherited.ID, actual.ID);
+			} finally {
+				JniPeerMembers.Dispose (members);
+			}
+		}
+
+		[Test]
+		[Category ("NativeAOTIgnore")]
+		[Category ("TrimmableTypeMapUnsupported")]
+		public void InheritedReusedStaticMethodNameUsesBaseRemap ()
+		{
+			var members = new JniPeerMembers (FieldRemapDerived.JniTypeName, typeof (FieldRemapDerived));
+			try {
+				using var inheritedType = new JniType (FieldRemapDerived.JniTypeName);
+				var inherited = inheritedType.GetStaticMethod ("reusedStaticMethod", "()I");
+				using var type = new JniType (FieldRemapBase.RuntimeJniTypeName);
+				var expected = type.GetStaticMethod ("remappedReusedStaticMethod", "()I");
+				Assert.AreNotEqual (inherited.ID, expected.ID, "Fixture members must have distinct IDs.");
+				var actual = members.StaticMethods.GetMethodInfo ("reusedStaticMethod.()I");
+
+				Assert.AreEqual (expected.ID, actual.ID);
+				Assert.AreNotEqual (inherited.ID, actual.ID);
+			} finally {
+				JniPeerMembers.Dispose (members);
+			}
+		}
+
+		[Test]
+		[Category ("NativeAOTIgnore")]
+		[Category ("TrimmableTypeMapUnsupported")]
 		public void FailedCurrentInstanceMethodRemapFallsBackToRenamedBaseRemap ()
 		{
 			var members = new JniPeerMembers (FieldRemapDerived.JniTypeName, typeof (FieldRemapDerived));
