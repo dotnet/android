@@ -129,6 +129,7 @@ steps:
   - name: Select skill and bootstrap prerequisites
     env:
       INPUT_SKILL: ${{ inputs.skill }}
+      SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
     run: |
       mkdir -p /tmp/gh-aw/agent
       SKILL_ROOT=".github/skills"
@@ -173,6 +174,18 @@ steps:
       echo "$SKILL_NAME" > /tmp/gh-aw/agent/selected-skill.txt
       echo "✅ Selected skill: $SKILL_NAME ($SKILL_PATH)"
 
+      # Keep SDK and package state in this run's writable agent-runtime mount.
+      export HOME="$SKILL_RUNNER_TEMP/home"
+      export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
+      export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
+      export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
+      export TEMP="$TMPDIR"
+      export TMP="$TMPDIR"
+      export AndroidToolchainCacheDirectory="$SKILL_RUNNER_TEMP/android-archives"
+      export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
+      mkdir -p "$HOME" "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$TMPDIR" \
+        "$AndroidToolchainCacheDirectory" "$AndroidToolchainDirectory"
+
       # Skill-specific prerequisite bootstrap. The emulator binary needs
       # libpulse0, and androidsdk.csproj requires the BootstrapTasks assembly to
       # evaluate. Add an `elif` here for future skills that need their own
@@ -194,6 +207,15 @@ engine:
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
+    SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
+    HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/home
+    DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
+    NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
+    TMPDIR: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/tmp
+    TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/tmp
+    TMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/tmp
+    AndroidToolchainCacheDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-archives
+    AndroidToolchainDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
