@@ -39,6 +39,7 @@ namespace Microsoft.Android.Tasks
 
 		readonly Dictionary<string, string> existingEntries = new Dictionary<string, string> (StringComparer.Ordinal);
 		readonly HashSet<string> preexistingEntryKeys = new HashSet<string> (StringComparer.Ordinal);
+		readonly JniTypeHierarchy hierarchy = new JniTypeHierarchy ();
 
 		public override bool RunTask ()
 		{
@@ -107,7 +108,7 @@ namespace Microsoft.Android.Tasks
 						LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyHasNoMetadata, path));
 						continue;
 					}
-					JniRemappingAssemblyScanner.Scan (peReader.GetMetadataReader (), mapping, Log);
+					JniRemappingAssemblyScanner.Scan (peReader.GetMetadataReader (), mapping, hierarchy, Log);
 				} catch (BadImageFormatException ex) {
 					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_AssemblyReadFailure, path, ex.Message));
 				} catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
@@ -137,6 +138,10 @@ namespace Microsoft.Android.Tasks
 				} else if (!requiredOriginalClasses.ContainsKey (classMapping.ObfuscatedJniName)) {
 					requiredOriginalClasses [classMapping.ObfuscatedJniName] = classMapping.OriginalJniName;
 				}
+			}
+			var classMappingsByName = new Dictionary<string, R8ClassMapping> (StringComparer.Ordinal);
+			foreach (R8ClassMapping classMapping in allClassMappings) {
+				classMappingsByName [classMapping.OriginalJniName] = classMapping;
 			}
 			string? RenameClass (string className)
 				=> classRenames.TryGetValue (className, out string? renamed) ? renamed : null;
@@ -177,6 +182,7 @@ namespace Microsoft.Android.Tasks
 						}
 						WriteMethod (writer, classMapping, method, RenameClass);
 					}
+					WriteInheritedMethodCollisions (writer, classMapping, classMappingsByName, requiredEntries, RenameClass);
 				}
 				writer.WriteEndElement ();
 			}
@@ -298,6 +304,42 @@ namespace Microsoft.Android.Tasks
 			writer.WriteAttributeString ("target-method-signature", targetSignature);
 			writer.WriteAttributeString ("target-method-instance-to-static", "false");
 			writer.WriteEndElement ();
+		}
+
+		// A subclass member can be renamed to the original name of an inherited, renamed base
+		// method. A JNI lookup of that original name through the subclass would then find the
+		// unrelated subclass member, so map it explicitly to the base method's new name.
+		void WriteInheritedMethodCollisions (XmlWriter writer, R8ClassMapping classMapping,
+			Dictionary<string, R8ClassMapping> classMappingsByName, HashSet<string>? requiredEntries, Func<string, string?> renameClass)
+		{
+			var residualNames = new HashSet<string> (StringComparer.Ordinal);
+			var declaredKeys = new HashSet<string> (StringComparer.Ordinal);
+			foreach (R8MethodMapping method in classMapping.Methods) {
+				if (method.IsRenamed) {
+					residualNames.Add (method.ObfuscatedName);
+				}
+				declaredKeys.Add (R8Mapping.BuildMethodKey (method.OriginalName, method.JavaParameterTypes, method.JavaReturnType));
+			}
+			if (residualNames.Count == 0) {
+				return;
+			}
+
+			foreach (string baseType in hierarchy.GetBaseTypes (classMapping.OriginalJniName)) {
+				if (!classMappingsByName.TryGetValue (baseType, out R8ClassMapping? baseMapping)) {
+					continue;
+				}
+				foreach (R8MethodMapping method in baseMapping.Methods) {
+					string methodKey = R8Mapping.BuildMethodKey (method.OriginalName, method.JavaParameterTypes, method.JavaReturnType);
+					if (!method.IsRenamed || !residualNames.Contains (method.OriginalName) || !declaredKeys.Add (methodKey)) {
+						continue;
+					}
+					if (requiredEntries != null &&
+							!requiredEntries.Contains (R8Mapping.BuildMethodEntry (baseMapping.OriginalJniName, methodKey))) {
+						continue;
+					}
+					WriteMethod (writer, classMapping, method, renameClass);
+				}
+			}
 		}
 
 		bool TryClaimEntry (string elementName, string key, string target)

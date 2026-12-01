@@ -22,18 +22,22 @@ namespace Microsoft.Android.Tasks.JniRemapping
 		const string JniMethodSignatureAttributeFullName = "Java.Interop.JniMethodSignatureAttribute";
 		const string JniConstructorSignatureAttributeFullName = "Java.Interop.JniConstructorSignatureAttribute";
 
-		public static void Scan (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log)
+		public static void Scan (MetadataReader reader, R8Mapping mapping, JniTypeHierarchy hierarchy, TaskLoggingHelper log)
 		{
 			var ownerJniNames = new Dictionary<TypeDefinitionHandle, string?> ();
 			foreach (TypeDefinitionHandle typeHandle in reader.TypeDefinitions) {
-				ScanType (reader, mapping, log, ownerJniNames, typeHandle);
+				ScanType (reader, mapping, hierarchy, log, ownerJniNames, typeHandle);
 			}
 		}
 
-		static void ScanType (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log,
+		static void ScanType (MetadataReader reader, R8Mapping mapping, JniTypeHierarchy hierarchy, TaskLoggingHelper log,
 			Dictionary<TypeDefinitionHandle, string?> ownerJniNames, TypeDefinitionHandle typeHandle)
 		{
 			TypeDefinition type = reader.GetTypeDefinition (typeHandle);
+			hierarchy.Add (
+				GetFullName (reader, typeHandle),
+				GetTypeJniName (reader, log, type.GetCustomAttributes ()),
+				GetFullName (reader, type.BaseType));
 			string? ownerJniName = ResolveOwnerJniName (reader, log, ownerJniNames, typeHandle);
 			if (ownerJniName != null) {
 				mapping.TryGetRenamedClass (ownerJniName, out _);
@@ -73,6 +77,34 @@ namespace Microsoft.Android.Tasks.JniRemapping
 			ownerJniNames [typeHandle] = result;
 			return result;
 		}
+
+		static string? GetFullName (MetadataReader reader, EntityHandle handle)
+		{
+			if (handle.IsNil) {
+				return null;
+			}
+			switch (handle.Kind) {
+			case HandleKind.TypeDefinition: {
+				TypeDefinition type = reader.GetTypeDefinition ((TypeDefinitionHandle) handle);
+				TypeDefinitionHandle declaringType = type.GetDeclaringType ();
+				string name = reader.GetString (type.Name);
+				return declaringType.IsNil
+					? GetFullName (reader.GetString (type.Namespace), name)
+					: $"{GetFullName (reader, declaringType)}/{name}";
+			}
+			case HandleKind.TypeReference: {
+				TypeReference type = reader.GetTypeReference ((TypeReferenceHandle) handle);
+				string name = reader.GetString (type.Name);
+				return type.ResolutionScope.Kind == HandleKind.TypeReference
+					? $"{GetFullName (reader, type.ResolutionScope)}/{name}"
+					: GetFullName (reader.GetString (type.Namespace), name);
+			}
+			default:
+				return null;
+			}
+		}
+
+		static string GetFullName (string ns, string name) => ns.Length == 0 ? name : $"{ns}.{name}";
 
 		static string? GetTypeJniName (MetadataReader reader, TaskLoggingHelper log, CustomAttributeHandleCollection attributes)
 		{
@@ -149,6 +181,49 @@ namespace Microsoft.Android.Tasks.JniRemapping
 				var arguments = attribute.GetCustomAttributeArguments ().FixedArguments;
 				if (arguments.Length > 0 && arguments [0].Value is string fieldName && fieldName.Length > 0) {
 					mapping.RecordFieldAccess (ownerJniName, fieldName);
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Java superclass chains of bound types, reconstructed from managed base types across all
+	/// scanned assemblies.
+	/// </summary>
+	sealed class JniTypeHierarchy
+	{
+		readonly Dictionary<string, string> managedToJni = new Dictionary<string, string> (StringComparer.Ordinal);
+		readonly Dictionary<string, string> jniToManaged = new Dictionary<string, string> (StringComparer.Ordinal);
+		readonly Dictionary<string, string> managedToBase = new Dictionary<string, string> (StringComparer.Ordinal);
+
+		public void Add (string? managedName, string? jniName, string? baseManagedName)
+		{
+			if (managedName.IsNullOrEmpty ()) {
+				return;
+			}
+			if (!jniName.IsNullOrEmpty ()) {
+				managedToJni [managedName] = jniName;
+				if (!jniToManaged.ContainsKey (jniName)) {
+					jniToManaged [jniName] = managedName;
+				}
+			}
+			if (!baseManagedName.IsNullOrEmpty ()) {
+				managedToBase [managedName] = baseManagedName;
+			}
+		}
+
+		public IEnumerable<string> GetBaseTypes (string jniName)
+		{
+			if (!jniToManaged.TryGetValue (jniName, out string? managedName)) {
+				yield break;
+			}
+			var seen = new HashSet<string> (StringComparer.Ordinal) { managedName };
+			while (managedToBase.TryGetValue (managedName, out string? baseName) && seen.Add (baseName)) {
+				managedName = baseName;
+				if (managedToJni.TryGetValue (managedName, out string? baseJniName) &&
+						!string.Equals (baseJniName, jniName, StringComparison.Ordinal)) {
+					jniName = baseJniName;
+					yield return baseJniName;
 				}
 			}
 		}
