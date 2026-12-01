@@ -9,9 +9,9 @@
 using namespace xamarin::android;
 
 int
-Util::create_directory (const char *pathname, mode_t mode)
+Util::create_directory (std::string_view const& pathname, mode_t mode)
 {
-	if  (pathname == nullptr || *pathname == '\0') {
+	if (pathname.empty ()) {
 		errno = EINVAL;
 		return -1;
 	}
@@ -20,7 +20,7 @@ Util::create_directory (const char *pathname, mode_t mode)
 	 	mode = Constants::DEFAULT_DIRECTORY_MODE;
 	}
 
-	size_t path_length = strlen (pathname);
+	size_t path_length = pathname.length ();
 	size_t allocation_size = Helpers::add_with_overflow_check<size_t> (path_length, 1uz);
 	char stack_buffer [Constants::SENSIBLE_PATH_MAX];
 	char *path = stack_buffer;
@@ -28,7 +28,8 @@ Util::create_directory (const char *pathname, mode_t mode)
 		path = static_cast<char*> (std::malloc (allocation_size));
 		abort_unless (path != nullptr, "Failed to allocate directory path");
 	}
-	memcpy (path, pathname, path_length + 1);
+	memcpy (path, pathname.data (), path_length);
+	path [path_length] = '\0';
 
 	mode_t oldumask = umask (022);
 	int ret = 0;
@@ -62,10 +63,10 @@ Util::create_directory (const char *pathname, mode_t mode)
 }
 
 void
-Util::create_public_directory (const char *dir)
+Util::create_public_directory (const char *dir, size_t length)
 {
 	mode_t m = umask (0);
-	int ret = create_directory (dir, 0777);
+	int ret = create_directory ({ dir, length }, 0777);
 	if (ret < 0) {
 		if (errno == EEXIST) {
 			// Try to change the mode, just in case
