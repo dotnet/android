@@ -66,8 +66,10 @@ preserving every member of Java-only dependencies. R8's member matching
 includes inherited accessible methods and superclass fields. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
 classes and their members, reflection-visible interface implementation
-relationships used for managed proxy selection, plus framework-driven view
-members. Dynamic JNI or reflection access to types or members not represented
+relationships used for managed proxy selection, plus View constructors used by
+layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
+keeps `void set*(***)` on public View subclasses for property animations.
+Dynamic JNI or reflection access to types or members not represented
 by retained managed bindings still needs application/library ProGuard rules.
 
 NativeAOT continues to use `proguard_typemap.cfg`, which retains members of

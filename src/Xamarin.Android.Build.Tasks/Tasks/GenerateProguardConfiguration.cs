@@ -33,7 +33,7 @@ namespace Xamarin.Android.Tasks
 				ProcessAssembly (assembly.ItemSpec, writer);
 			}
 
-			Files.CopyIfStringChanged (writer.ToString (), OutputFile);
+			Files.CopyIfStringChanged (writer.ToString (), TaskEnvironment.Fallback.GetAbsolutePath (OutputFile));
 
 			return !Log.HasLoggedErrors;
 		}

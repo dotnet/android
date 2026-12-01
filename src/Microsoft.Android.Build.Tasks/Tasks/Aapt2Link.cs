@@ -123,7 +123,7 @@ namespace Microsoft.Android.Tasks {
 						if (File.Exists (tmpfile)) {
 							if (aaptResult) {
 								LogDebugMessage ($"Copying {tmpfile} to {currentResourceOutputFile}");
-								Files.CopyIfZipChanged (tmpfile, currentResourceOutputFile);
+								Files.CopyIfZipChanged (TaskEnvironment.Fallback.GetAbsolutePath (tmpfile), TaskEnvironment.Fallback.GetAbsolutePath (currentResourceOutputFile));
 							}
 							File.Delete (tmpfile);
 						}
@@ -145,10 +145,10 @@ namespace Microsoft.Android.Tasks {
 								sb.AppendLine (line);
 						}
 					}
-					Files.CopyIfStringChanged (sb.ToString (), GetFullPath (ProguardRuleOutput));
+					Files.CopyIfStringChanged (sb.ToString (), TaskEnvironment.Fallback.GetAbsolutePath (GetFullPath (ProguardRuleOutput)));
 				}
 				if (!ResourceSymbolsTextFile.IsNullOrEmpty ())
-					Files.CopyIfChanged (resourceSymbolsTextFileTemp, GetFullPath (ResourceSymbolsTextFile));
+					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (resourceSymbolsTextFileTemp), TaskEnvironment.Fallback.GetAbsolutePath (GetFullPath (ResourceSymbolsTextFile)), TaskEnvironment.Fallback);
 			} finally {
 				lock (tempFiles) {
 					foreach (var temp in tempFiles) {

@@ -71,7 +71,7 @@ type %MODIFIER% Resource = %BASECLASS%
 					.Replace ("%MODIFIER%", Modifier.ToLower ());
 			}
 
-			Files.CopyIfStringChanged (template, OutputFile.ItemSpec);
+			Files.CopyIfStringChanged (template, TaskEnvironment.Fallback.GetAbsolutePath (OutputFile.ItemSpec));
 			return !Log.HasLoggedErrors;
 		}
 	}

@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 namespace Microsoft.Android.Tasks;
@@ -37,7 +38,7 @@ sealed class ZipArchiveEx : IDisposable
 
 	public void AddDirectory (string folder, string folderInArchive, CompressionLevel method = CompressionLevel.Optimal)
 	{
-		foreach (var (filename, relativePath) in Files.EnumerateArchiveFiles (folder)) {
+		foreach (var (filename, relativePath) in Files.EnumerateArchiveFiles (TaskEnvironment.Fallback.GetAbsolutePath (folder))) {
 			var archivePath = Path.Combine (folderInArchive, relativePath).Replace ('\\', '/').TrimStart ('/');
 			if (SkipExistingFile (filename, archivePath, method))
 				continue;

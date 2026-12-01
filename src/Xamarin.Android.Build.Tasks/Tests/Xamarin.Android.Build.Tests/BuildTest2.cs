@@ -1320,6 +1320,7 @@ namespace UnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void TargetFrameworkMonikerAssemblyAttributesPath ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -1543,6 +1544,7 @@ namespace UnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildIncrementingClassName ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
