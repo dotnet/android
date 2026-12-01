@@ -3182,7 +3182,7 @@ because xbuild doesn't support framework reference assemblies.
         Condition=" '$(PublishTrimmed)' != 'true' " />
     <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
         FormatArguments="AndroidTypeMapImplementation;llvm-ir;'$(AndroidTypeMapImplementation)'"
-        Condition=" '$(AndroidTypeMapImplementation)' != 'llvm-ir' " />
+        Condition=" '$(AndroidTypeMapImplementation)' != '' and '$(AndroidTypeMapImplementation)' != 'llvm-ir' " />
     <AndroidError Code="XA4329" ResourceName="XA4329_UnsupportedRuntime"
         FormatArguments="$(_AndroidRuntime)"
         Condition=" '$(_AndroidRuntime)' != 'CoreCLR' " />

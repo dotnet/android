@@ -77,7 +77,6 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			proj.SetRuntime (runtime);
-			proj.SetProperty ("AndroidTypeMapImplementation", "llvm-ir");
 			proj.SetRuntimeIdentifiers (new [] { DeviceAbi });
 			proj.SetDefaultTargetDevice ();
 			proj.SetProperty ("AndroidLinkTool", "r8");
