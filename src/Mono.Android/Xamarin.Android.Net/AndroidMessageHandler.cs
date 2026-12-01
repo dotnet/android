@@ -152,7 +152,7 @@ namespace Xamarin.Android.Net
 		///     one out, performs the close there
 		///     (<c>EndUse</c> -> <c>DisposeCore</c>). <c>Dispose()</c> closes directly only when nothing is in
 		///     flight. The stream's <c>Dispose()</c> therefore never waits for an in-flight operation to unwind.
-		///     <see cref="AndroidHttpResponseMessage.Dispose()"/> synchronously calls <c>Disconnect()</c> as an
+		///     <see cref="AndroidHttpResponseMessage.Dispose(bool)"/> synchronously calls <c>Disconnect()</c> as an
 		///     idempotent backstop, but likewise does not wait for the operation to finish.
 		///   </description></item>
 		///   <item><description>
@@ -1587,7 +1587,7 @@ namespace Xamarin.Android.Net
 		/// Create and configure an instance of <see cref="TrustManagerFactory"/>. The <paramref name="keyStore"/> parameter is set to the
 		/// return value of the <see cref="ConfigureKeyStore"/> method, so it might be null if the application overrode the method and provided
 		/// no key store. It will not be <c>null</c> when the default implementation is used. The application can return <c>null</c> from this
-		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustCerts"/>
+		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustedCerts"/>
 		/// list contains at least one valid certificate. If there are no valid certificates and this method returns <c>null</c>, no custom
 		/// trust manager will be created since that would make all the HTTPS requests fail.
 		/// </summary>
