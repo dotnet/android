@@ -92,9 +92,9 @@ safe-outputs:
     - skill-runner
     close-older-issues: true
     expires: 30d
-  missing-data:
+  report-missing-data:
     create-issue: false
-  missing-tool:
+  report-missing-tool:
     create-issue: false
   noop:
     report-as-issue: true
@@ -173,11 +173,13 @@ steps:
       echo "$SKILL_NAME" > /tmp/gh-aw/agent/selected-skill.txt
       echo "✅ Selected skill: $SKILL_NAME ($SKILL_PATH)"
 
-      # Skill-specific prerequisite bootstrap. androidsdk.csproj requires the
-      # BootstrapTasks assembly to evaluate at all, so build it up front whenever
-      # that skill is selected. Add an `elif` here for future skills that need
-      # their own bootstrap step, rather than special-casing it in the prompt.
+      # Skill-specific prerequisite bootstrap. The emulator binary needs
+      # libpulse0, and androidsdk.csproj requires the BootstrapTasks assembly to
+      # evaluate. Add an `elif` here for future skills that need their own
+      # bootstrap step, rather than special-casing it in the prompt.
       if [ "$SKILL_NAME" = "update-androidsdk-packages" ]; then
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
         DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
           dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
@@ -187,7 +189,8 @@ model: gpt-6.1-sol
 engine:
   id: copilot
   # GPT-6.1 Sol requires Copilot CLI 1.0.90 or newer.
-  version: 1.0.102
+  version: 1.0.117
+  checksums-sha256: 961321546a8ae8c0f93e301939dd9690ab85f8cebaa5fa48d8c66c8841bc6712
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
