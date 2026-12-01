@@ -178,6 +178,8 @@ namespace Xamarin.Android.Build.Tests
 					new AndroidItem.AndroidResource ("Resources\\drawable\\used_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\unused_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\attribute_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\field_constant_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\style_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\raw\\dot_net_android_r8_keep.xml") { TextContent = () => "<data>Customer resource</data>" },
 					new AndroidItem.AndroidResource ("Resources\\values\\r8_styles.xml") { TextContent = () => """
@@ -197,9 +199,28 @@ namespace Xamarin.Android.Build.Tests
 				$"""
 				System.Console.WriteLine (GetDrawable (Resource.Drawable.used_shape));
 				System.Console.WriteLine (Resource.Raw.dot_net_android_r8_keep);
-				System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:drawable/qualified_shape", null, null));
+				System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:qualified_shape", "drawable", null));
 				System.Console.WriteLine (Resources?.GetIdentifier ("style/Dynamic.Style", null, PackageName));
-				""");
+				var id = typeof (ResourceIds).GetField ("Drawable")?.GetRawConstantValue ();
+				if (id is int resourceId)
+					System.Console.WriteLine (GetDrawable (resourceId));
+				""")
+				.Replace ("//${FIELDS}", """
+					static class ResourceIds
+					{
+						public const int Drawable = Resource.Drawable.field_constant_shape;
+					}
+					""");
+			proj.MainActivity = proj.MainActivity
+				.Replace ("public class MainActivity : Activity",
+					"[KeepResourceId (Resource.Drawable.attribute_shape)] public class MainActivity : Activity")
+				+ """
+
+				sealed class KeepResourceIdAttribute : System.Attribute
+				{
+					public KeepResourceIdAttribute (int id) {}
+				}
+				""";
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "The R8 build should succeed.");
@@ -208,6 +229,8 @@ namespace Xamarin.Android.Build.Tests
 			using var zip = ZipHelper.OpenZip (aab);
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/used_shape.xml"), "R8 must keep a resource that managed code uses.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource referenced by its qualified name.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/attribute_shape.xml"), "R8 must keep a resource ID stored in a custom attribute.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/field_constant_shape.xml"), "R8 must keep a resource ID stored in a reflected constant field.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/style_shape.xml"), "R8 must keep a resource referenced by a dynamically loaded style.");
 			Assert.IsNull (zip.GetEntry ("base/res/drawable/unused_shape.xml"), "R8 must remove an unused resource.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/layout/main.xml"), "R8 must keep the layout that managed code uses.");
@@ -215,6 +238,71 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsNotNull (raw, "R8 must keep the app's raw resource.");
 			using var reader = new StreamReader (raw.Open ());
 			Assert.AreEqual ("<data>Customer resource</data>", reader.ReadToEnd ());
+		}
+
+		[TestMethod]
+		public void R8ShrinkResourcesWithoutDesignerKeepsMetadataReferences ()
+		{
+			const string shape = """
+				<?xml version="1.0" encoding="utf-8"?>
+				<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle" />
+				""";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+				AndroidResources = {
+					new AndroidItem.AndroidResource ("Resources\\drawable\\constructor_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\named_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\array_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\reflected_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\unused_shape.xml") { TextContent = () => shape },
+				},
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64);
+			proj.SetProperty (KnownProperties.AndroidLinkTool, "r8");
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.SetProperty ("AndroidGenerateResourceDesigner", "false");
+			proj.SetProperty ("AndroidUseDesignerAssembly", "false");
+			proj.SetProperty ("AndroidLinkMode", "None");
+			proj.MainActivity = proj.DefaultMainActivity
+				.Replace ("Resource.Layout.Main", "0")
+				.Replace ("Resource.Id.myButton", "0")
+				.Replace ("public class MainActivity : Activity",
+					"""[KeepResourceNames ("constructor_shape", Named = "named_shape", Names = new string [] { "array_shape" })] public class MainActivity : Activity""")
+				.Replace ("//${AFTER_ONCREATE}",
+					$"""
+					var name = typeof (ResourceNames).GetField ("Drawable")?.GetRawConstantValue () as string;
+					System.Console.WriteLine (Resources?.GetIdentifier (name, "drawable", PackageName));
+					System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:qualified_shape", "drawable", null));
+					""")
+				+ """
+
+				[System.AttributeUsage (System.AttributeTargets.Class)]
+				sealed class KeepResourceNamesAttribute : System.Attribute
+				{
+					public KeepResourceNamesAttribute (string name) {}
+					public string Named { get; set; } = "";
+					public string [] Names { get; set; } = new string [0];
+				}
+
+				static class ResourceNames
+				{
+					public const string Drawable = "reflected_shape";
+				}
+				""";
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "The R8 build should succeed without resource designer output.");
+
+			var aab = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			using var zip = ZipHelper.OpenZip (aab);
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/constructor_shape.xml"), "R8 must keep a resource named in a custom attribute constructor argument.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/named_shape.xml"), "R8 must keep a resource named in a custom attribute property.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/array_shape.xml"), "R8 must keep a resource named in a custom attribute array.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/reflected_shape.xml"), "R8 must keep a resource named by a reflected constant field.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource named with a package-qualified lookup.");
+			Assert.IsNull (zip.GetEntry ("base/res/drawable/unused_shape.xml"), "R8 must remove an unused resource.");
 		}
 
 		[TestMethod]

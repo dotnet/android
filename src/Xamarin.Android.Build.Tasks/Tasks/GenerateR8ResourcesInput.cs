@@ -139,9 +139,25 @@ namespace Xamarin.Android.Tasks
 		void ScanAssembly (string path)
 		{
 			using var assembly = AssemblyDefinition.ReadAssembly (path);
+			ScanCustomAttributes (assembly);
 			foreach (var module in assembly.Modules) {
+				ScanCustomAttributes (module);
 				foreach (var type in module.GetTypes ()) {
+					ScanCustomAttributes (type);
+					foreach (var genericParameter in type.GenericParameters) {
+						ScanCustomAttributes (genericParameter);
+						foreach (var constraint in genericParameter.Constraints) {
+							ScanCustomAttributes (constraint);
+						}
+					}
+					foreach (var implementation in type.Interfaces) {
+						ScanCustomAttributes (implementation);
+					}
 					foreach (var field in type.Fields) {
+						ScanCustomAttributes (field);
+						if (field.HasConstant) {
+							ScanMetadataValue (field.Constant);
+						}
 						// Constant arrays can store resource IDs in field data.
 						if (field.RVA == 0)
 							continue;
@@ -151,13 +167,70 @@ namespace Xamarin.Android.Tasks
 						}
 					}
 					foreach (var method in type.Methods) {
+						ScanCustomAttributes (method);
+						ScanCustomAttributes (method.MethodReturnType);
+						foreach (var parameter in method.Parameters) {
+							ScanCustomAttributes (parameter);
+						}
+						foreach (var genericParameter in method.GenericParameters) {
+							ScanCustomAttributes (genericParameter);
+							foreach (var constraint in genericParameter.Constraints) {
+								ScanCustomAttributes (constraint);
+							}
+						}
 						if (!method.HasBody)
 							continue;
 						foreach (var instruction in method.Body.Instructions) {
 							ScanInstruction (instruction);
 						}
 					}
+					foreach (var property in type.Properties) {
+						ScanCustomAttributes (property);
+						foreach (var parameter in property.Parameters) {
+							ScanCustomAttributes (parameter);
+						}
+					}
+					foreach (var @event in type.Events) {
+						ScanCustomAttributes (@event);
+					}
 				}
+			}
+		}
+
+		void ScanCustomAttributes (ICustomAttributeProvider provider)
+		{
+			if (!provider.HasCustomAttributes)
+				return;
+			foreach (var attribute in provider.CustomAttributes) {
+				foreach (var argument in attribute.ConstructorArguments) {
+					ScanMetadataValue (argument.Value);
+				}
+				foreach (var field in attribute.Fields) {
+					ScanMetadataValue (field.Argument.Value);
+				}
+				foreach (var property in attribute.Properties) {
+					ScanMetadataValue (property.Argument.Value);
+				}
+			}
+		}
+
+		void ScanMetadataValue (object? value)
+		{
+			switch (value) {
+				case int id:
+					KeepId (id);
+					break;
+				case string name:
+					KeepName (name);
+					break;
+				case CustomAttributeArgument argument:
+					ScanMetadataValue (argument.Value);
+					break;
+				case CustomAttributeArgument [] arguments:
+					foreach (var argument in arguments) {
+						ScanMetadataValue (argument.Value);
+					}
+					break;
 			}
 		}
 
@@ -205,6 +278,9 @@ namespace Xamarin.Android.Tasks
 			int slash = value.LastIndexOf ('/');
 			if (slash >= 0)
 				value = value.Substring (slash + 1);
+			int colon = value.LastIndexOf (':');
+			if (colon >= 0)
+				value = value.Substring (colon + 1);
 			KeepNameMatch (value);
 			int dot = value.IndexOf ('.');
 			if (dot > 0) {
