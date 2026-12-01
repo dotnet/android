@@ -54,6 +54,7 @@ tools:
     - c++ *
     - cat
     - command *
+    - curl *
     - dotnet *
     - git *
     - grep
