@@ -57,6 +57,7 @@ void AppSystemProperties::initialize (BinaryBlobPayload payload) noexcept
 		validate_string (pair.name, true);
 		validate_string (pair.value, false);
 	}
+	body_end = payload.data + payload.size;
 	body = payload.data;
 	environment_pairs = all_pairs.first (header.environment_count);
 	property_pairs = all_pairs.subspan (header.environment_count);
@@ -70,7 +71,12 @@ auto AppSystemProperties::lookup (const char *name, size_t &value_length) noexce
 	value_length = 0;
 	for (Entry const& property : entries ()) {
 		if (std::strcmp (name, property.name) == 0) {
-			value_length = std::strlen (property.value);
+			size_t remaining = static_cast<size_t>(body_end - reinterpret_cast<const uint8_t*>(property.value));
+			const char *end = static_cast<const char*> (std::memchr (property.value, '\0', remaining));
+			if (end == nullptr) [[unlikely]] {
+				Helpers::abort_application ("Invalid NativeAOT bootstrap string");
+			}
+			value_length = static_cast<size_t>(end - property.value);
 			return property.value;
 		}
 	}
