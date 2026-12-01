@@ -166,6 +166,58 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void R8ShrinkResourcesKeepsResourcesUsedByManagedCode ()
+		{
+			const string shape = """
+				<?xml version="1.0" encoding="utf-8"?>
+				<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle" />
+				""";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+				AndroidResources = {
+					new AndroidItem.AndroidResource ("Resources\\drawable\\used_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\unused_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\style_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\raw\\dot_net_android_r8_keep.xml") { TextContent = () => "<data>Customer resource</data>" },
+					new AndroidItem.AndroidResource ("Resources\\values\\r8_styles.xml") { TextContent = () => """
+						<resources>
+							<style name="Dynamic.Style" parent="android:style/Theme.Material">
+								<item name="android:windowBackground">@drawable/style_shape</item>
+							</style>
+						</resources>
+						""" },
+				},
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64);
+			proj.SetProperty (KnownProperties.AndroidLinkTool, "r8");
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}",
+				$"""
+				System.Console.WriteLine (GetDrawable (Resource.Drawable.used_shape));
+				System.Console.WriteLine (Resource.Raw.dot_net_android_r8_keep);
+				System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:drawable/qualified_shape", null, null));
+				System.Console.WriteLine (Resources?.GetIdentifier ("style/Dynamic.Style", null, PackageName));
+				""");
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "The R8 build should succeed.");
+
+			var aab = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			using var zip = ZipHelper.OpenZip (aab);
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/used_shape.xml"), "R8 must keep a resource that managed code uses.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource referenced by its qualified name.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/style_shape.xml"), "R8 must keep a resource referenced by a dynamically loaded style.");
+			Assert.IsNull (zip.GetEntry ("base/res/drawable/unused_shape.xml"), "R8 must remove an unused resource.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/layout/main.xml"), "R8 must keep the layout that managed code uses.");
+			var raw = zip.GetEntry ("base/res/raw/dot_net_android_r8_keep.xml");
+			Assert.IsNotNull (raw, "R8 must keep the app's raw resource.");
+			using var reader = new StreamReader (raw.Open ());
+			Assert.AreEqual ("<data>Customer resource</data>", reader.ReadToEnd ());
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void CheckR8MetadataFilesExist (
 			[CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime,
@@ -226,6 +278,7 @@ namespace Xamarin.Android.Build.Tests
 					Assert.AreEqual (
 						runtime == AndroidRuntime.CoreCLR || obfuscationMode != "disabled",
 						options.GetProperty ("isOptimizationsEnabled").GetBoolean ());
+					Assert.IsTrue (document.RootElement.GetProperty ("resourceOptimization").GetProperty ("isOptimizedShrinkingEnabled").GetBoolean ());
 				}
 
 				Assert.IsTrue (b.Build (proj), "second build should have succeeded.");
