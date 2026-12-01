@@ -1898,10 +1898,19 @@ because xbuild doesn't support framework reference assemblies.
   </PropertyGroup>
 </Target>
 
+<!-- Aapt2Link preserves the rules timestamp, so force a relink when the rules are missing instead of tracking them as an output. -->
+<Target Name="_AndroidInvalidateAapt2ProguardRules"
+    DependsOnTargets="_CreateBaseApkInputs">
+  <Delete
+      Condition=" '$(_Aapt2ProguardRules)' != '' and !Exists('$(_Aapt2ProguardRules)') "
+      Files="$(_PackagedResources)"
+  />
+</Target>
+
 <Target Name="_PrepareCreateBaseApk"
-    DependsOnTargets="_CreateBaseApkInputs"
+    DependsOnTargets="_CreateBaseApkInputs;_AndroidInvalidateAapt2ProguardRules"
     Inputs="$(_CreateBaseApkInputs)"
-    Outputs="$(_PackagedResources);$(_Aapt2ProguardRules)"
+    Outputs="$(_PackagedResources)"
   >
   <!--
     NOTE: these steps need to be in a separate target, so variables
@@ -1938,7 +1947,7 @@ because xbuild doesn't support framework reference assemblies.
 <Target Name="_CreateBaseApk"
   DependsOnTargets="$(_CreateBaseApkDependsOnTargets);$(AfterGenerateAndroidManifest);_PrepareCreateBaseApk"
   Inputs="$(_CreateBaseApkInputs)"
-  Outputs="$(_PackagedResources);$(_Aapt2ProguardRules)">
+  Outputs="$(_PackagedResources)">
 
   <!-- Create the base .apk with resources and assets -->
   <CallTarget Targets="_CreateBaseApkWithAapt2" />

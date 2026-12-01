@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -331,6 +332,25 @@ namespace Java.Interop {
 			return typeManager.GetReplacementType (effectiveBaseType) ?? effectiveBaseType;
 		}
 
+		static readonly ConditionalWeakTable<JniRuntime.JniTypeManager, ConcurrentDictionary<Type, string[]>> EffectiveBaseTypeNames = new ();
+
+		// Base replacement lookups run for every uncached member lookup, so cache the
+		// managed base-type walk and its type signature lookups per type manager.
+		static string[] GetEffectiveBaseTypeNames (JniRuntime.JniTypeManager typeManager, Type managedPeerType)
+		{
+			var cache = EffectiveBaseTypeNames.GetValue (typeManager, static _ => new ConcurrentDictionary<Type, string[]> ());
+			if (cache.TryGetValue (managedPeerType, out var names))
+				return names;
+
+			var list = new List<string> ();
+			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
+				var effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
+				if (effectiveBaseType != null)
+					list.Add (effectiveBaseType);
+			}
+			return cache.GetOrAdd (managedPeerType, list.ToArray ());
+		}
+
 		internal static JniRuntime.ReplacementMethodInfo? GetBaseReplacementMethodInfo (
 			Type managedPeerType,
 			ReadOnlySpan<char> method,
@@ -339,10 +359,7 @@ namespace Java.Interop {
 			if (!RuntimeFeature.JniRemapping)
 				return null;
 			var typeManager = JniEnvironment.Runtime.TypeManager;
-			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
-				string? effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
-				if (effectiveBaseType == null)
-					continue;
+			foreach (var effectiveBaseType in GetEffectiveBaseTypeNames (typeManager, managedPeerType)) {
 				var info = typeManager.GetReplacementMethodInfo (effectiveBaseType, method, signature);
 				if (info != null) {
 					return info;
@@ -367,10 +384,7 @@ namespace Java.Interop {
 			if (!RuntimeFeature.JniRemapping)
 				return null;
 			var typeManager = JniEnvironment.Runtime.TypeManager;
-			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
-				string? effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
-				if (effectiveBaseType == null)
-					continue;
+			foreach (var effectiveBaseType in GetEffectiveBaseTypeNames (typeManager, managedPeerType)) {
 				var info = typeManager.GetReplacementFieldInfo (effectiveBaseType, field, signature);
 				if (info != null) {
 					return info;
