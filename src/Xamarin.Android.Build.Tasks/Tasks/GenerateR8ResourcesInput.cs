@@ -2,15 +2,19 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
-using Mono.Cecil;
-using Mono.Cecil.Cil;
 
 namespace Xamarin.Android.Tasks
 {
@@ -38,183 +42,120 @@ namespace Xamarin.Android.Tasks
 		[Required]
 		public string OutputFile { get; set; } = "";
 
-		/// <summary>
-		/// The final assemblies of the app, including _Microsoft.Android.Resource.Designer.dll.
-		/// </summary>
 		public ITaskItem []? Assemblies { get; set; }
 
 		readonly Dictionary<int, string> resourcesById = new ();
 		readonly Dictionary<string, List<string>> resourcesByName = new (StringComparer.OrdinalIgnoreCase);
-		readonly Dictionary<string, List<int>> designerMembers = new (StringComparer.Ordinal);
 		readonly SortedSet<string> keep = new (StringComparer.Ordinal);
 
 		public override bool RunTask ()
 		{
 			ReadRTxt ();
-
-			var assemblies = new List<string> ();
 			foreach (var item in Assemblies ?? []) {
-				var path = TaskEnvironment.GetAbsolutePath (item.ItemSpec).Value;
-				if (string.Equals (Path.GetFileNameWithoutExtension (path), DesignerNamespace, StringComparison.OrdinalIgnoreCase)) {
-					ReadDesigner (path);
-				} else {
-					assemblies.Add (path);
-				}
+				// Designer members are named after resources, so references to them are matched by name.
+				if (!string.Equals (Path.GetFileNameWithoutExtension (item.ItemSpec), DesignerNamespace, StringComparison.OrdinalIgnoreCase))
+					ScanAssembly (TaskEnvironment.GetAbsolutePath (item.ItemSpec));
 			}
-			foreach (var path in assemblies) {
-				ScanAssembly (path);
-			}
-
 			Log.LogDebugMessage ($"Keeping {keep.Count} resources used by managed code: {string.Join (",", keep)}");
 			WriteArchive ();
 			return !Log.HasLoggedErrors;
 		}
 
-		// Styleable values are array indexes, not resource IDs.
+		// Lines are "int <type> <name> 0x7f010000" or "int[] styleable <name> { 0x7f010000, ... }".
+		// "int styleable" values are array indexes, not resource IDs.
 		void ReadRTxt ()
 		{
+			var styleables = new List<string []> ();
 			foreach (var line in File.ReadLines (TaskEnvironment.GetAbsolutePath (RTxtFile))) {
 				var items = line.Split ([' '], 4, StringSplitOptions.RemoveEmptyEntries);
-				if (items.Length != 4 || items [0] != "int" || items [1] == "styleable")
+				if (items.Length != 4)
 					continue;
-				var value = items [3].Trim ();
-				if (!value.StartsWith ("0x", StringComparison.OrdinalIgnoreCase) ||
-						!int.TryParse (value.Substring (2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int id))
+				if (items [0] == "int[]")
+					styleables.Add (items);
+				else if (items [0] == "int" && items [1] != "styleable" && TryParseId (items [3], out int id))
+					AddName (items [2], resourcesById [id] = $"@{items [1]}/{items [2]}");
+			}
+			// A Styleable array keeps the attributes it lists.
+			foreach (var items in styleables) {
+				foreach (var value in items [3].Trim ('{', '}', ' ').Split (',')) {
+					if (TryParseId (value, out int id) && resourcesById.TryGetValue (id, out var reference))
+						AddName (items [2], reference);
+				}
+			}
+		}
+
+		static bool TryParseId (string value, out int id)
+		{
+			value = value.Trim ();
+			id = 0;
+			return value.StartsWith ("0x", StringComparison.OrdinalIgnoreCase) &&
+				int.TryParse (value.Substring (2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out id);
+		}
+
+		void AddName (string name, string reference)
+		{
+			if (!resourcesByName.TryGetValue (name, out var list))
+				resourcesByName [name] = list = new List<string> ();
+			list.Add (reference);
+		}
+
+		void ScanAssembly (AbsolutePath path)
+		{
+			using var pe = new PEReader (File.OpenRead (path));
+			var reader = pe.GetMetadataReader ();
+
+			foreach (var handle in reader.MethodDefinitions) {
+				int rva = reader.GetMethodDefinition (handle).RelativeVirtualAddress;
+				if (rva != 0)
+					ScanMethodBody (reader, pe.GetMethodBody (rva).GetILReader ());
+			}
+
+			// Field, parameter, and property default values.
+			for (int i = 1; i <= reader.GetTableRowCount (TableIndex.Constant); i++) {
+				var constant = reader.GetConstant (MetadataTokens.ConstantHandle (i));
+				var blob = reader.GetBlobReader (constant.Value);
+				if (constant.TypeCode == ConstantTypeCode.Int32)
+					KeepId (blob.ReadInt32 ());
+				else if (constant.TypeCode == ConstantTypeCode.String)
+					KeepName (blob.ReadUTF16 (blob.Length));
+			}
+
+			// Array initializers such as "new [] { Resource.Drawable.a, Resource.Drawable.b }" store IDs in field data.
+			foreach (var handle in reader.FieldDefinitions) {
+				var field = reader.GetFieldDefinition (handle);
+				int rva = field.GetRelativeVirtualAddress ();
+				if (rva == 0)
 					continue;
-				var reference = $"@{items [1]}/{items [2]}";
-				resourcesById [id] = reference;
-				if (!resourcesByName.TryGetValue (items [2], out var list)) {
-					resourcesByName [items [2]] = list = new List<string> ();
-				}
-				list.Add (reference);
+				var signature = reader.GetBlobReader (field.Signature);
+				signature.ReadSignatureHeader ();
+				int size = signature.ReadSignatureTypeCode () switch {
+					SignatureTypeCode.Int32 => 4,
+					SignatureTypeCode.Int64 => 8,
+					SignatureTypeCode.TypeHandle when signature.ReadTypeHandle () is { Kind: HandleKind.TypeDefinition } type =>
+						reader.GetTypeDefinition ((TypeDefinitionHandle) type).GetLayout ().Size,
+					_ => 0,
+				};
+				var data = pe.GetSectionData (rva).GetReader (0, size);
+				while (data.RemainingBytes >= 4)
+					KeepId (data.ReadInt32 ());
 			}
-		}
 
-		// Capture IDs returned by designer getters and stored in designer fields.
-		void ReadDesigner (string path)
-		{
-			using var assembly = AssemblyDefinition.ReadAssembly (path);
-			foreach (var type in assembly.MainModule.GetTypes ()) {
-				if (type.DeclaringType?.Namespace != DesignerNamespace)
+			foreach (var handle in reader.CustomAttributes) {
+				CustomAttributeValue<string?> value;
+				try {
+					value = reader.GetCustomAttribute (handle).DecodeValue (AttributeTypeProvider.Instance);
+				} catch (BadImageFormatException e) {
+					Log.LogDebugMessage ($"Skipping a custom attribute in {path}: {e.Message}");
 					continue;
-				foreach (var field in type.Fields) {
-					if (field.HasConstant && field.Constant is int id) {
-						AddDesignerMember (type.Name, field.Name, [id]);
-					}
 				}
-				foreach (var method in type.Methods) {
-					if (!method.HasBody)
-						continue;
-					bool isStaticConstructor = method.IsConstructor && method.IsStatic;
-					var ids = new List<int> ();
-					foreach (var instruction in method.Body.Instructions) {
-						if (instruction.OpCode.Code == Code.Ldc_I4 && instruction.Operand is int value && resourcesById.ContainsKey (value)) {
-							ids.Add (value);
-						} else if (isStaticConstructor && instruction.OpCode.Code == Code.Stsfld && instruction.Operand is FieldReference field) {
-							// The static constructor sets the int[] fields one after the other.
-							AddDesignerMember (type.Name, field.Name, ids);
-							ids = new List<int> ();
-						}
-					}
-					if (!isStaticConstructor) {
-						var name = method.Name.StartsWith ("get_", StringComparison.Ordinal) ? method.Name.Substring (4) : method.Name;
-						AddDesignerMember (type.Name, name, ids);
-					}
-				}
+				foreach (var argument in value.FixedArguments)
+					ScanAttributeValue (argument.Value);
+				foreach (var argument in value.NamedArguments)
+					ScanAttributeValue (argument.Value);
 			}
 		}
 
-		void AddDesignerMember (string typeName, string memberName, List<int> ids)
-		{
-			if (ids.Count == 0)
-				return;
-			var key = $"{typeName}/{memberName}";
-			if (designerMembers.TryGetValue (key, out var existing)) {
-				existing.AddRange (ids);
-			} else {
-				designerMembers [key] = ids;
-			}
-		}
-
-		void ScanAssembly (string path)
-		{
-			using var assembly = AssemblyDefinition.ReadAssembly (path);
-			ScanCustomAttributes (assembly);
-			foreach (var module in assembly.Modules) {
-				ScanCustomAttributes (module);
-				foreach (var type in module.GetTypes ()) {
-					ScanCustomAttributes (type);
-					foreach (var genericParameter in type.GenericParameters) {
-						ScanCustomAttributes (genericParameter);
-						foreach (var constraint in genericParameter.Constraints) {
-							ScanCustomAttributes (constraint);
-						}
-					}
-					foreach (var implementation in type.Interfaces) {
-						ScanCustomAttributes (implementation);
-					}
-					foreach (var field in type.Fields) {
-						ScanCustomAttributes (field);
-						if (field.HasConstant) {
-							ScanMetadataValue (field.Constant);
-						}
-						// Constant arrays can store resource IDs in field data.
-						if (field.RVA == 0)
-							continue;
-						var data = field.InitialValue;
-						for (int i = 0; i + 4 <= data.Length; i += 4) {
-							KeepId (BitConverter.ToInt32 (data, i));
-						}
-					}
-					foreach (var method in type.Methods) {
-						ScanCustomAttributes (method);
-						ScanCustomAttributes (method.MethodReturnType);
-						foreach (var parameter in method.Parameters) {
-							ScanCustomAttributes (parameter);
-						}
-						foreach (var genericParameter in method.GenericParameters) {
-							ScanCustomAttributes (genericParameter);
-							foreach (var constraint in genericParameter.Constraints) {
-								ScanCustomAttributes (constraint);
-							}
-						}
-						if (!method.HasBody)
-							continue;
-						foreach (var instruction in method.Body.Instructions) {
-							ScanInstruction (instruction);
-						}
-					}
-					foreach (var property in type.Properties) {
-						ScanCustomAttributes (property);
-						foreach (var parameter in property.Parameters) {
-							ScanCustomAttributes (parameter);
-						}
-					}
-					foreach (var @event in type.Events) {
-						ScanCustomAttributes (@event);
-					}
-				}
-			}
-		}
-
-		void ScanCustomAttributes (ICustomAttributeProvider provider)
-		{
-			if (!provider.HasCustomAttributes)
-				return;
-			foreach (var attribute in provider.CustomAttributes) {
-				foreach (var argument in attribute.ConstructorArguments) {
-					ScanMetadataValue (argument.Value);
-				}
-				foreach (var field in attribute.Fields) {
-					ScanMetadataValue (field.Argument.Value);
-				}
-				foreach (var property in attribute.Properties) {
-					ScanMetadataValue (property.Argument.Value);
-				}
-			}
-		}
-
-		void ScanMetadataValue (object? value)
+		void ScanAttributeValue (object? value)
 		{
 			switch (value) {
 				case int id:
@@ -223,47 +164,84 @@ namespace Xamarin.Android.Tasks
 				case string name:
 					KeepName (name);
 					break;
-				case CustomAttributeArgument argument:
-					ScanMetadataValue (argument.Value);
-					break;
-				case CustomAttributeArgument [] arguments:
-					foreach (var argument in arguments) {
-						ScanMetadataValue (argument.Value);
-					}
+				case ImmutableArray<CustomAttributeTypedArgument<string?>> array:
+					foreach (var item in array)
+						ScanAttributeValue (item.Value);
 					break;
 			}
 		}
 
-		void ScanInstruction (Instruction instruction)
+		static readonly Dictionary<short, OperandType> operandTypes = typeof (OpCodes)
+			.GetFields (BindingFlags.Public | BindingFlags.Static)
+			.Select (f => (OpCode) f.GetValue (null))
+			.ToDictionary (o => o.Value, o => o.OperandType);
+
+		void ScanMethodBody (MetadataReader reader, BlobReader il)
 		{
-			switch (instruction.Operand) {
-				case int value when instruction.OpCode.Code == Code.Ldc_I4:
-					KeepId (value);
-					break;
-				case string value:
-					// Names for Resources.GetIdentifier(), or file names such as "dotnet_bot.png"
-					KeepName (value);
-					break;
-				case MemberReference member when member is MethodReference or FieldReference:
-					if (member.DeclaringType?.DeclaringType?.Namespace == DesignerNamespace) {
-						var name = member.Name.StartsWith ("get_", StringComparison.Ordinal) ? member.Name.Substring (4) : member.Name;
-						if (designerMembers.TryGetValue ($"{member.DeclaringType.Name}/{name}", out var ids)) {
-							foreach (var id in ids) {
-								KeepId (id);
-							}
+			short previous = 0, beforePrevious = 0;
+			int lastConstant = 0;
+			while (il.RemainingBytes > 0) {
+				byte b = il.ReadByte ();
+				short opCode = b == 0xFE ? (short) (0xFE00 | il.ReadByte ()) : b;
+				switch (operandTypes [opCode]) {
+					case OperandType.InlineI:
+						KeepId (lastConstant = il.ReadInt32 ());
+						break;
+					case OperandType.InlineString:
+						// Names for Resources.GetIdentifier(), or file names such as "dotnet_bot.png"
+						KeepName (reader.GetUserString (MetadataTokens.UserStringHandle (il.ReadInt32 ())));
+						break;
+					case OperandType.InlineMethod:
+					case OperandType.InlineField:
+					case OperandType.InlineTok:
+						KeepDesignerMember (reader, MetadataTokens.EntityHandle (il.ReadInt32 ()));
+						break;
+					case OperandType.InlineSwitch:
+						int count = il.ReadInt32 ();
+						// A switch on consecutive IDs is "ldc.i4 <first ID>; sub; switch", so only the first ID is a constant.
+						if (previous == OpCodes.Sub.Value && beforePrevious == OpCodes.Ldc_I4.Value) {
+							for (int i = 0; i < count; i++)
+								KeepId (lastConstant + i);
 						}
-					}
-					break;
-				case Instruction [] targets:
-					// A switch on consecutive IDs is "ldc.i4 <first ID>; sub; switch", so only the first ID is a constant.
-					if (instruction.Previous?.OpCode.Code == Code.Sub &&
-							instruction.Previous.Previous is { OpCode.Code: Code.Ldc_I4, Operand: int first }) {
-						for (int i = 0; i < targets.Length; i++) {
-							KeepId (first + i);
-						}
-					}
-					break;
+						il.Offset += count * 4;
+						break;
+					case OperandType.InlineNone:
+						break;
+					case OperandType.ShortInlineBrTarget:
+					case OperandType.ShortInlineI:
+					case OperandType.ShortInlineVar:
+						il.Offset += 1;
+						break;
+					case OperandType.InlineVar:
+						il.Offset += 2;
+						break;
+					case OperandType.InlineI8:
+					case OperandType.InlineR:
+						il.Offset += 8;
+						break;
+					default:
+						il.Offset += 4;
+						break;
+				}
+				beforePrevious = previous;
+				previous = opCode;
 			}
+		}
+
+		// Keep "foo" for _Microsoft.Android.Resource.Designer.Resource.Drawable.get_foo () and similar fields.
+		void KeepDesignerMember (MetadataReader reader, EntityHandle handle)
+		{
+			if (handle.Kind != HandleKind.MemberReference)
+				return;
+			var member = reader.GetMemberReference ((MemberReferenceHandle) handle);
+			if (member.Parent.Kind != HandleKind.TypeReference)
+				return;
+			var scope = reader.GetTypeReference ((TypeReferenceHandle) member.Parent).ResolutionScope;
+			if (scope.Kind != HandleKind.TypeReference ||
+					!reader.StringComparer.Equals (reader.GetTypeReference ((TypeReferenceHandle) scope).Namespace, DesignerNamespace))
+				return;
+			var name = reader.GetString (member.Name);
+			KeepNameMatch (name.StartsWith ("get_", StringComparison.Ordinal) ? name.Substring (4) : name);
 		}
 
 		void KeepId (int id)
@@ -324,6 +302,23 @@ namespace Xamarin.Android.Tasks
 			using var writer = new StreamWriter (keepFile.Open (), new UTF8Encoding (encoderShouldEmitUTF8Identifier: false));
 			writer.Write ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
 			writer.Write ($"<resources xmlns:tools=\"http://schemas.android.com/tools\" tools:keep=\"{string.Join (",", keep)}\" />\n");
+		}
+
+		// Types are only needed to tell System.Type from enums, which are assumed to be int.
+		sealed class AttributeTypeProvider : ICustomAttributeTypeProvider<string?>
+		{
+			public static readonly AttributeTypeProvider Instance = new ();
+
+			public string? GetPrimitiveType (PrimitiveTypeCode typeCode) => null;
+			public string? GetSystemType () => "System.Type";
+			public string? GetSZArrayType (string? elementType) => null;
+			public string? GetTypeFromDefinition (MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => null;
+			public string? GetTypeFromReference (MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
+				reader.StringComparer.Equals (reader.GetTypeReference (handle).Namespace, "System") &&
+				reader.StringComparer.Equals (reader.GetTypeReference (handle).Name, "Type") ? "System.Type" : null;
+			public string? GetTypeFromSerializedName (string name) => name;
+			public PrimitiveTypeCode GetUnderlyingEnumType (string? type) => PrimitiveTypeCode.Int32;
+			public bool IsSystemType (string? type) => type == "System.Type";
 		}
 	}
 }
