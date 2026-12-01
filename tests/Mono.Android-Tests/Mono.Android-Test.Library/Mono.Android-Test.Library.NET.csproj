@@ -1,5 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk" >
 
+  <Import Project="..\..\..\Configuration.props" />
+
   <PropertyGroup>
     <TargetFramework>$(DotNetAndroidTargetFramework)</TargetFramework>
     <SupportedOSPlatformVersion>$(AndroidMinimumDotNetApiLevel)</SupportedOSPlatformVersion>
@@ -18,6 +20,17 @@
     <AndroidAsset Include="..\Mono.Android-Tests\LinkedAssets\folder.png">
       <Link>Assets\LibAssetSubFolder\folder.png</Link>
     </AndroidAsset>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_AndroidGradleWrapperDirectory>$(GradleHome)</_AndroidGradleWrapperDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AndroidGradleProject Include="..\..\Mono.Android-Tests.Gradle\build.gradle.kts" ModuleName="library" />
+    <!-- The Kotlin test library uses kotlin-stdlib and kotlinx.coroutines (Flow). -->
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="1.11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
