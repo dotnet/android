@@ -27,11 +27,6 @@ namespace Xamarin.Android.Tasks
 	{
 		static Lazy<string> uname = new Lazy<string> (GetOSBinDirName, System.Threading.LazyThreadSafetyMode.PublicationOnly);
 
-		// Set in ResolveSdks.Execute();
-		// Requires that ResolveSdks.Execute() run before anything else
-		public static AndroidVersions   SupportedVersions;
-		public static AndroidSdkInfo    AndroidSdk;
-
 		internal static XAAssemblyResolver MakeResolver (TaskLoggingHelper log, bool useMarshalMethods, AndroidTargetArch targetArch, Dictionary<string, ITaskItem> assemblies, bool loadDebugSymbols = true)
 		{
 			var readerParams = new ReaderParameters ();
@@ -227,6 +222,15 @@ namespace Xamarin.Android.Tasks
 		{
 			public  static  readonly  SizeAndContentFileComparer  DefaultComparer     = new SizeAndContentFileComparer ();
 
+#if MSBUILD
+			readonly TaskEnvironment taskEnvironment;
+
+			public SizeAndContentFileComparer (TaskEnvironment? taskEnvironment = null)
+			{
+				this.taskEnvironment = taskEnvironment ?? TaskEnvironment.Fallback;
+			}
+#endif
+
 			public bool Equals (FileInfo x, FileInfo y)
 			{
 				if (x.Exists != y.Exists || x.Length != y.Length)
@@ -244,12 +248,12 @@ namespace Xamarin.Android.Tasks
 #if MSBUILD
 			public bool Equals (ITaskItem x, ITaskItem y)
 			{
-				return Equals (new FileInfo (x.ItemSpec), new FileInfo (y.ItemSpec));
+				return Equals (new FileInfo (taskEnvironment.GetAbsolutePath (x.ItemSpec)), new FileInfo (taskEnvironment.GetAbsolutePath (y.ItemSpec)));
 			}
 
 			public int GetHashCode (ITaskItem obj)
 			{
-				return GetHashCode (new FileInfo (obj.ItemSpec));
+				return GetHashCode (new FileInfo (taskEnvironment.GetAbsolutePath (obj.ItemSpec)));
 			}
 #endif  // MSBUILD
 		}
@@ -278,6 +282,17 @@ namespace Xamarin.Android.Tasks
 		public static IEnumerable<ITaskItem> DistinctFilesByContent (IEnumerable<ITaskItem> filePaths)
 		{
 			return filePaths.Distinct (MonoAndroidHelper.SizeAndContentFileComparer.DefaultComparer);
+		}
+
+		public static IEnumerable<ITaskItem> DistinctFilesByContent (IEnumerable<ITaskItem> filePaths, TaskEnvironment taskEnvironment)
+		{
+			return filePaths.Distinct (new MonoAndroidHelper.SizeAndContentFileComparer (taskEnvironment));
+		}
+
+		public static IEnumerable<string> DistinctFilesByContent (IEnumerable<string> filePaths, TaskEnvironment taskEnvironment)
+		{
+			return filePaths.Select (p => new FileInfo (taskEnvironment.GetAbsolutePath (p))).ToArray ()
+				.Distinct (new MonoAndroidHelper.SizeAndContentFileComparer ()).Select (f => f.FullName).ToArray ();
 		}
 #endif
 
@@ -346,13 +361,13 @@ namespace Xamarin.Android.Tasks
 			return bool.TryParse (hasReference, out bool value) && value;
 		}
 
-		public static bool HasMonoAndroidReference (ITaskItem assembly)
+		public static bool HasMonoAndroidReference (ITaskItem assembly, TaskEnvironment taskEnvironment)
 		{
 			// Check item metadata and return early
 			if (IsMonoAndroidAssembly (assembly))
 				return true;
 
-			using var pe = new PEReader (File.OpenRead (assembly.ItemSpec));
+			using var pe = new PEReader (File.OpenRead (taskEnvironment.GetAbsolutePath (assembly.ItemSpec)));
 			if (!pe.HasMetadata) {
 				return false; // not a .NET assembly (no CLI metadata)
 			}
@@ -525,11 +540,15 @@ namespace Xamarin.Android.Tasks
 		}
 
 #if MSBUILD
-		public static string TryGetAndroidJarPath (TaskLoggingHelper log, string platform, bool designTimeBuild = false, bool buildingInsideVisualStudio = false, string targetFramework = "", string androidSdkDirectory = "")
+		public static string TryGetAndroidJarPath (TaskLoggingHelper log, string platform, AndroidVersions supportedVersions, bool designTimeBuild = false, bool buildingInsideVisualStudio = false, string targetFramework = "", string androidSdkDirectory = "")
 		{
-			var platformPath = MonoAndroidHelper.AndroidSdk.TryGetPlatformDirectoryFromApiLevel (platform, MonoAndroidHelper.SupportedVersions);
+			if (string.IsNullOrEmpty (androidSdkDirectory)) {
+				log.LogCodedError ("XA5300", Properties.Resources.XA5300_Android_SDK);
+				return null;
+			}
+			var platformPath = AndroidSdkInfo.TryGetPlatformDirectoryFromApiLevel (androidSdkDirectory, platform, supportedVersions);
 			if (platformPath == null) {
-				var expectedPath = Path.Combine (AndroidSdk.GetPlatformDirectoryFromId (platform), "android.jar");
+				var expectedPath = Path.Combine (androidSdkDirectory, "platforms", "android-" + platform, "android.jar");
 				var sdkManagerMenuPath = buildingInsideVisualStudio ? Properties.Resources.XA5207_SDK_Manager_Windows : Properties.Resources.XA5207_SDK_Manager_CLI;
 				var details = string.Format (sdkManagerMenuPath, targetFramework, androidSdkDirectory);
 				if (designTimeBuild) {
