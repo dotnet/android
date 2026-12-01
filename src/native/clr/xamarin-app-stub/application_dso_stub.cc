@@ -1,7 +1,6 @@
 #include <cstdint>
 #include <stdlib.h>
 
-#include <managed-interface.hh>
 #include <xamarin-app.hh>
 
 // This file MUST have "valid" values everywhere - the DSO it is compiled into is loaded by the
@@ -218,7 +217,7 @@ const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[] = {
 	},
 };
 
-extern "C" const xamarin::android::JniRemappingData jni_remapping_data {
+const JniRemappingData jni_remapping_data {
 	.type_replacements = jni_remapping_type_replacements,
 	.reverse_type_replacements = nullptr,
 	.method_replacement_index = jni_remapping_method_replacement_index,

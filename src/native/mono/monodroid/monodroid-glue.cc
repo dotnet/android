@@ -53,6 +53,7 @@
 #include "embedded-assemblies.hh"
 #include "monodroid-glue.hh"
 #include "monodroid-glue-internal.hh"
+#include "jni-remapping.hh"
 #include "globals.hh"
 #include "xamarin-app.hh"
 #include <runtime-base/timing.hh>
@@ -826,7 +827,7 @@ MonodroidRuntime::init_android_runtime (JNIEnv *env, jclass runtimeClass, jobjec
 	init.packageNamingPolicy    = static_cast<int>(application_config.package_naming_policy);
 	init.boundExceptionType     = application_config.bound_exception_type;
 	init.jniAddNativeMethodRegistrationAttributePresent = application_config.jni_add_native_method_registration_attribute_present ? 1 : 0;
-	init.jniRemappingData = &jni_remapping_data;
+	init.jniRemappingInUse = JniRemapping::is_in_use ();
 	init.marshalMethodsEnabled  = application_config.marshal_methods_enabled;
 
 	java_System_identityHashCode = env->GetStaticMethodID (java_System, "identityHashCode", "(Ljava/lang/Object;)I");

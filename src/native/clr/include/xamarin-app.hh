@@ -267,6 +267,40 @@ struct JniRemappingTypeReplacementEntry
 	const char      *replacement;
 };
 
+struct JniRemappingReplacementField
+{
+	const char    *target_type;
+	const char    *target_name;
+	const char    *target_signature;
+};
+
+struct JniRemappingIndexFieldEntry
+{
+	const JniRemappingString           name;
+	const JniRemappingString           signature;
+	const JniRemappingReplacementField replacement;
+};
+
+struct JniRemappingIndexFieldTypeEntry
+{
+	const JniRemappingString           name;
+	const uint32_t                     field_count;
+	const JniRemappingIndexFieldEntry *fields;
+};
+
+// MUST match src/Xamarin.Android.Build.Tasks/Utilities/JniRemappingNativeCodeGenerator.cs
+struct JniRemappingData
+{
+	const JniRemappingTypeReplacementEntry *type_replacements;
+	const JniRemappingTypeReplacementEntry *reverse_type_replacements;
+	const JniRemappingIndexTypeEntry       *method_replacement_index;
+	const JniRemappingIndexFieldTypeEntry  *field_replacement_index;
+	const uint32_t                          type_replacement_count;
+	const uint32_t                          reverse_type_replacement_count;
+	const uint32_t                          method_replacement_index_count;
+	const uint32_t                          field_replacement_index_count;
+};
+
 struct AppEnvironmentVariable
 {
 	const uint32_t name_index;
@@ -276,6 +310,7 @@ struct AppEnvironmentVariable
 extern "C" {
 	[[gnu::visibility("default")]] extern const JniRemappingIndexTypeEntry jni_remapping_method_replacement_index[];
 	[[gnu::visibility("default")]] extern const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[];
+	[[gnu::visibility("default")]] extern const JniRemappingData jni_remapping_data;
 
 	[[gnu::visibility("default")]] extern const uint64_t format_tag;
 

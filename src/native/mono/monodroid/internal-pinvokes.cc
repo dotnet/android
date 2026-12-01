@@ -3,6 +3,7 @@
 #include "android-system.hh"
 #include "globals.hh"
 #include "internal-pinvokes.hh"
+#include "jni-remapping.hh"
 
 using namespace xamarin::android;
 using namespace xamarin::android::internal;
@@ -274,5 +275,29 @@ void*
 monodroid_get_dylib ()
 {
 	return nullptr;
+}
+
+const char*
+_monodroid_lookup_replacement_type (const char *jniSimpleReference)
+{
+	return JniRemapping::lookup_replacement_type (jniSimpleReference);
+}
+
+const JniRemappingReplacementMethod*
+_monodroid_lookup_replacement_method_info (const char *jniSourceType, const char *jniMethodName, const char *jniMethodSignature)
+{
+	return JniRemapping::lookup_replacement_method_info (jniSourceType, jniMethodName, jniMethodSignature);
+}
+
+const char*
+_monodroid_lookup_reverse_type (const char *jniSimpleReference)
+{
+	return JniRemapping::lookup_reverse_type (jniSimpleReference);
+}
+
+const JniRemappingReplacementField*
+_monodroid_lookup_replacement_field_info (const char *jniSourceType, const char *jniFieldName, const char *jniFieldSignature)
+{
+	return JniRemapping::lookup_replacement_field_info (jniSourceType, jniFieldName, jniFieldSignature);
 }
 

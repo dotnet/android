@@ -3,6 +3,7 @@
 #include <host/host-nativeaot.hh>
 #include <host/os-bridge.hh>
 #include <runtime-base/android-system.hh>
+#include <runtime-base/jni-remapping.hh>
 #include <runtime-base/logger.hh>
 
 using namespace xamarin::android;
@@ -91,7 +92,7 @@ void Host::OnInit (jstring_wrapper &language, jstring_wrapper &files_dir, jstrin
 		}
 		abort_unless (false, "Failed to create a global reference for net/dot/jni/GCUserPeerable");
 	}
-	initArgs->jniRemappingData = &jni_remapping_data;
+	initArgs->jniRemappingInUse = JniRemapping::is_in_use ();
 
 	env->DeleteLocalRef (lrefIGCUserPeer);
 	env->DeleteLocalRef (lrefGCUserPeerable);

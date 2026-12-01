@@ -1,6 +1,4 @@
-#include <managed-interface.hh>
-
-using namespace xamarin::android;
+#include <xamarin-app.hh>
 
 // Apps without remapping data use this empty descriptor. A later application-link step can
 // override it with the strong definition generated from the application's remapping tables.
