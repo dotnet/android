@@ -13,6 +13,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using System.Xml;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 
@@ -299,9 +300,17 @@ namespace Xamarin.Android.Tasks
 			for (int i = 1; source.GetEntry (keepFileName) is not null; i++)
 				keepFileName = $"{KeepFileEntryPrefix}_{i}.xml";
 			var keepFile = destination.CreateEntry (keepFileName, CompressionLevel.Optimal);
-			using var writer = new StreamWriter (keepFile.Open (), new UTF8Encoding (encoderShouldEmitUTF8Identifier: false));
-			writer.Write ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-			writer.Write ($"<resources xmlns:tools=\"http://schemas.android.com/tools\" tools:keep=\"{string.Join (",", keep)}\" />\n");
+			using var writer = XmlWriter.Create (keepFile.Open (), new XmlWriterSettings {
+				Encoding = new UTF8Encoding (encoderShouldEmitUTF8Identifier: false),
+				Indent = false,
+				NewLineChars = "\n",
+			});
+			writer.WriteStartDocument ();
+			writer.WriteStartElement ("resources");
+			writer.WriteAttributeString ("xmlns", "tools", null, "http://schemas.android.com/tools");
+			writer.WriteAttributeString ("tools", "keep", "http://schemas.android.com/tools", string.Join (",", keep));
+			writer.WriteEndElement ();
+			writer.WriteEndDocument ();
 		}
 
 		// Types are only needed to tell System.Type from enums, which are assumed to be int.
