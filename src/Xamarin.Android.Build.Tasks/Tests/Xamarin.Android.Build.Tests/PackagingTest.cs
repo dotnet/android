@@ -242,6 +242,7 @@ namespace Xamarin.Android.Build.Tests
 					new AndroidItem.AndroidResource ("Resources\\drawable\\constructor_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\array_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\reflected_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\unused_shape.xml") { TextContent = () => shape },
 				},
 			};
@@ -257,9 +258,10 @@ namespace Xamarin.Android.Build.Tests
 				.Replace ("Resource.Id.myButton", "0")
 				.Replace ("public class MainActivity : Activity",
 					"""[KeepResourceNames ("constructor_shape", Names = new string [] { "array_shape" })] public class MainActivity : Activity""")
-				.Replace ("//${AFTER_ONCREATE}", """
+				.Replace ("//${AFTER_ONCREATE}", $"""
 					var name = typeof (ResourceNames).GetField ("Drawable")?.GetRawConstantValue () as string;
 					System.Console.WriteLine (Resources?.GetIdentifier (name, "drawable", PackageName));
+					System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:qualified_shape", "drawable", null));
 					""")
 				+ """
 
@@ -284,6 +286,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/constructor_shape.xml"), "R8 must keep a resource named in a custom attribute constructor argument.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/array_shape.xml"), "R8 must keep a resource named in a custom attribute property array.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/reflected_shape.xml"), "R8 must keep a resource named by a reflected constant field.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource named with a package-qualified lookup.");
 			Assert.IsNull (zip.GetEntry ("base/res/drawable/unused_shape.xml"), "R8 must remove an unused resource.");
 		}
 
