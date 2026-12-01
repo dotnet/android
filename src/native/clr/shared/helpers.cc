@@ -11,14 +11,17 @@ using namespace xamarin::android;
 [[noreturn]] void
 Helpers::abort_applicationf (LogCategories category, std::source_location sloc, const char *format, ...) noexcept
 {
+	if (format == nullptr) {
+		abort_application (category, "<null>", true, sloc);
+	}
+
 	char *message = nullptr;
-	const char *safe_format = format == nullptr ? "<null>" : format;
 	va_list args;
 	va_start (args, format);
-	int ret = vasprintf (&message, safe_format, args);
+	int ret = vasprintf (&message, format, args);
 	va_end (args);
 
-	abort_application (category, ret < 0 ? safe_format : message, true, sloc);
+	abort_application (category, ret < 0 ? format : message, true, sloc);
 }
 
 [[noreturn]] void

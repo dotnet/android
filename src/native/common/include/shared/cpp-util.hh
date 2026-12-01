@@ -16,7 +16,7 @@
 #include <shared/helpers.hh>
 
 namespace xamarin::android::detail {
-	[[gnu::always_inline, gnu::flatten]]
+	[[gnu::always_inline, gnu::flatten, gnu::format (printf, 1, 2)]]
 	static inline const char*
 	_format_message (const char *format, ...) noexcept
 	{

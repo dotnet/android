@@ -380,6 +380,7 @@ endif()
 
 set(POTENTIAL_COMMON_LINKER_ARGS
   -fstack-protector-strong
+  LINKER:--fatal-warnings
   LINKER:-fstrict-return
   LINKER:-z,now
   LINKER:-z,relro
@@ -433,13 +434,12 @@ set(POTENTIAL_XA_COMMON_COMPILER_ARGS
   -Wdeprecated
   -Wduplicated-branches
   -Wduplicated-cond
+  -Werror
   -Werror=format-security
   -Werror=return-type
   -Wextra
   -Wformat-security
   -Wformat=2
-  -Wno-format-nonliteral
-  -Wno-vla-cxx-extension
   -Wimplicit-fallthrough
   -Wmisleading-indentation
   -Wnull-dereference
@@ -453,6 +453,10 @@ set(POTENTIAL_XA_COMMON_COMPILER_ARGS
 
 set(POTENTIAL_XA_CXX_COMPILER_ARGS
   ${POTENTIAL_XA_COMMON_COMPILER_ARGS}
+)
+
+set(POTENTIAL_XA_COMMON_LINKER_ARGS
+  LINKER:--fatal-warnings
 )
 
 set(POTENTIAL_XA_DSO_LINKER_ARGS

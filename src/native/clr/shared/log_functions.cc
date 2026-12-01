@@ -79,8 +79,11 @@ namespace xamarin::android {
 	void
 	log_writev (LogCategories category, LogLevel level, const char *format, va_list args) noexcept
 	{
-		const char *safe_format = format == nullptr ? "<null>" : format;
-		__android_log_vprint (priority_for_level (level), category_name (category), safe_format, args);
+		if (format == nullptr) {
+			__android_log_write (priority_for_level (level), category_name (category), "<null>");
+		} else {
+			__android_log_vprint (priority_for_level (level), category_name (category), format, args);
+		}
 	}
 
 	void

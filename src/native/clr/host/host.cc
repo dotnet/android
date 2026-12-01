@@ -201,7 +201,7 @@ void Host::preload_jni_libraries () noexcept
 
 	log_debugf (LOG_ASSEMBLY, "DSO jni preloads index stride == %u", CoreClrBootstrap::preload_stride);
 
-	for (size_t i = 0; i < CoreClrBootstrap::preload_count; i += CoreClrBootstrap::preload_stride) {
+	for (uint32_t i = 0; i < CoreClrBootstrap::preload_count; i += CoreClrBootstrap::preload_stride) {
 		const size_t entry_index = CoreClrBootstrap::preload_index (i);
 		DSOCacheEntry &entry = CoreClrBootstrap::dso_cache[entry_index];
 		const std::string_view dso_name = MonodroidDl::get_dso_name (&entry);
@@ -218,7 +218,7 @@ void Host::preload_jni_libraries () noexcept
 		void *handle = MonodroidDl::monodroid_dlopen (&entry, dso_name, RTLD_NOW);
 
 		// Set handle in all the alias entries
-		for (size_t j = 1; j < CoreClrBootstrap::preload_stride; j++) {
+		for (uint32_t j = 1; j < CoreClrBootstrap::preload_stride; j++) {
 			const size_t entry_alias_index = CoreClrBootstrap::preload_index (i + j);
 			DSOCacheEntry &entry_alias = CoreClrBootstrap::dso_cache[entry_alias_index];
 			const std::string_view entry_alias_name = MonodroidDl::get_dso_name (&entry_alias);
@@ -421,8 +421,8 @@ void Host::Java_mono_android_Runtime_initInternal (
 		[] {
 			return detail::_format_message (
 				"Failed to obtain unmanaged-callers-only pointer to the %s.%s.Initialize method.",
-				Constants::MONO_ANDROID_ASSEMBLY_NAME,
-				Constants::JNIENVINIT_FULL_TYPE_NAME
+				Constants::MONO_ANDROID_ASSEMBLY_NAME.data (),
+				Constants::JNIENVINIT_FULL_TYPE_NAME.data ()
 			);
 		}
 	);
