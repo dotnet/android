@@ -291,14 +291,6 @@ namespace Xamarin.Android.Build.Tests
 				var depsFile = GetLinkedPath (b, true, "linker-dependencies.xml");
 				FileAssert.Exists (depsFile);
 
-				if (runtime == AndroidRuntime.CoreCLR) {
-					var monoAndroidPath = GetLinkedPath (b, true, "Mono.Android.dll");
-					using var monoAndroid = AssemblyDefinition.ReadAssembly (monoAndroidPath);
-					Assert.IsNull (
-						monoAndroid.MainModule.GetType ("Microsoft.Android.Runtime.JniRemappingLookup"),
-						"Apps without remapping inputs should trim the managed JNI remapping implementation.");
-				}
-
 				const int ApkSizeThreshold = 5 * 1024;
 				const int AssemblySizeThreshold = 5 * 1024;
 				const int ApkPercentChangeThreshold = 3;

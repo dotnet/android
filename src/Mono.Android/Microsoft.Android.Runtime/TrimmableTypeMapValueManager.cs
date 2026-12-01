@@ -192,10 +192,7 @@ sealed partial class TrimmableTypeMapValueManager : JniRuntime.JniValueManager
 			var instanceClass = JniEnvironment.Types.GetObjectClass (reference);
 			JniObjectReference targetClass = default;
 			try {
-				string runtimeJniName = RuntimeFeature.JniRemapping
-					? JniRemappingLookup.GetReplacementType (targetJniName) ?? targetJniName
-					: targetJniName;
-				targetClass = JniEnvironment.Types.FindClass (runtimeJniName);
+				targetClass = JniEnvironment.Types.FindClass (targetJniName);
 
 				if (!JniEnvironment.Types.IsAssignableFrom (instanceClass, targetClass)) {
 					// Match the legacy cast diagnostic when assembly logging is enabled.

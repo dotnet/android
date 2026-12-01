@@ -2045,55 +2045,6 @@ namespace Xamarin.Android.Tasks.Properties {
             }
         }
 
-        public static string XA4325_NativeAotObjectRequired {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotObjectRequired", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotObjectReadFailure {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotObjectReadFailure", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotModeRequired {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotModeRequired", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotObjectFormat {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotObjectFormat", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotInvalidSection {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotInvalidSection", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotTruncatedSection {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotTruncatedSection", resourceCulture);
-            }
-        }
-
-        public static string XA4325_NativeAotMissingSections {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotMissingSections", resourceCulture);
-            }
-
-        }
-
-        public static string XA4325_NativeAotInvalidDehydration {
-            get {
-                return ResourceManager.GetString("XA4325_NativeAotInvalidDehydration", resourceCulture);
-            }
-        }
-
         public static string XA4326 {
             get {
                 return ResourceManager.GetString("XA4326", resourceCulture);

@@ -37,10 +37,6 @@ namespace Microsoft.Android.Tasks
 
 		public ITaskItem []? LinkedAssemblies { get; set; }
 
-		public bool NativeAot { get; set; }
-
-		public string? NativeAotObjectFile { get; set; }
-
 		readonly Dictionary<string, string> existingEntries = new Dictionary<string, string> (StringComparer.Ordinal);
 		readonly HashSet<string> preexistingEntryKeys = new HashSet<string> (StringComparer.Ordinal);
 
@@ -48,9 +44,6 @@ namespace Microsoft.Android.Tasks
 		{
 			MappingFile = TaskEnvironment.GetAbsolutePath (MappingFile).Value;
 			OutputFile = TaskEnvironment.GetAbsolutePath (OutputFile).Value;
-			if (!NativeAotObjectFile.IsNullOrEmpty ()) {
-				NativeAotObjectFile = TaskEnvironment.GetAbsolutePath (NativeAotObjectFile).Value;
-			}
 			existingEntries.Clear ();
 			preexistingEntryKeys.Clear ();
 			if (!File.Exists (TaskEnvironment.GetAbsolutePath (MappingFile))) {
@@ -70,29 +63,10 @@ namespace Microsoft.Android.Tasks
 
 			ReadExistingEntries ();
 
-			HashSet<string>? requiredEntries;
-			if (NativeAot) {
-				if (NativeAotObjectFile.IsNullOrEmpty () || !File.Exists (TaskEnvironment.GetAbsolutePath (NativeAotObjectFile))) {
-					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_NativeAotObjectRequired, NativeAotObjectFile ?? ""));
-					return false;
-				}
-				try {
-					requiredEntries = NativeAotJniRetention.GetRequiredEntries (NativeAotObjectFile, mapping, TaskEnvironment);
-				} catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException) {
-					LogR8JniRemappingError (string.Format (CultureInfo.InvariantCulture, Properties.Resources.XA4325_NativeAotObjectReadFailure, NativeAotObjectFile, ex.Message));
-					return false;
-				}
-				Log.LogDebugMessage ($"Post-ILC NativeAOT JNI retention selected {requiredEntries.Count} mapping entries.");
-			} else {
-				if (!NativeAotObjectFile.IsNullOrEmpty ()) {
-					LogR8JniRemappingError (Properties.Resources.XA4325_NativeAotModeRequired);
-					return false;
-				}
-				ScanLinkedAssemblies (mapping);
-				requiredEntries = LinkedAssemblies?.Length > 0
-					? new HashSet<string> (mapping.AccessedEntries, StringComparer.Ordinal)
-					: null;
-			}
+			ScanLinkedAssemblies (mapping);
+			HashSet<string>? requiredEntries = LinkedAssemblies?.Length > 0
+				? new HashSet<string> (mapping.AccessedEntries, StringComparer.Ordinal)
+				: null;
 			if (Log.HasLoggedErrors) {
 				return false;
 			}

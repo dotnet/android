@@ -226,8 +226,6 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
         OutputSources="@(_PrivateEnvironmentAssemblySource)"
         RID="$(RuntimeIdentifier)" />
 
-    <Touch Files="@(_PrivateJniInitFuncsAssemblySource);@(_PrivateEnvironmentAssemblySource)" />
-
     <CompileNativeAssembly
         Sources="@(_PrivateJniInitFuncsAssemblySource);@(_PrivateEnvironmentAssemblySource)"
         DebugBuild="$(AndroidIncludeDebugSymbols)"
@@ -253,8 +251,11 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
     libs into a .so.  LinkNative is overridden as a no-op in Microsoft.Android.Sdk.After.targets
     (which is imported after the ILC NuGet targets).
   -->
-  <Target Name="_AndroidLinkNativeAotSharedLibraryInputs"
-      DependsOnTargets="_PrepareNativeAotAndroidAppInputs;_AndroidCompileNativeAotR8Remapping">
+  <Target Name="_AndroidLinkNativeAotSharedLibrary"
+      AfterTargets="LinkNative"
+      DependsOnTargets="_PrepareNativeAotAndroidAppInputs"
+      Inputs="$(NativeObject);@(NativeLibrary)"
+      Outputs="$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName).so">
     <PropertyGroup>
       <_AndroidNativeAotSharedLibrary>$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName).so</_AndroidNativeAotSharedLibrary>
     </PropertyGroup>
@@ -308,7 +309,6 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
       <_NativeAotLinkLibraries Include="@(NativeLibrary)" />
       <_NativeAotAdditionalObjects Include="@(_PrivateJniInitFuncsNativeObjectFile)" />
       <_NativeAotAdditionalObjects Include="@(_PrivateEnvironmentNativeObjectFile)" />
-      <_NativeAotAdditionalObjects Include="@(_AndroidNativeAotR8RemappingObject)" />
       <_NativeAotSystemLibraries Include="dl" />
       <_NativeAotSystemLibraries Include="z" />
       <_NativeAotSystemLibraries Include="log" />
@@ -324,14 +324,6 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
       <_NativeAotLinkLibraries Include="@(_NdkLibs)" />
     </ItemGroup>
 
-  </Target>
-
-  <Target Name="_AndroidLinkNativeAotSharedLibrary"
-      AfterTargets="LinkNative"
-      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' or '$(_AndroidNativeAotLinkAfterR8)' == 'true' "
-      DependsOnTargets="_AndroidLinkNativeAotSharedLibraryInputs"
-      Inputs="$(NativeObject);@(_NativeAotLinkLibraries);@(_NativeAotAdditionalObjects);@(_NativeAotCrtStartFiles);@(_NativeAotCrtEndFiles);@(_NativeAotCompilerRtLibs);$(ExportsFile);$(_AndroidNdkLinkerToolPath);$(_AndroidNdkObjcopyToolPath);$(_AndroidBuildPropertiesCache);$(MSBuildThisFileFullPath)"
-      Outputs="$(_AndroidNativeAotSharedLibrary)">
     <LinkNativeAotSharedLibrary
         AndroidBinUtilsDirectory="$(_NativeAotLinkerBinDir)"
         IntermediateOutputPath="$(NativeIntermediateOutputPath)"
@@ -384,8 +376,7 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
     <ItemGroup>
       <!-- The linker target is not always scheduled during incremental deployment builds. -->
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(Filename)%(Extension)' == '$(TargetName).a' " />
-      <ResolvedFileToPublish Include="$(_AndroidNativeAotSharedLibrary)"
-          Condition=" Exists('$(_AndroidNativeAotSharedLibrary)') or '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">
+      <ResolvedFileToPublish Include="$(_AndroidNativeAotSharedLibrary)" Condition=" Exists('$(_AndroidNativeAotSharedLibrary)') ">
         <RelativePath>$(_AndroidNativeAotSharedLibraryName)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>

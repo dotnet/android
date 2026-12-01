@@ -196,15 +196,6 @@ class TrimmableTypeMapTypeManager : JniRuntime.JniTypeManager
 			yield return builtInType;
 		}
 
-		// The type map is keyed by the JNI names the managed code declares, so a name that was
-		// renamed in the packaged application has to be translated back first.
-		if (GetOriginalSimpleReference (jniSimpleReference) is string originalReference) {
-			foreach (var type in TrimmableTypeMap.Instance.GetTargetTypes (originalReference)) {
-				yield return type;
-			}
-			yield break;
-		}
-
 		foreach (var type in TrimmableTypeMap.Instance.GetTargetTypes (jniSimpleReference)) {
 			yield return type;
 		}
@@ -219,25 +210,11 @@ class TrimmableTypeMapTypeManager : JniRuntime.JniTypeManager
 			return builtInType;
 		}
 
-		if (GetOriginalSimpleReference (jniSimpleReference) is string originalReference) {
-			return TrimmableTypeMap.Instance.TryGetTargetType (originalReference, out var type) ? type : null;
+		if (TrimmableTypeMap.Instance.TryGetTargetType (jniSimpleReference, out var type)) {
+			return type;
 		}
 
-		return TrimmableTypeMap.Instance.TryGetTargetType (jniSimpleReference, out var directType) ? directType : null;
-	}
-
-	static string? GetOriginalSimpleReference (string jniSimpleReference)
-	{
-		if (!RuntimeFeature.JniRemapping) {
-			return null;
-		}
-
-		var original = JniRemappingLookup.GetReverseType (jniSimpleReference);
-		if (original is null || string.Equals (original, jniSimpleReference, StringComparison.Ordinal)) {
-			return null;
-		}
-
-		return original;
+		return null;
 	}
 
 	// Lookup of the built-in managed type for a JNI simple reference, e.g., string, bool?, int?, etc.
@@ -294,10 +271,7 @@ class TrimmableTypeMapTypeManager : JniRuntime.JniTypeManager
 
 			while (currentType is not null) {
 				if (TrimmableTypeMap.Instance.TryGetJniNameForManagedType (currentType, out var jniName)) {
-					string runtimeJniName = RuntimeFeature.JniRemapping
-						? JniRemappingLookup.GetReplacementType (jniName) ?? jniName
-						: jniName;
-					return new (runtimeJniName, rank, keyword: false);
+					return new (jniName, rank, keyword: false);
 				}
 
 				currentType = currentType.BaseType;
@@ -396,48 +370,19 @@ class TrimmableTypeMapTypeManager : JniRuntime.JniTypeManager
 		return signature.IsValid ? [signature] : [];
 	}
 
-	// Remapping APIs, used by the Intune/MAM mapping and generated JNI runtime remapping
+	// Remapping APIs for InTune support
 
 	protected override IReadOnlyList<string>? GetStaticMethodFallbackTypesCore (string jniSimpleReference)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetStaticMethodFallbackTypes (jniSimpleReference, useReplacementTypes: true)
-			: JniStaticMethodFallback.GetTypes (jniSimpleReference);
+		=> JniRemappingLookup.GetStaticMethodFallbackTypes (jniSimpleReference, useReplacementTypes: true);
 
 	protected override string? GetReplacementTypeCore (string jniSimpleReference)
-		=> RuntimeFeature.JniRemapping ? JniRemappingLookup.GetReplacementType (jniSimpleReference) : null;
-
-	protected override void GetReplacementTypeInfoCore (string jniSimpleReference, out string? replacement, out IntPtr replacementUtf8)
-	{
-		replacement = null;
-		replacementUtf8 = RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementTypeUtf8 (jniSimpleReference)
-			: IntPtr.Zero;
-	}
+		=> JniRemappingLookup.GetReplacementType (jniSimpleReference);
 
 	protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (string jniSourceType, string jniMethodName, string jniMethodSignature)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature)
-			: null;
+		=> JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature);
 
 	protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (string jniSourceType, ReadOnlySpan<char> jniMethodName, ReadOnlySpan<char> jniMethodSignature)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature)
-			: null;
-
-	protected override JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfoCore (IntPtr jniSourceTypeUtf8, ReadOnlySpan<char> jniMethodName, ReadOnlySpan<char> jniMethodSignature)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementMethodInfo (jniSourceTypeUtf8, jniMethodName, jniMethodSignature)
-			: null;
-
-	protected override JniRuntime.ReplacementFieldInfo? GetReplacementFieldInfoCore (string jniSourceType, string jniFieldName, string jniFieldSignature)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementFieldInfo (jniSourceType, jniFieldName, jniFieldSignature)
-			: null;
-
-	protected override JniRuntime.ReplacementFieldInfo? GetReplacementFieldInfoCore (string jniSourceType, ReadOnlySpan<char> jniFieldName, ReadOnlySpan<char> jniFieldSignature)
-		=> RuntimeFeature.JniRemapping
-			? JniRemappingLookup.GetReplacementFieldInfo (jniSourceType, jniFieldName, jniFieldSignature)
-			: null;
+		=> JniRemappingLookup.GetReplacementMethodInfo (jniSourceType, jniMethodName, jniMethodSignature);
 
 	// The rest of the APIs are unsupported - they are not needed internally anywhere anyway
 

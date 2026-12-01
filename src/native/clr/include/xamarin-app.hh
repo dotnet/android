@@ -288,7 +288,7 @@ struct JniRemappingIndexFieldTypeEntry
 	const JniRemappingIndexFieldEntry *fields;
 };
 
-// MUST match src/Xamarin.Android.Build.Tasks/Utilities/JniRemappingNativeCodeGenerator.cs
+// MUST match src/Xamarin.Android.Build.Tasks/Utilities/JniRemappingAssemblyGenerator.cs
 struct JniRemappingData
 {
 	const JniRemappingTypeReplacementEntry *type_replacements;

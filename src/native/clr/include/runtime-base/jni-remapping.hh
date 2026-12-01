@@ -1,9 +1,6 @@
 #pragma once
 
-// Defined in xamarin-app.hh, which is not included here so that hosts with their own
-// application config definitions (NativeAOT) can use this header.
-struct JniRemappingReplacementMethod;
-struct JniRemappingReplacementField;
+#include "xamarin-app.hh"
 
 namespace xamarin::android
 {

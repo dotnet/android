@@ -1141,7 +1141,7 @@ An enum-style property that specifies how `r8` obfuscates Java names when
 |---|---|
 | `private-members` | Preserves Java class and interface names and public or protected member names. Private and package-private members can be obfuscated, and R8 optimization is enabled. |
 | `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
-| `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using generated native remapping tables. Available for trimmed CoreCLR and NativeAOT applications. |
+| `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using generated native remapping tables. Available for trimmed CoreCLR applications that use the LLVM-IR type map. |
 
 This property does not disable R8 code shrinking.
 Generated keep rules preserve bound Java fields accessed from managed code,
@@ -1153,7 +1153,8 @@ This property was introduced in a .NET 10 servicing release. It defaults to
 The experimental `runtime-remapping` value is opt-in.
 
 The `runtime-remapping` value requires `AndroidLinkTool=r8`,
-`PublishTrimmed=true`, and either the CoreCLR or NativeAOT runtime. Explicit incompatible settings produce
+`PublishTrimmed=true`, the CoreCLR runtime, and
+`AndroidTypeMapImplementation=llvm-ir`. Explicit incompatible settings produce
 [XA4329](../messages/xa4329.md) rather than being silently changed. This
 runtime-remapping mode has no effect on library projects.
 
@@ -1168,20 +1169,15 @@ For example:
 ```
 
 The runtime-remapping mode leaves managed assemblies unchanged. It runs R8 once,
-after managed trimming or ILC, then uses the resulting R8 mapping to
-generate native runtime remapping tables. CoreCLR selects remaps from linked
-assemblies. NativeAOT selects remaps from retained JNI literals in ILC's native
-object and statically links the table afterward.
+after managed trimming, then uses the resulting R8 mapping and the JNI names
+referenced by linked assemblies to generate native runtime remapping tables.
+The LLVM-IR type map keeps the original Java names; the runtime maps
+obfuscated Java names back to those originals before type map lookup.
 
 Runtime-generated JNI names may require explicit remapping or keep rules.
 Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.
-
-CoreCLR supports both `AndroidTypeMapImplementation=llvm-ir` (the .NET 11
-default) and `trimmable`. LLVM-IR typemaps retain original JNI names; the runtime
-maps Java names back to those originals before typemap lookup. NativeAOT
-requires `AndroidTypeMapImplementation=trimmable`.
 
 ## AndroidResgenExtraArgs
 

@@ -9,7 +9,7 @@ using namespace xamarin::android::internal;
 
 namespace {
 	// The build emits every table sorted by the raw UTF-8 bytes of its `name` (shorter prefix
-	// first), see JniRemappingNativeCodeGenerator.CompareUtf8, so that we can binary search here.
+	// first), see JniRemappingAssemblyGenerator.CompareUtf8, so that we can binary search here.
 	[[gnu::always_inline]]
 	auto compare (JniRemappingString const& left, const char *right, size_t right_len) noexcept -> int
 	{

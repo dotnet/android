@@ -1889,8 +1889,6 @@ namespace Lib2
 			proj.SetRuntime (runtime);
 			using (var builder = CreateApkBuilder ()) {
 				Assert.IsTrue (builder.Build (proj), "first build should succeed");
-				var rules = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "aapt_rules.txt");
-				var rulesTimestamp = File.GetLastWriteTimeUtc (rules);
 
 				// AndroidResource change
 				proj.LayoutMain += $"{Environment.NewLine}<!--comment-->";
@@ -1906,32 +1904,6 @@ namespace Lib2
 				}
 				builder.Output.AssertTargetIsSkipped ("_CompileJava");
 				builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
-				if (runtime == AndroidRuntime.NativeAOT) {
-					Assert.AreEqual (rulesTimestamp, File.GetLastWriteTimeUtc (rules), "Unchanged AAPT rules should retain their timestamp.");
-				}
-
-				builder.BuildLogFile = "build3.log";
-				Assert.IsTrue (builder.Build (proj), "no-op build should succeed");
-				builder.Output.AssertTargetIsSkipped ("_CreateBaseApk");
-				builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
-
-				if (runtime == AndroidRuntime.NativeAOT) {
-					// A compiled resource change that keeps the same AAPT rules must not leave _CreateBaseApk stale.
-					proj.LayoutMain = proj.LayoutMain.Replace ("android:orientation=\"vertical\"", "android:orientation=\"horizontal\"");
-					proj.Touch ("Resources\\layout\\Main.axml");
-					builder.BuildLogFile = "build4.log";
-					Assert.IsTrue (builder.Build (proj), "layout change build should succeed");
-					builder.Output.AssertTargetIsNotSkipped ("_CreateBaseApk");
-					builder.BuildLogFile = "build5.log";
-					Assert.IsTrue (builder.Build (proj), "no-op build after layout change should succeed");
-					builder.Output.AssertTargetIsSkipped ("_CreateBaseApk");
-
-					File.Delete (rules);
-					builder.BuildLogFile = "build6.log";
-					Assert.IsTrue (builder.Build (proj), "missing AAPT rules should be regenerated");
-					Assert.IsTrue (File.Exists (rules), "AAPT rules should exist after recovery.");
-					builder.Output.AssertTargetIsNotSkipped ("_CreateBaseApk");
-				}
 			}
 		}
 

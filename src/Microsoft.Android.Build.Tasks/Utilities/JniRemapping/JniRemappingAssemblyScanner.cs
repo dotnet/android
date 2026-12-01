@@ -13,7 +13,6 @@ namespace Microsoft.Android.Tasks.JniRemapping
 {
 	/// <summary>
 	/// Reads linked managed metadata to identify JNI mappings that still have managed consumers.
-	/// TypeMap attributes retain class identity, not members lacking surviving JNI metadata.
 	/// This scanner never modifies or reconstructs the input assembly.
 	/// </summary>
 	static class JniRemappingAssemblyScanner
@@ -25,7 +24,6 @@ namespace Microsoft.Android.Tasks.JniRemapping
 
 		public static void Scan (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log)
 		{
-			ScanTypeMapAttributes (reader, mapping, log);
 			var ownerJniNames = new Dictionary<TypeDefinitionHandle, string?> ();
 			foreach (TypeDefinitionHandle typeHandle in reader.TypeDefinitions) {
 				ScanType (reader, mapping, log, ownerJniNames, typeHandle);
@@ -90,159 +88,6 @@ namespace Microsoft.Android.Tasks.JniRemapping
 				}
 			}
 			return null;
-		}
-
-		static void ScanTypeMapAttributes (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log)
-		{
-			if (!reader.IsAssembly) {
-				return;
-			}
-
-			foreach (CustomAttributeHandle attributeHandle in reader.GetAssemblyDefinition ().GetCustomAttributes ()) {
-				CustomAttribute attribute = reader.GetCustomAttribute (attributeHandle);
-				if (!IsTypeMapAttribute (reader, attribute)) {
-					continue;
-				}
-
-				int argumentCount = GetArgumentCount (reader, attribute);
-				var blob = reader.GetBlobReader (attribute.Value);
-				if (blob.ReadUInt16 () != 1) {
-					throw new BadImageFormatException ("Invalid TypeMap attribute prolog.");
-				}
-				string? key = blob.ReadSerializedString ();
-				if (key.IsNullOrEmpty ()) {
-					throw new BadImageFormatException ("Invalid TypeMap key.");
-				}
-				for (int i = 1; i < argumentCount; i++) {
-					if (blob.ReadSerializedString ().IsNullOrEmpty ()) {
-						throw new BadImageFormatException ("Invalid TypeMap type argument.");
-					}
-				}
-				if (blob.ReadUInt16 () != 0 || blob.RemainingBytes != 0) {
-					throw new BadImageFormatException ("Invalid TypeMap attribute arguments.");
-				}
-
-				key = TypeMapKey.NormalizeAliasKey (key);
-				if (!TypeMapClassName.TryGetClassName (key, out string? className)) {
-					throw new BadImageFormatException ($"Invalid TypeMap class name '{key}'.");
-				}
-				if (className != null) {
-					mapping.TryGetRenamedClass (className, out _);
-				}
-			}
-		}
-
-		static bool IsTypeMapAttribute (MetadataReader reader, CustomAttribute attribute)
-		{
-			if (attribute.Constructor.Kind != HandleKind.MemberReference) {
-				return false;
-			}
-			var constructor = reader.GetMemberReference ((MemberReferenceHandle) attribute.Constructor);
-			if (constructor.Parent.Kind != HandleKind.TypeSpecification) {
-				return false;
-			}
-			var type = reader.GetTypeSpecification ((TypeSpecificationHandle) constructor.Parent);
-			var blob = reader.GetBlobReader (type.Signature);
-			if (blob.ReadSignatureTypeCode () != SignatureTypeCode.GenericTypeInstance ||
-					(SignatureTypeKind) blob.ReadByte () != SignatureTypeKind.Class) {
-				return false;
-			}
-			EntityHandle openType = blob.ReadTypeHandle ();
-			if (!IsTypeReferenceFromAssembly (
-					reader,
-					openType,
-					"System.Runtime.InteropServices",
-					"TypeMapAttribute`1",
-					"System.Runtime.InteropServices") ||
-					blob.ReadCompressedInteger () != 1) {
-				return false;
-			}
-			if (blob.ReadSignatureTypeCode () != SignatureTypeCode.TypeHandle) {
-				return false;
-			}
-			EntityHandle group = blob.ReadTypeHandle ();
-			return blob.RemainingBytes == 0 && IsJavaTypeMapGroup (reader, group);
-		}
-
-		static bool IsJavaTypeMapGroup (MetadataReader reader, EntityHandle group)
-		{
-			string ns;
-			string name;
-			string assemblyName;
-			if (group.Kind == HandleKind.TypeReference) {
-				var type = reader.GetTypeReference ((TypeReferenceHandle) group);
-				if (type.ResolutionScope.Kind != HandleKind.AssemblyReference) {
-					return false;
-				}
-				ns = reader.GetString (type.Namespace);
-				name = reader.GetString (type.Name);
-				var assembly = reader.GetAssemblyReference ((AssemblyReferenceHandle) type.ResolutionScope);
-				assemblyName = reader.GetString (assembly.Name);
-			} else if (group.Kind == HandleKind.TypeDefinition) {
-				var type = reader.GetTypeDefinition ((TypeDefinitionHandle) group);
-				if (!type.GetDeclaringType ().IsNil) {
-					return false;
-				}
-				ns = reader.GetString (type.Namespace);
-				name = reader.GetString (type.Name);
-				assemblyName = reader.GetString (reader.GetAssemblyDefinition ().Name);
-			} else {
-				return false;
-			}
-
-			return (ns == "Java.Lang" && name == "Object" && assemblyName == "Mono.Android") ||
-				(ns == "" && name == "__TypeMapAnchor" &&
-					assemblyName.StartsWith ("_", StringComparison.Ordinal) &&
-					assemblyName.EndsWith (".TypeMap", StringComparison.Ordinal));
-		}
-
-		static int GetArgumentCount (MetadataReader reader, CustomAttribute attribute)
-		{
-			var constructor = reader.GetMemberReference ((MemberReferenceHandle) attribute.Constructor);
-			BlobHandle signature = constructor.Signature;
-			StringHandle constructorName = constructor.Name;
-			var blob = reader.GetBlobReader (signature);
-			var header = blob.ReadSignatureHeader ();
-			int count = blob.ReadCompressedInteger ();
-			if (reader.GetString (constructorName) != ".ctor" || header.Kind != SignatureKind.Method || !header.IsInstance || header.IsGeneric ||
-					(count != 2 && count != 3) || blob.ReadSignatureTypeCode () != SignatureTypeCode.Void ||
-					blob.ReadSignatureTypeCode () != SignatureTypeCode.String) {
-				throw new BadImageFormatException ("Invalid TypeMap constructor signature.");
-			}
-			for (int i = 1; i < count; i++) {
-				if (blob.ReadSignatureTypeCode () != SignatureTypeCode.TypeHandle) {
-					throw new BadImageFormatException ("Invalid TypeMap constructor type parameter.");
-				}
-				var typeHandle = blob.ReadTypeHandle ();
-				if (!IsTypeReferenceFromAssembly (reader, typeHandle, "System", "Type", "System.Runtime")) {
-					throw new BadImageFormatException ("Invalid TypeMap constructor type parameter.");
-				}
-			}
-			if (blob.RemainingBytes != 0) {
-				throw new BadImageFormatException ("Invalid TypeMap constructor signature.");
-			}
-			return count;
-		}
-
-		static bool IsTypeReferenceFromAssembly (
-			MetadataReader reader,
-			EntityHandle handle,
-			string expectedNamespace,
-			string expectedName,
-			string expectedAssembly)
-		{
-			if (handle.Kind != HandleKind.TypeReference) {
-				return false;
-			}
-			var type = reader.GetTypeReference ((TypeReferenceHandle) handle);
-			if (reader.GetString (type.Namespace) != expectedNamespace ||
-					reader.GetString (type.Name) != expectedName ||
-					type.ResolutionScope.Kind != HandleKind.AssemblyReference) {
-				return false;
-			}
-			var assembly = reader.GetAssemblyReference ((AssemblyReferenceHandle) type.ResolutionScope);
-			string assemblyName = reader.GetString (assembly.Name);
-			return assemblyName == expectedAssembly || assemblyName == "System.Private.CoreLib";
 		}
 
 		static void ScanMethod (MetadataReader reader, R8Mapping mapping, TaskLoggingHelper log,

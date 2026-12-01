@@ -27,13 +27,11 @@ namespace Xamarin.Android.Tasks
 			if (!dir.IsNullOrEmpty () && !Directory.Exists (dir)) {
 				Directory.CreateDirectory (dir);
 			}
-			using var writer = new StringWriter ();
+			using var writer = File.CreateText (OutputFile);
 
 			foreach (var assembly in LinkedAssemblies) {
 				ProcessAssembly (assembly.ItemSpec, writer);
 			}
-
-			Files.CopyIfStringChanged (writer.ToString (), OutputFile);
 
 			return !Log.HasLoggedErrors;
 		}

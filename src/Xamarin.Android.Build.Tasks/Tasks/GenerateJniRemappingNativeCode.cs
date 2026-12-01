@@ -44,9 +44,6 @@ namespace Xamarin.Android.Tasks
 
 		public bool GenerateEmptyCode { get; set; }
 
-		/// <summary>Table sizes produced by the last run, exposed for focused validation.</summary>
-		internal JniRemappingNativeCodeInfo? NativeCodeInfo { get; private set; }
-
 		public override bool RunTask ()
 		{
 			if (!GenerateEmptyCode) {
@@ -64,7 +61,7 @@ namespace Xamarin.Android.Tasks
 
 		void GenerateEmpty ()
 		{
-			Generate (new JniRemappingNativeCodeGenerator (Log));
+			Generate (new JniRemappingAssemblyGenerator (Log));
 		}
 
 		void Generate (string remappingXmlFilePath)
@@ -78,18 +75,18 @@ namespace Xamarin.Android.Tasks
 				XmlResolver = null,
 			};
 
-			using var input = File.OpenRead (remappingXmlFilePath);
-			using var reader = XmlReader.Create (input, readerSettings);
-			if (reader.MoveToContent () != XmlNodeType.Element || reader.LocalName != "replacements") {
-				Log.LogCodedError ("XA1045", Properties.Resources.XA1045, remappingXmlFilePath);
-			} else {
-				ReadXml (reader, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements, remappingXmlFilePath);
+			using (var reader = XmlReader.Create (File.OpenRead (remappingXmlFilePath), readerSettings)) {
+				if (reader.MoveToContent () != XmlNodeType.Element || reader.LocalName != "replacements") {
+					Log.LogCodedError ("XA1045", Properties.Resources.XA1045, remappingXmlFilePath);
+				} else {
+					ReadXml (reader, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements, remappingXmlFilePath);
+				}
 			}
 
-			Generate (new JniRemappingNativeCodeGenerator (Log, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements));
+			Generate (new JniRemappingAssemblyGenerator (Log, typeReplacements, reverseTypeReplacements, methodReplacements, fieldReplacements));
 		}
 
-		void Generate (JniRemappingNativeCodeGenerator jniRemappingComposer)
+		void Generate (JniRemappingAssemblyGenerator jniRemappingComposer)
 		{
 			LLVMIR.LlvmIrModule module =  jniRemappingComposer.Construct ();
 
@@ -104,16 +101,14 @@ namespace Xamarin.Android.Tasks
 				}
 			}
 
-			NativeCodeInfo = new JniRemappingNativeCodeInfo (
-				jniRemappingComposer.ReplacementTypeCount,
-				jniRemappingComposer.ReplacementMethodIndexEntryCount,
-				jniRemappingComposer.ReverseTypeCount,
-				jniRemappingComposer.ReplacementFieldIndexEntryCount
-			);
-
 			BuildEngine4.RegisterTaskObjectAssemblyLocal (
 				ProjectSpecificTaskObjectKey (JniRemappingNativeCodeInfoKey),
-				NativeCodeInfo,
+				new JniRemappingNativeCodeInfo (
+					jniRemappingComposer.ReplacementTypeCount,
+					jniRemappingComposer.ReplacementMethodIndexEntryCount,
+					jniRemappingComposer.ReverseTypeCount,
+					jniRemappingComposer.ReplacementFieldIndexEntryCount
+				),
 				RegisteredTaskObjectLifetime.Build
 			);
 		}

@@ -14,7 +14,7 @@ namespace Xamarin.Android.Build.Tests
 	[Category ("UsesDevice")]
 	public class R8RuntimeRemappingTests : DeviceTest
 	{
-		void AssertR8Invocations (ProjectBuilder builder, int expected, AndroidRuntime runtime, bool obfuscationEnabled = true)
+		void AssertR8Invocations (ProjectBuilder builder, int expected, bool obfuscationEnabled = true)
 		{
 			var binlog = Path.Combine (Root, builder.ProjectDirectory, $"{Path.GetFileNameWithoutExtension (builder.BuildLogFile)}.binlog");
 			var build = BinaryLog.ReadBuild (binlog);
@@ -24,27 +24,22 @@ namespace Xamarin.Android.Build.Tests
 			if (expected != 1 || !obfuscationEnabled) {
 				return;
 			}
-			string trimTargetName = runtime == AndroidRuntime.NativeAOT ? "IlcCompile" : "_RunILLink";
-			var trimmingTargets = build.FindChildrenRecursive<Target> (t => t.Name == trimTargetName).ToList ();
-			Assert.IsNotEmpty (trimmingTargets, $"Expected the {trimTargetName} target before R8.");
+			var trimmingTargets = build.FindChildrenRecursive<Target> (t => t.Name == "_RunILLink").ToList ();
+			Assert.IsNotEmpty (trimmingTargets, "Expected the _RunILLink target before R8.");
 			foreach (var trimming in trimmingTargets) {
-				Assert.LessOrEqual (trimming.EndTime, r8 [0].StartTime, "R8 must run after managed trimming/ILC.");
+				Assert.LessOrEqual (trimming.EndTime, r8 [0].StartTime, "R8 must run after managed trimming.");
 			}
-			var nativeLinkTasks = tasks.Where (t =>
-				runtime == AndroidRuntime.NativeAOT
-					? t.Name == "LinkNativeAotSharedLibrary"
-					: t.Name == "LinkNativeRuntime" || t.Name == "LinkApplicationSharedLibraries").ToList ();
+			var nativeLinkTasks = tasks.Where (t => t.Name == "LinkNativeRuntime" || t.Name == "LinkApplicationSharedLibraries").ToList ();
 			Assert.IsNotEmpty (nativeLinkTasks, "Expected the final native link after R8.");
 			foreach (var link in nativeLinkTasks) {
 				Assert.GreaterOrEqual (link.StartTime, r8 [0].EndTime, "Native linking must consume the final R8 mapping.");
 			}
 		}
 
-		[TestCase (AndroidRuntime.CoreCLR, "llvm-ir")]
-		[TestCase (AndroidRuntime.CoreCLR, "trimmable")]
-		[TestCase (AndroidRuntime.NativeAOT, "trimmable")]
-		public void ObfuscatedMembersRun (AndroidRuntime runtime, string typemap)
+		[Test]
+		public void ObfuscatedMembersRun ()
 		{
+			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
 			if (IgnoreUnsupportedConfiguration (runtime, release: true)) {
 				return;
 			}
@@ -82,7 +77,7 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			proj.SetRuntime (runtime);
-			proj.SetProperty ("AndroidTypeMapImplementation", typemap);
+			proj.SetProperty ("AndroidTypeMapImplementation", "llvm-ir");
 			proj.SetRuntimeIdentifiers (new [] { DeviceAbi });
 			proj.SetDefaultTargetDevice ();
 			proj.SetProperty ("AndroidLinkTool", "r8");
@@ -90,9 +85,8 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetProperty ("TrimMode", "full");
 			proj.SetProperty ("AndroidR8ObfuscationMode", "runtime-remapping");
 			proj.SetProperty ("AndroidCreateProguardMappingFile", "false");
-			proj.SetProperty ("ProguardConfigFiles", "r8-custom.pro");
 			string extraRules = "";
-			proj.OtherBuildItems.Add (new BuildItem ("None", "r8-custom.pro") {
+			proj.OtherBuildItems.Add (new BuildItem ("ProguardConfiguration", "r8-custom.pro") {
 				TextContent = () => extraRules,
 			});
 			proj.Sources.Add (new BuildItem.Source ("HiddenPeerBinding.cs") {
@@ -158,7 +152,7 @@ namespace Xamarin.Android.Build.Tests
 					timeout: 30), "Constructors, overloads, fields, and peer return values should work.");
 			}
 			Assert.IsTrue (builder.Install (proj), "Obfuscated app should build and install.");
-			AssertR8Invocations (builder, 1, runtime);
+			AssertR8Invocations (builder, 1);
 			try {
 				var intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
 				var remapFiles = Directory.GetFiles (intermediate, "r8-jni-remap.xml", SearchOption.AllDirectories);
@@ -187,51 +181,20 @@ namespace Xamarin.Android.Build.Tests
 				AssertAppRuns ("r8-runtime-remap.log");
 
 				Assert.IsTrue (builder.Build (proj), "A no-op build should succeed.");
-				AssertR8Invocations (builder, 0, runtime);
+				AssertR8Invocations (builder, 0);
 				Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
-
-				if (runtime == AndroidRuntime.NativeAOT) {
-					var aaptRules = Path.Combine (intermediate, "aapt_rules.txt");
-					FileAssert.Exists (aaptRules);
-					var originalAaptRules = File.ReadAllText (aaptRules);
-					Assert.IsTrue (builder.Build (proj), "A no-op build should succeed.");
-					AssertR8Invocations (builder, 0, runtime);
-					Assert.IsTrue (builder.Output.IsTargetSkipped ("_AndroidGenerateNativeAotR8Remapping"));
-					Assert.IsTrue (builder.Output.IsTargetSkipped ("_AndroidCompileNativeAotR8Remapping"));
-					Assert.IsTrue (builder.Output.IsTargetSkipped ("_AndroidLinkNativeAotSharedLibrary"));
-					FileAssert.Exists (aaptRules, "IncrementalClean must retain AAPT keep rules.");
-					Assert.AreEqual (originalAaptRules, File.ReadAllText (aaptRules));
-
-					var ilcObject = Directory.GetFiles (intermediate, $"{proj.ProjectName}.o", SearchOption.AllDirectories).Single ();
-					var ilcTimestamp = File.GetLastWriteTimeUtc (ilcObject);
-					var remapObject = Directory.GetFiles (intermediate, $"jni_remap.{DeviceAbi}.o", SearchOption.AllDirectories).Single ();
-					File.Delete (remapObject);
-					Assert.IsTrue (builder.Build (proj), "A missing remapping object should be regenerated.");
-					AssertR8Invocations (builder, 0, runtime);
-					FileAssert.Exists (remapObject);
-					Assert.AreEqual (ilcTimestamp, File.GetLastWriteTimeUtc (ilcObject), "Recovering the late-linked table must not recompile IL.");
-					Assert.IsFalse (builder.Output.IsTargetSkipped ("_AndroidCompileNativeAotR8Remapping"));
-					Assert.IsFalse (builder.Output.IsTargetSkipped ("_AndroidLinkNativeAotSharedLibrary"));
-
-					File.Delete (aaptRules);
-					Assert.IsTrue (builder.Build (proj), "Missing resource keep rules should be regenerated.");
-					AssertR8Invocations (builder, 1, runtime);
-					FileAssert.Exists (aaptRules);
-					Assert.AreEqual (originalAaptRules, File.ReadAllText (aaptRules));
-					Assert.IsFalse (builder.Output.IsTargetSkipped ("_CreateBaseApk"));
-				}
 
 				var finalMapping = Path.Combine (intermediate, "r8-jni-final-mapping.txt");
 				FileAssert.Exists (finalMapping);
 				File.Delete (finalMapping);
 				Assert.IsTrue (builder.Build (proj), "A missing final mapping must rerun R8, not reuse stale tables.");
-				AssertR8Invocations (builder, 1, runtime);
+				AssertR8Invocations (builder, 1);
 				FileAssert.Exists (finalMapping);
 
 				extraRules = "-keepclassmembernames class example.RuntimePeer { public int add(int); }";
 				proj.Touch ("r8-custom.pro");
 				Assert.IsTrue (builder.Install (proj), "Changed R8 rules must update the late-linked tables.");
-				AssertR8Invocations (builder, 1, runtime);
+				AssertR8Invocations (builder, 1);
 				var changedElements = Directory.GetFiles (intermediate, "r8-jni-remap.xml", SearchOption.AllDirectories)
 					.SelectMany (file => XDocument.Load (file).Root.Elements ()).ToList ();
 				Assert.IsFalse (changedElements.Any (e => e.Name == "replace-method" &&
@@ -247,7 +210,7 @@ namespace Xamarin.Android.Build.Tests
 
 				proj.SetProperty ("AndroidR8ObfuscationMode", "disabled");
 				Assert.IsTrue (builder.Install (proj), "Disabling obfuscation should rebuild and install the baseline.");
-				AssertR8Invocations (builder, 1, runtime, obfuscationEnabled: false);
+				AssertR8Invocations (builder, 1, obfuscationEnabled: false);
 				StringAssert.Contains ("-dontobfuscate", File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg")));
 				AssertAppRuns ("r8-disabled.log");
 			} finally {
