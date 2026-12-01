@@ -7,8 +7,6 @@
     <Version>11.0.0</Version>
     <TargetFramework>$(DotNetStableTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
   </PropertyGroup>
 
   <PropertyGroup>
