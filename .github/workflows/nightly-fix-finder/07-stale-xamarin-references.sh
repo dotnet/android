@@ -47,7 +47,6 @@ MONO_LINKS=$(grep -rnEi 'github\.com/mono/mono' \
     --include='*.md' --include='*.cs' --include='*.cpp' --include='*.cc' \
     --include='*.h' --include='*.hh' --include='*.java' \
     --exclude='previous-releases.md' --exclude='AssemblyInfo.cs' \
-    --exclude-dir=release-notes \
     --exclude-dir=obj --exclude-dir=bin \
     --exclude-dir=Tests --exclude-dir=Test --exclude-dir=tests \
     Documentation/ src/ README.md 2>/dev/null \
@@ -65,7 +64,6 @@ DOC_MATCHES=$(grep -rnEi \
     'https?://(docs\.microsoft\.com/xamarin/android|developer\.xamarin\.com/(guides/)?android|github\.com/xamarin/xamarin-android/wiki)' \
     --include='*.md' \
     --exclude='previous-releases.md' \
-    --exclude-dir=release-notes \
     --exclude-dir=obj --exclude-dir=bin \
     Documentation/ README.md 2>/dev/null \
   | shuf -n 20)
@@ -81,7 +79,6 @@ PROSE_MATCHES=$(grep -rnEi \
     'Xamarin(\.Android| Android)? (project|application|app|build system|product|tooling|runtime|SDK|provides|supports|uses|requires|inserts|will|can|does|is|was|source tree)' \
     --include='*.md' \
     --exclude='previous-releases.md' \
-    --exclude-dir=release-notes \
     Documentation/ 2>/dev/null \
   | grep -vEi 'Xamarin\.Android\.(slnx|Build|Tools|Runtime)|Xamarin\.(AndroidX|Forms|Kotlin|Google)|legacy|classic|Added in|Removed in|support ended|upgrade|migration' \
   | shuf -n 10)
