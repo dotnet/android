@@ -50,29 +50,28 @@ namespace xamarin::android {
 	public:
 		static constexpr size_t LocalPathBufferSize = Constants::SENSIBLE_PATH_MAX;
 
-		// Returns a copy of `str` allocated with `malloc`, aborting the application if the
-		// allocation fails. Used for values which are set once, early during startup, and which
-		// then live for as long as the process does - the copies are never freed.
-		static auto duplicate_string (const char *str) noexcept -> char*
+		// Returns a malloc-allocated copy of `str`, aborting if allocation fails.
+		// The caller owns the returned string.
+		static auto duplicate_string (std::string_view str) noexcept -> char*
 		{
-			abort_unless (str != nullptr, "String to duplicate must not be null");
+			abort_unless (str.data () != nullptr, "String to duplicate must not be null");
 
-			char *ret = strdup (str);
+			size_t capacity = Helpers::add_with_overflow_check<size_t> (str.length (), 1uz);
+			char *ret = static_cast<char*> (std::malloc (capacity));
 			if (ret == nullptr) [[unlikely]] {
 				Helpers::abort_application (LOG_DEFAULT, "Unable to allocate memory for a string copy");
 			}
+			if (!str.empty ()) {
+				memcpy (ret, str.data (), str.length ());
+			}
+			ret [str.length ()] = '\0';
 
 			return ret;
 		}
 
-		static int create_directory (const char *pathname, mode_t mode);
-
-		static auto create_directory (std::string_view const& dir, mode_t mode) noexcept -> int
-		{
-			return create_directory (dir.data (), mode);
-		}
-
-		static void create_public_directory (const char *dir);
+		static int create_directory (std::string_view const& pathname, mode_t mode);
+		// `dir` is NUL-terminated; `length` excludes the terminator.
+		static void create_public_directory (const char *dir, size_t length);
 
 	private:
 		static auto fs_entry_is_mode (struct stat const& s, mode_t mode) noexcept -> bool
@@ -190,7 +189,7 @@ namespace xamarin::android {
 		static void set_environment_variable_for_directory (std::string_view const& name, jstring_wrapper& value, bool createDirectory, mode_t mode) noexcept
 		{
 			if (createDirectory) {
-				int rv = create_directory (value.get_cstr (), mode);
+				int rv = create_directory (value.get_string_view (), mode);
 				if (rv < 0 && errno != EEXIST) {
 					log_warnf (
 						LOG_DEFAULT,
@@ -235,23 +234,8 @@ namespace xamarin::android {
 			return !path.empty () && path.contains ('/');
 		}
 
-		[[gnu::flatten, gnu::always_inline]]
-		static auto ends_with (const char *value, const char *suffix) noexcept -> bool
-		{
-			if (value == nullptr || suffix == nullptr) {
-				return false;
-			}
-
-			size_t value_length = strlen (value);
-			size_t suffix_length = strlen (suffix);
-			if (suffix_length > value_length) {
-				return false;
-			}
-
-			return memcmp (value + value_length - suffix_length, suffix, suffix_length) == 0;
-		}
-
 		// Returns the path length excluding NUL, or the negative required capacity including NUL.
+		// The destination must not overlap either input.
 		static auto format_joined_path (char *buffer, size_t buffer_size, std::string_view first, std::string_view second) noexcept -> ssize_t
 		{
 			bool remove_duplicate_separator = first.ends_with ('/') && second.starts_with ('/');
@@ -286,6 +270,7 @@ namespace xamarin::android {
 		}
 
 		// Returns the length of the concatenated parts excluding NUL, or the negative required capacity including NUL.
+		// The destination must not overlap any input.
 		static auto format_concatenated (char *buffer, size_t buffer_size, std::initializer_list<std::string_view> parts) noexcept -> ssize_t
 		{
 			size_t length = 0uz;
@@ -364,6 +349,7 @@ namespace xamarin::android {
 		}
 
 		// Returns the name length excluding NUL, or the negative required capacity including NUL.
+		// The destination must not overlap the input.
 		static auto format_dso_name (std::string_view const& name, bool add_lib_prefix, char *buffer, size_t buffer_size) noexcept -> ssize_t
 		{
 			size_t name_length = get_dso_name_length (name, add_lib_prefix);
