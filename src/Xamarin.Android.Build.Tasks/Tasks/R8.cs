@@ -284,8 +284,6 @@ namespace Xamarin.Android.Tasks
 				// subclass field can reuse the base field's original name and resolve to the
 				// wrong field, even when the declaring base's remap is retained.
 				writer.WriteLine ("-keepclassmembernames class * { <fields>; }");
-				writer.WriteLine ("-keepnames public class *");
-				writer.WriteLine ("-keepnames class **$*");
 				// Kotlin value-class structs call these helpers by name over JNI.
 				writer.WriteLine ("-keepclassmembernames class * { *** box?impl(...); *** unbox?impl(...); *** constructor?impl(...); }");
 				// Kotlin default-argument overloads call these helpers by name over JNI.
