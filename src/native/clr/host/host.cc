@@ -266,7 +266,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 
 	coreclr_set_error_writer (clr_error_writer);
 	// We REALLY shouldn't be doing this
-	snprintf (host_contract_ptr_buffer.data (), host_contract_ptr_buffer.size (), "%p", &runtime_contract);
+	snprintf (host_contract_ptr_buffer.data (), host_contract_ptr_buffer.size (), "%p", static_cast<void*>(&runtime_contract));
 
 	// These indices are load-bearing: the application build emits the property names in this
 	// exact order (see `CoreClrBootstrapBlob`) so that we can fill in
