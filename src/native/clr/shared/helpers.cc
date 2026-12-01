@@ -11,7 +11,7 @@ using namespace xamarin::android;
 [[noreturn]] void
 Helpers::abort_applicationf (LogCategories category, std::source_location sloc, const char *format, ...) noexcept
 {
-	if (format == nullptr) {
+	if (format == nullptr) [[unlikely]] {
 		abort_application (category, "<null>", true, sloc);
 	}
 
