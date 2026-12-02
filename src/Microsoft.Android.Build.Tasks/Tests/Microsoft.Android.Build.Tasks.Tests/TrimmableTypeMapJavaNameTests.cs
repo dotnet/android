@@ -96,8 +96,7 @@ public class TrimmableTypeMapJavaNameTests
 		var generator = new TrimmableTypeMapGenerator (new TrimmableTypeMapTestLogger ());
 
 		Assert.IsTrue (generator.ValidateJavaNames (peers));
-		CollectionAssert.AreEqual (new [] { "example.components." + simpleName },
-			TrimmableTypeMapGenerator.CollectApplicationRegistrationTypes (peers));
+		Assert.AreSequenceEqual (new [] { "example.components." + simpleName }, TrimmableTypeMapGenerator.CollectApplicationRegistrationTypes (peers));
 	}
 
 	[TestMethod]

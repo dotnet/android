@@ -68,7 +68,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 
 			Assert.IsTrue (task.Execute ());
 			var actual = task.LayoutsToBind?.Select (i => i.ItemSpec).ToArray ();
-			CollectionAssert.AreEqual (new [] { layout, qualified, upper, "Bound.xml", cached }, actual);
+			Assert.AreSequenceEqual (new [] { layout, qualified, upper, "Bound.xml", cached }, actual);
 			Assert.AreEqual ("Foo.Bar", task.LayoutsToBind? [3].GetMetadata ("ClassName"));
 		}
 
@@ -128,7 +128,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			using var json = JsonDocument.Parse (result.StandardOutput);
 			var identities = json.RootElement.GetProperty ("Items").GetProperty ("Short").EnumerateArray ()
 				.Select (i => i.GetProperty ("Identity").GetString ()).ToArray ();
-			CollectionAssert.AreEqual (new [] { InputPath (layout), InputPath (cached) }, identities);
+			Assert.AreSequenceEqual (new [] { InputPath (layout), InputPath (cached) }, identities);
 		}
 
 		[TestMethod]

@@ -32,7 +32,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		byte [] image = output.ToArray ();
 		using var second = new MemoryStream ();
 		NativeAotDataObjectWriter.Write (data, NativeAotBootstrapBlob.Symbol, second, arch);
-		CollectionAssert.AreEqual (image, second.ToArray (), "Data objects must be deterministic.");
+		Assert.AreSequenceEqual (image, second.ToArray (), "Data objects must be deterministic.");
 		string directory = Path.Combine (Root, "temp", TestName);
 		Directory.CreateDirectory (directory);
 		string objectFile = Path.Combine (directory, "bootstrap.o");
@@ -57,7 +57,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		Assert.AreEqual (2u, rodata.GetProperty ("Flags").GetProperty ("Value").GetUInt32 ());
 		Assert.AreEqual (4u, rodata.GetProperty ("AddressAlignment").GetUInt32 ());
 		byte [] bytes = NativeToolTestHelper.ReadSection (objectFile, ".rodata");
-		CollectionAssert.AreEqual (data, bytes.Take (data.Length).ToArray ());
+		Assert.AreSequenceEqual (data, bytes.Take (data.Length).ToArray ());
 		Assert.AreEqual ((uint) data.Length, BinaryPrimitives.ReadUInt32LittleEndian (bytes.AsSpan (8, 4)));
 		var symbols = elf.GetProperty ("Symbols").EnumerateArray ().Select (item => item.GetProperty ("Symbol")).ToArray ();
 		Assert.AreEqual (3, symbols.Length);
@@ -66,11 +66,10 @@ public class AssemblyStoreElfWriterTests : BaseTest
 			Assert.AreEqual (1, symbol.GetProperty ("Type").GetProperty ("Value").GetInt32 ());
 			Assert.AreEqual (2, symbol.GetProperty ("Other").GetProperty ("Value").GetInt32 ());
 		}
-		CollectionAssert.AreEqual (new [] { NativeAotBootstrapBlob.Symbol, NativeAotBootstrapBlob.Symbol + "_size" },
-			symbols.Skip (1).Select (symbol => symbol.GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ());
+		Assert.AreSequenceEqual (new [] { NativeAotBootstrapBlob.Symbol, NativeAotBootstrapBlob.Symbol + "_size" }, symbols.Skip (1).Select (symbol => symbol.GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ());
 		NativeToolTestHelper.Run ("ld.lld", "--shared", "--gc-sections", "--no-undefined",
 			"--undefined=" + NativeAotBootstrapBlob.Symbol, objectFile, "-o", library);
-		CollectionAssert.AreEqual (bytes, NativeToolTestHelper.ReadSection (library, ".rodata"));
+		Assert.AreSequenceEqual (bytes, NativeToolTestHelper.ReadSection (library, ".rodata"));
 		using var linked = NativeToolTestHelper.ReadElf (library);
 		Assert.IsFalse (linked.RootElement [0].GetProperty ("DynamicSymbols").EnumerateArray ()
 			.Any (item => item.GetProperty ("Symbol").GetProperty ("Name").GetProperty ("Name").GetString () == NativeAotBootstrapBlob.Symbol));
@@ -93,8 +92,8 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		var linkedNames = collision.RootElement [0].GetProperty ("Symbols").EnumerateArray ()
 			.Select (item => item.GetProperty ("Symbol").GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ();
 		foreach (string name in names) {
-			CollectionAssert.Contains (linkedNames, name, "SDK payloads must coexist with generic application/dependency data symbols.");
-			CollectionAssert.Contains (linkedNames, name + "_size");
+			Assert.Contains (name, linkedNames, "SDK payloads must coexist with generic application/dependency data symbols.");
+			Assert.Contains (name + "_size", linkedNames);
 		}
 	}
 
@@ -138,7 +137,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 			"Architecture-specific ELF flags.");
 		AssertLayout (elf, library, payload, pageSize, is64Bit);
 
-		CollectionAssert.AreEqual (payload, output.ToArray ().Skip ((int)pageSize).Take (payloadSize).ToArray ());
+		Assert.AreSequenceEqual (payload, output.ToArray ().Skip ((int) pageSize).Take (payloadSize).ToArray ());
 	}
 
 	static void AssertLayout (JsonElement elf, string library, byte [] data, uint pageSize, bool is64Bit)
@@ -146,13 +145,13 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		var sections = elf.GetProperty ("Sections").EnumerateArray ()
 			.Select (item => item.GetProperty ("Section")).ToDictionary (section =>
 				section.GetProperty ("Name").GetProperty ("Name").GetString () ?? throw new InvalidDataException ("The native section name is missing."));
-		CollectionAssert.AreEqual (new [] { "", ".dynsym", ".dynstr", ".hash", ".dynamic", "payload", ".shstrtab" }, sections.Keys);
+		Assert.AreSequenceEqual (new [] { "", ".dynsym", ".dynstr", ".hash", ".dynamic", "payload", ".shstrtab" }, sections.Keys);
 		var payload = sections ["payload"];
 		Assert.AreEqual (2u, payload.GetProperty ("Flags").GetProperty ("Value").GetUInt32 (), "Payload must be allocated, read-only and non-executable.");
 		Assert.AreEqual (pageSize, payload.GetProperty ("AddressAlignment").GetUInt64 ());
 		Assert.AreEqual (pageSize, payload.GetProperty ("Offset").GetUInt64 ());
 		Assert.AreEqual (payload.GetProperty ("Offset").GetUInt64 (), payload.GetProperty ("Address").GetUInt64 ());
-		CollectionAssert.AreEqual (data, NativeToolTestHelper.ReadSection (library, "payload"));
+		Assert.AreSequenceEqual (data, NativeToolTestHelper.ReadSection (library, "payload"));
 
 		var symbols = elf.GetProperty ("DynamicSymbols").EnumerateArray ().Select (item => item.GetProperty ("Symbol")).ToArray ();
 		Assert.AreEqual (2, symbols.Length, "Only the undefined entry and payload symbol are needed.");
@@ -208,8 +207,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 				tags.Add (tag, value);
 			}
 		}
-		CollectionAssert.AreEquivalent (new ulong [] { 0, 4, 5, 6, 10, 11, 14 }, tags.Keys,
-			"No dependencies, relocations, constructors or other dynamic linker work.");
+		Assert.AreSequenceEqual (new ulong [] { 0, 4, 5, 6, 10, 11, 14 }, tags.Keys, SequenceOrder.InAnyOrder, "No dependencies, relocations, constructors or other dynamic linker work.");
 		Assert.AreEqual (0UL, tags [0]);
 		Assert.AreEqual (is64Bit ? 24UL : 16UL, tags [11]);
 		Assert.AreEqual (sections [".hash"].GetProperty ("Address").GetUInt64 (), tags [4]);
@@ -220,7 +218,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		Assert.AreEqual (LibraryName + "\0", Encoding.UTF8.GetString (strings, (int)tags [14], strings.Length - (int)tags [14]));
 
 		using var hashReader = new BinaryReader (new MemoryStream (NativeToolTestHelper.ReadSection (library, ".hash")));
-		CollectionAssert.AreEqual (new uint [] { 1, 2, 1, 0, 0 }, Enumerable.Range (0, 5).Select (_ => hashReader.ReadUInt32 ()).ToArray ());
+		Assert.AreSequenceEqual (new uint [] { 1, 2, 1, 0, 0 }, Enumerable.Range (0, 5).Select (_ => hashReader.ReadUInt32 ()).ToArray ());
 		Assert.AreEqual (hashReader.BaseStream.Length, hashReader.BaseStream.Position);
 	}
 
@@ -281,9 +279,8 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		Assert.AreEqual (payloadOffset, value);
 		Assert.AreEqual (0UL, value % 4, "Every independently sized payload must be uint32-aligned.");
 		Assert.AreEqual ((ulong)payload.Length, size);
-		CollectionAssert.AreEqual (Encoding.UTF8.GetBytes (name + "\0"),
-			image.AsSpan (checked ((int)(stringsOffset + (ulong)nameOffset)), name.Length + 1).ToArray ());
-		CollectionAssert.AreEqual (payload, image.AsSpan (checked ((int)payloadOffset), payload.Length).ToArray ());
+		Assert.AreSequenceEqual (Encoding.UTF8.GetBytes (name + "\0"), image.AsSpan (checked((int) (stringsOffset + (ulong) nameOffset)), name.Length + 1).ToArray ());
+		Assert.AreSequenceEqual (payload, image.AsSpan (checked((int) payloadOffset), payload.Length).ToArray ());
 	}
 
 	[TestMethod]
@@ -310,7 +307,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		using var second = new MemoryStream ();
 		second.SetLength (100000);
 		AssemblyStoreElfWriter.Write (payload, second, AndroidTargetArch.Arm64, LibraryName);
-		CollectionAssert.AreEqual (first.ToArray (), second.ToArray ());
+		Assert.AreSequenceEqual (first.ToArray (), second.ToArray ());
 	}
 
 	[TestMethod]
@@ -324,7 +321,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 		Assert.AreEqual (payload.Length, payload.Position);
 		Assert.IsTrue (payload.CanRead);
 		Assert.IsTrue (output.CanWrite);
-		CollectionAssert.AreEqual (new byte [] { 3, 4, 5 }, output.ToArray ().Skip (16384).Take (3).ToArray ());
+		Assert.AreSequenceEqual (new byte [] { 3, 4, 5 }, output.ToArray ().Skip (16384).Take (3).ToArray ());
 	}
 
 	[TestMethod]
@@ -374,7 +371,7 @@ public class AssemblyStoreElfWriterTests : BaseTest
 	{
 		using var stream = new MemoryStream (new byte [] { 1, 2, 3 });
 		Assert.ThrowsExactly<ArgumentException> (() => AssemblyStoreElfWriter.Write (stream, stream, AndroidTargetArch.Arm64, LibraryName));
-		CollectionAssert.AreEqual (new byte [] { 1, 2, 3 }, stream.ToArray ());
+		Assert.AreSequenceEqual (new byte [] { 1, 2, 3 }, stream.ToArray ());
 	}
 
 	[TestMethod]

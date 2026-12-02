@@ -92,6 +92,14 @@ build and produce the correct files in the final `apk`. It is also where we add
 tests for specific user reported issues, for example build errors around non
 ASCII characters etc.
 
+Expensive build tests or individual cases marked `NightlyOnly` are excluded
+from PR and rolling CI builds. Scheduled builds of `main` include them; the public
+pipeline runs nightly, so regressions covered only by these tests can be
+detected after merge. Use `[TestCategory ("NightlyOnly")]` on a test or set
+`TestCategories` on individual `TestDataRow<T>` cases. Locally, run them with
+`--filter "TestCategory=NightlyOnly"`, or exclude them with
+`--filter "TestCategory!=NightlyOnly"`.
+
 Any new test `class` should derive from
 [`BaseTest`](../../src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/BaseTest.cs).
 These base classes provide additional helper methods to create and run the unit

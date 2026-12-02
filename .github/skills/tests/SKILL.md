@@ -14,7 +14,7 @@ Consult `references/test-catalog.md` for the full mapping of test areas → asse
 
 ## Test categories
 
-- **Standalone** — `dotnetup dotnet test --project <project>.csproj`. Only the pinned shared SDK is needed, not a local Android build.
+- **Standalone** — `dotnetup dotnet test --project <project>.csproj` (`global.json` selects MTP; the positional form fails). Only the pinned shared SDK is needed, not a local Android build.
 - **Full-build** — requires worktree-local Android packs and manifests. Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows) with the shared SDK.
 
 Install the pinned SDK with `dotnetup sdk install` from the repository root.
@@ -118,7 +118,7 @@ Build and install the APK first, then run `dotnet-local test` from the test proj
 Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet-local test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.
 
 ### Java.Interop tests
-Tooling tests are standalone (`dotnetup dotnet test` on `.csproj`). Core JNI interop tests
+Tooling tests are standalone (`dotnetup dotnet test --project <project>.csproj`). Core JNI interop tests
 live in `tests/Mono.Android-Tests/Java.Interop-Tests/` and run on Android as part
 of `Mono.Android.NET-Tests.csproj`, using the on-device commands above.
 

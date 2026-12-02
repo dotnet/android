@@ -254,7 +254,7 @@ namespace Xamarin.Android.Build.Tests
 				appBuilder.Output.AssertTargetIsSkipped ("_BuildAssetPacks");
 				appBuilder.Output.AssertTargetIsSkipped ("_GenerateAndroidAssetsDir");
 				Assert.IsTrue (File.Exists (assetPack2Archive));
-				CollectionAssert.Contains (File.ReadAllLines (fileList), Path.GetFullPath (assetPack2Archive));
+				Assert.Contains (Path.GetFullPath (assetPack2Archive), File.ReadAllLines (fileList));
 				Assert.IsTrue (File.Exists (asset3File), $"file {asset3File} should exist.");
 				asset3.TextContent = () => "Asset3 Updated";
 				asset3.Timestamp = DateTime.UtcNow.AddSeconds(1);

@@ -155,6 +155,7 @@ properties that determine build ordering.
       _SeparateAppExtensionReferences;
       $(ResolveReferencesDependsOn);
       _AddAndroidCustomMetaData;
+      _CategorizeAndroidLibraries;
       _ResolveAars;
     </CoreResolveReferencesDependsOn>
     <ResolveReferencesDependsOn>

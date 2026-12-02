@@ -85,9 +85,9 @@ public class PreTrimmingFixLegacyBindings : AndroidTask
 						WriteSymbols = assembly.MainModule.HasSymbols,
 						DeterministicMvid = Deterministic,
 					});
-					Files.CopyIfChanged (temporaryPath, outputPath);
+					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (temporaryPath), TaskEnvironment.Fallback.GetAbsolutePath (outputPath), TaskEnvironment.Fallback);
 					if (File.Exists (temporarySymbols)) {
-						Files.CopyIfChanged (temporarySymbols, outputSymbols);
+						Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (temporarySymbols), TaskEnvironment.Fallback.GetAbsolutePath (outputSymbols), TaskEnvironment.Fallback);
 					} else if (File.Exists (outputSymbols)) {
 						File.Delete (outputSymbols);
 					}

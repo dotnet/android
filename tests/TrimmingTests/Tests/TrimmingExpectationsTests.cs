@@ -17,8 +17,8 @@ public class TrimmingExpectationsTests : BaseTest
 		var type = assembly.Types [typeName];
 		var methods = type.Members.OfType<MethodMetadata> ().Where (method => method.Name == nameof (GenericMethodOverloads.Method)).ToArray ();
 
-		CollectionAssert.AreEquivalent (new [] { "Method()", "Method``1()" }, methods.Select (method => method.Signature).ToArray ());
-		CollectionAssert.AreEquivalent (new [] { "Method()", "Method``1()" }, methods.Select (method => method.CanonicalSignature).ToArray ());
+		Assert.AreSequenceEqual (new [] { "Method()", "Method``1()" }, methods.Select (method => method.Signature).ToArray (), SequenceOrder.InAnyOrder);
+		Assert.AreSequenceEqual (new [] { "Method()", "Method``1()" }, methods.Select (method => method.CanonicalSignature).ToArray (), SequenceOrder.InAnyOrder);
 	}
 }
 

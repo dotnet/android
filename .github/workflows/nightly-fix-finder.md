@@ -72,15 +72,18 @@ safe-outputs:
     - code-quality
     max-patch-files: 20
     title-prefix: "[fix-finder] "
-  missing-data:
+  report-missing-data:
     create-issue: false
-  missing-tool:
+  report-missing-tool:
     create-issue: false
   noop:
     report-as-issue: true
   report-incomplete:
     create-issue: false
   report-failure-as-issue: false
+runtimes:
+  dotnet:
+    version: "11.0"
 steps:
 - env:
     INPUT_SCRIPT: ${{ inputs.script }}
@@ -113,7 +116,8 @@ model: gpt-6.1-sol
 engine:
   id: copilot
   # GPT-6.1 Sol requires Copilot CLI 1.0.90 or newer.
-  version: 1.0.102
+  version: 1.0.117
+  checksums-sha256: 961321546a8ae8c0f93e301939dd9690ab85f8cebaa5fa48d8c66c8841bc6712
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}

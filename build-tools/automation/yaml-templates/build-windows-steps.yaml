@@ -59,7 +59,7 @@ steps:
   parameters:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
-    testFilter: TestCategory=SmokeTests
+    testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
@@ -83,8 +83,6 @@ steps:
     project: --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj
     arguments: -c $(XA.Build.Configuration) --report-trx --results-directory $(Agent.TempDirectory)/microsoft-android-build-tasks-tests
     displayName: Test Microsoft.Android.Build.Tasks.Tests $(XA.Build.Configuration)
-    env:
-      XA_REQUIRE_FULL_MSBUILD_TEST: 'true'
 
 - task: PublishTestResults@2
   displayName: publish Microsoft.Android.Build.Tasks.Tests results

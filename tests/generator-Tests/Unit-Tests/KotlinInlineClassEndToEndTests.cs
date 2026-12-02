@@ -28,41 +28,41 @@ namespace generatortests
 			var apiXml = BuildApiXmlFromKotlinFixture ();
 
 			// Sanity: api.xml carries the Phase 2 attributes class-parse emits.
-			StringAssert.Contains (apiXml, "kotlin-inline-class=\"true\"");
-			StringAssert.Contains (apiXml, "kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"");
-			StringAssert.Contains (apiXml, "kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"");
+			Assert.Contains ("kotlin-inline-class=\"true\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"", apiXml);
 
 			var (output, gens) = GenerateCSharp (apiXml);
 
 			// MyColor / MyAlpha / MyDp must be projected as readonly partial structs.
-			StringAssert.Contains (output, "readonly partial struct MyColor");
-			StringAssert.Contains (output, "readonly partial struct MyAlpha");
-			StringAssert.Contains (output, "readonly partial struct MyDp");
+			Assert.Contains ("readonly partial struct MyColor", output);
+			Assert.Contains ("readonly partial struct MyAlpha", output);
+			Assert.Contains ("readonly partial struct MyDp", output);
 
 			// Underlying-primitive marshaling: MyColor/MyAlpha back J (long),
 			// MyDp backs F (float).
-			StringAssert.Contains (output, "public static implicit operator long (MyColor");
-			StringAssert.Contains (output, "public static implicit operator MyColor (long");
-			StringAssert.Contains (output, "public static implicit operator float (MyDp");
+			Assert.Contains ("public static implicit operator long (MyColor", output);
+			Assert.Contains ("public static implicit operator MyColor (long", output);
+			Assert.Contains ("public static implicit operator float (MyDp", output);
 
 			// Widgets.tint(MyColor) / tint(MyAlpha) / tint(MyDp) overloads must
 			// project the inline-class param in the C# signature. The Kotlin
 			// compiler mangles the JVM names for inline-class binary compat
 			// (e.g. `tint-Rn_QMJI`); we recover the unmangled name so they
 			// emit as plain C# overloads distinguished by struct type.
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyColor color)");
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyAlpha alpha)");
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyDp dp)");
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyColor color)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyAlpha alpha)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyDp dp)", output);
 
 			// Widgets.pad(MyDp): MyDp -> the return type uses MyDp.
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)");
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)");
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)", output);
 
 			// Widgets.tintColor: MyColor -> a Kotlin `var` typed as an inline
 			// class projects as a C# property typed as the wrapper struct, with
 			// the getter/setter still marshaling the underlying primitive (long)
 			// across JNI. This exercises the KotlinFixups.FixupProperty path.
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyColor TintColor");
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor TintColor", output);
 
 			// And the JVM-mangled hash-suffix names must NOT leak into the
 			// generated C# (regression guard for the unmangling path).
