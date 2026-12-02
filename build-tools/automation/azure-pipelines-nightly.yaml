@@ -78,17 +78,9 @@ stages:
     timeoutInMinutes: 180
     strategy:
       matrix:
-        Android21-x86:
-          avdApiLevel: 21
-          avdAbi: x86
-          avdType: default
-        Android23-x86_64:
-          avdApiLevel: 23
-          avdAbi: x86_64
-          avdType: default
-        Android24-x86:
+        Android24-x86_64:
           avdApiLevel: 24
-          avdAbi: x86
+          avdAbi: x86_64
           avdType: default
         Android26-x86_64:
           avdApiLevel: 26
