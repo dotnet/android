@@ -45,7 +45,7 @@ public class ComputeRunArgumentsDiscoveryTests
 	{
 		WriteManifest ("", "");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
@@ -58,7 +58,7 @@ public class ComputeRunArgumentsDiscoveryTests
 	{
 		WriteManifest ("", $"<instrumentation {attributes} /><instrumentation android:name='.Second' />");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
@@ -103,7 +103,7 @@ public class ComputeRunArgumentsDiscoveryTests
 			Assert.AreEqual (".Instrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
 			Assert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
 		} else {
-			CollectionAssert.AreEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code).ToArray ());
+			Assert.AreSequenceEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		}
 	}
 

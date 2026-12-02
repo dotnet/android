@@ -181,7 +181,7 @@ public class CommandLineToolsResolverTests
 			(packages, acceptLicenses, cancellationToken) => {
 				cancellationToken.ThrowIfCancellationRequested ();
 				string[] expectedPackages = [LatestPackage];
-				CollectionAssert.AreEqual (expectedPackages, packages.ToArray ());
+				Assert.AreSequenceEqual (expectedPackages, packages.ToArray ());
 				Assert.IsTrue (acceptLicenses);
 				installCalls++;
 				CreateCommandLineTool ("latest", "sdkmanager", "22.0");
