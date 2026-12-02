@@ -17,6 +17,8 @@ NuGet; each one only sets $(Aapt2ToolPath) on its own host OS.
     <PlatformPackageType>ToolPack</PlatformPackageType>
     <!-- A normal NuGet package; restore rejects the DotnetPlatform package type. -->
     <PackageType>Dependency</PackageType>
+    <!-- aapt2 is a prebuilt Google binary; there are no symbols to ship. -->
+    <IncludeSymbols>false</IncludeSymbols>
     <Description>Native tools for building Android applications on $(HostOS). Please do not reference directly; reference the Microsoft.Android package.</Description>
     <Description Condition=" '$(HostOS)' == 'Linux' ">$(Description) Please note that this package is not officially supported, and has not received extensive testing.</Description>
   </PropertyGroup>
