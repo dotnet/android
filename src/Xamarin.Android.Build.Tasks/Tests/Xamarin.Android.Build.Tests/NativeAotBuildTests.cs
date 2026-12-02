@@ -283,7 +283,7 @@ namespace Xamarin.Android.Build.Tests
 				Path.GetFullPath (Path.Combine (intermediate, "..", "project.assets.json")),
 			];
 			var inputTimestamps = inputs.Select (File.GetLastWriteTimeUtc).ToArray ();
-			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapOriginal\", context);", File.ReadAllText (sourceFile));
+			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapOriginal\", applicationInfo);", File.ReadAllText (sourceFile));
 			string nativeObject = Path.Combine (intermediate, "android-arm64", "native", "BootstrapOriginal.o");
 			DateTime nativeObjectTimestamp = File.GetLastWriteTimeUtc (nativeObject);
 			DateTime bootstrapSourceTimestamp = File.GetLastWriteTimeUtc (sourceFile);
@@ -320,7 +320,7 @@ namespace Xamarin.Android.Build.Tests
 			}
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: renamedParameters, saveProject: false));
-			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapRenamed\", context);", File.ReadAllText (sourceFile));
+			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapRenamed\", applicationInfo);", File.ReadAllText (sourceFile));
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapSources");
 			CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (),
 				"The manifest, environment and project must stay unchanged during the command-line AssemblyName change.");
