@@ -1163,8 +1163,8 @@ printf ""%d"" x
 			for (int i = 36; i < XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major; ++i) {
 				androidDefines.Add ($"!__ANDROID_{i}_1__");
 			}
-			if (XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Minor != 0) {
-				androidDefines.Add ($"!__ANDROID_{XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major}_1__");
+			for (int i = 1; i <= XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Minor; ++i) {
+				androidDefines.Add ($"!__ANDROID_{XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major}_{i}__");
 			}
 			proj.Sources.Add (new BuildItem ("Compile", "IsAndroidDefined.cs") {
 				TextContent = () => $@"
