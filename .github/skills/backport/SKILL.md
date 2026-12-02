@@ -37,5 +37,5 @@ git cherry-pick -x <sha>
 
 Use the `pull-request` skill. Set the release branch as the base.
 
-* Title: `[release/<version>] <original title>`.
+* Title: `[release/<version>]` followed by the full original title, including its `[Component]`. For example, `[release/11.0.1xx] [Xamarin.Android.Build.Tasks] Fix X`.
 * Body: `Backport of #<number>.`, then a short summary. If you resolved conflicts, add a `### Conflict resolutions` list that says what you kept from each side and why. End with each validation command and its result, including the ones that stopped on missing prerequisites.
