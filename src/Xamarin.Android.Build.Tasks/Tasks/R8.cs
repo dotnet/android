@@ -174,14 +174,13 @@ namespace Xamarin.Android.Tasks
 					}
 				} else if (!AcwMapFile.IsNullOrEmpty ()) {
 					var acwMap      = MonoAndroidHelper.LoadMapFile (BuildEngine4, Path.GetFullPath (AcwMapFile), StringComparer.OrdinalIgnoreCase);
-					var javaTypes   = new List<string> (acwMap.Values.Count);
-					foreach (var v in acwMap.Values) {
-						javaTypes.Add (v);
-					}
-					javaTypes.Sort (StringComparer.Ordinal);
+					var javaTypes   = new SortedSet<string> (acwMap.Values, StringComparer.Ordinal);
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
+						// Managed code reaches only public, protected, and native members by name.
+						// The first rule keeps private [Export] methods of Java callable wrappers.
+						appcfg.WriteLine ("-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }");
 						foreach (var java in javaTypes) {
-							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
+							appcfg.WriteLine ($"-keep class {java} {{ public protected *; native <methods>; }}");
 						}
 						// User-authored AndroidJavaSource (Bind != true) has no managed peer and is absent
 						// from the acw-map, so keep it explicitly; otherwise shrinking removes it.
