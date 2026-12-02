@@ -54,6 +54,7 @@ namespace generator.SourceWriters
 						// A failed `kotlin.Result` is a `kotlin.Result$Failure`; a successful one is the value.
 						static readonly global::Java.Interop.JniType failure = new global::Java.Interop.JniType ("kotlin/Result$Failure");
 						static readonly global::Java.Interop.JniFieldInfo failure_exception = failure.GetInstanceField ("exception", "Ljava/lang/Throwable;");
+						static readonly global::Java.Lang.Object suspended = {{intrinsics}}.COROUTINE_SUSPENDED;
 
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
@@ -74,7 +75,9 @@ namespace generator.SourceWriters
 							var continuation = new Continuation (cancellationToken);
 							try {
 								var result = invoke (continuation);
-								if (result == null || !global::Android.Runtime.JNIEnv.IsSameObject (result.Handle, {{intrinsics}}.COROUTINE_SUSPENDED.Handle))
+								var is_suspended = result != null && global::Android.Runtime.JNIEnv.IsSameObject (result.Handle, suspended.Handle);
+								GC.KeepAlive (result);
+								if (!is_suspended)
 									continuation.SetResult (result);
 							} catch (Exception e) {
 								continuation.SetException (e);
