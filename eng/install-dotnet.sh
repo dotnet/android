@@ -35,8 +35,25 @@ mkdir -p "$install_dir"
 install_script="$install_dir/dotnet-install.sh"
 if [[ ! -f "$install_script" ]]; then
   install_script_tmp="$install_script.tmp.$$"
-  curl -fsSL "https://builds.dotnet.microsoft.com/dotnet/scripts/v1/dotnet-install.sh" -o "$install_script_tmp"
+  trap 'rm -f "$install_script_tmp"' EXIT
+  # Retry all curl failures without requiring newer --retry-all-errors support.
+  delay=2
+  for attempt in 1 2 3 4 5; do
+    if curl -fsSL "https://builds.dotnet.microsoft.com/dotnet/scripts/v1/dotnet-install.sh" -o "$install_script_tmp"; then
+      break
+    else
+      download_exit_code=$?
+    fi
+    if [[ $attempt -eq 5 ]]; then
+      echo "error: dotnet-install.sh download failed after $attempt attempts (curl exit $download_exit_code)" >&2
+      exit "$download_exit_code"
+    fi
+    echo "warning: dotnet-install.sh download failed (curl exit $download_exit_code, attempt $attempt/5), retrying in ${delay}s" >&2
+    sleep "$delay"
+    delay=$((delay * 2))
+  done
   mv "$install_script_tmp" "$install_script"
+  trap - EXIT
 fi
 
 echo "Installing .NET SDK $sdk_version into $install_dir"
