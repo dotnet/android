@@ -103,14 +103,7 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 				},
 				new CommandInfo {
 					ArgumentsGenerator = () => $"{AdbTarget} {AdbOptions} pull \"{targetTestResultsPath}\" \"{NUnit2TestResultsFile}\"",
-					ShouldRun = () => !String.IsNullOrEmpty (targetTestResultsPath) && ApiLevel != 30,
-					IgnoreExitCode = true,
-				},
-				new CommandInfo {
-					ArgumentsGenerator = () => $"{AdbTarget} {AdbOptions} shell run-as {PackageName} cat \"{targetTestResultsPath}\"",
-					ShouldRun = () => !String.IsNullOrEmpty (targetTestResultsPath) && ApiLevel == 30,
-					StdoutFilePath = NUnit2TestResultsFile,
-					StdoutAppend = false,
+					ShouldRun = () => !String.IsNullOrEmpty (targetTestResultsPath),
 					IgnoreExitCode = true,
 				},
 			};
