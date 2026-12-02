@@ -31,7 +31,7 @@ internal static class RuntimeProviderSourceGenerator
 			string path = isCoreCLR ?
 				Path.Combine (outputDirectory, "src", "mono", provider + ".java") :
 				Path.Combine (outputDirectory, "src", "net", "dot", "jni", "nativeaot", provider + ".java");
-			string absolutePath = taskEnvironment.GetAbsolutePath (path);
+			AbsolutePath absolutePath = taskEnvironment.GetAbsolutePath (path);
 			if (preserveTimestamp) {
 				Files.CopyIfStringChanged (contents, absolutePath);
 			} else {

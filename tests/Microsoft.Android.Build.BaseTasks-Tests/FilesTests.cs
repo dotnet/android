@@ -90,11 +90,11 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var tempFile = Path.Combine (tempDir, "foo.txt");
 
 			var foo = "bar";
-			Assert.IsTrue (Files.CopyIfStringChanged (foo, tempFile), "Should write on new file.");
+			Assert.IsTrue (Files.CopyIfStringChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
 			Assert.IsTrue (File.Exists (tempFile));
-			Assert.IsFalse (Files.CopyIfStringChanged (foo, tempFile), "Should *not* write unless changed.");
+			Assert.IsFalse (Files.CopyIfStringChanged (foo, new AbsolutePath (tempFile)), "Should *not* write unless changed.");
 			foo += "\n";
-			Assert.IsTrue (Files.CopyIfStringChanged (foo, tempFile), "Should write when changed.");
+			Assert.IsTrue (Files.CopyIfStringChanged (foo, new AbsolutePath (tempFile)), "Should write when changed.");
 		}
 
 		[TestMethod]
@@ -104,11 +104,11 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var tempFile = Path.Combine (tempDir, "foo.bin");
 
 			var foo = new byte [32];
-			Assert.IsTrue (Files.CopyIfBytesChanged (foo, tempFile), "Should write on new file.");
+			Assert.IsTrue (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
 			Assert.IsTrue (File.Exists (tempFile));
-			Assert.IsFalse (Files.CopyIfBytesChanged (foo, tempFile), "Should *not* write unless changed.");
+			Assert.IsFalse (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should *not* write unless changed.");
 			foo [0] = 0xFF;
-			Assert.IsTrue (Files.CopyIfBytesChanged (foo, tempFile), "Should write when changed.");
+			Assert.IsTrue (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should write when changed.");
 		}
 
 		[TestMethod]
@@ -122,12 +122,12 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				writer.WriteLine ("bar");
 				writer.Flush ();
 
-				Assert.IsTrue (Files.CopyIfStreamChanged (foo, tempFile), "Should write on new file.");
+				Assert.IsTrue (Files.CopyIfStreamChanged (foo, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write on new file.");
 				Assert.IsTrue (File.Exists (tempFile));
-				Assert.IsFalse (Files.CopyIfStreamChanged (foo, tempFile), "Should *not* write unless changed.");
+				Assert.IsFalse (Files.CopyIfStreamChanged (foo, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should *not* write unless changed.");
 				writer.WriteLine ();
 				writer.Flush ();
-				Assert.IsTrue (Files.CopyIfStreamChanged (foo, tempFile), "Should write when changed.");
+				Assert.IsTrue (Files.CopyIfStreamChanged (foo, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write when changed.");
 			}
 		}
 
@@ -179,7 +179,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var tempFile = Path.Combine (tempDir, "foo.txt");
 
 			var foo = "bar";
-			Assert.IsTrue (Files.CopyIfStringChanged (foo, tempFile), "Should write on new file.");
+			Assert.IsTrue (Files.CopyIfStringChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
 			Assert.IsTrue (File.Exists (tempFile));
 		}
 
@@ -190,7 +190,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var tempFile = Path.Combine (tempDir, "foo.bin");
 
 			var foo = new byte [32];
-			Assert.IsTrue (Files.CopyIfBytesChanged (foo, tempFile), "Should write on new file.");
+			Assert.IsTrue (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
 			Assert.IsTrue (File.Exists (tempFile));
 		}
 
@@ -205,7 +205,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				writer.WriteLine ("bar");
 				writer.Flush ();
 
-				Assert.IsTrue (Files.CopyIfStreamChanged (foo, tempFile), "Should write on new file.");
+				Assert.IsTrue (Files.CopyIfStreamChanged (foo, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write on new file.");
 				Assert.IsTrue (File.Exists (tempFile));
 			}
 		}
@@ -223,7 +223,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			File.SetAttributes (tempFile, FileAttributes.ReadOnly);
 
 			var foo = new byte [32];
-			Assert.IsTrue (Files.CopyIfBytesChanged (foo, tempFile), "Should write on new file.");
+			Assert.IsTrue (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
 			Assert.IsTrue (File.Exists (tempFile));
 		}
 
@@ -242,7 +242,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			}
 			File.SetAttributes (tempFile, FileAttributes.ReadOnly);
 			var before = File.ReadAllBytes (tempFile);
-			Files.CleanBOM (tempFile);
+			Files.CleanBOM (new AbsolutePath (tempFile));
 			var after = File.ReadAllBytes (tempFile);
 			var preamble = encoding.GetPreamble ();
 			Assert.AreEqual (before.Length, after.Length + preamble.Length, "BOM should be removed!");
@@ -262,7 +262,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				writer.WriteLine ("bar");
 				writer.Flush ();
 
-				Assert.IsTrue (Files.CopyIfStreamChanged (writer.BaseStream, tempFile), "Should write on new file.");
+				Assert.IsTrue (Files.CopyIfStreamChanged (writer.BaseStream, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write on new file.");
 				Assert.IsTrue (File.Exists (tempFile));
 			}
 
@@ -285,7 +285,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				writer.Write (42);
 				writer.Flush ();
 
-				Assert.IsTrue (Files.CopyIfStreamChanged (writer.BaseStream, tempFile), "Should write on new file.");
+				Assert.IsTrue (Files.CopyIfStreamChanged (writer.BaseStream, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write on new file.");
 				Assert.IsTrue (File.Exists (tempFile));
 			}
 
@@ -303,7 +303,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			File.WriteAllText (tempFile, contents: "foo");
 			File.SetAttributes (tempFile, FileAttributes.ReadOnly);
 
-			Files.SetWriteable (tempFile);
+			Files.SetWriteable (new AbsolutePath (tempFile));
 
 			var attributes = File.GetAttributes (tempFile);
 			Assert.AreEqual (FileAttributes.Normal, attributes);
@@ -317,7 +317,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			try {
 				var directoryInfo = new DirectoryInfo (tempDir);
 				directoryInfo.Attributes |= FileAttributes.ReadOnly;
-				Files.SetDirectoryWriteable (tempDir);
+				Files.SetDirectoryWriteable (new AbsolutePath (tempDir));
 
 				directoryInfo = new DirectoryInfo (tempDir);
 				Assert.AreEqual (FileAttributes.Directory, directoryInfo.Attributes);
@@ -342,7 +342,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
-				return Files.ExtractAll (zip, tempDir);
+				return Files.ExtractAll (zip, new AbsolutePath (tempDir), TaskEnvironment.Fallback);
 			}
 		}
 
@@ -377,7 +377,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var src = NewFile ("foo");
 			var dest = NewFile ("foo");
-			Assert.IsFalse (Files.CopyIfChanged (src, dest), "No change should have occurred");
+			Assert.IsFalse (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "No change should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
@@ -386,7 +386,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var src = NewFile ("foo");
 			var dest = NewFile ();
-			Assert.IsTrue (Files.CopyIfChanged (src, dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
@@ -396,7 +396,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile (contents: "foo");
 			var dest = NewFile (contents: "bar", fileName: "bar".PadRight (MaxFileName, 'N'));
 			dest = Files.ToLongPath (dest);
-			Assert.IsTrue (Files.CopyIfChanged (src, dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
@@ -405,7 +405,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var src = NewFile ("foo");
 			var dest = NewFile ("bar");
-			Assert.IsTrue (Files.CopyIfChanged (src, dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
@@ -415,7 +415,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile ("foo");
 			var dest = NewFile ("bar");
 			File.SetAttributes (dest, FileAttributes.ReadOnly);
-			Assert.IsTrue (Files.CopyIfChanged (src, dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
@@ -425,7 +425,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile (contents: "foo");
 			var dest = NewFile (contents: "Foo", fileName: "foo");
 			dest = dest.Replace ("foo", "Foo");
-			Assert.IsTrue (Files.CopyIfChanged (src, dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 
 			var files = Directory.GetFiles (Path.GetDirectoryName (dest), "Foo");
@@ -436,7 +436,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		public void CopyIfStringChanged_NoChanges ()
 		{
 			var dest = NewFile ("foo");
-			Assert.IsFalse (Files.CopyIfStringChanged ("foo", dest), "No change should have occurred");
+			Assert.IsFalse (Files.CopyIfStringChanged ("foo", new AbsolutePath (dest)), "No change should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 		}
 
@@ -444,7 +444,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		public void CopyIfStringChanged_NoExist ()
 		{
 			var dest = NewFile ();
-			Assert.IsTrue (Files.CopyIfStringChanged ("foo", dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfStringChanged ("foo", new AbsolutePath (dest)), "Changes should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 		}
 
@@ -453,7 +453,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var dest = NewFile (fileName: "bar".PadRight (MaxFileName, 'N'));
 			dest = Files.ToLongPath (dest);
-			Assert.IsTrue (Files.CopyIfStringChanged ("foo", dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfStringChanged ("foo", new AbsolutePath (dest)), "Changes should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 		}
 
@@ -461,7 +461,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		public void CopyIfStringChanged_Changes ()
 		{
 			var dest = NewFile ("bar");
-			Assert.IsTrue (Files.CopyIfStringChanged ("foo", dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfStringChanged ("foo", new AbsolutePath (dest)), "Changes should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 		}
 
@@ -470,7 +470,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var dest = NewFile ("bar");
 			File.SetAttributes (dest, FileAttributes.ReadOnly);
-			Assert.IsTrue (Files.CopyIfStringChanged ("foo", dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfStringChanged ("foo", new AbsolutePath (dest)), "Changes should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 		}
 
@@ -479,7 +479,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var dest = NewFile (contents: "foo", fileName: "foo");
 			dest = dest.Replace ("foo", "Foo");
-			Assert.IsTrue (Files.CopyIfStringChanged ("Foo", dest), "Changes should have occurred");
+			Assert.IsTrue (Files.CopyIfStringChanged ("Foo", new AbsolutePath (dest)), "Changes should have occurred");
 			Assert.IsTrue (File.Exists (dest));
 			Assert.AreEqual ("Foo", File.ReadAllText (dest), "File contents should match");
 
@@ -492,7 +492,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			using (var src = NewStream ("foo")) {
 				var dest = NewFile ("foo");
-				Assert.IsFalse (Files.CopyIfStreamChanged (src, dest), "No change should have occurred");
+				Assert.IsFalse (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "No change should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 			}
 		}
@@ -503,7 +503,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			using (var src = NewStream ("foo")) {
 				var dest = NewFile (fileName: "bar".PadRight (MaxFileName, 'N'));
 				dest = Files.ToLongPath (dest);
-				Assert.IsTrue (Files.CopyIfStreamChanged (src, dest), "Changes should have occurred");
+				Assert.IsTrue (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 			}
 		}
@@ -513,7 +513,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			using (var src = NewStream ("foo")) {
 				var dest = NewFile ();
-				Assert.IsTrue (Files.CopyIfStreamChanged (src, dest), "Changes should have occurred");
+				Assert.IsTrue (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 			}
 		}
@@ -523,7 +523,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			using (var src = NewStream ("foo")) {
 				var dest = NewFile ("bar");
-				Assert.IsTrue (Files.CopyIfStreamChanged (src, dest), "Changes should have occurred");
+				Assert.IsTrue (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 			}
 		}
@@ -534,7 +534,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			using (var src = NewStream ("foo")) {
 				var dest = NewFile ("bar");
 				File.SetAttributes (dest, FileAttributes.ReadOnly);
-				Assert.IsTrue (Files.CopyIfStreamChanged (src, dest), "Changes should have occurred");
+				Assert.IsTrue (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 			}
 		}
@@ -545,7 +545,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			using (var src = NewStream ("Foo")) {
 				var dest = NewFile (contents: "foo", fileName: "foo");
 				dest = dest.Replace ("foo", "Foo");
-				Assert.IsTrue (Files.CopyIfStreamChanged (src, dest), "Changes should have occurred");
+				Assert.IsTrue (Files.CopyIfStreamChanged (src, new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
 				Assert.IsTrue (File.Exists (dest));
 				Assert.AreEqual ("Foo", File.ReadAllText (dest), "File contents should match");
 
@@ -560,10 +560,10 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var dest = NewFile (contents: "foo", fileName: "foo_locked");
 			var src = NewFile (contents: "foo0", fileName: "foo");
 			using (var file = File.OpenWrite (dest)) {
-				Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (src, dest));
+				Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback));
 			}
 			src = NewFile (contents: "foo1", fileName: "foo");
-			Assert.IsTrue (Files.CopyIfChanged (src, dest));
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback));
 			src = NewFile (contents: "foo2", fileName: "foo");
 			dest = NewFile (contents: "foo", fileName: "foo_locked2");
 			var ev = new ManualResetEvent (false);
@@ -578,7 +578,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				}
 			});
 			ev.WaitOne ();
-			Assert.IsTrue (Files.CopyIfChanged (src, dest));
+			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback));
 			await task;
 		}
 
@@ -593,7 +593,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile (contents: "foo0", fileName: "foo");
 			using var locked = new FileStream (dest, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 			var stopwatch = Stopwatch.StartNew ();
-			Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (src, dest, environment));
+			Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (environment.GetAbsolutePath (src), environment.GetAbsolutePath (dest), environment));
 			Assert.IsLessThan (TimeSpan.FromSeconds (2), stopwatch.Elapsed, "The project's retry limit must be used.");
 		}
 
@@ -720,7 +720,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
-				bool changes = Files.ExtractAll (zip, tempDir, modifyCallback: e => e.Replace ("foo/", ""));
+				bool changes = Files.ExtractAll (zip, new AbsolutePath (tempDir), TaskEnvironment.Fallback, modifyCallback: e => e.Replace ("foo/", ""));
 				Assert.IsTrue (changes, "ExtractAll should report changes.");
 			}
 
@@ -738,7 +738,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
-				bool changes = Files.ExtractAll (zip, tempDir, skipCallback: e => e == "a.txt");
+				bool changes = Files.ExtractAll (zip, new AbsolutePath (tempDir), TaskEnvironment.Fallback, skipCallback: e => e == "a.txt");
 				Assert.IsTrue (changes, "ExtractAll should report changes.");
 			}
 
@@ -771,7 +771,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
 				// modifyCallback introduces a path traversal
-				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, destinationDir, modifyCallback: e => "../" + e));
+				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, new AbsolutePath (destinationDir), TaskEnvironment.Fallback, modifyCallback: e => "../" + e));
 			}
 			Assert.IsFalse (File.Exists (Path.Combine (tempDir, "a.txt")));
 		}
@@ -788,7 +788,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
 				// Only relative.txt gets a traversal prefix
-				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, destinationDir, modifyCallback: e =>
+				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, new AbsolutePath (destinationDir), TaskEnvironment.Fallback, modifyCallback: e =>
 					e == "relative.txt" ? "../" + e : e));
 			}
 			Assert.IsFalse (File.Exists (Path.Combine (destinationDir, "good.txt")));
@@ -807,7 +807,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var destinationDir = Path.Combine (tempDir, "dest");
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
-				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, destinationDir, modifyCallback: e => prefix + e));
+				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, new AbsolutePath (destinationDir), TaskEnvironment.Fallback, modifyCallback: e => prefix + e));
 			}
 		}
 
@@ -823,7 +823,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var destinationDir = Path.Combine (tempDir, "dest");
 			stream.Position = 0;
 			using (var zip = new ZipArchive (stream, ZipArchiveMode.Read, leaveOpen: true)) {
-				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, destinationDir, modifyCallback: e => prefix + e));
+				Assert.ThrowsExactly<InvalidDataException> (() => Files.ExtractAll (zip, new AbsolutePath (destinationDir), TaskEnvironment.Fallback, modifyCallback: e => prefix + e));
 			}
 		}
 
@@ -846,10 +846,10 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			}
 			stream.Position = 0;
 
-			Assert.IsTrue (Files.CopyIfZipChanged (stream, destination), "Should copy on new file.");
+			Assert.IsTrue (Files.CopyIfZipChanged (stream, new AbsolutePath (destination)), "Should copy on new file.");
 			Assert.IsTrue (File.Exists (destination));
 			stream.Position = 0;
-			Assert.IsFalse (Files.CopyIfZipChanged (stream, destination), "Should *not* copy when unchanged.");
+			Assert.IsFalse (Files.CopyIfZipChanged (stream, new AbsolutePath (destination)), "Should *not* copy when unchanged.");
 		}
 
 		[TestMethod]
@@ -867,31 +867,9 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				stream.CopyTo (f);
 			}
 
-			Assert.IsTrue (Files.CopyIfZipChanged (source, destination), "Should copy on new file.");
+			Assert.IsTrue (Files.CopyIfZipChanged (new AbsolutePath (source), new AbsolutePath (destination)), "Should copy on new file.");
 			Assert.IsTrue (File.Exists (destination));
-			Assert.IsFalse (Files.CopyIfZipChanged (source, destination), "Should *not* copy when unchanged.");
-		}
-
-		[TestMethod]
-		public void CopyIfZipChanged_BareFileName ()
-		{
-			// Regression test: Path.GetDirectoryName("file.zip") returns "",
-			// which previously caused Directory.CreateDirectory("") to throw.
-			var cwd = Directory.GetCurrentDirectory ();
-			try {
-				Directory.CreateDirectory (tempDir);
-				Directory.SetCurrentDirectory (tempDir);
-
-				using (var zip = new ZipArchive (stream, ZipArchiveMode.Create, leaveOpen: true)) {
-					WriteEntry (zip, "a.txt", "a");
-				}
-				stream.Position = 0;
-
-				Assert.IsTrue (Files.CopyIfZipChanged (stream, "bare.zip"), "Should copy bare filename.");
-				Assert.IsTrue (File.Exists (Path.Combine (tempDir, "bare.zip")));
-			} finally {
-				Directory.SetCurrentDirectory (cwd);
-			}
+			Assert.IsFalse (Files.CopyIfZipChanged (new AbsolutePath (source), new AbsolutePath (destination)), "Should *not* copy when unchanged.");
 		}
 
 		[TestMethod]
@@ -899,7 +877,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var path = Path.Combine (tempDir, "directory-instead-of-file");
 			Directory.CreateDirectory (path);
-			Files.DeleteFile (path, null);
+			Files.DeleteFile (new AbsolutePath (path), null);
 		}
 
 		[TestMethod]
@@ -907,7 +885,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var path = Path.Combine (tempDir, "directory-instead-of-file-nontasklog");
 			Directory.CreateDirectory (path);
-			Files.DeleteFile (path, "not a TaskLoggingHelper");
+			Files.DeleteFile (new AbsolutePath (path), "not a TaskLoggingHelper");
 		}
 
 		[TestMethod]
@@ -917,7 +895,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			Directory.CreateDirectory (path);
 			string message = "";
 
-			Files.TryDeleteFile (path, value => message = value);
+			Files.TryDeleteFile (new AbsolutePath (path), value => message = value);
 			Assert.Contains (path, message);
 		}
 

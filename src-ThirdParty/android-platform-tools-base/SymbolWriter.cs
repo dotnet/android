@@ -88,7 +88,7 @@ namespace Xamarin.Android.Tasks
 
 				writer.Flush ();
 				var r_java = Path.Combine (output_directory, package.Name.Replace ('.', Path.DirectorySeparatorChar), "R.java");
-				if (Files.CopyIfStreamChanged (writer.BaseStream, r_java)) {
+				if (Files.CopyIfStreamChanged (writer.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (r_java), TaskEnvironment.Fallback)) {
 					LogDebugMessage ($"Writing: {r_java}");
 				} else {
 					LogDebugMessage ($"Up to date: {r_java}");

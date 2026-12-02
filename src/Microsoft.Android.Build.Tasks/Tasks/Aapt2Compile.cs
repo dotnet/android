@@ -59,7 +59,7 @@ namespace Microsoft.Android.Tasks {
 				}
 			} finally {
 				foreach (var archive in temporaryArchives) {
-					Files.TryDeleteFile (archive, LogDebugMessage);
+					Files.TryDeleteFile (TaskEnvironment.Fallback.GetAbsolutePath (archive), LogDebugMessage);
 				}
 				temporaryArchives.Clear ();
 			}
@@ -96,7 +96,7 @@ namespace Microsoft.Android.Tasks {
 				lock (lockObject)
 					temporaryArchives.Add (temporaryArchive);
 				using (var zip = ZipFile.Open (temporaryArchive, ZipArchiveMode.Create)) {
-					foreach (var (filename, archivePath) in Files.EnumerateArchiveFiles (fileOrDirectory))
+					foreach (var (filename, archivePath) in Files.EnumerateArchiveFiles (TaskEnvironment.Fallback.GetAbsolutePath (fileOrDirectory)))
 						zip.CreateEntryFromFile (filename, "res/" + archivePath);
 				}
 				fileOrDirectory = temporaryArchive;

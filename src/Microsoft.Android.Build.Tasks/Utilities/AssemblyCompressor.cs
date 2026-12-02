@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 namespace Microsoft.Android.Tasks;
@@ -94,7 +95,7 @@ static class AssemblyCompressor
 				bw.Write (destBytes, 0, encodedLength);
 				bw.Flush ();
 				bw.BaseStream.Position = 0;
-				Files.CopyIfStreamChanged (bw.BaseStream, outputFilePath);
+				Files.CopyIfStreamChanged (bw.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (outputFilePath), TaskEnvironment.Fallback);
 			}
 		} finally {
 			if (sourceBytes != null)
