@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -208,6 +209,15 @@ namespace Java.Interop {
 				: new JniType (fallback.jniPeerTypeName ?? fallback.sourceJniPeerTypeName);
 		}
 
+		static JniType CreateTargetType (JniRuntime.ReplacementMethodInfo info, string fallbackTypeName)
+		{
+			if (info.TargetJniTypeUtf8 != IntPtr.Zero)
+				return new JniType (info.TargetJniTypeUtf8);
+			if (info.TargetJniType != null)
+				return new JniType (info.TargetJniType);
+			return new JniType (fallbackTypeName);
+		}
+
 		static bool TryGetInstanceMethod (
 			JniType type,
 			JniRuntime.ReplacementMethodInfo info,
@@ -280,6 +290,61 @@ namespace Java.Interop {
 			if (info.TargetJniMethodSignature != null)
 				return info.TargetJniMethodSignature;
 			return fallback.ToString ();
+		}
+
+		// Member keys use the replaced type name but retain the managed member name and signature.
+		internal static JniRuntime.ReplacementMethodInfo? GetReplacementMethodInfo (
+			string jniTypeName,
+			ReadOnlySpan<char> method,
+			ReadOnlySpan<char> signature)
+		{
+			return JniEnvironment.Runtime.TypeManager.GetReplacementMethodInfo (jniTypeName, method, signature);
+		}
+
+		static readonly ConditionalWeakTable<JniRuntime.JniTypeManager, ConcurrentDictionary<Type, string[]>> EffectiveBaseTypeNames = new ();
+
+		// Base replacement lookups run for every uncached member lookup, so cache the
+		// managed base-type walk and its type signature lookups per type manager.
+		static string[] GetEffectiveBaseTypeNames (JniRuntime.JniTypeManager typeManager, Type managedPeerType)
+		{
+			var cache = EffectiveBaseTypeNames.GetValue (typeManager, static _ => new ConcurrentDictionary<Type, string[]> ());
+			if (cache.TryGetValue (managedPeerType, out var names))
+				return names;
+
+			var list = new List<string> ();
+			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
+				// The type manager already applies replace-type mappings to the simple reference.
+				var effectiveBaseType = typeManager.GetTypeSignature (baseType).SimpleReference;
+				if (effectiveBaseType != null)
+					list.Add (effectiveBaseType);
+			}
+			return cache.GetOrAdd (managedPeerType, list.ToArray ());
+		}
+
+		internal static JniRuntime.ReplacementMethodInfo? GetBaseReplacementMethodInfo (
+			Type managedPeerType,
+			ReadOnlySpan<char> method,
+			ReadOnlySpan<char> signature)
+		{
+			var typeManager = JniEnvironment.Runtime.TypeManager;
+			foreach (var effectiveBaseType in GetEffectiveBaseTypeNames (typeManager, managedPeerType)) {
+				var info = typeManager.GetReplacementMethodInfo (effectiveBaseType, method, signature);
+				if (info != null) {
+					return info;
+				}
+			}
+			return null;
+		}
+
+		// JNI member lookup searches superclasses, so a direct hit may be an unrelated
+		// base member that R8 renamed to the requested name. A member found through the
+		// superclass with the same ID is inherited rather than declared by `type`.
+		internal static bool IsInstanceMethodDeclaredBy (JniType type, JniMethodInfo method, ReadOnlySpan<char> name, ReadOnlySpan<char> signature)
+		{
+			using var superclass = type.GetSuperclass ();
+			return superclass == null ||
+				!superclass.TryGetInstanceMethod (name, signature, out var inherited) ||
+				inherited.ID != method.ID;
 		}
 
 		internal static void AssertSelf (IJavaPeerable self)

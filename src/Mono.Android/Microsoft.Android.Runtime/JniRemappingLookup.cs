@@ -17,6 +17,7 @@ static class JniRemappingLookup
 	{
 		public string? target_type;
 		public string? target_name;
+		public string? target_signature;
 		public bool    is_static;
 	}
 #pragma warning restore CS0649
@@ -51,6 +52,20 @@ static class JniRemappingLookup
 		}
 
 		IntPtr ret = RuntimeNativeMethods._monodroid_lookup_replacement_type (jniSimpleReference);
+		if (ret == IntPtr.Zero) {
+			return null;
+		}
+
+		return Marshal.PtrToStringAnsi (ret);
+	}
+
+	internal static string? GetReverseType (string? jniSimpleReference)
+	{
+		if (!RuntimeFeature.JniRemapping || jniSimpleReference is null || !JNIEnvInit.jniRemappingInUse) {
+			return null;
+		}
+
+		IntPtr ret = RuntimeNativeMethods._monodroid_lookup_reverse_type (jniSimpleReference);
 		if (ret == IntPtr.Zero) {
 			return null;
 		}
@@ -109,12 +124,12 @@ static class JniRemappingLookup
 		var targetName = method.target_name ?? throw new InvalidOperationException (
 			$"JNI remapping entry for `{jniSourceType}.{jniMethodName}{jniMethodSignature}` is missing a target method name.");
 		var sourceSignature = jniMethodSignature.ToString ();
-		var newSignature = sourceSignature;
+		var newSignature = method.target_signature ?? sourceSignature;
 
 		int? paramCount = null;
 		if (method.is_static) {
 			paramCount = JniMemberSignature.GetParameterCountFromMethodSignature (sourceSignature) + 1;
-			newSignature = $"(L{jniSourceType};" + sourceSignature.Substring ("(".Length);
+			newSignature = method.target_signature ?? $"(L{jniSourceType};" + sourceSignature.Substring ("(".Length);
 		}
 
 		if (Logger.LogAssembly) {

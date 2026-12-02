@@ -31,10 +31,18 @@ namespace Xamarin.Android.Tasks
 		public string TargetType { get; }
 		public string TargetMethod { get; }
 
+		/// <summary>
+		/// The JNI method descriptor to use on the target type, or <c>null</c> when the source
+		/// signature is used unchanged. Remapping inputs which predate this attribute (for example
+		/// the Intune/MAM mapping) leave it unset.
+		/// </summary>
+		public string TargetMethodSignature { get; }
+
 		public bool TargetIsStatic { get; }
 
 		public JniRemappingMethodReplacement (string sourceType, string sourceMethod, string sourceMethodSignature,
-		                                      string targetType, string targetMethod, bool targetIsStatic)
+		                                      string targetType, string targetMethod, string targetMethodSignature,
+		                                      bool targetIsStatic)
 		{
 			SourceType = sourceType;
 			SourceMethod = sourceMethod;
@@ -42,6 +50,7 @@ namespace Xamarin.Android.Tasks
 
 			TargetType = targetType;
 			TargetMethod = targetMethod;
+			TargetMethodSignature = targetMethodSignature;
 			TargetIsStatic = targetIsStatic;
 		}
 	}
@@ -49,7 +58,22 @@ namespace Xamarin.Android.Tasks
 	class JniRemappingAssemblyGenerator : LlvmIrComposer
 	{
 		const string TypeReplacementsVariableName = "jni_remapping_type_replacements";
+		const string ReverseTypeReplacementsVariableName = "jni_remapping_reverse_type_replacements";
 		const string MethodReplacementIndexVariableName = "jni_remapping_method_replacement_index";
+		const string RemappingDataVariableName = "jni_remapping_data";
+
+		sealed class JniRemappingDataContextDataProvider : NativeAssemblerStructContextDataProvider
+		{
+			public override string GetPointedToSymbolName (object data, string fieldName)
+			{
+				return fieldName switch {
+					nameof (JniRemappingData.type_replacements) => TypeReplacementsVariableName,
+					nameof (JniRemappingData.reverse_type_replacements) => ReverseTypeReplacementsVariableName,
+					nameof (JniRemappingData.method_replacement_index) => MethodReplacementIndexVariableName,
+					_ => base.GetPointedToSymbolName (data, fieldName),
+				};
+			}
+		}
 
 		sealed class JniRemappingTypeReplacementEntryContextDataProvider : NativeAssemblerStructContextDataProvider
 		{
@@ -140,6 +164,7 @@ namespace Xamarin.Android.Tasks
 		{
 			public string  target_type;
 			public string  target_name;
+			public string  target_signature;
 			public bool    is_static;
 		};
 
@@ -185,7 +210,34 @@ namespace Xamarin.Android.Tasks
 			public string    replacement;
 		};
 
+		[NativeAssemblerStructContextDataProvider (typeof(JniRemappingDataContextDataProvider))]
+		sealed class JniRemappingData
+		{
+			[NativeAssembler (UsesDataProvider = true), NativePointer (PointsToSymbol = "")]
+#pragma warning disable CS0649 // Field is populated during native code generation
+			public JniRemappingTypeReplacementEntry type_replacements;
+
+			[NativeAssembler (UsesDataProvider = true), NativePointer (PointsToSymbol = "")]
+			public JniRemappingTypeReplacementEntry reverse_type_replacements;
+
+			[NativeAssembler (UsesDataProvider = true), NativePointer (PointsToSymbol = "")]
+			public JniRemappingIndexTypeEntry method_replacement_index;
+#pragma warning restore CS0649
+
+			public uint type_replacement_count;
+			public uint reverse_type_replacement_count;
+			public uint method_replacement_index_count;
+		}
+
+		sealed class GeneratedTables
+		{
+			public List<StructureInstance<JniRemappingTypeReplacementEntry>> TypeReplacements;
+			public List<StructureInstance<JniRemappingTypeReplacementEntry>> ReverseTypeReplacements;
+			public List<StructureInstance<JniRemappingIndexTypeEntry>>       MethodIndexTypes;
+		}
+
 		List<JniRemappingTypeReplacement> typeReplacementsInput;
+		List<JniRemappingTypeReplacement> reverseTypeReplacementsInput;
 		List<JniRemappingMethodReplacement> methodReplacementsInput;
 
 		StructureInfo jniRemappingStringStructureInfo;
@@ -193,28 +245,49 @@ namespace Xamarin.Android.Tasks
 		StructureInfo jniRemappingIndexMethodEntryStructureInfo;
 		StructureInfo jniRemappingIndexTypeEntryStructureInfo;
 		StructureInfo jniRemappingTypeReplacementEntryStructureInfo;
-
+		StructureInfo jniRemappingDataStructureInfo;
+		public int ReplacementTypeCount { get; private set; } = 0;
+		public int ReverseTypeCount { get; private set; } = 0;
 		public int ReplacementMethodIndexEntryCount { get; private set; } = 0;
 
 		public JniRemappingAssemblyGenerator (TaskLoggingHelper log)
 			: base (log)
 		{}
 
-		public JniRemappingAssemblyGenerator (TaskLoggingHelper log, List<JniRemappingTypeReplacement> typeReplacements, List<JniRemappingMethodReplacement> methodReplacements)
+		public JniRemappingAssemblyGenerator (TaskLoggingHelper log,
+		                                      List<JniRemappingTypeReplacement> typeReplacements,
+		                                      List<JniRemappingTypeReplacement> reverseTypeReplacements,
+		                                      List<JniRemappingMethodReplacement> methodReplacements)
 			: base (log)
 		{
 			this.typeReplacementsInput = typeReplacements ?? throw new ArgumentNullException (nameof (typeReplacements));
+			this.reverseTypeReplacementsInput = reverseTypeReplacements ?? throw new ArgumentNullException (nameof (reverseTypeReplacements));
 			this.methodReplacementsInput = methodReplacements ?? throw new ArgumentNullException (nameof (methodReplacements));
 		}
 
-		(List<StructureInstance<JniRemappingTypeReplacementEntry>>? typeReplacements, List<StructureInstance<JniRemappingIndexTypeEntry>>? methodIndexTypes) Init ()
+		GeneratedTables Init ()
 		{
 			if (typeReplacementsInput == null) {
-				return (null, null);
+				return null;
 			}
 
+			var ret = new GeneratedTables {
+				TypeReplacements = MakeTypeReplacements (typeReplacementsInput),
+				ReverseTypeReplacements = MakeTypeReplacements (reverseTypeReplacementsInput),
+				MethodIndexTypes = MakeMethodIndex (),
+			};
+
+			ReplacementTypeCount = ret.TypeReplacements.Count;
+			ReverseTypeCount = ret.ReverseTypeReplacements.Count;
+			ReplacementMethodIndexEntryCount = ret.MethodIndexTypes.Count;
+
+			return ret;
+		}
+
+		List<StructureInstance<JniRemappingTypeReplacementEntry>> MakeTypeReplacements (List<JniRemappingTypeReplacement> input)
+		{
 			var typeReplacements = new List<StructureInstance<JniRemappingTypeReplacementEntry>> ();
-			foreach (JniRemappingTypeReplacement mtr in typeReplacementsInput) {
+			foreach (JniRemappingTypeReplacement mtr in input) {
 				var entry = new JniRemappingTypeReplacementEntry {
 					name = MakeJniRemappingString (mtr.From),
 					replacement = mtr.To,
@@ -224,6 +297,11 @@ namespace Xamarin.Android.Tasks
 			}
 			typeReplacements.Sort ((StructureInstance<JniRemappingTypeReplacementEntry> l, StructureInstance<JniRemappingTypeReplacementEntry> r) => l.Instance.name.str.CompareTo (r.Instance.name.str));
 
+			return typeReplacements;
+		}
+
+		List<StructureInstance<JniRemappingIndexTypeEntry>> MakeMethodIndex ()
+		{
 			var methodIndexTypes = new List<StructureInstance<JniRemappingIndexTypeEntry>> ();
 			var types = new Dictionary<string, StructureInstance<JniRemappingIndexTypeEntry>> (StringComparer.Ordinal);
 
@@ -246,6 +324,7 @@ namespace Xamarin.Android.Tasks
 					replacement = new JniRemappingReplacementMethod {
 						target_type = mmr.TargetType,
 						target_name = mmr.TargetMethod,
+						target_signature = mmr.TargetMethodSignature,
 						is_static = mmr.TargetIsStatic,
 					},
 				};
@@ -259,31 +338,30 @@ namespace Xamarin.Android.Tasks
 			}
 
 			methodIndexTypes.Sort ((StructureInstance<JniRemappingIndexTypeEntry> l, StructureInstance<JniRemappingIndexTypeEntry> r) => l.Instance.name.str.CompareTo (r.Instance.name.str));
-			ReplacementMethodIndexEntryCount = methodIndexTypes.Count;
 
-			return (typeReplacements, methodIndexTypes);
+			return methodIndexTypes;
 
 			string MakeMethodsArrayName (string typeName)
 			{
 				return $"mm_{typeName.Replace ('/', '_')}";
 			}
+		}
 
-			JniRemappingString MakeJniRemappingString (string str)
-			{
-				return new JniRemappingString {
-					length = GetLength (str),
-					str = str,
-				};
+		static JniRemappingString MakeJniRemappingString (string str)
+		{
+			return new JniRemappingString {
+				length = GetLength (str),
+				str = str,
+			};
+		}
+
+		static uint GetLength (string str)
+		{
+			if (String.IsNullOrEmpty (str)) {
+				return 0;
 			}
 
-			uint GetLength (string str)
-			{
-				if (String.IsNullOrEmpty (str)) {
-					return 0;
-				}
-
-				return (uint)Encoding.UTF8.GetBytes (str).Length;
-			}
+			return (uint)Encoding.UTF8.GetBytes (str).Length;
 		}
 
 		protected override void Construct (LlvmIrModule module)
@@ -291,15 +369,20 @@ namespace Xamarin.Android.Tasks
 			module.DefaultStringGroup = "jremap";
 
 			MapStructures (module);
-			List<StructureInstance<JniRemappingTypeReplacementEntry>>? typeReplacements;
-			List<StructureInstance<JniRemappingIndexTypeEntry>>? methodIndexTypes;
 
-			(typeReplacements, methodIndexTypes) = Init ();
+			GeneratedTables tables = Init ();
 
-			if (typeReplacements == null) {
+			if (tables == null) {
 				module.AddGlobalVariable (
 					typeof(StructureInstance<JniRemappingTypeReplacementEntry>),
 					TypeReplacementsVariableName,
+					new StructureInstance<JniRemappingTypeReplacementEntry> (jniRemappingTypeReplacementEntryStructureInfo, new JniRemappingTypeReplacementEntry ()) { IsZeroInitialized = true },
+					LlvmIrVariableOptions.GlobalConstant
+				);
+
+				module.AddGlobalVariable (
+					typeof(StructureInstance<JniRemappingTypeReplacementEntry>),
+					ReverseTypeReplacementsVariableName,
 					new StructureInstance<JniRemappingTypeReplacementEntry> (jniRemappingTypeReplacementEntryStructureInfo, new JniRemappingTypeReplacementEntry ()) { IsZeroInitialized = true },
 					LlvmIrVariableOptions.GlobalConstant
 				);
@@ -310,16 +393,35 @@ namespace Xamarin.Android.Tasks
 					new StructureInstance<JniRemappingIndexTypeEntry> (jniRemappingIndexTypeEntryStructureInfo, new JniRemappingIndexTypeEntry ()) { IsZeroInitialized = true },
 					LlvmIrVariableOptions.GlobalConstant
 				);
+
+				AddData (module);
 				return;
 			}
 
-			module.AddGlobalVariable (TypeReplacementsVariableName, typeReplacements, LlvmIrVariableOptions.GlobalConstant);
+			module.AddGlobalVariable (TypeReplacementsVariableName, tables.TypeReplacements, LlvmIrVariableOptions.GlobalConstant);
+			module.AddGlobalVariable (ReverseTypeReplacementsVariableName, tables.ReverseTypeReplacements, LlvmIrVariableOptions.GlobalConstant);
 
-			foreach (StructureInstance<JniRemappingIndexTypeEntry> entry in methodIndexTypes) {
+			foreach (StructureInstance<JniRemappingIndexTypeEntry> entry in tables.MethodIndexTypes) {
 				module.AddGlobalVariable (entry.Instance.MethodsArraySymbolName, entry.Instance.TypeMethods, LlvmIrVariableOptions.LocalConstant);
 			}
 
-			module.AddGlobalVariable (MethodReplacementIndexVariableName, methodIndexTypes, LlvmIrVariableOptions.GlobalConstant);
+			module.AddGlobalVariable (MethodReplacementIndexVariableName, tables.MethodIndexTypes, LlvmIrVariableOptions.GlobalConstant);
+
+			AddData (module);
+		}
+
+		void AddData (LlvmIrModule module)
+		{
+			var data = new JniRemappingData {
+				type_replacement_count = (uint)ReplacementTypeCount,
+				reverse_type_replacement_count = (uint)ReverseTypeCount,
+				method_replacement_index_count = (uint)ReplacementMethodIndexEntryCount,
+			};
+			module.AddGlobalVariable (
+				RemappingDataVariableName,
+				new StructureInstance<JniRemappingData> (jniRemappingDataStructureInfo, data),
+				LlvmIrVariableOptions.GlobalConstant
+			);
 		}
 
 		void MapStructures (LlvmIrModule module)
@@ -329,6 +431,7 @@ namespace Xamarin.Android.Tasks
 			jniRemappingIndexMethodEntryStructureInfo = module.MapStructure<JniRemappingIndexMethodEntry> ();
 			jniRemappingIndexTypeEntryStructureInfo = module.MapStructure<JniRemappingIndexTypeEntry> ();
 			jniRemappingTypeReplacementEntryStructureInfo = module.MapStructure<JniRemappingTypeReplacementEntry> ();
+			jniRemappingDataStructureInfo = module.MapStructure<JniRemappingData> ();
 		}
 	}
 }

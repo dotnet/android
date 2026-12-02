@@ -243,8 +243,7 @@ struct JniRemappingReplacementMethod
 {
 	const char    *target_type;
 	const char    *target_name;
-	// const char    *target_signature;
-	// const int32_t  param_count;
+	const char    *target_signature;
 	const bool     is_static;
 };
 
@@ -268,6 +267,17 @@ struct JniRemappingTypeReplacementEntry
 	const char      *replacement;
 };
 
+// MUST match src/Xamarin.Android.Build.Tasks/Utilities/JniRemappingAssemblyGenerator.cs
+struct JniRemappingData
+{
+	const JniRemappingTypeReplacementEntry *type_replacements;
+	const JniRemappingTypeReplacementEntry *reverse_type_replacements;
+	const JniRemappingIndexTypeEntry       *method_replacement_index;
+	const uint32_t                          type_replacement_count;
+	const uint32_t                          reverse_type_replacement_count;
+	const uint32_t                          method_replacement_index_count;
+};
+
 struct AppEnvironmentVariable
 {
 	const uint32_t name_index;
@@ -277,6 +287,7 @@ struct AppEnvironmentVariable
 extern "C" {
 	[[gnu::visibility("default")]] extern const JniRemappingIndexTypeEntry jni_remapping_method_replacement_index[];
 	[[gnu::visibility("default")]] extern const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[];
+	[[gnu::visibility("default")]] extern const JniRemappingData jni_remapping_data;
 
 	[[gnu::visibility("default")]] extern const uint64_t format_tag;
 

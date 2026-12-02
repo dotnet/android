@@ -39,6 +39,12 @@ _monodroid_lookup_replacement_method_info (const char *jniSourceType, const char
 	return JniRemapping::lookup_replacement_method_info (jniSourceType, jniMethodName, jniMethodSignature);
 }
 
+const char*
+_monodroid_lookup_reverse_type (const char *jniSimpleReference)
+{
+	return JniRemapping::lookup_reverse_type (jniSimpleReference);
+}
+
 managed_timing_sequence* monodroid_timing_start (const char *message)
 {
 	if (!FastTiming::enabled ()) [[likely]] {

@@ -283,7 +283,7 @@ namespace Java.Interop {
 			} else if (RuntimeFeature.IsMonoRuntime) {
 				type = monovm_typemap_java_to_managed (class_name);
 			} else if (RuntimeFeature.IsCoreClrRuntime) {
-				type = clr_typemap_java_to_managed (class_name);
+				type = clr_typemap_java_to_managed (JniRemappingLookup.GetReverseType (class_name) ?? class_name);
 			} else {
 				throw new NotSupportedException ("Internal error: unknown runtime not supported");
 			}

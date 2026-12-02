@@ -1,0 +1,58 @@
+<!--
+  R8 runs once, after managed trimming. Its final mapping is converted to native JNI lookup
+  tables before native linking. Managed assemblies retain their original JNI names.
+-->
+<Project>
+
+  <UsingTask TaskName="Xamarin.Android.Tasks.GenerateR8JniRemapping" AssemblyFile="$(_XamarinAndroidBuildTasksAssembly)" />
+
+  <Target Name="_AndroidGenerateR8JniRemappingInputs"
+      DependsOnTargets="_ConvertAndroidMamMappingFileToXml;_AndroidPrepareR8JniRemappingAssemblies">
+    <PropertyGroup>
+      <_AndroidR8JniGeneratedRemappingXml>$(IntermediateOutputPath)r8-jni-generated-remap.xml</_AndroidR8JniGeneratedRemappingXml>
+      <_AndroidR8JniRemappingXml>$(IntermediateOutputPath)r8-jni-remap.xml</_AndroidR8JniRemappingXml>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_AndroidPrepareR8JniRemappingAssemblies"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' ">
+    <ItemGroup>
+      <_AndroidR8JniRemappingAssembly Include="@(ResolvedFileToPublish)"
+          Condition=" '%(Extension)' == '.dll' " />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidGenerateR8JniRemapping"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' "
+      DependsOnTargets="_AndroidGenerateR8JniRemappingInputs"
+      Inputs="$(_AndroidR8JniMappingFile);@(_AndroidRemapMembers);@(_AndroidR8JniRemappingAssembly);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
+      Outputs="$(_AndroidR8JniGeneratedRemappingXml);$(_AndroidR8JniRemappingXml)">
+    <GenerateR8JniRemapping
+        MappingFile="$(_AndroidR8JniMappingFile)"
+        LinkedAssemblies="@(_AndroidR8JniRemappingAssembly)"
+        OutputFile="$(_AndroidR8JniGeneratedRemappingXml)" />
+    <MergeRemapXml
+        InputRemapXmlFiles="@(_AndroidRemapMembers);$(_AndroidR8JniGeneratedRemappingXml)"
+        OutputFile="$(_AndroidR8JniRemappingXml)" />
+    <Touch Files="$(_AndroidR8JniGeneratedRemappingXml);$(_AndroidR8JniRemappingXml)" />
+    <ItemGroup>
+      <FileWrites Include="$(_AndroidR8JniGeneratedRemappingXml);$(_AndroidR8JniRemappingXml)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidGenerateR8JniRemappingNativeCode"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' "
+      DependsOnTargets="_AndroidGenerateR8JniRemapping;_PrepareAndroidRemapNativeAssemblySources"
+      Inputs="$(_AndroidR8JniRemappingXml);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
+      Outputs="@(_AndroidRemapAssemblySource)">
+    <GenerateJniRemappingNativeCode
+        OutputDirectory="$(_NativeAssemblySourceDir)"
+        RemappingXmlFilePath="$(_AndroidR8JniRemappingXml)"
+        SupportedAbis="@(_BuildTargetAbis)" />
+    <Touch Files="@(_AndroidRemapAssemblySource)" />
+    <ItemGroup>
+      <FileWrites Include="@(_AndroidRemapAssemblySource)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

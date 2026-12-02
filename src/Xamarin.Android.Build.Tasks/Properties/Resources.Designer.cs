@@ -980,7 +980,7 @@ namespace Xamarin.Android.Tasks.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The &apos;AndroidR8ObfuscationMode&apos; MSBuild property has an invalid value of &apos;{0}&apos;. Valid values are &apos;disabled&apos; and &apos;private-members&apos;..
+        ///   Looks up a localized string similar to The &apos;AndroidR8ObfuscationMode&apos; MSBuild property has an invalid value of &apos;{0}&apos;. Valid values are &apos;disabled&apos;, &apos;private-members&apos;, and &apos;runtime-remapping&apos;..
         /// </summary>
         public static string XA1050 {
             get {
@@ -1948,7 +1948,37 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XA4324", resourceCulture);
             }
         }
+
+        public static string XA4325 {
+            get {
+                return ResourceManager.GetString("XA4325", resourceCulture);
+            }
+        }
+
+        public static string XA4325_MappingDataFailure {
+            get {
+                return ResourceManager.GetString("XA4325_MappingDataFailure", resourceCulture);
+            }
+        }
+
+        public static string XA4325_AssemblyReadFailure {
+            get {
+                return ResourceManager.GetString("XA4325_AssemblyReadFailure", resourceCulture);
+            }
+        }
         
+        public static string XA4329_RequiredProperty {
+            get {
+                return ResourceManager.GetString("XA4329_RequiredProperty", resourceCulture);
+            }
+        }
+
+        public static string XA4329_UnsupportedRuntime {
+            get {
+                return ResourceManager.GetString("XA4329_UnsupportedRuntime", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Missing Android NDK toolchains directory &apos;{0}&apos;. Please install the Android NDK..
         /// </summary>

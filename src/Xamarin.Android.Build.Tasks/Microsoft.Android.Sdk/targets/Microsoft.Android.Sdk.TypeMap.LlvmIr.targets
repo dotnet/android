@@ -454,16 +454,19 @@
       Condition=" '$(_ProguardProjectConfiguration)' != '' and ('$(PublishTrimmed)' == 'true' or '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true') ">
     <ItemGroup>
       <_LinkedAssemblyForProguard Include="@(ResolvedFileToPublish)" Condition=" '%(Extension)' == '.dll' " />
+      <!-- Regenerate when the R8 obfuscation mode changes; only trimmed builds can enable it. -->
+      <_GenerateProguardConfigurationInputs Include="$(_AndroidBuildPropertiesCache)" Condition=" '$(PublishTrimmed)' == 'true' " />
     </ItemGroup>
   </Target>
 
   <Target Name="_GenerateProguardConfiguration"
       AfterTargets="_PrepareLinkedAssembliesForProguard"
       Condition=" '$(_ProguardProjectConfiguration)' != '' and ('$(PublishTrimmed)' == 'true' or '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true') "
-      Inputs="@(_LinkedAssemblyForProguard)"
+      Inputs="@(_LinkedAssemblyForProguard);@(_GenerateProguardConfigurationInputs)"
       Outputs="$(_ProguardProjectConfiguration)">
     <GenerateProguardConfiguration
         LinkedAssemblies="@(_LinkedAssemblyForProguard)"
+        EnableObfuscation="$(_AndroidR8RuntimeRemappingEnabled)"
         OutputFile="$(_ProguardProjectConfiguration)" />
   </Target>
 

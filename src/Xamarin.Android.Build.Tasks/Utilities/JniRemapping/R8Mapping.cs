@@ -78,7 +78,7 @@ namespace Xamarin.Android.Tasks.JniRemapping
 		public static R8Mapping Parse (TextReader reader)
 			=> Parse (reader, "mapping.txt");
 
-		static R8Mapping Parse (TextReader reader, string sourceName)
+		internal static R8Mapping Parse (TextReader reader, string sourceName)
 		{
 			var mapping = new R8Mapping ();
 			string? currentOriginalClass = null;
@@ -268,10 +268,13 @@ namespace Xamarin.Android.Tasks.JniRemapping
 
 		public bool TryGetOriginalMethodName (string originalJniClassName, string obfuscatedMethodName, IReadOnlyList<string> originalJavaParameterTypes, string originalJavaReturnType, out string originalMethodName)
 		{
-			originalMethodName = "";
-			return originalMethods.TryGetValue (originalJniClassName, out var classMethods) &&
-				classMethods.TryGetValue (BuildMethodKey (obfuscatedMethodName, originalJavaParameterTypes, originalJavaReturnType), out originalMethodName) &&
-				originalMethodName.Length != 0;
+			string? methodName = null;
+			bool result = originalMethods.TryGetValue (originalJniClassName, out var classMethods) &&
+					classMethods.TryGetValue (BuildMethodKey (obfuscatedMethodName, originalJavaParameterTypes, originalJavaReturnType), out methodName) &&
+					methodName?.Length != 0;
+
+			originalMethodName = result && methodName is not null ? methodName : "";
+			return result;
 		}
 
 		public bool TryGetRenamedField (string owningJniClassName, string originalFieldName, out string obfuscatedFieldName)
@@ -463,6 +466,67 @@ namespace Xamarin.Android.Tasks.JniRemapping
 					throw new FormatException ($"Invalid R8 JNI reachability manifest entry '{requiredEntry}'.");
 				}
 			}
+		}
+
+		/// <summary>
+		/// Enumerates surviving class mappings and their unambiguous member mappings in stable
+		/// ordinal order without recording them as accessed.
+		/// </summary>
+		internal IEnumerable<R8ClassMapping> EnumerateClassMappings ()
+		{
+			var originalClassNames = new List<string> (classes.Keys);
+			originalClassNames.Sort (StringComparer.Ordinal);
+			foreach (string originalClassName in originalClassNames) {
+				string obfuscatedClassName = classes [originalClassName];
+				if (IsRemovedClassName (obfuscatedClassName)) {
+					continue;
+				}
+				yield return new R8ClassMapping (
+					originalClassName,
+					obfuscatedClassName,
+					EnumerateMethodMappings (originalClassName));
+			}
+		}
+
+		List<R8MethodMapping> EnumerateMethodMappings (string originalClassName)
+		{
+			var result = new List<R8MethodMapping> ();
+			if (!methods.TryGetValue (originalClassName, out var classMethods)) {
+				return result;
+			}
+
+			var methodKeys = new List<string> (classMethods.Keys);
+			methodKeys.Sort (StringComparer.Ordinal);
+			foreach (string methodKey in methodKeys) {
+				string obfuscatedName = classMethods [methodKey];
+				if (obfuscatedName.Length == 0) {
+					continue;
+				}
+				if (!TrySplitMethodKey (methodKey, out string name, out string [] javaParameterTypes, out string javaReturnType)) {
+					continue;
+				}
+				result.Add (new R8MethodMapping (name, obfuscatedName, javaParameterTypes, javaReturnType));
+			}
+			return result;
+		}
+
+		internal static bool TrySplitMethodKey (string methodKey, out string javaMethodName, out string [] javaParameterTypes, out string javaReturnType)
+		{
+			javaMethodName = "";
+			javaParameterTypes = [];
+			javaReturnType = "";
+
+			int parenOpen = methodKey.IndexOf ('(');
+			int parenClose = methodKey.LastIndexOf ("):", StringComparison.Ordinal);
+			if (parenOpen < 0 || parenClose < parenOpen) {
+				return false;
+			}
+
+			javaMethodName = methodKey.Substring (0, parenOpen);
+			string parameterList = methodKey.Substring (parenOpen + 1, parenClose - parenOpen - 1);
+			javaParameterTypes = parameterList.Length == 0 ? [] : parameterList.Split (',');
+			javaReturnType = methodKey.Substring (parenClose + 2);
+			return javaMethodName.Length != 0;
 		}
 
 		internal static string BuildClassEntry (string className) => $"C\t{className}";
@@ -808,6 +872,40 @@ namespace Xamarin.Android.Tasks.JniRemapping
 
 			// Only one trailing number - ":originalStartLine".
 			return s.Substring (0, lastColon);
+		}
+	}
+
+	sealed class R8ClassMapping
+	{
+		public string OriginalJniName { get; }
+		public string ObfuscatedJniName { get; }
+		public IReadOnlyList<R8MethodMapping> Methods { get; }
+
+		public bool IsRenamed => !String.Equals (OriginalJniName, ObfuscatedJniName, StringComparison.Ordinal);
+
+		public R8ClassMapping (string originalJniName, string obfuscatedJniName, IReadOnlyList<R8MethodMapping> methods)
+		{
+			OriginalJniName = originalJniName;
+			ObfuscatedJniName = obfuscatedJniName;
+			Methods = methods;
+		}
+	}
+
+	sealed class R8MethodMapping
+	{
+		public string OriginalName { get; }
+		public string ObfuscatedName { get; }
+		public IReadOnlyList<string> JavaParameterTypes { get; }
+		public string JavaReturnType { get; }
+
+		public bool IsRenamed => !String.Equals (OriginalName, ObfuscatedName, StringComparison.Ordinal);
+
+		public R8MethodMapping (string originalName, string obfuscatedName, IReadOnlyList<string> javaParameterTypes, string javaReturnType)
+		{
+			OriginalName = originalName;
+			ObfuscatedName = obfuscatedName;
+			JavaParameterTypes = javaParameterTypes;
+			JavaReturnType = javaReturnType;
 		}
 	}
 }

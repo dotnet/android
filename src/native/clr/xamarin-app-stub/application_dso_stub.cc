@@ -152,6 +152,7 @@ static const JniRemappingIndexMethodEntry some_java_type_one_methods[] = {
 		.replacement = {
 			.target_type = "some/java/target_type_one",
 			.target_name = "new_method_name",
+			.target_signature = nullptr,
 			.is_static = false,
 		}
 	},
@@ -172,6 +173,7 @@ static const JniRemappingIndexMethodEntry some_java_type_two_methods[] = {
 		.replacement = {
 			.target_type = "some/java/target_type_two",
 			.target_name = "new_method_name",
+			.target_signature = nullptr,
 			.is_static = true,
 		}
 	},
@@ -213,6 +215,15 @@ const JniRemappingTypeReplacementEntry jni_remapping_type_replacements[] = {
 		},
 		.replacement = "another/replacement/java/type",
 	},
+};
+
+const JniRemappingData jni_remapping_data {
+	.type_replacements = jni_remapping_type_replacements,
+	.reverse_type_replacements = nullptr,
+	.method_replacement_index = jni_remapping_method_replacement_index,
+	.type_replacement_count = 2,
+	.reverse_type_replacement_count = 0,
+	.method_replacement_index_count = 2,
 };
 
 const char *init_runtime_property_names[] = {

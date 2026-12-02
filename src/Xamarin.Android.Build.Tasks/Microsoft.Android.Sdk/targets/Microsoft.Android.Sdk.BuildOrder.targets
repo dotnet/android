@@ -81,8 +81,7 @@ properties that determine build ordering.
       $(AfterGenerateAndroidManifest);
       _ReadAndroidManifest;
       _CompileJava;
-      _CreateApplicationSharedLibraries;
-      $(_NativeRuntimeLinking);
+      _AndroidLinkBeforeR8;
       _CompileDex;
       $(_AfterCompileDex);
       _CreateBaseApk;

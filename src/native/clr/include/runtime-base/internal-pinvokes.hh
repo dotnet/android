@@ -25,6 +25,7 @@ extern "C" {
 	void monodroid_free (void *ptr) noexcept;
 	const char* _monodroid_lookup_replacement_type (const char *jniSimpleReference);
 	const JniRemappingReplacementMethod* _monodroid_lookup_replacement_method_info (const char *jniSourceType, const char *jniMethodName, const char *jniMethodSignature);
+	const char* _monodroid_lookup_reverse_type (const char *jniSimpleReference);
 	xamarin::android::managed_timing_sequence* monodroid_timing_start (const char *message);
 	void monodroid_timing_stop (xamarin::android::managed_timing_sequence *sequence, const char *message);
 

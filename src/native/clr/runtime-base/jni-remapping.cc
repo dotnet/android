@@ -21,15 +21,15 @@ auto JniRemapping::equal (JniRemappingString const& left, const char *right, siz
 	return false;
 }
 
-auto JniRemapping::lookup_replacement_type (const char *jniSimpleReference) noexcept -> const char*
+auto JniRemapping::lookup_type (const JniRemappingTypeReplacementEntry *entries, uint32_t count, const char *jniSimpleReference) noexcept -> const char*
 {
-	if (application_config.jni_remapping_replacement_type_count == 0 || jniSimpleReference == nullptr || *jniSimpleReference == '\0') {
+	if (count == 0 || jniSimpleReference == nullptr || *jniSimpleReference == '\0') {
 		return nullptr;
 	}
 
 	size_t ref_len = strlen (jniSimpleReference);
-	for (size_t i = 0uz; i < application_config.jni_remapping_replacement_type_count; i++) {
-		JniRemappingTypeReplacementEntry const& entry = jni_remapping_type_replacements[i];
+	for (size_t i = 0uz; i < count; i++) {
+		JniRemappingTypeReplacementEntry const& entry = entries[i];
 
 		if (equal (entry.name, jniSimpleReference, ref_len)) {
 			return entry.replacement;
@@ -39,9 +39,27 @@ auto JniRemapping::lookup_replacement_type (const char *jniSimpleReference) noex
 	return nullptr;
 }
 
+auto JniRemapping::is_in_use () noexcept -> bool
+{
+	return
+		jni_remapping_data.type_replacement_count > 0 ||
+		jni_remapping_data.reverse_type_replacement_count > 0 ||
+		jni_remapping_data.method_replacement_index_count > 0;
+}
+
+auto JniRemapping::lookup_replacement_type (const char *jniSimpleReference) noexcept -> const char*
+{
+	return lookup_type (jni_remapping_data.type_replacements, jni_remapping_data.type_replacement_count, jniSimpleReference);
+}
+
+auto JniRemapping::lookup_reverse_type (const char *jniSimpleReference) noexcept -> const char*
+{
+	return lookup_type (jni_remapping_data.reverse_type_replacements, jni_remapping_data.reverse_type_replacement_count, jniSimpleReference);
+}
+
 auto JniRemapping::lookup_replacement_method_info (const char *jniSourceType, const char *jniMethodName, const char *jniMethodSignature) noexcept -> const JniRemappingReplacementMethod*
 {
-	if (application_config.jni_remapping_replacement_method_index_entry_count == 0 ||
+	if (jni_remapping_data.method_replacement_index_count == 0 ||
 	    jniSourceType == nullptr || *jniSourceType == '\0' ||
 	    jniMethodName == nullptr || *jniMethodName == '\0') {
 		return nullptr;
@@ -50,14 +68,14 @@ auto JniRemapping::lookup_replacement_method_info (const char *jniSourceType, co
 	size_t source_type_len = strlen (jniSourceType);
 
 	const JniRemappingIndexTypeEntry *type = nullptr;
-	for (size_t i = 0uz; i < application_config.jni_remapping_replacement_method_index_entry_count; i++) {
-		JniRemappingIndexTypeEntry const& entry = jni_remapping_method_replacement_index[i];
+	for (size_t i = 0uz; i < jni_remapping_data.method_replacement_index_count; i++) {
+		JniRemappingIndexTypeEntry const& entry = jni_remapping_data.method_replacement_index[i];
 
 		if (!equal (entry.name, jniSourceType, source_type_len)) {
 			continue;
 		}
 
-		type = &jni_remapping_method_replacement_index[i];
+		type = &jni_remapping_data.method_replacement_index[i];
 		break;
 	}
 

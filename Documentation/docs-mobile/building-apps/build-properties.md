@@ -1142,6 +1142,9 @@ An enum-style property that specifies how `r8` obfuscates Java names when
   obfuscated, and R8 optimization is enabled.
 - `disabled` disables obfuscation, preserves all Java names, and uses the
   non-optimizing Android R8 defaults.
+- `runtime-remapping` keeps managed assemblies unchanged and translates JNI
+  type and member lookups using generated native remapping tables. Available
+  for trimmed CoreCLR applications that use the LLVM-IR type map.
 
 This property does not disable R8 code shrinking.
 Generated keep rules preserve bound Java fields accessed from managed code,
@@ -1150,6 +1153,34 @@ remain unchanged for JNI access.
 
 This property was introduced in a .NET 10 servicing release. It defaults to
 `disabled` in .NET 10 and to `private-members` in .NET 11 and later.
+The experimental `runtime-remapping` value is opt-in.
+
+The `runtime-remapping` value requires `AndroidLinkTool=r8`,
+`PublishTrimmed=true`, the CoreCLR runtime, and
+`AndroidTypeMapImplementation=llvm-ir`. Explicit incompatible settings produce
+[XA4329](../messages/xa4329.md) rather than being silently changed. This
+runtime-remapping mode has no effect on library projects.
+
+For example:
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <AndroidLinkTool>r8</AndroidLinkTool>
+  <PublishTrimmed>true</PublishTrimmed>
+  <AndroidR8ObfuscationMode>runtime-remapping</AndroidR8ObfuscationMode>
+</PropertyGroup>
+```
+
+The runtime-remapping mode leaves managed assemblies unchanged. It runs R8 once,
+after managed trimming, then uses the resulting R8 mapping and the JNI names
+referenced by linked assemblies to generate native runtime remapping tables.
+The LLVM-IR type map keeps the original Java names; the runtime maps
+obfuscated Java names back to those originals before type map lookup.
+
+Runtime-generated JNI names may require explicit remapping or keep rules.
+Conservative keep rules still protect native callbacks, bootstrap code, and
+resource-referenced names. No mode falls back to another mode; unrecognized
+values report [XA1050](../messages/xa1050.md) when R8 is enabled.
 
 ## AndroidResgenExtraArgs
 

@@ -1718,7 +1718,7 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="_GenerateEmptyAndroidRemapNativeCode"
         DependsOnTargets="_PrepareAndroidRemapNativeAssemblySources"
-        Condition=" '@(_AndroidRemapMembers->Count())' == '0' "
+        Condition=" '@(_AndroidRemapMembers->Count())' == '0' and '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' "
         Inputs="$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
         Outputs="@(_AndroidRemapAssemblySource)">
   <GenerateJniRemappingNativeCode
@@ -1740,7 +1740,7 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="_GenerateAndroidRemapNativeCode"
         DependsOnTargets="$(_GenerateAndroidRemapNativeCodeDependsOn)"
-        Condition=" '@(_AndroidRemapMembers->Count())' != '0' "
+        Condition=" '@(_AndroidRemapMembers->Count())' != '0' and '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' "
         Inputs="@(_GeneratePackageManagerJavaInputs);$(_XARemapMembersFilePath)"
         Outputs="$(_AndroidStampDirectory)_GenerateAndroidRemapNativeCode.stamp">
   <GenerateJniRemappingNativeCode
@@ -1785,7 +1785,7 @@ because xbuild doesn't support framework reference assemblies.
 <Target Name="_GetGeneratePackageManagerJavaInputs">
   <ItemGroup>
     <_GeneratePackageManagerJavaInputs Include="@(_GenerateJavaStubsInputs)" />
-    <_GeneratePackageManagerJavaInputs Include="$(_XARemapMembersFilePath)" Condition=" '@(_AndroidRemapMembers->Count())' != '0' " />
+    <_GeneratePackageManagerJavaInputs Include="$(_XARemapMembersFilePath)" Condition=" '@(_AndroidRemapMembers->Count())' != '0' and '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' " />
     <!-- `configProperties` from these files are baked into the generated native application config -->
     <_GeneratePackageManagerJavaInputs Include="$(ProjectRuntimeConfigFilePath)" Condition="Exists('$(ProjectRuntimeConfigFilePath)')" />
     <_GeneratePackageManagerJavaInputs Include="$(ProjectRuntimeConfigDevFilePath)" Condition="Exists('$(ProjectRuntimeConfigDevFilePath)')" />
@@ -2013,8 +2013,7 @@ because xbuild doesn't support framework reference assemblies.
 <PropertyGroup>
 	<_CompileToDalvikDependsOnTargets>
 		_CompileJava;
-		_CreateApplicationSharedLibraries;
-		$(_NativeRuntimeLinking);
+		_AndroidLinkBeforeR8;
 		$(_BeforeCompileToDalvik);
 		_GetLibraryImports;
 		_SetProguardMappingFileProperty;
@@ -2034,12 +2033,26 @@ because xbuild doesn't support framework reference assemblies.
 <PropertyGroup>
 	<_CompileDexDependsOn>
 		_CompileToDalvik;
+		_AndroidLinkAfterR8;
 	</_CompileDexDependsOn>
 </PropertyGroup>
+
+<Target Name="_AndroidLinkBeforeR8"
+    Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' "
+    DependsOnTargets="_CreateApplicationSharedLibraries;$(_NativeRuntimeLinking)" />
+
+<Target Name="_AndroidLinkAfterR8"
+    Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' "
+    DependsOnTargets="_AndroidGenerateR8JniRemappingNativeCode;_CreateApplicationSharedLibraries;$(_NativeRuntimeLinking)" />
 
 <Target Name="_SetProguardMappingFileProperty">
 	<PropertyGroup>
 		<AndroidProguardMappingFile Condition=" '$(AndroidLinkTool)' == 'r8' And '$(AndroidCreateProguardMappingFile)' == 'True' ">$(OutputPath)mapping.txt</AndroidProguardMappingFile>
+		<_AndroidR8ProguardMappingFileOutput>$(AndroidProguardMappingFile)</_AndroidR8ProguardMappingFileOutput>
+		<!-- The JNI runtime remapping always needs the final mapping, so R8 writes one to the
+		     intermediate directory even when the user did not ask for a mapping file. -->
+		<_AndroidR8ProguardMappingFileOutput Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' And '$(_AndroidR8ProguardMappingFileOutput)' == '' ">$(IntermediateOutputPath)r8-jni-final-mapping.txt</_AndroidR8ProguardMappingFileOutput>
+		<_AndroidR8JniMappingFile Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(_AndroidR8ProguardMappingFileOutput)'))</_AndroidR8JniMappingFile>
 	</PropertyGroup>
 </Target>
 
@@ -3114,12 +3127,23 @@ because xbuild doesn't support framework reference assemblies.
 <Import Project="$(MSBuildThisFileDirectory)Xamarin.Android.Designer.targets" />
 
 <Target Name="_ValidateAndroidR8ObfuscationMode"
-    Condition=" '$(AndroidLinkTool)' == 'r8' "
     BeforeTargets="_CheckForInvalidConfigurationAndPlatform">
   <AndroidError Code="XA1050"
       ResourceName="XA1050"
       FormatArguments="$(AndroidR8ObfuscationMode)"
-      Condition=" '$(AndroidR8ObfuscationMode)' != 'disabled' And '$(AndroidR8ObfuscationMode)' != 'private-members' " />
+      Condition=" '$(AndroidLinkTool)' == 'r8' and '$(AndroidR8ObfuscationMode)' != 'disabled' and '$(AndroidR8ObfuscationMode)' != 'private-members' and '$(AndroidR8ObfuscationMode)' != 'runtime-remapping' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="AndroidLinkTool;r8;'$(AndroidLinkTool)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(AndroidLinkTool)' != 'r8' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="PublishTrimmed;true;'$(PublishTrimmed)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(PublishTrimmed)' != 'true' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_RequiredProperty"
+      FormatArguments="AndroidTypeMapImplementation;llvm-ir;'$(AndroidTypeMapImplementation)'"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(AndroidTypeMapImplementation)' != '' and '$(AndroidTypeMapImplementation)' != 'llvm-ir' " />
+  <AndroidError Code="XA4329" ResourceName="XA4329_UnsupportedRuntime"
+      FormatArguments="$(_AndroidRuntime)"
+      Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and '$(_AndroidRuntime)' != 'CoreCLR' " />
 </Target>
 
 <Import Project="$(MSBuildThisFileDirectory)Xamarin.Installer.Common.targets"
@@ -3138,6 +3162,12 @@ because xbuild doesn't support framework reference assemblies.
            Text="Invalid value for AndroidTypeMapImplementation: '$(AndroidTypeMapImplementation)'. Valid values are: llvm-ir, trimmable." />
   </Target>
 
+  <PropertyGroup>
+    <_AndroidR8RuntimeRemappingEnabled>false</_AndroidR8RuntimeRemappingEnabled>
+    <_AndroidR8RuntimeRemappingEnabled
+        Condition=" '$(AndroidApplication)' == 'true' and '$(AndroidR8ObfuscationMode)' == 'runtime-remapping' ">true</_AndroidR8RuntimeRemappingEnabled>
+  </PropertyGroup>
+
   <Target Name="_LinkAssemblies"
       DependsOnTargets="_ResolveAssemblies;_CreatePackageWorkspace;$(_BeforeLinkAssemblies);_LinkAssembliesNoShrink"
   />
@@ -3147,5 +3177,7 @@ because xbuild doesn't support framework reference assemblies.
     Condition=" '$(AndroidTypeMapImplementation)' == 'trimmable' " />
 <Import Project="$(MSBuildThisFileDirectory)..\targets\Microsoft.Android.Sdk.TypeMap.LlvmIr.targets"
     Condition=" '$(AndroidTypeMapImplementation)' != 'trimmable' " />
+
+<Import Project="$(MSBuildThisFileDirectory)..\targets\Microsoft.Android.Sdk.R8JniRemapping.targets" />
 
 </Project>

@@ -62,6 +62,7 @@ namespace Xamarin.Android.Tasks
 		void Generate (string remappingXmlFilePath)
 		{
 			var typeReplacements = new List<JniRemappingTypeReplacement> ();
+			var reverseTypeReplacements = new List<JniRemappingTypeReplacement> ();
 			var methodReplacements = new List<JniRemappingMethodReplacement> ();
 
 			var readerSettings = new XmlReaderSettings {
@@ -72,11 +73,11 @@ namespace Xamarin.Android.Tasks
 				if (reader.MoveToContent () != XmlNodeType.Element || reader.LocalName != "replacements") {
 					Log.LogCodedError ("XA1045", Properties.Resources.XA1045, remappingXmlFilePath);
 				} else {
-					ReadXml (reader, typeReplacements, methodReplacements, remappingXmlFilePath);
+					ReadXml (reader, typeReplacements, reverseTypeReplacements, methodReplacements, remappingXmlFilePath);
 				}
 			}
 
-			Generate (new JniRemappingAssemblyGenerator (Log, typeReplacements, methodReplacements), typeReplacements.Count);
+			Generate (new JniRemappingAssemblyGenerator (Log, typeReplacements, reverseTypeReplacements, methodReplacements), typeReplacements.Count);
 		}
 
 		void Generate (JniRemappingAssemblyGenerator jniRemappingComposer, int typeReplacementsCount)
@@ -101,7 +102,7 @@ namespace Xamarin.Android.Tasks
 			);
 		}
 
-		void ReadXml (XmlReader reader, List<JniRemappingTypeReplacement> typeReplacements, List<JniRemappingMethodReplacement> methodReplacements, string remappingXmlFilePath)
+		void ReadXml (XmlReader reader, List<JniRemappingTypeReplacement> typeReplacements, List<JniRemappingTypeReplacement> reverseTypeReplacements, List<JniRemappingMethodReplacement> methodReplacements, string remappingXmlFilePath)
 		{
 			bool haveAllAttributes;
 
@@ -119,6 +120,13 @@ namespace Xamarin.Android.Tasks
 					}
 
 					typeReplacements.Add (new JniRemappingTypeReplacement (from, to));
+				} else if (MonoAndroidHelper.StringEquals ("reverse-type", reader.LocalName)) {
+					haveAllAttributes &= GetRequiredAttribute ("from", out string from);
+					haveAllAttributes &= GetRequiredAttribute ("to", out string to);
+					if (!haveAllAttributes) {
+						continue;
+					}
+					reverseTypeReplacements.Add (new JniRemappingTypeReplacement (from, to));
 				} else if (MonoAndroidHelper.StringEquals ("replace-method", reader.LocalName)) {
 					haveAllAttributes &= GetRequiredAttribute ("source-type", out string sourceType);
 					haveAllAttributes &= GetRequiredAttribute ("source-method-name", out string sourceMethodName);
@@ -136,10 +144,13 @@ namespace Xamarin.Android.Tasks
 					}
 
 					string sourceMethodSignature = reader.GetAttribute ("source-method-signature");
+					// Optional: inputs which predate it (for example the Intune/MAM mapping) keep
+					// the source signature on the target method.
+					string? targetMethodSignature = reader.GetAttribute ("target-method-signature");
 					methodReplacements.Add (
 						new JniRemappingMethodReplacement (
 							sourceType, sourceMethodName, sourceMethodSignature,
-							targetType, targetMethodName, isStatic
+							targetType, targetMethodName, targetMethodSignature, isStatic
 						)
 					);
 				}

@@ -617,5 +617,27 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (mapping.TryGetRenamedMethod ("acme/orig/MyView", "value", [], "java.lang.String", out string stringMethod));
 			Assert.AreEqual ("b", stringMethod);
 		}
+
+		[Test]
+		public void EnumeratesClassMappingsDeterministically ()
+		{
+			R8Mapping mapping = R8Mapping.Parse (new StringReader ("""
+				com.contoso.Zebra -> a.z:
+				    java.lang.String[] values -> b
+				    void run(int) -> c
+				com.contoso.Apple -> a.a:
+				    int count -> d
+
+				"""));
+
+			var classes = new System.Collections.Generic.List<R8ClassMapping> (mapping.EnumerateClassMappings ());
+
+			Assert.AreEqual (2, classes.Count);
+			Assert.AreEqual ("com/contoso/Apple", classes [0].OriginalJniName);
+			Assert.AreEqual (0, classes [0].Methods.Count);
+			Assert.AreEqual ("com/contoso/Zebra", classes [1].OriginalJniName);
+			Assert.AreEqual ("run", classes [1].Methods [0].OriginalName);
+			CollectionAssert.AreEqual (new [] { "int" }, classes [1].Methods [0].JavaParameterTypes);
+		}
 	}
 }
