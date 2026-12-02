@@ -3,7 +3,7 @@ parameters:
   jobName: ''             # Name of the job
   jobDisplayName: ''      # Display name of the job
   agentCount: 1           # Number of build agents to run in parallel
-  testFilter: ''          # MSTest filter expression used to select tests
+  testFilter: '$(BuildTestFilter)' # MSTest filter expression used to select tests
   xaSourcePath: $(System.DefaultWorkingDirectory)
   repositoryAlias: 'self'
   commit: ''

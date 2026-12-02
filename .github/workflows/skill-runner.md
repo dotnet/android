@@ -92,9 +92,9 @@ safe-outputs:
     - skill-runner
     close-older-issues: true
     expires: 30d
-  missing-data:
+  report-missing-data:
     create-issue: false
-  missing-tool:
+  report-missing-tool:
     create-issue: false
   noop:
     report-as-issue: true
@@ -129,6 +129,7 @@ steps:
   - name: Select skill and bootstrap prerequisites
     env:
       INPUT_SKILL: ${{ inputs.skill }}
+      SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
     run: |
       mkdir -p /tmp/gh-aw/agent
       SKILL_ROOT=".github/skills"
@@ -173,11 +174,26 @@ steps:
       echo "$SKILL_NAME" > /tmp/gh-aw/agent/selected-skill.txt
       echo "✅ Selected skill: $SKILL_NAME ($SKILL_PATH)"
 
-      # Skill-specific prerequisite bootstrap. androidsdk.csproj requires the
-      # BootstrapTasks assembly to evaluate at all, so build it up front whenever
-      # that skill is selected. Add an `elif` here for future skills that need
-      # their own bootstrap step, rather than special-casing it in the prompt.
+      # Keep SDK and package state in this run's writable agent-runtime mount.
+      export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
+      export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
+      export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
+      export TEMP="$TMPDIR"
+      export TMP="$TMPDIR"
+      export AndroidToolchainCacheDirectory="$SKILL_RUNNER_TEMP/android-archives"
+      export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
+      export AndroidSdkDirectory="$AndroidToolchainDirectory/sdk"
+      export AndroidNdkDirectory="$AndroidToolchainDirectory/ndk"
+      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$TMPDIR" \
+        "$AndroidToolchainCacheDirectory" "$AndroidSdkDirectory" "$AndroidNdkDirectory"
+
+      # Skill-specific prerequisite bootstrap. The emulator binary needs
+      # libpulse0, and androidsdk.csproj requires the BootstrapTasks assembly to
+      # evaluate. Add an `elif` here for future skills that need their own
+      # bootstrap step, rather than special-casing it in the prompt.
       if [ "$SKILL_NAME" = "update-androidsdk-packages" ]; then
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
         DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
           dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
@@ -187,10 +203,22 @@ model: gpt-6.1-sol
 engine:
   id: copilot
   # GPT-6.1 Sol requires Copilot CLI 1.0.90 or newer.
-  version: 1.0.102
+  version: 1.0.117
+  checksums-sha256: 961321546a8ae8c0f93e301939dd9690ab85f8cebaa5fa48d8c66c8841bc6712
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
+    SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
+    DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
+    NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
+    # Detection runs on a different runner without the bootstrap directories.
+    TMPDIR: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
+    TEMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
+    TMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
+    AndroidToolchainCacheDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-archives
+    AndroidToolchainDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain
+    AndroidSdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/sdk
+    AndroidNdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/ndk
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
