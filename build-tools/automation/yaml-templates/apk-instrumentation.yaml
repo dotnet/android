@@ -11,6 +11,28 @@ parameters:
   condition: succeeded()
 
 steps:
+- script: |
+    for ATTEMPT in {1..60}; do
+      # Older Android shells do not propagate exit codes, so require a success marker.
+      if [ "$(adb shell '
+        [ "$(getprop sys.boot_completed)" = "1" ] &&
+        service check package | grep -q ": found" &&
+        service check activity | grep -q ": found" &&
+        pm path com.android.shell | grep -q "^package:" &&
+        echo framework-ready
+      ' | tr -d '\r')" = "framework-ready" ]; then
+        echo "Android framework is ready."
+        exit 0
+      fi
+      echo "Waiting for Android boot, package and activity services ($ATTEMPT/60)..."
+      sleep 5
+    done
+    echo "##vso[task.logissue type=error]Android framework did not become ready before the test run."
+    exit 1
+  displayName: wait for Android readiness ${{ parameters.testName }}
+  condition: ${{ parameters.condition }}
+  timeoutInMinutes: 6
+
   # Run dotnet test from the project directory so it finds the project-local
   # global.json with "test": { "runner": "Microsoft.Testing.Platform" }.
   # This enables MTP mode, which uses RunCommand/RunArguments to invoke
@@ -53,7 +75,7 @@ steps:
     echo "===== end device state ====="
     exit 0
   displayName: diagnose install failure ${{ parameters.testName }}
-  condition: failed()
+  condition: or(failed(), eq(variables['Agent.JobStatus'], 'SucceededWithIssues'))
   continueOnError: true
   timeoutInMinutes: 3
 

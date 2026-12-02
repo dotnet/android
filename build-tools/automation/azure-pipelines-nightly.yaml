@@ -132,7 +132,9 @@ stages:
         avdApiLevel: $(avdApiLevel)
         avdAbi: $(avdAbi)
         avdType: $(avdType)
-        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME)
+        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME) -p:TestAvdExtraBootArgs="-cores 2"
+        launchTimeoutMin: 30
+        taskTimeoutInMinutes: 40
 
     - template: /build-tools/automation/yaml-templates/apk-instrumentation.yaml
       parameters:
