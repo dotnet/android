@@ -19,8 +19,7 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 		const                   int                 StateGetLogcat              = 1;
 		const                   int                 StateClearLogcat            = 2;
 		const                   int                 StatePullFiles              = 3;
-		const                   int                 StateRunAsCatFiles          = 4;
-		const                   int                 MaxState                    = StateRunAsCatFiles;
+		const                   int                 MaxState                    = StatePullFiles;
 
 		public                  string              TestFixture                 { get; set; }
 
