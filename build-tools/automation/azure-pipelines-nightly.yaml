@@ -349,3 +349,5 @@ stages:
       inputs:
         GdnBreakAllTools: false
         GdnBreakGdnToolApiScan: true
+        GdnBreakSuppressionFiles: $(System.DefaultWorkingDirectory)\.gdn\apiscan\apiscan.gdnsuppress
+        GdnBreakSuppressionSets: default
