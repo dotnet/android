@@ -521,6 +521,7 @@ Console.WriteLine ($""{DateTime.UtcNow.AddHours(-30).Humanize(culture:c)}"");
 
 		[TestMethod]
 		[TestCategory ("SmokeTests")]
+		[TestCategory ("NightlyOnly")]
 		[DynamicData (nameof (Get_CheckProjectWithSpaceInNameWorks_Data))]
 		public void CheckProjectWithSpaceInNameWorks (string projectName, AndroidRuntime runtime)
 		{
@@ -1192,6 +1193,7 @@ public class Test
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[DynamicData (nameof (Get_BuildApkWithManyAssets_Data))]
 		public void BuildApkWithManyAssets (int assetCount, int assetSizeKb, AndroidRuntime runtime)
 		{

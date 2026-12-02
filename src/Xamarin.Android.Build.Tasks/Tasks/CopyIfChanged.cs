@@ -57,9 +57,9 @@ namespace Xamarin.Android.Tasks
 					Log.LogDebugMessage ($"  Skipping {src} it is up to date");
 					continue;
 				}
-				if (!Files.CopyIfChanged (src.FullName, dest.FullName)) {
+				if (!Files.CopyIfChanged (new AbsolutePath (src.FullName), new AbsolutePath (dest.FullName), TaskEnvironment.Fallback)) {
 					Log.LogDebugMessage ($"  Skipping {src} it was not changed.");
-					Files.SetWriteable (dest.FullName);
+					Files.SetWriteable (new AbsolutePath (dest.FullName));
 					continue;
 				}
 				modifiedFiles.Add (new TaskItem (dest.FullName));

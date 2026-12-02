@@ -58,6 +58,11 @@ variables:
   value: 25
 - name: ExcludedNightlyTestCategories
   value: 'TestCategory!=SystemApplication&TestCategory!=TimeZoneInfo&TestCategory!=Localization'
+# Only scheduled main builds run the expensive NightlyOnly build tests.
+- name: BuildTestFilter
+  value: $[iif(and(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main')), '', 'TestCategory!=NightlyOnly')]
+- name: BuildTestFilterSuffix
+  value: $[iif(and(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main')), '', '&TestCategory!=NightlyOnly')]
 - name: RunMAUITestJob
   value: true
 # Avoid macOS PowerShell startup failures: https://github.com/dotnet/android/issues/12652
