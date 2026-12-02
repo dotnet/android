@@ -42,16 +42,11 @@ namespace Xamarin.Android.Build.Tests
 			isRelease = runtime == AndroidRuntime.NativeAOT;
 		}
 
+		// Device setup happens per test: a failure in [OneTimeSetUp] would fail every remaining
+		// test in the fixture without giving a lost or hung emulator a chance to recover.
 		[OneTimeSetUp]
 		public void BeforeAllTests ()
 		{
-			AssertHasDevices ();
-
-			string debuggable = RunAdbCommand ("shell getprop ro.debuggable");
-			if (debuggable != "1") {
-				Assert.Fail ("LocalizationTests need to use `su root` and this device does not support that feature. Try using an emulator.");
-			}
-
 			proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime, "LocalizationTests")) {
 				IsRelease = isRelease,
 			};
@@ -76,13 +71,14 @@ using System.Globalization;");
 			InlineData.AddCultureResourceDesignerToProject (proj, proj.RootNamespace ?? proj.ProjectName, "Strings", "SomeString");
 
 			builder = CreateApkBuilder (Path.Combine ("temp", TestName));
-			builder.BuildLogFile = "onetimesetup-install.log";
-			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			builder.BuildLogFile = "onetimesetup-build.log";
+			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 		}
 
 		[SetUp]
 		public override void SetupTest ()
 		{
+			deviceRecoveries = 0;
 			var localeParam = TestContext.CurrentContext.Test.Arguments[0] as string;
 			if (!string.IsNullOrEmpty (localeParam)) {
 				localeFileSuffix = localeParam.Replace ("/", "-");
@@ -228,30 +224,118 @@ using System.Globalization;");
 		public void CheckLocalizationIsCorrectWithSlicer (string locale) => CheckLocalizationIsCorrect (locale);
 
 
-		public void CheckLocalizationIsCorrect (string locale)
-		{
-			AssertHasDevices ();
+		// Per test, so one unrecoverable test does not fail every remaining test in the slice.
+		const int MaxDeviceRecoveries = 2;
+		int deviceRecoveries;
 
-			// Attempt to reinstall the app that was installed during fixture setup if it is missing
-			var packageOutput = RunAdbCommand ($"shell pm list packages {proj.PackageName}").Trim ();
-			var expectedPackageOutput = $"package:{proj.PackageName}";
-			if (packageOutput != expectedPackageOutput) {
-				builder.BuildLogFile = $"setup-install-{localeFileSuffix}.log";
-				Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+		void EnsureDeviceReady ()
+		{
+			if (!IsDeviceAttached (refreshCachedValue: true)) {
+				RecoverDevice ("The device is not attached.");
+			} else if (!WaitForFrameworkReady (TimeSpan.FromSeconds (30), previousSystemServerPid: null, out string state)) {
+				RecoverDevice ($"The Android framework is not ready: {state}");
 			}
 
-			RunAdbCommand ($"shell am force-stop --user all {proj.PackageName}");
-			RunAdbCommand ($"shell am kill --user all {proj.PackageName}");
+			string debuggable = RunAdbCommand ("shell getprop ro.debuggable").Trim ();
+			if (debuggable != "1") {
+				Assert.Fail ("LocalizationTests need to use `su root` and this device does not support that feature. Try using an emulator.");
+			}
+		}
+
+		/// <summary>
+		/// `su root stop`/`start` can lose the emulator or leave system_server waiting forever for
+		/// SurfaceFlinger; restarting the framework again cannot recover the boot-time HALs.
+		/// Reboot the guest instead, and relaunch the emulator if that does not help.
+		/// </summary>
+		void RecoverDevice (string reason)
+		{
+			deviceRecoveries++;
+			TestContext.Out.WriteLine ($"*** Recovering device ({deviceRecoveries}/{MaxDeviceRecoveries}): {reason}");
+			if (deviceRecoveries > MaxDeviceRecoveries) {
+				Assert.Fail ($"Giving up after {MaxDeviceRecoveries} device recoveries. {reason}");
+			}
+
+			string state;
+			if (IsDeviceAttached (refreshCachedValue: true)) {
+				RunAdbCommand ("reboot", timeout: 60);
+				// Don't let the old boot's sys.boot_completed satisfy the readiness check.
+				WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceAttached (refreshCachedValue: true), intervalInMS: 1000);
+				RunAdbCommand ("wait-for-device", timeout: 180);
+				if (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state)) {
+					return;
+				}
+				TestContext.Out.WriteLine ($"*** The device did not recover after a reboot ({state}); restarting the emulator.");
+				RunAdbCommand ("emu kill", timeout: 60);
+				WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceAttached (refreshCachedValue: true), intervalInMS: 1000);
+			}
+
+			RestartDevice ();
+			AssertHasDevices ();
+			Assert.IsTrue (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state),
+				$"The Android framework did not start after restarting the emulator: {state}. Recovery reason: {reason}");
+		}
+
+		static string GetSystemServerPid () => RunAdbCommand ("shell pidof system_server", timeout: 15).Trim ();
+
+		/// <summary>
+		/// When <paramref name="previousSystemServerPid"/> is set, also requires a new system_server that has
+		/// logged its own "Finished processing BOOT_COMPLETED", so a line from the previous boot can't match.
+		/// </summary>
+		static bool WaitForFrameworkReady (TimeSpan timeout, string previousSystemServerPid, out string state)
+		{
+			var watch = Stopwatch.StartNew ();
+			while (true) {
+				if (IsFrameworkReady (previousSystemServerPid, out state)) {
+					return true;
+				}
+				if (watch.Elapsed >= timeout) {
+					return false;
+				}
+				Thread.Sleep (1000);
+			}
+		}
+
+		static bool IsFrameworkReady (string previousSystemServerPid, out string state)
+		{
+			string bootCompleted = RunAdbCommand ("shell getprop sys.boot_completed", timeout: 15).Trim ();
+			string pid = GetSystemServerPid ();
+			string activity = RunAdbCommand ("shell service check activity", timeout: 15).Trim ();
+			string package = RunAdbCommand ("shell service check package", timeout: 15).Trim ();
+			state = $"sys.boot_completed='{bootCompleted}', system_server pid='{pid}', '{activity}', '{package}'";
+			if (bootCompleted != "1" || pid.Length == 0 || !activity.EndsWith (": found", StringComparison.Ordinal) || !package.EndsWith (": found", StringComparison.Ordinal)) {
+				return false;
+			}
+			if (previousSystemServerPid is null) {
+				return true;
+			}
+			if (pid == previousSystemServerPid) {
+				state += ", system_server has not restarted";
+				return false;
+			}
+			string logcat = RunAdbCommand ("logcat -d -v threadtime -s ActivityManager:I", timeout: 15);
+			foreach (var line in logcat.Split ('\n')) {
+				var fields = line.Split ((char[]) null, 4, StringSplitOptions.RemoveEmptyEntries);
+				if (fields.Length == 4 && fields [2] == pid && line.Contains ("Finished processing BOOT_COMPLETED", StringComparison.Ordinal)) {
+					return true;
+				}
+			}
+			state += ", BOOT_COMPLETED not processed by the new system_server";
+			return false;
+		}
+
+		public void CheckLocalizationIsCorrect (string locale)
+		{
+			EnsureDeviceReady ();
 
 			var appStartupLogcatFile = Path.Combine (Root, builder.ProjectDirectory, $"startup-logcat-{locale.Replace ("/", "-")}.log");
 			string deviceLocale = RunAdbCommand ("shell getprop persist.sys.locale")?.Trim ();
 			TestContext.Out.WriteLine ($"test value:{locale}, prop value:{deviceLocale}");
 
-			bool bootCompleted = false;
 			for (int attempt = 0; attempt < 5; attempt++) {
 				TestContext.Out.WriteLine ($"{nameof(CheckLocalizationIsCorrect)}: Setting Locale to {locale}, attempt {attempt}...");
 				ClearAdbLogcat ();
 				var rebootLogcatFile = Path.Combine (Root, builder.ProjectDirectory, $"reboot{attempt}-logcat-{locale.Replace ("/", "-")}.log");
+				string systemServerPid = GetSystemServerPid ();
 
 				// https://developer.android.com/guide/topics/resources/localization#changing-the-emulator-locale-from-the-adb-shell
 				RunAdbCommand ($"shell su root setprop persist.sys.locale {locale}");
@@ -261,7 +345,8 @@ using System.Globalization;");
 					if (stopResult.code == 0) {
 						var timeout = TimeSpan.FromSeconds (30);
 						var watch = Stopwatch.StartNew ();
-						var services = new [] { "netd", "surfaceflinger", "audioserver", "zygote", "zygote_secondary" };
+						// `audioserver` is not stopped by `stop` on API 29 images.
+						var services = new [] { "netd", "surfaceflinger", "zygote", "zygote_secondary" };
 						while (watch.Elapsed < timeout) {
 							bool allStopped = true;
 							foreach (var service in services) {
@@ -291,27 +376,40 @@ using System.Globalization;");
 								Thread.Sleep (remainingTime < TimeSpan.FromMilliseconds (100) ? remainingTime : TimeSpan.FromMilliseconds (100));
 						}
 					}
+					// `stop` does not reset sys.boot_completed, so clear it to wait for the new boot.
+					RunAdbCommand ("shell su root setprop sys.boot_completed 0");
 				} finally {
 					RunAdbCommand ("shell su root start");
 				}
-				Assert.IsTrue (servicesStopped, "Android services did not stop before restarting.");
 
-				bootCompleted = MonitorAdbLogcat ((l) => {
-					if (l.Contains ("ActivityManager: Finished processing BOOT_COMPLETED"))
-						return true;
-					return false;
-				}, rebootLogcatFile, timeout: 60);
-				if (!bootCompleted) {
-					TestContext.Out.WriteLine ($"{nameof(CheckLocalizationIsCorrect)}: wating for boot to complete failed or timed out.");
+				bool frameworkReady = false;
+				string frameworkState = "Android services did not stop before restarting";
+				if (servicesStopped) {
+					frameworkReady = WaitForFrameworkReady (TimeSpan.FromSeconds (90), systemServerPid, out frameworkState);
+				}
+				File.WriteAllText (rebootLogcatFile, RunAdbCommand ("logcat -d -v threadtime"));
+				if (!frameworkReady) {
+					// persist.sys.locale survives the reboot, so the recovered device uses the new locale.
+					RecoverDevice ($"The Android framework did not restart after changing the locale to {locale}: {frameworkState}");
 				}
 				deviceLocale = RunAdbCommand ("shell getprop persist.sys.locale")?.Trim ();
-				if (bootCompleted && deviceLocale == locale) {
+				if (deviceLocale == locale) {
 					break;
 				}
 			}
 
-			Assert.IsTrue (bootCompleted, "The device must finish booting before starting the locale test.");
 			Assert.AreEqual (locale, deviceLocale, $"The command to set the device locale to {locale} failed. Current device locale is {deviceLocale}");
+
+			// Attempt to reinstall the app that was built during fixture setup if it is missing
+			var packageOutput = RunAdbCommand ($"shell pm list packages {proj.PackageName}").Trim ();
+			var expectedPackageOutput = $"package:{proj.PackageName}";
+			if (packageOutput != expectedPackageOutput) {
+				builder.BuildLogFile = $"setup-install-{localeFileSuffix}.log";
+				Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			}
+
+			RunAdbCommand ($"shell am force-stop --user all {proj.PackageName}");
+			RunAdbCommand ($"shell am kill --user all {proj.PackageName}");
 			ClearAdbLogcat ();
 			StartActivityAndAssert (proj);
 
