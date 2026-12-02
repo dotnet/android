@@ -61,7 +61,7 @@ static class JniRemappingLookup
 
 	internal static string? GetReverseType (string? jniSimpleReference)
 	{
-		if (jniSimpleReference is null || !JNIEnvInit.jniRemappingInUse) {
+		if (!RuntimeFeature.JniRemapping || jniSimpleReference is null || !JNIEnvInit.jniRemappingInUse) {
 			return null;
 		}
 

@@ -18,6 +18,7 @@ static class RuntimeFeature
 
 	const string FeatureSwitchPrefix = "Microsoft.Android.Runtime.RuntimeFeature.";
 	const string StartupHookProviderSwitch = "System.StartupHookProvider.IsSupported";
+	const string JniRemappingSwitch = "Java.Interop.RuntimeFeature.JniRemapping";
 
 	[FeatureSwitchDefinition ($"{FeatureSwitchPrefix}{nameof (IsMonoRuntime)}")]
 	internal static bool IsMonoRuntime { get; } =
@@ -55,6 +56,11 @@ static class RuntimeFeature
 	[FeatureSwitchDefinition ($"{FeatureSwitchPrefix}{nameof (ObjectReferenceLogging)}")]
 	internal static bool ObjectReferenceLogging { get; } =
 		AppContext.TryGetSwitch ($"{FeatureSwitchPrefix}{nameof (ObjectReferenceLogging)}", out bool isEnabled) ? isEnabled : ObjectReferenceLoggingEnabledByDefault;
+
+	// Shares Java.Interop's switch; enabled only for AndroidR8ObfuscationMode=runtime-remapping.
+	[FeatureSwitchDefinition (JniRemappingSwitch)]
+	internal static bool JniRemapping { get; } =
+		AppContext.TryGetSwitch (JniRemappingSwitch, out bool isEnabled) && isEnabled;
 
 	// Enabled for Debug builds, whose string-based typemaps support Fast Deployment without embedding assembly MVIDs.
 	[FeatureSwitchDefinition ($"{FeatureSwitchPrefix}{nameof (ManagedToJavaUsesAssemblyFullName)}")]
