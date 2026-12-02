@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 
 namespace Xamarin.Android.Tools.Benchmarks;
 
@@ -48,8 +49,8 @@ public class FilesHashBenchmarks
 	public string HashStream () => Files.HashStream (_stream);
 
 	[Benchmark]
-	public string HashFile () => Files.HashFile (_tempFile1);
+	public string HashFile () => Files.HashFile (new AbsolutePath (_tempFile1));
 
 	[Benchmark]
-	public bool HasFileChanged () => Files.HasFileChanged (_tempFile1, _tempFile2);
+	public bool HasFileChanged () => Files.HasFileChanged (new AbsolutePath (_tempFile1), new AbsolutePath (_tempFile2));
 }

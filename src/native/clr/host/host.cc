@@ -26,7 +26,6 @@
 #include <runtime-base/jni-wrappers.hh>
 #include <runtime-base/monodroid-dl.hh>
 #include <runtime-base/runtime-environment.hh>
-#include <runtime-base/monodroid-state.hh>
 #include <runtime-base/util.hh>
 #include <shared/log_functions.hh>
 #include <shared/log_types.hh>
@@ -407,6 +406,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 	init.grefGcThreshold                                = static_cast<int>(AndroidSystem::get_gref_gc_threshold ());
 	init.maxGrefCount                                   = static_cast<int>(AndroidSystem::get_max_gref_count ());
 	init.initializeGCBridge                            = &GCBridge::initialize_callback;
+	init.registerThreadDetach                           = &RuntimeEnvironment::register_thread_detach;
 
 	init.grefLoader                                     = env->NewGlobalRef (loader);
 	init.grefIGCUserPeer                                = RuntimeUtil::get_class_from_runtime_field (env, runtimeClass, "mono_android_IGCUserPeer"sv, true);
@@ -429,11 +429,12 @@ void Host::Java_mono_android_Runtime_initInternal (
 
 	log_debugf (LOG_DEFAULT, "Calling into managed runtime init");
 	initialize (&init);
+	// JniRuntime has copied the class loader into its own global reference.
+	env->DeleteGlobalRef (init.grefLoader);
+	init.grefLoader = nullptr;
 
 	jnienv_propagate_uncaught_exception = init.propagateUncaughtExceptionFn;
 	abort_unless (jnienv_propagate_uncaught_exception != nullptr, "Failed to obtain unmanaged-callers-only function pointer to the PropagateUncaughtException method.");
-
-	MonodroidState::mark_startup_done ();
 }
 
 auto HostCommon::Java_JNI_OnLoad (JavaVM *vm, [[maybe_unused]] void *reserved) noexcept -> jint

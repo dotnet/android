@@ -402,7 +402,8 @@ A boolean property that determines whether [Fast Deployment](build-process.md#Fa
 is enabled. Fast Deployment installs assemblies outside of the application
 package, which can reduce deployment and rebuild times.
 
-The default value is `True` for Debug builds and `False` for Release builds.
+The default value is `True` when `$(Optimize)` is not `true`, and `False`
+when `$(Optimize)` is `true`.
 Setting this property is equivalent to setting the inverse value of
 [`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk). If both properties
 are set, `$(EmbedAssembliesIntoApk)` takes precedence.
@@ -800,8 +801,10 @@ The Android activity to launch.
 Specifies which type of
 [linking](/xamarin/android/deploy-test/linker) should be
 performed on assemblies contained within the Android package. Only
-used in Android Application projects. The default value is
-*SdkOnly*. Valid values are:
+used in Android Application projects. NativeAOT builds default to *Full*.
+Otherwise, the default is *SdkOnly* when `$(PublishTrimmed)` is `true`,
+and *None* when it is not. `$(PublishTrimmed)` defaults to `true` when
+`$(Optimize)` is `true`. Valid values are:
 
 - **None**: No linking will be attempted.
 
@@ -861,47 +864,26 @@ used for Java code. The default value is an empty string, or
 
 ## AndroidLintEnabled
 
-A bool property that allows the developer to
-run the android `lint` tool as part of the packaging process.
-
-When `$(AndroidLintEnabled)`=True, the following properties are used:
-
-- [`$(AndroidLintEnabledIssues)`](#androidlintenabledissues):
-- [`$(AndroidLintDisabledIssues)`](#androidlintdisabledissues):
-- [`$(AndroidLintCheckIssues)`](#androidlintcheckissues):
-
-The following build actions may also be used:
-
-- [`@(AndroidLintConfig)`](build-items.md#androidlintconfig):
-
-See [Lint Help](https://developer.android.com/studio/write/lint) for more details on
-the android `lint` tooling.
+This property was removed in .NET 12 and has no effect.
+Setting it to `True` emits warning [XA0108](../messages/xa0108.md).
 
 ## AndroidLintEnabledIssues
 
-A string property that is a comma-separated list of lint issues to enable.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidLintDisabledIssues
 
-A string property that is a comma-separated list of lint issues to disable.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidLintCheckIssues
 
-A string property that is a comma-separated list of lint issues to check.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
-
-Note: only these issues will be checked.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidManagedSymbols
 
 A boolean property that controls
 whether sequence points are generated so that file name and line
-number information can be extracted from `Release` stack traces.
+number information can be extracted from optimized-build stack traces.
 
 ## AndroidManifest
 
@@ -1038,17 +1020,17 @@ the newer [`AndroidPackageFormats`](build-properties.md#androidpackageformats).
 A semi-colon delimited property with valid values of `apk` and `aab`.
 Indicates if you want to package the Android application as
 an [APK file][apk] or [Android App Bundle][bundle]. App Bundles
-are a new format for `Release` builds that are intended for
+are a new format for optimized builds that are intended for
 submission on Google Play.
 
-When building a Release build you might want to generate both
+When building an optimized build you might want to generate both
 and `aab` and an `apk` for distribution to various stores.
 
 Setting `AndroidPackageFormats` to `aab;apk` will result in both
 being generated. Setting `AndroidPackageFormats` to either `aab`
 or `apk` will generate only one file.
 
-The default value is `aab;apk` for `Release` builds only.
+The default value is `aab;apk` when `$(Optimize)` is `true`.
 Using `apk` for debugging is faster, but `aab` is also supported
 with fast deployment if needed (for example, when testing asset packs).
 
@@ -1174,7 +1156,15 @@ The build validates the full ELF and remapping payload. The native host checks
 the payload envelope and passes bounded data to the managed lookup. The
 uncompressed payload remains mapped without copying by default.
 
-Runtime-generated JNI names may require explicit remapping or keep rules.
+Class-name strings passed to APIs such as `Java.Lang.Class.ForName` and
+`Android.Runtime.JNIEnv.FindClass(string)` are not translated by runtime
+remapping. Classes accessed by their original names through these APIs may
+need explicit R8 rules in a
+[`ProguardConfiguration`](build-items.md#proguardconfiguration) file. For
+example, `-keepnames class com.example.Foo` preserves the name of a class
+that is otherwise retained, while classes or members used only through
+reflection may also need rules that prevent shrinking. Other JNI names
+constructed at runtime may likewise require explicit remapping or keep rules.
 Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.
@@ -2026,9 +2016,8 @@ application startup time while retaining JIT compatibility, but
 increases application and download size.
 
 For Android applications that use CoreCLR, this property defaults to
-`true` in `Release` configuration and is not enabled by default in
-`Debug` configuration. ReadyToRun does not apply when using Mono or
-NativeAOT.
+`true` when `$(Optimize)` is `true`, or when publishing without debug
+symbols. ReadyToRun does not apply when using Mono or NativeAOT.
 
 ReadyToRun requires trimming. If `$(PublishTrimmed)` is not `true`,
 .NET for Android disables `PublishReadyToRun` and

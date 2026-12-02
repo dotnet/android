@@ -5,9 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
@@ -23,7 +21,7 @@ static class NativeToolTestHelper
 			.Single (attribute => attribute.Key == "AndroidNdkDirectory").Value;
 		string directory = ResolveNdkDirectory (
 			runtimeDirectory, Environment.GetFolderPath (Environment.SpecialFolder.UserProfile), buildDirectory);
-		DirectoryAssert.Exists (directory, "The configured NDK must exist on the executing test host.");
+		Assert.IsTrue (Directory.Exists (directory), "The configured NDK must exist on the executing test host.");
 
 		string host = OperatingSystem.IsMacOS () ? "darwin-x86_64" :
 			OperatingSystem.IsLinux () ? "linux-x86_64" :
@@ -31,7 +29,7 @@ static class NativeToolTestHelper
 			throw new PlatformNotSupportedException ("No Android NDK toolchain is configured for this host.");
 		string executable = name + (OperatingSystem.IsWindows () ? ".exe" : "");
 		string path = Path.Combine (directory, "toolchains", "llvm", "prebuilt", host, "bin", executable);
-		FileAssert.Exists (path, "The configured NDK must contain the host's LLVM inspection tools.");
+		Assert.IsTrue (File.Exists (path), "The configured NDK must contain the host's LLVM inspection tools.");
 		return path;
 	}
 
@@ -65,7 +63,6 @@ static class NativeToolTestHelper
 
 	internal static (int ExitCode, string StandardOutput, string StandardError) Capture (ProcessStartInfo startInfo, TimeSpan timeout)
 	{
-#if NET11_0_OR_GREATER
 		ProcessTextOutput result;
 		try {
 			result = Process.RunAndCaptureText (startInfo, timeout);
@@ -76,24 +73,6 @@ static class NativeToolTestHelper
 			throw new TimeoutException ($"Native tool timed out: {startInfo.FileName}");
 		}
 		return (result.ExitStatus.ExitCode, result.StandardOutput, result.StandardError);
-#else // !NET11_0_OR_GREATER
-		// This helper is also compiled into the net10.0 packaging tests.
-		using var cancellation = new CancellationTokenSource (timeout);
-		using var process = new Process { StartInfo = startInfo };
-		process.Start ();
-		var output = process.StandardOutput.ReadToEndAsync (cancellation.Token);
-		var error = process.StandardError.ReadToEndAsync (cancellation.Token);
-		try {
-			Task.WhenAll (output, error, process.WaitForExitAsync (cancellation.Token))
-				.WaitAsync (cancellation.Token).GetAwaiter ().GetResult ();
-		} catch (OperationCanceledException ex) {
-			if (!process.HasExited) {
-				process.Kill (entireProcessTree: true);
-			}
-			throw new TimeoutException ($"Native tool timed out: {startInfo.FileName}", ex);
-		}
-		return (process.ExitCode, output.GetAwaiter ().GetResult (), error.GetAwaiter ().GetResult ());
-#endif // NET11_0_OR_GREATER
 	}
 
 	public static JsonDocument ReadElf (string library) => JsonDocument.Parse (Run (

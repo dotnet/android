@@ -11,13 +11,9 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Xamarin.Android.Tasks</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>preview</LangVersion>
-    <!-- Use the property instead of the feature flag: satellite compilation forwards Features but not LangVersion.
-         https://github.com/dotnet/sdk/issues/56839 -->
-    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <OutputPath>$(MicrosoftAndroidSdkOutDir)</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <DefineConstants>$(DefineConstants);TRACE;HAVE_CECIL;MSBUILD</DefineConstants>
+    <DefineConstants>$(DefineConstants);HAVE_CECIL</DefineConstants>
     <NoWarn>8632</NoWarn>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\..\product.snk</AssemblyOriginatorKeyFile>
@@ -100,9 +96,6 @@
     </Compile>
     <Compile Include="..\Mono.Android\\Android\NativeLibraryReferenceAttribute.cs">
       <Link>Mono.Android\NativeLibraryReferenceAttribute.cs</Link>
-    </Compile>
-    <Compile Include="..\..\build-tools\xa-prep-tasks\Xamarin.Android.BuildTools.PrepTasks\Sleep.cs">
-      <Link>Xamarin.Android.BuildTools.PrepTasks\Sleep.cs</Link>
     </Compile>
   </ItemGroup>
 
