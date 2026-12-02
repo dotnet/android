@@ -60,7 +60,7 @@ namespace Xamarin.Android.Tasks
 						Log.LogDebugMessage ("Deleting File {0}", f);
 						var item = new TaskItem (f.Replace (absDir, root + Path.DirectorySeparatorChar));
 						removedFiles.Add (item);
-						Microsoft.Android.Build.Tasks.Files.SetWriteable (f);
+						Microsoft.Android.Build.Tasks.Files.SetWriteable (TaskEnvironment.Fallback.GetAbsolutePath (f));
 						File.Delete (f);
 					}
 				}
@@ -73,7 +73,7 @@ namespace Xamarin.Android.Tasks
 						if (!knownDirs.Contains (d) && IsDirectoryEmpty (d)) {
 							Log.LogDebugMessage ("Deleting Directory {0}", d);
 							removedDirectories.Add (new TaskItem(d));
-							Microsoft.Android.Build.Tasks.Files.SetDirectoryWriteable (d);
+							Microsoft.Android.Build.Tasks.Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (d));
 							System.IO.Directory.Delete (d);
 						}
 					}

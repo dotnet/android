@@ -43,6 +43,11 @@ namespace Microsoft.Android.Tasks
 
 			cmd.AppendSwitchIfNotNull ("-J-Dfile.encoding=", "UTF8");
 
+			// JDK 24+ warns when code in unnamed modules, such as Java agents injected into javac, uses native access
+			if (Version.TryParse (JdkVersion, out var jdkVersion) && jdkVersion.Major >= 24) {
+				cmd.AppendSwitch ("-J--enable-native-access=ALL-UNNAMED");
+			}
+
 			cmd.AppendFileNameIfNotNull (string.Format (CultureInfo.InvariantCulture, "@{0}", TemporarySourceListFile));
 
 			if (int.TryParse (JavacSourceVersion, CultureInfo.InvariantCulture, out int sourceVersion) &&

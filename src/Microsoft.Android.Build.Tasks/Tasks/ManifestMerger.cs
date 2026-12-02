@@ -85,7 +85,7 @@ namespace Microsoft.Android.Tasks
 				var ms = MemoryStreamPool.Shared.Rent ();
 				try {
 					m.Save (Log, ms, removeNodes: true);
-					if (!Files.CopyIfStreamChanged (ms, OutputManifestFile)) {
+					if (!Files.CopyIfStreamChanged (ms, TaskEnvironment.Fallback.GetAbsolutePath (OutputManifestFile), TaskEnvironment.Fallback)) {
 						// NOTE: We still need to update the timestamp on this file, or the target would run again
 						File.SetLastWriteTimeUtc (OutputManifestFile, DateTime.UtcNow);
 					}

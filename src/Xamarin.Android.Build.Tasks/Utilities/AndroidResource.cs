@@ -11,6 +11,7 @@ using System.Xml.Linq;
 using System.Xml.XPath;
 using Xamarin.Android.Tasks;
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 
 namespace Monodroid {
 	static class AndroidResource {
@@ -28,7 +29,7 @@ namespace Monodroid {
 					xw.WriteNode (doc.CreateNavigator (), false);
 					xw.Flush ();
 					sw.Flush ();
-					return Files.CopyIfStreamChanged (sw.BaseStream, filename);
+					return Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (filename), TaskEnvironment.Fallback);
 				}
 			} catch (Exception e) {
 				logMessage?.Invoke (TraceLevel.Warning, string.Format (CultureInfo.CurrentCulture, Xamarin.Android.Tasks.Properties.Resources.XA1001, filename, e.Message));

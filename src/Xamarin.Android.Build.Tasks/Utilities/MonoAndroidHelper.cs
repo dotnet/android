@@ -243,15 +243,15 @@ namespace Xamarin.Android.Tasks
 
 		public static bool CopyAssemblyAndSymbols (string source, string destination, TaskEnvironment taskEnvironment)
 		{
-			bool changed = Files.CopyIfChanged (source, destination, taskEnvironment);
-			var mdb = source + ".mdb";
+			bool changed = Files.CopyIfChanged (taskEnvironment.GetAbsolutePath (source), taskEnvironment.GetAbsolutePath (destination), taskEnvironment);
+			var mdb = taskEnvironment.GetAbsolutePath (source + ".mdb");
 			if (File.Exists (mdb)) {
-				var mdbDestination = destination + ".mdb";
+				var mdbDestination = taskEnvironment.GetAbsolutePath (destination + ".mdb");
 				Files.CopyIfChanged (mdb, mdbDestination, taskEnvironment);
 			}
-			var pdb = Path.ChangeExtension (source, "pdb");
+			var pdb = taskEnvironment.GetAbsolutePath (Path.ChangeExtension (source, "pdb"));
 			if (File.Exists (pdb) && Files.IsPortablePdb (pdb)) {
-				var pdbDestination = Path.ChangeExtension (destination, "pdb");
+				var pdbDestination = taskEnvironment.GetAbsolutePath (Path.ChangeExtension (destination, "pdb"));
 				Files.CopyIfChanged (pdb, pdbDestination, taskEnvironment);
 			}
 			return changed;
@@ -260,7 +260,7 @@ namespace Xamarin.Android.Tasks
 		public static ZipArchive ReadZipFile (string filename)
 		{
 			try {
-				return Files.ReadZipFile (filename);
+				return Files.ReadZipFile (TaskEnvironment.Fallback.GetAbsolutePath (filename));
 			} catch (InvalidDataException ex) {
 				throw new InvalidDataException ($"There was an error opening {filename}. The file is probably corrupt. Try deleting it and building again. {ex.Message}", ex);
 			}
@@ -300,7 +300,7 @@ namespace Xamarin.Android.Tasks
 					writer.WriteLine ($"{i.Key};{i.Value}");
 				}
 				writer.Flush ();
-				return Files.CopyIfStreamChanged (writer.BaseStream, mapFile);
+				return Files.CopyIfStreamChanged (writer.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (mapFile), TaskEnvironment.Fallback);
 			}
 		}
 		public static Dictionary<string, HashSet<string>> LoadCustomViewMapFile (IBuildEngine4 engine, string mapFile)
@@ -320,7 +320,7 @@ namespace Xamarin.Android.Tasks
 						writer.WriteLine ($"{i.Key};{v}");
 				}
 				writer.Flush ();
-				return Files.CopyIfStreamChanged (writer.BaseStream, mapFile);
+				return Files.CopyIfStreamChanged (writer.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (mapFile), TaskEnvironment.Fallback);
 			}
 		}
 

@@ -18,6 +18,8 @@ namespace Xamarin.Android.Build.Tests
 	[TestClass]
 	public class IncrementalBuildTest : BaseTest
 	{
+		static string HashFile (string path) => Files.HashFile (TaskEnvironment.Fallback.GetAbsolutePath (path));
+
 		[TestMethod]
 		public void AaptRulesRemainInR8ConfigurationAfterIncrementalBuild ()
 		{
@@ -340,14 +342,14 @@ namespace Xamarin.Android.Build.Tests
 					Path.Combine (outputDirectory, $"{proj.PackageName}-Signed.aab"),
 					Path.Combine (outputDirectory, $"{proj.PackageName}-Signed.apk"),
 				];
-				var packageHashes = packages.Select (Files.HashFile).ToArray ();
+				var packageHashes = packages.Select (HashFile).ToArray ();
 				var packageWriteTimes = packages.Select (File.GetLastWriteTimeUtc).ToArray ();
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "second build failed");
 				b.Output.AssertTargetIsSkipped ("CoreCompile");
 				b.Output.AssertTargetIsSkipped ("_Sign");
 				b.Output.AssertTargetIsSkipped (compilationTarget);
-				CollectionAssert.AreEqual (packageHashes, packages.Select (Files.HashFile).ToArray (), "An unchanged build should preserve package contents.");
+				CollectionAssert.AreEqual (packageHashes, packages.Select (HashFile).ToArray (), "An unchanged build should preserve package contents.");
 				CollectionAssert.AreEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build should not rewrite packages.");
 
 				// A timestamp-only touch can produce identical binaries and legitimately skip signing.
@@ -361,16 +363,16 @@ namespace Xamarin.Android.Build.Tests
 					b.Output.AssertTargetIsPartiallyBuilt ("_CompressAssemblies");
 				}
 				for (int i = 0; i < packages.Length; i++) {
-					Assert.AreNotEqual (packageHashes [i], Files.HashFile (packages [i]), $"Changing reachable code should update {packages [i]}.");
+					Assert.AreNotEqual (packageHashes [i], HashFile (packages [i]), $"Changing reachable code should update {packages [i]}.");
 				}
-				packageHashes = packages.Select (Files.HashFile).ToArray ();
+				packageHashes = packages.Select (HashFile).ToArray ();
 				packageWriteTimes = packages.Select (File.GetLastWriteTimeUtc).ToArray ();
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "fourth build failed");
 				b.Output.AssertTargetIsSkipped ("CoreCompile");
 				b.Output.AssertTargetIsSkipped (compilationTarget);
 				b.Output.AssertTargetIsSkipped ("_Sign");
-				CollectionAssert.AreEqual (packageHashes, packages.Select (Files.HashFile).ToArray (), "An unchanged build after a code change should preserve package contents.");
+				CollectionAssert.AreEqual (packageHashes, packages.Select (HashFile).ToArray (), "An unchanged build after a code change should preserve package contents.");
 				CollectionAssert.AreEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build after a code change should not rewrite packages.");
 			}
 		}
@@ -1909,7 +1911,7 @@ namespace Lib2
 					Assert.IsTrue (File.Exists (typemap), "The managed application type map should be generated.");
 					string apk = Directory.GetFiles (Path.Combine (projectDirectory, proj.OutputPath), "*-Signed.apk", SearchOption.AllDirectories).Single ();
 					DateTime apkWriteTime = File.GetLastWriteTimeUtc (apk);
-					string apkHash = Files.HashFile (apk);
+					string apkHash = HashFile (apk);
 
 					// Change managed code without changing any Java type mappings.
 					proj.MainActivity = proj.MainActivity.Replace ("clicks", "CLICKS");
@@ -1920,7 +1922,7 @@ namespace Lib2
 					b.Output.AssertTargetIsSkipped ("_BuildApkFastDev");
 					b.Output.AssertTargetIsSkipped ("_Sign");
 					Assert.AreEqual (apkWriteTime, File.GetLastWriteTimeUtc (apk), $"{apk} should not be rewritten for an incremental C# change.");
-					Assert.AreEqual (apkHash, Files.HashFile (apk), $"{apk} contents should not change.");
+					Assert.AreEqual (apkHash, HashFile (apk), $"{apk} contents should not change.");
 				}
 			}
 		}
@@ -1958,7 +1960,7 @@ namespace Lib2
 				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
 				var output = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.ProjectName}.dll");
 				Assert.IsTrue (File.Exists (output));
-				string expectedHash = Files.HashFile (output);
+				string expectedHash = HashFile (output);
 				Guid expectedMvid;
 				using (var assembly = AssemblyDefinition.ReadAssembly (output)) {
 					expectedMvid = assembly.MainModule.Mvid;
@@ -1970,10 +1972,10 @@ namespace Lib2
 				using (var assembly = AssemblyDefinition.ReadAssembly (output)) {
 					if (deterministic) {
 						Assert.AreEqual (expectedMvid, assembly.MainModule.Mvid, "Mvid should match");
-						Assert.AreEqual (expectedHash, Files.HashFile (output), "hash should match");
+						Assert.AreEqual (expectedHash, HashFile (output), "hash should match");
 					} else {
 						Assert.AreNotEqual (expectedMvid, assembly.MainModule.Mvid, "Mvid should *not* match");
-						Assert.AreNotEqual (expectedHash, Files.HashFile (output), "hash should *not* match");
+						Assert.AreNotEqual (expectedHash, HashFile (output), "hash should *not* match");
 					}
 				}
 			}
@@ -2443,12 +2445,12 @@ namespace Lib2
 				b.Output.AssertTargetIsNotSkipped ("_PostTrimmingPipeline");
 				var linkedAssembly = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, MonoAndroidHelper.AbiToRid (abi), "linked", $"{proj.ProjectName}.dll");
 				Assert.IsTrue (File.Exists (linkedAssembly), "The post-trimming pipeline should operate on the linked application assembly.");
-				var assemblyHash = Files.HashFile (linkedAssembly);
+				var assemblyHash = HashFile (linkedAssembly);
 				var assemblyWriteTime = File.GetLastWriteTimeUtc (linkedAssembly);
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "second build should succeed");
 				b.Output.AssertTargetIsSkipped ("_PostTrimmingPipeline");
-				Assert.AreEqual (assemblyHash, Files.HashFile (linkedAssembly), "A no-change build should preserve the linked assembly.");
+				Assert.AreEqual (assemblyHash, HashFile (linkedAssembly), "A no-change build should preserve the linked assembly.");
 				Assert.AreEqual (assemblyWriteTime, File.GetLastWriteTimeUtc (linkedAssembly), "A no-change build should not rewrite the linked assembly.");
 
 				foreach (string keepAlives in new [] { "false", "true" }) {
