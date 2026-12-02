@@ -696,9 +696,6 @@ public class TypeMapProguardTargetsTests : BaseTest
 	static string TypeRules (params string [] names) =>
 		string.Concat (names.Select (name => $"-keep class {name}\n-keep interface {name}\n"));
 
-	static string MemberRules (params string [] names) =>
-		string.Concat (names.Select (name => $"-keepclassmembers class {name} {{ *; }}\n-keepclassmembers interface {name} {{ *; }}\n"));
-
 	string CreateProject (string runtime, params string [] sourceItems)
 	{
 		var targets = Path.Combine (RepositoryDirectory (), "src", "Xamarin.Android.Build.Tasks", "Microsoft.Android.Sdk", "targets", "Microsoft.Android.Sdk.TypeMap.Proguard.targets");

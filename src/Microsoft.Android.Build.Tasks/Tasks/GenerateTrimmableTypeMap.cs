@@ -441,7 +441,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			}
 
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
-			string physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
+			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
 			string? dir = Path.GetDirectoryName (physicalOutputPath);
 			if (!string.IsNullOrEmpty (dir)) {
 				Directory.CreateDirectory (dir);
@@ -474,7 +474,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
-			string physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
+			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
 			string? dir = Path.GetDirectoryName (physicalOutputPath);
 			if (!string.IsNullOrEmpty (dir)) {
 				Directory.CreateDirectory (dir);

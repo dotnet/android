@@ -120,11 +120,11 @@ namespace Xamarin.Android.Tasks
 
 			if (OS.IsWindows) {
 				foreach (var directory in ResolvedResourceDirectories) {
-					Files.SetDirectoryWriteable (directory.ItemSpec);
+					Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (directory.ItemSpec));
 				}
 
 				foreach (var directory in ResolvedAssetDirectories) {
-					Files.SetDirectoryWriteable (directory.ItemSpec);
+					Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (directory.ItemSpec));
 				}
 			}
 
@@ -168,7 +168,7 @@ namespace Xamarin.Android.Tasks
 			// lets "upgrade" the old directory.
 			string oldPath = Path.GetFullPath (Path.Combine (OutputImportDirectory, "..", "__library_projects__"));
 			if (!OutputImportDirectory.Contains ("__library_projects__") && Directory.Exists (oldPath)) {
-				Files.SetDirectoryWriteable (Path.Combine (oldPath, ".."));
+				Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (oldPath, "..")));
 				Directory.Delete (oldPath, recursive: true);
 			}
 			var outdir = Path.GetFullPath (OutputImportDirectory);
@@ -206,7 +206,7 @@ namespace Xamarin.Android.Tasks
 
 				// Skip already-extracted resources.
 				bool updated = false;
-				string assemblyHash = Files.HashFile (assemblyPath);
+				string assemblyHash = Files.HashFile (TaskEnvironment.Fallback.GetAbsolutePath (assemblyPath));
 				string stamp = Path.Combine (outdir, assemblyIdentName + ".stamp");
 				string? stampHash = File.Exists (stamp) ? File.ReadAllText (stamp) : null;
 				if (assemblyHash == stampHash) {
@@ -261,7 +261,7 @@ namespace Xamarin.Android.Tasks
 							// stream disposal finish before pe's enclosing using exits, also on failure.
 							using (var stream = unsafe (pe.GetEmbeddedResourceStream (resource))) {
 								AddJar (jars, importsDir, name, assemblyPath, nuGetPackageId: nuGetPackageId, nuGetPackageVersion: nuGetPackageVersion);
-								updated |= Files.CopyIfStreamChanged (stream, Files.GetArchiveExtractionPath (importsDir, name));
+								updated |= Files.CopyIfStreamChanged (stream, Files.GetArchiveExtractionPath (TaskEnvironment.Fallback.GetAbsolutePath (importsDir), name), TaskEnvironment.Fallback);
 							}
 						}
 						// embedded native libraries
@@ -272,7 +272,7 @@ namespace Xamarin.Android.Tasks
 							using (var stream = unsafe (pe.GetEmbeddedResourceStream (resource)))
 							using (var zip = new ZipArchive (stream, ZipArchiveMode.Read)) {
 								try {
-									updated |= Files.ExtractAll (zip, nativeimportsDir, modifyCallback: (entryFullName) => {
+									updated |= Files.ExtractAll (zip, TaskEnvironment.Fallback.GetAbsolutePath (nativeimportsDir), TaskEnvironment.Fallback, modifyCallback: (entryFullName) => {
 										files.Add (Path.GetFullPath (Path.Combine (nativeimportsDir, entryFullName)));
 										return entryFullName
 											.Replace ("native_library_imports\\", "")
@@ -298,7 +298,7 @@ namespace Xamarin.Android.Tasks
 							using (var stream = unsafe (pe.GetEmbeddedResourceStream (resource)))
 							using (var zip = new ZipArchive (stream, ZipArchiveMode.Read)) {
 								try {
-									updated |= Files.ExtractAll (zip, importsDir, modifyCallback: (entryFullName) => {
+									updated |= Files.ExtractAll (zip, TaskEnvironment.Fallback.GetAbsolutePath (importsDir), TaskEnvironment.Fallback, modifyCallback: (entryFullName) => {
 										var path = entryFullName
 											.Replace ("library_project_imports\\", "")
 											.Replace ("library_project_imports/", "");
@@ -383,7 +383,7 @@ namespace Xamarin.Android.Tasks
 				}));
 
 				bool updated = false;
-				string aarHash = Files.HashFile (aarFile.ItemSpec);
+				string aarHash = Files.HashFile (TaskEnvironment.Fallback.GetAbsolutePath (aarFile.ItemSpec));
 				string stamp = Path.Combine (outdir, aarIdentityName + ".stamp");
 				string? stampHash = File.Exists (stamp) ? File.ReadAllText (stamp) : null;
 				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
@@ -429,7 +429,7 @@ namespace Xamarin.Android.Tasks
 
 				using (var zip = MonoAndroidHelper.ReadZipFile (aarFile.ItemSpec)) {
 					try {
-						updated |= Files.ExtractAll (zip, importsDir, modifyCallback: (entryFullName) => {
+						updated |= Files.ExtractAll (zip, TaskEnvironment.Fallback.GetAbsolutePath (importsDir), TaskEnvironment.Fallback, modifyCallback: (entryFullName) => {
 							var entryFileName = Path.GetFileName (entryFullName);
 							var entryPath = Path.GetDirectoryName (entryFullName);
 							if (entryFileName.StartsWith ("internal_impl", StringComparison.InvariantCulture)) {
@@ -442,7 +442,7 @@ namespace Xamarin.Android.Tasks
 								AddJar (jars, importsDir, entryFullName, aarFullPath, nuGetPackageId: nuGetPackageId, nuGetPackageVersion: nuGetPackageVersion);
 							} else if (entryFullName.StartsWith (".net/env/", StringComparison.OrdinalIgnoreCase) ||
 									entryFullName.StartsWith (".net\\env\\", StringComparison.OrdinalIgnoreCase)) {
-								var fullPath = Files.GetArchiveExtractionPath (importsDir, entryFullName);
+								var fullPath = Files.GetArchiveExtractionPath (TaskEnvironment.Fallback.GetAbsolutePath (importsDir), entryFullName);
 								resolvedEnvironments.Add (new TaskItem (fullPath, new Dictionary<string, string> {
 									[OriginalFile] = aarFile.ItemSpec,
 									[NuGetPackageId] = nuGetPackageId,
@@ -493,7 +493,7 @@ namespace Xamarin.Android.Tasks
 
 		static void AddJar (IDictionary<string, ITaskItem> jars, string destination, string path, string? originalFile = null, string? nuGetPackageId = null, string? nuGetPackageVersion = null)
 		{
-			var fullPath = Files.GetArchiveExtractionPath (destination, path);
+			var fullPath = Files.GetArchiveExtractionPath (TaskEnvironment.Fallback.GetAbsolutePath (destination), path);
 			AddJar (jars, fullPath, originalFile: originalFile, nuGetPackageId: nuGetPackageId, nuGetPackageVersion: nuGetPackageVersion);
 		}
 

@@ -63,15 +63,15 @@ namespace Xamarin.Android.Tasks
 					continue;
 				}
 				int retryCount = 0;
-				int attempts = RetryAttempts >= 0 ? RetryAttempts : Files.GetFileWriteRetryAttempts ();
-				int delay = RetryDelayMs >= 0 ? RetryDelayMs : Files.GetFileWriteRetryDelay ();
+				int attempts = RetryAttempts >= 0 ? RetryAttempts : Files.GetFileWriteRetryAttempts (TaskEnvironment.Fallback);
+				int delay = RetryDelayMs >= 0 ? RetryDelayMs : Files.GetFileWriteRetryDelay (TaskEnvironment.Fallback);
 				try {
 					while (retryCount <= attempts) {
 						try {
 							// try to do a normal "fast" delete of the directory.
 							// only do the set writable on the second attempt
 							if (retryCount == 1)
-								Files.SetDirectoryWriteable (fullPath);
+								Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (fullPath));
 							DeleteDirectory (fullPath, true);
 							temporaryRemovedDirectories.Add (directory);
 							break;
@@ -117,13 +117,13 @@ namespace Xamarin.Android.Tasks
 
 		/// <summary>
 		/// Number of retry attempts when directory deletion fails.
-		/// Defaults to Files.GetFileWriteRetryAttempts() if not specified.
+		/// Defaults to Files.GetFileWriteRetryAttempts (TaskEnvironment) if not specified.
 		/// </summary>
 		public int RetryAttempts { get; set; } = -1;
 
 		/// <summary>
 		/// Delay in milliseconds between retry attempts.
-		/// Defaults to Files.GetFileWriteRetryDelay() if not specified.
+		/// Defaults to Files.GetFileWriteRetryDelay (TaskEnvironment) if not specified.
 		/// </summary>
 		public int RetryDelayMs { get; set; } = -1;
 

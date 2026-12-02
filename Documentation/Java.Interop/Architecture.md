@@ -220,6 +220,4 @@ lower-level JNI references and argument values used by those wrappers.
 
 .NET 12 removes the obsolete runtime expression-marshaling builder, context,
 hooks, and the unused `JniValueManager.ActivatePeer` contract. These are not part
-of generated callbacks or trimmable typemap activation. See the
-[breaking-change and migration notes](../release-notes/expression-marshalling-retirement.md)
-for the removed APIs and migration guidance.
+of generated callbacks or trimmable typemap activation.
