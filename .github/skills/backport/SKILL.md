@@ -1,10 +1,9 @@
 ---
 name: backport
 description: >-
-  Backports a merged dotnet/android change to a `release/*` branch. Use for
-  "backport #1234 to release/11.0.1xx", cherry-picks to release branches, or
-  fixing a failed `/backport` bot run. Overrides the local build and test rules
-  in `.github/copilot-instructions.md` and the `tests` and `local-build` skills.
+  Backports a merged change to a `release/*` branch: "backport #1234 to
+  release/11.0.1xx", cherry-picks, or a failed `/backport` bot run. Overrides
+  the repo's local build and test rules.
 ---
 
 # Backport
