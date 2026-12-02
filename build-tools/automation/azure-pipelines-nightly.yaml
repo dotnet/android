@@ -255,8 +255,8 @@ stages:
 
     - template: /build-tools/automation/yaml-templates/start-stop-emulator.yaml
       parameters:
-        # Use SwiftShader to avoid host-GPU crashes during locale framework restarts.
-        emulatorMSBuildArgs: -p:TestAvdShowWindow=false
+        # Try SwiftShader to mitigate SurfaceFlinger crashes during locale restarts.
+        emulatorMSBuildArgs: -p:TestAvdShowWindow=true '-p:TestAvdExtraBootArgs=-gpu swiftshader'
 
     - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml
       parameters:
