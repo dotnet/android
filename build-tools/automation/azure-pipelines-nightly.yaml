@@ -78,6 +78,30 @@ stages:
     timeoutInMinutes: 180
     strategy:
       matrix:
+        Android34-x86_64:
+          avdApiLevel: 34
+          avdAbi: x86_64
+          avdType: google_apis
+        Android35-x86_64:
+          avdApiLevel: 35
+          avdAbi: x86_64
+          avdType: google_apis
+        Android36-x86_64:
+          avdApiLevel: 36
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37-x86_64:
+          avdApiLevel: '37.0'
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37_1-x86_64:
+          avdApiLevel: '37.1'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
+        Android37_2-x86_64:
+          avdApiLevel: '37.2'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
         Android24-x86_64:
           avdApiLevel: 24
           avdAbi: x86_64
