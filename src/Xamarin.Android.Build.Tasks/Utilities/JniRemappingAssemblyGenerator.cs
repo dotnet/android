@@ -265,28 +265,6 @@ namespace Xamarin.Android.Tasks
 			this.methodReplacementsInput = methodReplacements ?? throw new ArgumentNullException (nameof (methodReplacements));
 		}
 
-		/// <summary>
-		/// Orders UTF-8 encoded names exactly the way the native lookup's <c>memcmp</c>-based
-		/// comparison does, so the runtime can binary-search the emitted tables.
-		/// </summary>
-		internal static int CompareUtf8 (byte [] left, byte [] right)
-		{
-			int min = Math.Min (left.Length, right.Length);
-			for (int i = 0; i < min; i++) {
-				if (left [i] != right [i]) {
-					return left [i] < right [i] ? -1 : 1;
-				}
-			}
-
-			if (left.Length == right.Length) {
-				return 0;
-			}
-
-			return left.Length < right.Length ? -1 : 1;
-		}
-
-		static byte [] Utf8 (string str) => str.IsNullOrEmpty () ? [] : Encoding.UTF8.GetBytes (str);
-
 		GeneratedTables Init ()
 		{
 			if (typeReplacementsInput == null) {
@@ -308,89 +286,82 @@ namespace Xamarin.Android.Tasks
 
 		List<StructureInstance<JniRemappingTypeReplacementEntry>> MakeTypeReplacements (List<JniRemappingTypeReplacement> input)
 		{
-			var sorted = new List<(byte [] key, JniRemappingTypeReplacement replacement)> (input.Count);
-			foreach (JniRemappingTypeReplacement tr in input) {
-				sorted.Add ((Utf8 (tr.From), tr));
-			}
-			sorted.Sort ((l, r) => CompareUtf8 (l.key, r.key));
-
-			var ret = new List<StructureInstance<JniRemappingTypeReplacementEntry>> (sorted.Count);
-			foreach ((byte [] key, JniRemappingTypeReplacement tr) in sorted) {
+			var typeReplacements = new List<StructureInstance<JniRemappingTypeReplacementEntry>> ();
+			foreach (JniRemappingTypeReplacement mtr in input) {
 				var entry = new JniRemappingTypeReplacementEntry {
-					name = MakeJniRemappingString (tr.From, key),
-					replacement = tr.To,
+					name = MakeJniRemappingString (mtr.From),
+					replacement = mtr.To,
 				};
 
-				ret.Add (new StructureInstance<JniRemappingTypeReplacementEntry> (jniRemappingTypeReplacementEntryStructureInfo, entry));
+				typeReplacements.Add (new StructureInstance<JniRemappingTypeReplacementEntry> (jniRemappingTypeReplacementEntryStructureInfo, entry));
 			}
+			typeReplacements.Sort ((StructureInstance<JniRemappingTypeReplacementEntry> l, StructureInstance<JniRemappingTypeReplacementEntry> r) => l.Instance.name.str.CompareTo (r.Instance.name.str));
 
-			return ret;
+			return typeReplacements;
 		}
 
 		List<StructureInstance<JniRemappingIndexTypeEntry>> MakeMethodIndex ()
 		{
-			var types = new Dictionary<string, (byte [] key, List<(byte [] nameKey, byte [] signatureKey, JniRemappingMethodReplacement method)> methods)> (StringComparer.Ordinal);
+			var methodIndexTypes = new List<StructureInstance<JniRemappingIndexTypeEntry>> ();
+			var types = new Dictionary<string, StructureInstance<JniRemappingIndexTypeEntry>> (StringComparer.Ordinal);
 
 			foreach (JniRemappingMethodReplacement mmr in methodReplacementsInput) {
-				if (!types.TryGetValue (mmr.SourceType, out var typeEntry)) {
-					typeEntry = (Utf8 (mmr.SourceType), new List<(byte [], byte [], JniRemappingMethodReplacement)> ());
+				if (!types.TryGetValue (mmr.SourceType, out StructureInstance<JniRemappingIndexTypeEntry> typeEntry)) {
+					var entry = new JniRemappingIndexTypeEntry {
+						name = MakeJniRemappingString (mmr.SourceType),
+						MethodsArraySymbolName = MakeMethodsArrayName (mmr.SourceType),
+						TypeMethods = new List<StructureInstance<JniRemappingIndexMethodEntry>> (),
+					};
+
+					typeEntry = new StructureInstance<JniRemappingIndexTypeEntry> (jniRemappingIndexTypeEntryStructureInfo, entry);
+					methodIndexTypes.Add (typeEntry);
 					types.Add (mmr.SourceType, typeEntry);
 				}
 
-				typeEntry.methods.Add ((Utf8 (mmr.SourceMethod), Utf8 (mmr.SourceMethodSignature), mmr));
-			}
-
-			var sortedTypes = new List<KeyValuePair<string, (byte [] key, List<(byte [] nameKey, byte [] signatureKey, JniRemappingMethodReplacement method)> methods)>> (types);
-			sortedTypes.Sort ((l, r) => CompareUtf8 (l.Value.key, r.Value.key));
-
-			var ret = new List<StructureInstance<JniRemappingIndexTypeEntry>> (sortedTypes.Count);
-			for (int typeIndex = 0; typeIndex < sortedTypes.Count; typeIndex++) {
-				var kvp = sortedTypes [typeIndex];
-				var methods = kvp.Value.methods;
-				methods.Sort ((l, r) => {
-					int cmp = CompareUtf8 (l.nameKey, r.nameKey);
-					return cmp != 0 ? cmp : CompareUtf8 (l.signatureKey, r.signatureKey);
-				});
-
-				var typeMethods = new List<StructureInstance<JniRemappingIndexMethodEntry>> (methods.Count);
-				foreach ((byte [] nameKey, byte [] signatureKey, JniRemappingMethodReplacement mmr) in methods) {
-					var method = new JniRemappingIndexMethodEntry {
-						name = MakeJniRemappingString (mmr.SourceMethod, nameKey),
-						signature = MakeJniRemappingString (mmr.SourceMethodSignature, signatureKey),
-						replacement = new JniRemappingReplacementMethod {
-							target_type = mmr.TargetType,
-							target_name = mmr.TargetMethod,
-							target_signature = mmr.TargetMethodSignature,
-							is_static = mmr.TargetIsStatic,
-						},
-					};
-
-					typeMethods.Add (new StructureInstance<JniRemappingIndexMethodEntry> (jniRemappingIndexMethodEntryStructureInfo, method));
-				}
-
-				var entry = new JniRemappingIndexTypeEntry {
-					name = MakeJniRemappingString (kvp.Key, kvp.Value.key),
-					method_count = (uint)typeMethods.Count,
-					MethodsArraySymbolName = MakeMembersArrayName ("mm", typeIndex),
-					TypeMethods = typeMethods,
+				var method = new JniRemappingIndexMethodEntry {
+					name = MakeJniRemappingString (mmr.SourceMethod),
+					signature = MakeJniRemappingString (mmr.SourceMethodSignature),
+					replacement = new JniRemappingReplacementMethod {
+						target_type = mmr.TargetType,
+						target_name = mmr.TargetMethod,
+						target_signature = mmr.TargetMethodSignature,
+						is_static = mmr.TargetIsStatic,
+					},
 				};
-				ret.Add (new StructureInstance<JniRemappingIndexTypeEntry> (jniRemappingIndexTypeEntryStructureInfo, entry));
+
+				typeEntry.Instance.TypeMethods.Add (new StructureInstance<JniRemappingIndexMethodEntry> (jniRemappingIndexMethodEntryStructureInfo, method));
 			}
 
-			return ret;
+			foreach (var kvp in types) {
+				kvp.Value.Instance.method_count = (uint)kvp.Value.Instance.TypeMethods.Count;
+				kvp.Value.Instance.TypeMethods.Sort ((StructureInstance<JniRemappingIndexMethodEntry> l, StructureInstance<JniRemappingIndexMethodEntry> r) => l.Instance.name.str.CompareTo (r.Instance.name.str));
+			}
+
+			methodIndexTypes.Sort ((StructureInstance<JniRemappingIndexTypeEntry> l, StructureInstance<JniRemappingIndexTypeEntry> r) => l.Instance.name.str.CompareTo (r.Instance.name.str));
+
+			return methodIndexTypes;
+
+			string MakeMethodsArrayName (string typeName)
+			{
+				return $"mm_{typeName.Replace ('/', '_')}";
+			}
 		}
 
-		static string MakeMembersArrayName (string prefix, int typeIndex)
-		{
-			return $"{prefix}_{typeIndex}";
-		}
-
-		static JniRemappingString MakeJniRemappingString (string str, byte [] utf8)
+		static JniRemappingString MakeJniRemappingString (string str)
 		{
 			return new JniRemappingString {
-				length = (uint)utf8.Length,
+				length = GetLength (str),
 				str = str,
 			};
+		}
+
+		static uint GetLength (string str)
+		{
+			if (String.IsNullOrEmpty (str)) {
+				return 0;
+			}
+
+			return (uint)Encoding.UTF8.GetBytes (str).Length;
 		}
 
 		protected override void Construct (LlvmIrModule module)

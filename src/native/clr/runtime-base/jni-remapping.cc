@@ -1,71 +1,42 @@
-#include <algorithm>
 #include <cstring>
 
+#include <runtime-base/logger.hh>
 #include <runtime-base/jni-remapping.hh>
 
 #include "xamarin-app.hh"
 
 using namespace xamarin::android;
 
-namespace {
-	// The build emits every table sorted by the raw UTF-8 bytes of its `name` (shorter prefix
-	// first), see JniRemappingAssemblyGenerator.CompareUtf8, so that we can binary search here.
-	[[gnu::always_inline]]
-	auto compare (JniRemappingString const& left, const char *right, size_t right_len) noexcept -> int
-	{
-		size_t left_len = left.length;
-		size_t min_len = std::min (left_len, right_len);
-		int ret = min_len == 0 ? 0 : memcmp (left.str, right, min_len);
-		if (ret != 0) {
-			return ret;
-		}
-
-		if (left_len == right_len) {
-			return 0;
-		}
-
-		return left_len < right_len ? -1 : 1;
+[[gnu::always_inline]]
+auto JniRemapping::equal (JniRemappingString const& left, const char *right, size_t right_len) noexcept -> bool
+{
+	if (left.length != static_cast<uint32_t>(right_len) || left.str[0] != *right) {
+		return false;
 	}
 
-	[[gnu::always_inline]]
-	auto equal (JniRemappingString const& left, const char *right, size_t right_len) noexcept -> bool
-	{
-		return left.length == static_cast<uint32_t>(right_len) && (right_len == 0 || memcmp (left.str, right, right_len) == 0);
+	if (memcmp (left.str, right, right_len) == 0) {
+		return true;
 	}
 
-	template<typename TEntry>
-	auto find_first (const TEntry *entries, uint32_t count, const char *name, size_t name_len) noexcept -> const TEntry*
-	{
-		if (entries == nullptr || count == 0) {
-			return nullptr;
-		}
+	return false;
+}
 
-		const TEntry *end = entries + count;
-		const TEntry *entry = std::lower_bound (
-			entries,
-			end,
-			name,
-			[name_len] (TEntry const& e, const char *key) -> bool {
-				return compare (e.name, key, name_len) < 0;
-			}
-		);
-
-		if (entry == end || !equal (entry->name, name, name_len)) {
-			return nullptr;
-		}
-
-		return entry;
+auto JniRemapping::lookup_type (const JniRemappingTypeReplacementEntry *entries, uint32_t count, const char *jniSimpleReference) noexcept -> const char*
+{
+	if (count == 0 || jniSimpleReference == nullptr || *jniSimpleReference == '\0') {
+		return nullptr;
 	}
 
-	auto lookup_type (const JniRemappingTypeReplacementEntry *entries, uint32_t count, const char *jniSimpleReference) noexcept -> const char*
-	{
-		if (count == 0 || jniSimpleReference == nullptr || *jniSimpleReference == '\0') {
-			return nullptr;
-		}
+	size_t ref_len = strlen (jniSimpleReference);
+	for (size_t i = 0uz; i < count; i++) {
+		JniRemappingTypeReplacementEntry const& entry = entries[i];
 
-		const JniRemappingTypeReplacementEntry *entry = find_first (entries, count, jniSimpleReference, strlen (jniSimpleReference));
-		return entry == nullptr ? nullptr : entry->replacement;
+		if (equal (entry.name, jniSimpleReference, ref_len)) {
+			return entry.replacement;
+		}
 	}
+
+	return nullptr;
 }
 
 auto JniRemapping::is_in_use () noexcept -> bool
@@ -94,51 +65,49 @@ auto JniRemapping::lookup_replacement_method_info (const char *jniSourceType, co
 		return nullptr;
 	}
 
-	const JniRemappingIndexTypeEntry *type = find_first (
-		jni_remapping_data.method_replacement_index,
-		jni_remapping_data.method_replacement_index_count,
-		jniSourceType,
-		strlen (jniSourceType)
-	);
+	size_t source_type_len = strlen (jniSourceType);
+
+	const JniRemappingIndexTypeEntry *type = nullptr;
+	for (size_t i = 0uz; i < jni_remapping_data.method_replacement_index_count; i++) {
+		JniRemappingIndexTypeEntry const& entry = jni_remapping_data.method_replacement_index[i];
+
+		if (!equal (entry.name, jniSourceType, source_type_len)) {
+			continue;
+		}
+
+		type = &jni_remapping_data.method_replacement_index[i];
+		break;
+	}
+
 	if (type == nullptr || type->method_count == 0 || type->methods == nullptr) {
 		return nullptr;
 	}
 
 	size_t method_name_len = strlen (jniMethodName);
-	const JniRemappingIndexMethodEntry *first = find_first (type->methods, type->method_count, jniMethodName, method_name_len);
-	if (first == nullptr) {
-		return nullptr;
-	}
+	size_t signature_len = jniMethodSignature == nullptr ? 0uz : strlen (jniMethodSignature);
 
-	const JniRemappingIndexMethodEntry *end = type->methods + type->method_count;
-	const JniRemappingIndexMethodEntry *last = first + 1;
-	while (last != end && equal (last->name, jniMethodName, method_name_len)) {
-		last++;
-	}
+	for (size_t i = 0uz; i < type->method_count; i++) {
+		JniRemappingIndexMethodEntry const& entry = type->methods[i];
 
-	size_t signature_len = jniMethodSignature == nullptr ? static_cast<size_t>(0) : strlen (jniMethodSignature);
-	if (signature_len > 0) {
-		for (const JniRemappingIndexMethodEntry *entry = first; entry != last; entry++) {
-			if (entry->signature.length != 0 && equal (entry->signature, jniMethodSignature, signature_len)) {
-				return &entry->replacement;
-			}
+		if (!equal (entry.name, jniMethodName, method_name_len)) {
+			continue;
 		}
 
-		// Entries may omit the return type, e.g. `(Ljava/lang/String;)`
-		const char *close_paren = strrchr (jniMethodSignature, ')');
-		size_t prefix_len = close_paren == nullptr ? static_cast<size_t>(0) : static_cast<size_t>(close_paren - jniMethodSignature) + 1;
-		if (prefix_len > 0 && prefix_len != signature_len) {
-			for (const JniRemappingIndexMethodEntry *entry = first; entry != last; entry++) {
-				if (entry->signature.length != 0 && equal (entry->signature, jniMethodSignature, prefix_len)) {
-					return &entry->replacement;
-				}
-			}
+		if (entry.signature.length == 0 || equal (entry.signature, jniMethodSignature, signature_len)) {
+			return &type->methods[i].replacement;
 		}
-	}
 
-	for (const JniRemappingIndexMethodEntry *entry = first; entry != last; entry++) {
-		if (entry->signature.length == 0) {
-			return &entry->replacement;
+		const char *sig_end = jniMethodSignature + signature_len;
+		if (*sig_end == ')') {
+			continue;
+		}
+
+		while (sig_end != jniMethodSignature && *sig_end != ')') {
+			sig_end--;
+		}
+
+		if (equal (entry.signature, jniMethodSignature, static_cast<size_t>(sig_end - jniMethodSignature) + 1uz)) {
+			return &type->methods[i].replacement;
 		}
 	}
 
