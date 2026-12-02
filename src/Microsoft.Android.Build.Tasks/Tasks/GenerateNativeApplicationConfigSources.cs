@@ -180,7 +180,7 @@ namespace Microsoft.Android.Tasks
 			var stream = MemoryStreamPool.Shared.Rent ();
 			try {
 				bootstrapBuilder.Write (stream);
-				Files.CopyIfStreamChanged (stream, bootstrapPath);
+				Files.CopyIfStreamChanged (stream, TaskEnvironment.Fallback.GetAbsolutePath (bootstrapPath), TaskEnvironment.Fallback);
 			} finally {
 				MemoryStreamPool.Shared.Return (stream);
 			}

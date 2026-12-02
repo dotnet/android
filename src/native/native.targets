@@ -109,7 +109,7 @@
     <Touch Files="@(_ConfigureRuntimesOutputs)" />
   </Target>
 
-  <!-- TODO: update for the changes -->
+  <!-- TODO: Include all shared NativeAOT sources and headers, such as clr/host/gc-bridge.cc and clr/runtime-base/util.cc. -->
   <Target Name="_FindRuntimeSources">
     <ItemGroup>
       <_RuntimeSources Include="common\include\**\*.hh" />
@@ -132,6 +132,7 @@
       <_RuntimeSources Include="clr\include\runtime-base\android-system.hh" />
       <_RuntimeSources Include="clr\include\shared\log_types.hh" />
       <_RuntimeSources Include="clr\host\host-shared.cc" />
+      <_RuntimeSources Include="clr\host\runtime-environment.cc" />
       <_RuntimeSources Include="clr\runtime-base\android-system-shared.cc" />
       <_RuntimeSources Include="clr\runtime-base\binary-blob-loader.cc" />
       <_RuntimeSources Include="nativeaot\include\**\*.hh" />

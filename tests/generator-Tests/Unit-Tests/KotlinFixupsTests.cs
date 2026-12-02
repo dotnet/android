@@ -6,40 +6,40 @@ using System.Xml.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.Generator.Transformation;
 using MonoDroid.Generation;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
 {
-	[TestFixture]
+	[TestClassAttribute]
 	public class KotlinFixupsTests
 	{
-		[Test]
+		[TestMethodAttribute]
 		public void CreateMethod_EnsureKotlinImplFix ()
 		{
 			var xml = XDocument.Parse ("<package name=\"com.example.test\" jni-name=\"com/example/test\"><class name=\"test\"><method name=\"add-impl\" final=\"false\" /></class></package>");
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
-			KotlinFixups.Fixup (new [] { (GenBase)klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase)klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual ("Add", klass.Methods [0].Name);
 			Assert.IsTrue (klass.Methods [0].IsFinal);
 			Assert.IsFalse (klass.Methods [0].IsVirtual);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void CreateMethod_EnsureKotlinHashcodeFix ()
 		{
 			var xml = XDocument.Parse ("<package name=\"com.example.test\" jni-name=\"com/example/test\"><class name=\"test\"><method name=\"add-h-_1V8i\" final=\"false\" /></class></package>");
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual ("Add", klass.Methods [0].Name);
 			Assert.IsTrue (klass.Methods [0].IsFinal);
 			Assert.IsFalse (klass.Methods [0].IsVirtual);
 		}
 
-		[Test, NonParallelizable]
+		[TestMethodAttribute, DoNotParallelize]
 		public void CollidingHashSiblings_AreDeduplicated ()
 		{
 			// Two Kotlin hash-mangled siblings that erase to the same C# signature
@@ -58,7 +58,7 @@ namespace generatortests
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
 			using var warnings = CaptureWarnings ();
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual (1, klass.Methods.Count, "Duplicate hash-mangled sibling should have been removed.");
 			Assert.AreEqual ("Add", klass.Methods [0].Name);
@@ -66,7 +66,7 @@ namespace generatortests
 			Assert.IsTrue (warnings.Messages.Any (m => m.Contains ("BG8C02")), "Expected BG8C02 warning, got: " + string.Join (Environment.NewLine, warnings.Messages));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void NonCollidingHashSiblings_AreBothKept ()
 		{
 			// Two siblings with distinct parameter lists: both should rename to `Add`
@@ -83,13 +83,13 @@ namespace generatortests
 			</package>");
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual (2, klass.Methods.Count);
 			Assert.IsTrue (klass.Methods.All (m => m.Name == "Add"));
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void MixedCollidingAndUniqueHashSiblings ()
 		{
 			// Three siblings of the same source-name: the long+long pair collide,
@@ -109,14 +109,14 @@ namespace generatortests
 			</package>");
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual (2, klass.Methods.Count);
 			Assert.IsTrue (klass.Methods.All (m => m.Name == "Add"));
 			CollectionAssert.AreEquivalent (new [] { "long", "float" }, klass.Methods.Select (m => m.Parameters [0].RawNativeType).ToArray ());
 		}
 
-		[Test, NonParallelizable]
+		[TestMethodAttribute, DoNotParallelize]
 		public void MangledMethod_CollidesWithNonMangledOverload ()
 		{
 			// A pre-existing non-mangled overload `add(long)` plus a mangled
@@ -135,14 +135,14 @@ namespace generatortests
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
 			using var warnings = CaptureWarnings ();
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual (1, klass.Methods.Count, "Mangled duplicate should have been removed, leaving the pre-existing non-mangled method.");
 			Assert.AreEqual ("add", klass.Methods [0].JavaName, "The kept method should be the non-mangled one.");
 			Assert.IsTrue (warnings.Messages.Any (m => m.Contains ("BG8C02")), "Expected BG8C02 warning.");
 		}
 
-		[Test, NonParallelizable]
+		[TestMethodAttribute, DoNotParallelize]
 		public void MangledMethod_CollidesWithNonMangledOverload_ReversedOrder ()
 		{
 			// Same as above but with the mangled method declared FIRST. The
@@ -160,7 +160,7 @@ namespace generatortests
 			var klass = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("class"), new CodeGenerationOptions ());
 
 			using var warnings = CaptureWarnings ();
-			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList ());
+			KotlinFixups.Fixup (new [] { (GenBase) klass }.ToList (), new CodeGenerationOptions ());
 
 			Assert.AreEqual (1, klass.Methods.Count, "Mangled duplicate should have been removed regardless of source order.");
 			Assert.AreEqual ("add", klass.Methods [0].JavaName, "The non-mangled method should survive regardless of order.");

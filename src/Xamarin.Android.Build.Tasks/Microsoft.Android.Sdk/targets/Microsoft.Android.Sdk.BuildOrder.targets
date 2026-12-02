@@ -86,7 +86,6 @@ properties that determine build ordering.
       _PrepareAssemblies;
       _ResolveSatellitePaths;
       _CheckApkPerAbiFlag;
-      _LintChecks;
       _IncludeNativeSystemLibraries;
       _AndroidGenerateCoreClrBootstrap;
       _CheckGoogleSdkRequirements;
@@ -156,6 +155,7 @@ properties that determine build ordering.
       _SeparateAppExtensionReferences;
       $(ResolveReferencesDependsOn);
       _AddAndroidCustomMetaData;
+      _CategorizeAndroidLibraries;
       _ResolveAars;
     </CoreResolveReferencesDependsOn>
     <ResolveReferencesDependsOn>
@@ -231,7 +231,6 @@ properties that determine build ordering.
       _ExtractAar;
     </_ResolveLibraryProjectsDependsOn>
     <_CompileBindingJavaDependsOnTargets>
-      _AdjustJavacVersionArguments;
       _GetLibraryImports;
       _DetermineBindingJavaLibrariesToCompile;
       _GetJavaPlatformJar;

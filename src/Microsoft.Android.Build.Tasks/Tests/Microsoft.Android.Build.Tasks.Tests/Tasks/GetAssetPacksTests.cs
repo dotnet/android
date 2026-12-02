@@ -1,20 +1,36 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests.Tasks
 {
-	[TestFixture]
+	[TestClass]
+	[DoNotParallelize]
 	public class GetAssetPacksTests : BaseTest
 	{
-		[Test]
-		public void GroupsAssetsByAssetPack ()
+		[TestMethod]
+		[DataRow ("en-US")]
+		[DataRow ("fa-IR")]
+		public void GroupsAssetsByAssetPack (string cultureName)
+		{
+			var culture = CultureInfo.CurrentCulture;
+			try {
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo (cultureName);
+				AssertGroupsAssetsByAssetPack ();
+			} finally {
+				CultureInfo.CurrentCulture = culture;
+			}
+		}
+
+		void AssertGroupsAssetsByAssetPack ()
 		{
 			var dir = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (dir);
@@ -25,7 +41,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 
 			var errors = new List<BuildErrorEventArgs> ();
 			var task = new GetAssetPacks {
-				BuildEngine = new MockBuildEngine (TestContext.Out, errors: errors),
+				BuildEngine = new MockBuildEngine (Console.Out, errors: errors),
 				IntermediateDir = new TaskItem (Path.Combine (dir, "assetpacks")),
 				Assets = [
 					Asset (asset1, "My_Pack1", "OnDemand"),
@@ -46,20 +62,26 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			Assert.AreEqual (Path.Combine (dir, "assetpacks", "My_Pack1", "assetpack.cache"), cacheFile);
 			var lines = File.ReadAllLines (cacheFile);
 			Assert.AreEqual (3, lines.Length);
-			StringAssert.StartsWith ($"{asset1}:", lines [0]);
-			StringAssert.StartsWith ($"{asset2}:", lines [1]);
+			Assert.AreEqual ($"{asset1}:{File.GetLastWriteTimeUtc (asset1).ToString (CultureInfo.InvariantCulture)}", lines [0]);
+			Assert.AreEqual ($"{asset2}:{File.GetLastWriteTimeUtc (asset2).ToString (CultureInfo.InvariantCulture)}", lines [1]);
 			Assert.AreEqual ("OnDemand", lines [2]);
+
+			File.SetLastWriteTimeUtc (cacheFile, new DateTime (2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+			var originalWriteTime = File.GetLastWriteTimeUtc (cacheFile);
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual (originalWriteTime, File.GetLastWriteTimeUtc (cacheFile));
 		}
 
-		[TestCase ("my-pack")]
-		[TestCase ("my.pack")]
-		[TestCase ("my_pack\u0131")]
+		[TestMethod]
+		[DataRow ("my-pack")]
+		[DataRow ("my.pack")]
+		[DataRow ("my_pack\u0131")]
 		public void InvalidAssetPackName (string assetPack)
 		{
 			var dir = Path.Combine (Root, "temp", TestName);
 			var errors = new List<BuildErrorEventArgs> ();
 			var task = new GetAssetPacks {
-				BuildEngine = new MockBuildEngine (TestContext.Out, errors: errors),
+				BuildEngine = new MockBuildEngine (Console.Out, errors: errors),
 				IntermediateDir = new TaskItem (Path.Combine (dir, "assetpacks")),
 				Assets = [Asset (Path.Combine (dir, "a.txt"), assetPack, "")],
 			};

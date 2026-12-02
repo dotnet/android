@@ -2,17 +2,17 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Category ("UsesDevice")]
+[TestClass]
+[TestCategory ("UsesDevice")]
 public class ScopedTypeMapR8Tests : DeviceTest
 {
-	[Test]
+	[TestMethod]
 	public void PreservesJniMembersAndShrinksJavaOnlyDependencies ()
 	{
 		var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (AndroidRuntime.CoreCLR, "scopedr8")) {
@@ -31,7 +31,6 @@ public class ScopedTypeMapR8Tests : DeviceTest
 			package example;
 			public class ScopedBase {
 			    public int inheritedField = 11;
-			    private int privateField = 13;
 			    public static int staticField = 17;
 			    public int inheritedMethod() { return 19; }
 			    protected int protectedMethod() { return 23; }
@@ -70,7 +69,6 @@ public class ScopedTypeMapR8Tests : DeviceTest
 				Require (Invoke ("protectedMethod"), 23);
 				Require (Invoke ("defaultMethod"), 29);
 				Require (ReadField ("inheritedField"), 11);
-				Require (ReadField ("privateField"), 13);
 				var field = Android.Runtime.JNIEnv.GetStaticFieldID (klass, "staticField", "I");
 				Require (Android.Runtime.JNIEnv.GetStaticIntField (klass, field), 17);
 				Console.WriteLine ("${MARKER}");
@@ -105,9 +103,9 @@ public class ScopedTypeMapR8Tests : DeviceTest
 				SearchOption.AllDirectories);
 			Assert.AreEqual (1, memberRuleFiles.Length, "CoreCLR should generate one scoped typemap member configuration.");
 			var memberRules = File.ReadAllText (memberRuleFiles [0]);
-			StringAssert.Contains ("-keepclassmembers class example.ScopedBase { *; }", memberRules);
-			StringAssert.Contains ("-keepclassmembers interface example.ScopedContract { *; }", memberRules);
-			StringAssert.Contains ("-keepclassmembers class example.ScopedPeer { *; }", memberRules);
+			Assert.Contains ("-keepclassmembers class example.ScopedBase { public protected *; native <methods>; }", memberRules);
+			Assert.Contains ("-keepclassmembers interface example.ScopedContract { public protected *; native <methods>; }", memberRules);
+			Assert.Contains ("-keepclassmembers class example.ScopedPeer { public protected *; native <methods>; }", memberRules);
 			var dexFiles = Directory.GetFiles (Path.Combine (projectDirectory, proj.IntermediateOutputPath), "classes*.dex", SearchOption.AllDirectories);
 			Assert.IsNotEmpty (dexFiles);
 			Assert.IsTrue (dexFiles.Any (dex => DexUtils.ContainsClassWithMethod ("Lexample/ScopedPeer;", "keptMethod", "()I", dex, AndroidSdkPath)),
