@@ -113,10 +113,12 @@ namespace Xamarin.Android.Build.Tests {
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.DoesNotContain ("-keepclassmembers class * {", common);
 				Assert.AreSequenceEqual (
+					new [] { "-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }" }.Concat (
 					keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
-						"-keepclassmembers class " + key.Replace ('/', '.') + " { *; }",
-						"-keepclassmembers interface " + key.Replace ('/', '.') + " { *; }",
-					}).ToArray (), File.ReadAllLines (members));
+						"-keepclassmembers class " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
+						"-keepclassmembers interface " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
+					})).ToArray (),
+					File.ReadAllLines (members));
 			} else {
 				Assert.Contains ("-keepclassmembers class * {", common);
 				Assert.Contains ("-keepclassmembers interface * {", common);
@@ -3095,7 +3097,7 @@ namespace Xamarin.Android.Build.Tests {
 				Path.Combine ("proguard", "proguard_typemap_members.cfg"));
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.IsTrue (File.Exists (memberRules));
-				Assert.Contains ("-keepclassmembers class example.JniConstructorPeer { *; }", File.ReadAllText (memberRules));
+				Assert.Contains ("-keepclassmembers class example.JniConstructorPeer { public protected *; native <methods>; }", File.ReadAllText (memberRules));
 			} else {
 				Assert.IsFalse (File.Exists (memberRules));
 			}

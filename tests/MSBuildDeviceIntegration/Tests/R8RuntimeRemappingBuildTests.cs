@@ -444,7 +444,7 @@ namespace Xamarin.Android.Build.Tests
 				memberRules = Directory.GetFiles (intermediate, "proguard_typemap_members.cfg", SearchOption.AllDirectories).Single ();
 				originalMemberRules = File.ReadAllText (memberRules);
 				originalMemberTime = File.GetLastWriteTimeUtc (memberRules);
-				Assert.Contains ("-keepclassmembers class example.Peer { *; }", originalMemberRules);
+				Assert.Contains ("-keepclassmembers class example.Peer { public protected *; native <methods>; }", originalMemberRules);
 			}
 
 			proj.MainActivity = proj.MainActivity.Replace ("peer.First ()", "peer.First () + 1");

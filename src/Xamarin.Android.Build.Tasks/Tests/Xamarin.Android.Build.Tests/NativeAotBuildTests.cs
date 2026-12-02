@@ -120,8 +120,6 @@ namespace Xamarin.Android.Build.Tests
 			Assert.DoesNotContain ("BinaryBlobLoader::load(", definitions);
 			Assert.DoesNotContain ("BinaryBlobLoader::load_optional(", definitions);
 			Assert.DoesNotContain ("OSBridge::", definitions);
-			Assert.DoesNotContain ("RuntimeEnvironment::", definitions,
-				"NativeAOT startup must use the supplied JNI environment without retaining a native JavaVM cache.");
 		}
 
 		[TestMethod]

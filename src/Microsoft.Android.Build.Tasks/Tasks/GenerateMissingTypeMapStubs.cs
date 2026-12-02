@@ -67,7 +67,7 @@ public class GenerateMissingTypeMapStubs : AndroidTask
 
 			using var stream = new MemoryStream ();
 			generator.GenerateEmpty (stream, name);
-			Files.CopyIfStreamChanged (stream, linkedPath);
+			Files.CopyIfStreamChanged (stream, TaskEnvironment.Fallback.GetAbsolutePath (linkedPath), TaskEnvironment.Fallback);
 			Log.LogDebugMessage ($"Generated empty typemap stub for trimmed assembly '{name}'.");
 			stubs.Add (new TaskItem (linkedPath));
 		}

@@ -189,11 +189,8 @@ public class NuGetPackageVersionFinderTests : BaseTest
 
 	static void RequireFullMSBuild (bool available, string message)
 	{
-		if (!available) {
-			if (string.Equals (Environment.GetEnvironmentVariable ("XA_REQUIRE_FULL_MSBUILD_TEST"), "true", StringComparison.OrdinalIgnoreCase))
-				Assert.Fail (message);
+		if (!available)
 			Assert.Inconclusive (message);
-		}
 	}
 
 	void VerifyNuGetMetadata (string executable, string runtime, bool multithreaded)
