@@ -32,6 +32,7 @@ namespace Xamarin.Android.Build.Tests
 	public abstract class LocalizationTests : DeviceTest
 	{
 		static readonly Dictionary<AndroidRuntime, (ProjectBuilder builder, XamarinAndroidApplicationProject proj)> preparedApps = new ();
+		static readonly HashSet<AndroidRuntime> installedRuntimes = new ();
 		// Cache build failures, but let each test recover from a device failure.
 		static readonly Dictionary<AndroidRuntime, ExceptionDispatchInfo> setupFailures = new ();
 
@@ -291,14 +292,23 @@ using System.Globalization;");
 					return;
 				}
 				Console.Out.WriteLine ($"*** The device did not recover after a reboot ({state}); restarting the emulator.");
-				RunAdbCommand ("emu kill", timeout: 60);
-				WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceAttached (refreshCachedValue: true), intervalInMS: 1000);
 			}
+
+			// An `offline` or hung emulator still owns its AVD, so RestartDevice could not launch a new instance.
+			// `emu kill` uses the emulator console, which works even when adbd is not responding.
+			RunAdbCommand ("emu kill", timeout: 60);
+			WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceListed (), intervalInMS: 1000);
 
 			RestartDevice ();
 			AssertHasDevices ();
 			Assert.IsTrue (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state),
 				$"The Android framework did not start after restarting the emulator: {state}. Recovery reason: {reason}");
+		}
+
+		static bool IsDeviceListed ()
+		{
+			var state = RunAdbCommand ("get-state", timeout: 15).Trim ();
+			return state == "device" || state == "offline" || state == "unauthorized";
 		}
 
 		static string GetSystemServerPid () => RunAdbCommand ("shell pidof system_server", timeout: 15).Trim ();
@@ -426,12 +436,14 @@ using System.Globalization;");
 
 			Assert.AreEqual (locale, deviceLocale, $"The command to set the device locale to {locale} failed. Current device locale is {deviceLocale}");
 
-			// Attempt to reinstall the app that was built during fixture setup if it is missing
+			// Install the app built during fixture setup on the first test, so a stale APK from an earlier run
+			// is never tested, and reinstall it later if it went missing (for example after a recovery).
 			var packageOutput = RunAdbCommand ($"shell pm list packages {proj.PackageName}").Trim ();
 			var expectedPackageOutput = $"package:{proj.PackageName}";
-			if (packageOutput != expectedPackageOutput) {
+			if (!installedRuntimes.Contains (runtime) || packageOutput != expectedPackageOutput) {
 				builder.BuildLogFile = $"setup-install-{localeFileSuffix}.log";
 				Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+				installedRuntimes.Add (runtime);
 			}
 
 			RunAdbCommand ($"shell am force-stop --user all {proj.PackageName}");
