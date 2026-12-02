@@ -36,12 +36,12 @@ resources:
   - repository: macios-devtools
     type: github
     name: dotnet/macios-devtools
-    endpoint: public
+    endpoint: 'GitHub - dotnet + NuGet'
     ref: refs/heads/main
   - repository: maui
     type: github
     name: dotnet/maui
-    endpoint: public
+    endpoint: 'GitHub - dotnet + NuGet'
     ref: net11.0
 
 # Global variables
