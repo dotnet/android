@@ -7,7 +7,7 @@ description: >-
 
 # Finish a change
 
-Do these steps in order. Work on the full change against the base branch, including uncommitted and untracked files: `git fetch origin <base>`, `git add -A`, then `git diff --cached $(git merge-base origin/<base> HEAD)`.
+Do these steps in order. Work on the full change against the base branch, including uncommitted and untracked files: `git fetch origin <base>`, `git status`, `git add -A`, then `git diff --cached $(git merge-base origin/<base> HEAD)`. If `git status` shows changes that are not part of the task, ask before you stage them.
 
 For stacked PRs, use the `gh-stack` skill for steps 5–6 of each layer.
 
