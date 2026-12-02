@@ -71,7 +71,9 @@ namespace Java.Interop
 		{
 			// Constructors are never renamed, but their parameter types can be, so the descriptor
 			// still has to be translated.
-			var newMethod = JniPeerMembers.GetReplacementMethodInfo (TargetJniTypeName, "<init>", signature);
+			var newMethod = RuntimeFeature.JniRemapping
+				? JniPeerMembers.GetReplacementMethodInfo (TargetJniTypeName, "<init>", signature)
+				: null;
 			if (newMethod.HasValue) {
 				var info = newMethod.Value;
 				using var t = CreateTargetType (info, TargetJniTypeName);
@@ -142,6 +144,9 @@ namespace Java.Interop
 				var targetSignature = GetTargetMethodSignatureForDiagnostics (info, signature);
 				Console.Error.WriteLine ($"warning: For declared method `{Members.JniPeerTypeName}.{method}.{signature}`, could not find requested method `{targetType}.{targetName}.{targetSignature}`!");
 			}
+			if (!RuntimeFeature.JniRemapping)
+				return JniPeerType.GetInstanceMethod (method, signature);
+
 			newMethod = JniPeerMembers.GetBaseReplacementMethodInfo (DeclaringType, method, signature);
 			if (JniPeerType.TryGetInstanceMethod (method, signature, out var directMethod) &&
 					(!newMethod.HasValue || JniPeerMembers.IsInstanceMethodDeclaredBy (JniPeerType, directMethod, method, signature)))

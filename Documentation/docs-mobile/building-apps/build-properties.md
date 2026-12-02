@@ -1137,11 +1137,14 @@ documentation on [D8 and R8][d8-r8].
 An enum-style property that specifies how `r8` obfuscates Java names when
 [`$(AndroidLinkTool)`](#androidlinktool) is `r8`. Supported values are:
 
-| Value | Behavior |
-|---|---|
-| `private-members` | Preserves Java class and interface names and public or protected member names. Private and package-private members can be obfuscated, and R8 optimization is enabled. |
-| `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
-| `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using generated native remapping tables. Available for trimmed CoreCLR applications that use the LLVM-IR type map. |
+- `private-members` preserves Java class and interface names and public or
+  protected member names. Private and package-private members can be
+  obfuscated, and R8 optimization is enabled.
+- `disabled` disables obfuscation, preserves all Java names, and uses the
+  non-optimizing Android R8 defaults.
+- `runtime-remapping` keeps managed assemblies unchanged and translates JNI
+  type and member lookups using generated native remapping tables. Available
+  for trimmed CoreCLR applications that use the LLVM-IR type map.
 
 This property does not disable R8 code shrinking.
 Generated keep rules preserve bound Java fields accessed from managed code,

@@ -2015,7 +2015,6 @@ because xbuild doesn't support framework reference assemblies.
 		_GetLibraryImports;
 		_SetProguardMappingFileProperty;
 		_CalculateProguardConfigurationFiles;
-		_AndroidPrepareR8JniCompileToDalvikInputs;
 	</_CompileToDalvikDependsOnTargets>
 	<_CompileToDalvikInputs>
 		@(_AndroidMSBuildAllProjects)
@@ -2054,17 +2053,6 @@ because xbuild doesn't support framework reference assemblies.
 	</PropertyGroup>
 </Target>
 
-<Target Name="_AndroidPrepareR8JniCompileToDalvikInputs"
-		Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">
-	<PropertyGroup>
-		<_CompileToDalvikInputs>
-			$(_CompileToDalvikInputs)
-			;@(_ProguardConfiguration)
-			;$(AndroidR8JarPath)
-		</_CompileToDalvikInputs>
-	</PropertyGroup>
-</Target>
-
 <Target Name="_CalculateProguardConfigurationFiles">
   <!-- Support the $(ProguardConfigFiles) property to keep backwards compatibility -->
   <ItemGroup Condition=" '$(ProguardConfigFiles)' != '' ">
@@ -2078,12 +2066,6 @@ because xbuild doesn't support framework reference assemblies.
     <_ProguardConfiguration Include="$(IntermediateOutputPath)proguard\proguard_project_primary.cfg" Condition=" '$(AndroidLinkTool)' != '' " />
     <!-- @(ProguardConfiguration) should be listed last -->
     <_ProguardConfiguration Include="@(ProguardConfiguration)" />
-  </ItemGroup>
-  <!-- Runtime remapping needs the generated keep rules and mapping output even with $(ProguardConfigFiles). -->
-  <ItemGroup Condition=" '$(ProguardConfigFiles)' != '' and '$(AndroidLinkTool)' != '' and '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">
-    <_ProguardConfiguration Include="$(IntermediateOutputPath)proguard\proguard_xamarin.cfg" />
-    <_ProguardConfiguration Include="$(_ProguardProjectConfiguration)" />
-    <_ProguardConfiguration Include="$(IntermediateOutputPath)proguard\proguard_project_primary.cfg" />
   </ItemGroup>
 </Target>
 

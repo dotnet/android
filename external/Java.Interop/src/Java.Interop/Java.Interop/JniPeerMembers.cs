@@ -301,22 +301,6 @@ namespace Java.Interop {
 			return JniEnvironment.Runtime.TypeManager.GetReplacementMethodInfo (jniTypeName, method, signature);
 		}
 
-		static string? GetEffectiveBaseTypeName (JniRuntime.JniTypeManager typeManager, Type baseType)
-		{
-			var baseSignature = typeManager.GetTypeSignature (baseType);
-			string? effectiveBaseType = baseSignature.SimpleReference;
-			if (effectiveBaseType == null)
-				return null;
-
-			var declaredSignature = baseType.GetCustomAttribute<JniTypeSignatureAttribute> (inherit: false);
-			if (declaredSignature == null ||
-					!string.Equals (declaredSignature.SimpleReference, effectiveBaseType, StringComparison.Ordinal)) {
-				return effectiveBaseType;
-			}
-
-			return typeManager.GetReplacementType (effectiveBaseType) ?? effectiveBaseType;
-		}
-
 		static readonly ConditionalWeakTable<JniRuntime.JniTypeManager, ConcurrentDictionary<Type, string[]>> EffectiveBaseTypeNames = new ();
 
 		// Base replacement lookups run for every uncached member lookup, so cache the
@@ -329,7 +313,8 @@ namespace Java.Interop {
 
 			var list = new List<string> ();
 			for (Type? baseType = managedPeerType.BaseType; baseType != null; baseType = baseType.BaseType) {
-				var effectiveBaseType = GetEffectiveBaseTypeName (typeManager, baseType);
+				// The type manager already applies replace-type mappings to the simple reference.
+				var effectiveBaseType = typeManager.GetTypeSignature (baseType).SimpleReference;
 				if (effectiveBaseType != null)
 					list.Add (effectiveBaseType);
 			}
@@ -341,8 +326,6 @@ namespace Java.Interop {
 			ReadOnlySpan<char> method,
 			ReadOnlySpan<char> signature)
 		{
-			if (!RuntimeFeature.JniRemapping)
-				return null;
 			var typeManager = JniEnvironment.Runtime.TypeManager;
 			foreach (var effectiveBaseType in GetEffectiveBaseTypeNames (typeManager, managedPeerType)) {
 				var info = typeManager.GetReplacementMethodInfo (effectiveBaseType, method, signature);

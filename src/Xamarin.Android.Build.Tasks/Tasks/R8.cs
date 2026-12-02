@@ -169,7 +169,7 @@ namespace Xamarin.Android.Tasks
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
 						appcfg.WriteLine ("# ACW keep rules are generated from NativeAOT ILC metadata.");
 						foreach (var java in GetUserJavaTypes ()) {
-							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
+							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
 						}
 					}
 				} else if (!AcwMapFile.IsNullOrEmpty ()) {
@@ -186,7 +186,7 @@ namespace Xamarin.Android.Tasks
 						// User-authored AndroidJavaSource (Bind != true) has no managed peer and is absent
 						// from the acw-map, so keep it explicitly; otherwise shrinking removes it.
 						foreach (var java in GetUserJavaTypes ()) {
-							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
+							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
 						}
 					}
 				}

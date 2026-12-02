@@ -330,8 +330,7 @@ namespace Android.Runtime {
 
 		protected override IEnumerable<Type> GetTypesForSimpleReference (string jniSimpleReference)
 		{
-			string lookupReference = JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference;
-			foreach (var ti in base.GetTypesForSimpleReference (lookupReference))
+			foreach (var ti in base.GetTypesForSimpleReference (jniSimpleReference))
 				yield return ti;
 
 			var t = Java.Interop.TypeManager.GetJavaToManagedType (jniSimpleReference);
@@ -341,8 +340,7 @@ namespace Android.Runtime {
 
 		protected override Type? GetTypeForSimpleReference (string jniSimpleReference)
 		{
-			string lookupReference = JniRemappingLookup.GetReverseType (jniSimpleReference) ?? jniSimpleReference;
-			var type = base.GetTypeForSimpleReference (lookupReference);
+			var type = base.GetTypeForSimpleReference (jniSimpleReference);
 			if (type != null) {
 				return type;
 			}

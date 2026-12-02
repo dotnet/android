@@ -347,15 +347,8 @@ namespace Xamarin.Android.Tasks
 			for (int typeIndex = 0; typeIndex < sortedTypes.Count; typeIndex++) {
 				var kvp = sortedTypes [typeIndex];
 				var methods = kvp.Value.methods;
-				// Keep exact descriptors before parameter-only descriptors and wildcards, matching
-				// the specificity passes used by both native runtimes.
 				methods.Sort ((l, r) => {
 					int cmp = CompareUtf8 (l.nameKey, r.nameKey);
-					if (cmp != 0) {
-						return cmp;
-					}
-					cmp = GetMethodSignatureSpecificity (l.method.SourceMethodSignature).CompareTo (
-						GetMethodSignatureSpecificity (r.method.SourceMethodSignature));
 					return cmp != 0 ? cmp : CompareUtf8 (l.signatureKey, r.signatureKey);
 				});
 
@@ -390,14 +383,6 @@ namespace Xamarin.Android.Tasks
 		static string MakeMembersArrayName (string prefix, int typeIndex)
 		{
 			return $"{prefix}_{typeIndex}";
-		}
-
-		static int GetMethodSignatureSpecificity (string signature)
-		{
-			if (signature.IsNullOrEmpty ()) {
-				return 2;
-			}
-			return signature [signature.Length - 1] == ')' ? 1 : 0;
 		}
 
 		static JniRemappingString MakeJniRemappingString (string str, byte [] utf8)
