@@ -45,11 +45,6 @@ const JniRemappingReplacementMethod* _monodroid_lookup_replacement_method_info (
 	pinvoke_unreachable ();
 }
 
-const char* _monodroid_lookup_reverse_type ([[maybe_unused]] const char *jniSimpleReference)
-{
-	pinvoke_unreachable ();
-}
-
 managed_timing_sequence* monodroid_timing_start ([[maybe_unused]] const char *message)
 {
 	pinvoke_unreachable ();
