@@ -163,6 +163,7 @@ stages:
       emulatorMSBuildArgs: -p:TestAvdExtraBootArgs=-writable-system
       jobName: SystemApplicationTests
       jobTimeout: 120
+      jdkMajorVersion: $(LatestJavaSdkMajorVersion)
       use1ESTemplate: false
       testSteps:
       - template: run-nunit-tests.yaml
