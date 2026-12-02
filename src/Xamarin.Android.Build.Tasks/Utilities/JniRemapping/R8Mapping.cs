@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace Microsoft.Android.Tasks.JniRemapping
+namespace Xamarin.Android.Tasks.JniRemapping
 {
 	interface IJniNameMapping
 	{

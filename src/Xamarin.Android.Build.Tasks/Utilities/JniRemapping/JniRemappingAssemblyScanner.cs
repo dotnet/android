@@ -5,11 +5,10 @@ using System.Collections.Generic;
 using System.Reflection.Metadata;
 
 using Microsoft.Build.Utilities;
-using Microsoft.Android.Tasks;
 
 using Xamarin.Android.Tasks;
 
-namespace Microsoft.Android.Tasks.JniRemapping
+namespace Xamarin.Android.Tasks.JniRemapping
 {
 	/// <summary>
 	/// Reads linked managed metadata to identify JNI mappings that still have managed consumers.

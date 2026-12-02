@@ -9,7 +9,7 @@ using System.Reflection.Emit;
 
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using Microsoft.Android.Tasks;
+using Xamarin.Android.Tasks;
 using NUnit.Framework;
 
 namespace Xamarin.Android.Build.Tests.Tasks

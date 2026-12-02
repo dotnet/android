@@ -12,11 +12,10 @@ using System.Xml;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 
-using Xamarin.Android.Tasks;
-using Microsoft.Android.Tasks.JniRemapping;
+using Xamarin.Android.Tasks.JniRemapping;
 using Properties = Xamarin.Android.Tasks.Properties;
 
-namespace Microsoft.Android.Tasks
+namespace Xamarin.Android.Tasks
 {
 	/// <summary>
 	/// Converts an R8 mapping file into runtime JNI remapping XML without modifying managed
