@@ -56,6 +56,7 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 			string temporaryOutputFile = OutputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp";
 			try {
 				using (var writer = new StreamWriter (temporaryOutputFile, append: false, new UTF8Encoding (false)) { NewLine = "\n" }) {
+					WriteHeader (writer);
 					foreach (var name in classes) {
 						WriteClassRule (writer, name);
 					}
@@ -70,6 +71,10 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 			return !Log.HasLoggedErrors;
 		}
 		return !Log.HasLoggedErrors;
+	}
+
+	protected virtual void WriteHeader (TextWriter writer)
+	{
 	}
 
 	protected virtual void WriteClassRule (TextWriter writer, string name)

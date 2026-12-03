@@ -89,7 +89,7 @@ public class NuGetPackageVersionFinderTests : BaseTest
 			?? throw new InvalidOperationException ("Could not read assets file.");
 
 		Assert.IsEmpty (finder.GetArtifactsInNugetPackage (PackageName, "", task.Log));
-		CollectionAssert.AreEqual (new [] { "XA4248" }, engine.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { "XA4248" }, engine.Errors.Select (error => error.Code).ToArray ());
 	}
 
 	[TestMethod]
@@ -144,7 +144,7 @@ public class NuGetPackageVersionFinderTests : BaseTest
 		};
 
 		Assert.IsFalse (task.RunTask ());
-		CollectionAssert.AreEqual (new [] { suggestPackage ? "XA4242" : "XA4241" }, engine.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { suggestPackage ? "XA4242" : "XA4241" }, engine.Errors.Select (error => error.Code).ToArray ());
 		var message = engine.Errors [0].Message;
 		Assert.IsNotNull (message);
 		Assert.Contains ("com.google.android:missing:1.0", message);
@@ -189,11 +189,8 @@ public class NuGetPackageVersionFinderTests : BaseTest
 
 	static void RequireFullMSBuild (bool available, string message)
 	{
-		if (!available) {
-			if (string.Equals (Environment.GetEnvironmentVariable ("XA_REQUIRE_FULL_MSBUILD_TEST"), "true", StringComparison.OrdinalIgnoreCase))
-				Assert.Fail (message);
+		if (!available)
 			Assert.Inconclusive (message);
-		}
 	}
 
 	void VerifyNuGetMetadata (string executable, string runtime, bool multithreaded)

@@ -55,15 +55,21 @@ CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
 ```text
--keepclassmembers class android.app.Activity { *; }
--keepclassmembers interface android.app.Activity { *; }
--keepclassmembers class example.Outer$Inner { *; }
--keepclassmembers interface example.Outer$Inner { *; }
+-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }
+-keepclassmembers class android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers interface android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers class example.Outer$Inner { public protected *; native <methods>; }
+-keepclassmembers interface example.Outer$Inner { public protected *; native <methods>; }
 ```
 
 This preserves JNI-facing methods, constructors, and fields without also
-preserving every member of Java-only dependencies. R8's member matching
-includes inherited accessible methods and superclass fields. The separate
+preserving every member of Java-only dependencies. Bindings use only public
+and protected Java members, and Java callable wrappers call managed code
+through `native` methods, so private and package-private members are not
+kept by name. The first rule keeps private `[Export]` methods of Java
+callable wrappers. Fields generated for a non-public `[ExportField]` are not
+kept. R8's member matching includes inherited accessible methods and
+superclass fields. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
 classes and their members, reflection-visible interface implementation
 relationships used for managed proxy selection, plus View constructors used by

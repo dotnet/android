@@ -28,18 +28,6 @@
         },
         {
           "CopyOption": "LangIDOnName",
-          "SourceFile": ".\\src\\Xamarin.Installer.Common\\Properties\\Resources.resx",
-          "OutputPath": ".\\src\\Xamarin.Installer.Common\\Properties\\",
-          "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Installer.Common\\Properties\\Resources.resx.lcl"
-        },
-        {
-          "CopyOption": "LangIDOnName",
-          "SourceFile": ".\\src\\Xamarin.Installer.AndroidSDK\\Properties\\Resources.resx",
-          "OutputPath": ".\\src\\Xamarin.Installer.AndroidSDK\\Properties\\",
-          "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Installer.AndroidSDK\\Properties\\Resources.resx.lcl"
-        },
-        {
-          "CopyOption": "LangIDOnName",
           "SourceFile": ".\\src\\Xamarin.Installer.Build.Tasks\\Properties\\Resources.resx",
           "OutputPath": ".\\src\\Xamarin.Installer.Build.Tasks\\Properties\\",
           "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Installer.Build.Tasks\\Properties\\Resources.resx.lcl"

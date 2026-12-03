@@ -45,19 +45,22 @@ public class ResolvedProject
 
 	public static ResolvedProject FromArtifact (Artifact artifact, IProjectResolver resolver)
 	{
-		var project = FromArtifactCore (artifact, resolver);
+		var project = FromArtifactCore (artifact, resolver, new HashSet<string> (StringComparer.Ordinal));
 		project.Resolve ();
 
 		return project;
 	}
 
-	static ResolvedProject FromArtifactCore (Artifact artifact, IProjectResolver resolver)
+	static ResolvedProject FromArtifactCore (Artifact artifact, IProjectResolver resolver, HashSet<string> parentChain)
 	{
+		if (!parentChain.Add (artifact.VersionedArtifactString))
+			throw new InvalidOperationException ($"POM parent cycle detected: '{artifact}' is its own ancestor.");
+
 		var raw = resolver.Resolve (artifact);
 
 		// POM has a parent, resolve it
 		if (raw.TryGetParentPomArtifact (out var parentArtifact)) {
-			var parent = FromArtifactCore (parentArtifact, resolver);
+			var parent = FromArtifactCore (parentArtifact, resolver, parentChain);
 			return new ResolvedProject (raw, parent, resolver);
 		}
 

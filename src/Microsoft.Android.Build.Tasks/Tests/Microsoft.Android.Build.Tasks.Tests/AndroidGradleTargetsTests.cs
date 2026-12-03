@@ -94,8 +94,8 @@ public class AndroidGradleTargetsTests : BaseTest
 
 		AssertInvocation (invocations [0], "clean", hasInitScript: false);
 		AssertInvocation (invocations [1], "assembleRelease", hasInitScript: true);
-		CollectionAssert.Contains (invocations [1], $"ANDROID_HOME={sdk}", "assemble must see the SDK resolved after Clean ran.");
-		CollectionAssert.Contains (invocations [1], $"JAVA_HOME={jdk}", "assemble must see the JDK resolved after Clean ran.");
+		Assert.Contains ($"ANDROID_HOME={sdk}", invocations [1], "assemble must see the SDK resolved after Clean ran.");
+		Assert.Contains ($"JAVA_HOME={jdk}", invocations [1], "assemble must see the JDK resolved after Clean ran.");
 
 		void AssertInvocation (string [] lines, string task, bool hasInitScript)
 		{
@@ -105,7 +105,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			var args = lines.Where (l => l.StartsWith ("ARG=", StringComparison.Ordinal)).Select (l => l.Substring (4)).ToArray ();
 			Assert.AreEqual (task, args [0], string.Join ("\n", lines));
 			if (!hasInitScript) {
-				CollectionAssert.AreEqual (new [] { task, "--no-daemon" }, args);
+				Assert.AreSequenceEqual (new [] { task, "--no-daemon" }, args);
 				return;
 			}
 			Assert.AreEqual (5, args.Length, string.Join ("\n", lines));

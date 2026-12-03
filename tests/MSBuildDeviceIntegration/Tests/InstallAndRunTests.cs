@@ -345,7 +345,7 @@ namespace Xamarin.Android.Build.Tests
 					uncompressedNames.Add (assembly.Name);
 				}
 			}
-			CollectionAssert.IsSubsetOf (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
+			Assert.ContainsAll (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
 				(compressed ? compressedNames : uncompressedNames).ToArray (),
 				$"Both concurrent first-load fixtures must actually be {(compressed ? "compressed" : "uncompressed")} in the installed package.");
 			if (compressed) {
@@ -2851,9 +2851,9 @@ namespace UnnamedProject
 			var installedPackages = standardOutput.Split (
 				new [] { '\r', '\n' },
 				StringSplitOptions.RemoveEmptyEntries);
-			CollectionAssert.DoesNotContain (
-				installedPackages,
+			Assert.DoesNotContain (
 				$"package:{packageName}",
+				installedPackages,
 				$"{packageName} should not remain installed.");
 		}
 
