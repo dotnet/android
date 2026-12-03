@@ -3774,6 +3774,15 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 									Console.WriteLine ($"ARG{i}={Convert.ToBase64String (System.Text.Encoding.UTF8.GetBytes (args [i]))}");
 								Console.Write (new string ('x', 4095) + "\U0001F30D" + new string ('x', 1_000_000));
 								Console.WriteLine ("END_LARGE_OUTPUT");
+								Console.Write (new string ('\uD800', 175_000));
+								Console.Write ('\uD83C');
+								Console.Write ('\uDF0D');
+								Console.WriteLine ("END_SURROGATE_STRING");
+								for (int i = 0; i < 175_000; i++)
+									Console.Write ('\uD800');
+								Console.Write ('\uD83C');
+								Console.Write ('\uDF0D');
+								Console.WriteLine ("END_SURROGATE_CHARS");
 								break;
 							default:
 								throw new ArgumentException ($"Unknown scenario: {args [0]}");
@@ -3805,7 +3814,8 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 					("throw", 0, 134),
 					("thread-throw", 0, 134),
 				]);
-				if (returnType == "void" && runtime == AndroidRuntime.CoreCLR)
+				if ((returnType == "void" && runtime == AndroidRuntime.CoreCLR) ||
+						(returnType == "Task<int>" && runtime == AndroidRuntime.NativeAOT))
 					scenarios.Add (("output", 0, 0));
 			}
 
@@ -3832,6 +3842,10 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 					for (int i = 0; i < expectedArgs.Length; i++)
 						Assert.Contains ($"ARG{i + 2}={Convert.ToBase64String (Encoding.UTF8.GetBytes (expectedArgs [i]))}", outputText);
 					Assert.Contains (new string ('x', 4095) + "\U0001F30D" + new string ('x', 1_000_000) + "END_LARGE_OUTPUT", outputText);
+					Assert.IsTrue (outputText.Contains (new string ('\uFFFD', 175_000) + "\U0001F30D" + "END_SURROGATE_STRING", StringComparison.Ordinal),
+						"A string of unpaired surrogates should be streamed without losing the following surrogate pair.");
+					Assert.IsTrue (outputText.Contains (new string ('\uFFFD', 175_000) + "\U0001F30D" + "END_SURROGATE_CHARS", StringComparison.Ordinal),
+						"Unpaired surrogate characters should be streamed without losing the following surrogate pair.");
 				}
 				if (scenario.Mode == "throw" || scenario.Mode == "thread-throw") {
 					string message = scenario.Mode == "throw" ? "CONSOLE_MAIN_EXCEPTION" : "CONSOLE_THREAD_EXCEPTION";
