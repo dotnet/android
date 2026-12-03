@@ -281,7 +281,7 @@ namespace Xamarin.Android.Build.Tests
 
 				"""));
 
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"class 'acme/orig/MyView': seed name 'a/b/C', final name 'x/y/Z'",
 				"field 'acme/orig/MyView.count': seed name 'a', final name 'd'",
 				"method 'acme/orig/MyView.onClick(android.view.View):void': seed name 'b', final name 'e'",
@@ -289,7 +289,7 @@ namespace Xamarin.Android.Build.Tests
 				"C\tacme/orig/MyView",
 				"F\tacme/orig/MyView\tcount",
 				"M\tacme/orig/MyView\tonClick(android.view.View):void",
-			}).ToArray ());
+			}).ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -335,11 +335,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (mapping.TryGetRenamedField ("acme/orig/MyView", "count", out _));
 			Assert.IsTrue (mapping.TryGetRenamedMethod ("acme/orig/MyView", "onClick", new [] { "android.view.View" }, "void", out _));
 
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/MyView",
 				"F\tacme/orig/MyView\tcount",
 				"M\tacme/orig/MyView\tonClick(android.view.View):void",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -364,7 +364,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 
 			Assert.IsTrue (found);
-			CollectionAssert.AreEqual (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/MyView",
 				expectedMemberEntry,
 			}, mapping.AccessedEntries.ToArray ());
@@ -388,11 +388,11 @@ namespace Xamarin.Android.Build.Tests
 			});
 
 			Assert.IsEmpty (emptySnapshot);
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/MyView",
 				"F\tacme/orig/MyView\tcount",
 				"M\tacme/orig/MyView\tonClick(android.view.View):void",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -416,7 +416,7 @@ namespace Xamarin.Android.Build.Tests
 
 				"""));
 
-			CollectionAssert.AreEqual (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"class 'acme/orig/Missing'",
 				"class 'acme/orig/Removed'",
 				"field 'acme/orig/Members.missingField'",
@@ -445,7 +445,7 @@ namespace Xamarin.Android.Build.Tests
 				"""));
 			R8Mapping final = R8Mapping.Parse (new StringReader (""));
 
-			CollectionAssert.AreEqual (new [] { "class 'acme/orig/MyView'" }, seed.GetReachabilityConflicts (final, new [] { requiredEntry }).ToArray ());
+			Assert.AreSequenceEqual (new [] { "class 'acme/orig/MyView'" }, seed.GetReachabilityConflicts (final, new [] { requiredEntry }).ToArray ());
 		}
 
 		[TestMethod]
@@ -488,11 +488,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual ("second", originalField);
 			Assert.IsTrue (reverse.TryMapMethodByNameOnly ("a/b/C", "b", out string originalMethod));
 			Assert.AreEqual ("invoke", originalMethod);
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/MyView",
 				"F\tacme/orig/MyView\tsecond",
 				"M\tacme/orig/MyView\tinvoke(int):void",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -533,10 +533,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual ("acme/orig/Second", originalClass);
 			Assert.IsTrue (reverse.TryMapField ("a/b/C", "a", out string originalField));
 			Assert.AreEqual ("second", originalField);
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/Second",
 				"F\tacme/orig/Second\tsecond",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -559,10 +559,10 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.IsTrue (reverse.TryMapMethod ("a/b/C", "a", new [] { "int" }, "void", out string originalMethod));
 			Assert.AreEqual ("consume", originalMethod);
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tacme/orig/MyView",
 				"M\tacme/orig/MyView\tconsume(int):void",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -640,7 +640,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual ("com/contoso/Zebra", classes [1].OriginalJniName);
 			Assert.AreEqual ("java.lang.String[]", classes [1].Fields [0].JavaFieldType);
 			Assert.AreEqual ("run", classes [1].Methods [0].OriginalName);
-			CollectionAssert.AreEqual (new [] { "int" }, classes [1].Methods [0].JavaParameterTypes.ToArray ());
+			Assert.AreSequenceEqual (new [] { "int" }, classes [1].Methods [0].JavaParameterTypes.ToArray ());
 		}
 
 		[TestMethod]
@@ -678,10 +678,10 @@ namespace Xamarin.Android.Build.Tests
 
 				"""));
 			string [] required = ["F\tcom/contoso/Peer\tvalue"];
-			CollectionAssert.AreEqual (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"field 'com/contoso/Peer.value': seed name 'a', final name 'c'",
 			}, seed.GetCompatibilityConflicts (final, required).ToArray ());
-			CollectionAssert.AreEqual (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"field 'com/contoso/Peer.value'",
 			}, seed.GetReachabilityConflicts (final, required).ToArray ());
 		}

@@ -27,7 +27,7 @@ namespace Xamarin.Android.Tools.Tests
 					["PATHEXT"] = $".EXE{Path.PathSeparator}.CMD",
 				}, root);
 				discovery.Initialize (javaSdkPath: jdk);
-				CollectionAssert.AreEqual (new [] { sdk }, discovery.AllAndroidSdks);
+				Assert.AreSequenceEqual (new [] { sdk }, discovery.AllAndroidSdks);
 			} finally {
 				Directory.Delete (root, recursive: true);
 			}
@@ -232,7 +232,7 @@ namespace Xamarin.Android.Tools.Tests
 					preferredAndroidSdkPath: sdk, preferredJavaSdkPath: jdk);
 
 				Assert.AreEqual (sdk, sdkPath);
-				CollectionAssert.Contains ((allSdkPaths).ToArray (), sdk);
+				Assert.Contains (sdk, (allSdkPaths).ToArray ());
 			} finally {
 				Directory.Delete (root, recursive: true);
 			}
@@ -248,7 +248,7 @@ namespace Xamarin.Android.Tools.Tests
 					preferredAndroidSdkPath: sdk, preferredJavaSdkPath: jdk);
 
 				Assert.AreEqual (jdk, javaSdkPath);
-				CollectionAssert.DoesNotContain ((allSdkPaths).ToArray (), sdk);
+				Assert.DoesNotContain (sdk, (allSdkPaths).ToArray ());
 			} finally {
 				Directory.Delete (root, recursive: true);
 			}
@@ -585,11 +585,11 @@ namespace Xamarin.Android.Tools.Tests
 					&& toolsPathsList [3].Equals (Path.Combine (sdk, "tools"), StringComparison.Ordinal);
 
 				Assert.IsTrue (isOrderCorrect, "Tools order is not descending");
-				CollectionAssert.AreEqual (toolsPathsList, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, "").ToArray ());
-				CollectionAssert.AreEqual (toolsPathsList, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, "missing").ToArray ());
+				Assert.AreSequenceEqual (toolsPathsList, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, "").ToArray ());
+				Assert.AreSequenceEqual (toolsPathsList, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, "missing").ToArray ());
 				var preferredPaths = new [] { toolsPathsList [2], toolsPathsList [0], toolsPathsList [1], toolsPathsList [3] };
-				CollectionAssert.AreEqual (preferredPaths, info.GetCommandLineToolsPaths (toolsVersion).ToArray ());
-				CollectionAssert.AreEqual (preferredPaths, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, toolsVersion).ToArray ());
+				Assert.AreSequenceEqual (preferredPaths, info.GetCommandLineToolsPaths (toolsVersion).ToArray ());
+				Assert.AreSequenceEqual (preferredPaths, AndroidSdkInfo.GetCommandLineToolsPaths (sdk, toolsVersion).ToArray ());
 			} finally {
 				Directory.Delete (root, recursive: true);
 			}
@@ -945,11 +945,11 @@ namespace Xamarin.Android.Tools.Tests
 				Assert.AreEqual (Path.Combine (sdk, "build-tools", "25.0.3"),       buildToolsPaths [1]);
 				Assert.AreEqual (Path.Combine (sdk, "build-tools", "27.0.0-rc4"),   buildToolsPaths [2]);
 				Assert.AreEqual (Path.Combine (sdk, "platform-tools"),              buildToolsPaths [3]);
-				CollectionAssert.AreEqual (buildToolsPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "").ToArray ());
-				CollectionAssert.AreEqual (buildToolsPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "missing").ToArray ());
+				Assert.AreSequenceEqual (buildToolsPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "").ToArray ());
+				Assert.AreSequenceEqual (buildToolsPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "missing").ToArray ());
 				var preferredPaths = new [] { buildToolsPaths [2], buildToolsPaths [0], buildToolsPaths [1], buildToolsPaths [3] };
-				CollectionAssert.AreEqual (preferredPaths, info.GetBuildToolsPaths ("27.0.0-rc4").ToArray ());
-				CollectionAssert.AreEqual (preferredPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "27.0.0-rc4").ToArray ());
+				Assert.AreSequenceEqual (preferredPaths, info.GetBuildToolsPaths ("27.0.0-rc4").ToArray ());
+				Assert.AreSequenceEqual (preferredPaths, AndroidSdkInfo.GetBuildToolsPaths (sdk, "27.0.0-rc4").ToArray ());
 			}
 			finally {
 				Directory.Delete (root, recursive: true);

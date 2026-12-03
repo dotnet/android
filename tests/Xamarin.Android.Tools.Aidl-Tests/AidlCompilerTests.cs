@@ -40,7 +40,7 @@ namespace Xamarin.Android.Tools.Aidl_Tests
 
 			var exception = Assert.ThrowsExactly<ArgumentException> (action);
 			Assert.AreEqual ("identifiers", exception.ParamName);
-			StringAssert.StartsWith (exception.Message, "'identifiers' contain one or more null values: android");
+			Assert.StartsWith ("'identifiers' contain one or more null values: android", exception.Message);
 		}
 	}
 }

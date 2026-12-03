@@ -129,6 +129,8 @@ namespace Xamarin.Android.Net
 			// verifier on Android uses the SSLSession object only to get the peer certificates (as of 2022).
 			// This could change in future Android versions and we would have to implement more methods
 			// and properties of this interface.
+			// ISSLSession requires getPeerCertificateChain(), which newer JDKs mark for removal.
+			[Java.Lang.SuppressWarnings (Value = new [] { "removal" })]
 			private sealed class FakeSSLSession : Java.Lang.Object, ISSLSession
 			{
 				private readonly JavaX509Certificate[] _certificates;

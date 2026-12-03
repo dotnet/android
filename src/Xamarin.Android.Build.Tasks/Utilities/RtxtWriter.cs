@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Linq;
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 namespace Xamarin.Android.Tasks
@@ -24,7 +25,7 @@ namespace Xamarin.Android.Tasks
 					sw.WriteLine (item.ToString ());
 				}
 				sw.Flush ();
-				Files.CopyIfStreamChanged (sw.BaseStream, file);
+				Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (file), TaskEnvironment.Fallback);
 			}
 		}
 	}

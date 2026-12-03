@@ -33,7 +33,7 @@ namespace Xamarin.Android.Build.Tests
 			expected.AddRange (["__MOBILE__", "__ANDROID__"]);
 			expected.AddRange (Enumerable.Range (1, major).Select (i => $"__ANDROID_{i}__"));
 			expected.AddRange (minorConstants.Split (';', StringSplitOptions.RemoveEmptyEntries));
-			CollectionAssert.AreEqual (expected, constants.Select (i => i.ItemSpec).ToArray ());
+			Assert.AreSequenceEqual (expected, constants.Select (i => i.ItemSpec).ToArray ());
 		}
 
 		[TestMethod]

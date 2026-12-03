@@ -1173,7 +1173,15 @@ The build validates the full ELF and remapping payload. The native host checks
 the payload envelope and passes bounded data to the managed lookup. The
 uncompressed payload remains mapped without copying by default.
 
-Runtime-generated JNI names may require explicit remapping or keep rules.
+Class-name strings passed to APIs such as `Java.Lang.Class.ForName` and
+`Android.Runtime.JNIEnv.FindClass(string)` are not translated by runtime
+remapping. Classes accessed by their original names through these APIs may
+need explicit R8 rules in a
+[`ProguardConfiguration`](build-items.md#proguardconfiguration) file. For
+example, `-keepnames class com.example.Foo` preserves the name of a class
+that is otherwise retained, while classes or members used only through
+reflection may also need rules that prevent shrinking. Other JNI names
+constructed at runtime may likewise require explicit remapping or keep rules.
 Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.

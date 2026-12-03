@@ -3,7 +3,8 @@ parameters:
   configuration: $(XA.Build.Configuration)
   artifactName: results
   includeBuildResults: false
-  condition: or(ne(variables['Agent.JobStatus'], 'Succeeded'), eq(variables['XA.PublishAllLogs'], 'true'))
+  # Keep the first attempt's logs when an MSTest retry passes.
+  condition: or(ne(variables['Agent.JobStatus'], 'Succeeded'), eq(variables['XA.PublishAllLogs'], 'true'), eq(variables['MSTestTestsRetried'], 'true'))
   use1ESTemplate: true
 
 steps:
