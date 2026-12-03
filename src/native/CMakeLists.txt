@@ -117,6 +117,7 @@ set(SHARED_LIB_NAME xa::shared)
 include(CheckCXXCompilerFlag)
 include(CheckCCompilerFlag)
 include(CheckLinkerFlag)
+include(CMakePushCheckState)
 
 #
 # General config
@@ -255,7 +256,10 @@ macro(_compiler_has_arg _lang _arg)
   string(REGEX REPLACE "-|,|=" "_" _arg_name ${_arg})
   string(TOUPPER "${_lang}" _lang_upper)
 
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_FLAGS "-Werror=unused-command-line-argument")
   cmake_language(CALL check_${_lang}_compiler_flag "${_arg}" HAS_${_arg_name}_${_lang_upper})
+  cmake_pop_check_state()
   if(HAS_${_arg_name}_${_lang_upper})
     set(COMPILER_ARG_FOUND True)
   else()
@@ -356,21 +360,21 @@ set(CMAKE_C_VISIBILITY_PRESET "hidden")
 set(POTENTIAL_COMMON_COMPILER_ARGS
   -fstack-protector-strong
   -fstrict-return
+  -ftrivial-auto-var-init=zero
   -fno-strict-aliasing
   -fno-function-sections
   -fno-data-sections
-  -fno-dwarf-exceptions
   -fno-asynchronous-unwind-tables
-  -funswitch-loops
-  -Wa,-noexecstack
   -fPIC
   -O2
 )
 
-set(POTENTIAL_COMMON_CXX_COMPILER_ARGS
-  ${POTENTIAL_COMMON_COMPILER_ARGS}
-  -fno-cxx-exceptions
-)
+if(NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+  # Clang does not support -fstack-clash-protection on 32-bit ARM.
+  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+    -fstack-clash-protection
+  )
+endif()
 
 if(NOT BUILD_TEST_JNI_LIBRARY)
  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
@@ -380,7 +384,7 @@ endif()
 
 set(POTENTIAL_COMMON_LINKER_ARGS
   -fstack-protector-strong
-  LINKER:-fstrict-return
+  LINKER:--fatal-warnings
   LINKER:-z,now
   LINKER:-z,relro
   LINKER:-z,noexecstack
@@ -424,40 +428,61 @@ else()
   )
 endif()
 
+set(POTENTIAL_COMMON_CXX_COMPILER_ARGS
+  ${POTENTIAL_COMMON_COMPILER_ARGS}
+  -fno-cxx-exceptions
+)
+
 #
 # Flags to use only when building our code
 #
 set(POTENTIAL_XA_COMMON_COMPILER_ARGS
   -Wall
+  -Wcast-align
+  -Wcast-qual
+  -Wcomma
+  -Wconditional-uninitialized
   -Wconversion
   -Wdeprecated
-  -Wduplicated-branches
-  -Wduplicated-cond
-  -Werror=format-security
-  -Werror=return-type
+  -Werror
   -Wextra
-  -Wformat-security
+  -Wextra-semi
   -Wformat=2
-  -Wno-format-nonliteral
-  -Wno-vla-cxx-extension
   -Wimplicit-fallthrough
   -Wmisleading-indentation
+  -Wmissing-declarations
   -Wnull-dereference
+  -Wpedantic
   -Wpointer-arith
+  -Wredundant-decls
   -Wshadow
   -Wsign-compare
-  -Wtrampolines
+  -Wstring-conversion
+  -Wundef
   -Wuninitialized
+  -Wunreachable-code
+  -Wunreachable-code-return
   -fstrict-flex-arrays=3
 )
 
 set(POTENTIAL_XA_CXX_COMPILER_ARGS
   ${POTENTIAL_XA_COMMON_COMPILER_ARGS}
+  -Wdeprecated-copy
+  -Wmove
+  -Wnon-virtual-dtor
+  -Wold-style-cast
+  -Woverloaded-virtual
+  -Wrange-loop-analysis
+  -Wsuggest-override
+  -Wzero-as-null-pointer-constant
+)
+
+set(POTENTIAL_XA_COMMON_LINKER_ARGS
+  LINKER:--fatal-warnings
 )
 
 set(POTENTIAL_XA_DSO_LINKER_ARGS
   -fpic
-  -fstack-clash-protection
 )
 
 message(STATUS)
