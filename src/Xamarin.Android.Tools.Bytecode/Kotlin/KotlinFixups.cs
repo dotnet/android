@@ -539,10 +539,14 @@ namespace Xamarin.Android.Tools.Bytecode
 					if (method is null)
 						continue;
 					var receiver_parameter = method.GetParameters () [0];
-					receiver_parameter.KotlinType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
 					receiver_parameter.KotlinNotNull = IsNotNullReference (receiver, receiver_parameter.Type.BinaryName);
 					receiver_parameter.KotlinInlineClassJniType = GetInlineClassJniType (receiver.ClassName, receiver_parameter.Type.TypeSignature, inlineClasses);
 					method.KotlinExtension = IsStaticExtension (method, receiver);
+					if (method.KotlinExtension) {
+						method.KotlinExtensionReceiverType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+					} else {
+						receiver_parameter.KotlinType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+					}
 				}
 			}
 

@@ -17,6 +17,10 @@ fun UIntArray.incrementFirst() {
     this[0] += 1u
 }
 
+var UInt.unsignedLabel: String
+    get() = toString()
+    set(value) { }
+
 var Greeter.label: String
     get() = tag
     set(value) {

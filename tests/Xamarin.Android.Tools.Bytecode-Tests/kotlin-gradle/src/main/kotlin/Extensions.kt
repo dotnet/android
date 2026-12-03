@@ -12,6 +12,9 @@ fun UInt.describeUnsigned(): String = toString()
 @OptIn(ExperimentalUnsignedTypes::class)
 fun UIntArray.unsignedLength(): Int = size
 suspend fun UInt.loadUnsigned(): Int = toInt()
+var UInt.unsignedLabel: String
+    get() = toString()
+    set(value) { }
 fun MyColor.lighten(): MyColor = this
 var ExtensionTarget.label: String
     get() = ""

@@ -45,7 +45,7 @@ namespace generator.SourceWriters
 				Methods.Add (new ExtensionMethod (klass, method, binding, owner, targetName, opt));
 
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
-					Methods.Add (new KotlinSuspendMethodWrapper (binding, opt, null, owner, targetName));
+					Methods.Add (new KotlinSuspendMethodWrapper (binding, opt, null, owner, targetName, method.Visibility));
 			}
 		}
 

@@ -56,19 +56,27 @@ namespace generatortests
 			Assert.Contains ("public static string DescribeUnsigned (int obj)", output);
 			Assert.Contains ("public static int UnsignedLength (this uint[] obj)", output);
 			Assert.Contains ("public static int UnsignedLength (int[] obj)", output);
+			Assert.Contains ("public static string GetUnsignedLabel (this uint obj)", output);
+			Assert.Contains ("public static string GetUnsignedLabel (int obj)", output);
+			Assert.Contains ("public static void SetUnsignedLabel (this uint obj, string value)", output);
+			Assert.Contains ("public static void SetUnsignedLabel (int obj, string value)", output);
 			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
 				public class UnsignedReceiverCalls {
 					public string Extension (uint value) => value.DescribeUnsigned ();
 					public string Original (int value) => ExtensionsKt.DescribeUnsigned (value);
 					public int ArrayExtension (uint[] value) => value.UnsignedLength ();
 					public int OriginalArray (int[] value) => ExtensionsKt.UnsignedLength (value);
+					public string PropertyExtension (uint value) => value.GetUnsignedLabel ();
+					public string OriginalProperty (int value) => ExtensionsKt.GetUnsignedLabel (value);
+					public void SetPropertyExtension (uint value) => value.SetUnsignedLabel ("label");
+					public void SetOriginalProperty (int value) => ExtensionsKt.SetUnsignedLabel (value, "label");
 				}
 				""", "Xat.Bytecode.Tests");
 
 			var api = XDocument.Parse (BuildApiXml ());
 			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinSuspendTests.KotlinStdLib + "</x>").Elements ());
 			var asyncOutput = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
-			Assert.Contains ("LoadUnsignedAsync (this uint obj,", asyncOutput);
+			Assert.Contains ("public static global::System.Threading.Tasks.Task<int> LoadUnsignedAsync (this uint obj,", asyncOutput);
 			Assert.Contains ("=> Xat.Bytecode.Tests.ExtensionsKt.__KotlinUnsignedReceiver", asyncOutput);
 		}
 

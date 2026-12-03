@@ -29,14 +29,14 @@ namespace generator.SourceWriters
 		{
 		}
 
-		internal KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType, string staticOwner, string targetMethodName)
+		internal KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType, string staticOwner, string targetMethodName, string visibility = null)
 		{
 			opt.UsesKotlinCoroutines = true;
 
 			Name = method.AdjustedName + "Async";
 			IsStatic = method.IsStatic || selfType != null || staticOwner != null;
 
-			SetVisibility (method.Visibility);
+			SetVisibility (visibility ?? method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
 			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);

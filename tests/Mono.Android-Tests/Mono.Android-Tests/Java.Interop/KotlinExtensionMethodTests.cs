@@ -49,6 +49,11 @@ namespace Java.InteropTests {
 			uint[] values = [uint.MaxValue];
 			values.IncrementFirst ();
 			Assert.AreEqual (0u, values [0]);
+
+			Assert.AreEqual ("4294967295", uint.MaxValue.GetUnsignedLabel ());
+			Assert.AreEqual ("4294967295", Greeters.GetUnsignedLabel (-1));
+			uint.MaxValue.SetUnsignedLabel ("label");
+			Greeters.SetUnsignedLabel (-1, "label");
 		}
 	}
 }
