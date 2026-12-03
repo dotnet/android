@@ -33,6 +33,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// True when the value class has an `init` block, so construction must call `constructor-impl`.
 		public bool KotlinInlineClassHasInit { get; set; }
 
+		// True when this class is a Kotlin `companion object`.
+		public bool IsKotlinCompanion { get; set; }
+
 		ClassSignature?             signature;
 
 

@@ -220,6 +220,50 @@ namespace MonoDroid.Generation
 		// The value class has an `init` block, so the struct constructor calls `constructor-impl`.
 		public bool KotlinInlineClassHasInit { get; set; }
 
+		// A Kotlin `companion object`. The enclosing class forwards its members as static members.
+		public bool IsKotlinCompanion { get; set; }
+
+		// The public Kotlin companions of this class, with the static field that holds each instance.
+		// A `@RestrictTo` companion is not forwarded, so its members keep the XAOBS001 warning.
+		internal IEnumerable<(ClassGen Companion, Field Field)> GetKotlinCompanions ()
+		{
+			foreach (var companion in NestedTypes.OfType<ClassGen> ()) {
+				if (!companion.IsKotlinCompanion || !companion.IsValid || companion.Visibility != "public" || !string.IsNullOrEmpty (companion.AnnotatedVisibility))
+					continue;
+				var name = companion.JavaName.Substring (companion.JavaName.LastIndexOf ('.') + 1);
+				var field = Fields.FirstOrDefault (f => f.IsStatic && f.Visibility == "public" && f.JavaName == name && f.TypeName == companion.JavaName);
+				if (field != null)
+					yield return (companion, field);
+			}
+		}
+
+		internal static bool IsKotlinCompanionForwardable (Property p) =>
+			IsKotlinCompanionForwardable (p.Getter) && (p.Setter == null || IsKotlinCompanionForwardable (p.Setter));
+
+		// Overrides (such as `toString ()`) would hide inherited instance members.
+		internal static bool IsKotlinCompanionForwardable (Method m) =>
+			m.IsValid &&
+			!m.IsStatic &&
+			!m.IsOverride &&
+			m.Visibility == "public" &&
+			string.IsNullOrEmpty (m.ExplicitInterface) &&
+			(m.GenericArguments == null || m.GenericArguments.Count == 0);
+
+		// True when a base class forwards a companion member with this name (and parameter types).
+		internal bool HidesBaseKotlinCompanionMember (string name, string [] paramTypes, CodeGenerationOptions opt)
+		{
+			for (var b = GetBaseGen (opt) as ClassGen; b != null; b = b.GetBaseGen (opt) as ClassGen) {
+				foreach (var (companion, _) in b.GetKotlinCompanions ()) {
+					if (companion.Properties.Any (p => IsKotlinCompanionForwardable (p) && p.AdjustedName == name))
+						return true;
+					if (companion.Methods.Any (m => IsKotlinCompanionForwardable (m) && m.AdjustedName == name &&
+							(paramTypes == null || GetParameterTypes (m.Parameters, opt, stringOverload: false).SequenceEqual (paramTypes))))
+						return true;
+				}
+			}
+			return false;
+		}
+
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
 			IsKotlinInlineClass &&
@@ -493,6 +537,16 @@ namespace MonoDroid.Generation
 
 			if (Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence"))
 				accessible.AddMethod ("GetEnumerator", []);
+
+			// Kotlin companion forwarders (see KotlinCompanionMembers). Some may not be emitted
+			// because of a name clash, but then the clashing member has the same name.
+			foreach (var (companion, field) in GetKotlinCompanions ()) {
+				privateOnly.AddNonMethod ("__" + field.Name);
+				foreach (var p in companion.Properties.Where (IsKotlinCompanionForwardable))
+					accessible.AddNonMethod (p.AdjustedName);
+				foreach (var m in companion.Methods.Where (IsKotlinCompanionForwardable))
+					accessible.AddMethod (m.AdjustedName, GetParameterTypes (m.Parameters, opt, stringOverload: false));
+			}
 
 			void AddEmittedMethod (Method m, bool isAbstractDecl, EmittedMemberTable target)
 			{
