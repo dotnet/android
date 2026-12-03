@@ -45,6 +45,7 @@
          pre-trim pass from overwriting those final post-trim outputs when only an unrelated
          generator input (for example AndroidManifest.xml) changes. -->
     <_PreTrimTypeMapAcwMapOutputFile Condition=" '$(_AndroidRuntime)' != 'CoreCLR' or '$(PublishTrimmed)' != 'true' ">$(IntermediateOutputPath)acw-map.txt</_PreTrimTypeMapAcwMapOutputFile>
+    <_PreTrimTypeMapJavaInterfacesOutputFile Condition=" '$(_PreTrimTypeMapAcwMapOutputFile)' != '' ">$(IntermediateOutputPath)java-interfaces.txt</_PreTrimTypeMapJavaInterfacesOutputFile>
     <_PreTrimTypeMapApplicationRegistrationOutputFile Condition=" '$(_AndroidRuntime)' != 'CoreCLR' or '$(PublishTrimmed)' != 'true' ">$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java</_PreTrimTypeMapApplicationRegistrationOutputFile>
     <!-- Stamp file touched on every _GenerateTrimmableTypeMap run. It is a stable
          incremental sentinel: the generated TypeMap DLLs are only rewritten when their
@@ -189,6 +190,13 @@
     </ReadLinesFromFile>
   </Target>
 
+  <!-- Builds from an older SDK have no java-interfaces.txt. Regenerate it, because R8 needs it
+       and a missing Input would make _CompileToDalvik run on every build. -->
+  <Target Name="_InvalidateTrimmableTypeMapStampIfJavaInterfacesMissing"
+      Condition=" '$(_PreTrimTypeMapJavaInterfacesOutputFile)' != '' and !Exists('$(_PreTrimTypeMapJavaInterfacesOutputFile)') ">
+    <Delete Files="$(_TrimmableTypeMapOutputStamp)" />
+  </Target>
+
   <!--
     Generate TypeMap assemblies and JCW files.
     AfterTargets="Compile" so it runs after compilation, including post-compile steps in
@@ -206,7 +214,7 @@
   <Target Name="_GenerateTrimmableTypeMap"
       Condition=" '$(DesignTimeBuild)' != 'true' and '@(ReferencePath->Count())' != '0' and '$(_OuterIntermediateOutputPath)' == '' "
       AfterTargets="Compile"
-      DependsOnTargets="$(_GenerateTrimmableTypeMapDependsOn);_GenerateTrimmableTypeMapInputs"
+      DependsOnTargets="$(_GenerateTrimmableTypeMapDependsOn);_GenerateTrimmableTypeMapInputs;_InvalidateTrimmableTypeMapStampIfJavaInterfacesMissing"
       Inputs="@(ReferencePath);@(PrivateSdkAssemblies);@(FrameworkAssemblies);@(ExtractedManifestDocuments);@(_AndroidTrimmableTypeMapExtraFrameworkAssembly);@(_AndroidTrimmableTypeMapImplementationAssembly);$(IntermediateOutputPath)$(TargetFileName);$(_AndroidManifestAbs);$(_CustomViewMapFile);$(_AndroidBuildPropertiesCache)"
       Outputs="$(_TrimmableTypeMapOutputStamp)">
 
@@ -264,6 +272,7 @@
         GeneratedAssembliesListFile="$(_TypeMapAssembliesListFile)"
         TypeMapFingerprintsFile="$(_TrimmableTypeMapFingerprintsFile)"
         AcwMapOutputFile="$(_PreTrimTypeMapAcwMapOutputFile)"
+        JavaInterfacesOutputFile="$(_PreTrimTypeMapJavaInterfacesOutputFile)"
         ApplicationRegistrationOutputFile="$(_PreTrimTypeMapApplicationRegistrationOutputFile)">
       <Output TaskParameter="GeneratedAssemblies" ItemName="_GeneratedTypeMapAssemblies" />
       <Output TaskParameter="GeneratedJavaFiles" ItemName="_GeneratedJavaFiles" />
@@ -308,6 +317,7 @@
       <FileWrites Include="$(_TrimmableTypeMapOutputStamp)" />
       <FileWrites Include="$(_TypeMapBaseOutputDir)AndroidManifest.xml" />
       <FileWrites Include="$(_PreTrimTypeMapAcwMapOutputFile)" Condition=" '$(_PreTrimTypeMapAcwMapOutputFile)' != '' " />
+      <FileWrites Include="$(_PreTrimTypeMapJavaInterfacesOutputFile)" Condition=" '$(_PreTrimTypeMapJavaInterfacesOutputFile)' != '' " />
       <FileWrites Include="$(_PreTrimTypeMapApplicationRegistrationOutputFile)" Condition=" '$(_PreTrimTypeMapApplicationRegistrationOutputFile)' != '' " />
     </ItemGroup>
   </Target>
@@ -384,6 +394,7 @@
       <FileWrites Include="$(_TypeMapBaseOutputDir)AndroidManifest.xml" Condition="Exists('$(_TypeMapBaseOutputDir)AndroidManifest.xml')" />
       <FileWrites Include="$(IntermediateOutputPath)AndroidManifest.xml" Condition="Exists('$(IntermediateOutputPath)AndroidManifest.xml')" />
       <FileWrites Include="$(IntermediateOutputPath)acw-map.txt" Condition="Exists('$(IntermediateOutputPath)acw-map.txt')" />
+      <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" Condition="Exists('$(IntermediateOutputPath)java-interfaces.txt')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" Condition="Exists('$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/mono/MonoRuntimeProvider_*.java" />
     </ItemGroup>
@@ -557,11 +568,14 @@
          downstream targets (_ConvertCustomView, _UpdateAndroidResgen) can evaluate their Inputs. -->
     <Touch Files="$(IntermediateOutputPath)acw-map.txt" AlwaysCreate="true"
         Condition="!Exists('$(IntermediateOutputPath)acw-map.txt')" />
+    <Touch Files="$(IntermediateOutputPath)java-interfaces.txt" AlwaysCreate="true"
+        Condition="!Exists('$(IntermediateOutputPath)java-interfaces.txt')" />
 
     <ItemGroup>
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" />
       <FileWrites Include="$(IntermediateOutputPath)AndroidManifest.xml" />
       <FileWrites Include="$(IntermediateOutputPath)acw-map.txt" />
+      <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" />
     </ItemGroup>
 
     <MakeDir Directories="$(_AndroidStampDirectory)" Condition=" !Exists('$(_AndroidStampDirectory)') " />

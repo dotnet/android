@@ -121,9 +121,10 @@ untrimmed publish assemblies in each inner RID build before R8 runs.
 Disabling managed trimming does not disable Java shrinking or optimization.
 
 When this pipeline is not used and `AndroidR8ObfuscationMode` is
-`private-members` (the default), the `R8` task reads the `[Register]` Java
-types of the final managed assemblies (`@(_ResolvedAssemblies)`) and writes
-keep rules for these types only into `proguard/proguard_xamarin.cfg`:
+`private-members` (the default), the `R8` task writes keep rules into
+`proguard/proguard_xamarin.cfg` only for the Java peer types that the
+typemap scanner found in the managed assemblies: the names in `acw-map.txt`,
+with the interfaces listed in `java-interfaces.txt`:
 
 ```
 -keep,allowshrinking,allowoptimization,includedescriptorclasses class example.Bound { public protected *; }

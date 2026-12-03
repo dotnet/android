@@ -5,9 +5,6 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
@@ -43,8 +40,8 @@ namespace Xamarin.Android.Tasks
 		public bool UseScopedTypeMapMembers { get; set; }
 		public string ObfuscationMode { get; set; } = "private-members";
 
-		// 'private-members' keeps the names of the Java peer types in these assemblies only.
-		public ITaskItem []? ManagedAssemblies { get; set; }
+		// Written by <GenerateTrimmableTypeMap/>: Java names of the interface peers in the acw-map.
+		public string? JavaInterfacesFile { get; set; }
 
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
 		// therefore absent from the acw-map, so they must be kept explicitly when shrinking is enabled.
@@ -172,6 +169,8 @@ namespace Xamarin.Android.Tasks
 				if (UseTypeMapProguardConfiguration && !runtimeRemapping) {
 					WriteArg (response, "--no-minification");
 				}
+				// Java name of each managed peer type in the acw-map -> true if it is an interface.
+				var peerTypes = new SortedDictionary<string, bool> (StringComparer.Ordinal);
 				if (UseTypeMapProguardConfiguration && !ProguardGeneratedApplicationConfiguration.IsNullOrEmpty ()) {
 					// Class roots come from retained typemap keys, not the complete ACW map.
 					// User-authored AndroidJavaSource (Bind != true) has no managed peer
@@ -185,13 +184,11 @@ namespace Xamarin.Android.Tasks
 					}
 				} else if (!UseTypeMapProguardConfiguration && !AcwMapFile.IsNullOrEmpty ()) {
 					var acwMap      = MonoAndroidHelper.LoadMapFile (BuildEngine4, Path.GetFullPath (AcwMapFile), StringComparer.OrdinalIgnoreCase);
-					var javaTypes   = new List<string> (acwMap.Values.Count);
 					foreach (var v in acwMap.Values) {
-						javaTypes.Add (v);
+						peerTypes [v] = false;
 					}
-					javaTypes.Sort (StringComparer.Ordinal);
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
-						foreach (var java in javaTypes) {
+						foreach (var java in peerTypes.Keys) {
 							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
 						}
 						// User-authored AndroidJavaSource (Bind != true) has no managed peer and is absent
@@ -204,13 +201,10 @@ namespace Xamarin.Android.Tasks
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
 						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
-						var registeredTypes = new SortedDictionary<string, bool> (StringComparer.Ordinal);
 						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
-							foreach (var assembly in ManagedAssemblies ?? []) {
-								ReadRegisteredTypes (assembly.ItemSpec, registeredTypes, Log);
-							}
+							MarkInterfaces (peerTypes);
 						}
-						WriteObfuscationRules (xamcfg, obfuscationMode, registeredTypes);
+						WriteObfuscationRules (xamcfg, obfuscationMode, peerTypes);
 						xamcfg.WriteLine ();
 						xamcfg.Flush ();
 						if (UseTypeMapProguardConfiguration) {
@@ -276,8 +270,8 @@ namespace Xamarin.Android.Tasks
 
 		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
 
-		// registeredTypes: Java name of each Java peer type -> true if it is an interface.
-		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, IDictionary<string, bool> registeredTypes)
+		// peerTypes: Java name of each managed peer type -> true if it is an interface.
+		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, IDictionary<string, bool> peerTypes)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
 				writer.WriteLine ("-dontobfuscate");
@@ -307,9 +301,8 @@ namespace Xamarin.Android.Tasks
 			}
 
 			// Managed code finds bound Java types and members by name and JNI signature, so keep the
-			// [Register] types in the managed assemblies and the types in their member signatures.
-			// R8 can rename all other types.
-			foreach (var type in registeredTypes) {
+			// managed peer types and the types in their member signatures. R8 can rename all other types.
+			foreach (var type in peerTypes) {
 				if (!type.Value) {
 					writer.WriteLine ($"-keep,allowshrinking,allowoptimization,includedescriptorclasses class {type.Key} {{ public protected *; }}");
 					continue;
@@ -321,76 +314,23 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		static void ReadRegisteredTypes (string assemblyPath, IDictionary<string, bool> registeredTypes, TaskLoggingHelper log)
+		void MarkInterfaces (IDictionary<string, bool> peerTypes)
 		{
-			using var stream = File.OpenRead (assemblyPath);
-			using var pe = new PEReader (stream);
-			if (!pe.HasMetadata) {
-				return;
+			if (!JavaInterfacesFile.IsNullOrEmpty () && File.Exists (JavaInterfacesFile)) {
+				foreach (var line in File.ReadLines (JavaInterfacesFile)) {
+					if (line.Length > 0) {
+						peerTypes [line] = true;
+					}
+				}
 			}
-			var reader = pe.GetMetadataReader ();
-			if (!reader.IsAssembly || !ContainsRegisteredTypes (reader)) {
-				return;
-			}
-			foreach (var handle in reader.TypeDefinitions) {
-				var type = reader.GetTypeDefinition (handle);
-				foreach (var attributeHandle in type.GetCustomAttributes ()) {
-					var attribute = reader.GetCustomAttribute (attributeHandle);
-					var attributeName = reader.GetCustomAttributeFullName (attribute, log);
-					if (attributeName != "Android.Runtime.RegisterAttribute" && attributeName != "Java.Interop.JniTypeSignatureAttribute") {
-						continue;
-					}
-					var args = attribute.GetCustomAttributeArguments ();
-					if (IsArrayOrKeyword (args)) {
-						break;
-					}
-					if (args.FixedArguments.Length > 0 && args.FixedArguments [0].Value is string jniName && jniName.Length > 0) {
-						bool isInterface = (type.Attributes & TypeAttributes.Interface) != 0;
-						// Static members of interfaces are bound on a companion class registered as
-						// "mono/internal/<interface>"; it finds the real interface by name.
-						if (jniName.StartsWith ("mono/internal/", StringComparison.Ordinal)) {
-							jniName = jniName.Substring ("mono/internal/".Length);
-							isInterface = true;
-						}
-						var javaName = jniName.Replace ('/', '.');
-						// An interface and its *Invoker class have the same [Register] name.
-						if (isInterface || !registeredTypes.ContainsKey (javaName)) {
-							registeredTypes [javaName] = isInterface;
-						}
-					}
-					break;
+			// Static members of interfaces are bound on a companion class registered as
+			// "mono/internal/<interface>"; it finds the real interface by name.
+			foreach (var name in new List<string> (peerTypes.Keys)) {
+				if (name.StartsWith ("mono.internal.", StringComparison.Ordinal)) {
+					peerTypes [name.Substring ("mono.internal.".Length)] = true;
 				}
 			}
 		}
-
-		// [JniTypeSignature] can describe arrays and primitive keywords, which are not Java classes.
-		static bool IsArrayOrKeyword (CustomAttributeValue<object?> args)
-		{
-			foreach (var named in args.NamedArguments) {
-				if ((named.Name == "ArrayRank" && named.Value is int rank && rank > 0) ||
-				    (named.Name == "IsKeyword" && named.Value is bool isKeyword && isKeyword)) {
-					return true;
-				}
-			}
-			return false;
-		}
-
-		// Only Mono.Android, Java.Interop, and the assemblies that reference them can declare Java peer types.
-		static bool ContainsRegisteredTypes (MetadataReader reader)
-		{
-			if (IsJavaPeerAssembly (reader, reader.GetAssemblyDefinition ().Name)) {
-				return true;
-			}
-			foreach (var handle in reader.AssemblyReferences) {
-				if (IsJavaPeerAssembly (reader, reader.GetAssemblyReference (handle).Name)) {
-					return true;
-				}
-			}
-			return false;
-		}
-
-		static bool IsJavaPeerAssembly (MetadataReader reader, StringHandle name) =>
-			reader.StringComparer.Equals (name, "Mono.Android") || reader.StringComparer.Equals (name, "Java.Interop");
 
 		// ProGuard "global" options that affect the whole build and are not allowed inside
 		// a library's proguard.txt (the file packaged inside an .aar's root). AGP 9.0

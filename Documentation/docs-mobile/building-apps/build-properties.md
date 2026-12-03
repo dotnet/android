@@ -1116,7 +1116,7 @@ An enum-style property that specifies how `r8` obfuscates Java names when
 
 | Value | Behavior |
 |---|---|
-| `private-members` | Preserves the Java class and interface names and the public or protected member names of Java types that managed code references (types with `[Register]` in the managed assemblies). R8 can obfuscate all other Java names, and R8 optimization is enabled. |
+| `private-members` | Preserves the Java class and interface names and the public or protected member names of Java types that managed code references (Java peer types in the managed assemblies, for example types with `[Register]`). R8 can obfuscate all other Java names, and R8 optimization is enabled. |
 | `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
 | `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using a separate read-only binary data library. Available for trimmed CoreCLR and NativeAOT applications. |
 
