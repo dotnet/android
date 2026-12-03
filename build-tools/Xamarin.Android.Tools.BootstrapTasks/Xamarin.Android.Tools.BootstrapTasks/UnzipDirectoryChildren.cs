@@ -58,7 +58,7 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 				var sourceFile      = SourceFiles [i];
 				var relativeDestDir = sourceFile.GetMetadata ("DestDir");
 				var enc             = encoding;
-				var destFolder      = DestinationFolder.ItemSpec;
+				var destFolder      = TaskEnvironment.Fallback.GetAbsolutePath (DestinationFolder.ItemSpec);
 				tasks [i] = TTask.Run (() => ExtractFile (sourceFile.ItemSpec, relativeDestDir, destFolder, enc, filesToExtract));
 			}
 
@@ -67,7 +67,7 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			return !Log.HasLoggedErrors;
 		}
 
-		void ExtractFile (string sourceFile, string relativeDestDir, string destinationFolder, Encoding encoding, HashSet<string> filesToExtract)
+		void ExtractFile (string sourceFile, string relativeDestDir, AbsolutePath destinationFolder, Encoding encoding, HashSet<string> filesToExtract)
 		{
 			relativeDestDir = relativeDestDir?.Replace ('\\', Path.DirectorySeparatorChar);
 

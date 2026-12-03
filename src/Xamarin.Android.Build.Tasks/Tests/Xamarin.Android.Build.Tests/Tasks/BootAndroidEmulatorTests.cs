@@ -352,10 +352,8 @@ public class BootAndroidEmulatorTests
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions, "Boot options should be captured");
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-no-snapshot-load", "-gpu", "auto" },
-			bootOptions?.AdditionalArgs,
-			"Extra arguments should be parsed and passed to options");
+		Assert.AreSequenceEqual (
+			new [] { "-no-snapshot-load", "-gpu", "auto" }, bootOptions?.AdditionalArgs, "Extra arguments should be parsed and passed to options");
 	}
 
 	[TestMethod]
@@ -379,10 +377,8 @@ public class BootAndroidEmulatorTests
 		Assert.IsTrue (task.Execute (), "Task should succeed");
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-no-snapshot-load", "-skin", "Nexus 5X" },
-			bootOptions?.AdditionalArgs,
-			"Quoted arguments with spaces should be preserved as a single token");
+		Assert.AreSequenceEqual (
+			new [] { "-no-snapshot-load", "-skin", "Nexus 5X" }, bootOptions?.AdditionalArgs, "Quoted arguments with spaces should be preserved as a single token");
 	}
 
 	[TestMethod]
@@ -406,10 +402,8 @@ public class BootAndroidEmulatorTests
 		Assert.IsTrue (task.Execute (), "Task should succeed");
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-prop", "persist.sys.timezone=\"America/New_York\"" },
-			bootOptions?.AdditionalArgs,
-			"Escaped quotes inside quoted values should be preserved as literal quotes");
+		Assert.AreSequenceEqual (
+			new [] { "-prop", "persist.sys.timezone=\"America/New_York\"" }, bootOptions?.AdditionalArgs, "Escaped quotes inside quoted values should be preserved as literal quotes");
 	}
 
 	[TestMethod]

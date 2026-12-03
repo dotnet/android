@@ -34,7 +34,7 @@ public class ProcessNativeLibrariesTests : BaseTest
 			if (abi == "unknown") {
 				Assert.IsEmpty (task.OutputLibraries);
 			} else {
-				CollectionAssert.AreEqual (task.InputLibraries, task.OutputLibraries);
+				Assert.AreSequenceEqual (task.InputLibraries, task.OutputLibraries);
 			}
 		});
 	}

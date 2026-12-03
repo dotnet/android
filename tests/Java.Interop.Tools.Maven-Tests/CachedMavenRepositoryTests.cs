@@ -54,7 +54,7 @@ public class CachedMavenRepositoryTests
 		Assert.IsTrue (cache.TryGetFilePath (artifact, "lib-1.0.0.jar", out var path));
 		Assert.AreEqual (expected, path);
 		Assert.IsTrue (File.Exists (path));
-		CollectionAssert.AreEqual (content, File.ReadAllBytes (path!));
+		Assert.AreSequenceEqual (content, File.ReadAllBytes (path!));
 	}
 
 	[TestMethod]

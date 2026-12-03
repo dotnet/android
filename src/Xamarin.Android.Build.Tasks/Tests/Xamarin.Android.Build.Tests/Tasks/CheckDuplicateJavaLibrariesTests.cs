@@ -123,8 +123,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.AreSame (last, distinct [1]);
 			Assert.AreEqual ("library.jar", first.ItemSpec);
 			Assert.AreEqual ("first", first.GetMetadata ("Owner"));
-			CollectionAssert.AreEqual (new [] { Path.Combine (path, "library.jar"), Path.Combine (path, "different.jar") },
-				MonoAndroidHelper.DistinctFilesByContent (items.Select (i => i.ItemSpec), environment).ToArray ());
+			Assert.AreSequenceEqual (new [] { Path.Combine (path, "library.jar"), Path.Combine (path, "different.jar") }, MonoAndroidHelper.DistinctFilesByContent (items.Select (i => i.ItemSpec), environment).ToArray ());
 		}
 
 		[TestMethod]

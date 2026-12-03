@@ -260,7 +260,7 @@ extends:
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux BuildTest
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ClassName=Xamarin.Android.Build.Tests.BuildTest
+            testFilter: ClassName=Xamarin.Android.Build.Tests.BuildTest$(BuildTestFilterSuffix)
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -294,19 +294,19 @@ extends:
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux PackagingTest
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ClassName=Xamarin.Android.Build.Tests.PackagingTest
+            testFilter: ClassName=Xamarin.Android.Build.Tests.PackagingTest$(BuildTestFilterSuffix)
 
         - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux XASdkTests
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ClassName=Xamarin.Android.Build.Tests.XASdkTests
+            testFilter: ClassName=Xamarin.Android.Build.Tests.XASdkTests$(BuildTestFilterSuffix)
 
         - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux AndroidDependenciesTests
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ClassName=Xamarin.Android.Build.Tests.AndroidDependenciesTests
+            testFilter: ClassName=Xamarin.Android.Build.Tests.AndroidDependenciesTests$(BuildTestFilterSuffix)
 
         - task: ShellScript@2
           displayName: Test dotnet-local.sh
@@ -692,6 +692,7 @@ extends:
         - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
+            testFilter: $(BuildTestFilter)
             testRunTitle: Xamarin.Android.Build.Tests - macOS
             xaSourcePath: $(System.DefaultWorkingDirectory)
             sliceTests: true
@@ -742,6 +743,7 @@ extends:
         - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
+            testFilter: $(BuildTestFilter)
             testRunTitle: Xamarin.Android.Build.Tests - Windows
             xaSourcePath: $(System.DefaultWorkingDirectory)
             sliceTests: true

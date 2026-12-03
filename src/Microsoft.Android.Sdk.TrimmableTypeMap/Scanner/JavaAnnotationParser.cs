@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection.Metadata;
 using System.Text;
@@ -151,6 +152,16 @@ sealed class JavaAnnotationParser
 	{
 		if (value is null) {
 			return "null";
+		}
+		if (value is ImmutableArray<CustomAttributeTypedArgument<string>> elements) {
+			var builder = new StringBuilder ("{ ");
+			for (int i = 0; i < elements.Length; i++) {
+				if (i > 0) {
+					builder.Append (", ");
+				}
+				builder.Append (ManagedValueToJavaSource (elements [i].Type, elements [i].Value));
+			}
+			return builder.Append (" }").ToString ();
 		}
 		if (managedType == "String" || managedType == "System.String") {
 			return ToJavaStringLiteral (value.ToString () ?? "");
