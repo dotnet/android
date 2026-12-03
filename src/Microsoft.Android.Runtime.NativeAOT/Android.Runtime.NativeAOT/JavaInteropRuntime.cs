@@ -127,7 +127,7 @@ static partial class JavaInteropRuntime
 			Java.Lang.Thread.DefaultUncaughtExceptionHandler = new UncaughtExceptionMarshaler (handler);
 		}
 		catch (Exception e) {
-			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", $"JavaInteropRuntime.init: error: {e}");
+			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", "JavaInteropRuntime.init: error: " + e.ToString ());
 			transition.SetPendingException (e);
 		}
 		transition.Dispose ();
