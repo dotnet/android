@@ -25,6 +25,11 @@ namespace generator.SourceWriters
 
 		// `staticOwner` exposes a static Kotlin extension function as a C# extension method that calls `staticOwner.Method`.
 		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, string staticOwner = null)
+			: this (method, opt, selfType, staticOwner, null)
+		{
+		}
+
+		internal KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType, string staticOwner, string targetMethodName)
 		{
 			opt.UsesKotlinCoroutines = true;
 
@@ -65,7 +70,7 @@ namespace generator.SourceWriters
 			if (args.Length > 0)
 				args += ", ";
 			args += continuation;
-			var target = selfType != null ? $"{self}.{method.AdjustedName}" : staticOwner != null ? $"{staticOwner}.{method.AdjustedName}" : method.AdjustedName;
+			var target = selfType != null ? $"{self}.{method.AdjustedName}" : staticOwner != null ? $"{staticOwner}.{targetMethodName ?? method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
 			var result = GetResult (method.KotlinSuspendReturnType, value, opt);

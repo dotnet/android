@@ -301,6 +301,8 @@ namespace Xamarin.Android.Tools.Bytecode
 		public string? SetterJvmName { get; set; }
 		public string? SetterJvmSignature { get; set; }
 		public string? FieldJvmName { get; set; }
+		internal bool HasGetterJvmSignature { get; set; }
+		internal bool HasSetterJvmSignature { get; set; }
 
 		internal static KotlinProperty? FromProtobuf (Property p, JvmNameResolver resolver)
 		{
@@ -320,6 +322,8 @@ namespace Xamarin.Android.Tools.Bytecode
 				SetterValueParameter = KotlinValueParameter.FromProtobuf (p.SetterValueParameter, resolver),
 				GetterFlags = p.ShouldSerializeGetterFlags () ? (KotlinAccessorFlags)p.GetterFlags : null,
 				SetterFlags = p.ShouldSerializeSetterFlags () ? (KotlinAccessorFlags)p.SetterFlags : null,
+				HasGetterJvmSignature = sig?.Getter != null,
+				HasSetterJvmSignature = sig?.Setter != null,
 				GetterJvmName = sig?.Getter is null || !sig.Getter.ShouldSerializeName () ? null : resolver.GetString (sig.Getter.Name),
 				GetterJvmSignature = sig?.Getter is null || !sig.Getter.ShouldSerializeDesc () ? null : resolver.GetString (sig.Getter.Desc),
 				SetterJvmName = sig?.Setter is null || !sig.Setter.ShouldSerializeName () ? null : resolver.GetString (sig.Setter.Name),

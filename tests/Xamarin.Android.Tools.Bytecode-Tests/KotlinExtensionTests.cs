@@ -28,5 +28,15 @@ namespace Xamarin.Android.Tools.BytecodeTests
 			Assert.IsFalse (Get ("generic").KotlinExtension);
 			Assert.IsFalse (Get ("notExtension").KotlinExtension);
 		}
+
+		[TestMethod]
+		public void Fixup_DoesNotTreatJvmFieldAsAnAccessor ()
+		{
+			var klass = LoadClassFile ("ExtensionsKt.class");
+			KotlinFixups.Fixup (new List<ClassFile> { klass });
+
+			var getter = klass.Methods.Single (m => m.Name == "getClash");
+			Assert.IsFalse (getter.KotlinReturnNotNull);
+		}
 	}
 }

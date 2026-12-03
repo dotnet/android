@@ -65,6 +65,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// A static Kotlin extension function or property accessor (e.g. `fun Foo.bar()`),
 		// whose first parameter is the receiver.
 		public  bool                KotlinExtension { get; set; }
+		internal string?            KotlinExtensionReceiverType { get; set; }
 
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{

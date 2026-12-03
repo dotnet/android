@@ -368,6 +368,8 @@ namespace Xamarin.Android.Tools.Bytecode
 				java_parameters [0].KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReceiverType.ClassName, java_parameters [0].Type.TypeSignature, inlineClasses);
 				// With `start > 1`, the first parameter is a dispatch or context receiver, not the extension receiver.
 				method.KotlinExtension = start == 1 && IsStaticExtension (method, metadata.ReceiverType);
+				if (method.KotlinExtension)
+					method.KotlinExtensionReceiverType = GetKotlinType (java_parameters [0].Type.TypeSignature, metadata.ReceiverType.ClassName);
 			}
 
 			method.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, method.ReturnType.BinaryName);
@@ -688,7 +690,7 @@ namespace Xamarin.Android.Tools.Bytecode
 		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
 		{
 			// Private properties do not have getters
-			if (property.IsPrivateVisibility)
+			if (property.IsPrivateVisibility || !property.HasGetterJvmSignature)
 				return null;
 
 			// Public/protected getters look like "getFoo"
@@ -715,7 +717,7 @@ namespace Xamarin.Android.Tools.Bytecode
 		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
 		{
 			// Private properties do not have setters
-			if (property.IsPrivateVisibility)
+			if (property.IsPrivateVisibility || !property.HasSetterJvmSignature)
 				return null;
 
 			// Public/protected setters look like "setFoo"

@@ -10,6 +10,13 @@ fun Greeter.greet(greeting: String): String = "$greeting, $name"
 
 fun Greeter?.nameOrEmpty(): String = this?.name ?: ""
 
+fun UInt.describeUnsigned(): String = toString()
+
+@OptIn(ExperimentalUnsignedTypes::class)
+fun UIntArray.incrementFirst() {
+    this[0] += 1u
+}
+
 var Greeter.label: String
     get() = tag
     set(value) {

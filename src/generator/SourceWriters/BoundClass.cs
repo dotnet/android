@@ -93,8 +93,10 @@ namespace generator.SourceWriters
 					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt))))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
-				if (KotlinExtensionsClass.ShouldGenerate (klass))
-					sibling_types.Add (new KotlinExtensionsClass (klass, opt));
+				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
+					var unsignedReceivers = AddUnsignedExtensionReceivers (klass, opt, context);
+					sibling_types.Add (new KotlinExtensionsClass (klass, opt, unsignedReceivers));
+				}
 			}
 
 			if (klass.IsAbstract)
@@ -112,6 +114,29 @@ namespace generator.SourceWriters
 
 			context.ContextGeneratedMethods.Clear ();
 			context.ContextTypes.Pop ();
+		}
+
+		Dictionary<Method, (Method Method, string Name)> AddUnsignedExtensionReceivers (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
+		{
+			var helpers = new Dictionary<Method, (Method Method, string Name)> ();
+			var index = 0;
+			foreach (var method in klass.Methods.Where (m => m.IsKotlinExtension && m.IsStatic && m.IsValid && m.Visibility == "public" && m.Parameters.Count > 0 && m.KotlinExtensionReceiverType != null)) {
+				string name;
+				do {
+					name = $"__KotlinUnsignedReceiver{index++}";
+				} while (klass.ContainsName (name));
+
+				// Keep the signed binding for existing callers; marshal the unsigned receiver separately.
+				var projected = method.Clone (klass);
+				projected.Parameters.Replace (0, method.Parameters [0].CloneWithType (method.KotlinExtensionReceiverType));
+				projected.Visibility = "internal";
+				if (!projected.Validate (opt, new GenericParameterDefinitionList (), context))
+					throw new InvalidOperationException ($"Unable to generate unsigned receiver for {klass.FullName}.{method.Name}.");
+
+				Methods.Add (new BoundMethod (klass, projected, opt, false) { Name = name });
+				helpers.Add (method, (projected, name));
+			}
+			return helpers;
 		}
 
 		void AddBindingInfrastructure (ClassGen klass, CodeGenerationOptions opt)

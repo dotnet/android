@@ -18,8 +18,13 @@ namespace generator.SourceWriters
 			klass.Methods.Where (m => m.IsKotlinExtension && m.IsStatic && m.IsValid && m.Visibility == "public" && m.Parameters.Count > 0);
 
 		public KotlinExtensionsClass (ClassGen klass, CodeGenerationOptions opt)
+			: this (klass, opt, null)
 		{
-			Name = GetExtensionsClassName (klass, opt);
+		}
+
+		internal KotlinExtensionsClass (ClassGen klass, CodeGenerationOptions opt, IReadOnlyDictionary<Method, (Method Method, string Name)> unsignedReceivers)
+		{
+			Name = opt.SymbolTable.ReserveGeneratedTypeName (klass, klass.Name + "Extensions");
 
 			IsPublic = true;
 			IsStatic = true;
@@ -31,20 +36,16 @@ namespace generator.SourceWriters
 
 			var owner = opt.GetOutputName (klass.FullName);
 			foreach (var method in GetMethods (klass)) {
-				Methods.Add (new ExtensionMethod (klass, method, owner, opt));
+				var binding = method;
+				var targetName = method.AdjustedName;
+				if (unsignedReceivers != null && unsignedReceivers.TryGetValue (method, out var helper)) {
+					binding = helper.Method;
+					targetName = helper.Name;
+				}
+				Methods.Add (new ExtensionMethod (klass, method, binding, owner, targetName, opt));
 
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
-					Methods.Add (new KotlinSuspendMethodWrapper (method, opt, staticOwner: owner));
-			}
-
-			static string GetExtensionsClassName (ClassGen klass, CodeGenerationOptions opt)
-			{
-				var name = klass.Name + "Extensions";
-				int suffix = 2;
-				string GetJavaName (string typeName) => string.IsNullOrEmpty (klass.PackageName) ? typeName : $"{klass.PackageName}.{typeName}";
-				while (opt.SymbolTable.Lookup (GetJavaName (name)) != null)
-					name = $"{klass.Name}Extensions{suffix++}";
-				return name;
+					Methods.Add (new KotlinSuspendMethodWrapper (binding, opt, null, owner, targetName));
 			}
 		}
 
@@ -52,7 +53,7 @@ namespace generator.SourceWriters
 		{
 			readonly bool suppress_obsolete_warning;
 
-			public ExtensionMethod (ClassGen klass, Method method, string owner, CodeGenerationOptions opt)
+			public ExtensionMethod (ClassGen klass, Method method, Method binding, string owner, string targetName, CodeGenerationOptions opt)
 			{
 				Name = method.AdjustedName;
 				IsPublic = true;
@@ -63,10 +64,10 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
 				SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
-				this.AddMethodParameters (method.Parameters, opt);
+				this.AddMethodParameters (binding.Parameters, opt);
 				Parameters [0].IsExtension = true;
 
-				var call = $"{owner}.{method.AdjustedName} ({method.Parameters.GetCall (opt)});";
+				var call = $"{owner}.{targetName} ({binding.Parameters.GetCall (opt)});";
 				Body.Add (method.IsVoid ? call : "return " + call);
 
 				suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (klass, opt) &&

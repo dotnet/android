@@ -51,6 +51,14 @@ namespace MonoDroid.Generation {
 			};
 		}
 
+		internal Parameter CloneWithType (string newType)
+		{
+			return new Parameter (name, newType, null, false, rawtype, NotNull) {
+				JniTypeOverride = JniTypeOverride,
+				KotlinInlineClassJniType = KotlinInlineClassJniType,
+			};
+		}
+
 		public string GetCall (CodeGenerationOptions opt)
 		{
 			var rgm = sym as IRequireGenericMarshal;

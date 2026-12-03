@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -44,6 +45,59 @@ namespace generatortests
 
 			Assert.Contains ($"public static global::System.Threading.Tasks.Task<int> LoadAsync (this {Target} obj, global::System.Threading.CancellationToken cancellationToken = default)", output);
 			Assert.Contains ($"(__continuation => {Owner}.Load (obj, __continuation), ", output);
+		}
+
+		[TestMethod]
+		public void GeneratesUnsignedReceiver ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (BuildApiXml ()).Output;
+
+			Assert.Contains ("public static string DescribeUnsigned (this uint obj)", output);
+			Assert.Contains ("public static string DescribeUnsigned (int obj)", output);
+			Assert.Contains ("public static int UnsignedLength (this uint[] obj)", output);
+			Assert.Contains ("public static int UnsignedLength (int[] obj)", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
+				public class UnsignedReceiverCalls {
+					public string Extension (uint value) => value.DescribeUnsigned ();
+					public string Original (int value) => ExtensionsKt.DescribeUnsigned (value);
+					public int ArrayExtension (uint[] value) => value.UnsignedLength ();
+					public int OriginalArray (int[] value) => ExtensionsKt.UnsignedLength (value);
+				}
+				""", "Xat.Bytecode.Tests");
+
+			var api = XDocument.Parse (BuildApiXml ());
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinSuspendTests.KotlinStdLib + "</x>").Elements ());
+			var asyncOutput = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			Assert.Contains ("LoadUnsignedAsync (this uint obj,", asyncOutput);
+			Assert.Contains ("=> Xat.Bytecode.Tests.ExtensionsKt.__KotlinUnsignedReceiver", asyncOutput);
+		}
+
+		[TestMethod]
+		public void AvoidsManagedTypeNameCollision ()
+		{
+			var api = XDocument.Parse (BuildApiXml ());
+			var package = api.Root.Elements ("package").Single (p => (string) p.Attribute ("name") == "xat.bytecode.tests");
+			package.Elements ("class").Single (c => (string) c.Attribute ("name") == "ExtensionsKtExtensions").Remove ();
+			package.Elements ("class").Single (c => (string) c.Attribute ("name") == "ExtensionTarget").SetAttributeValue ("managedName", "ExtensionsKtExtensions");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public static partial class ExtensionsKtExtensions2", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output, "Xat.Bytecode.Tests");
+
+			api = XDocument.Parse (BuildApiXml ());
+			package = api.Root.Elements ("package").Single (p => (string) p.Attribute ("name") == "xat.bytecode.tests");
+			var renamed = package.Elements ("class").Single (c => (string) c.Attribute ("name") == "ExtensionsKtExtensions");
+			renamed.Remove ();
+			renamed.SetAttributeValue ("name", "Other");
+			renamed.SetAttributeValue ("jni-signature", "Lother/Other;");
+			renamed.SetAttributeValue ("managedName", "ExtensionsKtExtensions");
+			api.Root.Add (new XElement ("package", new XAttribute ("name", "other"), new XAttribute ("jni-name", "other"),
+				new XAttribute ("managedName", "Xat.Bytecode.Tests"), renamed));
+
+			output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			Assert.Contains ("public static partial class ExtensionsKtExtensions2", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output, "Xat.Bytecode.Tests");
 		}
 
 		static string BuildApiXml () =>

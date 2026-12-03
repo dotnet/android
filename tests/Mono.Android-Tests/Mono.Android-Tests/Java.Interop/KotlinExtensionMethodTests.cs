@@ -39,5 +39,16 @@ namespace Java.InteropTests {
 		{
 			Assert.AreEqual (new Meters (4), new Meters (2).Doubled ());
 		}
+
+		[TestMethod]
+		public void UnsignedReceivers ()
+		{
+			Assert.AreEqual ("4294967295", uint.MaxValue.DescribeUnsigned ());
+			Assert.AreEqual ("4294967295", Greeters.DescribeUnsigned (-1));
+
+			uint[] values = [uint.MaxValue];
+			values.IncrementFirst ();
+			Assert.AreEqual (0u, values [0]);
+		}
 	}
 }
