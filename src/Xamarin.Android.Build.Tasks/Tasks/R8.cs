@@ -43,7 +43,7 @@ namespace Xamarin.Android.Tasks
 		public bool UseScopedTypeMapMembers { get; set; }
 		public string ObfuscationMode { get; set; } = "private-members";
 
-		// 'private-members' keeps the names of the [Register] types in these assemblies only.
+		// 'private-members' keeps the names of the Java peer types in these assemblies only.
 		public ITaskItem []? ManagedAssemblies { get; set; }
 
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
@@ -276,7 +276,7 @@ namespace Xamarin.Android.Tasks
 
 		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
 
-		// registeredTypes: Java name of each [Register] type -> true if it is an interface.
+		// registeredTypes: Java name of each Java peer type -> true if it is an interface.
 		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, IDictionary<string, bool> registeredTypes)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
