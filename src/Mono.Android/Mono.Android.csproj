@@ -46,6 +46,14 @@
     <NoWarn>$(NoWarn);CS1572;CS1573;CS1574;CS1584;CS1587;CS1591;CS1658;</NoWarn>
   </PropertyGroup>
 
+  <!-- Referenced projects do not depend on the API level. Do not pass these properties, so that
+       parallel builds of extra API levels (BuildExtraApiLevels) share one build of each reference. -->
+  <ItemDefinitionGroup Condition=" '$(_BuildingExtraApiLevel)' == 'true' ">
+    <ProjectReference>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);_BuildingExtraApiLevel;AndroidApiLevel;AndroidPlatformId;AndroidFrameworkVersion;IsUnstableVersion</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
     <AdditionalFiles Include="PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Unshipped.txt" />
