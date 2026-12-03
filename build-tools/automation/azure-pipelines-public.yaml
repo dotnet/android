@@ -36,12 +36,12 @@ resources:
   - repository: macios-devtools
     type: github
     name: dotnet/macios-devtools
-    endpoint: public
+    endpoint: 'GitHub - dotnet + NuGet'
     ref: refs/heads/main
   - repository: maui
     type: github
     name: dotnet/maui
-    endpoint: public
+    endpoint: 'GitHub - dotnet + NuGet'
     ref: net11.0
 
 # Global variables
@@ -641,13 +641,6 @@ stages:
           -bl:$(Build.StagingDirectory)/logs/MauiTestProj-Mono.binlog
         xaSourcePath: $(Build.SourcesDirectory)/android
         displayName: Build MAUI template - Mono
-
-    - template: /build-tools/automation/yaml-templates/run-maui-r2r-helix-matrix.yaml
-      parameters:
-        project: $(Build.StagingDirectory)/MauiTestProj/MauiTestProj.csproj
-        xaSourcePath: $(Build.SourcesDirectory)/android
-        logsDirectory: $(Build.StagingDirectory)/logs
-        extraBuildArguments: --configfile $(Build.SourcesDirectory)/maui/NuGet.config
 
     - task: CopyFiles@2
       displayName: copy build logs

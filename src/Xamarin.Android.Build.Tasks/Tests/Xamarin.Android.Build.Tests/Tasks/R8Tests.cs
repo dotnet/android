@@ -77,5 +77,41 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
+
+		[Test]
+		public void AcwMapRulesKeepOnlyJniReachableMembers ()
+		{
+			var directory = Path.Combine (Path.GetTempPath (), "R8AcwMap_" + System.Guid.NewGuid ().ToString ("N"));
+			Directory.CreateDirectory (directory);
+			try {
+				var map = Path.Combine (directory, "acw-map.txt");
+				File.WriteAllText (map, "B.Peer, B;example.B\nB.Peer;example.B\nexample.B;example.B\nA.Peer;example.A\n");
+				var task = new R8ResponseTestTask {
+					BuildEngine = new MockBuildEngine (TestContext.Out),
+					AcwMapFile = map,
+					JavaPlatformJarPath = Path.Combine (directory, "android.jar"),
+					ProguardGeneratedApplicationConfiguration = Path.Combine (directory, "primary.cfg"),
+					ResponseFile = Path.Combine (directory, "r8.rsp"),
+				};
+				task.WriteResponse ();
+
+				CollectionAssert.AreEqual (new [] {
+					"-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }",
+					"-keep class example.A { public protected *; native <methods>; }",
+					"-keep class example.B { public protected *; native <methods>; }",
+				}, File.ReadAllLines (task.ProguardGeneratedApplicationConfiguration));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		sealed class R8ResponseTestTask : R8
+		{
+			public string ResponseFile { get; set; } = "";
+
+			protected override string CreateResponseFilePath () => ResponseFile;
+
+			public void WriteResponse () => CreateResponseFile ();
+		}
 	}
 }
