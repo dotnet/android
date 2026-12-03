@@ -98,19 +98,21 @@ public class BannedPInvokeTests
 	}
 
 	// The assemblies that go into the runtime packs, and into the `tools` directory of the SDK pack.
+	// Mono.Android.dll is built for each API level, and the build packs every level that has one.
 	static List<string> GetShippedAssemblies ()
 	{
+		var runtimeRoot = GetBuildMetadata ("RuntimePackAssembliesRoot");
 		var sdkToolsDirectory = GetBuildMetadata ("SdkPackToolsDirectory");
-		var directories = new [] {
-			GetBuildMetadata ("RuntimePackAssembliesDirectory"),
-			sdkToolsDirectory,
-			Path.Combine (sdkToolsDirectory, "net"),
-		};
+		AssertDirectoryExists (runtimeRoot);
+
+		var apiLevelDirectories = Directory.EnumerateDirectories (runtimeRoot)
+			.Where (directory => File.Exists (Path.Combine (directory, "Mono.Android.dll")))
+			.ToList ();
+		Assert.IsNotEmpty (apiLevelDirectories, $"No API level with a Mono.Android.dll in '{runtimeRoot}'.");
 
 		var assemblies = new List<string> ();
-		foreach (var directory in directories) {
-			Assert.IsTrue (Directory.Exists (directory),
-				$"The directory '{directory}' does not exist. Build the SDK first, in the same configuration as this test (`make prepare && make leeroy`, or `build.cmd` on Windows).");
+		foreach (var directory in apiLevelDirectories.Append (sdkToolsDirectory).Append (Path.Combine (sdkToolsDirectory, "net"))) {
+			AssertDirectoryExists (directory);
 			var found = Directory.EnumerateFiles (directory, "*.dll")
 				.Where (path => FirstPartyAssemblyPrefixes.Any (prefix => Path.GetFileName (path).StartsWith (prefix, StringComparison.Ordinal)))
 				.ToList ();
@@ -119,6 +121,10 @@ public class BannedPInvokeTests
 		}
 		return assemblies;
 	}
+
+	static void AssertDirectoryExists (string directory) =>
+		Assert.IsTrue (Directory.Exists (directory),
+			$"The directory '{directory}' does not exist. Build the SDK first, in the same configuration as this test (`make prepare && make leeroy`, or `build.cmd` on Windows).");
 
 	static string GetBuildMetadata (string key) =>
 		typeof (BannedPInvokeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute> ()
