@@ -336,10 +336,14 @@ namespace Xamarin.Android.Tasks
 				var type = reader.GetTypeDefinition (handle);
 				foreach (var attributeHandle in type.GetCustomAttributes ()) {
 					var attribute = reader.GetCustomAttribute (attributeHandle);
-					if (reader.GetCustomAttributeFullName (attribute, log) != "Android.Runtime.RegisterAttribute") {
+					var attributeName = reader.GetCustomAttributeFullName (attribute, log);
+					if (attributeName != "Android.Runtime.RegisterAttribute" && attributeName != "Java.Interop.JniTypeSignatureAttribute") {
 						continue;
 					}
 					var args = attribute.GetCustomAttributeArguments ();
+					if (IsArrayOrKeyword (args)) {
+						break;
+					}
 					if (args.FixedArguments.Length > 0 && args.FixedArguments [0].Value is string jniName && jniName.Length > 0) {
 						bool isInterface = (type.Attributes & TypeAttributes.Interface) != 0;
 						// Static members of interfaces are bound on a companion class registered as
@@ -359,19 +363,34 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		// Only Mono.Android and the assemblies that reference it can declare [Register] types.
-		static bool ContainsRegisteredTypes (MetadataReader reader)
+		// [JniTypeSignature] can describe arrays and primitive keywords, which are not Java classes.
+		static bool IsArrayOrKeyword (CustomAttributeValue<object?> args)
 		{
-			if (reader.StringComparer.Equals (reader.GetAssemblyDefinition ().Name, "Mono.Android")) {
-				return true;
-			}
-			foreach (var handle in reader.AssemblyReferences) {
-				if (reader.StringComparer.Equals (reader.GetAssemblyReference (handle).Name, "Mono.Android")) {
+			foreach (var named in args.NamedArguments) {
+				if ((named.Name == "ArrayRank" && named.Value is int rank && rank > 0) ||
+				    (named.Name == "IsKeyword" && named.Value is bool isKeyword && isKeyword)) {
 					return true;
 				}
 			}
 			return false;
 		}
+
+		// Only Mono.Android, Java.Interop, and the assemblies that reference them can declare Java peer types.
+		static bool ContainsRegisteredTypes (MetadataReader reader)
+		{
+			if (IsJavaPeerAssembly (reader, reader.GetAssemblyDefinition ().Name)) {
+				return true;
+			}
+			foreach (var handle in reader.AssemblyReferences) {
+				if (IsJavaPeerAssembly (reader, reader.GetAssemblyReference (handle).Name)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		static bool IsJavaPeerAssembly (MetadataReader reader, StringHandle name) =>
+			reader.StringComparer.Equals (name, "Mono.Android") || reader.StringComparer.Equals (name, "Java.Interop");
 
 		// ProGuard "global" options that affect the whole build and are not allowed inside
 		// a library's proguard.txt (the file packaged inside an .aar's root). AGP 9.0
