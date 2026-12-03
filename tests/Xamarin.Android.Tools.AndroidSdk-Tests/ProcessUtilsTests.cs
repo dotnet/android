@@ -174,7 +174,7 @@ namespace Xamarin.Android.Tools.Tests
 				"plain",
 			};
 			var parsed = SplitCommandLine (ProcessUtils.JoinArguments (args));
-			CollectionAssert.AreEqual (args, parsed);
+			Assert.AreSequenceEqual (args, parsed);
 		}
 
 		/// <summary>
@@ -196,7 +196,7 @@ namespace Xamarin.Android.Tools.Tests
 		[DataRow ("getprop")]
 		public void JoinArguments_AdbArgumentShapesRoundTrip (string argument)
 		{
-			CollectionAssert.AreEqual (new [] { argument }, SplitCommandLine (ProcessUtils.JoinArguments (argument)).ToArray ());
+			Assert.AreSequenceEqual (new [] { argument }, SplitCommandLine (ProcessUtils.JoinArguments (argument)).ToArray ());
 		}
 
 		[TestMethod]
@@ -204,7 +204,7 @@ namespace Xamarin.Android.Tools.Tests
 		{
 			// `AdbRunner.RunShellCommandAsync` passes an entire shell command as one argument.
 			var args = new [] { "-s", "58230DLCR0013R", "shell", "echo \"remote=$(cat /data/local/tmp/x)\"" };
-			CollectionAssert.AreEqual (args, SplitCommandLine (ProcessUtils.JoinArguments (args)).ToArray ());
+			Assert.AreSequenceEqual (args, SplitCommandLine (ProcessUtils.JoinArguments (args)).ToArray ());
 		}
 
 		/// <summary>

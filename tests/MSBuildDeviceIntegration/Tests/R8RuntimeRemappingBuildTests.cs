@@ -444,7 +444,7 @@ namespace Xamarin.Android.Build.Tests
 				memberRules = Directory.GetFiles (intermediate, "proguard_typemap_members.cfg", SearchOption.AllDirectories).Single ();
 				originalMemberRules = File.ReadAllText (memberRules);
 				originalMemberTime = File.GetLastWriteTimeUtc (memberRules);
-				Assert.Contains ("-keepclassmembers class example.Peer { *; }", originalMemberRules);
+				Assert.Contains ("-keepclassmembers class example.Peer { public protected *; native <methods>; }", originalMemberRules);
 			}
 
 			proj.MainActivity = proj.MainActivity.Replace ("peer.First ()", "peer.First () + 1");
@@ -581,8 +581,8 @@ namespace Xamarin.Android.Build.Tests
 						.Where (symbol => !symbol.IsPointedIndexSpecial && symbol.PointedSection.Name == ".rodata")
 						.Select (symbol => symbol.Name).ToArray ();
 					foreach (string name in new [] { "dotnet_android_nativeaot_bootstrap", "dotnet_android_nativeaot_remapping_data" }) {
-						CollectionAssert.Contains (symbols, name, "The final app must retain SDK-qualified bootstrap and remapping data.");
-						CollectionAssert.Contains (symbols, name + "_size");
+						Assert.Contains (name, symbols, "The final app must retain SDK-qualified bootstrap and remapping data.");
+						Assert.Contains (name + "_size", symbols);
 					}
 				}
 			}

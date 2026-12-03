@@ -38,8 +38,8 @@ public class DlopenAssemblyStoreGeneratorTests : BaseTest
 		using var document = NativeToolTestHelper.ReadElf (library);
 		var symbols = document.RootElement [0].GetProperty ("DynamicSymbols").EnumerateArray ()
 			.Select (item => item.GetProperty ("Symbol").GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ();
-		CollectionAssert.AreEqual (new [] { "", DlopenAssemblyStoreGenerator.PayloadStartSymbol }, symbols);
-		CollectionAssert.AreEqual (File.ReadAllBytes (payload), NativeToolTestHelper.ReadSection (library, "payload"));
+		Assert.AreSequenceEqual (new [] { "", DlopenAssemblyStoreGenerator.PayloadStartSymbol }, symbols);
+		Assert.AreSequenceEqual (File.ReadAllBytes (payload), NativeToolTestHelper.ReadSection (library, "payload"));
 		Assert.IsEmpty (Directory.GetFiles (directory, "*.S", SearchOption.AllDirectories));
 		Assert.IsEmpty (Directory.GetFiles (directory, "*.o", SearchOption.AllDirectories));
 	}
@@ -97,9 +97,8 @@ public class DlopenAssemblyStoreGeneratorTests : BaseTest
 		using var reader = new BinaryReader (File.OpenRead (library));
 		reader.BaseStream.Position = checked ((long)offset);
 		byte [] actual = reader.ReadBytes (checked ((int)symbolSize));
-		CollectionAssert.AreEqual (expected, actual, "Symbol-based extraction must reproduce arbitrary input bytes exactly.");
+		Assert.AreSequenceEqual (expected, actual, "Symbol-based extraction must reproduce arbitrary input bytes exactly.");
 
-		CollectionAssert.AreEqual (expected, NativeToolTestHelper.ReadSection (library, "payload"),
-			"Section-based inspection must also work after stripping.");
+		Assert.AreSequenceEqual (expected, NativeToolTestHelper.ReadSection (library, "payload"), "Section-based inspection must also work after stripping.");
 	}
 }
