@@ -81,6 +81,22 @@ class InstanceAndCompanionDerived : InstanceAndCompanionBase() {
     }
 }
 
+open class AbstractMethodCompanionBase {
+    companion object {
+        fun parse(): Int = 0
+    }
+}
+
+abstract class AbstractMethodCompanionMiddle : AbstractMethodCompanionBase() {
+    abstract fun parse(): Int
+}
+
+abstract class AbstractMethodCompanionDerived : AbstractMethodCompanionMiddle() {
+    companion object {
+        fun parse(): Int = 1
+    }
+}
+
 abstract class AbstractPropertyBase {
     abstract val count: Int
 }

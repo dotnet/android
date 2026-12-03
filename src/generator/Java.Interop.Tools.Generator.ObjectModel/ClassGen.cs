@@ -255,21 +255,25 @@ namespace MonoDroid.Generation
 		{
 			for (var b = GetBaseGen (opt) as ClassGen; b != null; b = b.GetBaseGen (opt) as ClassGen) {
 				var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (b, opt);
+				bool IsAccessible (string visibility) =>
+					!string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase) &&
+					(b.IsGeneratable || !string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase));
+
+				var names = new HashSet<string> (b.Fields.Where (f => IsAccessible (f.Visibility)).Select (f => f.Name), StringComparer.Ordinal);
+				names.UnionWith (b.Properties.Where (p => string.IsNullOrEmpty (p.ExplicitInterface) && IsAccessible ((p.Setter ?? p.Getter).Visibility)).Select (p => p.AdjustedName));
+				names.UnionWith (b.NestedTypes.Where (t => IsAccessible (t.Visibility)).Select (t => t.Name));
+				var inheritedMethods = b.Methods.Where (m => m.IsValid && string.IsNullOrEmpty (m.ExplicitInterface) && IsAccessible (m.Visibility));
+				if (names.Contains (name) || inheritedMethods.Any (m =>
+					m.AdjustedName == name && (paramTypes == null || GetParameterTypes (m.Parameters, opt, stringOverload: false).SequenceEqual (paramTypes))))
+					return false;
+
+				var methodNames = new HashSet<string> (inheritedMethods.Select (m => m.AdjustedName), StringComparer.Ordinal);
+				var signatures = new HashSet<string> (inheritedMethods.Select (m => GetParameterTypes (m.Parameters, opt, stringOverload: false)
+					.Aggregate (m.AdjustedName, (current, type) => current + "|" + type)), StringComparer.Ordinal);
+
 				foreach (var (companion, field) in b.GetKotlinCompanions ()) {
 					if (!isObsoleteContext && (field.IsDeprecated || SourceWriterExtensions.IsTypeObsolete (companion, opt)))
 						continue;
-
-					bool IsAccessible (string visibility) =>
-						!string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase) &&
-						(b.IsGeneratable || !string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase));
-
-					var names = new HashSet<string> (b.Fields.Where (f => IsAccessible (f.Visibility)).Select (f => f.Name), StringComparer.Ordinal);
-					names.UnionWith (b.Properties.Where (p => string.IsNullOrEmpty (p.ExplicitInterface) && IsAccessible ((p.Setter ?? p.Getter).Visibility)).Select (p => p.AdjustedName));
-					names.UnionWith (b.NestedTypes.Where (t => IsAccessible (t.Visibility)).Select (t => t.Name));
-					var inheritedMethods = b.Methods.Where (m => m.IsValid && string.IsNullOrEmpty (m.ExplicitInterface) && IsAccessible (m.Visibility));
-					var methodNames = new HashSet<string> (inheritedMethods.Select (m => m.AdjustedName), StringComparer.Ordinal);
-					var signatures = new HashSet<string> (inheritedMethods.Select (m => GetParameterTypes (m.Parameters, opt, stringOverload: false)
-						.Aggregate (m.AdjustedName, (current, type) => current + "|" + type)), StringComparer.Ordinal);
 
 					foreach (var p in companion.Properties) {
 						if (!IsKotlinCompanionForwardable (p) || SourceWriterExtensions.ReferencesObsoleteType (p, opt))

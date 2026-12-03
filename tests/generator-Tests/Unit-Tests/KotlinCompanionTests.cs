@@ -45,6 +45,19 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void CompanionForwardersCompileWithGlobalNames ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"CompanionHost.class", "CompanionHost$Companion.class");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml, useGlobal: true).Output;
+
+			Assert.Contains ("return global::Xat.Bytecode.Tests.CompanionHost.__Companion.Create (value);", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output
+				.Replace ("global::Xat.Bytecode.Tests.", "global::Com.Example.")
+				.Replace ("Xat.Bytecode.Tests.", ""));
+		}
+
+		[TestMethod]
 		public void CompanionForwarderNamesAvoidCollisions ()
 		{
 			var accessorOutput = KotlinInlineClassEndToEndTests.GenerateCSharp (
@@ -57,6 +70,23 @@ namespace generatortests
 					"InstanceAndCompanionBase.class", "InstanceAndCompanionBase$Companion.class",
 					"InstanceAndCompanionDerived.class", "InstanceAndCompanionDerived$Companion.class")).Output;
 			Assert.DoesNotContain ("public new static int Parse ()", inheritanceOutput);
+		}
+
+		[TestMethod]
+		public void CompanionForwarderDoesNotHideInheritedAbstractMethod ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"AbstractMethodCompanionBase.class", "AbstractMethodCompanionBase$Companion.class",
+				"AbstractMethodCompanionMiddle.class",
+				"AbstractMethodCompanionDerived.class", "AbstractMethodCompanionDerived$Companion.class");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml).Output;
+
+			Assert.DoesNotContain ("public new static int Parse ()", output);
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Com.Example {\n#pragma warning disable CS8618\ndelegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr klass);\n" + output
+				.Replace ("global::Xat.Bytecode.Tests.", "global::Com.Example.")
+				.Replace ("Xat.Bytecode.Tests.", "") + "\n}";
+			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
+			Assert.IsFalse (hasErrors, errors);
 		}
 
 		[TestMethod]

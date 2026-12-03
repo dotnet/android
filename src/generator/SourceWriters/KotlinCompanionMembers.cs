@@ -20,6 +20,9 @@ namespace generator.SourceWriters
 		public static void AddMembers (TypeWriter writer, ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
 			var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (klass, opt);
+			var className = opt.GetOutputName (klass.FullName);
+			if (!opt.UseGlobal)
+				className = $"global::{className}";
 
 			foreach (var (companion, field) in klass.GetKotlinCompanions ()) {
 				if (!field.Validate (opt, klass.TypeParameters, context))
@@ -75,7 +78,7 @@ namespace generator.SourceWriters
 					var paramTypes = GenBase.GetParameterTypes (m.Parameters, opt, stringOverload: false);
 					if (names.Contains (name) || !CanHide (klass, name, paramTypes, opt, out var isShadow))
 						continue;
-					var method = new KotlinCompanionMethod (m, $"global::{opt.GetOutputName (klass.FullName)}.{accessor.Name}", isShadow, opt);
+					var method = new KotlinCompanionMethod (m, $"{className}.{accessor.Name}", isShadow, opt);
 					if (!signatures.Add (GetSignature (name, method.Parameters, m.Parameters)))
 						continue;
 					methodNames.Add (name);
