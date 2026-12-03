@@ -57,8 +57,9 @@
   <Target Name="_CreateAdditionalApiLevelPacks"
       DependsOnTargets="_CreateItemGroups">
     <!-- Native runtime packs are API-independent and are created once for AndroidLatestStableApiLevel. -->
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.Android.Runtime.Managed.%(_AndroidAdditionalApiLevel.Identity).binlog&quot; -p:AndroidApiLevel=%(_AndroidAdditionalApiLevel.Identity) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.Managed.proj&quot;" />
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.Android.Ref.%(_AndroidAdditionalApiLevel.Identity).binlog&quot; -p:AndroidApiLevel=%(_AndroidAdditionalApiLevel.Identity) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Ref.proj&quot;" />
+    <!-- Batching over an empty item group still runs each task once with empty metadata. -->
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.Android.Runtime.Managed.%(_AndroidAdditionalApiLevel.Identity).binlog&quot; -p:AndroidApiLevel=%(_AndroidAdditionalApiLevel.Identity) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.Managed.proj&quot;" Condition=" '@(_AndroidAdditionalApiLevel)' != '' " />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.Android.Ref.%(_AndroidAdditionalApiLevel.Identity).binlog&quot; -p:AndroidApiLevel=%(_AndroidAdditionalApiLevel.Identity) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Ref.proj&quot;" Condition=" '@(_AndroidAdditionalApiLevel)' != '' " />
   </Target>
 
   <Target Name="CreateAllPacks"
