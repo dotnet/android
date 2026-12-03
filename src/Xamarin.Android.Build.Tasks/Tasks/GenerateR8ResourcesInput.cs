@@ -232,6 +232,19 @@ namespace Xamarin.Android.Tasks
 		// Keep "foo" for _Microsoft.Android.Resource.Designer.Resource.Drawable.get_foo () and similar fields.
 		void KeepDesignerMember (MetadataReader reader, EntityHandle handle)
 		{
+			if (handle.Kind == HandleKind.TypeReference) {
+				var type = reader.GetTypeReference ((TypeReferenceHandle) handle);
+				if (type.ResolutionScope.Kind != HandleKind.TypeReference ||
+						!reader.StringComparer.Equals (reader.GetTypeReference ((TypeReferenceHandle) type.ResolutionScope).Namespace, DesignerNamespace))
+					return;
+				var group = reader.GetString (type.Name);
+				foreach (var reference in resourcesById.Values) {
+					var resourceType = reference.Substring (1, reference.IndexOf ('/') - 1);
+					if (ResourceParser.GetNestedTypeName (resourceType) == group || (group == "Styleable" && resourceType == "attr"))
+						keep.Add (reference);
+				}
+				return;
+			}
 			if (handle.Kind != HandleKind.MemberReference)
 				return;
 			var member = reader.GetMemberReference ((MemberReferenceHandle) handle);
@@ -242,7 +255,9 @@ namespace Xamarin.Android.Tasks
 					!reader.StringComparer.Equals (reader.GetTypeReference ((TypeReferenceHandle) scope).Namespace, DesignerNamespace))
 				return;
 			var name = reader.GetString (member.Name);
-			KeepNameMatch (name.StartsWith ("get_", StringComparison.Ordinal) ? name.Substring (4) : name);
+			KeepNameMatch (name);
+			if (name.StartsWith ("get_", StringComparison.Ordinal))
+				KeepNameMatch (name.Substring (4));
 		}
 
 		void KeepId (int id)

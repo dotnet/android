@@ -180,9 +180,13 @@ namespace Xamarin.Android.Build.Tests
 					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\attribute_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\style_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\mipmap\\reflected_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\raw\\dot_net_android_r8_keep.xml") { TextContent = () => "<data>Customer resource</data>" },
 					new AndroidItem.AndroidResource ("Resources\\values\\r8_styles.xml") { TextContent = () => """
 						<resources>
+							<declare-styleable name="get_test">
+								<attr name="r8_styleable_attribute" format="string" />
+							</declare-styleable>
 							<style name="Dynamic.Style" parent="android:style/Theme.Material">
 								<item name="android:windowBackground">@drawable/style_shape</item>
 							</style>
@@ -200,6 +204,9 @@ namespace Xamarin.Android.Build.Tests
 				System.Console.WriteLine (Resource.Raw.dot_net_android_r8_keep);
 				System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:qualified_shape", "drawable", null));
 				System.Console.WriteLine (Resources?.GetIdentifier ("style/Dynamic.Style", null, PackageName));
+				System.Console.WriteLine (Resource.Styleable.get_test.Length);
+				foreach (var field in typeof (Resource.Mipmap).GetFields ())
+					System.Console.WriteLine (field.GetRawConstantValue ());
 				""");
 			proj.MainActivity = proj.MainActivity
 				.Replace ("public class MainActivity : Activity",
@@ -221,12 +228,22 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource referenced by its qualified name.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/attribute_shape.xml"), "R8 must keep a resource ID stored in a custom attribute.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/style_shape.xml"), "R8 must keep a resource referenced by a dynamically loaded style.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/mipmap/reflected_shape.xml"), "R8 must keep resources in a designer type used through reflection.");
 			Assert.IsNull (zip.GetEntry ("base/res/drawable/unused_shape.xml"), "R8 must remove an unused resource.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/layout/main.xml"), "R8 must keep the layout that managed code uses.");
 			var raw = zip.GetEntry ("base/res/raw/dot_net_android_r8_keep.xml");
 			Assert.IsNotNull (raw, "R8 must keep the app's raw resource.");
 			using var reader = new StreamReader (raw.Open ());
 			Assert.AreEqual ("<data>Customer resource</data>", reader.ReadToEnd ());
+
+			var input = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "r8_resources_input.zip"));
+			using var inputZip = ZipHelper.OpenZip (input);
+			var keepFile = inputZip.GetEntry ("res/raw/dot_net_android_r8_keep_1.xml");
+			Assert.IsNotNull (keepFile);
+			using var keepStream = keepFile.Open ();
+			var keep = XDocument.Load (keepStream).Root?.Attribute (XName.Get ("keep", "http://schemas.android.com/tools"))?.Value;
+			Assert.IsNotNull (keep);
+			Assert.Contains ("@attr/r8_styleable_attribute", keep);
 		}
 
 		[TestMethod]
