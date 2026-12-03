@@ -524,6 +524,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 						new XAttribute ("type",     genericType),
 						new XAttribute ("jni-type", p.Type.TypeSignature ?? p.Type.BinaryName),
 						GetKotlinInlineClassJniType (p),
+						p.KotlinFunctionType != null ? new XAttribute ("kotlin-function-type", p.KotlinFunctionType) : null,
 						GetNotNull (method, annotations, i));
 			}
 		}

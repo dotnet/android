@@ -35,6 +35,9 @@ namespace generator.SourceWriters
 
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt, iface.FullName));
+
+				if (KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFunctionOverload (method, opt, iface.FullName));
 			}
 		}
 
