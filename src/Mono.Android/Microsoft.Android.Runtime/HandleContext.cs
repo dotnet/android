@@ -15,8 +15,16 @@ internal struct HandleContext
 	// SAFETY: Scalar storage does not dereference controlBlock; access to its allocation remains separately guarded.
 	safe int identityHashCode;
 	safe IntPtr controlBlock;
+	// Index of the context's component in the current bridge round, set during preparation. Lets acquiring
+	// this peer during bridge processing find its component without searching the bridge graph.
+	safe nuint componentIndex;
 
 	public int PeerIdentityHashCode => identityHashCode;
+	public nuint ComponentIndex
+	{
+		get => componentIndex;
+		set => componentIndex = value;
+	}
 	public bool IsCollected
 	{
 		get

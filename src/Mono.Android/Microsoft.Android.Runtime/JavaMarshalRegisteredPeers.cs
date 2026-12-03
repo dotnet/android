@@ -185,13 +185,13 @@ static class JavaMarshalRegisteredPeers
 			// which would wait for the bridge to finish. The bridge needs BridgeLock to finish, so Target must
 			// not be read while holding it.
 			lock (JavaMarshalGCBridge.BridgeLock) {
-				while (JavaMarshalGCBridge.IsBridgeProcessingActive && !JavaMarshalGCBridge.preparationDone)
+				while (JavaMarshalGCBridge.IsBridgeProcessingActive && !JavaMarshalGCBridge.PreparationDone)
 					Monitor.Wait (JavaMarshalGCBridge.BridgeLock);
 				// A GC can start after this check but before Target reads its WeakReference, making that read wait for
 				// bridge processing. We leave this small race for now; if it matters, read via GetTargetUnsafe and
 				// recheck the bridge pending flag. Obtaining the Target ref on the C# side would keep the object alive,
 				// we would still need to wait for bridge preparation and make sure the Java peer is kept alive as well.
-				if (JavaMarshalGCBridge.IsBridgeProcessingActive && JavaMarshalGCBridge.preparationDone) {
+				if (JavaMarshalGCBridge.IsBridgeProcessingActive && JavaMarshalGCBridge.PreparationDone) {
 					int i = peers.Count - 1;
 					for (; i >= 0; i--) {
 						// A strong reference could not be created; use the regular path.
