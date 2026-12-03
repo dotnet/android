@@ -18,7 +18,7 @@ variables:
 - name: MSBuildEmulatorTestAgentCount
   value: 11
 - name: DotNetSdkVersion
-  value: 11.0.100-rc.3.26522.148
+  value: 11.0.100
 - name: DotNetSdkChannel
   value: 11.0
 - name: GitHub.Token
@@ -96,3 +96,7 @@ variables:
 # Signing steps set this to '0'; see the dotnet_prepare_release stages and the macOS entitlements step.
 - name: MSBUILDENABLEMULTITHREADED
   value: '1'
+# CodeQL fails the Kotlin build of tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle when the
+# Kotlin version is newer than the CodeQL release supports. We don't need Kotlin analyzed.
+- name: CODEQL_EXTRACTOR_JAVA_AGENT_DISABLE_KOTLIN
+  value: 'true'

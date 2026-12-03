@@ -130,7 +130,7 @@
         _ComputeFilesToPublishForRuntimeIdentifiers=true
         ;SelfContained=true
         ;DesignTimeBuild=$(DesignTimeBuild)
-        ;AppendRuntimeIdentifierToOutputPath=true
+        ;_AndroidForceRidOutputPath=true
         ;ResolveAssemblyReferencesFindRelatedSatellites=false
         ;SkipCompilerExecution=true
         ;_OuterIntermediateAssembly=@(IntermediateAssembly)

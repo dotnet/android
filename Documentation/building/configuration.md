@@ -32,8 +32,8 @@ and will override any default values specified in `Configuration.props`.
 Overridable MSBuild properties include:
 
   * `$(AndroidApiLevel)`: The Android API level to bind in `src/Mono.Android`.
-    This is an integer value, e.g. `15` for
-    [API-15 (Android 4.0.3)](http://developer.android.com/about/versions/android-4.0.3.html).
+    This can include a minor version, e.g. `37.2`, or be an integer, e.g. `15`
+    for [API-15 (Android 4.0.3)](http://developer.android.com/about/versions/android-4.0.3.html).
 
   * `$(AndroidFrameworkVersion)`: The Xamarin.Android `$(TargetFrameworkVersion)`
     version which corresponds to `$(AndroidApiLevel)`. This is *usually* the
@@ -41,7 +41,8 @@ Overridable MSBuild properties include:
 
   * `$(AndroidLatestStableApiLevel)`: The highest/latest Android API level that
     has a stable API. The `src/Xamarin.Android.Build.Tasks` build uses this
-    value to reference files built within `src/Mono.Android`.
+    value to reference files built within `src/Mono.Android`. Omit `.0` for a
+    major API level, for example `37`.
 
     This should be consistent with `$(AndroidLatestStableFrameworkVersion)` and
     `$(AndroidLatestStablePlatformId)`.

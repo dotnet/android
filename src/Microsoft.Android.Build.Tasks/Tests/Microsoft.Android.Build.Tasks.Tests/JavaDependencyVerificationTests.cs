@@ -144,7 +144,7 @@ public class JavaDependencyVerificationTests
 
 		Assert.IsFalse (result);
 		Assert.AreEqual (1, engine.Errors.Count);
-		StringAssert.Contains (engine.Errors [0].Message, "cycle");
+		Assert.Contains ("cycle", engine.Errors [0].Message);
 	}
 
 	[TestMethod]
