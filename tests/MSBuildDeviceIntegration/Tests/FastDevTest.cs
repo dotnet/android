@@ -94,7 +94,7 @@ namespace Xamarin.Android.Build.Tests
 				builder.Output.AssertTargetIsNotSkipped (target, occurrence: 2);
 			}
 			byte [] updatedTypeMap = File.ReadAllBytes (typeMapAssembly);
-			CollectionAssert.AreNotEqual (originalTypeMap, updatedTypeMap, "Adding a Java-callable activity should change the managed type map.");
+			Assert.AreNotSequenceEqual (originalTypeMap, updatedTypeMap, "Adding a Java-callable activity should change the managed type map.");
 			var javaSourceDirectory = builder.Output.GetIntermediaryPath (Path.Combine ("typemap", "java"));
 			Assert.AreEqual (1, Directory.GetFiles (javaSourceDirectory, "SecondActivity.java", SearchOption.AllDirectories).Length,
 				"The new activity should have a generated Java source.");
@@ -109,7 +109,7 @@ namespace Xamarin.Android.Build.Tests
 
 			builder.Output.AssertTargetIsNotSkipped ("CoreCompile", occurrence: 3);
 			builder.Output.AssertTargetIsNotSkipped ("_GenerateTrimmableTypeMap", occurrence: 3);
-			CollectionAssert.AreEqual (updatedTypeMap, File.ReadAllBytes (typeMapAssembly),
+			Assert.AreSequenceEqual (updatedTypeMap, File.ReadAllBytes (typeMapAssembly),
 				"A method-body edit should not change the managed type map.");
 			foreach (var target in new [] { "_CompileJava", "_CompileToDalvik", "_BuildApkFastDev", "_Sign" }) {
 				builder.Output.AssertTargetIsSkipped (target, occurrence: 3);

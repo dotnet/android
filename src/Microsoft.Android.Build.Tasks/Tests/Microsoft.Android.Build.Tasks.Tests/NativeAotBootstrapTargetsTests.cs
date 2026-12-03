@@ -244,23 +244,21 @@ public class NativeAotBootstrapTargetsTests : BaseTest
 			var files = result.RootElement.GetProperty ("Items").GetProperty ("FileWrites").EnumerateArray ()
 				.Select (file => Path.GetFullPath (file.GetProperty ("Identity").GetString ()
 					?? throw new InvalidOperationException ("FileWrites item has no identity"))).ToArray ();
-			CollectionAssert.Contains (files, sourceFile);
-			CollectionAssert.Contains (files, Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_1.java"));
-			CollectionAssert.Contains (files, Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java"));
-			CollectionAssert.Contains (files, Path.Combine (path, "nativeaot-bootstrap.inputs"));
-			CollectionAssert.Contains (files, objectFile);
+			Assert.Contains (sourceFile, files);
+			Assert.Contains (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_1.java"), files);
+			Assert.Contains (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java"), files);
+			Assert.Contains (Path.Combine (path, "nativeaot-bootstrap.inputs"), files);
+			Assert.Contains (objectFile, files);
 			Assert.AreEqual (6, files.Length, "Only minimal Java providers, static bootstrap data and fingerprints belong in FileWrites.");
 			foreach (string file in files.Where (file => file.EndsWith (".java", StringComparison.Ordinal))) {
 				Assert.AreEqual (Path.GetFullPath (sourceDirectory), Path.GetDirectoryName (file));
 			}
 		}
-		CollectionAssert.AreEquivalent (
-			new [] { "JavaInteropRuntime.java", "NativeAotRuntimeProvider_1.java", "NativeAotRuntimeProvider_12.java" },
-			Directory.GetFiles (path, "*.java", SearchOption.AllDirectories).Select (Path.GetFileName).ToArray ());
+		Assert.AreSequenceEqual (
+			new [] { "JavaInteropRuntime.java", "NativeAotRuntimeProvider_1.java", "NativeAotRuntimeProvider_12.java" }, Directory.GetFiles (path, "*.java", SearchOption.AllDirectories).Select (Path.GetFileName).ToArray (), SequenceOrder.InAnyOrder);
 		Assert.Contains ("class NativeAotRuntimeProvider_12", File.ReadAllText (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java")));
-		CollectionAssert.AreEqual (
-			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_12", "Provider=NativeAotRuntimeProvider_1" },
-			File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
+		Assert.AreSequenceEqual (
+			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_12", "Provider=NativeAotRuntimeProvider_1" }, File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
 
 		var second = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", projectFile, "-t:_FindJavaStubFiles;_AndroidGenerateNativeAotBootstrapObject", "-v:quiet", "-nr:false");
 		Assert.AreEqual (0, second.ExitCode, second.Output + second.Error);
@@ -303,9 +301,8 @@ public class NativeAotBootstrapTargetsTests : BaseTest
 		manifest.Save (manifestFile);
 		var removedProvider = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", projectFile, "-t:_FindJavaStubFiles", "-v:quiet", "-nr:false");
 		Assert.AreEqual (0, removedProvider.ExitCode, removedProvider.Output + removedProvider.Error);
-		CollectionAssert.AreEqual (
-			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_1" },
-			File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
+		Assert.AreSequenceEqual (
+			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_1" }, File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
 		Assert.IsFalse (File.Exists (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java")), "A removed provider must be cleaned up on an incremental build.");
 
 		manifest.Descendants ("application").Single ().Add (
@@ -313,9 +310,8 @@ public class NativeAotBootstrapTargetsTests : BaseTest
 		manifest.Save (manifestFile);
 		var addedProvider = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", projectFile, "-t:_FindJavaStubFiles", "-v:quiet", "-nr:false");
 		Assert.AreEqual (0, addedProvider.ExitCode, addedProvider.Output + addedProvider.Error);
-		CollectionAssert.AreEqual (
-			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_1", "Provider=NativeAotRuntimeProvider_9" },
-			File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
+		Assert.AreSequenceEqual (
+			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_1", "Provider=NativeAotRuntimeProvider_9" }, File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
 		Assert.IsTrue (File.Exists (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_9.java")), "An added provider must be generated on an incremental build.");
 
 		var numberedProviderNames = new [] {
@@ -329,9 +325,8 @@ public class NativeAotBootstrapTargetsTests : BaseTest
 		manifest.Save (manifestFile);
 		var noNumberedProviders = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", projectFile, "-t:_FindJavaStubFiles", "-v:quiet", "-nr:false");
 		Assert.AreEqual (0, noNumberedProviders.ExitCode, noNumberedProviders.Output + noNumberedProviders.Error);
-		CollectionAssert.AreEqual (
-			new [] { "TargetName=App" },
-			File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
+		Assert.AreSequenceEqual (
+			new [] { "TargetName=App" }, File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
 		Assert.IsEmpty (Directory.GetFiles (sourceDirectory, "NativeAotRuntimeProvider_*.java"),
 			"All numbered providers must be cleaned up when the manifest no longer declares any.");
 		Assert.IsTrue (File.Exists (sourceFile));

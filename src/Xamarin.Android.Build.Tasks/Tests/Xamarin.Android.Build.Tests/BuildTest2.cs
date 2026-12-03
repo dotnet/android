@@ -248,7 +248,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 
 			var buildProperties = File.ReadAllLines (builder.Output.GetIntermediaryPath ("build.props"));
-			CollectionAssert.Contains (buildProperties, $"_androidassemblystorecompressionlevel={expectedCompressionLevel}");
+			Assert.Contains ($"_androidassemblystorecompressionlevel={expectedCompressionLevel}", buildProperties);
 		}
 
 		[TestMethod]
@@ -773,8 +773,7 @@ namespace Xamarin.Android.Build.Tests
 			const string prefix = "Runtime library: ";
 			var actual = builder.LastBuildOutput.Where (line => line.Contains (prefix))
 				.Select (line => line.Substring (line.IndexOf (prefix, StringComparison.Ordinal) + prefix.Length).Trim ());
-			CollectionAssert.AreEquivalent (kept.Select (item => item.Include ()).ToArray (), actual.ToArray (),
-				"Only system library stubs from supported runtime packages with a RID should be removed.");
+			Assert.AreSequenceEqual (kept.Select (item => item.Include ()).ToArray (), actual.ToArray (), SequenceOrder.InAnyOrder, "Only system library stubs from supported runtime packages with a RID should be removed.");
 		}
 
 		static BuildItem RuntimeLibrary (string file, string package, string? rid = null)
@@ -1320,6 +1319,7 @@ namespace UnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void TargetFrameworkMonikerAssemblyAttributesPath ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -1543,6 +1543,7 @@ namespace UnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildIncrementingClassName ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -1581,7 +1582,7 @@ namespace UnamedProject
 					.Select (path => Path.GetRelativePath (classesDirectory, path))
 					.OrderBy (path => path)
 					.ToArray ();
-				CollectionAssert.AreNotEqual (expectedClasses, actualClasses);
+				Assert.AreNotSequenceEqual (expectedClasses, actualClasses);
 
 				//Build with no changes
 				Assert.IsTrue (b.Build (proj), "Third build should have succeeded.");
@@ -2060,7 +2061,7 @@ namespace App1
 				using Stream? apkEntryStream = helper.ReadEntry (apkEntryPath, MonoAndroidHelper.AbiToTargetArch (abi), uncompressIfNecessary);
 
 				if (apkEntryStream != null) { // FastDev won't put assemblies in the APK
-					CollectionAssert.AreEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (assetsFileStream), $"'{apkEntryPath}' and '{assetsFilePath}' should not differ");
+					Assert.AreSequenceEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (assetsFileStream), $"'{apkEntryPath}' and '{assetsFilePath}' should not differ");
 				}
 
 				if (String.IsNullOrEmpty (binPath)) {
@@ -2084,12 +2085,12 @@ namespace App1
 
 				using var binFileStream = File.OpenRead (binFilePath);
 				assetsFileStream.Seek (0, SeekOrigin.Begin);
-				CollectionAssert.AreEqual (ReadAllBytes (assetsFileStream), ReadAllBytes (binFileStream), $"'{assetsFilePath}' and '{binFilePath}' should not differ");
+				Assert.AreSequenceEqual (ReadAllBytes (assetsFileStream), ReadAllBytes (binFileStream), $"'{assetsFilePath}' and '{binFilePath}' should not differ");
 
 				if (apkEntryStream != null) {
 					binFileStream.Seek (0, SeekOrigin.Begin);
 					apkEntryStream.Seek (0, SeekOrigin.Begin);
-					CollectionAssert.AreEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (binFileStream),  $"'{apkEntryPath}' and '{binFilePath}' should not differ");
+					Assert.AreSequenceEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (binFileStream), $"'{apkEntryPath}' and '{binFilePath}' should not differ");
 				}
 			}
 		}

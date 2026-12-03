@@ -95,14 +95,14 @@ public class EmulatorRunnerTests
 			startInfo.WorkingDirectory = Path.GetTempPath ();
 			startInfo.EnvironmentVariables ["EMULATOR_TEST_VALUE"] = "changed";
 
-			CollectionAssert.AreEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
-			CollectionAssert.AreEqual (new [] { "original", "" }, File.ReadAllLines (marker));
+			Assert.AreSequenceEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
+			Assert.AreSequenceEqual (new [] { "original", "" }, File.ReadAllLines (marker));
 			File.Delete (marker);
 
 			using var process = runner.LaunchEmulator ("TestAVD");
 			Assert.IsTrue (process.WaitForExit (5000), "The fake emulator should exit promptly.");
 			Assert.AreEqual (0, process.ExitCode);
-			CollectionAssert.AreEqual (new [] { "original", "" }, File.ReadAllLines (marker));
+			Assert.AreSequenceEqual (new [] { "original", "" }, File.ReadAllLines (marker));
 		} finally {
 			DeleteDirectoryWithRetry (tempDir);
 		}
@@ -122,14 +122,14 @@ public class EmulatorRunnerTests
 			var inheritedValue = Environment.GetEnvironmentVariable (OS.IsWindows ? "USERNAME" : "HOME") ?? "";
 			var expected = new [] { "override", inheritedValue };
 
-			CollectionAssert.AreEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
-			CollectionAssert.AreEqual (expected, File.ReadAllLines (marker));
+			Assert.AreSequenceEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
+			Assert.AreSequenceEqual (expected, File.ReadAllLines (marker));
 			File.Delete (marker);
 
 			using var process = runner.LaunchEmulator ("TestAVD");
 			Assert.IsTrue (process.WaitForExit (5000), "The fake emulator should exit promptly.");
 			Assert.AreEqual (0, process.ExitCode);
-			CollectionAssert.AreEqual (expected, File.ReadAllLines (marker));
+			Assert.AreSequenceEqual (expected, File.ReadAllLines (marker));
 		} finally {
 			File.Delete (marker);
 			DeleteDirectoryWithRetry (tempDir);

@@ -271,7 +271,7 @@ namespace Xamarin.Android.Tasks
 					}
 				}
 				if (result)
-					Files.CopyIfChanged (tempFile, outputFilePath);
+					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (tempFile), TaskEnvironment.Fallback.GetAbsolutePath (outputFilePath), TaskEnvironment.Fallback);
 			} finally {
 				if (File.Exists (tempFile))
 					File.Delete (tempFile);
