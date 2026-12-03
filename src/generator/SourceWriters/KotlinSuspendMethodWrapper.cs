@@ -23,12 +23,13 @@ namespace generator.SourceWriters
 			!type.ContainsName (method.AdjustedName + "Async") &&
 			KotlinCoroutinesHelper.IsSupported (opt);
 
-		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null)
+		// `staticOwner` exposes a static Kotlin extension function as a C# extension method that calls `staticOwner.Method`.
+		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, string staticOwner = null)
 		{
 			opt.UsesKotlinCoroutines = true;
 
 			Name = method.AdjustedName + "Async";
-			IsStatic = method.IsStatic || selfType != null;
+			IsStatic = method.IsStatic || selfType != null || staticOwner != null;
 
 			SetVisibility (method.Visibility);
 
@@ -56,13 +57,15 @@ namespace generator.SourceWriters
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			this.AddMethodParameters (parameters, opt);
+			if (staticOwner != null)
+				Parameters [0].IsExtension = true;
 			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
 			var args = parameters.GetCall (opt);
 			if (args.Length > 0)
 				args += ", ";
 			args += continuation;
-			var target = selfType != null ? $"{self}.{method.AdjustedName}" : method.AdjustedName;
+			var target = selfType != null ? $"{self}.{method.AdjustedName}" : staticOwner != null ? $"{staticOwner}.{method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
 			var result = GetResult (method.KotlinSuspendReturnType, value, opt);

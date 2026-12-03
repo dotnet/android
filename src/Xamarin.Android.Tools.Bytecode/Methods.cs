@@ -62,6 +62,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), which the JVM erases to `Object`.
 		public  string?             KotlinSuspendReturnType { get; set; }
 
+		// A static Kotlin extension function or property accessor (e.g. `fun Foo.bar()`),
+		// whose first parameter is the receiver.
+		public  bool                KotlinExtension { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;

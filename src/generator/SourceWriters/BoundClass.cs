@@ -92,6 +92,9 @@ namespace generator.SourceWriters
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
 					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt))))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
+
+				if (KotlinExtensionsClass.ShouldGenerate (klass))
+					sibling_types.Add (new KotlinExtensionsClass (klass, opt));
 			}
 
 			if (klass.IsAbstract)

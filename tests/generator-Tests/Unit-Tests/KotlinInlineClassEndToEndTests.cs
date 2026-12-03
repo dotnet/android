@@ -201,9 +201,9 @@ namespace generatortests
 		}
 
 		// The test output has no file headers, so add what generated files start with.
-		static void AssertCompiles (string output)
+		internal static void AssertCompiles (string output, string ns = "Com.Example")
 		{
-			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Com.Example {\n" + output + "\n}";
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace " + ns + " {\n" + output + "\n}";
 			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
 			Assert.IsFalse (hasErrors, errors);
 		}
