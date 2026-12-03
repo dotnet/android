@@ -41,7 +41,9 @@ namespace generator.SourceWriters
 					public static async IAsyncEnumerable<T> AsAsyncEnumerable<T> ({{flow}} flow, Func<global::Java.Lang.Object, T> convert, [EnumeratorCancellation] CancellationToken cancellationToken)
 					{
 						var collector = new FlowCollector ();
-						var done = Continuation.Start (continuation => flow.Collect (collector, continuation), cancellationToken);
+						var operation = Continuation.StartFlow (continuation => flow.Collect (collector, continuation), cancellationToken);
+						var done = operation.Completion;
+						bool completed = false;
 						try {
 							while (true) {
 								var next = collector.Next;
@@ -53,10 +55,15 @@ namespace generator.SourceWriters
 									break;
 								collector.Resume ();
 							}
+							completed = true;
 						} finally {
 							collector.Stop ();
-							// When the consumer stops early, let the flow run its `finally` blocks, and report their exceptions.
-							if (!done.IsCompleted) {
+							// Wait for the coroutine's final continuation, not the task that cancellation can complete early.
+							await operation.CoroutineCompletion.ConfigureAwait (false);
+							if (completed || cancellationToken.IsCancellationRequested) {
+								await done.ConfigureAwait (false);
+							} else {
+								// Breaking out of enumeration cancels the pending `emit`.
 								try {
 									await done.ConfigureAwait (false);
 								} catch (OperationCanceledException) {
@@ -172,6 +179,7 @@ namespace generator.SourceWriters
 						public static readonly global::Java.Lang.Object Suspended = {{intrinsics}}.COROUTINE_SUSPENDED;
 
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
+						readonly TaskCompletionSource<bool> coroutineCompletion = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
 						readonly CancellationTokenRegistration registration;
 						{{job_field}}
@@ -188,6 +196,24 @@ namespace generator.SourceWriters
 								return Task.FromCanceled<global::Java.Lang.Object> (cancellationToken);
 
 							var continuation = new Continuation (cancellationToken);
+							Invoke (continuation, invoke);
+							return continuation.Completion;
+						}
+
+						public static Continuation StartFlow (Func<{{continuation}}, global::Java.Lang.Object> invoke, CancellationToken cancellationToken)
+						{
+							var continuation = new Continuation (cancellationToken);
+							if (cancellationToken.IsCancellationRequested) {
+								continuation.coroutineCompletion.TrySetResult (true);
+								return continuation;
+							}
+
+							Invoke (continuation, invoke);
+							return continuation;
+						}
+
+						static void Invoke (Continuation continuation, Func<{{continuation}}, global::Java.Lang.Object> invoke)
+						{
 							try {
 								var result = invoke (continuation);
 								var is_suspended = result != null && global::Android.Runtime.JNIEnv.IsSameObject (result.Handle, Suspended.Handle);
@@ -197,10 +223,11 @@ namespace generator.SourceWriters
 							} catch (Exception e) {
 								continuation.SetException (e);
 							}
-							return continuation.completion.Task;
 						}
 
 						public {{context}} Context => {{context_value}};
+						public Task<global::Java.Lang.Object> Completion => completion.Task;
+						public Task CoroutineCompletion => coroutineCompletion.Task;
 
 						public void ResumeWith (global::Java.Lang.Object result)
 						{
@@ -216,6 +243,7 @@ namespace generator.SourceWriters
 						void SetResult (global::Java.Lang.Object value)
 						{
 							completion.TrySetResult (value);
+							coroutineCompletion.TrySetResult (true);
 							registration.Unregister ();
 						}
 
@@ -225,6 +253,7 @@ namespace generator.SourceWriters
 								completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
 							else
 								completion.TrySetException (e);
+							coroutineCompletion.TrySetResult (true);
 							registration.Unregister ();
 						}
 

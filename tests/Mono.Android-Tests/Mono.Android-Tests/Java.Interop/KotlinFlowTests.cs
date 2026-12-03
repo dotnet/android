@@ -56,6 +56,34 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public async Task CancellationWaitsForFlowCleanup ()
+		{
+			var flows = new Flows ();
+			using var cts = new CancellationTokenSource ();
+			var collection = CancelAfterFirst (flows, cts);
+			try {
+				await Task.Run (() => flows.AwaitCleanupStarted ()).WaitAsync (TimeSpan.FromSeconds (30));
+				Assert.IsFalse (collection.IsCompleted, "Cancellation completed before the flow cleanup finished.");
+			} finally {
+				flows.ReleaseCleanup ();
+			}
+
+			var e = await Assert.ThrowsAsync<OperationCanceledException> (() => collection);
+			Assert.AreEqual (cts.Token, e.CancellationToken);
+			Assert.IsTrue (flows.CleanupFinished);
+		}
+
+		[TestMethod]
+		public async Task BreakReportsFlowCleanupFailure ()
+		{
+			var e = await Assert.ThrowsAsync<Java.Lang.IllegalStateException> (async () => {
+				await foreach (var _ in new Flows ().CleanupFailsAsAsyncEnumerable ())
+					break;
+			});
+			Assert.AreEqual ("cleanup failed", e.Message);
+		}
+
+		[TestMethod]
 		public async Task Failure ()
 		{
 			var items = new List<int> ();
@@ -65,6 +93,12 @@ namespace Java.InteropTests {
 			});
 			Assert.AreEqual ("1", string.Join (",", items));
 			Assert.AreEqual ("boom", e.Message);
+		}
+
+		static async Task CancelAfterFirst (Flows flows, CancellationTokenSource cts)
+		{
+			await foreach (var _ in flows.SlowCleanupAsAsyncEnumerable (cts.Token))
+				cts.Cancel ();
 		}
 	}
 }

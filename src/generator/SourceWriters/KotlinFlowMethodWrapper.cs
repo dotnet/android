@@ -50,7 +50,17 @@ namespace generator.SourceWriters
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
-			this.AddMethodParameters (method.Parameters, opt);
+			foreach (var p in method.Parameters) {
+				var type = opt.GetTypeReferenceName (p);
+				if (p.Symbol is ArraySymbol array && array.IsParams)
+					type = type.Substring ("params ".Length);
+				var parameter = new MethodParameterWriter (opt.GetSafeIdentifier (p.Name), new TypeReferenceWriter (type));
+				if (p.IsEnumified)
+					parameter.Attributes.Add (new GeneratedEnumAttr ());
+				if (p.Annotation != null)
+					parameter.Attributes.Add (new CustomAttr (p.Annotation));
+				Parameters.Add (parameter);
+			}
 			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
 			var target = selfType != null ? $"{self}." : "";
