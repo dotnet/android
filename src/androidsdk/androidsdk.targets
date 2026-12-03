@@ -293,40 +293,16 @@
       <_AndroidPlatformToolsRevision Condition=" Exists('$(_AndroidPlatformToolsDirectory)\source.properties') ">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_AndroidPlatformToolsDirectory)\source.properties')), '(?m)^Pkg\.Revision\s*=\s*([^\r\n]+)').Groups[1].Value.Trim())</_AndroidPlatformToolsRevision>
       <_AndroidAdb>$(_AndroidPlatformToolsDirectory)\adb</_AndroidAdb>
       <_AndroidAdb Condition=" '$(HostOS)' == 'Windows' ">$(_AndroidPlatformToolsDirectory)\adb.exe</_AndroidAdb>
-      <_AndroidReplacePlatformTools Condition=" '$(_AndroidPlatformToolsRevision)' != '$(XAPlatformToolsVersion)' or !Exists('$(_AndroidAdb)') ">true</_AndroidReplacePlatformTools>
+      <_AndroidPlatformToolsComplete
+          Condition=" Exists('$(_AndroidAdb)') and ('$(HostOS)' != 'Windows' or (Exists('$(_AndroidPlatformToolsDirectory)\AdbWinApi.dll') and Exists('$(_AndroidPlatformToolsDirectory)\AdbWinUsbApi.dll'))) ">true</_AndroidPlatformToolsComplete>
+      <_AndroidReplacePlatformTools Condition=" '$(_AndroidPlatformToolsRevision)' != '$(XAPlatformToolsVersion)' or '$(_AndroidPlatformToolsComplete)' != 'true' ">true</_AndroidReplacePlatformTools>
     </PropertyGroup>
-    <ItemGroup Condition=" '$(_AndroidPlatformToolsRevision)' == '$(XAPlatformToolsVersion)' and Exists('$(_AndroidAdb)') ">
+    <ItemGroup Condition=" '$(_AndroidPlatformToolsRevision)' == '$(XAPlatformToolsVersion)' and '$(_AndroidPlatformToolsComplete)' == 'true' ">
       <_AndroidSdkPackage Remove="@(_AndroidSdkPackage)" Condition=" '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' " />
     </ItemGroup>
   </Target>
 
-  <Target Name="_AndroidCheckPlatformTools">
-    <Exec
-        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') "
-        Command="lsof -t &quot;$(_AndroidAdb)&quot;"
-        EchoOff="true"
-        IgnoreExitCode="true"
-        StandardOutputImportance="low"
-        StandardErrorImportance="low">
-      <Output TaskParameter="ExitCode" PropertyName="_AndroidLsofExitCode" />
-    </Exec>
-    <Error
-        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' == '0' "
-        Text="Cannot replace platform-tools in '$(_AndroidPlatformToolsDirectory)' with version $(XAPlatformToolsVersion), because '$(_AndroidAdb)' is in use. Coordinate before stopping the process that uses it, then build again."
-    />
-    <Error
-        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' != '1' "
-        Text="Cannot check whether '$(_AndroidAdb)' is in use because lsof exited with code $(_AndroidLsofExitCode). Install lsof or replace platform-tools manually."
-    />
-    <Delete
-        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and ('$(HostOS)' == 'Windows' or '$(_AndroidLsofExitCode)' == '1') "
-        Files="$(_AndroidAdb)"
-        TreatErrorsAsWarnings="true"
-    />
-    <Error
-        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and Exists('$(_AndroidAdb)') "
-        Text="Cannot remove '$(_AndroidAdb)' to replace platform-tools. Close any process using it, then build again."
-    />
+  <Target Name="_ExtractAndroidSdkPackagesInputs">
     <Delete
         Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' "
         Files="%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)"
@@ -372,7 +348,7 @@
     when `_AndroidReusePlatformTools` removes every package.
   -->
   <Target Name="_ExtractAndroidSdkPackages"
-      DependsOnTargets="_DownloadAndroidSdkPackages;_AndroidCheckPlatformTools"
+      DependsOnTargets="_DownloadAndroidSdkPackages;_ExtractAndroidSdkPackagesInputs"
       Inputs="@(_AndroidSdkPackage->'$(AndroidToolchainCacheDirectory)\%(Identity)')"
       Outputs="%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)">
     <PropertyGroup>
@@ -385,6 +361,32 @@
       <_NoSubdirectory Condition=" '$(_StripComponents)' == '0' ">true</_NoSubdirectory>
       <_ExtractFailed>false</_ExtractFailed>
     </PropertyGroup>
+    <Exec
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') "
+        Command="lsof -t &quot;$(_AndroidAdb)&quot;"
+        EchoOff="true"
+        IgnoreExitCode="true"
+        StandardOutputImportance="low"
+        StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_AndroidLsofExitCode" />
+    </Exec>
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' == '0' "
+        Text="Cannot replace platform-tools in '$(_AndroidPlatformToolsDirectory)' because '$(_AndroidAdb)' is in use. Coordinate before stopping the process that uses it, then build again."
+    />
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' != '1' "
+        Text="Cannot check whether '$(_AndroidAdb)' is in use because lsof exited with code $(_AndroidLsofExitCode). Install lsof or replace platform-tools manually."
+    />
+    <Delete
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' and ('$(HostOS)' == 'Windows' or '$(_AndroidLsofExitCode)' == '1') "
+        Files="$(_AndroidAdb)"
+        TreatErrorsAsWarnings="true"
+    />
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' and Exists('$(_AndroidAdb)') "
+        Text="Cannot remove '$(_AndroidAdb)' to replace platform-tools. Close any process using it, then build again."
+    />
     <RemoveDir Directories="$(_DestDir);$(_StagingDir)" />
     <MakeDir Directories="$(_DestDir)" />
     <!-- Windows: managed ZIP extraction via UnzipDirectoryChildren BootstrapTask. -->
