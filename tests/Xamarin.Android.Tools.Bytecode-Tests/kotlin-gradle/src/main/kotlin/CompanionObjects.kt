@@ -1,5 +1,8 @@
 package xat.bytecode.tests
 
+import xat.bytecode.tests.a.Widget as WidgetA
+import xat.bytecode.tests.b.Widget as WidgetB
+
 class CompanionHost {
     // Not hidden by the companion's `create(Int)`.
     fun create(): Int = 0
@@ -10,6 +13,32 @@ class CompanionHost {
         val name: String = "name"
         var count: Int = 0
         @JvmStatic fun jvmStatic(): Int = 0
+    }
+}
+
+class AccessorNameCollision {
+    companion object {
+        fun __Companion(): Int = 0
+    }
+}
+
+class AccessorParameterCollision {
+    companion object {
+        fun create(__Companion: Int): Int = __Companion
+    }
+}
+
+class InlineCompanionHost {
+    companion object {
+        fun accept(color: MyColor): Int = 0
+        fun accept(color: MyColor?): Int = 1
+    }
+}
+
+class NamespaceCompanionHost {
+    companion object {
+        fun choose(widget: WidgetA): Int = 0
+        fun choose(widget: WidgetB): Int = 1
     }
 }
 
@@ -29,6 +58,20 @@ open class CompanionBase {
 class CompanionDerived : CompanionBase() {
     companion object {
         fun parse(): Int = 1
+    }
+}
+
+open class InstanceAndCompanionBase {
+    open fun parse(): Int = 0
+
+    companion object {
+        fun parse(): Int = 1
+    }
+}
+
+class InstanceAndCompanionDerived : InstanceAndCompanionBase() {
+    companion object {
+        fun parse(): Int = 2
     }
 }
 

@@ -34,7 +34,15 @@ namespace generator.SourceWriters
 				names.UnionWith (writer.Delegates.Select (d => d.Name));
 				names.UnionWith (writer.NestedTypes.Select (t => t.Name));
 				var methodNames = new HashSet<string> (writer.Methods.Select (m => m.Name), StringComparer.Ordinal);
-				var signatures = new HashSet<string> (writer.Methods.Select (m => GetSignature (m.Name, m.Parameters)), StringComparer.Ordinal);
+				var signatures = new HashSet<string> (StringComparer.Ordinal);
+				foreach (var method in writer.Methods) {
+					var sourceParameters = klass.Methods
+						.Where (m => m.AdjustedName == method.Name && m.Parameters.Count >= method.Parameters.Count)
+						.Where (m => method.Parameters.Select ((p, i) => GetTypeName (p.Type) == NormalizeTypeName (opt.GetTypeReferenceName (m.Parameters [i]))).All (matches => matches))
+						.Select (m => m.Parameters)
+						.FirstOrDefault ();
+					signatures.Add (GetSignature (method.Name, method.Parameters, sourceParameters));
+				}
 
 				// The companion instance is never null.
 				field.NotNull = true;
@@ -45,6 +53,7 @@ namespace generator.SourceWriters
 				};
 				if (names.Contains (accessor.Name) || methodNames.Contains (accessor.Name))
 					continue;
+				names.Add (accessor.Name);
 				accessor.Attributes.RemoveAll (a => a is RegisterAttr);
 				var properties = new List<PropertyWriter> ();
 				var methods = new List<MethodWriter> ();
@@ -66,8 +75,8 @@ namespace generator.SourceWriters
 					var paramTypes = GenBase.GetParameterTypes (m.Parameters, opt, stringOverload: false);
 					if (names.Contains (name) || !CanHide (klass, name, paramTypes, opt, out var isShadow))
 						continue;
-					var method = new KotlinCompanionMethod (m, accessor.Name, isShadow, opt);
-					if (!signatures.Add (GetSignature (name, method.Parameters)))
+					var method = new KotlinCompanionMethod (m, $"{klass.Name}.{accessor.Name}", isShadow, opt);
+					if (!signatures.Add (GetSignature (name, method.Parameters, m.Parameters)))
 						continue;
 					methodNames.Add (name);
 					methods.Add (method);
@@ -91,8 +100,19 @@ namespace generator.SourceWriters
 		}
 
 		// Nullable annotations and `params` are not part of a C# signature.
-		static string GetSignature (string name, IEnumerable<MethodParameterWriter> parameters) =>
-			name + "(" + string.Join (",", parameters.Select (p => p.Type.Name.Replace ("params ", "").Replace ("global::", "").TrimEnd ('?'))) + ")";
+		static string GetSignature (string name, IEnumerable<MethodParameterWriter> parameters, ParameterList sourceParameters = null) =>
+			name + "(" + string.Join (",", parameters.Select ((p, i) => {
+				var type = GetTypeName (p.Type);
+				if (sourceParameters == null || !sourceParameters [i].IsKotlinInlineClass)
+					type = type.TrimEnd ('?');
+				return type;
+			})) + ")";
+
+		static string GetTypeName (TypeReferenceWriter type) =>
+			NormalizeTypeName ((type.Namespace.HasValue () ? type.Namespace + "." : "") + type.Name);
+
+		static string NormalizeTypeName (string type) =>
+			type.Replace ("params ", "").Replace ("global::", "");
 	}
 
 	public class KotlinCompanionMethod : MethodWriter

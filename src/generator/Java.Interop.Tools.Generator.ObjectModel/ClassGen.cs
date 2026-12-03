@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
+using generator.SourceWriters;
 using Xamarin.Android.Binder;
 
 namespace MonoDroid.Generation
@@ -253,12 +254,47 @@ namespace MonoDroid.Generation
 		internal bool HidesBaseKotlinCompanionMember (string name, string [] paramTypes, CodeGenerationOptions opt)
 		{
 			for (var b = GetBaseGen (opt) as ClassGen; b != null; b = b.GetBaseGen (opt) as ClassGen) {
-				foreach (var (companion, _) in b.GetKotlinCompanions ()) {
-					if (companion.Properties.Any (p => IsKotlinCompanionForwardable (p) && p.AdjustedName == name))
-						return true;
-					if (companion.Methods.Any (m => IsKotlinCompanionForwardable (m) && m.AdjustedName == name &&
-							(paramTypes == null || GetParameterTypes (m.Parameters, opt, stringOverload: false).SequenceEqual (paramTypes))))
-						return true;
+				var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (b, opt);
+				foreach (var (companion, field) in b.GetKotlinCompanions ()) {
+					if (!isObsoleteContext && (field.IsDeprecated || SourceWriterExtensions.IsTypeObsolete (companion, opt)))
+						continue;
+
+					bool IsAccessible (string visibility) =>
+						!string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase) &&
+						(b.IsGeneratable || !string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase));
+
+					var names = new HashSet<string> (b.Fields.Where (f => IsAccessible (f.Visibility)).Select (f => f.Name), StringComparer.Ordinal);
+					names.UnionWith (b.Properties.Where (p => string.IsNullOrEmpty (p.ExplicitInterface) && IsAccessible ((p.Setter ?? p.Getter).Visibility)).Select (p => p.AdjustedName));
+					names.UnionWith (b.NestedTypes.Where (t => IsAccessible (t.Visibility)).Select (t => t.Name));
+					var inheritedMethods = b.Methods.Where (m => m.IsValid && string.IsNullOrEmpty (m.ExplicitInterface) && IsAccessible (m.Visibility));
+					var methodNames = new HashSet<string> (inheritedMethods.Select (m => m.AdjustedName), StringComparer.Ordinal);
+					var signatures = new HashSet<string> (inheritedMethods.Select (m => GetParameterTypes (m.Parameters, opt, stringOverload: false)
+						.Aggregate (m.AdjustedName, (current, type) => current + "|" + type)), StringComparer.Ordinal);
+
+					foreach (var p in companion.Properties) {
+						if (!IsKotlinCompanionForwardable (p) || SourceWriterExtensions.ReferencesObsoleteType (p, opt))
+							continue;
+						if (names.Contains (p.AdjustedName) || methodNames.Contains (p.AdjustedName))
+							continue;
+						if (p.AdjustedName == name && paramTypes == null)
+							return true;
+						names.Add (p.AdjustedName);
+					}
+
+					foreach (var m in companion.Methods) {
+						if (!IsKotlinCompanionForwardable (m) || SourceWriterExtensions.ReferencesObsoleteType (m, opt))
+							continue;
+						var methodParamTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
+						var signature = methodParamTypes.Aggregate (m.AdjustedName, (current, type) => current + "|" + type);
+						if (names.Contains (m.AdjustedName) || !signatures.Add (signature))
+							continue;
+						if (m.AdjustedName == name && (paramTypes == null || methodParamTypes.SequenceEqual (paramTypes))) {
+							var isShadow = b.RequiresNewForMethod (m.AdjustedName, methodParamTypes, opt);
+							if (!isShadow || b.HidesBaseKotlinCompanionMember (m.AdjustedName, methodParamTypes, opt))
+								return true;
+						}
+						methodNames.Add (m.AdjustedName);
+					}
 				}
 			}
 			return false;
