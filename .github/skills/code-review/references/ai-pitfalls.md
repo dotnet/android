@@ -10,12 +10,16 @@ reviews.
 | Pattern | What to watch for |
 |---------|------------------|
 | **Reinventing the wheel** | AI creates new infrastructure instead of using existing utilities. ALWAYS check if a similar utility exists before accepting new wrapper code. This is the most expensive AI pattern — hundreds of lines of plausible code that duplicates what's already there. |
-| **Over-engineering** | HttpClient injection "for testability", speculative helper classes, unused overloads. If no caller needs it today, remove it. |
+| **Over-engineering** | HttpClient injection "for testability", speculative helper classes, unused overloads. If no caller needs it today, remove it. Also unneeded mechanisms: a new flag on an existing type, an extra lookup (for example, a device serial), or a `cmd.exe` wrapper when a direct call works. |
+| **Not doing what was asked** | When the user names a method or approach (for example, skipping a test in C#), use it. If the named API is unavailable, state that and use the supported equivalent. Do not replace it with an unrelated mechanism (for example, a CI YAML change). |
+| **Oversized diffs** | Make the smallest change that is easy to revert: when disabling behavior, remove the entry point rather than whole files. A version bump changes only the requested version and its required companion updates. Avoid changing unrelated signatures or files. If API compatibility and callers permit it, prefer a default parameter or overload over editing many call sites. |
+| **Unrequested PR state changes** | Do not close, reopen, draft, or undraft a PR unless the user asks. |
+| **Warning suppressions** | Do not use `#pragma warning disable` to hide a fixable warning (for example, CS8603); fix the cause. If a suppression is needed to preserve required behavior or compatibility, keep it narrowly scoped and explain why. |
 | **Unrequested artifacts** | Workflows, scripts, `.editorconfig`/`Directory.*` files, build-script tests, or build-time-generated files nobody asked for; "simplifications" that add net code. |
 | **Unmeasured performance claims** | Perf "improvements" without before/after numbers from the same configuration. |
 | **Swallowed errors** | AI catch blocks love to eat exceptions silently. Check EVERY catch block. Also check that exit codes are checked consistently. |
 | **Null-forgiving operator (`!`)** | AI sprinkles `!` everywhere to silence nullable warnings. This is banned — use null checks, `IsNullOrEmpty()`, or make types non-nullable. See `csharp-rules.md` for the full NRT rules. |
-| **Wrong formatting** | AI generates standard C# formatting (no space before parens). This repo requires Mono style: `Foo ()`, `array [0]`. |
+| **Wrong formatting** | AI generates standard C# formatting (no space before parens). This repo requires Mono style: `Foo ()`, `array [0]`, and tabs, not spaces. Run `git diff --check` and look at the whitespace before each commit. |
 | **`string.Empty` and `Array.Empty<T>()`** | AI defaults to these. Use `""` and `[]` instead. |
 | **Sloppy structure** | Multiple types in one file, block-scoped namespaces, `#region` directives, classes where records would do. New helpers marked `public` when `internal` suffices. |
 | **Docs describe intent not reality** | AI doc comments often describe what the code *should* do, not what it *actually* does. Review doc comments against the implementation. (Postmortem `#59`) |
