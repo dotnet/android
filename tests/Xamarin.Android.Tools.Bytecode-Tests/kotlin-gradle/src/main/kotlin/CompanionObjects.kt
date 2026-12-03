@@ -28,6 +28,12 @@ class AccessorParameterCollision {
     }
 }
 
+class AccessorTypeNameCollision {
+    companion object {
+        fun create(AccessorTypeNameCollision: Int): Int = AccessorTypeNameCollision
+    }
+}
+
 class InlineCompanionHost {
     companion object {
         fun accept(color: MyColor): Int = 0
@@ -72,6 +78,22 @@ open class InstanceAndCompanionBase {
 class InstanceAndCompanionDerived : InstanceAndCompanionBase() {
     companion object {
         fun parse(): Int = 2
+    }
+}
+
+abstract class AbstractPropertyBase {
+    abstract val count: Int
+}
+
+abstract class AbstractPropertyMiddle : AbstractPropertyBase() {
+    companion object {
+        val count: Int = 1
+    }
+}
+
+abstract class AbstractPropertyDerived : AbstractPropertyMiddle() {
+    companion object {
+        val count: Int = 2
     }
 }
 

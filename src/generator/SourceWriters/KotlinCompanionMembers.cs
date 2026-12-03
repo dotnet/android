@@ -75,7 +75,7 @@ namespace generator.SourceWriters
 					var paramTypes = GenBase.GetParameterTypes (m.Parameters, opt, stringOverload: false);
 					if (names.Contains (name) || !CanHide (klass, name, paramTypes, opt, out var isShadow))
 						continue;
-					var method = new KotlinCompanionMethod (m, $"{klass.Name}.{accessor.Name}", isShadow, opt);
+					var method = new KotlinCompanionMethod (m, $"global::{opt.GetOutputName (klass.FullName)}.{accessor.Name}", isShadow, opt);
 					if (!signatures.Add (GetSignature (name, method.Parameters, m.Parameters)))
 						continue;
 					methodNames.Add (name);

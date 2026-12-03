@@ -22,12 +22,12 @@ namespace generatortests
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml, nullableReferenceTypes: true).Output;
 
 			Assert.Contains ("public static Xat.Bytecode.Tests.CompanionHost Create (int value)", output);
-			Assert.Contains ("return CompanionHost.__Companion.Create (value);", output);
+			Assert.Contains ("return global::Xat.Bytecode.Tests.CompanionHost.__Companion.Create (value);", output);
 			Assert.Contains ("public static int Count {", output);
 			Assert.Contains ("public static string Name {", output);
-			Assert.Contains ("return NamedCompanionHost.__Factory.Make ();", output);
+			Assert.Contains ("return global::Xat.Bytecode.Tests.NamedCompanionHost.__Factory.Make ();", output);
 			Assert.Contains ("public new static int Parse ()", output);
-			Assert.Contains ("return AccessorParameterCollision.__Companion.Create (__Companion);", output);
+			Assert.Contains ("return global::Xat.Bytecode.Tests.AccessorParameterCollision.__Companion.Create (__Companion);", output);
 			Assert.Contains ("public static int Accept (Xat.Bytecode.Tests.MyColor color)", output);
 			Assert.Contains ("public static int Accept (Xat.Bytecode.Tests.MyColor? color)", output);
 
@@ -39,7 +39,9 @@ namespace generatortests
 			Assert.Contains ("public static Xat.Bytecode.Tests.Singleton Instance {", output);
 
 			// The test output has no namespace declarations.
-			KotlinInlineClassEndToEndTests.AssertCompiles (output.Replace ("Xat.Bytecode.Tests.", ""));
+			KotlinInlineClassEndToEndTests.AssertCompiles (output
+				.Replace ("global::Xat.Bytecode.Tests.", "global::Com.Example.")
+				.Replace ("Xat.Bytecode.Tests.", ""));
 		}
 
 		[TestMethod]
@@ -55,6 +57,36 @@ namespace generatortests
 					"InstanceAndCompanionBase.class", "InstanceAndCompanionBase$Companion.class",
 					"InstanceAndCompanionDerived.class", "InstanceAndCompanionDerived$Companion.class")).Output;
 			Assert.DoesNotContain ("public new static int Parse ()", inheritanceOutput);
+		}
+
+		[TestMethod]
+		public void CompanionPropertiesDoNotHideInheritedAbstractProperties ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"AbstractPropertyBase.class",
+				"AbstractPropertyMiddle.class", "AbstractPropertyMiddle$Companion.class",
+				"AbstractPropertyDerived.class", "AbstractPropertyDerived$Companion.class");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml).Output;
+
+			Assert.DoesNotContain ("public static int Count {", output);
+			Assert.DoesNotContain ("public new static int Count {", output);
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Com.Example {\n#pragma warning disable CS8618\ndelegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr klass);\n" + output.Replace ("Xat.Bytecode.Tests.", "") + "\n}";
+			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
+			Assert.IsFalse (hasErrors, errors);
+		}
+
+		[TestMethod]
+		public void CompanionAccessorIsNotShadowedByClassNamedParameter ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"AccessorTypeNameCollision.class", "AccessorTypeNameCollision$Companion.class");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml).Output;
+
+			Assert.Contains ("return global::Xat.Bytecode.Tests.AccessorTypeNameCollision.__Companion.Create (AccessorTypeNameCollision);", output);
+			var compilationOutput = output
+				.Replace ("global::Xat.Bytecode.Tests.", "global::Com.Example.")
+				.Replace ("Xat.Bytecode.Tests.", "");
+			KotlinInlineClassEndToEndTests.AssertCompiles (compilationOutput);
 		}
 
 		[TestMethod]

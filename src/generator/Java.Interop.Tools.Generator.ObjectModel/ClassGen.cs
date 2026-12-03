@@ -276,9 +276,12 @@ namespace MonoDroid.Generation
 							continue;
 						if (names.Contains (p.AdjustedName) || methodNames.Contains (p.AdjustedName))
 							continue;
-						if (p.AdjustedName == name && paramTypes == null)
-							return true;
-						names.Add (p.AdjustedName);
+						var isShadow = b.RequiresNewForMethod (p.AdjustedName, null, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (p.AdjustedName, null, opt)) {
+							if (p.AdjustedName == name && paramTypes == null)
+								return true;
+							names.Add (p.AdjustedName);
+						}
 					}
 
 					foreach (var m in companion.Methods) {
@@ -288,12 +291,12 @@ namespace MonoDroid.Generation
 						var signature = methodParamTypes.Aggregate (m.AdjustedName, (current, type) => current + "|" + type);
 						if (names.Contains (m.AdjustedName) || !signatures.Add (signature))
 							continue;
-						if (m.AdjustedName == name && (paramTypes == null || methodParamTypes.SequenceEqual (paramTypes))) {
-							var isShadow = b.RequiresNewForMethod (m.AdjustedName, methodParamTypes, opt);
-							if (!isShadow || b.HidesBaseKotlinCompanionMember (m.AdjustedName, methodParamTypes, opt))
+						var isShadow = b.RequiresNewForMethod (m.AdjustedName, methodParamTypes, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (m.AdjustedName, methodParamTypes, opt)) {
+							if (m.AdjustedName == name && (paramTypes == null || methodParamTypes.SequenceEqual (paramTypes)))
 								return true;
+							methodNames.Add (m.AdjustedName);
 						}
-						methodNames.Add (m.AdjustedName);
 					}
 				}
 			}

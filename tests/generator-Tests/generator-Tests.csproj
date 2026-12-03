@@ -54,6 +54,13 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorNameCollision$Companion.class" LogicalName="generatortests.kotlin-gradle.AccessorNameCollision$Companion.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorParameterCollision.class" LogicalName="generatortests.kotlin-gradle.AccessorParameterCollision.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorParameterCollision$Companion.class" LogicalName="generatortests.kotlin-gradle.AccessorParameterCollision$Companion.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorTypeNameCollision.class" LogicalName="generatortests.kotlin-gradle.AccessorTypeNameCollision.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorTypeNameCollision$Companion.class" LogicalName="generatortests.kotlin-gradle.AccessorTypeNameCollision$Companion.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyBase.class" LogicalName="generatortests.kotlin-gradle.AbstractPropertyBase.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyMiddle.class" LogicalName="generatortests.kotlin-gradle.AbstractPropertyMiddle.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyMiddle$Companion.class" LogicalName="generatortests.kotlin-gradle.AbstractPropertyMiddle$Companion.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyDerived.class" LogicalName="generatortests.kotlin-gradle.AbstractPropertyDerived.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyDerived$Companion.class" LogicalName="generatortests.kotlin-gradle.AbstractPropertyDerived$Companion.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InlineCompanionHost.class" LogicalName="generatortests.kotlin-gradle.InlineCompanionHost.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InlineCompanionHost$Companion.class" LogicalName="generatortests.kotlin-gradle.InlineCompanionHost$Companion.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\NamespaceCompanionHost.class" LogicalName="generatortests.kotlin-gradle.NamespaceCompanionHost.class" />
