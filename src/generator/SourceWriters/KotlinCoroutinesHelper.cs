@@ -59,7 +59,10 @@ namespace generator.SourceWriters
 						} finally {
 							collector.Stop ();
 							// Wait for the coroutine's final continuation, not the task that cancellation can complete early.
-							await operation.CoroutineCompletion.ConfigureAwait (false);
+							try {
+								await operation.CoroutineCompletion.ConfigureAwait (false);
+							} catch (OperationCanceledException) {
+							}
 							if (completed || cancellationToken.IsCancellationRequested) {
 								await done.ConfigureAwait (false);
 							} else {
@@ -179,7 +182,7 @@ namespace generator.SourceWriters
 						public static readonly global::Java.Lang.Object Suspended = {{intrinsics}}.COROUTINE_SUSPENDED;
 
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
-						readonly TaskCompletionSource<bool> coroutineCompletion = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
+						readonly TaskCompletionSource<global::Java.Lang.Object> coroutineCompletion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
 						readonly CancellationTokenRegistration registration;
 						{{job_field}}
@@ -204,7 +207,7 @@ namespace generator.SourceWriters
 						{
 							var continuation = new Continuation (cancellationToken);
 							if (cancellationToken.IsCancellationRequested) {
-								continuation.coroutineCompletion.TrySetResult (true);
+								continuation.coroutineCompletion.TrySetCanceled (cancellationToken);
 								return continuation;
 							}
 
@@ -227,7 +230,7 @@ namespace generator.SourceWriters
 
 						public {{context}} Context => {{context_value}};
 						public Task<global::Java.Lang.Object> Completion => completion.Task;
-						public Task CoroutineCompletion => coroutineCompletion.Task;
+						public Task<global::Java.Lang.Object> CoroutineCompletion => coroutineCompletion.Task;
 
 						public void ResumeWith (global::Java.Lang.Object result)
 						{
@@ -243,17 +246,20 @@ namespace generator.SourceWriters
 						void SetResult (global::Java.Lang.Object value)
 						{
 							completion.TrySetResult (value);
-							coroutineCompletion.TrySetResult (true);
+							coroutineCompletion.TrySetResult (value);
 							registration.Unregister ();
 						}
 
 						void SetException (Exception e)
 						{
-							if (e is global::Java.Util.Concurrent.CancellationException)
-								completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
-							else
+							if (e is global::Java.Util.Concurrent.CancellationException) {
+								var token = cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true);
+								completion.TrySetCanceled (token);
+								coroutineCompletion.TrySetCanceled (token);
+							} else {
 								completion.TrySetException (e);
-							coroutineCompletion.TrySetResult (true);
+								coroutineCompletion.TrySetException (e);
+							}
 							registration.Unregister ();
 						}
 

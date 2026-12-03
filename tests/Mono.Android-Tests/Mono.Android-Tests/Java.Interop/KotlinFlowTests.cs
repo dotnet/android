@@ -84,6 +84,17 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public async Task CancellationReportsFlowCleanupFailure ()
+		{
+			using var cts = new CancellationTokenSource ();
+			var e = await Assert.ThrowsAsync<Java.Lang.IllegalStateException> (async () => {
+				await foreach (var _ in new Flows ().CleanupFailsAsAsyncEnumerable (cts.Token))
+					cts.Cancel ();
+			});
+			Assert.AreEqual ("cleanup failed", e.Message);
+		}
+
+		[TestMethod]
 		public async Task Failure ()
 		{
 			var items = new List<int> ();
