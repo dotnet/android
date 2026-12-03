@@ -51,6 +51,9 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKt.class" Link="kotlin-gradle\ExtensionsKt.class" LogicalName="generatortests.kotlin-gradle.ExtensionsKt.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionTarget.class" Link="kotlin-gradle\ExtensionTarget.class" LogicalName="generatortests.kotlin-gradle.ExtensionTarget.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKtExtensions.class" Link="kotlin-gradle\ExtensionsKtExtensions.class" LogicalName="generatortests.kotlin-gradle.ExtensionsKtExtensions.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataPoint.class" Link="kotlin-gradle\DataPoint.class" LogicalName="generatortests.kotlin-gradle.DataPoint.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataUnit.class" Link="kotlin-gradle\DataUnit.class" LogicalName="generatortests.kotlin-gradle.DataUnit.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataDeconstruct.class" Link="kotlin-gradle\DataDeconstruct.class" LogicalName="generatortests.kotlin-gradle.DataDeconstruct.class" />
   </ItemGroup>
 
   <Import Project="..\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />

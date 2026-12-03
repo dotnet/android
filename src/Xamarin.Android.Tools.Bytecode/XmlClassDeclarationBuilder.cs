@@ -91,6 +91,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					new XAttribute ("visibility",               GetVisibility (classFile.Visibility)),
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
+					GetKotlinDataClassAttributes (),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -111,6 +112,12 @@ namespace Xamarin.Android.Tools.Bytecode {
 			yield return new XAttribute ("kotlin-inline-class-underlying-jni-type", underlying);
 			if (classFile.KotlinInlineClassHasInit)
 				yield return new XAttribute ("kotlin-inline-class-has-init", "true");
+		}
+
+		IEnumerable<XAttribute> GetKotlinDataClassAttributes ()
+		{
+			if (classFile.KotlinDataClassComponents is string [] components)
+				yield return new XAttribute ("kotlin-data-class-components", string.Join (",", components));
 		}
 
 		string GetElementName ()
