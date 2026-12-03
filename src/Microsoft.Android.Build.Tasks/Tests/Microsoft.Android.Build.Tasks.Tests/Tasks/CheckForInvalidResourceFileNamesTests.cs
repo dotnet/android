@@ -93,7 +93,7 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			Assert.AreEqual (shouldPass, task.Execute (), $"task.Execute() should have {(shouldPass ? "succeeded" : "failed")}.");
-			CollectionAssert.AreEqual (expectedErrorCodes, errors.Select (e => e.Code).ToArray (), "Unexpected error codes.");
+			Assert.AreSequenceEqual (expectedErrorCodes, errors.Select (e => e.Code).ToArray (), "Unexpected error codes.");
 		}
 
 		[TestMethod]

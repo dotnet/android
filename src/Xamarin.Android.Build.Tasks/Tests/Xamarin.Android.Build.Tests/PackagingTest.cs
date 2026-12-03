@@ -51,8 +51,8 @@ namespace Xamarin.Android.Build.Tests
 			string removedStore = Path.GetFullPath (builder.Output.GetIntermediaryPath (Path.Combine ("app_shared_libraries", "x86_64", "assembly-store.so")));
 			string fileList = builder.Output.GetIntermediaryPath ($"{proj.ProjectName}.csproj.FileListAbsolute.txt");
 			var files = File.ReadAllLines (fileList);
-			CollectionAssert.Contains (files, removedStore);
-			CollectionAssert.Contains (files, removedStore + ".manifest");
+			Assert.Contains (removedStore, files);
+			Assert.Contains (removedStore + ".manifest", files);
 
 			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", "System.Console.WriteLine (\"assembly-store update\");");
 			proj.Touch ("MainActivity.cs");
@@ -104,7 +104,7 @@ namespace Xamarin.Android.Build.Tests
 					Assert.IsFalse (symbols.Any (symbol => symbol.GetProperty ("Name").GetProperty ("Name").GetString () == "_assembly_store_end"));
 					byte [] store = NativeToolTestHelper.ReadSection (library, "payload");
 					string rawStore = builder.Output.GetIntermediaryPath (Path.Combine ("app_shared_libraries", abi, "assembly-store.so"));
-					CollectionAssert.AreEqual (File.ReadAllBytes (rawStore), store, "Wrapping must preserve every raw store byte.");
+					Assert.AreSequenceEqual (File.ReadAllBytes (rawStore), store, "Wrapping must preserve every raw store byte.");
 					using var payload = new BinaryReader (new MemoryStream (store));
 					Assert.AreEqual (0x41424158u, payload.ReadUInt32 (), "The raw XABA store must remain unchanged.");
 					Assert.AreEqual (3u, payload.ReadUInt32 () & 0xffffu, "The raw store format must remain version 3.");
@@ -483,7 +483,7 @@ Console.WriteLine ($""{DateTime.UtcNow.AddHours(-30).Humanize(culture:c)}"");
 				helper.Contains (expectedFiles, out existingFiles, out missingFiles, out additionalFiles, supportedArches);
 
 				// Release merges Java.Interop's remaining peer aliases into the Mono.Android typemap.
-				CollectionAssert.DoesNotContain (existingFiles, "_Java.Interop.TypeMap.dll");
+				Assert.DoesNotContain ("_Java.Interop.TypeMap.dll", existingFiles);
 				Assert.IsFalse (helper.Exists ("assemblies/Mono.Android.Runtime.dll"),
 					"Runtime helpers must be included in Mono.Android.dll, not a separate assembly.");
 				Assert.IsTrue (missingFiles == null || missingFiles.Count == 0,

@@ -60,7 +60,7 @@ namespace Xamarin.Android.Tools.BytecodeTests
 					}, false);
 
 				var scraper = new ApiXmlDocScraper (tempFile);
-				CollectionAssert.AreEqual (new [] { "amount", "start", "end" }, scraper.GetParameterNames (info));
+				Assert.AreSequenceEqual (new [] { "amount", "start", "end" }, scraper.GetParameterNames (info));
 			} finally {
 				File.Delete (tempFile);
 			}

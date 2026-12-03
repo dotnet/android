@@ -296,7 +296,7 @@ namespace Xamarin.Android.Build.Tests
 
 			var repoNuGetConfig = Path.Combine (XABuildPaths.TopDirectory, "NuGet.config");
 			var projectNuGetConfig = Path.Combine (dotnet.ProjectDirectory, "NuGet.config");
-			CollectionAssert.AreEqual (File.ReadAllBytes (repoNuGetConfig), File.ReadAllBytes (projectNuGetConfig));
+			Assert.AreSequenceEqual (File.ReadAllBytes (repoNuGetConfig), File.ReadAllBytes (projectNuGetConfig));
 
 			File.WriteAllBytes (Path.Combine (dotnet.ProjectDirectory, "foo.jar"), ResourceData.JavaSourceJarTestJar);
 			Assert.IsTrue (dotnet.New ("android-activity"), "`dotnet new android-activity` should succeed");

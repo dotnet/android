@@ -36,11 +36,11 @@ namespace Xamarin.Android.Build.Tests
 
 				""");
 
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tcom/contoso/Peer",
 				"M\tcom/contoso/Peer\tonClick():void",
 				"F\tcom/contoso/Peer\tvalue",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -61,10 +61,10 @@ namespace Xamarin.Android.Build.Tests
 
 				""");
 
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tcom/contoso/ProxyPeer",
-			}, mapping.AccessedEntries.ToArray ());
-			CollectionAssert.AreEqual (originalBytes, File.ReadAllBytes (path));
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
+			Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (path));
 		}
 
 		[TestMethod]
@@ -92,15 +92,14 @@ namespace Xamarin.Android.Build.Tests
 
 				""");
 			var root = XDocument.Parse (xml).Root ?? throw new AssertFailedException ("Generated XML has no root.");
-			CollectionAssert.AreEquivalent (new [] { "replace-type", "reverse-type" },
-				root.Elements ().Select (element => element.Name.LocalName).ToArray ());
+			Assert.AreSequenceEqual (new [] { "replace-type", "reverse-type" }, root.Elements ().Select (element => element.Name.LocalName).ToArray (), SequenceOrder.InAnyOrder);
 			var forward = root.Element ("replace-type") ?? throw new AssertFailedException ("Missing forward type mapping.");
 			Assert.AreEqual ("com/contoso/Marker", (string?) forward.Attribute ("from"));
 			Assert.AreEqual ("a/b", (string?) forward.Attribute ("to"));
 			var reverse = root.Element ("reverse-type") ?? throw new AssertFailedException ("Missing reverse type mapping.");
 			Assert.AreEqual ("a/b", (string?) reverse.Attribute ("from"));
 			Assert.AreEqual ("com/contoso/Marker", (string?) reverse.Attribute ("to"));
-			CollectionAssert.AreEqual (originalBytes, File.ReadAllBytes (path));
+			Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (path));
 		}
 
 		[TestMethod]
@@ -124,11 +123,11 @@ namespace Xamarin.Android.Build.Tests
 
 				""";
 			var mapping = Scan (path, mappingText);
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"C\tcom/contoso/ProxyPeer",
 				"M\tcom/contoso/ProxyPeer\tonClick():void",
 				"F\tcom/contoso/ProxyPeer\tvalue",
-			}, mapping.AccessedEntries.ToArray ());
+			}, mapping.AccessedEntries.ToArray (), SequenceOrder.InAnyOrder);
 			var root = XDocument.Parse (Generate (path, mappingText)).Root
 				?? throw new AssertFailedException ("Generated XML has no root.");
 			Assert.AreEqual (1, root.Elements ("replace-type").Count ());
@@ -137,12 +136,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual ("onClick", (string?) method.Attribute ("source-method-name"));
 			Assert.AreEqual ("()V", (string?) method.Attribute ("source-method-signature"));
 			Assert.AreEqual ("c", (string?) method.Attribute ("target-method-name"));
-			CollectionAssert.AreEquivalent (new [] { ("value", "I", "d"), ("value", "Ljava/lang/String;", "g") },
-				root.Elements ("replace-field").Select (field => (
+			Assert.AreSequenceEqual (new (string?, string?, string?) [] { ("value", "I", "d"), ("value", "Ljava/lang/String;", "g") }, root.Elements ("replace-field").Select (field => (
 					(string?) field.Attribute ("source-field-name"),
 					(string?) field.Attribute ("source-field-signature"),
-					(string?) field.Attribute ("target-field-name"))).ToArray ());
-			CollectionAssert.AreEqual (originalBytes, File.ReadAllBytes (path));
+					(string?) field.Attribute ("target-field-name"))).ToArray (), SequenceOrder.InAnyOrder);
+			Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (path));
 		}
 
 		[TestMethod]
@@ -162,7 +160,7 @@ namespace Xamarin.Android.Build.Tests
 		{
 			string path = CreateAssembly (p => CreateFixture (p, unrelatedAttributes: true));
 			var mapping = Scan (path, "com.contoso.Peer -> a.b:\n    void onClick() -> c\n");
-			CollectionAssert.Contains (mapping.AccessedEntries.ToArray (), "M\tcom/contoso/Peer\tonClick():void");
+			Assert.Contains ("M\tcom/contoso/Peer\tonClick():void", mapping.AccessedEntries.ToArray ());
 		}
 
 		[TestMethod]
