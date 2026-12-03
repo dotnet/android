@@ -140,10 +140,13 @@
       <_PackFoldersToDelete Include="$(DotNetPreviewPath)template-packs" />
     </ItemGroup>
     <!-- Local builds reuse the same package version, so remove the extracted copies NuGet would otherwise reuse. -->
-    <ItemGroup Condition=" Exists('$(NuGetPackageRoot)') ">
-      <_PackFoldersToDelete Include="$(NuGetPackageRoot)microsoft.android" />
-      <_PackFoldersToDelete Include="$([System.IO.Directory]::GetDirectories('$(NuGetPackageRoot)', 'microsoft.android.net*'))" />
-      <_PackFoldersToDelete Include="$([System.IO.Directory]::GetDirectories('$(NuGetPackageRoot)', 'microsoft.android.tools.*'))" />
+    <PropertyGroup>
+      <_NuGetPackageRoot>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))</_NuGetPackageRoot>
+    </PropertyGroup>
+    <ItemGroup Condition=" Exists('$(_NuGetPackageRoot)') ">
+      <_PackFoldersToDelete Include="$(_NuGetPackageRoot)microsoft.android" />
+      <_PackFoldersToDelete Include="$([System.IO.Directory]::GetDirectories('$(_NuGetPackageRoot)', 'microsoft.android.net*'))" />
+      <_PackFoldersToDelete Include="$([System.IO.Directory]::GetDirectories('$(_NuGetPackageRoot)', 'microsoft.android.tools.*'))" />
     </ItemGroup>
     <RemoveDir Directories="@(_PackFoldersToDelete)" />
   </Target>
