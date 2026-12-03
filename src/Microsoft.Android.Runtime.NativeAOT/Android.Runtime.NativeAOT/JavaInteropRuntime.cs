@@ -53,7 +53,7 @@ static partial class JavaInteropRuntime
 			return (int) JniVersion.v1_6;
 		}
 		catch (Exception e) {
-			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", $"JNI_OnLoad() failed: {e}");
+			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", "JNI_OnLoad() failed: " + e.ToString ());
 			return 0;
 		}
 	}
@@ -127,7 +127,7 @@ static partial class JavaInteropRuntime
 			Java.Lang.Thread.DefaultUncaughtExceptionHandler = new UncaughtExceptionMarshaler (handler);
 		}
 		catch (Exception e) {
-			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", $"JavaInteropRuntime.init: error: {e}");
+			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", "JavaInteropRuntime.init: error: " + e.ToString ());
 			transition.SetPendingException (e);
 		}
 		transition.Dispose ();

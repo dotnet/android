@@ -83,7 +83,7 @@ namespace Java.Interop {
 				runtime     = null;
 				transition  = default;
 
-				Console.Error.WriteLine ($"OnEnterMarshalMethod failed: {e}");
+				Console.Error.WriteLine ("OnEnterMarshalMethod failed: " + e.ToString ());
 				return false;
 			}
 

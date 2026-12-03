@@ -12,7 +12,7 @@ class UncaughtExceptionMarshaler (Java.Lang.Thread.IUncaughtExceptionHandler? Or
 		var e = (JniEnvironment.Runtime.ValueManager.PeekValue (exception.PeerReference) as System.Exception)
 			?? exception;
 
-		AndroidLog.Print (AndroidLogLevel.Fatal, "DOTNET", $"FATAL UNHANDLED EXCEPTION: {e}");
+		AndroidLog.Print (AndroidLogLevel.Fatal, "DOTNET", "FATAL UNHANDLED EXCEPTION: " + e.ToString ());
 
 		ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent(e);
 

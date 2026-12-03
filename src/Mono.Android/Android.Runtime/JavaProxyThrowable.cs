@@ -24,13 +24,13 @@ namespace Android.Runtime {
 			ArgumentNullException.ThrowIfNull (innerException);
 
 			// We prepend managed exception type to message since Java will see `JavaProxyThrowable` instead.
-			var proxy = new JavaProxyThrowable ($"[{innerException.GetType ()}]: {innerException.Message}", innerException);
+			var proxy = new JavaProxyThrowable ($"[{innerException.GetType ().ToString ()}]: {innerException.Message}", innerException);
 
 			try {
 				proxy.TranslateStackTrace ();
 			} catch (Exception ex) {
 				// We shouldn't throw here, just try to do the best we can do
-				Console.WriteLine ($"JavaProxyThrowable: translation threw an exception: {ex}");
+				Console.WriteLine ("JavaProxyThrowable: translation threw an exception: " + ex.ToString ());
 				proxy = new JavaProxyThrowable (innerException.ToString (), innerException);
 			}
 
@@ -124,7 +124,7 @@ namespace Android.Runtime {
 				javaTrace = GetStackTrace ();
 			} catch (Exception ex) {
 				// Report...
-				Console.WriteLine ($"JavaProxyThrowable: obtaining Java stack trace threw an exception: {ex}");
+				Console.WriteLine ("JavaProxyThrowable: obtaining Java stack trace threw an exception: " + ex.ToString ());
 				// ..but ignore
 			}
 
