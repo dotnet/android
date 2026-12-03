@@ -77,7 +77,7 @@ public class ProjectResolverTests
 		resolver.Register (project);
 
 		var ex = Assert.ThrowsExactly<InvalidOperationException> (() => ResolvedProject.FromArtifact (artifact, resolver));
-		StringAssert.Contains (ex.Message, "cycle");
+		Assert.Contains ("cycle", ex.Message);
 	}
 
 	[TestMethod]
@@ -93,7 +93,7 @@ public class ProjectResolverTests
 		resolver.Register (TestDataExtensions.CreateProject (c, TestDataExtensions.CreateProject (a)));
 
 		var ex = Assert.ThrowsExactly<InvalidOperationException> (() => ResolvedProject.FromArtifact (a, resolver));
-		StringAssert.Contains (ex.Message, "cycle");
+		Assert.Contains ("cycle", ex.Message);
 	}
 
 	[TestMethod]
