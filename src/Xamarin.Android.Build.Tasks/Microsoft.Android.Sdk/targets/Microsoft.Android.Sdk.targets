@@ -11,6 +11,7 @@
     <ResolveAssemblyConflicts>true</ResolveAssemblyConflicts>
     <_AndroidResourceDesigner>Resource.designer.cs</_AndroidResourceDesigner>
     <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Microsoft.Android.Sdk.After.targets</AfterMicrosoftNETSdkTargets>
+    <_AndroidInnerBuildLocalProperties Condition=" '$(_AndroidForceRidOutputPath)' == 'true' ">AppendRuntimeIdentifierToOutputPath</_AndroidInnerBuildLocalProperties>
   </PropertyGroup>
 
   <!-- Default References -->
