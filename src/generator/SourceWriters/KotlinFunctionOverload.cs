@@ -24,7 +24,14 @@ namespace generator.SourceWriters
 			method.Parameters.Any (p => GetFunction (p, opt) != null) &&
 			// Different Kotlin overloads can give the same delegate overload, e.g. `() -> Unit` and `suspend () -> Unit`.
 			// On a class, static and instance methods share one C# signature space.
-			!type.Methods.Any (m => m != method && m.AdjustedName == method.AdjustedName && (type is ClassGen || m.IsStatic == method.IsStatic) && GetSignature (m, opt) == GetSignature (method, opt));
+			!GetMethods (type).Any (m => m != method && m.AdjustedName == method.AdjustedName && (type is ClassGen || m.IsStatic == method.IsStatic) && GetSignature (m, opt) == GetSignature (method, opt));
+
+		static IEnumerable<Method> GetMethods (GenBase type)
+		{
+			if (type is ClassGen klass)
+				return klass.Methods.Concat (klass.GetAbstractInterfaceMethods ().Select (i => i.method));
+			return type.Methods;
+		}
 
 		// `?` and `params` are not part of a C# signature. Removing `?` from `int?` can only suppress an overload, not cause CS0111.
 		static string GetSignature (Method method, CodeGenerationOptions opt)
@@ -82,7 +89,7 @@ namespace generator.SourceWriters
 				opt.KotlinFunctionArities.Add (function.Arity);
 
 				var lambda_parameters = Enumerable.Range (0, function.Arity).Select (i => GetFreeName ($"__p{i}")).ToList ();
-				var call_args = function.Parameters.Select ((t, i) => KotlinSuspendMethodWrapper.GetResult (t, lambda_parameters [i], opt).Convert);
+				var call_args = function.Parameters.Select ((t, i) => KotlinSuspendMethodWrapper.GetResult (t, lambda_parameters [i], opt, unitAsType: true).Convert);
 				var call = $"{name} ({string.Join (", ", call_args)})";
 
 				var result = GetFreeName ("__result");
@@ -109,7 +116,9 @@ namespace generator.SourceWriters
 				ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 			}
 
-			var target = selfType != null ? $"{self}.{Name}" : Name;
+			var target = selfType != null ? $"{self}.{Name}" :
+				method.IsStatic ? $"{opt.GetOutputName (method.DeclaringType.FullName)}.{Name}" :
+				$"this.{Name}";
 			var invoke = $"{target} ({string.Join (", ", args)});";
 			Body.Add (ReturnType.Name == "void" && ReturnType.Namespace == null ? invoke : "return " + invoke);
 
@@ -156,7 +165,7 @@ namespace generator.SourceWriters
 			if (arity > MaxArity || !KotlinFunctionsHelper.IsSupported (opt, arity))
 				return null;
 
-			var types = parameters.Select (t => KotlinSuspendMethodWrapper.GetResult (t, "", opt).Type).ToList ();
+			var types = parameters.Select (t => KotlinSuspendMethodWrapper.GetResult (t, "", opt, unitAsType: true).Type).ToList ();
 			if (types.Any (t => t == null))
 				return null;
 

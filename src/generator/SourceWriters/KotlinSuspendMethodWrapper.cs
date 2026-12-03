@@ -86,7 +86,7 @@ namespace generator.SourceWriters
 		// Maps a Kotlin type (e.g. `kotlin/Int?`) to a C# type. `Convert` converts the `Java.Lang.Object` named `value`
 		// to the C# type, and `ToJava` converts the C# value named `value` back to a `Java.Lang.Object`.
 		// Returns a null type for `kotlin/Unit`, which becomes a non-generic `Task`.
-		internal static (string Type, string Convert, string ToJava) GetResult (string kotlinType, string value, CodeGenerationOptions opt)
+		internal static (string Type, string Convert, string ToJava) GetResult (string kotlinType, string value, CodeGenerationOptions opt, bool unitAsType = false)
 		{
 			var nullable = kotlinType.EndsWith ("?", StringComparison.Ordinal);
 			var name = nullable ? kotlinType.Substring (0, kotlinType.Length - 1) : kotlinType;
@@ -108,8 +108,12 @@ namespace generator.SourceWriters
 					$"{JavaCast ($"global::Java.Lang.{primitive.box}", value)}{deref}.{primitive.getter} ()",
 					nullable ? $"{value}.HasValue ? new global::Java.Lang.{primitive.box} ({value}.Value) : null" : $"new global::Java.Lang.{primitive.box} ({value})");
 
-			if (name == "kotlin/Unit" && !nullable)
-				return (null, null, null);
+			if (name == "kotlin/Unit" && !nullable) {
+				if (!unitAsType)
+					return (null, null, null);
+				var type = KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit");
+				return (type, JavaCast (type, value), value);
+			}
 
 			var reference_nullable = nullable ? opt.NullableOperator : "";
 			if (name == "kotlin/String")

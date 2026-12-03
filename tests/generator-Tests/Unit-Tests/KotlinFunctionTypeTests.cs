@@ -33,30 +33,67 @@ namespace generatortests
 		[TestMethod]
 		public void GeneratesDelegateOverloads ()
 		{
-			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("FunctionTypes.class", "FunctionCallback.class"));
-			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var output = GenerateOutput ();
 
 			// `Unit` return maps to `Action`.
 			Assert.Contains ("public void Run (global::System.Action action)", output);
-			Assert.Contains ($"Run ((global::Kotlin.Jvm.Functions.IFunction0) new {Fn}.Function0 (() => {{ action (); return {Fn}.Unit; }}));", output);
+			Assert.Contains ($"this.Run ((global::Kotlin.Jvm.Functions.IFunction0) new {Fn}.Function0 (() => {{ action (); return {Fn}.Unit; }}));", output);
 
 			// Metadata types, not erased JVM types; a nullable `String?` parameter stays `string`.
 			Assert.Contains ("public string Map (int value, global::System.Func<int, string, string> transform)", output);
-			Assert.Contains ($"return Map (value, (global::Kotlin.Jvm.Functions.IFunction2) new {Fn}.Function2 ((__p0, __p1) => {{ var __result = transform (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __p1?.ToString ()); return (global::Java.Lang.Object) __result; }}));", output);
+			Assert.Contains ($"return this.Map (value, (global::Kotlin.Jvm.Functions.IFunction2) new {Fn}.Function2 ((__p0, __p1) => {{ var __result = transform (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __p1?.ToString ()); return (global::Java.Lang.Object) __result; }}));", output);
 
 			// The receiver is the first delegate parameter.
 			Assert.Contains ("public void WithReceiver (global::System.Action<Java.Lang.StringBuilder> block)", output);
 
 			// Suspend lambdas get a synchronous delegate on the `*Async` overload.
 			Assert.Contains ("public global::System.Threading.Tasks.Task<bool> EditAsync (global::System.Func<long, bool> transform, global::System.Threading.CancellationToken cancellationToken = default)", output);
-			Assert.Contains ($"return EditAsync ((global::Kotlin.Jvm.Functions.IFunction2) new {Fn}.Function2 ((__p0, __p1) => {{ var __result = transform (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Long> (__p0).LongValue ()); return new global::Java.Lang.Boolean (__result); }}), cancellationToken);", output);
+			Assert.Contains ($"return this.EditAsync ((global::Kotlin.Jvm.Functions.IFunction2) new {Fn}.Function2 ((__p0, __p1) => {{ var __result = transform (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Long> (__p0).LongValue ()); return new global::Java.Lang.Boolean (__result); }}), cancellationToken);", output);
 
 			// A nullable function type keeps only `IFunction0`, so `null` arguments are not ambiguous.
 			Assert.DoesNotContain ("Optional (global::System.Action", output);
 
 			// Interface instance methods get an extension method.
 			Assert.Contains ("public static void Call (this Xat.Bytecode.Tests.IFunctionCallback self, global::System.Action<int> block)", output);
+		}
+
+		[TestMethod]
+		public void DoesNotGenerateCollidingAbstractInterfaceDelegateOverloads ()
+		{
+			var output = GenerateOutput ();
+			var start = output.IndexOf ("class AbstractRunner", System.StringComparison.Ordinal);
+			Assert.IsTrue (start >= 0);
+			var end = output.IndexOf ("\n\t}", start, System.StringComparison.Ordinal);
+			Assert.IsTrue (end > start);
+
+			// The abstract class synthesizes both interface methods, which would otherwise each add Run(Action).
+			Assert.DoesNotContain ("public void Run (global::System.Action action)", output.Substring (start, end - start));
+		}
+
+		[TestMethod]
+		public void QualifiesCallsWhenParameterShadowsMethodName ()
+		{
+			var output = GenerateOutput ();
+
+			Assert.Contains ("this.Invoke ((global::Kotlin.Jvm.Functions.IFunction0)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.FunctionTypesKt.TopLevel ((global::Kotlin.Jvm.Functions.IFunction0)", output);
+		}
+
+		[TestMethod]
+		public void SupportsUnitAsFunctionParameter ()
+		{
+			var output = GenerateOutput ();
+
+			Assert.Contains ("public string UnitArgument (global::System.Func<global::Kotlin.Unit, string> block)", output);
+			Assert.Contains ("JavaCast<global::Kotlin.Unit> (__p0)", output);
+		}
+
+		static string GenerateOutput ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"FunctionTypes.class", "FunctionCallback.class", "RegularRunner.class", "SuspendRunner.class", "AbstractRunner.class", "FunctionTypesKt.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			return KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
 		}
 	}
 }
