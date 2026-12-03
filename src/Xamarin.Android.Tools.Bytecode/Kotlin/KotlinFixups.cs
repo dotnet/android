@@ -45,6 +45,9 @@ namespace Xamarin.Android.Tools.Bytecode
 						if (class_metadata.Constructors == null)
 							continue;
 
+						if (class_metadata.Flags.HasFlag (KotlinClassFlags.IsData))
+							FixupDataClass (c, class_metadata.Constructors);
+
 						foreach (var con in class_metadata.Constructors) {
 							var java_constructors = FindJavaConstructors (class_metadata, con, c);
 							FixupConstructor (java_constructors.FirstOrDefault (), con, java_constructors.Count == 1);
@@ -389,6 +392,22 @@ namespace Xamarin.Android.Tools.Bytecode
 			// target. See dotnet/java-interop#1431 (Phase 2).
 			if (metadata.Name != null && metadata.JvmName != null && metadata.Name != metadata.JvmName)
 				method.KotlinName = PascalCase (metadata.Name);
+		}
+
+		// A data class has one `componentN ()` function for each primary constructor parameter.
+		// The generator uses these names for the parameters of `Deconstruct ()`.
+		static void FixupDataClass (ClassFile klass, List<KotlinConstructor> constructors)
+		{
+			var primary = constructors.FirstOrDefault (c => !c.Flags.HasFlag (KotlinConstructorFlags.IsSecondary));
+			if (primary?.ValueParameters is not List<KotlinValueParameter> parameters || parameters.Count == 0)
+				return;
+			var names = new string [parameters.Count];
+			for (var i = 0; i < names.Length; i++) {
+				if (parameters [i].Name is not string name || name.Length == 0 || name.Contains (','))
+					return;
+				names [i] = name;
+			}
+			klass.KotlinDataClassComponents = names;
 		}
 
 		// Records the helper that computes Kotlin default arguments, so the generator can

@@ -36,6 +36,9 @@
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InstanceAndCompanionDerived.class" />
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\a\Widget.class" />
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\b\Widget.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataPoint.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataUnit.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataDeconstruct.class" />
   </ItemGroup>
 
   <PropertyGroup>

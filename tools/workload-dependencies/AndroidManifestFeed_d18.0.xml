@@ -795,6 +795,11 @@
 			<url host-os="windows" host-bits="64" size="769151176" checksum-type="sha1" checksum="a625e8c599bccdb9061b61dcf3d1f1a01071613f">https://dl.google.com/android/repository/android-ndk-r14b-windows-x86_64.zip</url>
 		</urls>
 	</ndk>
+	<platform revision="2" path="platforms;android-37.2" filesystem-path="platforms/android-37.2" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android SDK Platform 37.2" obsolete="False" preview="False" license="android-sdk-license" original-type="sdk:platformDetailsType" api="37.2" version="0.0.0" codename="" min-tools-rev="0" layoutlib-api="15" layoutlib-revision="0">
+		<urls>
+			<url host-os="" host-bits="0" size="68094624" checksum-type="sha1" checksum="d52b3062af96f7c4dfdca5a479cd1db33ae83762">https://dl.google.com/android/repository/platform-37.2_r02.zip</url>
+		</urls>
+	</platform>
 	<platform revision="1" path="platforms;android-37.1" filesystem-path="platforms/android-37.1" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android SDK Platform 37.1" obsolete="False" preview="False" license="android-sdk-license" original-type="sdk:platformDetailsType" api="37.1" version="0.0.0" codename="" min-tools-rev="0" layoutlib-api="15" layoutlib-revision="0">
 		<urls>
 			<url host-os="" host-bits="0" size="67500655" checksum-type="sha1" checksum="62aeba1ec09c2b1fdf888e79549daf678fa0d75f">https://dl.google.com/android/repository/platform-37.1_r01.zip</url>
