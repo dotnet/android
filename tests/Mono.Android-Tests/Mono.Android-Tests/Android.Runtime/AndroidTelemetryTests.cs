@@ -54,13 +54,14 @@ namespace Android.RuntimeTests
 			Assert.AreEqual (enabled ? 1 : 0, replays.Count (count => count > 0), "Only one replay may emit startup data.");
 			Assert.AreSame (ambient, System.Diagnostics.Activity.Current);
 
+			// The source is shared with GC bridge and lifecycle activities, which may stop while the listener is attached.
+			var spans = activities.Where (activity => Equals (activity.GetTagItem ("android.runtime.startup.buffered"), true)).ToArray ();
 			if (!enabled) {
 				Assert.AreEqual (0, emitted);
-				Assert.AreEqual (0, activities.Count);
+				Assert.AreEqual (0, spans.Length);
 				return;
 			}
 
-			var spans = activities.ToArray ();
 			Assert.AreEqual (spans.Length, emitted);
 			Assert.IsTrue (emitted >= 5, "Expected managed initialization and its startup phases.");
 			var root = spans.Single (activity => activity.OperationName == "android.runtime.initialize");

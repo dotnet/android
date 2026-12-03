@@ -335,8 +335,8 @@ namespace Xamarin.Android.Build.Tests
 			var processBridge = bridgeType.Methods.Single (method => method.Name == "ProcessBridge");
 			var trimmableTypeMapType = assembly.MainModule.GetType ("Microsoft.Android.Runtime.TrimmableTypeMap");
 			Assert.IsNotNull (trimmableTypeMapType);
-			var createJniProxyCacheEntry = trimmableTypeMapType.Methods.Single (method => method.Name == "CreateJniProxyCacheEntry");
-			var createManagedProxyCacheEntry = trimmableTypeMapType.Methods.Single (method => method.Name == "CreateManagedProxyCacheEntry");
+			var lookupJniProxyCacheEntry = trimmableTypeMapType.Methods.Single (method => method.Name == "LookupJniProxyCacheEntry");
+			var lookupManagedProxyCacheEntry = trimmableTypeMapType.Methods.Single (method => method.Name == "LookupManagedProxyCacheEntry");
 			var referenceManagerType = assembly.MainModule.GetType ("Android.Runtime.ManagedObjectReferenceManager");
 			Assert.IsNotNull (referenceManagerType);
 			var createGlobalReference = referenceManagerType.Methods.Single (method => method.Name == "CreateGlobalReference");
@@ -348,8 +348,8 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (CallsRuntimeEventSource (initializeBridge, "Initialize"), "the enabled build should initialize the runtime EventSource before GC bridge processing");
 				Assert.IsTrue (CallsRuntimeEventSource (processBridge, "GCBridgeStart"), "the enabled build should retain the GC bridge Start call site");
 				Assert.IsTrue (CallsRuntimeEventSource (processBridge, "GCBridgeStop"), "the enabled build should retain the GC bridge Stop call site");
-				Assert.IsTrue (CallsRuntimeEventSource (createJniProxyCacheEntry), "the enabled build should retain the Java-to-managed type-map timing call sites");
-				Assert.IsTrue (CallsRuntimeEventSource (createManagedProxyCacheEntry), "the enabled build should retain the managed-to-Java type-map timing call sites");
+				Assert.IsTrue (CallsRuntimeEventSource (lookupJniProxyCacheEntry), "the enabled build should retain the Java-to-managed type-map timing call sites");
+				Assert.IsTrue (CallsRuntimeEventSource (lookupManagedProxyCacheEntry), "the enabled build should retain the managed-to-Java type-map timing call sites");
 				Assert.IsTrue (CallsRuntimeEventSource (createGlobalReference), "the enabled build should retain global reference instrumentation");
 				Assert.IsTrue (CallsRuntimeEventSource (createLocalReference), "the enabled build should retain local reference instrumentation");
 			} else {
@@ -357,8 +357,8 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsFalse (CallsRuntimeEventSource (initializeBridge, "Initialize"), "the disabled build should remove runtime EventSource initialization");
 				Assert.IsFalse (CallsRuntimeEventSource (processBridge, "GCBridgeStart"), "the disabled build should remove the GC bridge Start call site");
 				Assert.IsFalse (CallsRuntimeEventSource (processBridge, "GCBridgeStop"), "the disabled build should remove the GC bridge Stop call site");
-				Assert.IsFalse (CallsRuntimeEventSource (createJniProxyCacheEntry), "the disabled build should remove the Java-to-managed type-map timing call sites");
-				Assert.IsFalse (CallsRuntimeEventSource (createManagedProxyCacheEntry), "the disabled build should remove the managed-to-Java type-map timing call sites");
+				Assert.IsFalse (CallsRuntimeEventSource (lookupJniProxyCacheEntry), "the disabled build should remove the Java-to-managed type-map timing call sites");
+				Assert.IsFalse (CallsRuntimeEventSource (lookupManagedProxyCacheEntry), "the disabled build should remove the managed-to-Java type-map timing call sites");
 				Assert.IsFalse (CallsRuntimeEventSource (createGlobalReference), "the disabled build should remove global reference instrumentation");
 				Assert.IsFalse (CallsRuntimeEventSource (createLocalReference), "the disabled build should remove local reference instrumentation");
 			}
