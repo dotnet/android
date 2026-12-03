@@ -18,7 +18,7 @@ variables:
 - name: MSBuildEmulatorTestAgentCount
   value: 11
 - name: DotNetSdkVersion
-  value: 11.0.100-rc.3.26522.148
+  value: 11.0.100
 - name: DotNetSdkChannel
   value: 11.0
 - name: GitHub.Token
