@@ -191,7 +191,7 @@ static class JavaMarshalRegisteredPeers
 				// bridge processing. We leave this small race for now; if it matters, read via GetTargetUnsafe and
 				// recheck the bridge pending flag. Obtaining the Target ref on the C# side would keep the object alive,
 				// we would still need to wait for bridge preparation and make sure the Java peer is kept alive as well.
-				if (JavaMarshalGCBridge.IsBridgeProcessingActive) {
+				if (JavaMarshalGCBridge.IsBridgeProcessingActive && JavaMarshalGCBridge.preparationDone) {
 					int i = peers.Count - 1;
 					for (; i >= 0; i--) {
 						// A strong reference could not be created; use the regular path.
