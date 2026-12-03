@@ -25,6 +25,9 @@
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendCallback.class" />
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionTypes.class" />
     <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionCallback.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataPoint.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataUnit.class" />
+    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataDeconstruct.class" />
   </ItemGroup>
 
   <PropertyGroup>

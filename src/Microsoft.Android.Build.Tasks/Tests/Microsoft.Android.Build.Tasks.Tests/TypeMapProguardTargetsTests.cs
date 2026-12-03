@@ -240,7 +240,7 @@ public class TypeMapProguardTargetsTests : BaseTest
 		string [] arguments = obsoleteImplementation == null ? [] : [$"-p:AndroidTypeMapImplementation={obsoleteImplementation}"];
 		Build (project, arguments);
 		var rules = Path.Combine (directory, "obj", "proguard", "proguard_project_references.cfg");
-		Assert.AreEqual (TypeRules ("test.Alias", "test.Live", "test.Second"), File.ReadAllText (rules));
+		Assert.AreEqual (CoreClrTypeRules ("test.Alias", "test.Live", "test.Second"), File.ReadAllText (rules));
 		File.Delete (second);
 		Assert.Contains ("XA4327", Build (project, false, arguments));
 	}
@@ -687,6 +687,11 @@ public class TypeMapProguardTargetsTests : BaseTest
 
 	static string TypeRules (params string [] names) =>
 		string.Concat (names.Select (name => $"-keep class {name}\n-keep interface {name}\n"));
+
+	static string CoreClrTypeRules (params string [] names) =>
+		string.Concat (names.Select (name =>
+			$"-keep class {name}\n-keep interface {name}\n" +
+			$"-if interface {name}\n-keep,allowshrinking,allowobfuscation class * implements {name}\n"));
 
 	string CreateProject (string runtime, params string [] sourceItems)
 	{

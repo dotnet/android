@@ -220,6 +220,9 @@ namespace MonoDroid.Generation
 		// The value class has an `init` block, so the struct constructor calls `constructor-impl`.
 		public bool KotlinInlineClassHasInit { get; set; }
 
+		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
+		public string [] KotlinDataClassComponents { get; set; }
+
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
 			IsKotlinInlineClass &&
