@@ -53,7 +53,7 @@ static partial class JavaInteropRuntime
 			return (int) JniVersion.v1_6;
 		}
 		catch (Exception e) {
-			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", "JNI_OnLoad() failed: " + e.ToString ());
+			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", $"JNI_OnLoad() failed: {e}");
 			return 0;
 		}
 	}

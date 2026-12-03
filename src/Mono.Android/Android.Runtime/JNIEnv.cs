@@ -490,7 +490,7 @@ namespace Android.Runtime {
 			} catch (Java.Lang.Throwable e) {
 				if (!((e is Java.Lang.NoClassDefFoundError) || (e is Java.Lang.ClassNotFoundException)))
 					throw;
-				Logger.Log (LogLevel.Warn, "DOTNET", "JNIEnv.FindClass(Type) caught unexpected exception: " + e.ToString ());
+				Logger.Log (LogLevel.Warn, "DOTNET", $"JNIEnv.FindClass(Type) caught unexpected exception: {e}");
 				string? jni;
 				if (RuntimeFeature.IsNativeAotRuntime) {
 					// The typemap retains the original JNI name, before runtime remapping.
