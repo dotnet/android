@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -72,6 +73,80 @@ namespace Xamarin.Android.Build.Tests
 			bool didLaunch = WaitForActivityToStart (proj.PackageName, "MainActivity",
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds);
 			Assert.IsTrue (didLaunch, "Activity should have started.");
+		}
+
+		[TestMethod]
+		public void DotNetRunKeepsAppAarNativeLibrary ()
+		{
+			const string nativeLibrary = "libcardioDecider.so";
+			string aarEntry = $"jni/{DeviceAbi}/{nativeLibrary}";
+			string apkEntry = $"lib/{DeviceAbi}/{nativeLibrary}";
+			byte [] aarBytes;
+			using (var source = new ZipArchive (new MemoryStream (
+				XamarinAndroidCommonProject.GetResourceContents ("Xamarin.ProjectTools.Resources.Tests.card.io-5.3.0.aar")), ZipArchiveMode.Read))
+			using (var stream = new MemoryStream ()) {
+				var sourceEntry = source.GetEntry (aarEntry);
+				Assert.IsNotNull (sourceEntry, $"The test fixture should contain {aarEntry}.");
+				using (var aar = new ZipArchive (stream, ZipArchiveMode.Create, leaveOpen: true)) {
+					using (var manifest = new StreamWriter (aar.CreateEntry ("AndroidManifest.xml").Open ())) {
+						manifest.Write ("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.nativefixture" />""");
+					}
+					using var input = sourceEntry.Open ();
+					using var output = aar.CreateEntry (aarEntry).Open ();
+					input.CopyTo (output);
+				}
+				aarBytes = stream.ToArray ();
+			}
+
+			var library = new XamarinAndroidLibraryProject {
+				ProjectName = "Library",
+			};
+			library.Imports.Add (new Import ("TouchOutput.targets") {
+				TextContent = () => """
+					<Project>
+					  <Target Name="TouchOutput" AfterTargets="CopyFilesToOutputDirectory">
+					    <Touch Files="$(TargetPath)" />
+					  </Target>
+					</Project>
+					""",
+			});
+
+			const string packageName = "dotnetrunnativeaar";
+			var app = new XamarinAndroidApplicationProject (packageName: packageName) {
+				ProjectName = "App",
+			};
+			app.SetRuntime (AndroidRuntime.CoreCLR);
+			app.SetRuntimeIdentifiers ([DeviceAbi]);
+			app.AddReference (library);
+			app.OtherBuildItems.Add (new AndroidItem.AndroidLibrary ("native.aar") {
+				BinaryContent = () => aarBytes,
+				MetadataValues = "Bind=false",
+			});
+
+			var path = Path.Combine ("temp", TestName);
+			using var libraryBuilder = CreateDllBuilder (Path.Combine (path, library.ProjectName));
+			libraryBuilder.Save (library);
+			using var builder = CreateApkBuilder (Path.Combine (path, app.ProjectName), packageName: packageName);
+			builder.Save (app);
+
+			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, app.ProjectFilePath));
+			Assert.IsTrue (dotnet.Build (), "`dotnet build` should succeed.");
+			string apkPath = Path.Combine (Root, builder.ProjectDirectory, app.OutputPath, $"{app.PackageName}-Signed.apk");
+			using (var apk = ZipHelper.OpenZip (apkPath)) {
+				apk.AssertContainsEntry (apkPath, apkEntry);
+			}
+
+			string stamp = Path.Combine (Root, builder.ProjectDirectory, app.IntermediateOutputPath, "stamp", "_ResolveLibraryProjectImports.stamp");
+			string reference = Path.Combine (Root, libraryBuilder.ProjectDirectory, library.OutputPath, $"{library.ProjectName}.dll");
+			Assert.IsTrue (File.Exists (stamp), "The library import stamp should exist.");
+			Assert.IsTrue (File.Exists (reference), "The referenced library should exist.");
+			// Ensure the reference is newer even on filesystems with coarse timestamps.
+			File.SetLastWriteTimeUtc (stamp, File.GetLastWriteTimeUtc (reference).AddMinutes (-1));
+
+			Assert.IsTrue (dotnet.Run (), "`dotnet run --no-build` should succeed.");
+			using (var apk = ZipHelper.OpenZip (apkPath)) {
+				apk.AssertContainsEntry (apkPath, apkEntry);
+			}
 		}
 
 		[TestMethod]
@@ -270,7 +345,7 @@ namespace Xamarin.Android.Build.Tests
 					uncompressedNames.Add (assembly.Name);
 				}
 			}
-			CollectionAssert.IsSubsetOf (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
+			Assert.ContainsAll (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
 				(compressed ? compressedNames : uncompressedNames).ToArray (),
 				$"Both concurrent first-load fixtures must actually be {(compressed ? "compressed" : "uncompressed")} in the installed package.");
 			if (compressed) {
@@ -2776,9 +2851,9 @@ namespace UnnamedProject
 			var installedPackages = standardOutput.Split (
 				new [] { '\r', '\n' },
 				StringSplitOptions.RemoveEmptyEntries);
-			CollectionAssert.DoesNotContain (
-				installedPackages,
+			Assert.DoesNotContain (
 				$"package:{packageName}",
+				installedPackages,
 				$"{packageName} should not remain installed.");
 		}
 

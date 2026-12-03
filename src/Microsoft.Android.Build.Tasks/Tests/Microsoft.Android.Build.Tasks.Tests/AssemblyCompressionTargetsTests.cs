@@ -70,7 +70,6 @@ public class AssemblyCompressionTargetsTests : BaseTest
 		var expected = assemblies.Select (assembly => string.Join ("|",
 			assembly.Group, assembly.Identity, failed.Contains (assembly) ? "" : "compressed/" + assembly.Identity,
 			assembly.Abi, assembly.Culture, assembly.DestinationSubPath, "preserved-" + assembly.Identity)).ToArray ();
-		CollectionAssert.AreEquivalent (expected, actual,
-			"Every input must appear exactly once in its original group, with only failed items losing CompressedAssembly.");
+		Assert.AreSequenceEqual (expected, actual, SequenceOrder.InAnyOrder, "Every input must appear exactly once in its original group, with only failed items losing CompressedAssembly.");
 	}
 }

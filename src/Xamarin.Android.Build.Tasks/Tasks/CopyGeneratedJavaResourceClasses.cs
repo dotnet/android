@@ -36,7 +36,7 @@ namespace Xamarin.Android.Tasks
 				//NOTE: DestinationTopDirectory is optional, and we can just use the file in SourceTopDirectory
 				if (!DestinationTopDirectory.IsNullOrEmpty ()) {
 					string dst = Path.Combine (DestinationTopDirectory, subpath, "R.java");
-					Files.CopyIfChanged (src, dst);
+					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (src), TaskEnvironment.Fallback.GetAbsolutePath (dst), TaskEnvironment.Fallback);
 					list.Add (dst);
 				} else {
 					list.Add (src);

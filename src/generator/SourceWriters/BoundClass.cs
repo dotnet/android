@@ -90,7 +90,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt))))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 			}
 
@@ -308,6 +308,9 @@ namespace generator.SourceWriters
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 		}
 
 		void AddMethod (GenBase klass, Method method, CodeGenerationOptions opt)
@@ -322,6 +325,9 @@ namespace generator.SourceWriters
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 		}
 
 		void AddProperties (ClassGen klass, CodeGenerationOptions opt)

@@ -16,6 +16,7 @@ using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.JavaTypeSystem;
 using System.Text;
 using generator;
+using generator.SourceWriters;
 
 namespace Xamarin.Android.Binder
 {
@@ -247,6 +248,9 @@ namespace Xamarin.Android.Binder
 					gen.Generate (opt, gen_info);
 
 			new NamespaceMapping (gens).Generate (opt, gen_info);
+
+			if (opt.UsesKotlinCoroutines)
+				KotlinCoroutinesHelper.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 

@@ -18,6 +18,7 @@ using System.Collections;
 
 namespace Microsoft.Android.Build.Tasks
 {
+	[MSBuildMultiThreadableTaskAnalyzed]
 	public static class Files
 	{
 		const int ERROR_ACCESS_DENIED = -2147024891;
@@ -36,9 +37,6 @@ namespace Microsoft.Android.Build.Tasks
 				? (Func<ZipArchiveEntry, uint>) getter.CreateDelegate (typeof (Func<ZipArchiveEntry, uint>))
 				: null;
 
-		static int fileWriteRetry = -1;
-		static int fileWriteRetryDelay = -1;
-
 		/// <summary>
 		/// Windows has a MAX_PATH limit of 260 characters
 		/// See: https://docs.microsoft.com/en-us/windows/win32/fileio/naming-a-file#maximum-path-length-limitation
@@ -54,36 +52,31 @@ namespace Microsoft.Android.Build.Tasks
 		readonly static byte[] Utf8Preamble = Encoding.UTF8.GetPreamble ();
 
 		/// <summary>
-		/// Checks for the environment variable DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS to
-		/// see if a custom value for the number of times to retry writing a file has been 
-		/// set.
+		/// Reads DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS from the task environment.
 		/// </summary>
 		/// <returns>The value of DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS or the default of DEFAULT_FILE_WRITE_RETRY_ATTEMPTS</returns>
-		public static int GetFileWriteRetryAttempts ()
+		public static int GetFileWriteRetryAttempts (TaskEnvironment taskEnvironment)
 		{
-			if (fileWriteRetry == -1) {
-				var retryVariable = Environment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS");
-				if (string.IsNullOrEmpty (retryVariable) || !int.TryParse (retryVariable, out fileWriteRetry))
-					fileWriteRetry = DEFAULT_FILE_WRITE_RETRY_ATTEMPTS;
-			}
-			return fileWriteRetry;
+			if (taskEnvironment == null)
+				throw new ArgumentNullException (nameof (taskEnvironment));
+
+			return int.TryParse (taskEnvironment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS"),
+				NumberStyles.Integer, CultureInfo.InvariantCulture, out var retries) ? retries : DEFAULT_FILE_WRITE_RETRY_ATTEMPTS;
 		}
 
 		/// <summary>
-		/// Checks for the environment variable DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS to
-		/// see if a custom value for the delay between trying to write a file has been 
-		/// set.
+		/// Reads DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS from the task environment.
 		/// </summary>
 		/// <returns>The value of DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS or the default of DEFAULT_FILE_WRITE_RETRY_DELAY_MS</returns>
-		public static int GetFileWriteRetryDelay ()
+		public static int GetFileWriteRetryDelay (TaskEnvironment taskEnvironment)
 		{
-			if (fileWriteRetryDelay == -1) {
-				var delayVariable = Environment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS");
-				if (string.IsNullOrEmpty (delayVariable) || !int.TryParse (delayVariable, out fileWriteRetryDelay))
-					fileWriteRetryDelay = DEFAULT_FILE_WRITE_RETRY_DELAY_MS;
-			}
-			return fileWriteRetryDelay;
-		} 
+			if (taskEnvironment == null)
+				throw new ArgumentNullException (nameof (taskEnvironment));
+
+			return int.TryParse (taskEnvironment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"),
+				NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) ? milliseconds : DEFAULT_FILE_WRITE_RETRY_DELAY_MS;
+		}
+
 		/// <summary>
 		/// Converts a full path to a \\?\ prefixed path that works on all Windows machines when over 260 characters
 		/// NOTE: requires a *full path*, use sparingly
@@ -97,7 +90,7 @@ namespace Microsoft.Android.Build.Tasks
 			return LongPathPrefix + fullPath;
 		}
 
-		public static void SetWriteable (string source, bool checkExists = true)
+		public static void SetWriteable (AbsolutePath source, bool checkExists = true)
 		{
 			if (checkExists && !File.Exists (source))
 				return;
@@ -107,7 +100,7 @@ namespace Microsoft.Android.Build.Tasks
 				File.SetAttributes (source, attributes & ~FileAttributes.ReadOnly);
 		}
 
-		public static void SetDirectoryWriteable (string directory)
+		public static void SetDirectoryWriteable (AbsolutePath directory)
 		{
 			if (!Directory.Exists (directory))
 				return;
@@ -117,61 +110,17 @@ namespace Microsoft.Android.Build.Tasks
 				dirInfo.Attributes &= ~FileAttributes.ReadOnly;
 
 			foreach (var dir in Directory.EnumerateDirectories (directory, "*", SearchOption.AllDirectories)) {
-				dirInfo = new DirectoryInfo (dir);
+				dirInfo = new DirectoryInfo (new AbsolutePath (dir));
 				if ((dirInfo.Attributes & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
 					dirInfo.Attributes &= ~FileAttributes.ReadOnly;
 			}
 
 			foreach (var file in Directory.EnumerateFiles (directory, "*", SearchOption.AllDirectories)) {
-				Files.SetWriteable (Path.GetFullPath (file));
+				Files.SetWriteable (new AbsolutePath (file));
 			}
 		}
 
-		public static bool Archive (string target, Action<string> archiver)
-		{
-			string newTarget = target + ".new";
-
-			archiver (newTarget);
-
-			bool changed = CopyIfChanged (newTarget, target);
-
-			try {
-				File.Delete (newTarget);
-			} catch {
-			}
-
-			return changed;
-		}
-
-		public static bool ArchiveZipUpdate (string target, Action<string> archiver)
-		{
-			var lastWrite = File.Exists (target) ? File.GetLastWriteTimeUtc (target) : DateTime.MinValue;
-			archiver (target);
-			return lastWrite < File.GetLastWriteTimeUtc (target);
-		}
-
-		public static bool ArchiveZip (string target, Action<string> archiver)
-		{
-			string newTarget = target + ".new";
-
-			archiver (newTarget);
-
-			bool changed = CopyIfZipChanged (newTarget, target);
-
-			try {
-				File.Delete (newTarget);
-			} catch {
-			}
-
-			return changed;
-		}
-
-		public static bool CopyIfChanged (string source, string destination)
-		{
-			return CopyIfChanged (source, destination, GetFileWriteRetryAttempts (), GetFileWriteRetryDelay ());
-		}
-
-		public static bool CopyIfChanged (string source, string destination, TaskEnvironment taskEnvironment)
+		public static bool CopyIfChanged (AbsolutePath source, AbsolutePath destination, TaskEnvironment taskEnvironment)
 		{
 			if (taskEnvironment == null)
 				throw new ArgumentNullException (nameof (taskEnvironment));
@@ -179,7 +128,7 @@ namespace Microsoft.Android.Build.Tasks
 			return CopyIfChanged (source, destination, GetFileWriteRetryAttempts (taskEnvironment), GetFileWriteRetryDelay (taskEnvironment));
 		}
 
-		static bool CopyIfChanged (string source, string destination, int attempts, int delay)
+		static bool CopyIfChanged (AbsolutePath source, AbsolutePath destination, int attempts, int delay)
 		{
 			int retryCount = 0;
 			while (retryCount <= attempts) {
@@ -204,12 +153,10 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfChangedOnce (string source, string destination)
+		public static bool CopyIfChangedOnce (AbsolutePath source, AbsolutePath destination)
 		{
 			if (HasFileChanged (source, destination)) {
-				var directory = Path.GetDirectoryName (destination);
-				if (!string.IsNullOrEmpty (directory))
-					Directory.CreateDirectory (directory);
+				CreateParentDirectory (destination);
 
 				if (!Directory.Exists (source)) {
 					if (File.Exists (destination)) {
@@ -226,19 +173,24 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfStringChanged (string contents, string destination)
+		static void CreateParentDirectory (AbsolutePath path)
+		{
+			var directory = Path.GetDirectoryName (path);
+			if (!string.IsNullOrEmpty (directory))
+				Directory.CreateDirectory (new AbsolutePath (directory));
+		}
+
+		public static bool CopyIfStringChanged (string contents, AbsolutePath destination)
 		{
 			//NOTE: this is not optimal since it allocates a byte[]. We can improve this down the road with Span<T> or System.Buffers.
 			var bytes = Encoding.UTF8.GetBytes (contents);
 			return CopyIfBytesChanged (bytes, destination);
 		}
 
-		public static bool CopyIfBytesChanged (byte[] bytes, string destination)
+		public static bool CopyIfBytesChanged (byte[] bytes, AbsolutePath destination)
 		{
 			if (HasBytesChanged (bytes, destination)) {
-				var directory = Path.GetDirectoryName (destination);
-				if (!string.IsNullOrEmpty (directory))
-					Directory.CreateDirectory (directory);
+				CreateParentDirectory (destination);
 
 				if (File.Exists (destination)) {
 					SetWriteable (destination, checkExists: false);
@@ -250,12 +202,7 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfStreamChanged (Stream stream, string destination)
-		{
-			return CopyIfStreamChanged (stream, destination, GetFileWriteRetryAttempts (), GetFileWriteRetryDelay ());
-		}
-
-		public static bool CopyIfStreamChanged (Stream stream, string destination, TaskEnvironment taskEnvironment)
+		public static bool CopyIfStreamChanged (Stream stream, AbsolutePath destination, TaskEnvironment taskEnvironment)
 		{
 			if (taskEnvironment == null)
 				throw new ArgumentNullException (nameof (taskEnvironment));
@@ -263,21 +210,7 @@ namespace Microsoft.Android.Build.Tasks
 			return CopyIfStreamChanged (stream, destination, GetFileWriteRetryAttempts (taskEnvironment), GetFileWriteRetryDelay (taskEnvironment));
 		}
 
-		static int GetFileWriteRetryAttempts (TaskEnvironment taskEnvironment) =>
-			int.TryParse (taskEnvironment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS"),
-				NumberStyles.Integer, CultureInfo.InvariantCulture, out var retries) ? retries : DEFAULT_FILE_WRITE_RETRY_ATTEMPTS;
-
-		static int GetFileWriteRetryDelay (TaskEnvironment taskEnvironment) =>
-			int.TryParse (taskEnvironment.GetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"),
-				NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) ? milliseconds : DEFAULT_FILE_WRITE_RETRY_DELAY_MS;
-
-		public static bool CopyIfStreamChanged (Stream stream, AbsolutePath destination, TaskEnvironment taskEnvironment)
-		{
-			string destinationPath = destination;
-			return CopyIfStreamChanged (stream, destinationPath, taskEnvironment);
-		}
-
-		static bool CopyIfStreamChanged (Stream stream, string destination, int attempts, int delay)
+		static bool CopyIfStreamChanged (Stream stream, AbsolutePath destination, int attempts, int delay)
 		{
 			int retryCount = 0;
 			while (retryCount <= attempts) {
@@ -302,12 +235,10 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfStreamChangedOnce (Stream stream, string destination)
+		public static bool CopyIfStreamChangedOnce (Stream stream, AbsolutePath destination)
 		{
 			if (HasStreamChanged (stream, destination)) {
-				var directory = Path.GetDirectoryName (destination);
-				if (!string.IsNullOrEmpty (directory))
-					Directory.CreateDirectory (directory);
+				CreateParentDirectory (destination);
 
 				if (File.Exists (destination)) {
 					SetWriteable (destination, checkExists: false);
@@ -322,12 +253,10 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfZipChanged (Stream source, string destination)
+		public static bool CopyIfZipChanged (Stream source, AbsolutePath destination)
 		{
 			if (HasZipChanged (source, destination, out _)) {
-				var directory = Path.GetDirectoryName (destination);
-				if (!string.IsNullOrEmpty (directory))
-					Directory.CreateDirectory (directory);
+				CreateParentDirectory (destination);
 				source.Position = 0;
 				using (var f = File.Create (destination)) {
 					source.CopyTo (f);
@@ -340,12 +269,10 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool CopyIfZipChanged (string source, string destination)
+		public static bool CopyIfZipChanged (AbsolutePath source, AbsolutePath destination)
 		{
 			if (HasZipChanged (source, destination, out _)) {
-				var directory = Path.GetDirectoryName (destination);
-				if (!string.IsNullOrEmpty (directory))
-					Directory.CreateDirectory (directory);
+				CreateParentDirectory (destination);
 
 				File.Copy (source, destination, true);
 				File.SetLastWriteTimeUtc (destination, DateTime.UtcNow);
@@ -355,7 +282,7 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool HasZipChanged (Stream source, string destination, out string? hash)
+		public static bool HasZipChanged (Stream source, AbsolutePath destination, out string? hash)
 		{
 			hash = null;
 
@@ -372,7 +299,7 @@ namespace Microsoft.Android.Build.Tasks
 			return src_hash != dst_hash;
 		}
 
-		public static bool HasZipChanged (string source, string destination, out string? hash)
+		public static bool HasZipChanged (AbsolutePath source, AbsolutePath destination, out string? hash)
 		{
 			hash = null;
 			if (!File.Exists (source))
@@ -394,7 +321,7 @@ namespace Microsoft.Android.Build.Tasks
 		// This is for if the file contents have changed.  Often we have to
 		// regenerate a file, but we don't want to update it if hasn't changed
 		// so that incremental build is as efficient as possible
-		public static bool HasFileChanged (string source, string destination)
+		public static bool HasFileChanged (AbsolutePath source, AbsolutePath destination)
 		{
 			// If either are missing, that's definitely a change
 			if (!File.Exists (source) || !File.Exists (destination))
@@ -410,7 +337,7 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool HasStreamChanged (Stream source, string destination)
+		public static bool HasStreamChanged (Stream source, AbsolutePath destination)
 		{
 			//If destination is missing, that's definitely a change
 			if (!File.Exists (destination))
@@ -426,7 +353,7 @@ namespace Microsoft.Android.Build.Tasks
 			return false;
 		}
 
-		public static bool HasBytesChanged (byte [] bytes, string destination)
+		public static bool HasBytesChanged (byte [] bytes, AbsolutePath destination)
 		{
 			//If destination is missing, that's definitely a change
 			if (!File.Exists (destination))
@@ -460,12 +387,13 @@ namespace Microsoft.Android.Build.Tasks
 			}
 		}
 
-		static string? HashZip (string filename)
+		static string? HashZip (AbsolutePath filename)
 		{
 			try {
 				// check cache
-				if (File.Exists (filename + ".hash"))
-					return File.ReadAllText (filename + ".hash");
+				var hashFile = new AbsolutePath (filename.Value + ".hash");
+				if (File.Exists (hashFile))
+					return File.ReadAllText (hashFile);
 
 				using var zip = ReadZipFile (filename);
 				return HashZip (zip);
@@ -498,7 +426,7 @@ namespace Microsoft.Android.Build.Tasks
 			return crc.GetCurrentHashAsUInt32 ();
 		}
 
-		public static ZipArchive ReadZipFile (string filename)
+		public static ZipArchive ReadZipFile (AbsolutePath filename)
 		{
 			return ZipFile.OpenRead (filename);
 		}
@@ -507,16 +435,12 @@ namespace Microsoft.Android.Build.Tasks
 		/// Resolves a relative archive path under the destination, rejecting parent traversal, rooted names and linked descendants.
 		/// The caller-selected destination itself may be a junction or symbolic link.
 		/// </summary>
-		public static string GetArchiveExtractionPath (string destinationDirectory, string relativePath, bool isDirectory = false)
+		public static AbsolutePath GetArchiveExtractionPath (AbsolutePath destinationDirectory, string relativePath, bool isDirectory = false)
 		{
-			if (destinationDirectory == null)
-				throw new ArgumentNullException (nameof (destinationDirectory));
 			if (relativePath == null)
 				throw new ArgumentNullException (nameof (relativePath));
-			if (destinationDirectory.Length == 0)
-				throw new ArgumentException ("The destination directory must not be empty.", nameof (destinationDirectory));
 
-			var root = Path.GetFullPath (destinationDirectory);
+			var root = destinationDirectory.GetCanonicalForm ().Value;
 			var volumeRoot = Path.GetPathRoot (root);
 			if (volumeRoot != null && root.Length > volumeRoot.Length)
 				root = root.TrimEnd (Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -533,7 +457,7 @@ namespace Microsoft.Android.Build.Tasks
 					throw UnsafeArchiveEntry (relativePath, root);
 			}
 
-			var path = Path.GetFullPath (Path.Combine (root, normalizedPath));
+			var path = new AbsolutePath (Path.Combine (root, normalizedPath)).GetCanonicalForm ().Value;
 			var pathRoot = Path.GetPathRoot (path);
 			if (pathRoot != null && path.Length > pathRoot.Length)
 				path = path.TrimEnd (Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -544,14 +468,14 @@ namespace Microsoft.Android.Build.Tasks
 				throw UnsafeArchiveEntry (relativePath, root);
 
 			if (isRootDirectoryEntry)
-				return path;
+				return new AbsolutePath (path);
 
 			// The caller-selected root may be a junction, but archive-controlled descendants must not follow links.
 			var current = root;
 			foreach (var component in path.Substring (prefix.Length).Split (Path.DirectorySeparatorChar)) {
 				current = Path.Combine (current, component);
 				try {
-					if ((File.GetAttributes (current) & FileAttributes.ReparsePoint) != 0)
+					if ((File.GetAttributes (new AbsolutePath (current)) & FileAttributes.ReparsePoint) != 0)
 						throw UnsafeArchiveEntry (relativePath, root);
 				} catch (FileNotFoundException) {
 					break;
@@ -559,44 +483,40 @@ namespace Microsoft.Android.Build.Tasks
 					break;
 				}
 			}
-			return path;
+			return new AbsolutePath (path);
 		}
 
 		static InvalidDataException UnsafeArchiveEntry (string entryName, string destination) =>
 			new InvalidDataException (string.Format (CultureInfo.CurrentCulture, Properties.Resources.UnsafeArchiveEntry, entryName, destination));
 
-		public static IEnumerable<(string FilePath, string ArchivePath)> EnumerateArchiveFiles (string folder)
+		public static IEnumerable<(string FilePath, string ArchivePath)> EnumerateArchiveFiles (AbsolutePath folder)
 		{
-			folder = Path.GetFullPath (folder.Replace ('\\', Path.DirectorySeparatorChar).Replace ('/', Path.DirectorySeparatorChar));
-			var prefixLength = folder.EndsWith (Path.DirectorySeparatorChar.ToString (), StringComparison.Ordinal) ? folder.Length : folder.Length + 1;
-			foreach (var directory in Enumerable.Repeat (folder, 1).Concat (Directory.EnumerateDirectories (folder, "*", SearchOption.AllDirectories))) {
-				if (directory != folder && (File.GetAttributes (directory) & FileAttributes.Hidden) != 0)
+			var root = new AbsolutePath (folder.Value.Replace ('\\', Path.DirectorySeparatorChar).Replace ('/', Path.DirectorySeparatorChar)).GetCanonicalForm ().Value;
+			var prefixLength = root.EndsWith (Path.DirectorySeparatorChar.ToString (), StringComparison.Ordinal) ? root.Length : root.Length + 1;
+			foreach (var directory in Enumerable.Repeat (root, 1).Concat (Directory.EnumerateDirectories (new AbsolutePath (root), "*", SearchOption.AllDirectories))) {
+				if (directory != root && (File.GetAttributes (new AbsolutePath (directory)) & FileAttributes.Hidden) != 0)
 					continue;
-				foreach (var file in Directory.EnumerateFiles (directory)) {
-					if ((File.GetAttributes (file) & FileAttributes.Hidden) != 0)
+				foreach (var file in Directory.EnumerateFiles (new AbsolutePath (directory))) {
+					if ((File.GetAttributes (new AbsolutePath (file)) & FileAttributes.Hidden) != 0)
 						continue;
 					yield return (file, file.Substring (prefixLength).Replace ('\\', '/'));
 				}
 			}
 		}
 
-		public static bool ZipAny (string filename, Func<ZipArchiveEntry, bool> filter)
+		public static bool ZipAny (AbsolutePath filename, Func<ZipArchiveEntry, bool> filter)
 		{
 			using (var zip = ReadZipFile (filename)) {
 				return zip.Entries.Any (filter);
 			}
 		}
 
-		[Obsolete ("Use the overload that accepts a TaskLoggingHelper parameter.")]
-		public static bool ExtractAll (ZipArchive zip, string destination, Action<int, int>? progressCallback,
-			Func<string, string>? modifyCallback, Func<string, bool>? deleteCallback, Func<string, bool>? skipCallback)
-		{
-			return ExtractAll (zip, destination, progressCallback, modifyCallback, deleteCallback, skipCallback, log: null);
-		}
-
-		public static bool ExtractAll (ZipArchive zip, string destination, Action<int, int>? progressCallback = null, Func<string, string>? modifyCallback = null,
+		public static bool ExtractAll (ZipArchive zip, AbsolutePath destination, TaskEnvironment taskEnvironment, Action<int, int>? progressCallback = null, Func<string, string>? modifyCallback = null,
 			Func<string, bool>? deleteCallback = null, Func<string, bool>? skipCallback = null, TaskLoggingHelper? log = null)
 		{
+			if (taskEnvironment == null)
+				throw new ArgumentNullException (nameof (taskEnvironment));
+
 			int i = 0;
 			int total = zip.Entries.Count;
 			bool updated = false;
@@ -630,21 +550,21 @@ namespace Microsoft.Android.Build.Tasks
 						entryStream.CopyTo (memoryStream);
 					memoryStream.Position = 0;
 					try {
-						updated |= CopyIfStreamChanged (memoryStream, outfile);
+						updated |= CopyIfStreamChanged (memoryStream, outfile, taskEnvironment);
 					} catch (PathTooLongException) {
-						throw new PathTooLongException ($"Could not extract \"{entry.FullName}\" to \"{outfile}\". Path is too long.");
+						throw new PathTooLongException ($"Could not extract \"{entry.FullName}\" to \"{outfile.Value}\". Path is too long.");
 					}
 				}
 			} finally {
 				MemoryStreamPool.Shared.Return (memoryStream);
 			}
 			if (Directory.Exists (destination)) {
-				var fullDestination = Path.GetFullPath (destination);
+				var fullDestination = destination.GetCanonicalForm ().Value;
 				if (!fullDestination.EndsWith (Path.DirectorySeparatorChar.ToString (), StringComparison.Ordinal))
 					fullDestination += Path.DirectorySeparatorChar;
 				foreach (var file in Directory.GetFiles (destination, "*", SearchOption.AllDirectories)) {
-					var fullPath = Path.GetFullPath (file);
-					var outfile = GetArchiveExtractionPath (destination, fullPath.Substring (fullDestination.Length));
+					var fullPath = new AbsolutePath (file).GetCanonicalForm ().Value;
+					var outfile = GetArchiveExtractionPath (destination, fullPath.Substring (fullDestination.Length)).Value;
 					if (outfile.Contains ("/__MACOSX/") ||
 							outfile.EndsWith (".flat", StringComparison.OrdinalIgnoreCase) ||
 							outfile.EndsWith ("files.cache", StringComparison.OrdinalIgnoreCase) ||
@@ -653,7 +573,7 @@ namespace Microsoft.Android.Build.Tasks
 							outfile.EndsWith ("/.DS_Store", StringComparison.OrdinalIgnoreCase))
 						continue;
 					if (!files.Contains (outfile) && (deleteCallback?.Invoke (outfile) ?? true)) {
-						File.Delete (outfile);
+						File.Delete (new AbsolutePath (outfile));
 						updated = true;
 					}
 				}
@@ -693,7 +613,7 @@ namespace Microsoft.Android.Build.Tasks
 			return ToHexString (hash);
 		}
 
-		public static string HashFile (string filename)
+		public static string HashFile (AbsolutePath filename)
 		{
 			// NOTE: System.IO.Hashing.Crc64 produces different output than the Crc64 class in this repo
 			var hasher = new System.IO.Hashing.Crc64 ();
@@ -708,7 +628,7 @@ namespace Microsoft.Android.Build.Tasks
 			return ToHexString (hash);
 		}
 
-		public static string HashFile (string filename, HashAlgorithm hashAlg)
+		public static string HashFile (AbsolutePath filename, HashAlgorithm hashAlg)
 		{
 			using (var file = File.OpenRead (filename)) {
 				byte[] hash = hashAlg.ComputeHash (file);
@@ -747,7 +667,7 @@ namespace Microsoft.Android.Build.Tasks
 			return HexUtilities.ToHexString (hash);
 		}
 
-		public static void DeleteFile (string filename, object log)
+		public static void DeleteFile (AbsolutePath filename, object log)
 		{
 			try {
 				File.Delete (filename);
@@ -758,18 +678,18 @@ namespace Microsoft.Android.Build.Tasks
 			}
 		}
 
-		public static void TryDeleteFile (string filename, Action<string> log)
+		public static void TryDeleteFile (AbsolutePath filename, Action<string> log)
 		{
 			try {
 				File.Delete (filename);
 			} catch (Exception ex) {
-				log ($"Could not delete '{filename}': {ex}");
+				log ($"Could not delete '{filename.Value}': {ex}");
 			}
 		}
 
 		const uint ppdb_signature = 0x424a5342;
 
-		public static bool IsPortablePdb (string filename)
+		public static bool IsPortablePdb (AbsolutePath filename)
 		{
 			try {
 				using (var fs = new FileStream (filename, FileMode.Open, FileAccess.Read, FileShare.Read)) {
@@ -786,12 +706,12 @@ namespace Microsoft.Android.Build.Tasks
 		/// <summary>
 		/// Open a file given its path and remove the 3 bytes UTF-8 BOM if there is one
 		/// </summary>
-		public static void CleanBOM (string filePath)
+		public static void CleanBOM (AbsolutePath filePath)
 		{
-			if (string.IsNullOrEmpty (filePath) || !File.Exists (filePath))
+			if (!File.Exists (filePath))
 				return;
 
-			string? temp = null;
+			AbsolutePath? temp = null;
 			try {
 				using (var input = File.OpenRead (filePath)) {
 					// Check if the file actually has a BOM
@@ -803,18 +723,17 @@ namespace Microsoft.Android.Build.Tasks
 							return;
 					}
 
-					temp = Path.GetTempFileName ();
-					using (var stream = File.OpenWrite (temp))
+					temp = new AbsolutePath (Path.Combine (Path.GetDirectoryName (filePath), $"{Guid.NewGuid ():N}.tmp"));
+					using (var stream = File.Create (temp.Value))
 						input.CopyTo (stream);
 				}
 
 				Files.SetWriteable (filePath);
 				File.Delete (filePath);
-				File.Copy (temp, filePath);
+				File.Copy (temp.Value, filePath);
 			} finally {
-				if (temp != null) {
-					File.Delete (temp);
-				}
+				if (temp.HasValue)
+					File.Delete (temp.Value);
 			}
 		}
 	}

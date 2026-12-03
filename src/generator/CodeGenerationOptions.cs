@@ -41,6 +41,9 @@ namespace MonoDroid.Generation
 		readonly SortedSet<string> jni_marshal_delegates = new SortedSet<string> (StringComparer.Ordinal);
 		readonly Lock jni_marshal_delegates_lock = new Lock ();
 
+		// Set when a Kotlin `suspend` function gets a `*Async` wrapper; see KotlinCoroutinesHelper.
+		internal bool UsesKotlinCoroutines { get; set; }
+
 		public string ApiXmlFile { get; set; }
 		public bool UseGlobal { get; set; }
 		public bool IgnoreNonPublicType { get; set; }

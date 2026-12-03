@@ -131,7 +131,7 @@ namespace Xamarin.Android.Build.Tests
 				string relativeNative = Path.Combine ("native", "libtest.so");
 				string relativeManifest = Path.Combine ("manifests", "AndroidManifest.xml");
 				string jar = $"Jar|{relativeJar}|{Path.Combine (root, relativeJar)}|{name}";
-				CollectionAssert.AreEqual (new [] {
+				Assert.AreSequenceEqual (new [] {
 					jar,
 					$"Jar|{Path.Combine (root, "absolute.jar")}|{Path.Combine (root, "absolute.jar")}|{name}",
 					jar,

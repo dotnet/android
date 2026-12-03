@@ -19,8 +19,8 @@ namespace generatortests
 		{
 			var error = Assert.ThrowsExactly<NotSupportedException> (() =>
 				CodeGeneratorOptions.Parse (new [] { $"--codegen-target={target}", "api.xml" }));
-			StringAssert.Contains (error?.Message, "no longer supported");
-			StringAssert.Contains (error?.Message, "XAJavaInterop1");
+			Assert.Contains ("no longer supported", error?.Message);
+			Assert.Contains ("XAJavaInterop1", error?.Message);
 		}
 
 		[TestMethodAttribute]

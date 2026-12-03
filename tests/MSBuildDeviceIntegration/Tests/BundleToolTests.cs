@@ -175,7 +175,7 @@ namespace Xamarin.Android.Build.Tests
 				expectedFiles.Add ($"lib/{abi}/libSystem.Native.so");
 			}
 			foreach (var expected in expectedFiles) {
-				CollectionAssert.Contains (contents, expected, $"`{baseZip}` did not contain `{expected}`");
+				Assert.Contains (expected, contents, $"`{baseZip}` did not contain `{expected}`");
 			}
 		}
 
@@ -225,7 +225,7 @@ namespace Xamarin.Android.Build.Tests
 				expectedFiles.Add ($"base/lib/{abi}/libSystem.Native.so");
 			}
 			foreach (var expected in expectedFiles) {
-				CollectionAssert.Contains (contents, expected, $"`{aab}` did not contain `{expected}`");
+				Assert.Contains (expected, contents, $"`{aab}` did not contain `{expected}`");
 			}
 		}
 

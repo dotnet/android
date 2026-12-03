@@ -146,7 +146,7 @@ namespace Xamarin.Android.Build.Tests
 
 			expectedFiles.Sort(StringComparer.OrdinalIgnoreCase);
 
-			CollectionAssert.AreEquivalent (expectedFiles, files, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
+			Assert.AreSequenceEqual (expectedFiles, files, SequenceOrder.InAnyOrder, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
 
 			var assemblyPath = Path.Combine (outputPath, $"{proj.ProjectName}.dll");
 			Assert.IsTrue (File.Exists (assemblyPath));
@@ -445,6 +445,7 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[DataRow (false, AndroidRuntime.NativeAOT)]
 		[DataRow (true, AndroidRuntime.CoreCLR)]
 		[DataRow (true, AndroidRuntime.NativeAOT)]
@@ -1326,13 +1327,26 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 			}
 		}
 
+		static IEnumerable<TestDataRow<(bool enabled, bool isRelease, bool globalProperty, AndroidRuntime runtime)>> Get_AndroidEnableFastDeploymentData ()
+		{
+			foreach (bool enabled in new [] { true, false }) {
+				foreach (bool isRelease in new [] { true, false }) {
+					foreach (bool globalProperty in new [] { true, false }) {
+						yield return new ((enabled, isRelease, globalProperty, AndroidRuntime.CoreCLR)) {
+							TestCategories = globalProperty ? ["NightlyOnly"] : [],
+						};
+					}
+				}
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
+		[DynamicData (nameof (Get_AndroidEnableFastDeploymentData))]
 		public void AndroidEnableFastDeployment (
-			[CombinatorialValues (true, false)] bool enabled,
-			[CombinatorialValues (true, false)] bool isRelease,
-			[CombinatorialValues (true, false)] bool globalProperty,
-			[CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
+			bool enabled,
+			bool isRelease,
+			bool globalProperty,
+			AndroidRuntime runtime)
 		{
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
@@ -1383,6 +1397,7 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildOutsideVisualStudio ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -1704,6 +1719,7 @@ namespace UnnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[DynamicData (nameof (Get_EnvironmentVariablesData))]
 		public void EnvironmentVariables (string packageNamingPolicy, string diagnosticConfiguration, AndroidRuntime runtime, bool enableCrashReport, bool enableDiagnostics, string androidEnableProfiler)
 		{
