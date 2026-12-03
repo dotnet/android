@@ -249,7 +249,7 @@ namespace Xamarin.Android.Binder
 
 			new NamespaceMapping (gens).Generate (opt, gen_info);
 
-			if (opt.UsesKotlinCoroutines)
+			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);

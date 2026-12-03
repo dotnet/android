@@ -41,17 +41,11 @@ namespace generator.SourceWriters
 				parameters.Add (p);
 
 			// The generated names must not collide with Kotlin parameter names.
-			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
-			string GetFreeName (string name)
-			{
-				while (!names.Add (name))
-					name = "_" + name;
-				return name;
-			}
-			var self = GetFreeName ("self");
-			var token = GetFreeName ("cancellationToken");
-			var continuation = GetFreeName ("__continuation");
-			var value = GetFreeName ("__value");
+			var names = GetNameAllocator (parameters, opt);
+			var self = names ("self");
+			var token = names ("cancellationToken");
+			var continuation = names ("__continuation");
+			var value = names ("__value");
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
@@ -83,9 +77,20 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
 		}
 
+		// Returns a function that gives names that do not collide with the parameter names, or with each other.
+		internal static Func<string, string> GetNameAllocator (IEnumerable<Parameter> parameters, CodeGenerationOptions opt)
+		{
+			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
+			return name => {
+				while (!names.Add (name))
+					name = "_" + name;
+				return name;
+			};
+		}
+
 		// Maps the Kotlin result type (e.g. `kotlin/Int?`) to a C# type, and an expression that converts `value` to it.
 		// Returns a null type for `kotlin/Unit`, which becomes a non-generic `Task`.
-		static (string Type, string Convert) GetResult (string kotlinType, string value, CodeGenerationOptions opt)
+		internal static (string Type, string Convert) GetResult (string kotlinType, string value, CodeGenerationOptions opt)
 		{
 			var nullable = kotlinType.EndsWith ("?", StringComparison.Ordinal);
 			var name = nullable ? kotlinType.Substring (0, kotlinType.Length - 1) : kotlinType;

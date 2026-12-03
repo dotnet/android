@@ -62,6 +62,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), which the JVM erases to `Object`.
 		public  string?             KotlinSuspendReturnType { get; set; }
 
+		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), which the JVM erases.
+		public  string?             KotlinFlowElementType { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;

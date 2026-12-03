@@ -35,6 +35,14 @@ namespace generator.SourceWriters
 
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt, iface.FullName));
+
+				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName));
+			}
+
+			foreach (var prop in iface.Properties.Where (p => !p.Getter.IsStatic)) {
+				if (KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, iface.FullName, prop));
 			}
 		}
 

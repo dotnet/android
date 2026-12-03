@@ -398,6 +398,7 @@ namespace MonoDroid.Generation
 				ManagedReturn = elem.XGetAttribute ("managedReturn"),
 				KotlinInlineClassReturnJniType = elem.Attribute ("kotlin-inline-class-return-jni-type") != null ? elem.XGetAttribute ("kotlin-inline-class-return-jni-type") : null,
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
+				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
 				PropertyNameOverride = elem.XGetAttribute ("propertyName"),
 				Return = elem.XGetAttribute ("return"),
 				ReturnNotNull = elem.XGetAttribute ("return-not-null") == "true",

@@ -17,6 +17,107 @@ namespace generator.SourceWriters
 		static string GetTypeName (CodeGenerationOptions opt, string javaName) =>
 			opt.SymbolTable.Lookup (javaName) is GenBase gen ? "global::" + gen.FullName : null;
 
+		public static bool IsFlowSupported (CodeGenerationOptions opt) =>
+			IsSupported (opt) &&
+			GetTypeName (opt, "kotlinx.coroutines.flow.Flow") != null &&
+			GetTypeName (opt, "kotlinx.coroutines.flow.FlowCollector") != null &&
+			GetTypeName (opt, "kotlin.Unit") != null;
+
+		// Kotlin calls `emit` for each item. `emit` suspends until the consumer asks for the next item,
+		// and fails with a `CancellationException` when the consumer stops.
+		static string GetFlowSupport (CodeGenerationOptions opt)
+		{
+			if (!opt.UsesKotlinFlows)
+				return "";
+
+			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");
+			var flow = GetTypeName (opt, "kotlinx.coroutines.flow.Flow");
+			var flow_collector = GetTypeName (opt, "kotlinx.coroutines.flow.FlowCollector");
+			var unit = GetTypeName (opt, "kotlin.Unit");
+			var intrinsics = GetTypeName (opt, "kotlin.coroutines.intrinsics.IntrinsicsKt");
+
+			return $$"""
+
+					public static async IAsyncEnumerable<T> AsAsyncEnumerable<T> ({{flow}} flow, Func<global::Java.Lang.Object, T> convert, [EnumeratorCancellation] CancellationToken cancellationToken)
+					{
+						var collector = new FlowCollector ();
+						var done = Continuation.Start (continuation => flow.Collect (collector, continuation), cancellationToken);
+						try {
+							while (true) {
+								var next = collector.Next;
+								if (await Task.WhenAny (done, next).ConfigureAwait (false) == done)
+									break;
+								yield return convert (await next.ConfigureAwait (false));
+								// When the consumer cancels in the loop body, do not resume `emit`; `Stop` fails it.
+								if (done.IsCompleted)
+									break;
+								collector.Resume ();
+							}
+						} finally {
+							collector.Stop ();
+							// When the consumer stops early, let the flow run its `finally` blocks, and report their exceptions.
+							if (!done.IsCompleted) {
+								try {
+									await done.ConfigureAwait (false);
+								} catch (OperationCanceledException) {
+								}
+							}
+						}
+						await done.ConfigureAwait (false);
+					}
+
+					sealed class FlowCollector : global::Java.Lang.Object, {{flow_collector}}
+					{
+						readonly object gate = new object ();
+						TaskCompletionSource<global::Java.Lang.Object> next = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
+						{{continuation}} emitter;
+						bool stopped;
+
+						public Task<global::Java.Lang.Object> Next {
+							get { lock (gate) return next.Task; }
+						}
+
+						public global::Java.Lang.Object Emit (global::Java.Lang.Object value, {{continuation}} continuation)
+						{
+							// Resume through the flow's dispatcher, not on the consumer's thread.
+							continuation = {{intrinsics}}.Intercepted (continuation);
+							lock (gate) {
+								if (!stopped) {
+									emitter = continuation;
+									next.TrySetResult (value);
+									return Continuation.Suspended;
+								}
+							}
+							// Do not throw through JNI: suspend, and then fail `emit` on another thread.
+							Task.Run (() => continuation.ResumeWith (Continuation.CreateCanceledResult ()));
+							return Continuation.Suspended;
+						}
+
+						public void Resume ()
+						{
+							{{continuation}} continuation;
+							lock (gate) {
+								continuation = emitter;
+								emitter = null;
+								next = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
+							}
+							continuation.ResumeWith ({{unit}}.Instance);
+						}
+
+						public void Stop ()
+						{
+							{{continuation}} continuation;
+							lock (gate) {
+								stopped = true;
+								continuation = emitter;
+								emitter = null;
+							}
+							continuation?.ResumeWith (Continuation.CreateCanceledResult ());
+						}
+					}
+				""";
+		}
+
 		public static void Generate (CodeGenerationOptions opt, GenerationInfo gen_info)
 		{
 			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");
@@ -32,6 +133,20 @@ namespace generator.SourceWriters
 			var context_value = use_job ? "job" : empty_context + ".Instance";
 			var cancel_job = use_job ? " job.Cancel (null);" : "";
 
+			var flow_support = GetFlowSupport (opt);
+			var flow_usings = opt.UsesKotlinFlows ? "\nusing System.Collections.Generic;\nusing System.Runtime.CompilerServices;" : "";
+			var canceled_result = opt.UsesKotlinFlows ? """
+
+
+						// A failed `kotlin.Result` with a `CancellationException`, to stop a Kotlin flow.
+						public static global::Java.Lang.Object CreateCanceledResult ()
+						{
+							using var exception = new global::Java.Util.Concurrent.CancellationException ();
+							var handle = global::Android.Runtime.JNIEnv.CreateInstance ("kotlin/Result$Failure", "(Ljava/lang/Throwable;)V", new global::Android.Runtime.JValue (exception));
+							return global::Java.Lang.Object.GetObject<global::Java.Lang.Object> (handle, global::Android.Runtime.JniHandleOwnership.TransferLocalRef);
+						}
+				""" : "";
+
 			using var sw = gen_info.OpenStream (opt.GetFileName ("__KotlinCoroutines__"));
 			sw.Write ($$"""
 				// Generated for Kotlin `suspend` functions.
@@ -39,7 +154,7 @@ namespace generator.SourceWriters
 
 				using System;
 				using System.Threading;
-				using System.Threading.Tasks;
+				using System.Threading.Tasks;{{flow_usings}}
 
 				static class __KotlinCoroutines
 				{
@@ -47,14 +162,14 @@ namespace generator.SourceWriters
 						Continuation.Start (invoke, cancellationToken);
 
 					public static async Task<T> InvokeAsync<T> (Func<{{continuation}}, global::Java.Lang.Object> invoke, Func<global::Java.Lang.Object, T> convert, CancellationToken cancellationToken) =>
-						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));
+						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));{{flow_support}}
 
 					sealed class Continuation : global::Java.Lang.Object, {{continuation}}
 					{
 						// A failed `kotlin.Result` is a `kotlin.Result$Failure`; a successful one is the value.
 						static readonly global::Java.Interop.JniType failure = new global::Java.Interop.JniType ("kotlin/Result$Failure");
 						static readonly global::Java.Interop.JniFieldInfo failure_exception = failure.GetInstanceField ("exception", "Ljava/lang/Throwable;");
-						static readonly global::Java.Lang.Object suspended = {{intrinsics}}.COROUTINE_SUSPENDED;
+						public static readonly global::Java.Lang.Object Suspended = {{intrinsics}}.COROUTINE_SUSPENDED;
 
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
@@ -75,7 +190,7 @@ namespace generator.SourceWriters
 							var continuation = new Continuation (cancellationToken);
 							try {
 								var result = invoke (continuation);
-								var is_suspended = result != null && global::Android.Runtime.JNIEnv.IsSameObject (result.Handle, suspended.Handle);
+								var is_suspended = result != null && global::Android.Runtime.JNIEnv.IsSameObject (result.Handle, Suspended.Handle);
 								GC.KeepAlive (result);
 								if (!is_suspended)
 									continuation.SetResult (result);
@@ -116,7 +231,7 @@ namespace generator.SourceWriters
 						void Cancel ()
 						{
 							completion.TrySetCanceled (cancellationToken);{{cancel_job}}
-						}
+						}{{canceled_result}}
 					}
 				}
 
