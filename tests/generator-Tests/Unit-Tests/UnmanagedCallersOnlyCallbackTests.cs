@@ -588,7 +588,7 @@ namespace generatortests
 				.OrderBy (name => name, StringComparer.Ordinal)
 				.ToList ();
 
-			CollectionAssert.AreEqual (new [] { "n_Work", "n_Work_1" }, importedCallbackNames);
+			Assert.AreSequenceEqual (new [] { "n_Work", "n_Work_1" }, importedCallbackNames);
 			foreach (var callbackName in importedCallbackNames)
 				Assert.IsNotNull (parentType.GetMethod (callbackName,
 					BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.DeclaredOnly), baseSource);
@@ -606,7 +606,7 @@ namespace generatortests
 			Assert.AreEqual (!legacy, callback.GetCustomAttributesData ().Any (a => a.AttributeType.Name == "UnmanagedCallersOnlyAttribute"), connector);
 			if (!legacy) {
 				Assert.AreEqual (accessor.ReturnType, callback.ReturnType, connector);
-				CollectionAssert.AreEqual (accessor.GetParameters ().Select (p => p.ParameterType).ToArray (), callback.GetParameters ().Skip (2).Select (p => p.ParameterType).ToArray (), connector);
+				Assert.AreSequenceEqual (accessor.GetParameters ().Select (p => p.ParameterType).ToArray (), callback.GetParameters ().Skip (2).Select (p => p.ParameterType).ToArray (), connector);
 			}
 		}
 	}

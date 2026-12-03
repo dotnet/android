@@ -14,7 +14,7 @@ Consult `references/test-catalog.md` for the full mapping of test areas → asse
 
 ## Test categories
 
-- **Standalone** — `dotnet test <project>.csproj`. No local SDK needed.
+- **Standalone** — `dotnet test --project <project>.csproj` (`global.json` selects MTP; the positional form fails). No local SDK needed.
 - **Full-build** — requires the local SDK at `bin/Debug/dotnet/dotnet` (or Release). Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows); see `local-build` if the wrapper selects the wrong configuration.
 
 Check for the local SDK in the configuration needed by the tests:
@@ -74,8 +74,8 @@ The `${TFM}` placeholder = `DotNetStableTargetFramework` from `Directory.Build.p
 
 ### Standalone
 ```bash
-dotnet test <project>.csproj -v minimal
-dotnet test <project>.csproj -v minimal --filter "Name~TestName"
+dotnet test --project <project>.csproj -v minimal
+dotnet test --project <project>.csproj -v minimal --filter "Name~TestName"
 ```
 In a worktree with no commits on its branch, SourceLink fails with `Repository has no commit`; add `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false` locally. Omit `--no-restore` from test commands in new worktrees and scratch projects (NETSDK1004).
 
@@ -113,7 +113,7 @@ Build and install the APK first, then run `dotnet test` from the test project di
 Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.
 
 ### Java.Interop tests
-Tooling tests are standalone (`dotnet test` on `.csproj`). Core JNI interop tests
+Tooling tests are standalone (`dotnet test --project <project>.csproj`). Core JNI interop tests
 live in `tests/Mono.Android-Tests/Java.Interop-Tests/` and run on Android as part
 of `Mono.Android.NET-Tests.csproj`, using the on-device commands above.
 

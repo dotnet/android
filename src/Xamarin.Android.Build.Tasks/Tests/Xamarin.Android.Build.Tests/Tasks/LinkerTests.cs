@@ -109,7 +109,7 @@ namespace Xamarin.Android.Build.Tests
 				};
 
 				Assert.IsTrue (task.Execute (), "Assembly copying must not reimport Java peers using legacy JNI signatures or connectors.");
-				CollectionAssert.AreEqual (File.ReadAllBytes (assemblyPath), File.ReadAllBytes (destinationPath));
+				Assert.AreSequenceEqual (File.ReadAllBytes (assemblyPath), File.ReadAllBytes (destinationPath));
 				Assert.IsFalse (File.Exists (Path.ChangeExtension (destinationPath, ".jlo.xml")),
 					"Legacy Java-object XML should not be generated.");
 			} finally {
@@ -180,8 +180,7 @@ namespace Xamarin.Android.Build.Tests
 
 			foreach (string name in new [] { "first", "second" }) {
 				string root = Path.Combine (path, name);
-				CollectionAssert.AreEqual (File.ReadAllBytes (Path.Combine (root, "input", "Mono.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Mono.Android.dll")),
-					"Unmodified assemblies should be copied from this project's directory.");
+				Assert.AreSequenceEqual (File.ReadAllBytes (Path.Combine (root, "input", "Mono.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Mono.Android.dll")), "Unmodified assemblies should be copied from this project's directory.");
 				Assert.IsTrue (File.Exists (Path.Combine (root, "linked", "DimTest.pdb")));
 				using var assembly = AssemblyDefinition.ReadAssembly (Path.Combine (root, "linked", "DimTest.dll"));
 				var type = assembly.MainModule.GetType ("MyNamespace.MyClass");
@@ -486,7 +485,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual ("true", outputItem.GetMetadata ("PostprocessAssembly"));
 				Assert.AreEqual ("false", outputItem.GetMetadata ("IsTrimmable"));
 				Assert.IsFalse (File.Exists (Path.Combine (outputDirectory, "Mono.Android.dll")));
-				CollectionAssert.AreEqual (originalBytes, File.ReadAllBytes (libraryPath), "input assemblies must not be rewritten");
+				Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (libraryPath), "input assemblies must not be rewritten");
 				Assert.AreEqual (originalWriteTime, File.GetLastWriteTimeUtc (libraryPath));
 
 				using (var original = AssemblyDefinition.ReadAssembly (libraryPath))
@@ -503,7 +502,7 @@ namespace Xamarin.Android.Build.Tests
 				if (writeSymbols) {
 					Assert.IsTrue (File.Exists (outputSymbols));
 					File.SetLastWriteTimeUtc (outputSymbols, DateTime.UtcNow.AddMinutes (-2));
-					CollectionAssert.AreEqual (originalSymbols, File.ReadAllBytes (inputSymbols));
+					Assert.AreSequenceEqual (originalSymbols, File.ReadAllBytes (inputSymbols));
 					Assert.AreEqual (originalSymbolWriteTime, File.GetLastWriteTimeUtc (inputSymbols));
 				}
 				var symbolWriteTime = File.GetLastWriteTimeUtc (outputSymbols);

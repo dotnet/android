@@ -143,8 +143,7 @@ public class TrimmableTypeMapManifestAliasTests
 		var (document, _) = manifestGenerator.Generate (null, [peer], new AssemblyManifestInfo ());
 		var instrumentation = document.Root?.Element ("instrumentation");
 		Assert.IsNotNull (instrumentation);
-		CollectionAssert.AreEqual (new [] { "meta-data", "intent-filter", "property" },
-			instrumentation.Elements ().Select (element => element.Name.LocalName).ToArray ());
+		Assert.AreSequenceEqual (new [] { "meta-data", "intent-filter", "property" }, instrumentation.Elements ().Select (element => element.Name.LocalName).ToArray ());
 		var filter = instrumentation.Element ("intent-filter");
 		Assert.IsNotNull (filter);
 		XNamespace android = "http://schemas.android.com/apk/res/android";

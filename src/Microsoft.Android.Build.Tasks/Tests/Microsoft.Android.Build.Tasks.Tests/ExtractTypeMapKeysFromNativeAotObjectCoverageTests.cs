@@ -55,7 +55,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
 		byte [] expected = new UTF8Encoding (false).GetBytes ("com/\u00e9xample/Peer\u0394$Nested\nsample/Always\nsample/Live\n");
-		CollectionAssert.AreEqual (expected, File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
@@ -78,13 +78,13 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		Assert.IsEmpty (engine.Errors);
 		byte [] expected = new UTF8Encoding (false).GetBytes (
 			"test/Alias\ntest/Alpha\ntest/A\u0301\ntest/FromOtherGroup\ntest/Outer$Inner\ntest/Zebra\ntest/a\ntest/\u00e9clair\ntest/\u2160Peer\ntest/\U00010400Peer\n");
-		CollectionAssert.AreEqual (expected, File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
 
 		File.SetLastWriteTimeUtc (task.OutputFile, new DateTime (2000, 1, 1));
 		var (reordered, reorderedEngine) = CreateTask (x64, arm64);
 		Assert.IsTrue (reordered.Execute ());
 		Assert.IsEmpty (reorderedEngine.Errors);
-		CollectionAssert.AreEqual (expected, File.ReadAllBytes (reordered.OutputFile));
+		Assert.AreSequenceEqual (expected, File.ReadAllBytes (reordered.OutputFile));
 		Assert.IsTrue (File.GetLastWriteTimeUtc (reordered.OutputFile).Year > 2000);
 	}
 
@@ -118,7 +118,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
-		CollectionAssert.AreEqual (new UTF8Encoding (false).GetBytes (expected + "\n"), File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (new UTF8Encoding (false).GetBytes (expected + "\n"), File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
@@ -437,7 +437,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
-		CollectionAssert.AreEqual (new UTF8Encoding (false).GetBytes (key + "\n"), File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (new UTF8Encoding (false).GetBytes (key + "\n"), File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
