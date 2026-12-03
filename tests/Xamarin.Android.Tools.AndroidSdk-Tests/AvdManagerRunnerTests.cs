@@ -25,7 +25,7 @@ public class AvdManagerRunnerTests
 		var created = await avd.Runner.GetOrCreateAvdAsync ("test-avd", "system-image");
 
 		Assert.AreEqual (avd.AvdPath, created.Path);
-		CollectionAssert.AreEqual (new [] {
+		Assert.AreSequenceEqual (new [] {
 			"# Keep this comment",
 			"hw.ramSize=2048",
 			"hw.gpu.enabled.extra=no",
@@ -53,7 +53,7 @@ public class AvdManagerRunnerTests
 		using var avd = new FakeAvdManager ("hw.gpu.enabled=no\nhw.gpu.mode=off\n", existing: true);
 		await avd.Runner.GetOrCreateAvdAsync ("test-avd", "system-image", force: true);
 
-		CollectionAssert.AreEqual (new [] { "hw.gpu.enabled=yes", "hw.gpu.mode=auto" }, File.ReadAllLines (avd.ConfigPath));
+		Assert.AreSequenceEqual (new [] { "hw.gpu.enabled=yes", "hw.gpu.mode=auto" }, File.ReadAllLines (avd.ConfigPath));
 		Assert.Contains ("--force", avd.CreationCommand);
 	}
 

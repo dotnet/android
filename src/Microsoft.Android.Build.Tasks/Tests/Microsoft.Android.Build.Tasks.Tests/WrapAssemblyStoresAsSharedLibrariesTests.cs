@@ -41,7 +41,7 @@ public class WrapAssemblyStoresAsSharedLibrariesTests : BaseTest
 		Assert.AreEqual (1, task.DirectoriesToDelete.Length);
 		Assert.AreEqual (outputDirectory, task.DirectoriesToDelete [0].ItemSpec);
 
-		CollectionAssert.AreEqual (File.ReadAllBytes (store.ItemSpec), NativeToolTestHelper.ReadSection (library.ItemSpec, "payload"));
+		Assert.AreSequenceEqual (File.ReadAllBytes (store.ItemSpec), NativeToolTestHelper.ReadSection (library.ItemSpec, "payload"));
 		Assert.IsEmpty (Directory.GetFiles (directory, "*.S", SearchOption.AllDirectories));
 		Assert.IsEmpty (Directory.GetFiles (directory, "*.o", SearchOption.AllDirectories));
 	}
@@ -61,13 +61,11 @@ public class WrapAssemblyStoresAsSharedLibrariesTests : BaseTest
 
 		Assert.IsTrue (task.Execute ());
 		Assert.AreEqual (abis.Length, task.WrappedAssemblies.Select (item => item.ItemSpec).Distinct ().Count ());
-		CollectionAssert.AreEquivalent (abis.Select (abi => $"lib/{abi}/libassembly-store.so").ToArray (),
-			task.WrappedAssemblies.Select (item => item.GetMetadata ("ArchivePath")).ToArray ());
+		Assert.AreSequenceEqual (abis.Select (abi => $"lib/{abi}/libassembly-store.so").ToArray (), task.WrappedAssemblies.Select (item => item.GetMetadata ("ArchivePath")).ToArray (), SequenceOrder.InAnyOrder);
 		Assert.AreEqual (abis.Length, task.DirectoriesToDelete.Length);
 		foreach (var library in task.WrappedAssemblies) {
 			string abi = library.GetMetadata ("ArchivePath").Split ('/') [1];
-			CollectionAssert.AreEqual (File.ReadAllBytes (stores.Single (item => item.GetMetadata ("Abi") == abi).ItemSpec),
-				NativeToolTestHelper.ReadSection (library.ItemSpec, "payload"));
+			Assert.AreSequenceEqual (File.ReadAllBytes (stores.Single (item => item.GetMetadata ("Abi") == abi).ItemSpec), NativeToolTestHelper.ReadSection (library.ItemSpec, "payload"));
 		}
 	}
 

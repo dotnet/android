@@ -70,9 +70,8 @@ namespace Xamarin.Android.Build.Tests
 
 			HashSet<string> files = FastDeploy.GetFilesRequiringStagingDirectories (currentFiles, previousFiles);
 
-			CollectionAssert.AreEquivalent (
-				new [] { "arm64-v8a/fr/App.resources.dll" },
-				files.ToArray ());
+			Assert.AreSequenceEqual (
+				new [] { "arm64-v8a/fr/App.resources.dll" }, files.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -86,7 +85,7 @@ namespace Xamarin.Android.Build.Tests
 
 			HashSet<string> files = FastDeploy.GetFilesRequiringStagingDirectories (currentFiles, previousFiles: null);
 
-			CollectionAssert.AreEquivalent (currentFiles, files.ToArray ());
+			Assert.AreSequenceEqual (currentFiles, files.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]

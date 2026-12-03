@@ -22,15 +22,14 @@ public class TrimmableTypeMapIncrementalTests
 		};
 		var changedPeer = peer with { IsSealed = !isSealed };
 
-		CollectionAssert.AreEqual (
-			new [] { "_Mono.Android.TypeMap" },
-			GetChangedAssemblyNames ([peer], [changedPeer]));
+		Assert.AreSequenceEqual (
+			new [] { "_Mono.Android.TypeMap" }, GetChangedAssemblyNames ([peer], [changedPeer]));
 
 		var version = new Version (12, 0);
 		var generator = new TypeMapAssemblyGenerator (version);
 		var initial = generator.CreateModel ([peer], "_Mono.Android.TypeMap");
 		var changed = generator.CreateModel ([changedPeer], "_Mono.Android.TypeMap");
-		CollectionAssert.AreNotEqual (
+		Assert.AreNotSequenceEqual (
 			MetadataHelper.ComputeFingerprints (initial, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,
 			MetadataHelper.ComputeFingerprints (changed, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,
 			"Changing the emitted base class must also change the deterministic MVID.");
@@ -54,9 +53,8 @@ public class TrimmableTypeMapIncrementalTests
 			unrelated,
 		};
 
-		CollectionAssert.AreEqual (
-			new [] { "_Owner.TypeMap" },
-			GetChangedAssemblyNames (initialPeers, changedPeers));
+		Assert.AreSequenceEqual (
+			new [] { "_Owner.TypeMap" }, GetChangedAssemblyNames (initialPeers, changedPeers));
 	}
 
 	[TestMethod]
@@ -69,9 +67,8 @@ public class TrimmableTypeMapIncrementalTests
 			CreatePeer ("MyLibrary", "MyLibrary.Widget", "my/library/Widget"),
 		};
 
-		CollectionAssert.AreEqual (
-			new [] { "_MyLibrary.TypeMap", "_Microsoft.Android.TypeMaps" },
-			GetChangedAssemblyNames (initialPeers, changedPeers));
+		Assert.AreSequenceEqual (
+			new [] { "_MyLibrary.TypeMap", "_Microsoft.Android.TypeMaps" }, GetChangedAssemblyNames (initialPeers, changedPeers));
 	}
 
 	static string [] GetChangedAssemblyNames (List<JavaPeerInfo> initialPeers, List<JavaPeerInfo> changedPeers)
