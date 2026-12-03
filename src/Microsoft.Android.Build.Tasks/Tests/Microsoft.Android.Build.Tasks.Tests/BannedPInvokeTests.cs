@@ -15,8 +15,6 @@ namespace Xamarin.Android.Build.Tests;
 [TestClass]
 public class BannedPInvokeTests
 {
-	// C functions that must not be imported with P/Invoke (and `LibraryImport`).
-	//
 	// This is the Microsoft banned C API list that BinScope checks. It is copied from `BannedCApi` in
 	// https://github.com/dotnet/macios/blob/main/tests/cecil-tests/Test.cs (copied at commit 2b19c99),
 	// without the `malloc` entry, which is a macios-only rule. Keep the two lists in sync.
@@ -97,20 +95,27 @@ public class BannedPInvokeTests
 		return entryPoint.Length > 1 && (entryPoint [^1] is 'A' or 'a' or 'W' or 'w') && BannedCApi.Contains (entryPoint [..^1]);
 	}
 
-	// The assemblies that go into the runtime packs, and into the `tools` directory of the SDK pack.
-	// Mono.Android.dll is built for each API level, and the build packs every level that has one.
+	// Assemblies in the runtime and SDK packs, and the analyzer in the reference pack.
+	// Mono.Android.dll is built for each API level, and the build packs each configured level that has one.
 	static List<string> GetShippedAssemblies ()
 	{
 		var runtimeRoot = GetBuildMetadata ("RuntimePackAssembliesRoot");
 		var sdkToolsDirectory = GetBuildMetadata ("SdkPackToolsDirectory");
+		var analyzerAssembly = GetBuildMetadata ("ReferencePackAnalyzerAssembly");
+		var apiLevels = GetBuildMetadata ("RuntimePackApiLevels").Split (';');
+		var stableDirectory = Path.Combine (runtimeRoot, GetBuildMetadata ("RuntimePackLatestStableApiLevel"));
 		AssertDirectoryExists (runtimeRoot);
+		AssertFileExists (Path.Combine (stableDirectory, "Mono.Android.dll"));
+		AssertFileExists (Path.Combine (stableDirectory, "Microsoft.Android.Runtime.NativeAOT.dll"));
+		AssertFileExists (analyzerAssembly);
 
 		var apiLevelDirectories = Directory.EnumerateDirectories (runtimeRoot)
-			.Where (directory => File.Exists (Path.Combine (directory, "Mono.Android.dll")))
+			.Where (directory => apiLevels.Contains (Path.GetFileName (directory)) && File.Exists (Path.Combine (directory, "Mono.Android.dll")))
 			.ToList ();
-		Assert.IsNotEmpty (apiLevelDirectories, $"No API level with a Mono.Android.dll in '{runtimeRoot}'.");
+		foreach (var directory in apiLevelDirectories)
+			AssertFileExists (Path.Combine (directory, "Java.Interop.dll"));
 
-		var assemblies = new List<string> ();
+		var assemblies = new List<string> { analyzerAssembly };
 		foreach (var directory in apiLevelDirectories.Append (sdkToolsDirectory).Append (Path.Combine (sdkToolsDirectory, "net"))) {
 			AssertDirectoryExists (directory);
 			var found = Directory.EnumerateFiles (directory, "*.dll")
@@ -125,6 +130,10 @@ public class BannedPInvokeTests
 	static void AssertDirectoryExists (string directory) =>
 		Assert.IsTrue (Directory.Exists (directory),
 			$"The directory '{directory}' does not exist. Build the SDK first, in the same configuration as this test (`make prepare && make leeroy`, or `build.cmd` on Windows).");
+
+	static void AssertFileExists (string file) =>
+		Assert.IsTrue (File.Exists (file),
+			$"The assembly '{file}' does not exist. Build the SDK first, in the same configuration as this test (`make prepare && make leeroy`, or `build.cmd` on Windows).");
 
 	static string GetBuildMetadata (string key) =>
 		typeof (BannedPInvokeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute> ()
