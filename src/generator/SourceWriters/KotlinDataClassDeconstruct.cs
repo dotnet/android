@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.JavaCallableWrappers;
 using MonoDroid.Generation;
 using Xamarin.SourceWriter;
@@ -52,7 +53,25 @@ namespace generator.SourceWriters
 					return;
 			}
 
-			writer.Methods.Add (new KotlinDataClassDeconstruct (klass, safe_names, components, opt));
+			var api_available_since = klass.ApiAvailableSince;
+			var api_removed_since = klass.ApiRemovedSince;
+			foreach (var component in components) {
+				if (component.ApiAvailableSince > api_available_since)
+					api_available_since = component.ApiAvailableSince;
+				if (component.ApiRemovedSince > 0 && (api_removed_since == 0 || component.ApiRemovedSince < api_removed_since))
+					api_removed_since = component.ApiRemovedSince;
+			}
+
+			var supported_from = api_available_since > opt.MinimumApiLevel
+				? api_available_since
+				: new AndroidSdkVersion (opt.MinimumApiLevel);
+			if (api_removed_since > 0 && api_removed_since <= supported_from)
+				return;
+
+			var deconstruct = new KotlinDataClassDeconstruct (klass, safe_names, components, opt);
+			SourceWriterExtensions.AddSupportedOSPlatform (deconstruct.Attributes, api_available_since, opt);
+			SourceWriterExtensions.AddUnsupportedOSPlatform (deconstruct.Attributes, api_removed_since, opt);
+			writer.Methods.Add (deconstruct);
 		}
 
 		KotlinDataClassDeconstruct (ClassGen klass, string [] names, Method [] components, CodeGenerationOptions opt)

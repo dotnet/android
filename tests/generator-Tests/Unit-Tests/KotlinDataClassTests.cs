@@ -1,3 +1,7 @@
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
@@ -31,6 +35,33 @@ namespace generatortests
 			var fieldXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DataDeconstruct.class");
 			var fieldOutput = KotlinInlineClassEndToEndTests.GenerateCSharp (fieldXml).Output;
 			Assert.IsFalse (fieldOutput.Contains ("void Deconstruct", System.StringComparison.Ordinal), fieldOutput);
+		}
+
+		[TestMethodAttribute]
+		public void DeconstructUsesComponentApiAvailability ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DataPoint.class", "MyColor.class");
+			var doc = XDocument.Parse (apiXml);
+			var dataClass = doc.Descendants ("class").Single (e => (string) e.Attribute ("kotlin-data-class-components") == "x,label,color");
+			dataClass.SetAttributeValue ("api-since", "30");
+			dataClass.SetAttributeValue ("removed-since", "45");
+			var methodNames = string.Join (", ", dataClass.Elements ("method").Select (e => (string)e.Attribute ("name")));
+			var component2 = dataClass.Elements ("method").FirstOrDefault (e => (string)e.Attribute ("name") == "component2");
+			Assert.IsNotNull (component2, methodNames);
+			component2.SetAttributeValue ("api-since", "35");
+			var component3 = dataClass.Elements ("method").FirstOrDefault (e => ((string)e.Attribute ("name")).StartsWith ("component3", System.StringComparison.Ordinal));
+			Assert.IsNotNull (component3, methodNames);
+			component3.SetAttributeValue ("removed-since", "40");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (doc.ToString ()).Output;
+			var deconstruct = Regex.Match (output, @"(?m)(?<attributes>(?:^[ \t]*\[global::System\.Runtime\.Versioning\.(?:Supported|Unsupported)OSPlatformAttribute \(""android[0-9.]+""\)\]\r?\n)+)^[ \t]*public void Deconstruct");
+			Assert.IsTrue (deconstruct.Success, output);
+			Assert.Contains ("SupportedOSPlatformAttribute (\"android35.0\")", deconstruct.Groups ["attributes"].Value);
+			Assert.Contains ("UnsupportedOSPlatformAttribute (\"android40.0\")", deconstruct.Groups ["attributes"].Value);
+
+			component2.SetAttributeValue ("removed-since", "35");
+			output = KotlinInlineClassEndToEndTests.GenerateCSharp (doc.ToString ()).Output;
+			Assert.IsFalse (output.Contains ("public void Deconstruct", System.StringComparison.Ordinal), output);
 		}
 	}
 }
