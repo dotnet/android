@@ -12,7 +12,8 @@
       Inputs="@(JavaSourceJarTest)"
       Outputs="Resources\javasourcejartest.jar">
     <PropertyGroup>
-      <_SourceVersions>-source $(JavacSourceVersion) -target $(JavacTargetVersion)</_SourceVersions>
+      <_SourceVersions>--release $(JavacTargetVersion)</_SourceVersions>
+      <_SourceVersions Condition=" '$(JavacTargetVersion)' == '1.8' ">--release 8</_SourceVersions>
       <_Outdir>$(IntermediateOutputPath)/classes</_Outdir>
     </PropertyGroup>
     <MakeDir Directories="$(_Outdir)" />
