@@ -618,7 +618,7 @@ namespace Java.InteropTests
 
 		[TestMethod]
 		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
-		public void TryGetProxyType_GenericAlias_PrefersExactTarget ()
+		public void TryGetProxy_GenericAlias_PrefersExactTarget ()
 		{
 			var typeMap = new SingleUniverseTypeMap (
 				new Dictionary<string, Type> {
