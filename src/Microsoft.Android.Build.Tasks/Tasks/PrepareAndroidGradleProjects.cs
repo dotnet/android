@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Android.Build.Tasks;
@@ -70,6 +71,11 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			if (module.Length == 0 && !File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle"))) &&
 					!File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle.kts")))) {
 				string root = Path.Combine (output, "root");
+				string relativeBuildFile = Path.GetRelativePath (TaskEnvironment.GetAbsolutePath ("."), buildFile).Replace ('\\', '/');
+				module = "module-" + Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (relativeBuildFile))).Substring (0, 16).ToLowerInvariant ();
+				string catalog = Path.Combine (directory, "gradle", "libs.versions.toml");
+				string versionCatalog = File.Exists (TaskEnvironment.GetAbsolutePath (catalog)) ?
+					$"versionCatalogs {{ create(\"libs\") {{ from(files({Literal (catalog)})) }} }}" : "";
 				Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (root));
 				string repository = string.IsNullOrEmpty (RepositoryUrl) ?
 					"""
@@ -98,11 +104,12 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 					    repositories {
 					        {{repository}}
 					    }
+					    {{versionCatalog}}
 					}
 					rootProject.name = "net-android"
-					include(":module")
-					project(":module").projectDir = file({{Literal (directory)}})
-					project(":module").buildFileName = {{Literal (Path.GetFileName (buildFile))}}
+					include({{Literal (":" + module)}})
+					project({{Literal (":" + module)}}).projectDir = file({{Literal (directory)}})
+					project({{Literal (":" + module)}}).buildFileName = {{Literal (Path.GetFileName (buildFile))}}
 
 					""";
 				Write (Path.Combine (root, "settings.gradle.kts"), settings);
@@ -111,17 +118,23 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				var pluginsBlock = GradlePluginsBlock.Match (buildScript);
 				string declaredPlugins = pluginsBlock.Success ? pluginsBlock.Groups ["plugins"].Value : "";
 				bool loadPinnedPlugins = !GradleBuildscriptBlock.IsMatch (buildScript);
+				string? agpAlias = FindPluginAlias (declaredPlugins, "android.library", "android.application", "agp");
+				string? kotlinAlias = FindPluginAlias (declaredPlugins, "kotlin.android", "kotlin.jvm");
 				bool loadAgp = loadPinnedPlugins && !ExplicitAgpVersion.IsMatch (declaredPlugins) &&
-					!HasPluginAlias (declaredPlugins, "android.library", "android.application", "agp");
+					agpAlias is null;
 				bool loadKotlin = loadPinnedPlugins && !ExplicitKotlinVersion.IsMatch (declaredPlugins) &&
-					!HasPluginAlias (declaredPlugins, "kotlin.android", "kotlin.jvm");
+					kotlinAlias is null;
 				var pinnedPlugins = new StringBuilder ();
 				if (loadAgp) {
 					pinnedPlugins.Append ("    id(\"com.android.library\") version ").Append (Literal (PluginVersion)).AppendLine (" apply false");
 					pinnedPlugins.Append ("    id(\"com.android.application\") version ").Append (Literal (PluginVersion)).AppendLine (" apply false");
+				} else if (loadPinnedPlugins && agpAlias is not null) {
+					pinnedPlugins.Append ("    alias(libs.plugins.").Append (agpAlias).AppendLine (") apply false");
 				}
 				if (loadKotlin) {
 					pinnedPlugins.Append ("    kotlin(\"jvm\") version ").Append (Literal (KotlinVersion)).AppendLine (" apply false");
+				} else if (loadPinnedPlugins && kotlinAlias is not null) {
+					pinnedPlugins.Append ("    alias(libs.plugins.").Append (kotlinAlias).AppendLine (") apply false");
 				}
 				string rootBuild = pinnedPlugins.Length == 0 ? "" : $"plugins {{{Environment.NewLine}{pinnedPlugins}}}{Environment.NewLine}";
 				Write (Path.Combine (root, "build.gradle.kts"), rootBuild);
@@ -130,7 +143,7 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 					File.Exists (TaskEnvironment.GetAbsolutePath (gradleProperties)) ?
 						File.ReadAllText (TaskEnvironment.GetAbsolutePath (gradleProperties)) : "");
 				directory = root;
-				module = "module";
+				project.SetMetadata ("_AndroidGradleSyntheticModule", module);
 			}
 			project.SetMetadata ("_AndroidGradleWrapperPath", wrapper);
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
@@ -153,16 +166,16 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	static string Literal (string value) =>
 		"\"" + value.Replace ("\\", "/").Replace ("\"", "\\\"").Replace ("$", "\\$").Replace ("\r", "\\r").Replace ("\n", "\\n") + "\"";
 
-	static bool HasPluginAlias (string plugins, params string [] aliases)
+	static string? FindPluginAlias (string plugins, params string [] aliases)
 	{
 		foreach (Match match in PluginAlias.Matches (plugins)) {
 			string path = "." + match.Groups ["alias"].Value + ".";
 			foreach (string alias in aliases) {
 				if (path.Contains ("." + alias + ".", StringComparison.OrdinalIgnoreCase)) {
-					return true;
+					return match.Groups ["alias"].Value;
 				}
 			}
 		}
-		return false;
+		return null;
 	}
 }

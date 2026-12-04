@@ -45,7 +45,8 @@ Build and consume explicit AndroidGradleProject items.
           Condition=" Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)') " />
       <_GradleInputs Include="@(_AllGradleFiles)"
           Condition=" '%(Extension)' == '.java' Or '%(Extension)' == '.kt' Or '%(Extension)' == '.kts'
-                   Or '%(Extension)' == '.gradle' Or '%(Extension)' == '.properties' Or '%(Extension)' == '.xml' " />
+                   Or '%(Extension)' == '.gradle' Or '%(Extension)' == '.properties' Or '%(Extension)' == '.xml'
+                   Or '%(Extension)' == '.toml' " />
       <_GradleInputs Include="$(MSBuildProjectFullPath);$(_AGPInitScriptTemplate);@(_AndroidMSBuildAllProjects);@(_AndroidGradleGeneratedFiles)" />
       <_GradleInputs Include="$(_AndroidGradleDefaultsFile)" />
     </ItemGroup>
@@ -117,6 +118,7 @@ Build and consume explicit AndroidGradleProject items.
         AndroidSdkDirectory="$(AndroidSdkDirectory)" JavaSdkDirectory="$(JavaSdkDirectory)"
         DefaultNamespace="$(_AndroidGradleDefaultNamespace)"
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
+        SyntheticModule="%(AndroidGradleProject._AndroidGradleSyntheticModule)"
         Daemon="$(AndroidGradleDaemon)" />
     <ItemGroup>
       <_AndroidGradleProjectAppOutputs Include="

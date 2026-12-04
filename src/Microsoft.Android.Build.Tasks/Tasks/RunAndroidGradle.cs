@@ -36,6 +36,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string? DefaultNamespace { get; set; }
 	public string? CompileSdk { get; set; }
 	public string? MinSdk { get; set; }
+	public string? SyntheticModule { get; set; }
 	public bool Daemon { get; set; } = true;
 
 	public void Cancel () => cancellation.Cancel ();
@@ -65,6 +66,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidDefaultNamespace", DefaultNamespace);
 			AddProperty ("netAndroidCompileSdk", CompileSdk);
 			AddProperty ("netAndroidMinSdk", MinSdk);
+			AddProperty ("netAndroidSyntheticModule", SyntheticModule);
 		}
 		string wrapper = TaskEnvironment.GetAbsolutePath (WrapperPath);
 		if (OperatingSystem.IsWindows ()) {

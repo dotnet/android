@@ -49,7 +49,7 @@ gradle.projectsLoaded {
 			rootProject.allprojects {
 				// A synthetic root and its user module must not write into the same directory.
 				val directory = if (path == ":" && subprojects.isNotEmpty()) file("$buildDir/root-build")
-					else if (path == ":" || path == ":module") file(buildDir)
+					else if (path == ":" || path == ":module" || path == ":${properties["netAndroidSyntheticModule"]}") file(buildDir)
 					else file("$buildDir/projects/${path.trimStart(':').replace(':', '/')}")
 				layout.buildDirectory.set(directory)
 			}

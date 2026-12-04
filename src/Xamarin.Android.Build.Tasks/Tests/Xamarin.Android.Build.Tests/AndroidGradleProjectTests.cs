@@ -20,18 +20,29 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
-		public void SdkWrapperWithSingleBuildFile ()
+		public void SdkWrapperWithStandaloneBuildFiles ()
 		{
+			var catalog = new BuildItem.NoActionResource ("gradle/libs.versions.toml") {
+				Encoding = new System.Text.UTF8Encoding (false),
+				TextContent = () => """
+					[plugins]
+					android-library = { id = "com.android.library", version = "9.5.1" }
+					""",
+			};
 			var proj = new XamarinAndroidBindingProject {
 				Jars = {
 					new BuildItem (KnownProperties.AndroidGradleProject, "build.gradle.kts") {
 						TextContent = () => """
-							plugins { id("com.android.library") }
+							plugins { alias(libs.plugins.android.library) }
 							layout.buildDirectory.set(file("custom-build"))
 							""",
 					},
+					new BuildItem (KnownProperties.AndroidGradleProject, "second/build.gradle.kts") {
+						TextContent = () => """plugins { id("com.android.library") }""",
+					},
 				},
 				Sources = {
+					catalog,
 					new BuildItem.NoActionResource ("src/main/java/example/JavaGreeting.java") {
 						Encoding = new System.Text.UTF8Encoding (false),
 						TextContent = () => """
@@ -49,10 +60,19 @@ namespace Xamarin.Android.Build.Tests
 							}
 							""",
 					},
+					new BuildItem.NoActionResource ("second/src/main/java/other/SecondGreeting.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """
+							package other;
+							public class SecondGreeting {
+							    public static String greet() { return "second"; }
+							}
+							""",
+					},
 					new BuildItem.Source ("UseGradle.cs") {
 						TextContent = () => """
 							public class UseGradle {
-							    public string Greet() => Example.JavaGreeting.Greet() + Example.KotlinGreeting.Greet();
+							    public string Greet() => Example.JavaGreeting.Greet() + Example.KotlinGreeting.Greet() + Other.SecondGreeting.Greet();
 							}
 							""",
 					},
@@ -61,7 +81,7 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
 			proj.SetProperty ("RootNamespace", "Example.Native");
 			using var builder = CreateDllBuilder ();
-			Assert.IsTrue (builder.Build (proj), "A build.gradle.kts with only a plugin declaration must build and bind Java and Kotlin.");
+			Assert.IsTrue (builder.Build (proj), "Standalone Gradle projects must build and bind Java and Kotlin.");
 			string directory = Path.Combine (Root, builder.ProjectDirectory);
 			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew.bat")));
 			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew")));
@@ -76,8 +96,30 @@ namespace Xamarin.Android.Build.Tests
 				"The AAR must not be split into Gradle's default build directory.");
 			Assert.IsTrue (Directory.GetFiles (Path.Combine (directory, "obj"), "*.aar", SearchOption.AllDirectories).Length > 0,
 				"The AAR must be written under the SDK-selected output directory.");
+			var aars = Directory.GetFiles (Path.Combine (directory, proj.OutputPath), "module-*-release.aar");
+			Assert.AreEqual (2, aars.Length, "Both standalone projects must export an AAR with a distinct name.");
+			builder.BuildLogFile = "incremental.log";
+			Assert.IsTrue (builder.Build (proj));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "An unchanged catalog must not run Gradle.");
+			catalog.TextContent = () => """
+				[plugins]
+				android-library = { id = "com.android.library", version = "9.5.1" }
+				# Updated catalog
+				""";
+			proj.Touch ("gradle/libs.versions.toml");
+			builder.BuildLogFile = "catalog-changed.log";
+			Assert.IsTrue (builder.Build (proj));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "A changed catalog must run Gradle.");
 			Assert.IsTrue (builder.Clean (proj), "Clean must not configure the boilerplate-free Gradle project.");
 			Assert.IsTrue (builder.Build (proj), "Building after Clean must recreate the synthetic root.");
+			var dotnet = new DotNetCLI (Path.Combine (directory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Pack (parameters: ["Configuration=Debug"]));
+			string nupkgPath = Path.Combine (directory, proj.OutputPath, $"{proj.ProjectName}.1.0.0.nupkg");
+			using var nupkg = ZipHelper.OpenZip (nupkgPath);
+			Assert.IsNotNull (nupkg);
+			foreach (string aar in aars) {
+				nupkg.AssertContainsEntry (nupkgPath, $"lib/{XABuildConfig.LatestDotNetTargetFramework}-android{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}/{Path.GetFileName (aar)}");
+			}
 		}
 
 		[TestInitialize]
