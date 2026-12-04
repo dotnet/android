@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Java;
 using System.Threading;
@@ -7,7 +8,7 @@ using Java.Interop;
 namespace Microsoft.Android.Runtime;
 
 [ExtendedLayout (ExtendedLayoutKind.CStruct)]
-internal struct HandleContext
+internal partial struct HandleContext
 {
 	// SAFETY: Scalar storage does not dereference controlBlock; access to its allocation remains separately guarded.
 	safe int identityHashCode;
@@ -87,97 +88,93 @@ internal struct HandleContext
 	}
 
 	public static GCHandle GetAssociatedGCHandle (HandleContext* context)
-		=> Slabs.Shared.GetAssociatedGCHandle (context);
+		=> Arena.Shared.GetAssociatedGCHandle (context);
 
 	/// <safety>
 	/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
-	/// component/context arrays for the entire callback. Checking slab membership does not validate native memory.
+	/// component/context arrays for the entire callback. Checking membership does not validate native memory.
 	/// </safety>
 	public static unsafe void EnsureAllContextsAreOurs (MarkCrossReferencesArgs* mcr)
 	{
 		unsafe {
 			// SAFETY: the caller upholds this method's contract for mcr and its counted arrays.
-			Slabs.Shared.EnsureAllContextsAreOurs (mcr);
+			Arena.Shared.EnsureAllContextsAreOurs (mcr);
 		}
 	}
 
 	public static HandleContext* Alloc (IJavaPeerable peer)
-		=> Slabs.Shared.Alloc (peer);
+		=> Arena.Shared.Alloc (peer);
 
 	/// <safety>
-	/// See <see cref="Slabs.Free"/>.
+	/// See <see cref="Arena.Free"/>.
 	/// </safety>
 	public static unsafe void Free (ref HandleContext* context)
 	{
 		unsafe {
 			// SAFETY: the caller upholds this method's contract, which is the shared allocator's contract.
-			Slabs.Shared.Free (ref context);
+			Arena.Shared.Free (ref context);
 		}
 	}
 
 	/// <summary>
-	/// Allocates <see cref="HandleContext"/>s from native slabs so that the GC bridge can validate the
-	/// contexts it receives with a range, alignment and in-use check instead of a locked lookup.
+	/// Allocates <see cref="HandleContext"/>s from one reserved range of native address space so that the GC bridge
+	/// can validate the contexts it receives with a range, alignment and in-use check instead of a locked lookup.
 	/// </summary>
 	/// <remarks>
-	/// Slabs are never freed: the shared allocator is a process singleton, so its high-water mark is retained.
-	/// Each new slab doubles in size up to a cap, so the number of slabs scanned by <see cref="IsLive"/> stays small.
-	/// Free slots are reused through an intrusive free list linked through their <c>controlBlock</c> field.
+	/// The range is mapped once and never unmapped. The kernel backs its pages with memory only when they are first
+	/// written, so the unused part of the reservation costs address space, not memory, and the high-water mark of
+	/// touched pages is retained. Free slots are reused through an intrusive free list linked through their
+	/// <c>controlBlock</c> field.
 	/// </remarks>
-	internal sealed class Slabs
+	internal sealed partial class Arena
 	{
 		static readonly nuint Size = (nuint)Marshal.SizeOf<HandleContext> ();
 
+		// 24 MB of address space on 64-bit, 12 MB on 32-bit. Each context belongs to a peer that holds a JNI global
+		// or weak global reference, and ART caps both, so live contexts stay far below this. That cap is not exposed
+		// by the OS, so exhausting the reservation throws instead of relying on it.
 		// Declared after Size, which its constructor reads.
-		// 1,024 slots (24 KB on 64-bit) doubling to 65,536 slots (1.5 MB): one million contexts need 21 slabs.
-		internal static readonly Slabs Shared = new (initialSlotsPerSlab: 1024, maxSlotsPerSlab: 65536);
+		internal static readonly Arena Shared = new (capacity: 1 << 20);
 
-		readonly nuint maxSlotsPerSlab;
-		nuint nextSlotsPerSlab;
+		readonly nuint start;
+		readonly nuint capacityBytes;
 		readonly Lock allocationLock = new ();
-
-		// Replaced (never mutated) under allocationLock and read without a lock by IsLive.
-		Slab [] slabs = [];
 
 		// Guarded by allocationLock.
 		HandleContext* freeList;
-		nuint nextUnused;
-		nuint unusedEnd;
+		nuint nextUnusedOffset;
 
-		internal Slabs (int initialSlotsPerSlab, int maxSlotsPerSlab)
+		internal Arena (int capacity)
 		{
-			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (initialSlotsPerSlab);
-			ArgumentOutOfRangeException.ThrowIfLessThan (maxSlotsPerSlab, initialSlotsPerSlab);
-			nextSlotsPerSlab = (nuint) initialSlotsPerSlab;
-			this.maxSlotsPerSlab = (nuint) maxSlotsPerSlab;
+			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (capacity);
+			capacityBytes = (nuint) capacity * Size;
+			unsafe {
+				// SAFETY: an anonymous private mapping at a kernel-chosen address does not alias existing memory; it is zero-filled and never unmapped.
+				void* memory = mmap (null, capacityBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+				// mmap returns MAP_FAILED, (void*) -1, on failure.
+				if ((nint) memory == -1) {
+					throw new OutOfMemoryException ($"Failed to reserve address space for {capacity} HandleContexts (errno {Marshal.GetLastSystemError ()}).");
+				}
+				start = (nuint) memory;
+			}
 		}
 
-		internal int SlabCount => Volatile.Read (ref slabs).Length;
-
 		/// <summary>
-		/// Returns whether <paramref name="context"/> is an in-use slot allocated by this allocator.
+		/// Returns whether <paramref name="context"/> is an in-use slot allocated by this arena.
 		/// </summary>
 		/// <remarks>
-		/// The pointer is only dereferenced once it is known to be a slot boundary inside one of our slabs,
+		/// The pointer is only dereferenced once it is known to be a slot boundary inside our reservation,
 		/// so foreign pointers handed to the GC bridge are rejected without reading the memory behind them.
 		/// </remarks>
 		internal bool IsLive (HandleContext* context)
 		{
-			nuint address = (nuint) context;
-			Slab [] current = Volatile.Read (ref slabs);
-			// Newest slabs are the largest, so they hold most contexts.
-			for (int i = current.Length - 1; i >= 0; i--) {
-				// Unsigned subtraction wraps for addresses below the slab, so one comparison checks both bounds.
-				nuint offset = address - current [i].Start;
-				if (offset >= current [i].Length)
-					continue;
-				if (offset % Size != 0)
-					return false;
+			// Unsigned subtraction wraps for addresses below the range, so one comparison checks both bounds.
+			nuint offset = (nuint) context - start;
+			if (offset >= capacityBytes || offset % Size != 0)
+				return false;
 
-				// SAFETY: context is a slot boundary inside one of our slabs, which stay allocated for the allocator's lifetime.
-				return unsafe (Volatile.Read (ref context->gcHandle)) != IntPtr.Zero;
-			}
-			return false;
+			// SAFETY: context is a slot boundary inside our mapping, which stays mapped for the process lifetime; never-written slots read as zero.
+			return unsafe (Volatile.Read (ref context->gcHandle)) != IntPtr.Zero;
 		}
 
 		internal GCHandle GetAssociatedGCHandle (HandleContext* context)
@@ -187,7 +184,7 @@ internal struct HandleContext
 			}
 
 			unsafe {
-				// SAFETY: IsLive proved that context is an in-use slot of one of our slabs; its value came from
+				// SAFETY: IsLive proved that context is an in-use slot of our mapping; its value came from
 				// GCHandle.ToIntPtr in Alloc and the handle stays allocated until the slot's owner frees it.
 				return GCHandle.FromIntPtr (Volatile.Read (ref context->gcHandle));
 			}
@@ -195,7 +192,7 @@ internal struct HandleContext
 
 		/// <safety>
 		/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
-		/// component/context arrays for the entire callback. Checking slab membership does not validate native memory.
+		/// component/context arrays for the entire callback. Checking membership does not validate native memory.
 		/// </safety>
 		internal unsafe void EnsureAllContextsAreOurs (MarkCrossReferencesArgs* mcr)
 		{
@@ -261,7 +258,7 @@ internal struct HandleContext
 		{
 			lock (allocationLock) {
 				unsafe {
-					// SAFETY: free-list entries and the bump range are unused slots of our slabs; the lock serializes their reservation.
+					// SAFETY: free-list entries and slots below capacityBytes are unused slots of our mapping; the lock serializes their reservation.
 					HandleContext* context = freeList;
 					if (context != null) {
 						freeList = (HandleContext*) context->controlBlock;
@@ -269,12 +266,12 @@ internal struct HandleContext
 						return context;
 					}
 
-					if (nextUnused == unusedEnd) {
-						AddSlab ();
+					if (nextUnusedOffset == capacityBytes) {
+						throw new OutOfMemoryException ("All reserved HandleContext slots are in use.");
 					}
 
-					context = (HandleContext*) nextUnused;
-					nextUnused += Size;
+					context = (HandleContext*) (start + nextUnusedOffset);
+					nextUnusedOffset += Size;
 					return context;
 				}
 			}
@@ -284,7 +281,7 @@ internal struct HandleContext
 		{
 			lock (allocationLock) {
 				unsafe {
-					// SAFETY: context is a reserved slot of our slabs; clearing gcHandle first makes IsLive reject it before controlBlock is reused as the free-list link.
+					// SAFETY: context is a reserved slot of our mapping; clearing gcHandle first makes IsLive reject it before controlBlock is reused as the free-list link.
 					Volatile.Write (ref context->gcHandle, IntPtr.Zero);
 					context->identityHashCode = 0;
 					context->controlBlock = (IntPtr) freeList;
@@ -293,30 +290,17 @@ internal struct HandleContext
 			}
 		}
 
-		// Called with allocationLock held.
-		void AddSlab ()
-		{
-			unsafe {
-				// SAFETY: AllocZeroed owns slots * Size bytes that are never freed; zeroed slots read as not in use until Alloc stores their handle.
-				nuint slots = nextSlotsPerSlab;
-				void* memory = NativeMemory.AllocZeroed (slots, Size);
-				if (memory == null) {
-					throw new OutOfMemoryException ("Failed to allocate memory for HandleContext slots.");
-				}
+		const int PROT_READ = 0x1;
+		const int PROT_WRITE = 0x2;
+		const int MAP_PRIVATE = 0x02;
+		const int MAP_ANONYMOUS = 0x20;
+		const int MAP_NORESERVE = 0x4000;
 
-				var slab = new Slab ((nuint) memory, slots * Size);
-				Slab [] current = slabs;
-				var grown = new Slab [current.Length + 1];
-				current.CopyTo (grown, 0);
-				grown [current.Length] = slab;
-				Volatile.Write (ref slabs, grown);
-
-				nextUnused = (nuint) memory;
-				unusedEnd = nextUnused + slab.Length;
-				nextSlotsPerSlab = Math.Min (slots * 2, maxSlotsPerSlab);
-			}
-		}
-
-		readonly record struct Slab (nuint Start, nuint Length);
+		/// <safety>
+		/// With a null <paramref name="addr"/> and <c>MAP_ANONYMOUS</c>, the kernel picks a range that does not overlap existing mappings.
+		/// </safety>
+		[LibraryImport ("libc", SetLastError = true)]
+		[UnmanagedCallConv (CallConvs = new[] { typeof (CallConvCdecl) })]
+		private static unsafe partial void* mmap (void* addr, nuint length, int prot, int flags, int fd, nint offset);
 	}
 }

@@ -115,79 +115,83 @@ public class JavaMarshalGCBridgeTests
 	}
 
 	[TestMethod]
-	public void HandleContextSlabsRejectForeignMisalignedAndFreedContexts ()
+	public void HandleContextArenaRejectsForeignMisalignedAndFreedContexts ()
 	{
 		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
 			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
 
-		// A private allocator keeps the test independent of peers registered by other threads.
-		var slabs = new HandleContext.Slabs (initialSlotsPerSlab: 4, maxSlotsPerSlab: 4);
+		// A private arena keeps the test independent of peers registered by other threads.
+		const int Capacity = 4;
+		var arena = new HandleContext.Arena (Capacity);
 		using var peer = new Java.Interop.JavaObject ();
 		unsafe {
 			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
-			HandleContext* context = slabs.Alloc (peer);
+			// pastEnd lies in the same mapped page as the arena's slots but beyond its capacity, and is never dereferenced by IsLive.
+			HandleContext* context = arena.Alloc (peer);
 			HandleContext foreign = default;
 			var misaligned = (HandleContext*) ((byte*) context + 1);
+			HandleContext* pastEnd = context + Capacity;
 
-			Assert.IsTrue (slabs.IsLive (context));
-			Assert.IsFalse (slabs.IsLive (null));
-			Assert.IsFalse (slabs.IsLive (&foreign));
-			Assert.IsFalse (slabs.IsLive (misaligned));
-			Assert.IsFalse (HandleContext.Slabs.Shared.IsLive (context), "Contexts of another allocator must be foreign.");
-			AssertBridgeRejects (slabs, &foreign);
-			AssertBridgeRejects (slabs, misaligned);
+			Assert.IsTrue (arena.IsLive (context));
+			Assert.IsFalse (arena.IsLive (null));
+			Assert.IsFalse (arena.IsLive (&foreign));
+			Assert.IsFalse (arena.IsLive (misaligned));
+			Assert.IsFalse (arena.IsLive (pastEnd));
+			Assert.IsFalse (HandleContext.Arena.Shared.IsLive (context), "Contexts of another arena must be foreign.");
+			AssertBridgeRejects (arena, &foreign);
+			AssertBridgeRejects (arena, misaligned);
+			AssertBridgeRejects (arena, pastEnd);
 
 			HandleContext* freed = context;
-			FreeContext (slabs, context);
-			Assert.IsFalse (slabs.IsLive (freed));
-			AssertBridgeRejects (slabs, freed);
+			FreeContext (arena, context);
+			Assert.IsFalse (arena.IsLive (freed));
+			AssertBridgeRejects (arena, freed);
 		}
 		GC.KeepAlive (peer);
 	}
 
 	[TestMethod]
-	public void HandleContextSlabsGrowAndReuseFreedSlots ()
+	public void HandleContextArenaReusesFreedSlotsAndThrowsWhenFull ()
 	{
 		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
 			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
 
-		// Slabs of 2, 4, 8, 8 and 8 slots: growth doubles up to the cap, then repeats the capped size.
-		var slabs = new HandleContext.Slabs (initialSlotsPerSlab: 2, maxSlotsPerSlab: 8);
+		const int Capacity = 4;
+		var arena = new HandleContext.Arena (Capacity);
 		using var peer = new Java.Interop.JavaObject ();
-		var contexts = new IntPtr [2 + 4 + 8 + 8 + 1];
+		var contexts = new IntPtr [Capacity];
 		unsafe {
 			// SAFETY: peer stays alive, so the bridge never reports these contexts; each is freed once, after its handle is retrieved.
 			for (int i = 0; i < contexts.Length; i++)
-				contexts [i] = (IntPtr) slabs.Alloc (peer);
+				contexts [i] = (IntPtr) arena.Alloc (peer);
 
-			Assert.AreEqual (5, slabs.SlabCount);
 			Assert.AreEqual (contexts.Length, contexts.Distinct ().Count ());
-			Assert.IsTrue (contexts.All (c => slabs.IsLive ((HandleContext*) c)));
+			Assert.IsTrue (contexts.All (c => arena.IsLive ((HandleContext*) c)));
+			Assert.ThrowsExactly<OutOfMemoryException> (() => arena.Alloc (peer));
 
-			IntPtr reused = contexts [10];
-			FreeContext (slabs, (HandleContext*) reused);
-			contexts [10] = (IntPtr) slabs.Alloc (peer);
-			Assert.AreEqual (reused, contexts [10], "A freed slot should be reused before the slabs grow.");
-			Assert.AreEqual (5, slabs.SlabCount);
+			IntPtr reused = contexts [2];
+			FreeContext (arena, (HandleContext*) reused);
+			contexts [2] = (IntPtr) arena.Alloc (peer);
+			Assert.AreEqual (reused, contexts [2], "A freed slot should be reused.");
 
 			foreach (IntPtr context in contexts)
-				FreeContext (slabs, (HandleContext*) context);
-			Assert.IsFalse (contexts.Any (c => slabs.IsLive ((HandleContext*) c)));
+				FreeContext (arena, (HandleContext*) context);
+			Assert.IsFalse (contexts.Any (c => arena.IsLive ((HandleContext*) c)));
 		}
 		GC.KeepAlive (peer);
 	}
 
-	static void FreeContext (HandleContext.Slabs slabs, HandleContext* context)
+	static void FreeContext (HandleContext.Arena arena, HandleContext* context)
 	{
-		GCHandle handle = slabs.GetAssociatedGCHandle (context);
+		GCHandle handle = arena.GetAssociatedGCHandle (context);
 		unsafe {
 			// SAFETY: callers pass a live context they own and do not use it afterwards; its handle is freed once, after the slot is released.
-			slabs.Free (ref context);
+			arena.Free (ref context);
 			handle.Free ();
 		}
 	}
 
-	static void AssertBridgeRejects (HandleContext.Slabs slabs, HandleContext* context)
+	static void AssertBridgeRejects (HandleContext.Arena arena, HandleContext* context)
 	{
 		unsafe {
 			// SAFETY: the descriptor addresses one stack component with one context for the synchronous call.
@@ -195,12 +199,12 @@ public class JavaMarshalGCBridgeTests
 			StronglyConnectedComponent component = new () { Count = 1, Contexts = &contexts };
 			MarkCrossReferencesArgs args = new () { ComponentCount = 1, Components = &component };
 			try {
-				slabs.EnsureAllContextsAreOurs (&args);
+				arena.EnsureAllContextsAreOurs (&args);
 			} catch (InvalidOperationException) {
 				return;
 			}
 		}
-		Assert.Fail ("The GC bridge must reject contexts that were not allocated by its HandleContext slabs.");
+		Assert.Fail ("The GC bridge must reject contexts that were not allocated by its HandleContext arena.");
 	}
 
 	[TestMethod]
