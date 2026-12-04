@@ -128,6 +128,26 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	public void ParentPomCycle ()
+	{
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithParent ("com.google.android", "material", "1.0")
+			.BuildTemporary ();
+
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("com.google.android.material.jar", pom.FilePath)],
+		};
+
+		var result = task.Execute ();
+
+		Assert.IsFalse (result);
+		Assert.AreEqual (1, engine.Errors.Count);
+		Assert.Contains ("cycle", engine.Errors [0].Message);
+	}
+
+	[TestMethod]
 	public void MissingSpecifiedDependencyWithNugetSuggestion ()
 	{
 		using var pom = new PomBuilder ("com.google.android", "material", "1.0")

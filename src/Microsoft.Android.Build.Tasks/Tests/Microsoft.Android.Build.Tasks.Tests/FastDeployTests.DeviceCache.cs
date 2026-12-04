@@ -28,7 +28,7 @@ namespace Xamarin.Android.Build.Tests
 				logErrors: true, engine4: engine, adbToolPath: adbToolPath, adbToolExe: "adb");
 
 			Assert.IsEmpty (errors, "adb must not run when another task assembly already selected the device.");
-			CollectionAssert.Contains (messages, "Using cached value from RegisterTaskObject");
+			Assert.Contains ("Using cached value from RegisterTaskObject", messages);
 			Assert.IsNotNull (device);
 			Assert.AreEqual ("emulator-5554", device.Serial);
 			Assert.AreEqual ("sdk_gphone64_arm64", device.Description);
@@ -60,8 +60,7 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.IsFalse (task.Execute ());
 			Assert.IsTrue (messages.Any (m => m.Message == "Using cached value from RegisterTaskObject"));
-			CollectionAssert.AreEqual (new [] { Xamarin.Android.Build.Debugging.Tasks.Properties.Resources.XA0010_NoDevice },
-				errors.Select (e => e.Message).ToArray ());
+			Assert.AreSequenceEqual (new [] { Xamarin.Android.Build.Debugging.Tasks.Properties.Resources.XA0010_NoDevice }, errors.Select (e => e.Message).ToArray ());
 		}
 	}
 }

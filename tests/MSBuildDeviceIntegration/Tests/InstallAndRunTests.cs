@@ -345,7 +345,7 @@ namespace Xamarin.Android.Build.Tests
 					uncompressedNames.Add (assembly.Name);
 				}
 			}
-			CollectionAssert.IsSubsetOf (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
+			Assert.ContainsAll (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
 				(compressed ? compressedNames : uncompressedNames).ToArray (),
 				$"Both concurrent first-load fixtures must actually be {(compressed ? "compressed" : "uncompressed")} in the installed package.");
 			if (compressed) {
@@ -2479,25 +2479,17 @@ namespace UnnamedProject
 
 		[TestMethod]
 		[CombinatorialData]
-		public void DotNetInstallAndRunPreviewAPILevels (
-				[CombinatorialValues (false, true)] bool isRelease,
-				[CombinatorialValues ("net12.0-android37.1", "net12.0-android37.2")] string targetFramework)
+		public void DotNetInstallAndRunLatestAPILevel ([CombinatorialValues (false, true)] bool isRelease)
 		{
-			var apiLevel = targetFramework.EndsWith ("37.1", StringComparison.Ordinal) ? "37.1" : "37.2";
-			var apiMinorVersion = apiLevel == "37.1" ? "1" : "2";
-			var permission = apiLevel == "37.1" ? "AccessHid" : "BindContentSafetyService";
-			var enablePreviewFeatures = apiLevel == "37.2";
+			var stableApiLevel = XABuildConfig.AndroidLatestStableApiLevel;
+			var apiLevel = stableApiLevel.ToString (stableApiLevel.Minor == 0 ? 1 : 2);
 			var proj = new XamarinAndroidApplicationProject () {
-				TargetFramework = targetFramework,
+				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android{apiLevel}",
 				IsRelease = isRelease,
 				ExtraNuGetConfigSources = {
 					Path.Combine (XABuildPaths.BuildOutputDirectory, "nuget-unsigned"),
 				}
 			};
-
-			if (enablePreviewFeatures) {
-				proj.SetProperty ("EnablePreviewFeatures", "true");
-			}
 
 			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
 
@@ -2505,25 +2497,15 @@ namespace UnnamedProject
 				.Replace ("//${AFTER_ONCREATE}", """
 				// The value `ignore` is not used.
 				#pragma warning disable 0219
-					if (OperatingSystem.IsAndroidVersionAtLeast (37, ${ANDROID_API_MINOR_VERSION})) {
-						var ignore = global::Android.Manifest.Permission.${ANDROID_PERMISSION};
+					if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
+						var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
 					}
 				#pragma warning restore 0219
-				""")
-				.Replace ("${ANDROID_API_MINOR_VERSION}", apiMinorVersion)
-				.Replace ("${ANDROID_PERMISSION}", permission);
+				""");
 
 			var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "`dotnet build` should succeed");
-
-			if (!enablePreviewFeatures) {
-				builder.AssertHasNoWarnings ();
-			} else {
-				// This warning is unfixable; see also the `<GetJavaPlatformJar/>` task, which always emits
-				// XA4211 when the API level is not a parsable veersion, which is the case for e.g. "CinnamonBun".
-				//
-				//  warning XA4211: AndroidManifest.xml //uses-sdk/@android:targetSdkVersion 'CinnamonBun' is less than $(TargetPlatformVersion) '37.0'. Using API-CinnamonBun for ACW compilation.
-			}
+			builder.AssertHasNoWarnings ();
 
 			RunProjectAndAssert (proj, builder);
 
@@ -2851,9 +2833,9 @@ namespace UnnamedProject
 			var installedPackages = standardOutput.Split (
 				new [] { '\r', '\n' },
 				StringSplitOptions.RemoveEmptyEntries);
-			CollectionAssert.DoesNotContain (
-				installedPackages,
+			Assert.DoesNotContain (
 				$"package:{packageName}",
+				installedPackages,
 				$"{packageName} should not remain installed.");
 		}
 
@@ -3408,6 +3390,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			string [] properties = [
 				$"AndroidNdkDirectory={AndroidNdkPath}",
 				"Configuration=Release",
+				$"Device={GetAttachedDeviceSerial ()}",
 			];
 			var projectDirectory = Path.Combine (XABuildPaths.TopDirectory, "samples", "NativeAOT");
 			try {
@@ -3496,6 +3479,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				runParameters.Add ("--report-trx");
 			else if (mode == "list")
 				runParameters.Add ("--list-tests");
+			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())

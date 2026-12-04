@@ -10,6 +10,11 @@
     </ItemGroup>
   </Target>
 
+  <PropertyGroup>
+    <_LocalListsObjDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\local-lists\</_LocalListsObjDir>
+    <_LocalListsRestoreProperties>MSBuildRestoreSessionId=$([System.Guid]::NewGuid());MSBuildIsRestoring=true;ExcludeRestorePackageImports=true</_LocalListsRestoreProperties>
+  </PropertyGroup>
+
   <Target Name="_CreateLocalFrameworkLists">
     <ItemGroup>
       <_FrameworkListInputs Include="$(BuildOutputDirectory)lib\packs\Microsoft.Android.Ref.%(AndroidBuildApiLevel.Identity)\$(AndroidPackVersion)\ref\**" />
@@ -43,19 +48,49 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    Generate all lists in one child process. In-proc, MSBuild would resolve one Microsoft.DotNet.SharedFramework.Sdk
+    version per build (MSB4240), but Microsoft.Android.Sdk.proj and the projects below use different versions.
+  -->
   <Target Name="CreateLocalRuntimeLists"
       DependsOnTargets="_CreateLocalRuntimeListsInputs"
       Inputs="$(MSBuildAllProjects);@(_RuntimeListInputs)"
       Outputs="@(_RuntimeListOutputs);@(_ManagedRuntimeListOutputs)">
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build -t:_GenerateFrameworkList -p:IntermediateOutputPath=%(_RuntimeListOutputs.RelativeDir) -p:AndroidApiLevel=%(_RuntimeListOutputs.AndroidApiLevel) -p:AndroidRID=%(_RuntimeListOutputs.AndroidRID) -p:AndroidRuntime=%(_RuntimeListOutputs.AndroidRuntime) -p:Configuration=$(Configuration) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.proj&quot;" />
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build -t:_GenerateFrameworkList -p:IntermediateOutputPath=%(_ManagedRuntimeListOutputs.RelativeDir) -p:AndroidApiLevel=%(_ManagedRuntimeListOutputs.AndroidApiLevel) -p:Configuration=$(Configuration) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.Managed.proj&quot;" />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; msbuild -t:_GenerateLocalRuntimeLists -m:$(MSBuildNodeCount) -nr:false -p:Configuration=$(Configuration) -p:AndroidSupportedTargetJitAbis=$(AndroidSupportedTargetJitAbis) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.proj&quot;" />
   </Target>
 
   <Target Name="CreateLocalFrameworkLists"
       DependsOnTargets="_CreateLocalFrameworkLists"
       Inputs="$(MSBuildAllProjects);@(_FrameworkListInputs)"
       Outputs="@(_FrameworkListOutputs)">
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build -t:_GenerateFrameworkList -p:IntermediateOutputPath=%(_FrameworkListOutputs.RelativeDir) -p:AndroidApiLevel=%(_FrameworkListOutputs.AndroidApiLevel) -p:Configuration=$(Configuration) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Ref.proj&quot;" />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; msbuild -t:_GenerateLocalFrameworkLists -m:$(MSBuildNodeCount) -nr:false -p:Configuration=$(Configuration) &quot;$(MSBuildThisFileDirectory)Microsoft.Android.Ref.proj&quot;" />
+  </Target>
+
+  <!--
+    Restore and build each pack project in parallel. The create-packs projects share one obj\ directory, but each
+    RuntimeIdentifier needs its own project.assets.json, so each item has its own BaseIntermediateOutputPath.
+    Restore uses different global properties, so the _GenerateFrameworkList evaluation imports the restore output.
+  -->
+  <Target Name="_GenerateLocalRuntimeLists"
+      DependsOnTargets="_CreateLocalRuntimeListsInputs">
+    <ItemGroup>
+      <_RuntimeListProjects Include="$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.proj"
+          AdditionalProperties="AndroidApiLevel=%(_RuntimeListOutputs.AndroidApiLevel);AndroidRID=%(_RuntimeListOutputs.AndroidRID);AndroidRuntime=%(_RuntimeListOutputs.AndroidRuntime);IntermediateOutputPath=%(_RuntimeListOutputs.RelativeDir);BaseIntermediateOutputPath=$(_LocalListsObjDir)Runtime.%(_RuntimeListOutputs.AndroidRuntime).%(_RuntimeListOutputs.AndroidApiLevel).%(_RuntimeListOutputs.AndroidRID)\" />
+      <_RuntimeListProjects Include="$(MSBuildThisFileDirectory)Microsoft.Android.Runtime.Managed.proj"
+          AdditionalProperties="AndroidApiLevel=%(_ManagedRuntimeListOutputs.AndroidApiLevel);IntermediateOutputPath=%(_ManagedRuntimeListOutputs.RelativeDir);BaseIntermediateOutputPath=$(_LocalListsObjDir)Runtime.%(_ManagedRuntimeListOutputs.AndroidApiLevel).android\" />
+    </ItemGroup>
+    <MSBuild Projects="@(_RuntimeListProjects)" Targets="Restore" Properties="$(_LocalListsRestoreProperties)" BuildInParallel="true" />
+    <MSBuild Projects="@(_RuntimeListProjects)" Targets="_GenerateFrameworkList" BuildInParallel="true" />
+  </Target>
+
+  <Target Name="_GenerateLocalFrameworkLists"
+      DependsOnTargets="_CreateLocalFrameworkLists">
+    <ItemGroup>
+      <_FrameworkListProjects Include="$(MSBuildThisFileDirectory)Microsoft.Android.Ref.proj"
+          AdditionalProperties="AndroidApiLevel=%(_FrameworkListOutputs.AndroidApiLevel);IntermediateOutputPath=%(_FrameworkListOutputs.RelativeDir);BaseIntermediateOutputPath=$(_LocalListsObjDir)Ref.%(_FrameworkListOutputs.AndroidApiLevel)\" />
+    </ItemGroup>
+    <MSBuild Projects="@(_FrameworkListProjects)" Targets="Restore" Properties="$(_LocalListsRestoreProperties)" BuildInParallel="true" />
+    <MSBuild Projects="@(_FrameworkListProjects)" Targets="_GenerateFrameworkList" BuildInParallel="true" />
   </Target>
 
   <Target Name="PackLocalTemplates"

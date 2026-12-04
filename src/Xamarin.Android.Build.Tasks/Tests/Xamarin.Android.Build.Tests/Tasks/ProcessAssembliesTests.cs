@@ -98,12 +98,11 @@ namespace Xamarin.Android.Build.Tests
 			foreach (string name in new [] { "first", "second" }) {
 				string root = Path.Combine (directory, name);
 				bool android = name == "first";
-				CollectionAssert.AreEqual (new [] {
+				Assert.AreSequenceEqual (new [] {
 					$"library.dll|{name}-first|{android}",
 					$"library.dll|{name}-second|{android}",
 				}, File.ReadAllLines (Path.Combine (root, "assemblies.txt")));
-				CollectionAssert.AreEqual (android ? new [] { "extra.pdb", "library.pdb" } : [],
-					File.ReadAllLines (Path.Combine (root, "symbols.txt")));
+				Assert.AreSequenceEqual (android ? new [] { "extra.pdb", "library.pdb" } : [], File.ReadAllLines (Path.Combine (root, "symbols.txt")));
 				Assert.IsTrue (dotnet.LastBuildOutput.Any (line =>
 					line.Contains ("XAPRAS7028") && line.Contains (Path.Combine (root, "missing.dll"))),
 					$"Missing file diagnostic for {name}");
@@ -123,7 +122,7 @@ namespace Xamarin.Android.Build.Tests
 				InputAssemblies = [new TaskItem ("missing.dll"), present],
 			};
 			Assert.IsTrue (task.Execute ());
-			CollectionAssert.AreEqual (new [] { present }, task.OutputAssemblies);
+			Assert.AreSequenceEqual (new [] { present }, task.OutputAssemblies);
 			Assert.AreEqual ("", present.GetMetadata ("HasMonoAndroidReference"));
 		}
 

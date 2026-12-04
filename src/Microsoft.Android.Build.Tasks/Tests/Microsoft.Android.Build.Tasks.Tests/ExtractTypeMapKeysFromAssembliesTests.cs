@@ -77,12 +77,12 @@ public class ExtractTypeMapKeysFromAssembliesTests : IDisposable
 
 		Assert.IsTrue (task.Execute ());
 		byte [] expected = new UTF8Encoding (false).GetBytes ("test/Alias\ntest/Alpha\ntest/Outer$Inner\ntest/Zebra\ntest/\u00e9clair\n");
-		CollectionAssert.AreEqual (expected, File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
 
 		File.SetLastWriteTimeUtc (task.OutputFile, new DateTime (2000, 1, 1));
 		task.LinkedAssemblies = task.LinkedAssemblies.Reverse ().ToArray ();
 		Assert.IsTrue (task.Execute ());
-		CollectionAssert.AreEqual (expected, File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
 		Assert.IsTrue (File.GetLastWriteTimeUtc (task.OutputFile).Year > 2000);
 	}
 
@@ -155,7 +155,7 @@ public class ExtractTypeMapKeysFromAssembliesTests : IDisposable
 		var (task, engine) = CreateTask (Emit ("Map", Entry (key)));
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
-		CollectionAssert.AreEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
@@ -410,7 +410,7 @@ public class ExtractTypeMapKeysFromAssembliesTests : IDisposable
 			Assert.AreEqual (1, blob.ReadUInt16 ());
 			keys.Add (blob.ReadSerializedString () ?? throw new InvalidOperationException ());
 		}
-		CollectionAssert.AreEqual (new [] { "test/Alias[0]", "test/Surviving", "test/Unconditional" }, keys.OrderBy (k => k, StringComparer.Ordinal).ToArray ());
+		Assert.AreSequenceEqual (new [] { "test/Alias[0]", "test/Surviving", "test/Unconditional" }, keys.OrderBy (k => k, StringComparer.Ordinal).ToArray ());
 	}
 
 	string EmitStub (string name)

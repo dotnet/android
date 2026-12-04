@@ -290,7 +290,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (engine.MetadataAccessBeforeYield, "Resolve API metadata on the calling thread before yielding.");
 			Assert.IsTrue (engine.Yielded);
 			Assert.IsNotNull (engine.Versions);
-			CollectionAssert.Contains (engine.Versions.FrameworkDirectories.ToArray (), referencePath);
+			Assert.Contains (referencePath, engine.Versions.FrameworkDirectories.ToArray ());
 			Assert.IsTrue (File.Exists (outputFile + "-arm64-v8a"));
 			Assert.IsTrue (File.Exists (outputFile + "-x86_64"));
 			Assert.AreEqual (0, errors.Count, "There should be no errors.");

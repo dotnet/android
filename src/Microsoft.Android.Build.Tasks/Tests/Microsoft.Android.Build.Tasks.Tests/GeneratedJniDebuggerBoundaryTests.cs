@@ -45,8 +45,7 @@ public class GeneratedJniDebuggerBoundaryTests
 		var method = GetProxy (assembly).Methods.Single (m => m.Name == "nctor_0_uco");
 		AssertBoundary (method);
 		Assert.AreEqual ("System.Void", method.ReturnType.FullName);
-		CollectionAssert.AreEqual (new [] { "System.IntPtr", "System.IntPtr" },
-			method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
+		Assert.AreSequenceEqual (new [] { "System.IntPtr", "System.IntPtr" }, method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
 
 		var handler = method.Body.ExceptionHandlers.Single (h => h.HandlerType == ExceptionHandlerType.Catch);
 		var activation = method.Body.Instructions.Where (i => i.Offset >= handler.TryStart.Offset && i.Offset < handler.TryEnd.Offset).ToArray ();
@@ -62,7 +61,7 @@ public class GeneratedJniDebuggerBoundaryTests
 			string [] expectedParameters = matchingManagedCtor ? [] : javaInterop
 				? new [] { "Java.Interop.JniObjectReference&", "Java.Interop.JniObjectReferenceOptions" }
 				: new [] { "System.IntPtr", "Android.Runtime.JniHandleOwnership" };
-			CollectionAssert.AreEqual (expectedParameters, ctorReference.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
+			Assert.AreSequenceEqual (expectedParameters, ctorReference.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
 		}
 		Assert.IsFalse (GetProxy (assembly).Methods.Single (m => m.Name == "CreateInstance")
 			.CustomAttributes.Any (a => a.AttributeType.FullName == DebuggerAttribute),
@@ -85,8 +84,7 @@ public class GeneratedJniDebuggerBoundaryTests
 		using var assembly = AssemblyDefinition.ReadAssembly (stream);
 		var method = GetProxy (assembly).Methods.Single (m => m.Name == "nctor_0_uco");
 		AssertBoundary (method);
-		CollectionAssert.AreEqual (new [] { "System.IntPtr", "System.IntPtr", "System.Byte", "System.IntPtr", "System.IntPtr" },
-			method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
+		Assert.AreSequenceEqual (new [] { "System.IntPtr", "System.IntPtr", "System.Byte", "System.IntPtr", "System.IntPtr" }, method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
 		AssertCallInsideTry (method, "GetActivationPeer");
 		AssertCallInsideTry (method, "SetActivationPeerReference");
 		AssertCallInsideTry (method, "GetString");
@@ -128,8 +126,7 @@ public class GeneratedJniDebuggerBoundaryTests
 		foreach (var method in GetProxy (assembly).Methods.Where (m => m.Name.EndsWith ("_uco", StringComparison.Ordinal))) {
 			AssertBoundary (method);
 			Assert.AreEqual (abiReturn, method.ReturnType.FullName);
-			CollectionAssert.AreEqual (new [] { "System.IntPtr", "System.IntPtr", "System.Byte", "System.IntPtr", "System.IntPtr" },
-				method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
+			Assert.AreSequenceEqual (new [] { "System.IntPtr", "System.IntPtr", "System.Byte", "System.IntPtr", "System.IntPtr" }, method.Parameters.Select (p => p.ParameterType.FullName).ToArray ());
 			AssertCallInsideTry (method, "GetString");
 			AssertCallInsideTry (method, "GetArray");
 			var copyBack = AssertCallInsideTry (method, "CopyArray");
@@ -174,7 +171,7 @@ public class GeneratedJniDebuggerBoundaryTests
 		Assert.IsEmpty (attribute.ConstructorArguments);
 		Assert.IsEmpty (attribute.Properties);
 		Assert.IsEmpty (attribute.Fields);
-		CollectionAssert.AreEqual (new byte [] { 1, 0, 0, 0 }, attribute.GetBlob ());
+		Assert.AreSequenceEqual (new byte [] { 1, 0, 0, 0 }, attribute.GetBlob ());
 		Assert.AreEqual (1, method.CustomAttributes.Count (a => a.AttributeType.FullName == UcoAttribute));
 		Assert.IsTrue (method.IsPublic && method.IsStatic);
 		Assert.IsTrue (method.Body.InitLocals, "Early exit and handled exceptions retain default ABI returns.");

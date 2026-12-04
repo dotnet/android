@@ -102,7 +102,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		File.Delete (OutputPath);
 		Assert.IsTrue (CreateTask (deterministic, isApplication).Execute ());
 		if (deterministic) {
-			CollectionAssert.AreEqual (first, File.ReadAllBytes (OutputPath));
+			Assert.AreSequenceEqual (first, File.ReadAllBytes (OutputPath));
 			Assert.AreEqual (firstMvid, ReadMvid ());
 		} else {
 			Assert.AreNotEqual (firstMvid, ReadMvid ());
@@ -135,7 +135,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			var assembly = context.LoadFromStream (image);
 			File.Delete (OutputPath);
 			Assert.AreEqual (new Version (1, 0, 0, 0), assembly.GetName ().Version);
-			CollectionAssert.AreEqual (Convert.FromHexString ("1e9360d6629057ee"), assembly.GetName ().GetPublicKeyToken ());
+			Assert.AreSequenceEqual (Convert.FromHexString ("1e9360d6629057ee"), assembly.GetName ().GetPublicKeyToken ());
 			var propertyType = assembly.GetType ($"{DesignerNamespace}.Resource+String", throwOnError: true)
 				?? throw new InvalidOperationException ();
 			var constantType = assembly.GetType ($"{DesignerNamespace}.ResourceConstant+String", throwOnError: true)
@@ -152,13 +152,13 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			var property = styleable.GetProperty ("TestView") ?? throw new InvalidOperationException ();
 			var first = (int []) (property.GetValue (null) ?? throw new InvalidOperationException ());
 			var second = (int []) (property.GetValue (null) ?? throw new InvalidOperationException ());
-			CollectionAssert.AreEqual (new [] { 0x01010001, 0x7f030001, -1 }, first);
+			Assert.AreSequenceEqual (new [] { 0x01010001, 0x7f030001, -1 }, first);
 			Assert.AreNotSame (first, second, "Each array getter must allocate a new array.");
 			var constants = assembly.GetType ($"{DesignerNamespace}.ResourceConstant+Styleable") ?? throw new InvalidOperationException ();
 			var field = constants.GetField ("TestView") ?? throw new InvalidOperationException ();
-			CollectionAssert.AreEqual (first, (int []) (field.GetValue (null) ?? throw new InvalidOperationException ()));
+			Assert.AreSequenceEqual (first, (int []) (field.GetValue (null) ?? throw new InvalidOperationException ()));
 			Assert.AreSame (field.GetValue (null), field.GetValue (null), "Constant arrays must be initialized only once.");
-			CollectionAssert.AreEqual (new [] { 0x7f030001 }, (int []) (constants.GetField ("AnotherView")?.GetValue (null) ?? throw new InvalidOperationException ()));
+			Assert.AreSequenceEqual (new [] { 0x7f030001 }, (int []) (constants.GetField ("AnotherView")?.GetValue (null) ?? throw new InvalidOperationException ()));
 			Assert.AreEqual (1, styleable.GetProperty ("TestView_enabled")?.GetValue (null));
 			Assert.IsFalse (constants.Attributes.HasFlag (TypeAttributes.BeforeFieldInit));
 			var resource = assembly.GetType ($"{DesignerNamespace}.Resource") ?? throw new InvalidOperationException ();
@@ -241,7 +241,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			Assert.Contains ("Skipping target \"_GenerateResourceDesignerAssembly\"", output, "An unchanged framework should skip generation.");
 			AssertTargetFramework (version);
 			Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (OutputPath), "A no-op build should preserve the designer timestamp.");
-			CollectionAssert.AreEqual (image, File.ReadAllBytes (OutputPath), "A no-op build should preserve the designer contents.");
+			Assert.AreSequenceEqual (image, File.ReadAllBytes (OutputPath), "A no-op build should preserve the designer contents.");
 			Assert.AreEqual (rtxtTimestamp, File.GetLastWriteTimeUtc (RtxtPath), "Retargeting should not touch R.txt.");
 		}
 
@@ -259,7 +259,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var reference = reader.GetAssemblyReference (referenceHandle);
 		Assert.AreEqual ("System.Runtime", reader.GetString (reference.Name));
 		Assert.AreEqual (new Version (version, 0, 0, 0), reference.Version);
-		CollectionAssert.AreEqual (Convert.FromHexString ("b03f5f7f11d50a3a"), reader.GetBlobBytes (reference.PublicKeyOrToken));
+		Assert.AreSequenceEqual (Convert.FromHexString ("b03f5f7f11d50a3a"), reader.GetBlobBytes (reference.PublicKeyOrToken));
 		foreach (var handle in reader.TypeReferences)
 			Assert.AreEqual ((EntityHandle) referenceHandle, reader.GetTypeReference (handle).ResolutionScope);
 		var frameworkAttribute = reader.GetAssemblyDefinition ().GetCustomAttributes ().Single (handle => {
@@ -300,7 +300,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var lastWrite = File.GetLastWriteTimeUtc (OutputPath);
 		File.SetLastWriteTimeUtc (RtxtPath, lastWrite.AddSeconds (1));
 		Assert.IsTrue (CreateTask ().Execute ());
-		CollectionAssert.AreEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreSequenceEqual (original, File.ReadAllBytes (OutputPath));
 		Assert.AreEqual (lastWrite, File.GetLastWriteTimeUtc (OutputPath));
 		using (var stream = File.OpenRead (OutputPath))
 		using (var pe = new PEReader (stream)) {
@@ -310,7 +310,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		File.AppendAllText (RtxtPath, "\nint string added 0x7f010003\n");
 		File.SetLastWriteTimeUtc (RtxtPath, lastWrite.AddSeconds (1));
 		Assert.IsTrue (CreateTask ().Execute ());
-		CollectionAssert.AreNotEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreNotSequenceEqual (original, File.ReadAllBytes (OutputPath));
 		Assert.AreNotEqual (originalMvid, ReadMvid ());
 	}
 
@@ -322,7 +322,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var original = File.ReadAllBytes (OutputPath);
 		File.Delete (OutputPath);
 		Assert.IsTrue (task.Execute ());
-		CollectionAssert.AreEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreSequenceEqual (original, File.ReadAllBytes (OutputPath));
 	}
 
 	[TestMethod]
@@ -405,8 +405,8 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 				var propertyValue = properties.GetProperty (resource.Identifier)?.GetValue (null);
 				var fieldValue = constants.GetField (resource.Identifier)?.GetValue (null);
 				if (resource.Type == Xamarin.Android.Tasks.RType.Array) {
-					CollectionAssert.AreEqual (resource.Ids, (int []) (propertyValue ?? throw new InvalidOperationException ()));
-					CollectionAssert.AreEqual (resource.Ids, (int []) (fieldValue ?? throw new InvalidOperationException ()));
+					Assert.AreSequenceEqual (resource.Ids, (int []) (propertyValue ?? throw new InvalidOperationException ()));
+					Assert.AreSequenceEqual (resource.Ids, (int []) (fieldValue ?? throw new InvalidOperationException ()));
 				} else {
 					Assert.AreEqual (resource.Id, propertyValue, resource.Key);
 					Assert.AreEqual (resource.Id, fieldValue, resource.Key);

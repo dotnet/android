@@ -46,8 +46,7 @@ public class GoogleSdkRequirementsTests
 	{
 		WriteManifest (minimum, target);
 		var (logger, instance) = Build (compile);
-		CollectionAssert.AreEqual (expectedCodes.Split (';', StringSplitOptions.RemoveEmptyEntries), logger.Warnings.Select (warning => warning.Code).ToArray (),
-			string.Join (Environment.NewLine, logger.Warnings.Select (warning => warning.Message)));
+		Assert.AreSequenceEqual (expectedCodes.Split (';', StringSplitOptions.RemoveEmptyEntries), logger.Warnings.Select (warning => warning.Code).ToArray (), string.Join (Environment.NewLine, logger.Warnings.Select (warning => warning.Message)));
 		Assert.AreEqual (1, logger.Tasks.Count (task => task == "ReadAndroidManifest"));
 		foreach (var warning in logger.Warnings) {
 			string first = instance.GetPropertyValue (warning.Code == "XA1007" ? "_AndroidManifestMinimumSdkVersion" : "_AndroidManifestCompileSdkVersion");
@@ -73,8 +72,7 @@ public class GoogleSdkRequirementsTests
 	{
 		WriteManifest ("29", "27");
 		var (logger, _) = Build ("28", reuseRead: true);
-		CollectionAssert.AreEqual (new [] { "XA1006", "XA1007" }, logger.Warnings.Select (warning => warning.Code).ToArray (),
-			string.Join (Environment.NewLine, logger.Warnings.Select (warning => warning.Message)));
+		Assert.AreSequenceEqual (new [] { "XA1006", "XA1007" }, logger.Warnings.Select (warning => warning.Code).ToArray (), string.Join (Environment.NewLine, logger.Warnings.Select (warning => warning.Message)));
 		Assert.AreEqual (1, logger.Tasks.Count (task => task == "ReadAndroidManifest"), "The check must not parse the manifest again.");
 	}
 
@@ -83,7 +81,7 @@ public class GoogleSdkRequirementsTests
 	{
 		WriteManifest ("29", "27");
 		var (logger, instance) = Build ("28", warningsAsErrors: true);
-		CollectionAssert.AreEqual (new [] { "XA1006", "XA1007" }, logger.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { "XA1006", "XA1007" }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual ("true", instance.GetPropertyValue ("CheckCompleted"));
 	}
 
