@@ -164,6 +164,7 @@ namespace Java.Interop
 					JniObjectReferenceOptions transfer)
 			{
 				var jniTypeName = JniEnvironment.Types.GetJniTypeNameFromClass (klass);
+				Type? unconstructableType = null;
 
 				while (jniTypeName != null) {
 					JniTypeSignature sig;
@@ -178,6 +179,7 @@ namespace Java.Interop
 							JniObjectReference.Dispose (ref klass);
 							return peer;
 						}
+						unconstructableType ??= type;
 					}
 
 					var super   = JniEnvironment.Types.GetSuperclass (klass);
@@ -189,6 +191,11 @@ namespace Java.Interop
 					klass      = super;
 				}
 				JniObjectReference.Dispose (ref klass, JniObjectReferenceOptions.CopyAndDispose);
+
+				// A Java callable wrapper's methods call back into its managed type, so the targetType Invoker
+				// would re-enter this lookup on every call until the stack overflows. Mono throws here instead.
+				if (unconstructableType != null)
+					return null;
 
 				return TryCreatePeerInstance (ref reference, transfer, targetType);
 
