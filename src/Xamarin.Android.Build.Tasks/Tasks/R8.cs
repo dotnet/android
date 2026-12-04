@@ -5,7 +5,10 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using Microsoft.Android.Build.Tasks;
+using Mono.Cecil;
 
 namespace Xamarin.Android.Tasks
 {
@@ -42,6 +45,13 @@ namespace Xamarin.Android.Tasks
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
 		// therefore absent from the acw-map, so they must be kept explicitly when shrinking is enabled.
 		public ITaskItem []? JavaSourceFiles { get; set; }
+
+		// mono.android.jar and the (trimmed) Mono.Android.dll that holds the managed peers of its classes.
+		public string? MonoPlatformJarPath { get; set; }
+		public ITaskItem []? MonoAndroidAssemblies { get; set; }
+
+		// Escape hatch: keep all of mono.android.jar with the wildcard rules used before.
+		public bool UseLegacyKeepRules { get; set; }
 
 		protected override string MainClass => "com.android.tools.r8.R8";
 
@@ -110,6 +120,52 @@ namespace Xamarin.Android.Tasks
 				}
 			}
 			return null;
+		}
+
+		// Classes in mono.android.jar are Java peers of types in Mono.Android.dll. Return the classes
+		// whose managed peers survive trimming, so R8 can remove the others.
+		IEnumerable<string> GetMonoPlatformJarPeers ()
+		{
+			if (MonoPlatformJarPath.IsNullOrEmpty () || MonoAndroidAssemblies == null || MonoAndroidAssemblies.Length == 0) {
+				return [];
+			}
+			var jarClasses = new HashSet<string> (StringComparer.Ordinal);
+			using (var jar = ZipFile.OpenRead (MonoPlatformJarPath)) {
+				foreach (var entry in jar.Entries) {
+					if (entry.FullName.EndsWith (".class", StringComparison.Ordinal)) {
+						jarClasses.Add (entry.FullName.Substring (0, entry.FullName.Length - ".class".Length).Replace ('/', '.'));
+					}
+				}
+			}
+			var peers = new SortedSet<string> (StringComparer.Ordinal);
+			foreach (var assemblyPath in MonoAndroidHelper.DistinctFilesByContent (MonoAndroidAssemblies.Select (a => a.ItemSpec))) {
+				using var assembly = AssemblyDefinition.ReadAssembly (assemblyPath);
+				foreach (var type in assembly.MainModule.Types) {
+					AddJarPeers (type, null, jarClasses, peers);
+				}
+			}
+			return peers;
+		}
+
+		// Use the [Register] name, else the name the Java callable wrapper generator gives Mono.Android types.
+		static void AddJarPeers (TypeDefinition type, string? parentJavaName, HashSet<string> jarClasses, SortedSet<string> peers)
+		{
+			string javaName;
+			var register = type.CustomAttributes.FirstOrDefault (a => a.AttributeType.FullName == "Android.Runtime.RegisterAttribute");
+			if (register != null && register.ConstructorArguments.Count > 0 && register.ConstructorArguments [0].Value is string name) {
+				javaName = name.Replace ('/', '.');
+			} else if (parentJavaName != null) {
+				javaName = $"{parentJavaName}_{type.Name}";
+			} else {
+				javaName = $"{type.Namespace.ToLowerInvariant ()}.{type.Name}";
+			}
+			javaName = javaName.Replace ('`', '_');
+			if (jarClasses.Contains (javaName)) {
+				peers.Add (javaName);
+			}
+			foreach (var nested in type.NestedTypes) {
+				AddJarPeers (nested, javaName, jarClasses, peers);
+			}
 		}
 
 		/// <summary>
@@ -187,6 +243,11 @@ namespace Xamarin.Android.Tasks
 						foreach (var java in GetUserJavaTypes ()) {
 							appcfg.WriteLine ($"-keep class {java} {{ *; }}");
 						}
+						if (!UseLegacyKeepRules) {
+							foreach (var java in GetMonoPlatformJarPeers ()) {
+								appcfg.WriteLine ($"-keep class {java} {{ *; <init>(...); }}");
+							}
+						}
 					}
 				}
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
@@ -200,6 +261,12 @@ namespace Xamarin.Android.Tasks
 						} else {
 							using var stream = GetEmbeddedResourceStream ("proguard_xamarin.cfg");
 							stream.CopyTo (xamcfg.BaseStream);
+							if (UseLegacyKeepRules) {
+								xamcfg.WriteLine ("-keep class mono.android.** { *; <init>(...); }");
+								xamcfg.WriteLine ("-keep class mono.java.** { *; <init>(...); }");
+								xamcfg.WriteLine ("-keep class mono.javax.** { *; <init>(...); }");
+								xamcfg.WriteLine ("-keep class xamarin.android.net.ServerCertificateCustomValidator_* { *; <init>(...); }");
+							}
 						}
 						if (IgnoreWarnings) {
 							xamcfg.WriteLine ("-ignorewarnings");
@@ -343,7 +410,7 @@ namespace Xamarin.Android.Tasks
 
 		Stream GetEmbeddedResourceStream (string resourceName)
 		{
-			var stream = GetType ().Assembly.GetManifestResourceStream (resourceName);
+			var stream = typeof (R8).Assembly.GetManifestResourceStream (resourceName);
 			if (stream == null) {
 				throw new InvalidOperationException ($"Missing embedded resource '{resourceName}'.");
 			}
