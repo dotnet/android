@@ -248,6 +248,8 @@ stages:
       emulatorMSBuildArgs: -p:TestAvdExtraBootArgs=-writable-system
       jobName: SystemApplicationTests
       jobTimeout: 120
+      jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+      useAgentJdkPath: false
       use1ESTemplate: false
       testSteps:
       - template: run-mstest-tests.yaml
