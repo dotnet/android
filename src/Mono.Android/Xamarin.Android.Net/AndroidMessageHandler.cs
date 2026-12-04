@@ -691,8 +691,13 @@ namespace Xamarin.Android.Net
 		/// TLS stapling.
 		/// Cannot be combined with a custom SSL socket factory.
 		/// </remarks>
-		public bool CheckCertificateRevocationList { get; set; } = false;
+		public bool CheckCertificateRevocationList {
+			get => _serverCertificateCustomValidator?.CheckCertificateRevocationList ?? false;
+			set => UpdateServerCertificateCustomValidator (value, ServerCertificateCustomValidationCallback);
+		}
 
+		// Created only by the property setters so that apps that never enable custom validation
+		// or revocation checking can trim the trust manager replacement code.
 		ServerCertificateCustomValidator? _serverCertificateCustomValidator = null;
 
 		/// <summary>
@@ -707,15 +712,19 @@ namespace Xamarin.Android.Net
 		public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateCustomValidationCallback
 		{
 			get => _serverCertificateCustomValidator?.Callback;
-			set {
-				if (value is null) {
-					_serverCertificateCustomValidator = null;
-				} else if (_serverCertificateCustomValidator is null) {
-					_serverCertificateCustomValidator = new ServerCertificateCustomValidator (value);
-				} else {
-					_serverCertificateCustomValidator.Callback = value;
-				}
+			set => UpdateServerCertificateCustomValidator (CheckCertificateRevocationList, value);
+		}
+
+		void UpdateServerCertificateCustomValidator (bool checkCertificateRevocationList, Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? callback)
+		{
+			if (!checkCertificateRevocationList && callback is null) {
+				_serverCertificateCustomValidator = null;
+				return;
 			}
+
+			_serverCertificateCustomValidator ??= new ServerCertificateCustomValidator ();
+			_serverCertificateCustomValidator.CheckCertificateRevocationList = checkCertificateRevocationList;
+			_serverCertificateCustomValidator.Callback = callback;
 		}
 
 		/// <summary>
@@ -1686,7 +1695,7 @@ namespace Xamarin.Android.Net
 			TrustManagerFactory? tmf = ConfigureTrustManagerFactory (keyStore);
 
 			// If there is no customization there is no point in changing the behavior of the default SSL socket factory.
-			if (tmf is null && kmf is null && !HasTrustedCerts && !HasServerCertificateCustomValidationCallback && !HasClientCertificates && !CheckCertificateRevocationList) {
+			if (tmf is null && kmf is null && !HasTrustedCerts && _serverCertificateCustomValidator is null && !HasClientCertificates) {
 				return;
 			}
 
@@ -1698,9 +1707,6 @@ namespace Xamarin.Android.Net
 
 		[MemberNotNullWhen (true, nameof(TrustedCerts))]
 		bool HasTrustedCerts => TrustedCerts?.Count > 0;
-
-		[MemberNotNullWhen (true, nameof(_serverCertificateCustomValidator))]
-		bool HasServerCertificateCustomValidationCallback => _serverCertificateCustomValidator is not null;
 
 		[MemberNotNullWhen (true, nameof(_clientCertificates))]
 		bool HasClientCertificates => _clientCertificates?.Count > 0;
@@ -1755,9 +1761,8 @@ namespace Xamarin.Android.Net
 
 			ITrustManager[]? trustManagers = tmf.GetTrustManagers ();
 
-			if (CheckCertificateRevocationList || HasServerCertificateCustomValidationCallback) {
-				trustManagers = ServerCertificateCustomValidator.ReplaceX509TrustManager (
-					trustManagers, requestMessage, CheckCertificateRevocationList, _serverCertificateCustomValidator?.Callback);
+			if (_serverCertificateCustomValidator is not null) {
+				trustManagers = _serverCertificateCustomValidator.ReplaceX509TrustManager (trustManagers, requestMessage);
 			}
 
 			return trustManagers;

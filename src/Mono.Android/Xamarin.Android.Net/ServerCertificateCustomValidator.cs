@@ -19,14 +19,15 @@ namespace Xamarin.Android.Net
 {
 	internal sealed class ServerCertificateCustomValidator
 	{
-		public IHostnameVerifier HostnameVerifier => AlwaysAcceptingHostnameVerifier.Instance;
+		// The custom callback reports hostname mismatches itself; otherwise keep the platform hostname verifier.
+		public IHostnameVerifier? HostnameVerifier => Callback is not null ? AlwaysAcceptingHostnameVerifier.Instance : null;
 
-		public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool> Callback { get; set; }
+		public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? Callback { get; set; }
 
-		public ServerCertificateCustomValidator (Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool> callback)
-		{
-			Callback = callback;
-		}
+		public bool CheckCertificateRevocationList { get; set; }
+
+		public ITrustManager[] ReplaceX509TrustManager (ITrustManager[]? trustManagers, HttpRequestMessage requestMessage)
+			=> ReplaceX509TrustManager (trustManagers, requestMessage, CheckCertificateRevocationList, Callback);
 
 		public static ITrustManager[] ReplaceX509TrustManager (
 			ITrustManager[]? trustManagers,
