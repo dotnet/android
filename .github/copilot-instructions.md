@@ -5,7 +5,7 @@
 ## Architecture
 - `src/Mono.Android/` - Android SDK bindings in C#
 - `src/Xamarin.Android.Build.Tasks/` - MSBuild tasks for Android apps  
-- `src/native/` - Native runtime (MonoVM/CoreCLR/NativeAOT)
+- `src/native/` - Native runtime hosts (CoreCLR/NativeAOT on `main`; MonoVM may remain on release branches)
 - `src/Java.Interop/`, `src/Java.Interop.Tools.*/` - JNI bindings and Java-to-.NET interop tooling
 - `src/Microsoft.Android.Build.BaseTasks/` - Shared MSBuild task infrastructure: `AndroidTask`, `AsyncTask`, NRT extensions, and common file/process utilities
 - `src/Xamarin.Android.Tools.AndroidSdk/` - Shared Android SDK/JDK discovery, `AdbRunner`, `EmulatorRunner`, and SDK info utilities
@@ -32,7 +32,7 @@ Never access nuget.org locally, including HTTP tools or package sources. Use the
 
 - **Check for existing work first:** search PRs and branches (`gh pr list --repo dotnet/android --state all --search "<keywords>"`, `git log origin/main --grep "<keywords>"`) and prior sessions; extend rather than redo, including before fanning out.
 - **Reuse before inventing:** look for an existing MSBuild, SDK, `global.json`, or Arcade mechanism, in-repo helper, or CI template first.
-- **Keep it simple:** smallest change; prefer deleting over layering; simplifications end with less code; no fallbacks, options, or abstractions without a caller. Leave unrelated cleanups for separate PRs, and keep the user's earlier decisions.
+- **Keep it simple:** smallest change; prefer deleting over layering; simplifications end with less code; no fallbacks, options, or abstractions without a caller. Leave unrelated cleanups for separate PRs, and keep the user's earlier decisions. For backports, follow the `backport` skill.
 - **Look up dependencies, don't guess URLs:** for .NET source matching our pins, search the VMR at the `Sha` in `eng/Version.Details.xml` (`gh search code --repo dotnet/dotnet "<symbol>"`, `gh api "repos/dotnet/dotnet/contents/<path>?ref=<sha>"`); for package versions, `dotnet package search <id> --exact-match --prerelease --source <feed from NuGet.config>`; for MS Learn, `microsoft_docs_search`.
 - **Ask before adding** workflows, scripts, `.editorconfig`/`Directory.*` files, tests for build scripts, or build-time-generated files.
 - **Measure performance claims** before and after with the same configuration; drop changes without a measured win.
@@ -91,7 +91,7 @@ Follow [Unsafe code best practices](https://learn.microsoft.com/dotnet/standard/
 Enable NRT for new code. Don't convert existing code to NRT unless asked. When enabling:
 
 - Add `#nullable enable` as the first line of new files unless the project enables `Nullable`. For new code in existing files, enable it locally without changing the surrounding nullable context.
-- Never use `!` (null-forgiving), in tests too: make `[SetUp]` fields nullable, or copy to a local after `Assert.IsNotNull`.
+- Never use `!` (null-forgiving), in tests too: make `[TestInitialize]`-initialized fields nullable, or copy to a local after `Assert.IsNotNull`.
 - Check `null` at entry points: `ArgumentNullException.ThrowIfNull` on .NET 10+, `throw new ArgumentNullException (nameof (x))` on `netstandard2.0`.
 - MSBuild tasks: `[Required]` properties are non-nullable with a default (`= ""`, `= []`); other and `[Output]` properties are nullable.
 - On `netstandard2.0`, use the `str.IsNullOrEmpty ()`/`str.IsNullOrWhiteSpace ()` extensions instead of the static `string` methods.
@@ -112,7 +112,7 @@ C# code uses tabs (not spaces) and Mono style (`.editorconfig`):
 
 ### Validate locally before pushing
 
-Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`make prepare && make leeroy`, or `build.cmd`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
+Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`make prepare && make leeroy`, or `build.cmd`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
 
 ### Adding tests
 
@@ -153,6 +153,28 @@ When diagnosing runtime, build, or test failures, follow these practices. They e
 - **Silent `am instrument`:** Check `adb logcat -d | grep -E 'FATAL|tombstone|signal'` for a native crash before assuming a hang.
 
 - **Confirm the runtime that ran.** `PublishAot=true` in Debug still uses CoreCLR unless `Optimize=true` or publishing; check `_AndroidRuntime` before claiming NativeAOT coverage.
+
+## Evidence Before Claims
+
+- Mark each non-trivial claim as **verified** (cite the command, test, or link) or as a **hypothesis**.
+- "No behavior change", "safe", "stuck", and "cannot pass" need a concrete check, such as a test, a minimal repro, or current state. If you cannot check, say so.
+- A clean diff, a quiet session, or an idle notification does not prove a stall; check recent activity and child sessions first. Ignore repeated idle notifications that contain nothing new.
+- Reproduce the behavior before criticizing code or a test. Verify results where the user will see them (installed app, not build output) against every stated requirement.
+
+## Performance Measurements
+
+- Before an A/B comparison, record the experiment contract: baseline and candidate commits, configuration and exact arguments, SDK, workload, device serial, and host load. Build the baseline from the baseline commit.
+- Compare only runs whose contracts match; otherwise rerun. Measure the population or time window the user requested, and ask before substituting another.
+- Tie each optimization to the trace frame or metric that motivated it. Keep the host otherwise idle, discard interrupted runs, and report inconclusive results (an interval including zero) as inconclusive.
+- **Select the device in every layer:** `adb -s <serial>` and `-p:AdbTarget="-s <serial>"` (or `-p:Device=<serial>`, which sets `AdbTarget` in `Xamarin.Android.Common.targets`). The `ADB_TARGET` environment variable reaches MSBuild only through the test harness (`SetDefaultTargetDevice()`), not plain `dotnet build`. Verify which device actually ran.
+- Check free disk and emulator storage before long builds, traces, or installs. Delete only outputs you created.
+
+## Agent Tool Usage
+
+- Shell waits are capped at 600 seconds. Stop processes with `kill <numeric PID>`, never `pkill`/`killall`. The local session store uses SQLite syntax.
+- A shell tool can report success while its command exits nonzero; check the exit code.
+- If a command or dependency is missing, probe once and change strategy; do not retry it.
+- In delegated prompts, quote the user's requirements and exclusions word for word and pass on known failing-test names. Before publishing a child's work, compare its diff with those exclusions and with sibling PRs.
 
 ## Troubleshooting
 - **Build:** See the `local-build` skill for SDK/NDK paths, stalls, SourceLink warnings, and disk space

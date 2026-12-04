@@ -126,11 +126,8 @@ sealed class AndroidConsoleInstrumentation : global::Android.App.Instrumentation
 
 		public override void Write (char value)
 		{
-			lock (buffer) {
-				buffer.Append (value);
-				if (value == '\n' || (buffer.Length >= MaxBufferedChars && !char.IsHighSurrogate (value)))
-					FlushBuffer ();
-			}
+			lock (buffer)
+				WriteToBuffer (value);
 		}
 
 		public override void Write (string? value)
@@ -138,16 +135,20 @@ sealed class AndroidConsoleInstrumentation : global::Android.App.Instrumentation
 			if (string.IsNullOrEmpty (value))
 				return;
 			lock (buffer) {
-				foreach (char c in value) {
-					buffer.Append (c);
-					if (c == '\n' || (buffer.Length >= MaxBufferedChars && !char.IsHighSurrogate (c)))
-						FlushBuffer ();
-				}
+				foreach (char c in value)
+					WriteToBuffer (c);
 			}
 		}
 
 		public override void Write (char[] chars, int index, int count) =>
 			Write (new string (chars, index, count));
+
+		void WriteToBuffer (char value)
+		{
+			buffer.Append (value);
+			if (value == '\n' || buffer.Length >= MaxBufferedChars)
+				FlushBuffer (char.IsHighSurrogate (value));
+		}
 
 		public override void Flush ()
 		{
@@ -155,13 +156,15 @@ sealed class AndroidConsoleInstrumentation : global::Android.App.Instrumentation
 				FlushBuffer ();
 		}
 
-		void FlushBuffer ()
+		void FlushBuffer (bool keepTrailingHighSurrogate = false)
 		{
-			if (buffer.Length == 0)
+			// Retain a possible first half of a surrogate pair for the next write.
+			int length = buffer.Length - (keepTrailingHighSurrogate ? 1 : 0);
+			if (length == 0)
 				return;
 			var status = new global::Android.OS.Bundle ();
-			status.PutString (key, global::System.Convert.ToBase64String (global::System.Text.Encoding.UTF8.GetBytes (buffer.ToString ())));
-			buffer.Clear ();
+			status.PutString (key, global::System.Convert.ToBase64String (global::System.Text.Encoding.UTF8.GetBytes (buffer.ToString (0, length))));
+			buffer.Remove (0, length);
 			instrumentation.SendStatus (global::Android.App.Result.Ok, status);
 		}
 	}

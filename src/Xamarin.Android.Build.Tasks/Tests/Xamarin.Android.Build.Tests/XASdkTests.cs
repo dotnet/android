@@ -293,7 +293,7 @@ namespace Xamarin.Android.Build.Tests
 			TestOutputDirectories [TestId] = templatePath;
 			var dotnet = new DotNetCLI (Path.Combine (templatePath, fileName));
 			Assert.IsTrue (dotnet.New (template), $"`dotnet new {template}` should succeed.");
-			CollectionAssert.AreEqual (new [] { fileName }, Directory.GetFiles (templatePath, "*.cs").Select (Path.GetFileName).ToArray ());
+			Assert.AreSequenceEqual (new [] { fileName }, Directory.GetFiles (templatePath, "*.cs").Select (Path.GetFileName).ToArray ());
 			Assert.IsEmpty (Directory.GetFiles (templatePath, "*.csproj", SearchOption.AllDirectories),
 				"The template should generate a file-based app, not a project.");
 		}
@@ -326,7 +326,7 @@ namespace Xamarin.Android.Build.Tests
 
 			var repoNuGetConfig = Path.Combine (XABuildPaths.TopDirectory, "NuGet.config");
 			var projectNuGetConfig = Path.Combine (dotnet.ProjectDirectory, "NuGet.config");
-			CollectionAssert.AreEqual (File.ReadAllBytes (repoNuGetConfig), File.ReadAllBytes (projectNuGetConfig));
+			Assert.AreSequenceEqual (File.ReadAllBytes (repoNuGetConfig), File.ReadAllBytes (projectNuGetConfig));
 
 			File.WriteAllBytes (Path.Combine (dotnet.ProjectDirectory, "foo.jar"), ResourceData.JavaSourceJarTestJar);
 			Assert.IsTrue (dotnet.New ("android-activity"), "`dotnet new android-activity` should succeed");

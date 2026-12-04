@@ -52,11 +52,11 @@ namespace Xamarin.Android.Build.Tests {
 				.GetMethods ()
 				.Select (h => reader.GetString (reader.GetMethodDefinition (h).Name))
 				.ToArray ();
-			CollectionAssert.Contains (globalMethods, "AssemblyDictionary");
+			Assert.Contains ("AssemblyDictionary", globalMethods);
 
 			// One group method per assembly, named after the assembly it describes.
 			var assemblyName = Path.GetFileNameWithoutExtension (InputAssembly);
-			CollectionAssert.Contains (globalMethods, $"Assemblies_{assemblyName}_1");
+			Assert.Contains ($"Assemblies_{assemblyName}_1", globalMethods);
 		}
 
 		[TestMethod]
@@ -70,7 +70,7 @@ namespace Xamarin.Android.Build.Tests {
 			var bytes = File.ReadAllBytes (outputFile);
 
 			Assert.IsTrue (CreateTask (outputFile).Execute (), "Second run should succeed.");
-			CollectionAssert.AreEqual (bytes, File.ReadAllBytes (outputFile), "Output should be byte-identical.");
+			Assert.AreSequenceEqual (bytes, File.ReadAllBytes (outputFile), "Output should be byte-identical.");
 		}
 
 		[TestMethod]

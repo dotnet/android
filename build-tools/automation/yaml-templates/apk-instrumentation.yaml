@@ -11,6 +11,55 @@ parameters:
   condition: succeeded()
 
 steps:
+- powershell: |
+    Write-Host "##vso[task.setvariable variable=AndroidTestBuildSucceeded]false"
+    $projectDir = Split-Path -Parent "${{ parameters.project }}"
+    $projectFile = Split-Path -Leaf "${{ parameters.project }}"
+    Push-Location $projectDir
+    if ([Environment]::OSVersion.Platform -eq "Unix") {
+        $DOTNET_ROOT = "${{ parameters.xaSourcePath }}/bin/${{ parameters.buildConfiguration }}/dotnet"
+        $env:PATH = "${DOTNET_ROOT}:$env:PATH"
+        $dotnetPath = "${DOTNET_ROOT}/dotnet"
+    } else {
+        $DOTNET_ROOT = "${{ parameters.xaSourcePath }}\bin\${{ parameters.buildConfiguration }}\dotnet"
+        $env:PATH = "${DOTNET_ROOT};$env:PATH"
+        $dotnetPath = "${DOTNET_ROOT}\dotnet.exe"
+    }
+    & $dotnetPath build $projectFile -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/build-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} ${{ parameters.extraBuildArgs }}
+    $buildExitCode = $LASTEXITCODE
+    if ($buildExitCode -eq 0) {
+        Write-Host "##vso[task.setvariable variable=AndroidTestBuildSucceeded]true"
+    }
+    Pop-Location
+    exit $buildExitCode
+  displayName: build ${{ parameters.testName }}
+  condition: ${{ parameters.condition }}
+  continueOnError: true
+
+- script: |
+    echo "##vso[task.setvariable variable=AndroidTestDeviceReady]false"
+    for ATTEMPT in {1..60}; do
+      # Older Android shells do not propagate exit codes, so require a success marker.
+      if READY_OUTPUT="$(adb shell '
+        [ "$(getprop sys.boot_completed)" = "1" ] &&
+        service check package | grep -q ": found" &&
+        service check activity | grep -q ": found" &&
+        pm path com.android.shell | grep -q "^package:" &&
+        echo framework-ready
+      ')" && [ "$(printf '%s' "$READY_OUTPUT" | tr -d '\r')" = "framework-ready" ]; then
+        echo "Android framework is ready."
+        echo "##vso[task.setvariable variable=AndroidTestDeviceReady]true"
+        exit 0
+      fi
+      echo "Waiting for Android boot, package and activity services ($ATTEMPT/60)..."
+      sleep 5
+    done
+    echo "##vso[task.logissue type=error]Android framework did not become ready before the test run."
+    exit 1
+  displayName: wait for Android readiness ${{ parameters.testName }}
+  condition: and(${{ parameters.condition }}, eq(variables['AndroidTestBuildSucceeded'], 'true'))
+  timeoutInMinutes: 6
+
   # Run dotnet test from the project directory so it finds the project-local
   # global.json with "test": { "runner": "Microsoft.Testing.Platform" }.
   # This enables MTP mode, which uses RunCommand/RunArguments to invoke
@@ -29,10 +78,10 @@ steps:
         $env:PATH = "${DOTNET_ROOT};$env:PATH"
         $dotnetPath = "${DOTNET_ROOT}\dotnet.exe"
     }
-    & $dotnetPath test $projectFile -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/run-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} --results-directory $resultsDir --report-trx --report-trx-filename ${{ parameters.testName }}.trx --output Detailed ${{ parameters.extraBuildArgs }}
+    & $dotnetPath test $projectFile --no-build -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/run-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} --results-directory $resultsDir --report-trx --report-trx-filename ${{ parameters.testName }}.trx --output Detailed ${{ parameters.extraBuildArgs }}
     Pop-Location
   displayName: run ${{ parameters.testName }}
-  condition: ${{ parameters.condition }}
+  condition: and(${{ parameters.condition }}, eq(variables['AndroidTestBuildSucceeded'], 'true'), eq(variables['AndroidTestDeviceReady'], 'true'))
   continueOnError: true
 
   # If the install above failed, snapshot device state so we can classify WHY on
@@ -53,7 +102,7 @@ steps:
     echo "===== end device state ====="
     exit 0
   displayName: diagnose install failure ${{ parameters.testName }}
-  condition: failed()
+  condition: or(failed(), eq(variables['Agent.JobStatus'], 'SucceededWithIssues'))
   continueOnError: true
   timeoutInMinutes: 3
 

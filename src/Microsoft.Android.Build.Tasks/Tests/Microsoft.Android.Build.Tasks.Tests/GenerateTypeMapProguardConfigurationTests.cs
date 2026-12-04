@@ -33,7 +33,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 			"-keep class test.Caf\u00e9\n-keep interface test.Caf\u00e9\n" +
 			"-keep class test.Outer$Inner\n-keep interface test.Outer$Inner\n" +
 			"-keep class test.\U00010428Peer\n-keep interface test.\U00010428Peer\n";
-		CollectionAssert.AreEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
@@ -141,7 +141,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		retry.OutputFile = output;
 		Assert.IsTrue (retry.Execute ());
 		Assert.AreEqual (members
-			? "-keepclassmembers class test.Live { *; }\n-keepclassmembers interface test.Live { *; }\n"
+			? "-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }\n-keepclassmembers class test.Live { public protected *; native <methods>; }\n-keepclassmembers interface test.Live { public protected *; native <methods>; }\n"
 			: "-keep class test.Live\n-keep interface test.Live\n", File.ReadAllText (output));
 		Assert.IsGreaterThan (old, File.GetLastWriteTimeUtc (output));
 	}
@@ -232,9 +232,10 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 
 		Assert.IsTrue (task.Execute ());
 		Assert.AreEqual (
-			"-keepclassmembers class test.Base { *; }\n-keepclassmembers interface test.Base { *; }\n" +
-			"-keepclassmembers class test.Contract { *; }\n-keepclassmembers interface test.Contract { *; }\n" +
-			"-keepclassmembers class test.Peer { *; }\n-keepclassmembers interface test.Peer { *; }\n",
+			"-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }\n" +
+			"-keepclassmembers class test.Base { public protected *; native <methods>; }\n-keepclassmembers interface test.Base { public protected *; native <methods>; }\n" +
+			"-keepclassmembers class test.Contract { public protected *; native <methods>; }\n-keepclassmembers interface test.Contract { public protected *; native <methods>; }\n" +
+			"-keepclassmembers class test.Peer { public protected *; native <methods>; }\n-keepclassmembers interface test.Peer { public protected *; native <methods>; }\n",
 			File.ReadAllText (task.OutputFile));
 	}
 

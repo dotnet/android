@@ -45,7 +45,7 @@ public class ComputeRunArgumentsDiscoveryTests
 	{
 		WriteManifest ("", "");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
@@ -58,7 +58,7 @@ public class ComputeRunArgumentsDiscoveryTests
 	{
 		WriteManifest ("", $"<instrumentation {attributes} /><instrumentation android:name='.Second' />");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code).ToArray ());
+		Assert.AreSequenceEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
@@ -103,7 +103,7 @@ public class ComputeRunArgumentsDiscoveryTests
 			Assert.AreEqual (".Instrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
 			Assert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
 		} else {
-			CollectionAssert.AreEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code).ToArray ());
+			Assert.AreSequenceEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		}
 	}
 
@@ -123,17 +123,29 @@ public class ComputeRunArgumentsDiscoveryTests
 	}
 
 	[TestMethod]
-	public void ConsoleApplicationRunsEntryPointInstrumentation ()
+	[DataRow (false, "")]
+	[DataRow (true, "")]
+	[DataRow (true, "true")]
+	[DataRow (true, "false")]
+	public void ConsoleApplicationRunsEntryPointInstrumentation (bool runTarget, string waitForExit)
 	{
 		File.WriteAllText (ManifestFile, "not XML");
 		var (logger, instance) = Build (properties: new Dictionary<string, string> {
 			["_AndroidConsoleApplication"] = "true",
 			["_AndroidRunExtraArgs"] = "--verbose",
-		});
+			["WaitForExit"] = waitForExit,
+		}, runTarget: runTarget);
 		Assert.AreEqual (0, ManifestReadCount (logger));
 		Assert.AreEqual ("net.dot.android.ConsoleInstrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
-		Assert.Contains ("--instrument \"net.dot.android.ConsoleInstrumentation\"", instance.GetPropertyValue ("RunArguments"));
-		Assert.EndsWith ("--verbose --console --", instance.GetPropertyValue ("RunArguments"));
+		string runArguments = instance.GetPropertyValue ("RunArguments");
+		Assert.Contains ("--instrument \"net.dot.android.ConsoleInstrumentation\"", runArguments);
+		if (runTarget) {
+			Assert.Contains ("--no-wait", runArguments);
+			Assert.DoesNotContain ("--console", runArguments);
+		} else {
+			Assert.DoesNotContain ("--no-wait", runArguments);
+			Assert.EndsWith ("--verbose --console --", runArguments);
+		}
 	}
 
 	[TestMethod]
@@ -238,7 +250,7 @@ public class ComputeRunArgumentsDiscoveryTests
 			new XElement (MSBuildNamespace + "Target", new XAttribute ("Name", "NoOp")));
 	}
 
-	(RunLogger Logger, ProjectInstance Instance) Build (bool useInstrumentation = false, bool expectedSuccess = true, Dictionary<string, string> properties = null)
+	(RunLogger Logger, ProjectInstance Instance) Build (bool useInstrumentation = false, bool expectedSuccess = true, Dictionary<string, string> properties = null, bool runTarget = false)
 	{
 		var propertyGroup = new XElement (MSBuildNamespace + "PropertyGroup",
 			new XElement (MSBuildNamespace + "IntermediateOutputPath", directory + Path.DirectorySeparatorChar),
@@ -255,7 +267,8 @@ public class ComputeRunArgumentsDiscoveryTests
 		root.FullPath = Path.Combine (directory, "Run.proj");
 		var instance = new ProjectInstance (root, globalProperties: null, toolsVersion: null, collection);
 		var logger = new RunLogger ();
-		bool success = instance.Build ("_AndroidComputeRunArguments", new [] { logger });
+		string[] targets = runTarget ? ["_AndroidPrepareRun", "_AndroidComputeRunArguments"] : ["_AndroidComputeRunArguments"];
+		bool success = instance.Build (targets, new [] { logger });
 		Assert.AreEqual (expectedSuccess, success,
 			string.Join (Environment.NewLine, logger.Errors.Select (error => $"{error.Code}: {error.Message}")));
 		return (logger, instance);

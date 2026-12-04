@@ -104,6 +104,9 @@ public class GenerateTrimmableTypeMap : AndroidTask
 
 	public string? AcwMapOutputFile { get; set; }
 
+	// Java names of the interface peers. R8 keeps 'implements' for these interfaces.
+	public string? JavaInterfacesOutputFile { get; set; }
+
 	public string? ApplicationRegistrationOutputFile { get; set; }
 
 	public string? GeneratedAssembliesListFile { get; set; }
@@ -306,6 +309,13 @@ public class GenerateTrimmableTypeMap : AndroidTask
 				Log.LogDebugMessage ($"Wrote merged acw-map.txt with {result.AllPeers.Count} types to {AcwMapOutputFile}.");
 			}
 
+			if (!JavaInterfacesOutputFile.IsNullOrEmpty ()) {
+				using var sw = MemoryStreamPool.Shared.CreateStreamWriter ();
+				AcwMapWriter.WriteInterfaces (sw, result.AllPeers);
+				sw.Flush ();
+				Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.GetAbsolutePath (JavaInterfacesOutputFile), TaskEnvironment);
+			}
+
 			// Generate ApplicationRegistration.java with registerNatives calls for
 			// Application/Instrumentation types whose static initializers were skipped.
 			if (!ApplicationRegistrationOutputFile.IsNullOrEmpty ()) {
@@ -441,7 +451,7 @@ public class GenerateTrimmableTypeMap : AndroidTask
 			}
 
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
-			string physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
+			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
 			string? dir = Path.GetDirectoryName (physicalOutputPath);
 			if (!string.IsNullOrEmpty (dir)) {
 				Directory.CreateDirectory (dir);
@@ -474,7 +484,7 @@ public class GenerateTrimmableTypeMap : AndroidTask
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
-			string physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
+			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
 			string? dir = Path.GetDirectoryName (physicalOutputPath);
 			if (!string.IsNullOrEmpty (dir)) {
 				Directory.CreateDirectory (dir);

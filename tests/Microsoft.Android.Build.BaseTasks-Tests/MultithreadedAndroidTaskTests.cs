@@ -42,7 +42,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			};
 			Assert.IsFalse (task.Execute ());
 			Assert.AreEqual ("XATEST7004", errors [0].Code);
-			StringAssert.Contains (errors [0].Message, "Invalid transform input.");
+			Assert.Contains ("Invalid transform input.", errors [0].Message);
 		}
 
 		[TestMethod]
@@ -75,9 +75,9 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 				Assert.AreEqual (1, errors.Count);
 				Assert.AreEqual (code, errors [0].Code);
 				if (OperatingSystem.IsWindows ()) {
-					StringAssert.StartsWith (errors [0].Message, "The file is locked by:");
-					StringAssert.Matches (errors [0].Message, new System.Text.RegularExpressions.Regex (@"\d+"));
-					StringAssert.EndsWith (errors [0].Message, error.ToString ());
+					Assert.StartsWith ("The file is locked by:", errors [0].Message);
+					Assert.MatchesRegex (new System.Text.RegularExpressions.Regex (@"\d+"), errors [0].Message);
+					Assert.EndsWith (error.ToString (), errors [0].Message);
 				} else {
 					Assert.AreEqual (error.ToString (), errors [0].Message);
 				}

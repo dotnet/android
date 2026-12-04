@@ -146,7 +146,7 @@ namespace Xamarin.Android.Build.Tests
 
 			expectedFiles.Sort(StringComparer.OrdinalIgnoreCase);
 
-			CollectionAssert.AreEquivalent (expectedFiles, files, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
+			Assert.AreSequenceEqual (expectedFiles, files, SequenceOrder.InAnyOrder, $"Expected: {string.Join (";", expectedFiles)}\n   Found: {string.Join (";", files)}");
 
 			var assemblyPath = Path.Combine (outputPath, $"{proj.ProjectName}.dll");
 			Assert.IsTrue (File.Exists (assemblyPath));
@@ -445,6 +445,7 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[DataRow (false, AndroidRuntime.NativeAOT)]
 		[DataRow (true, AndroidRuntime.CoreCLR)]
 		[DataRow (true, AndroidRuntime.NativeAOT)]
@@ -1005,15 +1006,20 @@ AAMMAAABzYW1wbGUvSGVsbG8uY2xhc3NQSwUGAAAAAAMAAwC9AAAA1gEAAAAA") });
 		}
 
 		[TestMethod]
-		[Ignore ("This test requires a minor API level (e.g. 37.1) as the stable target. Re-enable when a minor API level is added.")]
 		public void MinorApiLevelFallbackThrowsXA5207 ()
 		{
 			var stableApiLevel = XABuildConfig.AndroidLatestStableApiLevel;
+			if (stableApiLevel.Minor == 0) {
+				Assert.Inconclusive ("This test requires a minor API level as the stable target.");
+			}
 			// Verifies that when targeting a minor API level (like 36.1), we don't fall back to the major version (36)
 			// if the minor version platform is not installed. See: https://github.com/dotnet/android/issues/10720
 			var path = Path.Combine ("temp", TestName);
-			// Create a fake SDK with only android-36 (not android-36.1)
-			var AndroidSdkDirectory = CreateFauxAndroidSdkDirectory (Path.Combine (path, "android-sdk"), $"{stableApiLevel.Major}.0.0", [new ApiInfo { Id = $"{stableApiLevel.Major}" }]);
+			// Create a fake SDK with only the major platform.
+			var AndroidSdkDirectory = CreateFauxAndroidSdkDirectory (Path.Combine (path, "android-sdk"), $"{stableApiLevel.Major}.0.0", [
+				new ApiInfo { Id = $"{stableApiLevel.Major}" },
+				new ApiInfo { Id = $"{stableApiLevel.Major}.0" },
+			]);
 			var proj = new XamarinAndroidApplicationProject () {
 				IsRelease = true,
 				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android{stableApiLevel}",
@@ -1072,7 +1078,7 @@ namespace UnnamedProject
 
 		[TestMethod]
 		[CombinatorialData]
-		public void InvalidTargetPlatformVersion ([CombinatorialValues ("android33", "android99.0")] string platformVersion)
+		public void InvalidTargetPlatformVersion ([CombinatorialValues ("android33", "android37.0", "android37.1", "android99.0")] string platformVersion)
 		{
 			// This test runs on the default runtime, it's testing a runtime-agnostic feature.
 			var project = new XamarinAndroidApplicationProject {
@@ -1326,13 +1332,26 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 			}
 		}
 
+		static IEnumerable<TestDataRow<(bool enabled, bool isRelease, bool globalProperty, AndroidRuntime runtime)>> Get_AndroidEnableFastDeploymentData ()
+		{
+			foreach (bool enabled in new [] { true, false }) {
+				foreach (bool isRelease in new [] { true, false }) {
+					foreach (bool globalProperty in new [] { true, false }) {
+						yield return new ((enabled, isRelease, globalProperty, AndroidRuntime.CoreCLR)) {
+							TestCategories = globalProperty ? ["NightlyOnly"] : [],
+						};
+					}
+				}
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
+		[DynamicData (nameof (Get_AndroidEnableFastDeploymentData))]
 		public void AndroidEnableFastDeployment (
-			[CombinatorialValues (true, false)] bool enabled,
-			[CombinatorialValues (true, false)] bool isRelease,
-			[CombinatorialValues (true, false)] bool globalProperty,
-			[CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
+			bool enabled,
+			bool isRelease,
+			bool globalProperty,
+			AndroidRuntime runtime)
 		{
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
@@ -1383,6 +1402,7 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildOutsideVisualStudio ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -1704,6 +1724,7 @@ namespace UnnamedProject
 		}
 
 		[TestMethod]
+		[TestCategory ("NightlyOnly")]
 		[DynamicData (nameof (Get_EnvironmentVariablesData))]
 		public void EnvironmentVariables (string packageNamingPolicy, string diagnosticConfiguration, AndroidRuntime runtime, bool enableCrashReport, bool enableDiagnostics, string androidEnableProfiler)
 		{

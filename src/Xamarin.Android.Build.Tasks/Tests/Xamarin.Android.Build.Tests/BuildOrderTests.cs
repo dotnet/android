@@ -149,8 +149,7 @@ namespace Xamarin.Android.Build.Tests
 			var instance = new ProjectInstance (root, globalProperties: null, toolsVersion: null, collection);
 			Assert.IsTrue (instance.Build ("Build", []));
 			string [] expected = bootExpected ? ["Boot=" + device, "ABI=-s resolved-serial"] : ["ABI=-s selected-serial"];
-			CollectionAssert.AreEqual (expected, instance.GetItems ("DeviceBootTrace").Select (item => item.EvaluatedInclude).ToArray (),
-				"Only outer builds with Device should check it, once, before the ABI query.");
+			Assert.AreSequenceEqual (expected, instance.GetItems ("DeviceBootTrace").Select (item => item.EvaluatedInclude).ToArray (), "Only outer builds with Device should check it, once, before the ABI query.");
 		}
 
 	}

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -73,6 +74,80 @@ namespace Xamarin.Android.Build.Tests
 			bool didLaunch = WaitForActivityToStart (proj.PackageName, "MainActivity",
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds);
 			Assert.IsTrue (didLaunch, "Activity should have started.");
+		}
+
+		[TestMethod]
+		public void DotNetRunKeepsAppAarNativeLibrary ()
+		{
+			const string nativeLibrary = "libcardioDecider.so";
+			string aarEntry = $"jni/{DeviceAbi}/{nativeLibrary}";
+			string apkEntry = $"lib/{DeviceAbi}/{nativeLibrary}";
+			byte [] aarBytes;
+			using (var source = new ZipArchive (new MemoryStream (
+				XamarinAndroidCommonProject.GetResourceContents ("Xamarin.ProjectTools.Resources.Tests.card.io-5.3.0.aar")), ZipArchiveMode.Read))
+			using (var stream = new MemoryStream ()) {
+				var sourceEntry = source.GetEntry (aarEntry);
+				Assert.IsNotNull (sourceEntry, $"The test fixture should contain {aarEntry}.");
+				using (var aar = new ZipArchive (stream, ZipArchiveMode.Create, leaveOpen: true)) {
+					using (var manifest = new StreamWriter (aar.CreateEntry ("AndroidManifest.xml").Open ())) {
+						manifest.Write ("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.nativefixture" />""");
+					}
+					using var input = sourceEntry.Open ();
+					using var output = aar.CreateEntry (aarEntry).Open ();
+					input.CopyTo (output);
+				}
+				aarBytes = stream.ToArray ();
+			}
+
+			var library = new XamarinAndroidLibraryProject {
+				ProjectName = "Library",
+			};
+			library.Imports.Add (new Import ("TouchOutput.targets") {
+				TextContent = () => """
+					<Project>
+					  <Target Name="TouchOutput" AfterTargets="CopyFilesToOutputDirectory">
+					    <Touch Files="$(TargetPath)" />
+					  </Target>
+					</Project>
+					""",
+			});
+
+			const string packageName = "dotnetrunnativeaar";
+			var app = new XamarinAndroidApplicationProject (packageName: packageName) {
+				ProjectName = "App",
+			};
+			app.SetRuntime (AndroidRuntime.CoreCLR);
+			app.SetRuntimeIdentifiers ([DeviceAbi]);
+			app.AddReference (library);
+			app.OtherBuildItems.Add (new AndroidItem.AndroidLibrary ("native.aar") {
+				BinaryContent = () => aarBytes,
+				MetadataValues = "Bind=false",
+			});
+
+			var path = Path.Combine ("temp", TestName);
+			using var libraryBuilder = CreateDllBuilder (Path.Combine (path, library.ProjectName));
+			libraryBuilder.Save (library);
+			using var builder = CreateApkBuilder (Path.Combine (path, app.ProjectName), packageName: packageName);
+			builder.Save (app);
+
+			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, app.ProjectFilePath));
+			Assert.IsTrue (dotnet.Build (), "`dotnet build` should succeed.");
+			string apkPath = Path.Combine (Root, builder.ProjectDirectory, app.OutputPath, $"{app.PackageName}-Signed.apk");
+			using (var apk = ZipHelper.OpenZip (apkPath)) {
+				apk.AssertContainsEntry (apkPath, apkEntry);
+			}
+
+			string stamp = Path.Combine (Root, builder.ProjectDirectory, app.IntermediateOutputPath, "stamp", "_ResolveLibraryProjectImports.stamp");
+			string reference = Path.Combine (Root, libraryBuilder.ProjectDirectory, library.OutputPath, $"{library.ProjectName}.dll");
+			Assert.IsTrue (File.Exists (stamp), "The library import stamp should exist.");
+			Assert.IsTrue (File.Exists (reference), "The referenced library should exist.");
+			// Ensure the reference is newer even on filesystems with coarse timestamps.
+			File.SetLastWriteTimeUtc (stamp, File.GetLastWriteTimeUtc (reference).AddMinutes (-1));
+
+			Assert.IsTrue (dotnet.Run (), "`dotnet run --no-build` should succeed.");
+			using (var apk = ZipHelper.OpenZip (apkPath)) {
+				apk.AssertContainsEntry (apkPath, apkEntry);
+			}
 		}
 
 		[TestMethod]
@@ -271,7 +346,7 @@ namespace Xamarin.Android.Build.Tests
 					uncompressedNames.Add (assembly.Name);
 				}
 			}
-			CollectionAssert.IsSubsetOf (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
+			Assert.ContainsAll (new [] { "AssemblyStoreDeferredOne.dll", "AssemblyStoreDeferredTwo.dll" },
 				(compressed ? compressedNames : uncompressedNames).ToArray (),
 				$"Both concurrent first-load fixtures must actually be {(compressed ? "compressed" : "uncompressed")} in the installed package.");
 			if (compressed) {
@@ -2405,25 +2480,17 @@ namespace UnnamedProject
 
 		[TestMethod]
 		[CombinatorialData]
-		public void DotNetInstallAndRunPreviewAPILevels (
-				[CombinatorialValues (false, true)] bool isRelease,
-				[CombinatorialValues ("net12.0-android37.1", "net12.0-android37.2")] string targetFramework)
+		public void DotNetInstallAndRunLatestAPILevel ([CombinatorialValues (false, true)] bool isRelease)
 		{
-			var apiLevel = targetFramework.EndsWith ("37.1", StringComparison.Ordinal) ? "37.1" : "37.2";
-			var apiMinorVersion = apiLevel == "37.1" ? "1" : "2";
-			var permission = apiLevel == "37.1" ? "AccessHid" : "BindContentSafetyService";
-			var enablePreviewFeatures = apiLevel == "37.2";
+			var stableApiLevel = XABuildConfig.AndroidLatestStableApiLevel;
+			var apiLevel = stableApiLevel.ToString (stableApiLevel.Minor == 0 ? 1 : 2);
 			var proj = new XamarinAndroidApplicationProject () {
-				TargetFramework = targetFramework,
+				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android{apiLevel}",
 				IsRelease = isRelease,
 				ExtraNuGetConfigSources = {
 					Path.Combine (XABuildPaths.BuildOutputDirectory, "nuget-unsigned"),
 				}
 			};
-
-			if (enablePreviewFeatures) {
-				proj.SetProperty ("EnablePreviewFeatures", "true");
-			}
 
 			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
 
@@ -2431,25 +2498,15 @@ namespace UnnamedProject
 				.Replace ("//${AFTER_ONCREATE}", """
 				// The value `ignore` is not used.
 				#pragma warning disable 0219
-					if (OperatingSystem.IsAndroidVersionAtLeast (37, ${ANDROID_API_MINOR_VERSION})) {
-						var ignore = global::Android.Manifest.Permission.${ANDROID_PERMISSION};
+					if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
+						var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
 					}
 				#pragma warning restore 0219
-				""")
-				.Replace ("${ANDROID_API_MINOR_VERSION}", apiMinorVersion)
-				.Replace ("${ANDROID_PERMISSION}", permission);
+				""");
 
 			var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "`dotnet build` should succeed");
-
-			if (!enablePreviewFeatures) {
-				builder.AssertHasNoWarnings ();
-			} else {
-				// This warning is unfixable; see also the `<GetJavaPlatformJar/>` task, which always emits
-				// XA4211 when the API level is not a parsable veersion, which is the case for e.g. "CinnamonBun".
-				//
-				//  warning XA4211: AndroidManifest.xml //uses-sdk/@android:targetSdkVersion 'CinnamonBun' is less than $(TargetPlatformVersion) '37.0'. Using API-CinnamonBun for ACW compilation.
-			}
+			builder.AssertHasNoWarnings ();
 
 			RunProjectAndAssert (proj, builder);
 
@@ -2777,9 +2834,9 @@ namespace UnnamedProject
 			var installedPackages = standardOutput.Split (
 				new [] { '\r', '\n' },
 				StringSplitOptions.RemoveEmptyEntries);
-			CollectionAssert.DoesNotContain (
-				installedPackages,
+			Assert.DoesNotContain (
 				$"package:{packageName}",
+				installedPackages,
 				$"{packageName} should not remain installed.");
 		}
 
@@ -3334,6 +3391,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			string [] properties = [
 				$"AndroidNdkDirectory={AndroidNdkPath}",
 				"Configuration=Release",
+				$"Device={GetAttachedDeviceSerial ()}",
 			];
 			var projectDirectory = Path.Combine (XABuildPaths.TopDirectory, "samples", "NativeAOT");
 			try {
@@ -3422,6 +3480,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				runParameters.Add ("--report-trx");
 			else if (mode == "list")
 				runParameters.Add ("--list-tests");
+			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
@@ -3699,6 +3758,15 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 									Console.WriteLine ($"ARG{i}={Convert.ToBase64String (System.Text.Encoding.UTF8.GetBytes (args [i]))}");
 								Console.Write (new string ('x', 4095) + "\U0001F30D" + new string ('x', 1_000_000));
 								Console.WriteLine ("END_LARGE_OUTPUT");
+								Console.Write (new string ('\uD800', 175_000));
+								Console.Write ('\uD83C');
+								Console.Write ('\uDF0D');
+								Console.WriteLine ("END_SURROGATE_STRING");
+								for (int i = 0; i < 175_000; i++)
+									Console.Write ('\uD800');
+								Console.Write ('\uD83C');
+								Console.Write ('\uDF0D');
+								Console.WriteLine ("END_SURROGATE_CHARS");
 								break;
 							default:
 								throw new ArgumentException ($"Unknown scenario: {args [0]}");
@@ -3730,7 +3798,8 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 					("throw", 0, 134),
 					("thread-throw", 0, 134),
 				]);
-				if (returnType == "void" && runtime == AndroidRuntime.CoreCLR)
+				if ((returnType == "void" && runtime == AndroidRuntime.CoreCLR) ||
+						(returnType == "Task<int>" && runtime == AndroidRuntime.NativeAOT))
 					scenarios.Add (("output", 0, 0));
 			}
 
@@ -3757,6 +3826,10 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 					for (int i = 0; i < expectedArgs.Length; i++)
 						Assert.Contains ($"ARG{i + 2}={Convert.ToBase64String (Encoding.UTF8.GetBytes (expectedArgs [i]))}", outputText);
 					Assert.Contains (new string ('x', 4095) + "\U0001F30D" + new string ('x', 1_000_000) + "END_LARGE_OUTPUT", outputText);
+					Assert.IsTrue (outputText.Contains (new string ('\uFFFD', 175_000) + "\U0001F30D" + "END_SURROGATE_STRING", StringComparison.Ordinal),
+						"A string of unpaired surrogates should be streamed without losing the following surrogate pair.");
+					Assert.IsTrue (outputText.Contains (new string ('\uFFFD', 175_000) + "\U0001F30D" + "END_SURROGATE_CHARS", StringComparison.Ordinal),
+						"Unpaired surrogate characters should be streamed without losing the following surrogate pair.");
 				}
 				if (scenario.Mode == "throw" || scenario.Mode == "thread-throw") {
 					string message = scenario.Mode == "throw" ? "CONSOLE_MAIN_EXCEPTION" : "CONSOLE_THREAD_EXCEPTION";

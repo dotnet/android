@@ -26,8 +26,8 @@ partial class MonoAndroidHelper
 				return ReferenceEquals (x, y);
 			if (x.Exists != y.Exists || x.Length != y.Length)
 				return false;
-			string xHash = Files.HashFile (x.FullName);
-			string yHash = Files.HashFile (y.FullName);
+			string xHash = Files.HashFile (new AbsolutePath (x.FullName));
+			string yHash = Files.HashFile (new AbsolutePath (y.FullName));
 			return xHash == yHash;
 		}
 

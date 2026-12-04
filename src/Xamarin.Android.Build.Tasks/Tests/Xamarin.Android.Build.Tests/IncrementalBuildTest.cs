@@ -18,6 +18,8 @@ namespace Xamarin.Android.Build.Tests
 	[TestClass]
 	public class IncrementalBuildTest : BaseTest
 	{
+		static string HashFile (string path) => Files.HashFile (TaskEnvironment.Fallback.GetAbsolutePath (path));
+
 		[TestMethod]
 		public void AaptRulesRemainInR8ConfigurationAfterIncrementalBuild ()
 		{
@@ -340,15 +342,15 @@ namespace Xamarin.Android.Build.Tests
 					Path.Combine (outputDirectory, $"{proj.PackageName}-Signed.aab"),
 					Path.Combine (outputDirectory, $"{proj.PackageName}-Signed.apk"),
 				];
-				var packageHashes = packages.Select (Files.HashFile).ToArray ();
+				var packageHashes = packages.Select (HashFile).ToArray ();
 				var packageWriteTimes = packages.Select (File.GetLastWriteTimeUtc).ToArray ();
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "second build failed");
 				b.Output.AssertTargetIsSkipped ("CoreCompile");
 				b.Output.AssertTargetIsSkipped ("_Sign");
 				b.Output.AssertTargetIsSkipped (compilationTarget);
-				CollectionAssert.AreEqual (packageHashes, packages.Select (Files.HashFile).ToArray (), "An unchanged build should preserve package contents.");
-				CollectionAssert.AreEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build should not rewrite packages.");
+				Assert.AreSequenceEqual (packageHashes, packages.Select (HashFile).ToArray (), "An unchanged build should preserve package contents.");
+				Assert.AreSequenceEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build should not rewrite packages.");
 
 				// A timestamp-only touch can produce identical binaries and legitimately skip signing.
 				proj.MainActivity = proj.DefaultMainActivity.Replace ("count = 1;", "count = 2;");
@@ -361,17 +363,17 @@ namespace Xamarin.Android.Build.Tests
 					b.Output.AssertTargetIsPartiallyBuilt ("_CompressAssemblies");
 				}
 				for (int i = 0; i < packages.Length; i++) {
-					Assert.AreNotEqual (packageHashes [i], Files.HashFile (packages [i]), $"Changing reachable code should update {packages [i]}.");
+					Assert.AreNotEqual (packageHashes [i], HashFile (packages [i]), $"Changing reachable code should update {packages [i]}.");
 				}
-				packageHashes = packages.Select (Files.HashFile).ToArray ();
+				packageHashes = packages.Select (HashFile).ToArray ();
 				packageWriteTimes = packages.Select (File.GetLastWriteTimeUtc).ToArray ();
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "fourth build failed");
 				b.Output.AssertTargetIsSkipped ("CoreCompile");
 				b.Output.AssertTargetIsSkipped (compilationTarget);
 				b.Output.AssertTargetIsSkipped ("_Sign");
-				CollectionAssert.AreEqual (packageHashes, packages.Select (Files.HashFile).ToArray (), "An unchanged build after a code change should preserve package contents.");
-				CollectionAssert.AreEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build after a code change should not rewrite packages.");
+				Assert.AreSequenceEqual (packageHashes, packages.Select (HashFile).ToArray (), "An unchanged build after a code change should preserve package contents.");
+				Assert.AreSequenceEqual (packageWriteTimes, packages.Select (File.GetLastWriteTimeUtc).ToArray (), "An unchanged build after a code change should not rewrite packages.");
 			}
 		}
 
@@ -456,7 +458,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Changed assembly should rebuild.");
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateCoreClrBootstrap");
 			builder.Output.AssertTargetIsSkipped ("_GeneratePackageManagerJava");
-			CollectionAssert.AreEqual (contents, File.ReadAllBytes (bootstrap));
+			Assert.AreSequenceEqual (contents, File.ReadAllBytes (bootstrap));
 			Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (bootstrap), "Unchanged XCFG must retain its timestamp.");
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "No-op build should succeed.");
@@ -467,7 +469,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Missing bootstrap must be regenerated.");
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateCoreClrBootstrap");
 			builder.Output.AssertTargetIsSkipped ("_GeneratePackageManagerJava");
-			CollectionAssert.AreEqual (contents, File.ReadAllBytes (bootstrap));
+			Assert.AreSequenceEqual (contents, File.ReadAllBytes (bootstrap));
 
 			string stamp = Directory.GetFiles (intermediate, "_AndroidGenerateCoreClrBootstrap.stamp", SearchOption.AllDirectories).Single ();
 			File.Delete (stamp);
@@ -483,7 +485,7 @@ namespace Xamarin.Android.Build.Tests
 			Directory.Delete (bootstrap);
 			builder.ThrowOnBuildFailure = true;
 			Assert.IsTrue (builder.Build (proj), "Generation must recover after a failed write.");
-			CollectionAssert.AreEqual (contents, File.ReadAllBytes (bootstrap));
+			Assert.AreSequenceEqual (contents, File.ReadAllBytes (bootstrap));
 			Assert.IsTrue (builder.Clean (proj));
 			Assert.IsFalse (File.Exists (bootstrap));
 			Assert.IsFalse (File.Exists (stamp));
@@ -516,7 +518,7 @@ namespace Xamarin.Android.Build.Tests
 				builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateCoreClrBootstrap");
 				builder.Output.AssertTargetIsSkipped ("_GeneratePackageManagerJava");
 				byte [] changed = File.ReadAllBytes (bootstrap);
-				CollectionAssert.AreNotEqual (contents, changed);
+				Assert.AreNotSequenceEqual (contents, changed);
 				contents = changed;
 			}
 
@@ -1464,7 +1466,7 @@ namespace Lib2
 					var stagedAssemblies = Directory.GetFiles (assets, $"{lib2.ProjectName}.dll", SearchOption.AllDirectories);
 					Assert.IsNotEmpty (stagedAssemblies, "Library2 should be staged for packaging.");
 					foreach (string stagedAssembly in stagedAssemblies) {
-						CollectionAssert.AreEqual (File.ReadAllBytes (lib2Output), File.ReadAllBytes (stagedAssembly), "The staged Library2 should contain the updated implementation.");
+						Assert.AreSequenceEqual (File.ReadAllBytes (lib2Output), File.ReadAllBytes (stagedAssembly), "The staged Library2 should contain the updated implementation.");
 					}
 				}
 			}
@@ -1681,10 +1683,8 @@ namespace Lib2
 				b.Output.AssertTargetIsNotSkipped ("_ResolveLibraryProjectImports");
 				Assert.IsTrue (File.Exists (cacheFile));
 				var actual = ReadCache (cacheFile);
-				CollectionAssert.AreEqual (actual.Jars.Select (j => j.ItemSpec).OrderBy (j => j).ToArray (),
-					expected.Jars.Select (j => j.ItemSpec).OrderBy (j => j).ToArray ());
-				CollectionAssert.AreEqual (actual.ResolvedResourceDirectories.Select (j => j.ItemSpec).OrderBy (j => j).ToArray (),
-					expected.ResolvedResourceDirectories.Select (j => j.ItemSpec).OrderBy (j => j).ToArray ());
+				Assert.AreSequenceEqual (actual.Jars.Select (j => j.ItemSpec).OrderBy (j => j).ToArray (), expected.Jars.Select (j => j.ItemSpec).OrderBy (j => j).ToArray ());
+				Assert.AreSequenceEqual (actual.ResolvedResourceDirectories.Select (j => j.ItemSpec).OrderBy (j => j).ToArray (), expected.ResolvedResourceDirectories.Select (j => j.ItemSpec).OrderBy (j => j).ToArray ());
 
 				// Add a new AAR file to the project
 				var aar = new AndroidItem.AndroidAarLibrary ("Jars\\android-crop-1.0.1.aar") {
@@ -1909,7 +1909,7 @@ namespace Lib2
 					Assert.IsTrue (File.Exists (typemap), "The managed application type map should be generated.");
 					string apk = Directory.GetFiles (Path.Combine (projectDirectory, proj.OutputPath), "*-Signed.apk", SearchOption.AllDirectories).Single ();
 					DateTime apkWriteTime = File.GetLastWriteTimeUtc (apk);
-					string apkHash = Files.HashFile (apk);
+					string apkHash = HashFile (apk);
 
 					// Change managed code without changing any Java type mappings.
 					proj.MainActivity = proj.MainActivity.Replace ("clicks", "CLICKS");
@@ -1920,7 +1920,7 @@ namespace Lib2
 					b.Output.AssertTargetIsSkipped ("_BuildApkFastDev");
 					b.Output.AssertTargetIsSkipped ("_Sign");
 					Assert.AreEqual (apkWriteTime, File.GetLastWriteTimeUtc (apk), $"{apk} should not be rewritten for an incremental C# change.");
-					Assert.AreEqual (apkHash, Files.HashFile (apk), $"{apk} contents should not change.");
+					Assert.AreEqual (apkHash, HashFile (apk), $"{apk} contents should not change.");
 				}
 			}
 		}
@@ -1934,7 +1934,7 @@ namespace Lib2
 
 			var lines = File.ReadAllLines (Path.Combine (intermediate, $"{proj.ProjectName}.csproj.FileListAbsolute.txt"));
 			var typeMapAssembly = Path.Combine (intermediate, "typemap", "_Microsoft.Android.TypeMaps.dll");
-			CollectionAssert.Contains (lines, typeMapAssembly, "The managed type map assembly should be in FileWrites.");
+			Assert.Contains (typeMapAssembly, lines, "The managed type map assembly should be in FileWrites.");
 			Assert.IsTrue (File.Exists (typeMapAssembly));
 		}
 
@@ -1958,7 +1958,7 @@ namespace Lib2
 				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
 				var output = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.ProjectName}.dll");
 				Assert.IsTrue (File.Exists (output));
-				string expectedHash = Files.HashFile (output);
+				string expectedHash = HashFile (output);
 				Guid expectedMvid;
 				using (var assembly = AssemblyDefinition.ReadAssembly (output)) {
 					expectedMvid = assembly.MainModule.Mvid;
@@ -1970,10 +1970,10 @@ namespace Lib2
 				using (var assembly = AssemblyDefinition.ReadAssembly (output)) {
 					if (deterministic) {
 						Assert.AreEqual (expectedMvid, assembly.MainModule.Mvid, "Mvid should match");
-						Assert.AreEqual (expectedHash, Files.HashFile (output), "hash should match");
+						Assert.AreEqual (expectedHash, HashFile (output), "hash should match");
 					} else {
 						Assert.AreNotEqual (expectedMvid, assembly.MainModule.Mvid, "Mvid should *not* match");
-						Assert.AreNotEqual (expectedHash, Files.HashFile (output), "hash should *not* match");
+						Assert.AreNotEqual (expectedHash, HashFile (output), "hash should *not* match");
 					}
 				}
 			}
@@ -2443,12 +2443,12 @@ namespace Lib2
 				b.Output.AssertTargetIsNotSkipped ("_PostTrimmingPipeline");
 				var linkedAssembly = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, MonoAndroidHelper.AbiToRid (abi), "linked", $"{proj.ProjectName}.dll");
 				Assert.IsTrue (File.Exists (linkedAssembly), "The post-trimming pipeline should operate on the linked application assembly.");
-				var assemblyHash = Files.HashFile (linkedAssembly);
+				var assemblyHash = HashFile (linkedAssembly);
 				var assemblyWriteTime = File.GetLastWriteTimeUtc (linkedAssembly);
 
 				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "second build should succeed");
 				b.Output.AssertTargetIsSkipped ("_PostTrimmingPipeline");
-				Assert.AreEqual (assemblyHash, Files.HashFile (linkedAssembly), "A no-change build should preserve the linked assembly.");
+				Assert.AreEqual (assemblyHash, HashFile (linkedAssembly), "A no-change build should preserve the linked assembly.");
 				Assert.AreEqual (assemblyWriteTime, File.GetLastWriteTimeUtc (linkedAssembly), "A no-change build should not rewrite the linked assembly.");
 
 				foreach (string keepAlives in new [] { "false", "true" }) {
