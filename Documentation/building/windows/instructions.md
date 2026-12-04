@@ -4,7 +4,11 @@ Building .NET for Android on Windows requires .NET and the `dotnet` command
 be available within the Command-Line environment.
 (The **Developer Command Prompt** that Visual Studio installs is sufficient.)
 
-.NET 9 SDK or later is required at the time of writing.
+You need the .NET 9 SDK or later to start a build. On a clean Windows
+`Prepare` run, the .NET SDK on `PATH` must be version 11 or later because the
+bootstrap tasks target `net11.0`. If the SDK version pinned in
+`eng/Versions.props` is already installed locally, `Prepare` uses it when
+building those tasks.
 
 ## Building .NET for Android
 

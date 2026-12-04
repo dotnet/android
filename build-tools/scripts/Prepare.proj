@@ -14,7 +14,8 @@
     />
     <PropertyGroup>
       <_AndroidBootstrapDotNetTool>$(DotNetPreviewTool)</_AndroidBootstrapDotNetTool>
-      <_AndroidBootstrapDotNetTool Condition=" '$(HostOS)' == 'Windows' and '$(DotNetPreviewTool)' == '$(DotNetPreviewPath)dotnet' ">dotnet</_AndroidBootstrapDotNetTool>
+      <!-- Keep a complete local SDK when PATH has an older SDK; use PATH if required SDK files are missing. -->
+      <_AndroidBootstrapDotNetTool Condition=" '$(HostOS)' == 'Windows' and '$(DotNetPreviewTool)' == '$(DotNetPreviewPath)dotnet' and (!Exists('$(DotNetPreviewPath)dotnet.exe') or !Exists('$(DotNetPreviewPath)sdk\$(MicrosoftNETSdkPackageVersion)\MSBuild.dll') or !Exists('$(DotNetPreviewPath)sdk\$(MicrosoftNETSdkPackageVersion)\Sdks\Microsoft.NET.Sdk\Sdk\Sdk.props')) ">dotnet</_AndroidBootstrapDotNetTool>
     </PropertyGroup>
     <!-- Build out of process so NuGet-generated props are evaluated after restore. -->
     <Exec
