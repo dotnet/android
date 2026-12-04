@@ -21,7 +21,7 @@ public class ScopedTypeMapR8Tests : DeviceTest
 		proj.SetRuntime (AndroidRuntime.CoreCLR);
 		proj.SetRuntimeIdentifiers ([DeviceAbi]);
 		proj.SetProperty ("AndroidLinkTool", "r8");
-		proj.SetProperty ("AndroidR8ObfuscationMode", "disabled");
+		proj.SetProperty ("AndroidR8ObfuscationMode", "private-members");
 		proj.SetProperty ("_AndroidEnableTypemapR8Trimming", "true");
 		proj.SetProperty ("TrimMode", "full");
 		proj.SetProperty ("AndroidSdkDirectory", AndroidSdkResolver.GetAndroidSdkPath ());
@@ -103,9 +103,9 @@ public class ScopedTypeMapR8Tests : DeviceTest
 				SearchOption.AllDirectories);
 			Assert.AreEqual (1, memberRuleFiles.Length, "CoreCLR should generate one scoped typemap member configuration.");
 			var memberRules = File.ReadAllText (memberRuleFiles [0]);
-			Assert.Contains ("-keepclassmembers class example.ScopedBase { public protected *; native <methods>; }", memberRules);
-			Assert.Contains ("-keepclassmembers interface example.ScopedContract { public protected *; native <methods>; }", memberRules);
-			Assert.Contains ("-keepclassmembers class example.ScopedPeer { public protected *; native <methods>; }", memberRules);
+			Assert.Contains ("-keepclassmembers,includedescriptorclasses class example.ScopedBase { public protected *; native <methods>; }", memberRules);
+			Assert.Contains ("-keepclassmembers,includedescriptorclasses interface example.ScopedContract { public protected *; native <methods>; }", memberRules);
+			Assert.Contains ("-keepclassmembers,includedescriptorclasses class example.ScopedPeer { public protected *; native <methods>; }", memberRules);
 			var dexFiles = Directory.GetFiles (Path.Combine (projectDirectory, proj.IntermediateOutputPath), "classes*.dex", SearchOption.AllDirectories);
 			Assert.IsNotEmpty (dexFiles);
 			Assert.IsTrue (dexFiles.Any (dex => DexUtils.ContainsClassWithMethod ("Lexample/ScopedPeer;", "keptMethod", "()I", dex, AndroidSdkPath)),

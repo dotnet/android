@@ -70,11 +70,11 @@ CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
 ```text
--keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }
--keepclassmembers class android.app.Activity { public protected *; native <methods>; }
--keepclassmembers interface android.app.Activity { public protected *; native <methods>; }
--keepclassmembers class example.Outer$Inner { public protected *; native <methods>; }
--keepclassmembers interface example.Outer$Inner { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }
+-keepclassmembers,includedescriptorclasses class android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses class example.Outer$Inner { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface example.Outer$Inner { public protected *; native <methods>; }
 ```
 
 This preserves JNI-facing methods, constructors, and fields without also
@@ -113,12 +113,19 @@ NativeAOT also requires that NDK for its normal application link;
 Leaving the override unset or `false` skips typemap object inspection and
 keeps all ACW classes, but does not remove the NativeAOT NDK requirement.
 
-This pipeline disables all obfuscation, including private-member
-obfuscation, with both `-dontobfuscate` and R8's `--no-minification` option.
-CoreCLR uses `proguard-android-optimize.txt` so optimization remains enabled
-independently of obfuscation. Its JNI class/member keep rules still protect
-the names and signatures required by managed code. NativeAOT retains its
-existing non-optimizing defaults.
+CoreCLR respects `AndroidR8ObfuscationMode`. With the default `private-members`,
+R8 can rename Java types and members outside the retained JNI rules. The
+`includedescriptorclasses` modifier also preserves names of types in kept
+member signatures, including types that have no retained managed binding.
+Synthetic `mono/internal/` keys for interface static-member companions
+produce rules for the real Java interface.
+`disabled` writes `-dontobfuscate`. CoreCLR uses
+`proguard-android-optimize.txt` in both modes, so disabling obfuscation does
+not disable optimization.
+
+The opt-in NativeAOT retained-key pipeline still disables obfuscation with
+`-dontobfuscate` and `--no-minification`. Its type-only policy does not yet
+protect JNI descriptor types. It retains its non-optimizing defaults.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 
