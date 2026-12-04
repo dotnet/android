@@ -50,4 +50,20 @@ public static class AcwMapWriter
 			writer.WriteLine (javaKey);
 		}
 	}
+
+	/// <summary>
+	/// Writes the Java names of the interface <paramref name="peers"/>, one per line, in the same
+	/// format as the acw-map Java keys. R8 uses them to keep 'implements' for these interfaces.
+	/// </summary>
+	public static void WriteInterfaces (TextWriter writer, IEnumerable<JavaPeerInfo> peers)
+	{
+		var names = peers
+			.Where (p => p.IsInterface)
+			.Select (p => JniSignatureHelper.JniNameToJavaBinaryName (p.JavaName))
+			.Distinct (StringComparer.Ordinal)
+			.OrderBy (n => n, StringComparer.Ordinal);
+		foreach (var name in names) {
+			writer.WriteLine (name);
+		}
+	}
 }
