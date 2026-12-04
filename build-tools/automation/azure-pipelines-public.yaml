@@ -245,7 +245,6 @@ stages:
       parameters:
         buildResultArtifactName: Build Results - Linux
         xaSourcePath: $(System.DefaultWorkingDirectory)/android
-        nugetArtifactName: $(LinuxNuGetArtifactName)
         use1ESTemplate: false
 
 # Package Tests Stage
