@@ -1,6 +1,6 @@
 ---
 name: perf-measurement
-description: Plans and runs dotnet/android performance comparisons (startup, runtime, APK size, build time). Use before benchmarking a change, running a before/after matrix on a device, or claiming a performance win or regression.
+description: Plans and runs dotnet/android performance comparisons (startup, scrolling FPS and GC pauses, runtime, APK size, build time). Use before benchmarking a change, running a before/after matrix on a device, or claiming a performance win or regression.
 ---
 
 # Performance measurement
@@ -13,6 +13,7 @@ Pick the measurement that matches the claim; often a change needs both.
 
 - **Microbenchmark** (see [Microbenchmarks](#microbenchmarks)): to compare implementations of a specific algorithm or code path, or to measure per-operation time and allocations. It isolates the change and resolves small differences, but shows the cost of that operation only, not how much it matters in an app.
 - **Startup** (see [Methods](#methods)): to show real-world impact on overall app behavior. Startup time is easy to obtain and matters to users, and it captures effects a microbenchmark misses (JIT/ReadyToRun, type loading, JNI registration, I/O, native and Java initialization). It is noisy, so small per-operation wins may be undetectable; report that rather than inferring a startup gain from a microbenchmark.
+- **Scrolling** (see [Scrolling: frame rate and GC pauses](#scrolling-frame-rate-and-gc-pauses)): to show steady-state runtime impact on a list or UI workload, such as frame rate and GC pauses that cause jank.
 
 Use a microbenchmark to show that the changed code is faster or allocates less, and startup (or another end-to-end metric) to claim user-visible impact. Don't extrapolate one from the other.
 
@@ -47,7 +48,13 @@ Use BenchmarkDotNet for isolated managed or JNI operations, not app startup or e
 - Filter to the affected benchmark, keep setup and cleanup outside the timed operation, and return or consume results to prevent dead-code elimination. Use `Job.Dry` only for a smoke check; measurements need warmup and repeated iterations.
 - Check that the selected benchmarks produced successful reports without critical validation errors. Pull the reported on-device `BenchmarkDotNet.Artifacts` directory into the session `files/` directory, preserving raw measurements and configuration alongside the summary.
 
-### Allocations, retained heap, and RSS
+### Scrolling: frame rate and GC pauses
+
+Drive the same scripted scroll for each variant (for example, a fixed sequence of `adb -s SERIAL shell input swipe ...` commands, or UI Automator) over the same data, after the same warmup, and measure only the scroll window.
+
+- **Frame rate:** run `adb -s SERIAL shell dumpsys gfxinfo PACKAGE reset` before the scroll and `dumpsys gfxinfo PACKAGE` after it ([reference](https://developer.android.com/topic/performance/vitals/render#gfxinfo)). Report FPS as frames rendered divided by the scroll duration, together with frame-time percentiles (p50/p90/p99) and the janky-frame count, and record the display refresh rate; an average FPS alone hides stutters, and variable-refresh displays make FPS depend on the panel mode.
+- **GC pauses:** for supported CoreCLR configurations, collect a `dotnet-trace` session with the `gc-collect` profile (lightweight GC events) over the scroll window. A pause is the interval from `GCSuspendEEBegin` to the matching `GCRestartEEEnd`. Report the number of pauses, median, p99, and longest pause, and the generation of the longest pauses. Keep the `.nettrace`. Measure FPS in a separate run without tracing, or confirm tracing does not change it.
+
 
 These are different metrics: allocated bytes measure managed allocation traffic, a GC heap snapshot describes surviving managed objects, and RSS measures resident pages for the whole process. Lower allocations do not necessarily mean lower RSS.
 
@@ -66,3 +73,4 @@ Give before/after with iteration count, median and spread (for example, p90), de
 
 - **Microbenchmarks:** present the BenchmarkDotNet results table (GitHub Markdown export) for baseline and change, including the `[MemoryDiagnoser]` columns (`Allocated`, `Gen0`, …), with the environment header BenchmarkDotNet prints. Don't hand-copy only the means.
 - **Startup:** show the per-run distributions of each variant as side-by-side boxplots on the same axis, alongside a table of iteration count, median, and p90. Keep the raw per-run values with the report.
+- **Scrolling:** per variant, a table of FPS, frame-time p50/p90/p99, janky frames, and GC pause count, median, p99, and longest pause, across repeated scroll runs.
