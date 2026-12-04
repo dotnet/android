@@ -2379,6 +2379,50 @@ namespace Lib2
 			}
 		}
 
+		#nullable enable
+		[TestMethod]
+		public void SigningKeyChangesInvalidateSignedApk ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifier ("android-arm64");
+			proj.SetProperty ("AndroidPackageFormats", "apk");
+			proj.SetProperty ("AndroidKeyStore", "true");
+			proj.SetProperty ("AndroidSigningKeyPass", "android");
+			proj.SetProperty ("AndroidSigningStorePass", "android");
+
+			using var builder = CreateApkBuilder (Path.Combine ("temp", TestName, "App"));
+			var keyDirectory = Path.Combine (Root, "temp", TestName, "keystores");
+			Directory.CreateDirectory (keyDirectory);
+			var firstStore = Path.Combine (keyDirectory, "first.keystore");
+			var secondStore = Path.Combine (keyDirectory, "second.keystore");
+			File.Delete (firstStore);
+			File.Delete (secondStore);
+			ResourceData.GenerateKeystore (firstStore, keyAlias: "first");
+			ResourceData.GenerateKeystore (secondStore, keyAlias: "first");
+			ResourceData.GenerateKeystore (secondStore, keyAlias: "second");
+
+			BuildWithKey (firstStore, "first", initialBuild: true);
+			BuildWithKey (firstStore, "first");
+			builder.Output.AssertTargetIsSkipped ("_Sign");
+			BuildWithKey (secondStore, "first");
+			builder.Output.AssertTargetIsNotSkipped ("_Sign");
+			BuildWithKey (secondStore, "second");
+			builder.Output.AssertTargetIsNotSkipped ("_Sign");
+			BuildWithKey (secondStore, "second");
+			builder.Output.AssertTargetIsSkipped ("_Sign");
+
+			void BuildWithKey (string store, string alias, bool initialBuild = false)
+			{
+				Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: initialBuild,
+					parameters: [$"AndroidSigningKeyStore={store}", $"AndroidSigningKeyAlias={alias}"]),
+					$"Build failed for keystore '{store}' and alias '{alias}'.");
+			}
+		}
+		#nullable restore
+
 		[TestMethod]
 		public void UniversalApkFromBundleIsIncremental ()
 		{

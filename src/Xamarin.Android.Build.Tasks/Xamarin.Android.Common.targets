@@ -903,6 +903,8 @@ because xbuild doesn't support framework reference assemblies.
 		<_PropertyCacheItems Include="AndroidLinkResources=$(AndroidLinkResources)" />
 		<_PropertyCacheItems Include="AndroidBundleToolExtraArgs=$(AndroidBundleToolExtraArgs)" />
 		<_PropertyCacheItems Include="AndroidKeyStore=$(AndroidKeyStore)" />
+		<_PropertyCacheItems Include="AndroidSigningKeyStore=$([MSBuild]::Escape('$(AndroidSigningKeyStore)'))" PreserveCase="true" />
+		<_PropertyCacheItems Include="AndroidSigningKeyAlias=$([MSBuild]::Escape('$(AndroidSigningKeyAlias)'))" PreserveCase="true" />
 		<_PropertyCacheItems Include="AndroidPackageFormat=$(AndroidPackageFormat)" />
 		<_PropertyCacheItems Include="EmbedAssembliesIntoApk=$(EmbedAssembliesIntoApk)" />
 		<_PropertyCacheItems Include="AndroidLinkMode=$(AndroidLinkMode)" />
@@ -938,7 +940,7 @@ because xbuild doesn't support framework reference assemblies.
 	</ItemGroup>
 	<WriteLinesToFile
 			File="$(_AndroidBuildPropertiesCache)"
-			Lines="@(_PropertyCacheItems->ToLowerInvariant())"
+			Lines="@(_PropertyCacheItems->WithoutMetadataValue('PreserveCase', 'true')->ToLowerInvariant());@(_PropertyCacheItems->WithMetadataValue('PreserveCase', 'true'))"
 			Overwrite="true"
 			WriteOnlyWhenDifferent="true"
 	/>
