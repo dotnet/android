@@ -199,7 +199,7 @@ namespace generator.SourceWriters
 
 			foreach (var prop in dim_properties) {
 				if (prop.Getter.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
-					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, property: prop));
+					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
 
 				if (prop.Getter.IsAbstract) {
 					var baseProp = iface.BaseSymbol != null ? iface.BaseSymbol.GetPropertyByName (prop.Name, true) : null;
@@ -251,7 +251,7 @@ namespace generator.SourceWriters
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
 				if (method.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
-					Methods.Add (new KotlinFlowMethodWrapper (method, opt));
+					Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: iface));
 
 				if (method.IsStatic && KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinFunctionOverload (method, opt));

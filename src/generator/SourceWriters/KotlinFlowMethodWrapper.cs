@@ -13,11 +13,37 @@ namespace generator.SourceWriters
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, Property property = null) =>
 			method.KotlinFlowElementType != null &&
 			method.IsValid &&
-			!method.IsOverride &&
+			!IsMethodOrPropertyOverride (method, type, property) &&
+			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!type.ContainsName (GetName (method, property)) &&
 			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase flow && IsFlow (flow) &&
 			KotlinCoroutinesHelper.IsFlowSupported (opt);
+
+		static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
+		{
+			if (property == null)
+				return method.IsOverride;
+
+			var managedOverride = property.Getter.ManagedOverride;
+			if (property.Getter.IsAbstract) {
+				bool isForcedNew = string.Equals (managedOverride, "new", System.StringComparison.OrdinalIgnoreCase);
+				return !isForcedNew && type.BaseSymbol?.GetPropertyByName (property.Name, true) != null;
+			}
+
+			bool isOverride = !property.Getter.IsStatic &&
+				(BoundProperty.ShouldForceOverride (property) ||
+					type.BaseSymbol?.GetPropertyByName (property.Name, true) is Property baseProperty && !baseProperty.Getter.IsInterfaceDefaultMethod);
+
+			if (string.Equals (managedOverride, "override", System.StringComparison.OrdinalIgnoreCase))
+				return true;
+			if (string.Equals (managedOverride, "new", System.StringComparison.OrdinalIgnoreCase) ||
+				string.Equals (managedOverride, "virtual", System.StringComparison.OrdinalIgnoreCase) ||
+				string.Equals (managedOverride, "none", System.StringComparison.OrdinalIgnoreCase))
+				return false;
+
+			return isOverride;
+		}
 
 		// True when the interface extensions class has a wrapper for an instance member.
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt) =>
@@ -27,15 +53,23 @@ namespace generator.SourceWriters
 		static bool IsFlow (GenBase type) =>
 			type.JavaName == "kotlinx.coroutines.flow.Flow" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.flow.Flow");
 
-		static string GetName (Method method, Property property) =>
-			(property?.AdjustedName ?? method.AdjustedName) + "AsAsyncEnumerable";
+		internal static string GetName (Method method, Property property) =>
+			(property?.AdjustedName ?? (method.IsPropertyAccessor ? method.PropertyName : method.AdjustedName)) + "AsAsyncEnumerable";
 
-		public KotlinFlowMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null)
+		internal static string [] GetParameterTypes (Method method, CodeGenerationOptions opt) =>
+			GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)
+				.Append ("System.Threading.CancellationToken")
+				.ToArray ();
+
+		public KotlinFlowMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null, GenBase ownerType = null)
 		{
 			opt.UsesKotlinFlows = true;
 
 			Name = GetName (method, property);
 			IsStatic = method.IsStatic || selfType != null;
+			ownerType ??= method.DeclaringType;
+			if (selfType == null)
+				IsShadow = ownerType.RequiresNewForMethod (Name, GetParameterTypes (method, opt), opt);
 
 			SetVisibility (method.Visibility);
 
@@ -52,7 +86,7 @@ namespace generator.SourceWriters
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			foreach (var p in method.Parameters) {
 				var type = opt.GetTypeReferenceName (p);
-				if (p.Symbol is ArraySymbol array && array.IsParams)
+				if (p.Symbol is ArraySymbol array && array.IsParams && type.StartsWith ("params ", System.StringComparison.Ordinal))
 					type = type.Substring ("params ".Length);
 				var parameter = new MethodParameterWriter (opt.GetSafeIdentifier (p.Name), new TypeReferenceWriter (type));
 				if (p.IsEnumified)

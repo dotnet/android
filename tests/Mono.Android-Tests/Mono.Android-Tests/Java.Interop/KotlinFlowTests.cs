@@ -12,6 +12,7 @@ namespace Java.InteropTests {
 	// Enumerates the Kotlin `Flow` members of the library in tests/Mono.Android-Tests.Gradle
 	// with the generated `*AsAsyncEnumerable` members.
 	[TestClass]
+	[TestCategory ("KotlinFlow")]
 	public class KotlinFlowTests {
 
 		[TestMethod]
@@ -53,6 +54,19 @@ namespace Java.InteropTests {
 			Assert.AreEqual (cts.Token, e.CancellationToken);
 			Assert.IsTrue (flows.Stopped);
 			Assert.IsLessThan (100, flows.Emitted);
+		}
+
+		[TestMethod]
+		public async Task CancellationPreservesConsumerException ()
+		{
+			using var cts = new CancellationTokenSource ();
+			var e = await Assert.ThrowsAsync<InvalidOperationException> (async () => {
+				await foreach (var _ in new Flows ().NumbersAsAsyncEnumerable (100, cts.Token)) {
+					cts.Cancel ();
+					throw new InvalidOperationException ("consumer failed");
+				}
+			});
+			Assert.AreEqual ("consumer failed", e.Message);
 		}
 
 		[TestMethod]

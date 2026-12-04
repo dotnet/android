@@ -3,7 +3,7 @@ using MonoDroid.Generation;
 namespace generator.SourceWriters
 {
 	// Writes `__KotlinCoroutines`, which the generated `*Async` methods for Kotlin `suspend` functions call.
-	// It uses the bound Kotlin types, which R8 keeps because managed code uses them.
+	// Most Kotlin types are bound; `kotlin.Result$Failure` is accessed by name through JNI.
 	public static class KotlinCoroutinesHelper
 	{
 		public const string TypeName = "global::__KotlinCoroutines";
@@ -43,7 +43,6 @@ namespace generator.SourceWriters
 						var collector = new FlowCollector ();
 						var operation = Continuation.StartFlow (continuation => flow.Collect (collector, continuation), cancellationToken);
 						var done = operation.Completion;
-						bool completed = false;
 						try {
 							while (true) {
 								var next = collector.Next;
@@ -55,22 +54,12 @@ namespace generator.SourceWriters
 									break;
 								collector.Resume ();
 							}
-							completed = true;
 						} finally {
 							collector.Stop ();
 							// Wait for the coroutine's final continuation, not the task that cancellation can complete early.
 							try {
 								await operation.CoroutineCompletion.ConfigureAwait (false);
 							} catch (OperationCanceledException) {
-							}
-							if (completed || cancellationToken.IsCancellationRequested) {
-								await done.ConfigureAwait (false);
-							} else {
-								// Breaking out of enumeration cancels the pending `emit`.
-								try {
-									await done.ConfigureAwait (false);
-								} catch (OperationCanceledException) {
-								}
 							}
 						}
 						await done.ConfigureAwait (false);

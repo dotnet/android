@@ -313,8 +313,8 @@ namespace generator.SourceWriters
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt));
+			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
 
 			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new KotlinFunctionOverload (method, opt));
@@ -337,7 +337,7 @@ namespace generator.SourceWriters
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
 			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt));
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
 
 			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinFunctionOverload (method, opt));
@@ -380,7 +380,7 @@ namespace generator.SourceWriters
 		void AddFlowPropertyWrapper (ClassGen klass, Property property, PropertyWriter boundProperty)
 		{
 			if (!boundProperty.IsOverride && KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
-				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property));
+				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
 		}
 
 		void AddAbstractPropertyDeclaration (ClassGen klass, Property property, CodeGenerationOptions opt)
