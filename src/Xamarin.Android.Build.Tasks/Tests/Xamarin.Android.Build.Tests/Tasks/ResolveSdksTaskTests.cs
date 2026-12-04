@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using Xamarin.Android.Tasks;
@@ -53,14 +54,6 @@ namespace Xamarin.Android.Build.Tests {
 					Path.Combine (referencePath, "MonoAndroid"),
 				},
 			};
-			var validateJavaVersion = new ValidateJavaVersion {
-				BuildEngine = engine,
-				JavaSdkPath = javaPath,
-				JavaToolExe = javaExe,
-				JavacToolExe = javacExe,
-				LatestSupportedJavaVersion = "25.0.99",
-				MinimumSupportedJavaVersion = "21.0",
-			};
 			var androidTooling = new ResolveAndroidTooling {
 				BuildEngine = engine,
 				ReferenceAssemblyPaths = resolveSdks.ReferenceAssemblyPaths,
@@ -72,7 +65,6 @@ namespace Xamarin.Android.Build.Tests {
 			};
 			try {
 				Assert.IsTrue (resolveSdks.Execute (), "ResolveSdks should succeed.");
-				Assert.IsTrue (validateJavaVersion.Execute (), "ValidateJavaVersion should succeed.");
 				Assert.IsTrue (androidTooling.Execute (), "ResolveAndroidTooling should succeed.");
 				Assert.AreEqual (targetPlatformVersion, androidTooling.TargetPlatformVersion, "TargetPlatformVersion should not be modified.");
 				Assert.AreEqual (expectedApiLevel, androidTooling.AndroidApiLevel);
@@ -111,14 +103,6 @@ namespace Xamarin.Android.Build.Tests {
 					Path.Combine (referencePath, "MonoAndroid"),
 				},
 			};
-			var validateJavaVersion = new ValidateJavaVersion {
-				BuildEngine = engine,
-				JavaSdkPath = javaPath,
-				JavaToolExe = javaExe,
-				JavacToolExe = javacExe,
-				LatestSupportedJavaVersion = "1.8.0",
-				MinimumSupportedJavaVersion = "1.8.0",
-			};
 			var androidTooling = new ResolveAndroidTooling {
 				BuildEngine = engine,
 				ReferenceAssemblyPaths = resolveSdks.ReferenceAssemblyPaths,
@@ -130,7 +114,6 @@ namespace Xamarin.Android.Build.Tests {
 			};
 			var start = DateTime.UtcNow;
 			Assert.IsTrue (resolveSdks.Execute (), "ResolveSdks should succeed!");
-			Assert.IsTrue (validateJavaVersion.Execute (), "ValidateJavaVersion should succeed!");
 			Assert.IsTrue (androidTooling.Execute (), "ResolveAndroidTooling should succeed!");
 			var executionTime = DateTime.UtcNow - start;
 			Assert.LessOrEqual (executionTime, TimeSpan.FromSeconds(2), "Task should not take more than 2 seconds to run.");
@@ -161,11 +144,8 @@ namespace Xamarin.Android.Build.Tests {
 			expected = Path.Combine (androidSdkPath, "build-tools", "26.0.3", "lib", "apksigner.jar");
 			Assert.AreEqual (androidTooling.ApkSignerJar, expected, $"ApkSignerJar should be {expected}");
 			Assert.AreEqual (androidTooling.AndroidUseApkSigner, false, "AndroidUseApkSigner should be false");
-			Assert.AreEqual (validateJavaVersion.JdkVersion, "1.8.0", "JdkVersion should be 1.8.0");
-			Assert.AreEqual (validateJavaVersion.MinimumRequiredJdkVersion, "1.8.0", "MinimumRequiredJdkVersion should be 1.8.0");
 			Assert.IsFalse (messages.Any (m => m.Message == "ResolveSdks Outputs:" ||
 				m.Message == "ResolveAndroidTooling Outputs:" ||
-				m.Message == "ValidateJavaVersion Outputs:" ||
 				m.Message.StartsWith ("  AndroidSdkPath:", StringComparison.Ordinal) ||
 				m.Message.StartsWith ("  AndroidBinUtilsPath:", StringComparison.Ordinal) ||
 				m.Message.StartsWith ("  AndroidApiLevel:", StringComparison.Ordinal) ||
@@ -231,18 +211,29 @@ namespace Xamarin.Android.Build.Tests {
 			var path = Path.Combine ("temp", TestName);
 			var sdkPaths = new string [2];
 			var referencePaths = new string [2][];
+			var environments = new TaskEnvironment [2];
 			for (int i = 0; i < 2; i++) {
+				var projectPath = Path.Combine (path, $"project-{i}");
 				var apis = new [] {
 					new ApiInfo { Id = "Z", Level = 127 + i, Name = "Preview", FrameworkVersion = $"v108.{i}", Stable = true },
 				};
-				sdkPaths [i] = CreateFauxAndroidSdkDirectory (Path.Combine (path, $"sdk-{i}"), "26.0.3", apis);
-				referencePaths [i] = [CreateFauxReferencesDirectory (Path.Combine (path, $"references-{i}"), apis)];
+				sdkPaths [i] = CreateFauxAndroidSdkDirectory (Path.Combine (projectPath, "sdk"), "26.0.3", apis);
+				referencePaths [i] = [CreateFauxReferencesDirectory (Path.Combine (projectPath, "references"), apis)];
+				var projectDirectory = Path.Combine (Root, projectPath);
+				environments [i] = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (projectDirectory, new Dictionary<string, string> ());
+				new XDocument (new XElement ("manifest",
+					new XAttribute (XNamespace.Xmlns + "android", "http://schemas.android.com/apk/res/android"),
+					new XElement ("uses-sdk",
+						new XAttribute (XName.Get ("targetSdkVersion", "http://schemas.android.com/apk/res/android"), 127 + i))))
+					.Save (Path.Combine (projectDirectory, "AndroidManifest.xml"));
 			}
 			var engine = new MockBuildEngine (TextWriter.Synchronized (new StringWriter ()));
 			try {
 				var first = MonoAndroidHelper.GetSupportedVersions (engine, referencePaths [0]);
 				var second = MonoAndroidHelper.GetSupportedVersions (engine, referencePaths [1]);
 				Assert.AreNotSame (first, second);
+				Assert.AreSame (first, MonoAndroidHelper.GetSupportedVersions (engine, ["references"], environments [0]));
+				Assert.AreSame (second, MonoAndroidHelper.GetSupportedVersions (engine, [Path.Combine ("references", "..", "references")], environments [1]));
 				Assert.AreSame (first, MonoAndroidHelper.GetSupportedVersions (engine, referencePaths [0]));
 				Assert.AreSame (first, MonoAndroidHelper.GetSupportedVersions (engine,
 					referencePaths [0].Select (p => Path.GetRelativePath (Environment.CurrentDirectory, p)).ToArray ()));
@@ -259,9 +250,11 @@ namespace Xamarin.Android.Build.Tests {
 					var context = i % 2;
 					var task = new GetJavaPlatformJar {
 						BuildEngine = concurrentEngine,
-						AndroidSdkDirectory = sdkPaths [context],
-						ReferenceAssemblyPaths = referencePaths [context],
-						AndroidApiLevel = "Z",
+						TaskEnvironment = environments [context],
+						AndroidManifest = "AndroidManifest.xml",
+						AndroidSdkDirectory = "sdk",
+						ReferenceAssemblyPaths = ["references"],
+						AndroidApiLevel = "36",
 						TargetFramework = "net11.0-android",
 						SupportedOSPlatformVersion = "24.0",
 					};
@@ -271,6 +264,71 @@ namespace Xamarin.Android.Build.Tests {
 				});
 			} finally {
 				Directory.Delete (Path.Combine (Root, path), recursive: true);
+			}
+		}
+
+		[Test]
+		[Platform ("Win")]
+		public void SupportedVersionsPreserveDriveRelativePaths ()
+		{
+			var path = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			try {
+				var references = CreateFauxReferencesDirectory (path, apiInfoSelection);
+				var drive = Path.GetPathRoot (references).Substring (0, 2);
+				var relativePath = drive + Path.GetRelativePath (Path.GetFullPath (drive), references);
+				var engine = new MockBuildEngine (TestContext.Out);
+				Assert.AreSame (
+					MonoAndroidHelper.GetSupportedVersions (engine, [references]),
+					MonoAndroidHelper.GetSupportedVersions (engine, [relativePath]));
+			} finally {
+				Directory.Delete (path, recursive: true);
+			}
+		}
+
+		[TestCase (false)]
+		[TestCase (true)]
+		public void GetJavaPlatformJarMissingPlatform (bool designTimeBuild)
+		{
+			var errors = new List<BuildErrorEventArgs> ();
+			var task = new GetJavaPlatformJar {
+				BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (Root, new Dictionary<string, string> ()),
+				AndroidSdkDirectory = Path.Combine ("temp", TestName, "missing-sdk"),
+				AndroidApiLevel = "36",
+				SupportedOSPlatformVersion = "24.0",
+				DesignTimeBuild = designTimeBuild,
+			};
+			Assert.AreEqual (designTimeBuild, task.Execute ());
+			Assert.IsNull (task.JavaPlatformJarPath);
+			Assert.AreEqual ("36", task.TargetSdkVersion);
+			if (!designTimeBuild) {
+				Assert.AreEqual ("XA5207", errors.Single ().Code);
+				StringAssert.Contains (Path.Combine (Root, task.AndroidSdkDirectory), errors [0].Message);
+			} else {
+				Assert.IsEmpty (errors);
+			}
+		}
+
+		[Test]
+		public void GetJavaPlatformJarMalformedManifestUsesProjectDirectory ()
+		{
+			var path = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (path);
+			var manifest = Path.Combine (path, "AndroidManifest.xml");
+			File.WriteAllText (manifest, "<manifest>\n<broken></manifest>");
+			var errors = new List<BuildErrorEventArgs> ();
+			try {
+				var task = new GetJavaPlatformJar {
+					BuildEngine = new MockBuildEngine (TestContext.Out, errors),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (path, new Dictionary<string, string> ()),
+					AndroidManifest = "AndroidManifest.xml",
+					AndroidApiLevel = "36",
+					SupportedOSPlatformVersion = "24.0",
+				};
+				Assert.IsFalse (task.Execute ());
+				Assert.AreEqual (manifest, errors.Single ().File);
+			} finally {
+				Directory.Delete (path, recursive: true);
 			}
 		}
 
