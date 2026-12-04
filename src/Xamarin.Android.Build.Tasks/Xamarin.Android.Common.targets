@@ -2868,8 +2868,8 @@ because xbuild doesn't support framework reference assemblies.
     <_AndroidR8RuntimeRemappingEnabled>false</_AndroidR8RuntimeRemappingEnabled>
     <_AndroidR8RuntimeRemappingEnabled
         Condition=" '$(AndroidApplication)' == 'true' and '$(AndroidR8ObfuscationMode)' == 'runtime-remapping' ">true</_AndroidR8RuntimeRemappingEnabled>
-    <!-- Runtime remapping requires R8-assigned names, so it cannot use the retained-typemap
-         policy that intentionally disables minification. -->
+    <!-- Runtime remapping lets R8 rename bound types too, so it uses a separate
+         retention policy instead of the retained-typemap rules. -->
     <_AndroidEnableTypemapR8Trimming Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">false</_AndroidEnableTypemapR8Trimming>
   </PropertyGroup>
 

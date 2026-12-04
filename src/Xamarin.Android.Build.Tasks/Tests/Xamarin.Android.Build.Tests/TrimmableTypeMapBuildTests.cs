@@ -110,15 +110,19 @@ namespace Xamarin.Android.Build.Tests {
 						[.. rules, "-if interface " + name, "-keep,allowshrinking,allowobfuscation class * implements " + name];
 				}).ToArray (), File.ReadAllLines (configuration));
 			var common = File.ReadAllText (Path.Combine (intermediate, "proguard", "proguard_xamarin.cfg"));
-			Assert.Contains ("-dontobfuscate", common);
+			Assert.AreEqual (runtime == AndroidRuntime.NativeAOT, common.Contains ("-dontobfuscate"));
 			var members = Path.Combine (intermediate, "proguard", "proguard_typemap_members.cfg");
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.DoesNotContain ("-keepclassmembers class * {", common);
 				Assert.AreSequenceEqual (
-					new [] { "-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }" }.Concat (
+					new [] {
+						"-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }",
+						"-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }",
+						"-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }",
+					}.Concat (
 					keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
-						"-keepclassmembers class " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
-						"-keepclassmembers interface " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
+						"-keepclassmembers,includedescriptorclasses class " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
+						"-keepclassmembers,includedescriptorclasses interface " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
 					})).ToArray (),
 					File.ReadAllLines (members));
 			} else {
@@ -134,7 +138,7 @@ namespace Xamarin.Android.Build.Tests {
 			using (var metadata = JsonDocument.Parse (File.ReadAllText (Path.Combine (intermediate, "r8.json")))) {
 				var options = metadata.RootElement.GetProperty ("options");
 				Assert.IsTrue (options.GetProperty ("isShrinkingEnabled").GetBoolean ());
-				Assert.IsFalse (options.GetProperty ("isObfuscationEnabled").GetBoolean ());
+				Assert.AreEqual (runtime == AndroidRuntime.CoreCLR, options.GetProperty ("isObfuscationEnabled").GetBoolean ());
 				Assert.AreEqual (runtime == AndroidRuntime.CoreCLR, options.GetProperty ("isOptimizationsEnabled").GetBoolean ());
 			}
 
@@ -3099,7 +3103,7 @@ namespace Xamarin.Android.Build.Tests {
 				Path.Combine ("proguard", "proguard_typemap_members.cfg"));
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.IsTrue (File.Exists (memberRules));
-				Assert.Contains ("-keepclassmembers class example.JniConstructorPeer { public protected *; native <methods>; }", File.ReadAllText (memberRules));
+				Assert.Contains ("-keepclassmembers,includedescriptorclasses class example.JniConstructorPeer { public protected *; native <methods>; }", File.ReadAllText (memberRules));
 			} else {
 				Assert.IsFalse (File.Exists (memberRules));
 			}
@@ -4280,7 +4284,7 @@ namespace UnnamedProject {
 			Assert.IsFalse (rules.Any (line => line.Contains (deadJavaDotName, StringComparison.Ordinal)),
 				"Retained typemap type roots should exclude trimmed framework implementors.");
 			var common = File.ReadAllText (Path.Combine (proguardDirectory, "proguard_xamarin.cfg"));
-			Assert.Contains ("-dontobfuscate", common);
+			Assert.DoesNotContain ("-dontobfuscate", common);
 			Assert.DoesNotContain ("-keep,allowshrinking,allowoptimization class **", common);
 
 			Assert.IsTrue (File.Exists (dexFile), "R8 should produce classes.dex.");

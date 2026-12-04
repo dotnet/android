@@ -46,6 +46,10 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 							string.Format (CultureInfo.CurrentCulture, Properties.Resources.XA4328_InvalidName, lineNumber, name));
 						return !Log.HasLoggedErrors;
 					}
+					// Static-member companions use a synthetic key, but JNI looks up the real interface.
+					if (name.StartsWith ("mono/internal/", StringComparison.Ordinal)) {
+						name = name.Substring ("mono/internal/".Length);
+					}
 					classes.Add (name.Replace ('/', '.'));
 				}
 			}
