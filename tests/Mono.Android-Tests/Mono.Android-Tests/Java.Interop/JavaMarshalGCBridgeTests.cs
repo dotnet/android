@@ -104,7 +104,8 @@ public class JavaMarshalGCBridgeTests
 		Type handleContext = typeof (HandleContext);
 		Assert.AreEqual (0, Marshal.OffsetOf (handleContext, "identityHashCode").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 2, Marshal.SizeOf<HandleContext> ());
+		Assert.AreEqual (IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
+		Assert.AreEqual (IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
 
 		Type controlBlock = typeof (HandleContext.JniObjectReferenceControlBlock);
 		Assert.AreEqual (0, Marshal.OffsetOf (controlBlock, "handle").ToInt32 ());

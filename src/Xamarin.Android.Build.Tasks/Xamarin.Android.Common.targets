@@ -2653,6 +2653,7 @@ because xbuild doesn't support framework reference assemblies.
 	<RemoveDirFixed Directories="$(_AndroidApplicationSharedLibraryPath)" Condition="Exists ('$(_AndroidApplicationSharedLibraryPath)')" />
  	<Delete Files="$(IntermediateOutputPath)R.cs.flag" />
 	<Delete Files="$(IntermediateOutputPath)acw-map.txt" />
+	<Delete Files="$(IntermediateOutputPath)java-interfaces.txt" />
 	<Delete Files="$(IntermediateOutputPath)customview-map.txt" />
 	<Delete Files="$(IntermediateOutputPath)jarlist.cache" />
 	<Delete Files="$(IntermediateOutputPath)resolved_assemblies.txt" />

@@ -301,6 +301,24 @@ Possible values include:
 The default and only supported value is `XAJavaInterop1`, including for
 the NativeAOT runtime.
 
+## AndroidConsoleApplication
+
+A boolean property that controls whether an application project runs as
+a console application. A console application keeps `OutputType=Exe`, and
+`dotnet run` invokes its entry point (`Main` or top-level statements)
+through an instrumentation, forwarding the console output, arguments,
+and exit code. The [`Run` target](build-targets.md#run) starts the application
+without passing arguments to `Main`, streaming output, or returning its exit code.
+
+By default, a C# project with `OutputType=Exe` is a console application
+when it has no `AndroidManifest.xml` and does not set `$(ApplicationId)`,
+`$(AndroidManifest)`, `$(EnableMSTestRunner)`, or
+`$(AndroidUseInstrumentation)`. Set `AndroidConsoleApplication` to `true`
+to run a project with an explicit `$(ApplicationId)` as a console
+application, or to `false` to disable the detection.
+
+Added in .NET 12.
+
 ## AndroidCreatePackagePerAbi
 
 A boolean property that determines whether to create one `.apk` per selected
@@ -1147,7 +1165,7 @@ An enum-style property that specifies how `r8` obfuscates Java names when
 
 | Value | Behavior |
 |---|---|
-| `private-members` | Preserves Java class and interface names and public or protected member names. Private and package-private members can be obfuscated, and R8 optimization is enabled. |
+| `private-members` | Preserves the Java class and interface names and the public or protected member names of Java types that managed code references (Java peer types in the managed assemblies, for example types with `[Register]`). R8 can obfuscate all other Java names, and R8 optimization is enabled. |
 | `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
 | `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using a separate read-only binary data library. Available for trimmed CoreCLR and NativeAOT applications. |
 
@@ -2148,6 +2166,9 @@ When `$(WaitForExit)` is not `false` (the default), `dotnet run` will:
 When `$(WaitForExit)` is `false`, `dotnet run` will simply launch the
 application and return immediately without waiting for the application to exit
 or streaming any output.
+
+For console applications, `$(WaitForExit)` must not be `false` when using `dotnet run`.
+The [`Run` target](build-targets.md#run) starts them without waiting.
 
 This property also controls whether `adb shell am instrument` is passed `-w`
 when the application is launched through its

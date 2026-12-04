@@ -5,7 +5,7 @@
 ## Architecture
 - `src/Mono.Android/` - Android SDK bindings in C#
 - `src/Xamarin.Android.Build.Tasks/` - MSBuild tasks for Android apps  
-- `src/native/` - Native runtime (MonoVM/CoreCLR/NativeAOT)
+- `src/native/` - Native runtime hosts (CoreCLR/NativeAOT on `main`; MonoVM may remain on release branches)
 - `src/Java.Interop/`, `src/Java.Interop.Tools.*/` - JNI bindings and Java-to-.NET interop tooling
 - `src/Microsoft.Android.Build.BaseTasks/` - Shared MSBuild task infrastructure: `AndroidTask`, `AsyncTask`, NRT extensions, and common file/process utilities
 - `src/Xamarin.Android.Tools.AndroidSdk/` - Shared Android SDK/JDK discovery, `AdbRunner`, `EmulatorRunner`, and SDK info utilities
@@ -91,7 +91,7 @@ Follow [Unsafe code best practices](https://learn.microsoft.com/dotnet/standard/
 Enable NRT for new code. Don't convert existing code to NRT unless asked. When enabling:
 
 - Add `#nullable enable` as the first line of new files unless the project enables `Nullable`. For new code in existing files, enable it locally without changing the surrounding nullable context.
-- Never use `!` (null-forgiving), in tests too: make `[SetUp]` fields nullable, or copy to a local after `Assert.IsNotNull`.
+- Never use `!` (null-forgiving), in tests too: make `[TestInitialize]`-initialized fields nullable, or copy to a local after `Assert.IsNotNull`.
 - Check `null` at entry points: `ArgumentNullException.ThrowIfNull` on .NET 10+, `throw new ArgumentNullException (nameof (x))` on `netstandard2.0`.
 - MSBuild tasks: `[Required]` properties are non-nullable with a default (`= ""`, `= []`); other and `[Output]` properties are nullable.
 - On `netstandard2.0`, use the `str.IsNullOrEmpty ()`/`str.IsNullOrWhiteSpace ()` extensions instead of the static `string` methods.

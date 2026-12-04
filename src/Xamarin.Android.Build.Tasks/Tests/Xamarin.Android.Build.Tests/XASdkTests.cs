@@ -282,6 +282,22 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[DataRow ("android-console", "AndroidConsole.cs")]
+		public void DotNetNewFileBasedApplication (string template, string fileName)
+		{
+			var templatePath = Path.Combine (Root, "temp", TestName);
+			if (Directory.Exists (templatePath))
+				Directory.Delete (templatePath, recursive: true);
+
+			TestOutputDirectories [TestId] = templatePath;
+			var dotnet = new DotNetCLI (Path.Combine (templatePath, fileName));
+			Assert.IsTrue (dotnet.New (template), $"`dotnet new {template}` should succeed.");
+			Assert.AreSequenceEqual (new [] { fileName }, Directory.GetFiles (templatePath, "*.cs").Select (Path.GetFileName).ToArray ());
+			Assert.IsEmpty (Directory.GetFiles (templatePath, "*.csproj", SearchOption.AllDirectories),
+				"The template should generate a file-based app, not a project.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void DotNetNew ([CombinatorialValues ("android", "androidlib", "android-bindinglib", "androidwear")] string template)
 		{
