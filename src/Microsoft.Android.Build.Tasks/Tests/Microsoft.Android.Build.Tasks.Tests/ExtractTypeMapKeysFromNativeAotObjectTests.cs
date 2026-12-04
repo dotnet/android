@@ -30,13 +30,9 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		task.NativeObjectFiles = [new TaskItem (Path.GetFileName (fixture.ObjectFile))];
 		task.OutputFile = Path.Combine ("output", "keys.txt");
 		task.FailAfterPartialWrite = failWrite;
-		task.YieldDuringToolExecution = true;
 
 		Assert.AreEqual (!failWrite, task.Execute ());
 		Assert.AreEqual (failWrite ? 1 : 0, errors.Count);
-		var engine = (MockBuildEngine) task.BuildEngine;
-		Assert.AreEqual (1, engine.YieldCount);
-		Assert.AreEqual (1, engine.ReacquireCount);
 		if (!failWrite) {
 			Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.OutputFile));
 		}
@@ -59,45 +55,6 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		Assert.AreSequenceEqual (new [] { true, true }, executions.Result);
 		AssertProcessResult (first, "one");
 		AssertProcessResult (second, "two");
-	}
-
-	[TestMethod]
-	public void CancellationStopsToolAndReacquires ()
-	{
-		if (OperatingSystem.IsWindows ()) {
-			Assert.Inconclusive ("The fake LLVM tool is a shell script.");
-			return;
-		}
-
-		var fixture = CreateFixture ();
-		var directory = Path.GetDirectoryName (fixture.ObjectFile)
-			?? throw new InvalidOperationException ("Missing fixture directory.");
-		string tool = Path.Combine (directory, "llvm-readobj");
-		File.WriteAllText (tool, "#!/bin/sh\nprintf started > tool-started\nexec /bin/sleep 30\n");
-		File.SetUnixFileMode (tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-		var errors = new List<BuildErrorEventArgs> ();
-		var engine = new MockBuildEngine (Console.Out, errors);
-		var task = new ExtractTypeMapKeysFromNativeAotObject {
-			BuildEngine = engine,
-			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
-			NativeObjectFiles = [new TaskItem (fixture.ObjectFile)],
-			LlvmReadObjPath = tool,
-			OutputFile = fixture.OutputFile,
-			YieldDuringToolExecution = true,
-		};
-
-		File.Delete (Path.Combine (directory, "tool-started"));
-		var execution = Task.Run (task.Execute);
-		bool started = SpinWait.SpinUntil (() => File.Exists (Path.Combine (directory, "tool-started")), TimeSpan.FromSeconds (10));
-		task.Cancel ();
-
-		Assert.IsTrue (execution.Wait (TimeSpan.FromSeconds (10)), "The cancelled task did not finish.");
-		Assert.IsTrue (started, "The LLVM tool did not start.");
-		Assert.IsFalse (execution.Result);
-		Assert.HasCount (1, errors);
-		Assert.IsFalse (File.Exists (fixture.OutputFile));
-		Assert.AreEqual (1, engine.YieldCount);
-		Assert.AreEqual (1, engine.ReacquireCount);
 	}
 
 	[TestMethod]

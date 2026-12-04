@@ -15,7 +15,7 @@ using Properties = Xamarin.Android.Tasks.Properties;
 namespace Microsoft.Android.Tasks;
 
 [MSBuildMultiThreadableTask]
-public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask, ICancelableTask
+public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask
 {
 	static readonly string [] ArmEhabiPersonalitySymbols = [
 		"__aeabi_unwind_cpp_pr0",
@@ -23,11 +23,7 @@ public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask, ICancelableT
 		"__aeabi_unwind_cpp_pr2",
 	];
 
-	readonly CancellationTokenSource cancellation = new ();
-
 	public override string TaskPrefix => "LNAS";
-	public bool YieldDuringToolExecution { get; set; }
-	public CancellationToken CancellationToken => cancellation.Token;
 
 	[Required]
 	public string LinkerToolPath { get; set; } = "";
@@ -64,20 +60,7 @@ public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask, ICancelableT
 
 	string ArmEhabiArchive => Path.Combine (IntermediateOutputPath, "libRuntime.WorkstationGC.arm-ehabi.a");
 
-	public void Cancel () => cancellation.Cancel ();
-
 	public override bool RunTask ()
-	{
-		var engine = YieldDuringToolExecution ? BuildEngine as IBuildEngine3 : null;
-		engine?.Yield ();
-		try {
-			return LinkWithCleanup ();
-		} finally {
-			engine?.Reacquire ();
-		}
-	}
-
-	bool LinkWithCleanup ()
 	{
 		bool success = false;
 		try {
@@ -234,7 +217,7 @@ public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask, ICancelableT
 		startInfo.RedirectStandardError = true;
 		ProcessTextOutput result;
 		try {
-			result = Process.RunAndCaptureTextAsync (startInfo, CancellationToken).GetAwaiter ().GetResult ();
+			result = Process.RunAndCaptureTextAsync (startInfo, CancellationToken.None).GetAwaiter ().GetResult ();
 		} catch (Win32Exception e) {
 			Log.LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary), Environment.NewLine + e.Message);
 			return false;

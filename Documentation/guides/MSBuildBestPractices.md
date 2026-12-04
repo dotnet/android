@@ -72,8 +72,9 @@ MSBuild's `ToolTask` already implements `IMultiThreadableTask` and
 Keep other tasks on their existing base until all their code paths are safe.
 
 Tasks that run child processes can use `MultithreadedAndroidTask` while keeping
-task-environment access and logging on the task thread. Preserve cancellation and
-any existing optional `Yield()`/`Reacquire()` handling. Resolve file paths and
+task-environment access and logging on the task thread. When moving such a task off
+`AsyncTask`, drop its `Yield()`/`Reacquire()` and cancellation plumbing unless a
+target needs it. Resolve file paths and
 create child processes through the engine-supplied `TaskEnvironment`, including
 failure cleanup. Keep output item paths and metadata project-relative when that is
 their existing contract; resolve only the physical I/O paths.

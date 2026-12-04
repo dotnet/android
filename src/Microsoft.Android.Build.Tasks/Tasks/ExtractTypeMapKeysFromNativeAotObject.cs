@@ -15,17 +15,13 @@ using Properties = Xamarin.Android.Tasks.Properties;
 namespace Microsoft.Android.Tasks;
 
 [MSBuildMultiThreadableTask]
-public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, ICancelableTask
+public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask
 {
 	const string TypeMapSymbol = "__external_type_map__";
 	const string CommonFixupsSymbol = "__external_CommonFixupsTable_references";
 	const long SectionGroupFlag = 0x200;
 
-	readonly CancellationTokenSource cancellation = new ();
-
 	public override string TaskPrefix => "ETMKNAO";
-	public bool YieldDuringToolExecution { get; set; }
-	public CancellationToken CancellationToken => cancellation.Token;
 
 	[Required]
 	public ITaskItem [] NativeObjectFiles { get; set; } = [];
@@ -36,20 +32,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 	[Required]
 	public string OutputFile { get; set; } = "";
 
-	public void Cancel () => cancellation.Cancel ();
-
 	public override bool RunTask ()
-	{
-		var engine = YieldDuringToolExecution ? BuildEngine as IBuildEngine3 : null;
-		engine?.Yield ();
-		try {
-			return Extract ();
-		} finally {
-			engine?.Reacquire ();
-		}
-	}
-
-	bool Extract ()
 	{
 		string currentFile = nameof (NativeObjectFiles);
 		try {
@@ -63,7 +46,6 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 
 			var keys = new SortedSet<string> (StringComparer.Ordinal);
 			foreach (var file in NativeObjectFiles) {
-				CancellationToken.ThrowIfCancellationRequested ();
 				currentFile = file.ItemSpec;
 				using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (currentFile));
 				string metadata = ReadObjectMetadata (currentFile);
@@ -71,7 +53,6 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 				ReadKeys (currentFile, stream, document.RootElement, keys);
 			}
 
-			CancellationToken.ThrowIfCancellationRequested ();
 			currentFile = OutputFile;
 			string? directory = Path.GetDirectoryName (OutputFile);
 			if (!string.IsNullOrEmpty (directory)) {
@@ -108,7 +89,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 		}
 		startInfo.RedirectStandardOutput = true;
 		startInfo.RedirectStandardError = true;
-		var readobj = Process.RunAndCaptureTextAsync (startInfo, CancellationToken).GetAwaiter ().GetResult ();
+		var readobj = Process.RunAndCaptureTextAsync (startInfo, CancellationToken.None).GetAwaiter ().GetResult ();
 		if (readobj.ExitStatus.ExitCode != 0) {
 			throw new InvalidOperationException ($"llvm-readobj exited with code {readobj.ExitStatus.ExitCode}: {readobj.StandardError}");
 		}
@@ -205,7 +186,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 		foreach (var argument in arguments) {
 			startInfo.ArgumentList.Add (argument);
 		}
-		int exitCode = ProcessUtils.StartProcess (startInfo, stdout, stderr, CancellationToken).GetAwaiter ().GetResult ();
+		int exitCode = ProcessUtils.StartProcess (startInfo, stdout, stderr, CancellationToken.None).GetAwaiter ().GetResult ();
 		if (exitCode != 0) {
 			throw new InvalidOperationException ($"llvm-objdump exited with code {exitCode}: {stderr}");
 		}

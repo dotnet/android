@@ -35,8 +35,8 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 			return;
 		}
 
-		var first = CreateTask ("first", "one", LinkerScript);
-		var second = CreateTask ("second", "two", LinkerScript);
+		var first = CreateTask ("first", "one");
+		var second = CreateTask ("second", "two");
 		foreach (var fixture in new [] { first, second }) {
 			File.Delete (Path.Combine (fixture.Directory, "tool-environment"));
 			File.Delete (Path.Combine (fixture.Directory, "out", "libapp.so"));
@@ -59,7 +59,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 			return;
 		}
 
-		var fixture = CreateTask ("msbuild", "unused", LinkerScript);
+		var fixture = CreateTask ("msbuild", "unused");
 		string output = Path.Combine (fixture.Directory, "out", "libapp.so");
 		File.Delete (output);
 		string project = Path.Combine (fixture.Directory, "link.proj");
@@ -77,8 +77,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 					new XAttribute ("NativeLibraries", "@(NativeLibrary)"),
 					new XAttribute ("OutputSharedLibrary", Path.Combine ("out", "libapp.so")),
 					new XAttribute ("Abi", "arm64-v8a"),
-					new XAttribute ("DebugBuild", "true"),
-					new XAttribute ("YieldDuringToolExecution", "true")))))
+					new XAttribute ("DebugBuild", "true")))))
 			.Save (project);
 
 		string dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
@@ -91,53 +90,20 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		Assert.AreEqual ("linked", File.ReadAllText (output));
 	}
 
-	[TestMethod]
-	public void CancellationStopsToolAndCleansOutput ()
-	{
-		if (OperatingSystem.IsWindows ()) {
-			Assert.Inconclusive ("The fake linker is a shell script.");
-			return;
-		}
-
-		var fixture = CreateTask ("cancel", "cancelled", """
-			#!/bin/sh
-			printf started > tool-started
-			exec /bin/sleep 30
-			""");
-		string output = Path.Combine (fixture.Directory, "out", "libapp.so");
-		Directory.CreateDirectory (Path.GetDirectoryName (output) ?? throw new InvalidOperationException ("Missing output directory."));
-		File.WriteAllText (output, "partial");
-
-		File.Delete (Path.Combine (fixture.Directory, "tool-started"));
-		var execution = Task.Run (fixture.Task.Execute);
-		bool started = SpinWait.SpinUntil (() => File.Exists (Path.Combine (fixture.Directory, "tool-started")), TimeSpan.FromSeconds (10));
-		fixture.Task.Cancel ();
-
-		Assert.IsTrue (execution.Wait (TimeSpan.FromSeconds (10)), "The cancelled task did not finish.");
-		Assert.IsTrue (started, "The linker did not start.");
-		Assert.IsFalse (execution.Result);
-		Assert.HasCount (1, fixture.Errors);
-		Assert.IsFalse (File.Exists (output));
-		Assert.AreEqual (1, fixture.Engine.YieldCount);
-		Assert.AreEqual (1, fixture.Engine.ReacquireCount);
-	}
-
-	(LinkNativeAotSharedLibrary Task, MockBuildEngine Engine, List<BuildErrorEventArgs> Errors, string Directory) CreateTask (
-		string name, string value, string script)
+	(LinkNativeAotSharedLibrary Task, List<BuildErrorEventArgs> Errors, string Directory) CreateTask (string name, string value)
 	{
 		string directory = Path.Combine (Root, "temp", TestName, name);
 		Directory.CreateDirectory (directory);
 		Directory.CreateDirectory (Path.Combine (directory, "out"));
 		string tool = Path.Combine (directory, "linker");
-		File.WriteAllText (tool, script);
+		File.WriteAllText (tool, LinkerScript);
 		if (OperatingSystem.IsWindows ()) {
 			throw new PlatformNotSupportedException ("The fake linker is a shell script.");
 		}
 		File.SetUnixFileMode (tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 		var errors = new List<BuildErrorEventArgs> ();
-		var engine = new MockBuildEngine (TextWriter.Null, errors);
 		var task = new LinkNativeAotSharedLibrary {
-			BuildEngine = engine,
+			BuildEngine = new MockBuildEngine (TextWriter.Null, errors),
 			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> { ["TASK_VALUE"] = value }),
 			LinkerToolPath = tool,
 			ObjcopyToolPath = tool,
@@ -146,18 +112,15 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 			OutputSharedLibrary = Path.Combine ("out", "libapp.so"),
 			Abi = "arm64-v8a",
 			DebugBuild = true,
-			YieldDuringToolExecution = true,
 		};
-		return (task, engine, errors, directory);
+		return (task, errors, directory);
 	}
 
 	static void AssertProjectResult (
-		(LinkNativeAotSharedLibrary Task, MockBuildEngine Engine, List<BuildErrorEventArgs> Errors, string Directory) fixture, string value)
+		(LinkNativeAotSharedLibrary Task, List<BuildErrorEventArgs> Errors, string Directory) fixture, string value)
 	{
 		Assert.IsEmpty (fixture.Errors);
 		Assert.AreSequenceEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "tool-environment")));
 		Assert.AreEqual ("linked", File.ReadAllText (Path.Combine (fixture.Directory, "out", "libapp.so")));
-		Assert.AreEqual (1, fixture.Engine.YieldCount);
-		Assert.AreEqual (1, fixture.Engine.ReacquireCount);
 	}
 }
