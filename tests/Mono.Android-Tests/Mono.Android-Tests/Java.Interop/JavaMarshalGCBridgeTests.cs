@@ -104,13 +104,103 @@ public class JavaMarshalGCBridgeTests
 		Type handleContext = typeof (HandleContext);
 		Assert.AreEqual (0, Marshal.OffsetOf (handleContext, "identityHashCode").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 2, Marshal.SizeOf<HandleContext> ());
+		Assert.AreEqual (IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "gcHandle").ToInt32 ());
+		Assert.AreEqual (IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
 
 		Type controlBlock = typeof (HandleContext.JniObjectReferenceControlBlock);
 		Assert.AreEqual (0, Marshal.OffsetOf (controlBlock, "handle").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (controlBlock, "handle_type").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size + sizeof (int), Marshal.OffsetOf (controlBlock, "refs_added").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size + (2 * sizeof (int)), Marshal.SizeOf<HandleContext.JniObjectReferenceControlBlock> ());
+	}
+
+	[TestMethod]
+	public void HandleContextSlabsRejectForeignMisalignedAndFreedContexts ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		// A private allocator keeps the test independent of peers registered by other threads.
+		var slabs = new HandleContext.Slabs (slotsPerSlab: 4);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
+			HandleContext* context = slabs.Alloc (peer);
+			HandleContext foreign = default;
+			var misaligned = (HandleContext*) ((byte*) context + 1);
+
+			Assert.IsTrue (slabs.IsLive (context));
+			Assert.IsFalse (slabs.IsLive (null));
+			Assert.IsFalse (slabs.IsLive (&foreign));
+			Assert.IsFalse (slabs.IsLive (misaligned));
+			Assert.IsFalse (HandleContext.Slabs.Shared.IsLive (context), "Contexts of another allocator must be foreign.");
+			AssertBridgeRejects (slabs, &foreign);
+			AssertBridgeRejects (slabs, misaligned);
+
+			HandleContext* freed = context;
+			FreeContext (slabs, context);
+			Assert.IsFalse (slabs.IsLive (freed));
+			AssertBridgeRejects (slabs, freed);
+		}
+		GC.KeepAlive (peer);
+	}
+
+	[TestMethod]
+	public void HandleContextSlabsGrowAndReuseFreedSlots ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		const int SlotsPerSlab = 4;
+		var slabs = new HandleContext.Slabs (SlotsPerSlab);
+		using var peer = new Java.Interop.JavaObject ();
+		var contexts = new IntPtr [(SlotsPerSlab * 2) + 1];
+		unsafe {
+			// SAFETY: peer stays alive, so the bridge never reports these contexts; each is freed once, after its handle is retrieved.
+			for (int i = 0; i < contexts.Length; i++)
+				contexts [i] = (IntPtr) slabs.Alloc (peer);
+
+			Assert.AreEqual (3, slabs.SlabCount);
+			Assert.AreEqual (contexts.Length, contexts.Distinct ().Count ());
+			Assert.IsTrue (contexts.All (c => slabs.IsLive ((HandleContext*) c)));
+
+			IntPtr reused = contexts [SlotsPerSlab];
+			FreeContext (slabs, (HandleContext*) reused);
+			contexts [SlotsPerSlab] = (IntPtr) slabs.Alloc (peer);
+			Assert.AreEqual (reused, contexts [SlotsPerSlab], "A freed slot should be reused before the slabs grow.");
+			Assert.AreEqual (3, slabs.SlabCount);
+
+			foreach (IntPtr context in contexts)
+				FreeContext (slabs, (HandleContext*) context);
+			Assert.IsFalse (contexts.Any (c => slabs.IsLive ((HandleContext*) c)));
+		}
+		GC.KeepAlive (peer);
+	}
+
+	static void FreeContext (HandleContext.Slabs slabs, HandleContext* context)
+	{
+		GCHandle handle = slabs.GetAssociatedGCHandle (context);
+		unsafe {
+			// SAFETY: callers pass a live context they own and do not use it afterwards; its handle is freed once, after the slot is released.
+			slabs.Free (ref context);
+			handle.Free ();
+		}
+	}
+
+	static void AssertBridgeRejects (HandleContext.Slabs slabs, HandleContext* context)
+	{
+		unsafe {
+			// SAFETY: the descriptor addresses one stack component with one context for the synchronous call.
+			void* contexts = context;
+			StronglyConnectedComponent component = new () { Count = 1, Contexts = &contexts };
+			MarkCrossReferencesArgs args = new () { ComponentCount = 1, Components = &component };
+			try {
+				slabs.EnsureAllContextsAreOurs (&args);
+			} catch (InvalidOperationException) {
+				return;
+			}
+		}
+		Assert.Fail ("The GC bridge must reject contexts that were not allocated by its HandleContext slabs.");
 	}
 
 	[TestMethod]

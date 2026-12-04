@@ -42,7 +42,7 @@ public class PeerLookupBenchmarks
 		DeleteGlobalReference (ref cachedObjectReference);
 	}
 
-	[IterationSetup (Target = nameof (GetObjectUncached))]
+	[IterationSetup (Targets = [nameof (GetObjectUncached), nameof (GetObjectUncachedAndDispose)])]
 	public void SetupUncachedPeer ()
 	{
 		uncachedIndex = 0;
@@ -50,7 +50,7 @@ public class PeerLookupBenchmarks
 			uncachedReferences [i] = CreateGlobalString ();
 	}
 
-	[IterationCleanup (Target = nameof (GetObjectUncached))]
+	[IterationCleanup (Targets = [nameof (GetObjectUncached), nameof (GetObjectUncachedAndDispose)])]
 	public void CleanupUncachedPeer ()
 	{
 		for (int i = 0; i < uncachedReferences.Length; i++) {
@@ -67,6 +67,16 @@ public class PeerLookupBenchmarks
 		return uncachedPeers [index] = Java.Lang.Object.GetObject<Java.Lang.String> (
 			uncachedReferences [index],
 			JniHandleOwnership.DoNotTransfer);
+	}
+
+	// Registers and unregisters a peer, which allocates and frees its HandleContext.
+	[Benchmark]
+	public void GetObjectUncachedAndDispose ()
+	{
+		int index = uncachedIndex++;
+		Java.Lang.Object.GetObject<Java.Lang.String> (
+			uncachedReferences [index],
+			JniHandleOwnership.DoNotTransfer)?.Dispose ();
 	}
 
 	[Benchmark]

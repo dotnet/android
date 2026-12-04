@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Java;
+using System.Threading;
 using Java.Interop;
 
 namespace Microsoft.Android.Runtime;
@@ -9,12 +9,11 @@ namespace Microsoft.Android.Runtime;
 [ExtendedLayout (ExtendedLayoutKind.CStruct)]
 internal struct HandleContext
 {
-	static readonly nuint Size = (nuint)Marshal.SizeOf<HandleContext> ();
-	static readonly Dictionary<IntPtr, GCHandle> referenceTrackingHandles = new ();
-
 	// SAFETY: Scalar storage does not dereference controlBlock; access to its allocation remains separately guarded.
 	safe int identityHashCode;
 	safe IntPtr controlBlock;
+	// Non-zero exactly while the slot is in use.
+	safe IntPtr gcHandle;
 
 	public int PeerIdentityHashCode => identityHashCode;
 	public bool IsCollected
@@ -88,88 +87,227 @@ internal struct HandleContext
 	}
 
 	public static GCHandle GetAssociatedGCHandle (HandleContext* context)
-	{
-		lock (referenceTrackingHandles) {
-			if (!referenceTrackingHandles.TryGetValue ((IntPtr) context, out GCHandle handle)) {
-				throw new InvalidOperationException ("Unknown reference tracking handle.");
-			}
-
-			return handle;
-		}
-	}
+		=> Slabs.Shared.GetAssociatedGCHandle (context);
 
 	/// <safety>
 	/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
-	/// component/context arrays for the entire callback. Checking registry membership does not validate native memory.
+	/// component/context arrays for the entire callback. Checking slab membership does not validate native memory.
 	/// </safety>
 	public static unsafe void EnsureAllContextsAreOurs (MarkCrossReferencesArgs* mcr)
 	{
 		unsafe {
-			// SAFETY: the CLR callback supplies component/context arrays for their stated counts; the registry lock checks identity only, not native bounds or allocation lifetime.
-			lock (referenceTrackingHandles) {
-				for (nuint i = 0; i < mcr->ComponentCount; i++) {
-					StronglyConnectedComponent component = mcr->Components [i];
-					EnsureAllContextsInComponentAreOurs (component);
-				}
-			}
-
-			static void EnsureAllContextsInComponentAreOurs (StronglyConnectedComponent component)
-			{
-				for (nuint i = 0; i < component.Count; i++) {
-					EnsureContextIsOurs ((IntPtr)component.Contexts [i]);
-				}
-			}
-
-			static void EnsureContextIsOurs (IntPtr context)
-			{
-				if (!referenceTrackingHandles.ContainsKey (context)) {
-					throw new InvalidOperationException ("Unknown reference tracking handle.");
-				}
-			}
+			// SAFETY: the caller upholds this method's contract for mcr and its counted arrays.
+			Slabs.Shared.EnsureAllContextsAreOurs (mcr);
 		}
 	}
 
 	public static HandleContext* Alloc (IJavaPeerable peer)
-	{
-		unsafe {
-			// SAFETY: AllocZeroed owns Size bytes for context; peer supplies the control block, whose lifetime is associated with the registered reference-tracking handle.
-			var context = (HandleContext*) NativeMemory.AllocZeroed (1, Size);
-			if (context == null) {
-				throw new OutOfMemoryException ("Failed to allocate memory for HandleContext.");
-			}
-
-			context->identityHashCode = peer.JniIdentityHashCode;
-			context->controlBlock = peer.JniObjectReferenceControlBlock;
-
-			GCHandle handle = JavaMarshal.CreateReferenceTrackingHandle (peer, context);
-			lock (referenceTrackingHandles) {
-				referenceTrackingHandles [(IntPtr) context] = handle;
-			}
-
-			return context;
-		}
-	}
+		=> Slabs.Shared.Alloc (peer);
 
 	/// <safety>
-	/// <paramref name="context"/> must be null or an unreleased context allocated by <see cref="Alloc"/>.
-	/// The caller must own its release and prevent access through aliases after this call.
-	/// Synchronize with bridge processing before freeing: the dictionary lock protects membership, not
-	/// arbitrary concurrent readers of the context or its peer control block. A failed caller must not retry an already freed allocation.
+	/// See <see cref="Slabs.Free"/>.
 	/// </safety>
 	public static unsafe void Free (ref HandleContext* context)
 	{
 		unsafe {
-			// SAFETY: the caller owns this Alloc-created context and excludes aliases during release; registry removal precedes the one native free and the caller's pointer is cleared.
-			if (context == null) {
-				return;
+			// SAFETY: the caller upholds this method's contract, which is the shared allocator's contract.
+			Slabs.Shared.Free (ref context);
+		}
+	}
+
+	/// <summary>
+	/// Allocates <see cref="HandleContext"/>s from native slabs so that the GC bridge can validate the
+	/// contexts it receives with a range, alignment and in-use check instead of a locked lookup.
+	/// </summary>
+	/// <remarks>
+	/// Slabs are never freed: the shared allocator is a process singleton, so its high-water mark is retained.
+	/// Free slots are reused through an intrusive free list linked through their <c>controlBlock</c> field.
+	/// </remarks>
+	internal sealed class Slabs
+	{
+		static readonly nuint Size = (nuint)Marshal.SizeOf<HandleContext> ();
+
+		// Declared after Size, which its constructor reads.
+		internal static readonly Slabs Shared = new (slotsPerSlab: 1024);
+
+		readonly nuint slotsPerSlab;
+		readonly nuint slabSize;
+		readonly Lock allocationLock = new ();
+
+		// Replaced (never mutated) under allocationLock and read without a lock by IsLive.
+		nuint [] slabs = [];
+
+		// Guarded by allocationLock.
+		HandleContext* freeList;
+		nuint nextUnused;
+		nuint unusedEnd;
+
+		internal Slabs (int slotsPerSlab)
+		{
+			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (slotsPerSlab);
+			this.slotsPerSlab = (nuint) slotsPerSlab;
+			slabSize = this.slotsPerSlab * Size;
+		}
+
+		internal int SlabCount => Volatile.Read (ref slabs).Length;
+
+		/// <summary>
+		/// Returns whether <paramref name="context"/> is an in-use slot allocated by this allocator.
+		/// </summary>
+		/// <remarks>
+		/// The pointer is only dereferenced once it is known to be a slot boundary inside one of our slabs,
+		/// so foreign pointers handed to the GC bridge are rejected without reading the memory behind them.
+		/// </remarks>
+		internal bool IsLive (HandleContext* context)
+		{
+			nuint address = (nuint) context;
+			nuint [] current = Volatile.Read (ref slabs);
+			for (int i = 0; i < current.Length; i++) {
+				// Unsigned subtraction wraps for addresses below the slab, so one comparison checks both bounds.
+				nuint offset = address - current [i];
+				if (offset >= slabSize)
+					continue;
+				if (offset % Size != 0)
+					return false;
+
+				// SAFETY: context is a slot boundary inside one of our slabs, which stay allocated for the allocator's lifetime.
+				return unsafe (Volatile.Read (ref context->gcHandle)) != IntPtr.Zero;
+			}
+			return false;
+		}
+
+		internal GCHandle GetAssociatedGCHandle (HandleContext* context)
+		{
+			if (!IsLive (context)) {
+				throw new InvalidOperationException ("Unknown reference tracking handle.");
 			}
 
-			lock (referenceTrackingHandles) {
-				referenceTrackingHandles.Remove ((IntPtr)context);
+			unsafe {
+				// SAFETY: IsLive proved that context is an in-use slot of one of our slabs; its value came from
+				// GCHandle.ToIntPtr in Alloc and the handle stays allocated until the slot's owner frees it.
+				return GCHandle.FromIntPtr (Volatile.Read (ref context->gcHandle));
 			}
+		}
 
-			NativeMemory.Free (context);
-			context = null;
+		/// <safety>
+		/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
+		/// component/context arrays for the entire callback. Checking slab membership does not validate native memory.
+		/// </safety>
+		internal unsafe void EnsureAllContextsAreOurs (MarkCrossReferencesArgs* mcr)
+		{
+			unsafe {
+				// SAFETY: the CLR callback supplies component/context arrays for their stated counts; IsLive checks identity only, not native bounds of those arrays.
+				for (nuint i = 0; i < mcr->ComponentCount; i++) {
+					StronglyConnectedComponent component = mcr->Components [i];
+					for (nuint j = 0; j < component.Count; j++) {
+						if (!IsLive ((HandleContext*) component.Contexts [j])) {
+							throw new InvalidOperationException ("Unknown reference tracking handle.");
+						}
+					}
+				}
+			}
+		}
+
+		internal HandleContext* Alloc (IJavaPeerable peer)
+		{
+			HandleContext* context = AllocSlot ();
+			unsafe {
+				// SAFETY: AllocSlot reserved this slot for this call; peer supplies the control block, whose lifetime is associated with the registered reference-tracking handle.
+				context->identityHashCode = peer.JniIdentityHashCode;
+				context->controlBlock = peer.JniObjectReferenceControlBlock;
+
+				GCHandle handle;
+				try {
+					handle = JavaMarshal.CreateReferenceTrackingHandle (peer, context);
+				} catch {
+					ReleaseSlot (context);
+					throw;
+				}
+
+				// Storing the handle marks the slot as in use for IsLive.
+				Volatile.Write (ref context->gcHandle, GCHandle.ToIntPtr (handle));
+				return context;
+			}
+		}
+
+		/// <safety>
+		/// <paramref name="context"/> must be null or an unreleased context allocated by <see cref="Alloc"/>.
+		/// The caller must own its release and prevent access through aliases after this call.
+		/// Synchronize with bridge processing before freeing: the slot can be reused by the next <see cref="Alloc"/>.
+		/// The associated GCHandle is not freed; retrieve it with <see cref="GetAssociatedGCHandle"/> first.
+		/// </safety>
+		internal unsafe void Free (ref HandleContext* context)
+		{
+			unsafe {
+				// SAFETY: the caller owns this Alloc-created context and excludes aliases during release; IsLive rejects foreign pointers and double frees before the slot is recycled, and the caller's pointer is cleared.
+				if (context == null) {
+					return;
+				}
+
+				if (!IsLive (context)) {
+					throw new InvalidOperationException ("Unknown reference tracking handle.");
+				}
+
+				ReleaseSlot (context);
+				context = null;
+			}
+		}
+
+		HandleContext* AllocSlot ()
+		{
+			lock (allocationLock) {
+				unsafe {
+					// SAFETY: free-list entries and the bump range are unused slots of our slabs; the lock serializes their reservation.
+					HandleContext* context = freeList;
+					if (context != null) {
+						freeList = (HandleContext*) context->controlBlock;
+						context->controlBlock = IntPtr.Zero;
+						return context;
+					}
+
+					if (nextUnused == unusedEnd) {
+						AddSlab ();
+					}
+
+					context = (HandleContext*) nextUnused;
+					nextUnused += Size;
+					return context;
+				}
+			}
+		}
+
+		void ReleaseSlot (HandleContext* context)
+		{
+			lock (allocationLock) {
+				unsafe {
+					// SAFETY: context is a reserved slot of our slabs; clearing gcHandle first makes IsLive reject it before controlBlock is reused as the free-list link.
+					Volatile.Write (ref context->gcHandle, IntPtr.Zero);
+					context->identityHashCode = 0;
+					context->controlBlock = (IntPtr) freeList;
+					freeList = context;
+				}
+			}
+		}
+
+		// Called with allocationLock held.
+		void AddSlab ()
+		{
+			unsafe {
+				// SAFETY: AllocZeroed owns slabSize bytes that are never freed; zeroed slots read as not in use until Alloc stores their handle.
+				void* memory = NativeMemory.AllocZeroed (slotsPerSlab, Size);
+				if (memory == null) {
+					throw new OutOfMemoryException ("Failed to allocate memory for HandleContext slots.");
+				}
+
+				nuint [] current = slabs;
+				var grown = new nuint [current.Length + 1];
+				current.CopyTo (grown, 0);
+				grown [current.Length] = (nuint) memory;
+				Volatile.Write (ref slabs, grown);
+
+				nextUnused = (nuint) memory;
+				unusedEnd = nextUnused + slabSize;
+			}
 		}
 	}
 }
