@@ -63,7 +63,10 @@ pins. A command-line-tools bump must also update
 `tools/workload-dependencies/AndroidManifestFeed_d18.0.xml`, including every published
 host/architecture archive. Confirm `CodeGenerator.targets` tracks the property file that supplies
 `AndroidCommandLineToolsVersion`. If the automated workflow is not authorized to change every
-required file, stop and report the coordinated update instead of opening a partial PR.
+required file, leave all command-line-tools pins, hashes, and package entries unchanged and
+continue checking and updating other package families. Report the deferred stable version and
+the required coordinated update even if no other packages change. This expected scope
+limitation is not a failed or incomplete scan.
 
 **6. Never execute an unverified downloader to accept licenses.** License acceptance must not run
 the `android` bootstrapper, `sdkmanager`, or any payload fetched at execution time. Preserve all

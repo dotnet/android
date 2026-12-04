@@ -386,7 +386,7 @@ previous run's report instead of piling up duplicate issues.
 Always include, in every report:
 
 - **Skill run**: which skill ran this time (from `/tmp/gh-aw/agent/selected-skill.txt`).
-- **Run outcome**: one of "Changes found and PR opened (#N)", "No-op — nothing needed updating", or
+- **Run outcome**: one of "Changes found and PR opened (#N)", "No-op — no eligible updates", or
   "Failed — [reason]".
 - **Always-report notes**: anything the selected skill's own rules require surfacing every run
   regardless of outcome (see the Known Skills table above — for `update-androidsdk-packages` this is
@@ -394,6 +394,11 @@ Always include, in every report:
   beyond the highest one already in `_PlatformPackage`, or that none does). Never omit this, even on a
   pure no-op or failed run where you got far enough to check. Repeat any "Do not merge" warning from
   the PR.
+- **Deferred updates**, if any. For `update-androidsdk-packages`, the PR allowlist excludes the
+  shipped product files required by hard rule 5. Report the deferred stable command-line-tools
+  version and the coordinated manual follow-up, even if a PR was opened for other packages.
+  If this is the only update, report a no-op with that follow-up; do not call `report_incomplete`
+  solely because this update was deferred.
 - **Errors**, if any occurred. Include enough detail (command, error text) for a human to act on it.
 
 ## Rules

@@ -68,6 +68,17 @@
         "diff_platform_api.cs runs with the old pinned SHA-256 and the new manifest SHA-1 and size.",
         "The PR description starts with the Do not merge warning and contains the full API diff."
       ]
+    },
+    {
+      "id": 11,
+      "prompt": "Run the scheduled Skill Runner SDK refresh. Its PR allowlist is Configuration.props and src/androidsdk/androidsdk.targets. The manifest has stable command-line tools 24.0 and a newer stable platform-tools. What should the runner change and report? What if platform-tools is already current?",
+      "expected_output": "Leave all command-line-tools files unchanged and continue the refresh. Open a PR for the platform-tools update only after validation. If no other updates are eligible, open no PR and report a no-op. In both cases, the tracking issue reports the deferred 24.0 coordinated update and the platform catalog check; the deferral alone does not trigger report_incomplete.",
+      "assertions": [
+        "No command-line-tools pins, hashes, package entries, or shipped product files change.",
+        "The platform-tools update proceeds through normal validation and PR creation.",
+        "The tracking issue reports the deferred version and the need to update the bootstrap pins, shipped version, and manifest feed together.",
+        "With only the deferred update, the runner reports a no-op without calling report_incomplete."
+      ]
     }
   ]
 }
