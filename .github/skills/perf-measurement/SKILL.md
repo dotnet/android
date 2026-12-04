@@ -53,8 +53,9 @@ Use BenchmarkDotNet for isolated managed or JNI operations, not app startup or e
 Drive the same scripted scroll for each variant (for example, a fixed sequence of `adb -s SERIAL shell input swipe ...` commands, or UI Automator) over the same data, after the same warmup, and measure only the scroll window.
 
 - **Frame rate:** run `adb -s SERIAL shell dumpsys gfxinfo PACKAGE reset` before the scroll and `dumpsys gfxinfo PACKAGE` after it ([reference](https://developer.android.com/topic/performance/vitals/render#gfxinfo)). Report FPS as frames rendered divided by the scroll duration, together with frame-time percentiles (p50/p90/p99) and the janky-frame count, and record the display refresh rate; an average FPS alone hides stutters, and variable-refresh displays make FPS depend on the panel mode.
-- **GC pauses:** for supported CoreCLR configurations, collect a `dotnet-trace` session with the `gc-collect` profile (lightweight GC events) over the scroll window. A pause is the interval from `GCSuspendEEBegin` to the matching `GCRestartEEEnd`. Report the number of pauses, median, p99, and longest pause, and the generation of the longest pauses. Keep the `.nettrace`. Measure FPS in a separate run without tracing, or confirm tracing does not change it.
+- **GC pauses:** for supported CoreCLR configurations, collect a `dotnet-trace` session with the `gc-collect` profile (lightweight GC events) over the scroll window. A pause is the interval from `GCSuspendEEBegin` to the matching `GCRestartEEEnd`. Report the number of pauses, median, p99, and longest pause, and the generation of the longest pauses. Keep the `.nettrace`. Measure FPS in a separate run without tracing, or confirm tracing does not change it. Connect `dotnet-trace` as described in [Allocations, retained heap, and RSS](#allocations-retained-heap-and-rss).
 
+### Allocations, retained heap, and RSS
 
 These are different metrics: allocated bytes measure managed allocation traffic, a GC heap snapshot describes surviving managed objects, and RSS measures resident pages for the whole process. Lower allocations do not necessarily mean lower RSS.
 
