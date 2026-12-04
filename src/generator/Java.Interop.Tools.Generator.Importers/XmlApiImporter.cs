@@ -113,6 +113,7 @@ namespace MonoDroid.Generation
 				IsKotlinInlineClass = elem.XGetAttribute ("kotlin-inline-class") == "true",
 				KotlinInlineClassUnderlyingJniType = elem.XGetAttribute ("kotlin-inline-class-underlying-jni-type"),
 				KotlinInlineClassHasInit = elem.XGetAttribute ("kotlin-inline-class-has-init") == "true",
+				IsKotlinCompanion = elem.XGetAttribute ("kotlin-companion") == "true",
 				KotlinDataClassComponents = elem.XGetAttribute ("kotlin-data-class-components") is { Length: > 0 } components ? components.Split (',') : null,
 				PeerConstructorPartialMethod = elem.XGetAttribute ("peerConstructorPartialMethod"),
 				// Only use an explicitly set XML attribute

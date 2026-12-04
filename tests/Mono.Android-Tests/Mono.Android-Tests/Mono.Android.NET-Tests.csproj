@@ -131,6 +131,7 @@
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
     <Compile Include="Java.Interop\JniRemappingLookupTests.cs" />
     <Compile Include="Java.Interop\JniRuntimeExceptionPolicyTests.cs" />
+    <Compile Include="Java.Interop\KotlinCompanionTests.cs" />
     <Compile Include="Java.Interop\KotlinDataClassTests.cs" />
     <Compile Include="Java.Interop\KotlinDefaultArgumentTests.cs" />
     <Compile Include="Java.Interop\KotlinExtensionMethodTests.cs" />

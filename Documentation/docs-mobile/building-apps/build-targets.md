@@ -247,9 +247,9 @@ Package files created by this target are available in the
 ## Run
 
 Builds and installs the application, then starts it on the device or running emulator.
-This target uses the same launch path as `dotnet run -p:WaitForExit=false` and returns
-after starting the application. Unlike that command, the `Run` target wakes the device
-and dismisses its keyguard before launching the application.
+This target returns after starting the application. For non-console applications, it
+uses the same launch path as `dotnet run -p:WaitForExit=false`. Unlike that command,
+the `Run` target wakes the device and dismisses its keyguard before launching the application.
 
 To start a different activity, set the
 [`$(AndroidLaunchActivity)`](build-properties.md#androidlaunchactivity)

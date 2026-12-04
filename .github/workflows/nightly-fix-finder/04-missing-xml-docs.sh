@@ -27,7 +27,7 @@ GUIDANCE
 echo ""
 echo "## Scan Data"
 echo "### Public declarations in src/Mono.Android/ (sample, filtered)"
-grep -rn 'public ' \
+CANDIDATES=$(grep -rn 'public ' \
     --include='*.cs' \
     --exclude-dir=obj --exclude-dir=bin \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='AssemblyInfo.cs' \
@@ -35,4 +35,17 @@ grep -rn 'public ' \
     | grep -v 'Android\.Runtime' \
     | grep -v 'Java\.Interop' \
     | grep -v '/obj/' \
-    | shuf | head -20 || echo "None found"
+    | shuf -n 20)
+STATUS=$?
+if [ "$STATUS" -gt 1 ]; then
+    echo "XML-doc scan failed (grep exit code $STATUS)" >&2
+    exit "$STATUS"
+fi
+
+if [ -z "$CANDIDATES" ]; then
+    echo "None found"
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
+fi
+
+printf '%s\n' "$CANDIDATES"
