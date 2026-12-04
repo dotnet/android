@@ -241,7 +241,8 @@ and `compileSdkMinor` settings in the Gradle build file.
 ## Build behavior
 
 Gradle runs in daemon mode by default. Set `AndroidGradleDaemon` to `false` to
-disable the daemon. The default is `false` when `ContinuousIntegrationBuild`
+disable the daemon. The default is `false` when
+[`ContinuousIntegrationBuild`](https://learn.microsoft.com/dotnet/core/project-sdk/msbuild-props#continuousintegrationbuild)
 is `true`.
 
 The build tracks Gradle scripts and settings, wrapper files, dependency locks,
