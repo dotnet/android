@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -1788,7 +1787,8 @@ namespace Xamarin.Android.Net
 				return;
 			}
 
-			var auth = data.Scheme == AuthenticationScheme.Unsupported ? data.AuthModule : authModules?.FirstOrDefault (m => m.Scheme == data.Scheme);
+			var auth = data.Scheme == AuthenticationScheme.Unsupported ? data.AuthModule
+				: authModules is {} modules ? Array.Find (modules, m => m.Scheme == data.Scheme) : null;
 			if (auth == null) {
 				if (Logger.LogNet)
 					Logger.Log (LogLevel.Info, LOG_APP, $"Authentication module for scheme '{data.Scheme}' not found. No authentication will be performed");

@@ -300,6 +300,7 @@ namespace Xamarin.Android.Build.Tests
 			var serial = GetAttachedDeviceSerial ();
 			var proj = new XamarinAndroidApplicationProject () {
 			};
+			proj.RemoveProperty ("AdbTarget");
 			proj.SetProperty (proj.DebugProperties, "EmbedAssembliesIntoApk", false);
 
 			using (var b = CreateApkBuilder ()) {
@@ -504,7 +505,7 @@ namespace Xamarin.Android.Build.Tests
 			lib1.Touch ("Class1.cs");
 			lib1Builder.BuildLogFile = "updated-library.log";
 			Assert.IsTrue (lib1Builder.Build (lib1, doNotCleanupOnUpdate: true, saveProject: false), "Updated library build should succeed.");
-			CollectionAssert.Contains (ReadTaskNames (lib1Builder), "Csc", "The updated library should be compiled.");
+			Assert.Contains ("Csc", ReadTaskNames (lib1Builder), "The updated library should be compiled.");
 			builder.BuildLogFile = "incremental-install.log";
 			Assert.IsTrue (builder.Install (app, doNotCleanupOnUpdate: true, saveProject: false), "Incremental install should succeed.");
 			byte [] updatedLibrary = File.ReadAllBytes (libraryPath);
@@ -512,7 +513,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (originalLibrary.SequenceEqual (updatedLibrary), "The library contents should change.");
 
 			var tasks = ReadTaskNames (builder);
-			CollectionAssert.Contains (tasks, "FastDeploy", "The updated assembly should be fast deployed.");
+			Assert.Contains ("FastDeploy", tasks, "The updated assembly should be fast deployed.");
 			AssertTasksNotExecuted (tasks, "Csc", "D8", "R8", "BuildApk", "BuildAppBundle", "BuildApkSet", "InstallApkSet");
 			Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("Remove redundant file")), "No files should be deleted.");
 			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync SkipCopyFile") && line.Contains ("Library2.dll")),
@@ -555,7 +556,7 @@ namespace Xamarin.Android.Build.Tests
 			void AssertTasksNotExecuted (string [] tasks, params string [] names)
 			{
 				foreach (var name in names) {
-					CollectionAssert.DoesNotContain (tasks, name, $"{name} should not run in any project.");
+					Assert.DoesNotContain (name, tasks, $"{name} should not run in any project.");
 				}
 			}
 
@@ -648,6 +649,9 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void AdbTargetChangesAppBundle ()
 		{
+			if (!string.IsNullOrEmpty (Environment.GetEnvironmentVariable ("ADB_TARGET")))
+				Assert.Inconclusive ("This test requires the default ADB target.");
+
 			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = true
 			};

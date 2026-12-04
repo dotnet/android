@@ -1236,7 +1236,7 @@ class TestActivity : Activity { }"
 				/* removeUsesSdk */		false,
 			},
 			new object[] {
-				/* minSdkVersion */		$"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}.0",
+				/* minSdkVersion */		$"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}",
 				/* removeUsesSdk */		false,
 			},
 		};
@@ -1372,7 +1372,7 @@ class TestActivity : Activity { }"
 			},
 			new object[] {
 				/* minSdkVersion       */		"29",
-				/* supportedOSPlatVers */		$"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}.0",
+				/* supportedOSPlatVers */		$"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}",
 			},
 		};
 
@@ -1413,7 +1413,7 @@ class TestActivity : Activity { }"
 
 				AddTestData (
 					minSdkVersion: "29",
-					supportedOSPlatVers: $"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}.0",
+					supportedOSPlatVers: $"{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}",
 					runtime: runtime
 				);
 			}

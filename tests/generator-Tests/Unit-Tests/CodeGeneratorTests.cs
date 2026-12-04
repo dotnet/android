@@ -482,7 +482,7 @@ namespace generatortests
 
 			var generated = writer.ToString ();
 			Assert.IsTrue (generated.NormalizeLineEndings ().Contains ("catch (Java.Lang.NoSuchMethodError) { throw new Java.Lang.AbstractMethodError (__id); }".NormalizeLineEndings ()), $"was: `{writer}`");
-			StringAssert.Contains (generated.NormalizeLineEndings (), """
+			Assert.Contains ("""
 				var __result = __rm;
 				global::System.GC.KeepAlive (value);
 				return __result;
@@ -491,14 +491,14 @@ namespace generatortests
 				global::System.GC.KeepAlive (value);
 				throw new Java.Lang.AbstractMethodError (__id);
 			}
-			""".NormalizeLineEndings (), generated);
-			StringAssert.Contains (generated.NormalizeLineEndings (), """
+			""".NormalizeLineEndings (), generated.NormalizeLineEndings (), generated);
+			Assert.Contains ("""
 			}
 			catch (Java.Lang.NoSuchMethodError) {
 				throw new Java.Lang.AbstractMethodError (__id);
 			} finally {
-			""".NormalizeLineEndings (), generated);
-			StringAssert.Contains (generated, "JNIEnv.DeleteLocalRef (native_value);");
+			""".NormalizeLineEndings (), generated.NormalizeLineEndings (), generated);
+			Assert.Contains ("JNIEnv.DeleteLocalRef (native_value);", generated);
 			Assert.AreEqual (generated.Count (c => c == '{'), generated.Count (c => c == '}'), generated);
 		}
 
@@ -1447,12 +1447,12 @@ namespace generatortests
 			}
 
 			Assert.IsEmpty (active, "All #pragma warning disable directives must be restored.");
-			CollectionAssert.AreEqual (new [] { "0618" }, memberPragmas ["public partial class DerivedClass :"]);
-			CollectionAssert.AreEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacy ("]);
-			CollectionAssert.AreEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacyArray ("]);
-			CollectionAssert.AreEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacyCollection ("]);
-			CollectionAssert.AreEqual (new [] { "0809" }, memberPragmas ["public override void KeepAlive ("]);
-			CollectionAssert.AreEqual (new [] { "0465" }, memberPragmas ["public virtual void Finalize ("]);
+			Assert.AreSequenceEqual (new [] { "0618" }, memberPragmas ["public partial class DerivedClass :"]);
+			Assert.AreSequenceEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacy ("]);
+			Assert.AreSequenceEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacyArray ("]);
+			Assert.AreSequenceEqual (new [] { "0618" }, memberPragmas ["public virtual void TakeLegacyCollection ("]);
+			Assert.AreSequenceEqual (new [] { "0809" }, memberPragmas ["public override void KeepAlive ("]);
+			Assert.AreSequenceEqual (new [] { "0465" }, memberPragmas ["public virtual void Finalize ("]);
 			Assert.IsEmpty (memberPragmas ["public virtual void TakeNewerDeprecated ("]);
 			Assert.IsEmpty (memberPragmas ["public override void AlreadyOld ("]);
 			Assert.IsEmpty (memberPragmas ["public virtual void Unrelated ("]);
@@ -1527,7 +1527,7 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			StringAssert.Contains (builder.ToString (), "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android30.0\")]", "Should contain SupportedOSPlatform!");
+			Assert.Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android30.0\")]", builder.ToString (), "Should contain SupportedOSPlatform!");
 		}
 
 		[TestMethodAttribute]
@@ -1545,7 +1545,7 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			StringAssert.Contains (builder.ToString (), "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android30.0\")]", "Should contain SupportedOSPlatform!");
+			Assert.Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android30.0\")]", builder.ToString (), "Should contain SupportedOSPlatform!");
 		}
 
 		[TestMethodAttribute]
@@ -1569,7 +1569,7 @@ namespace generatortests
 			var attribute = $"[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android{apiLevel}.0\")]";
 
 			if (expectAttribute)
-				StringAssert.Contains (builder.ToString (), attribute, $"Should contain SupportedOSPlatform for android{apiLevel}!");
+				Assert.Contains (attribute, builder.ToString (), $"Should contain SupportedOSPlatform for android{apiLevel}!");
 			else
 				Assert.DoesNotContain (attribute, builder.ToString (), StringComparison.Ordinal, $"Should NOT contain SupportedOSPlatform for android{apiLevel}!");
 		}
@@ -1595,7 +1595,7 @@ namespace generatortests
 			var attribute = $"[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android{apiLevel}.0\")]";
 
 			if (expectAttribute)
-				StringAssert.Contains (builder.ToString (), attribute, $"Should contain SupportedOSPlatform for android{apiLevel} with MinimumApiLevel={minimumApiLevel}!");
+				Assert.Contains (attribute, builder.ToString (), $"Should contain SupportedOSPlatform for android{apiLevel} with MinimumApiLevel={minimumApiLevel}!");
 			else
 				Assert.DoesNotContain (attribute, builder.ToString (), StringComparison.Ordinal, $"Should NOT contain SupportedOSPlatform for android{apiLevel} with MinimumApiLevel={minimumApiLevel}!");
 		}
@@ -1610,7 +1610,7 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			StringAssert.Contains (builder.ToString (), "[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android30.0\")]", "Should contain UnsupportedOSPlatform!");
+			Assert.Contains ("[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android30.0\")]", builder.ToString (), "Should contain UnsupportedOSPlatform!");
 		}
 
 		[TestMethodAttribute]
@@ -1627,7 +1627,7 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			StringAssert.Contains (builder.ToString (), "[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android30.0\")]", "Should contain UnsupportedOSPlatform!");
+			Assert.Contains ("[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android30.0\")]", builder.ToString (), "Should contain UnsupportedOSPlatform!");
 		}
 
 
@@ -1785,8 +1785,8 @@ namespace generatortests
 			var actual = GetGeneratedTypeOutput (klass);
 
 			Assert.IsNotNull (property.Setter, "The removed setter must be tested as a property accessor.");
-			StringAssert.Contains (actual, "public virtual Java.Lang.Object Value {");
-			StringAssert.Contains (actual, "set {");
+			Assert.Contains ("public virtual Java.Lang.Object Value {", actual);
+			Assert.Contains ("set {", actual);
 			Assert.DoesNotContain ("[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android15.0\")]", actual, StringComparison.Ordinal);
 		}
 
@@ -1830,7 +1830,7 @@ namespace generatortests
 			var actual = GetGeneratedTypeOutput (klass);
 
 			Assert.IsNotNull (property.Setter, "The specialized setter must be tested as a property accessor.");
-			StringAssert.Contains (actual, "set {");
+			Assert.Contains ("set {", actual);
 			Assert.DoesNotContain ("[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android15.0\")]", actual, StringComparison.Ordinal);
 		}
 
@@ -1870,8 +1870,8 @@ namespace generatortests
 
 			Assert.IsTrue (baseSetter.Parameters [0].IsGeneric, $"Expected a concrete generic parameter, but found {baseSetter.Parameters [0].Symbol.GetType ().FullName}.");
 			Assert.IsNotNull (property.Setter, "The removed setter must be tested as a property accessor.");
-			StringAssert.Contains (actual, "set {");
-			StringAssert.Contains (actual, "[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android15.0\")]");
+			Assert.Contains ("set {", actual);
+			Assert.Contains ("[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android15.0\")]", actual);
 		}
 
 		[TestMethodAttribute]

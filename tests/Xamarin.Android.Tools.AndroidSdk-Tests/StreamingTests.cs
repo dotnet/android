@@ -266,7 +266,7 @@ public class StreamingTests
 		XNamespace ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 		var results = XDocument.Load (Path.Combine (directory, "results.trx")).Descendants (ns + "UnitTestResult")
 			.ToDictionary (e => e.Attribute ("testName")?.Value ?? "", e => e.Attribute ("outcome")?.Value);
-		CollectionAssert.AreEquivalent (new Dictionary<string, string?> { ["One"] = "Passed", ["Two"] = "Failed" }, results);
+		Assert.AreSequenceEqual (new Dictionary<string, string?> { ["One"] = "Passed", ["Two"] = "Failed" }, results, SequenceOrder.InAnyOrder);
 		Assert.IsFalse (File.Exists (Path.Combine (Path.GetTempPath (), "AndroidTestResults", "tests", "device.trx")));
 	}
 

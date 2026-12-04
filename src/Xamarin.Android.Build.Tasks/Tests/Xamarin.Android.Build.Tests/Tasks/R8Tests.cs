@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -58,17 +59,15 @@ namespace Xamarin.Android.Build.Tests
 		public void WritePrivateMemberObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "private-members");
+			R8.WriteObfuscationRules (writer, "private-members", new SortedDictionary<string, bool> {
+				["android.view.View$OnClickListener"] = true,
+				["androidx.example.Bound"] = false,
+			});
 
 			var expected = """
-				-keep,allowshrinking,allowoptimization class **
-				-keepclassmembers,allowshrinking,allowoptimization class ** {
-				   public protected *;
-				}
-				-keep,allowoptimization interface ** {
-				   public protected *;
-				}
-				-keep,allowshrinking class * implements **
+				-keep,allowoptimization,includedescriptorclasses interface android.view.View$OnClickListener { public protected *; }
+				-keep,allowshrinking,allowobfuscation class * implements android.view.View$OnClickListener
+				-keep,allowshrinking,allowoptimization,includedescriptorclasses class androidx.example.Bound { public protected *; }
 
 				""";
 			Assert.AreEqual (expected.ReplaceLineEndings (System.Environment.NewLine), writer.ToString ());
@@ -78,7 +77,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteDisabledObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "disabled");
+			R8.WriteObfuscationRules (writer, "disabled", new Dictionary<string, bool> ());
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
@@ -87,7 +86,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteRuntimeRemappingRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "runtime-remapping");
+			R8.WriteObfuscationRules (writer, "runtime-remapping", new Dictionary<string, bool> ());
 
 			var rules = writer.ToString ();
 			Assert.DoesNotContain ("-dontobfuscate", rules);
@@ -185,7 +184,7 @@ namespace Xamarin.Android.Build.Tests
 					Assert.DoesNotContain ("-keepclassmembers class * {", common);
 					Assert.Contains ("-keep class mono.android.Runtime { *; }", common);
 					Assert.Contains ("-keep interface mono.android.IGCUserPeer { *; }", common);
-					Assert.Contains ("-keep,allowshrinking class * implements **", common);
+					Assert.DoesNotContain ("implements", common);
 				} else {
 					Assert.Contains ("-keepclassmembers class * {", common);
 				}

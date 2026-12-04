@@ -113,7 +113,7 @@ namespace generatortests
 
 			Assert.AreEqual (2, klass.Methods.Count);
 			Assert.IsTrue (klass.Methods.All (m => m.Name == "Add"));
-			CollectionAssert.AreEquivalent (new [] { "long", "float" }, klass.Methods.Select (m => m.Parameters [0].RawNativeType).ToArray ());
+			Assert.AreSequenceEqual (new [] { "long", "float" }, klass.Methods.Select (m => m.Parameters [0].RawNativeType).ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethodAttribute, DoNotParallelize]

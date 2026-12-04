@@ -72,10 +72,10 @@ namespace Xamarin.Android.Build.Tests
 				string cache = Path.Combine ("res", "..", $"{Files.HashString ("res")}-files.cache");
 				string file = Path.Combine ("res", "values", $"{name}.xml");
 				string archiveDirectory = Path.Combine ("lp", "0", "res");
-				CollectionAssert.AreEqual (new [] { "res", archiveDirectory }, File.ReadAllLines (Path.Combine (projectDirectory, "directories.txt")));
-				CollectionAssert.AreEqual (new [] { file, "archive.stamp" }, File.ReadAllLines (Path.Combine (projectDirectory, "files.txt")));
-				CollectionAssert.AreEqual (new [] { file }, File.ReadAllLines (Path.Combine (projectDirectory, cache)));
-				CollectionAssert.AreEqual (new [] { "archive.stamp" }, File.ReadAllLines (Path.Combine (projectDirectory, "lp", "0", "files.cache")));
+				Assert.AreSequenceEqual (new [] { "res", archiveDirectory }, File.ReadAllLines (Path.Combine (projectDirectory, "directories.txt")));
+				Assert.AreSequenceEqual (new [] { file, "archive.stamp" }, File.ReadAllLines (Path.Combine (projectDirectory, "files.txt")));
+				Assert.AreSequenceEqual (new [] { file }, File.ReadAllLines (Path.Combine (projectDirectory, cache)));
+				Assert.AreSequenceEqual (new [] { "archive.stamp" }, File.ReadAllLines (Path.Combine (projectDirectory, "lp", "0", "files.cache")));
 			}
 		}
 

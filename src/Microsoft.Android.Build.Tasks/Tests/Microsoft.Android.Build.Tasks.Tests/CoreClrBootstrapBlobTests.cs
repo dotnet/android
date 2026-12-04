@@ -28,7 +28,7 @@ public class CoreClrBootstrapBlobTests : BaseTest
 			new Dictionary<string, string> { [name] = offset, ["other"] = "value" }, [], [], 1);
 
 		byte [] raw = Create ("3600");
-		CollectionAssert.AreEqual (raw, Create ("-18000"), "The build-time value must not be stored in the blob.");
+		Assert.AreSequenceEqual (raw, Create ("-18000"), "The build-time value must not be stored in the blob.");
 		using var reader = new BinaryReader (new MemoryStream (raw));
 		reader.BaseStream.Position = 20;
 		Assert.AreEqual (5u, reader.ReadUInt32 ());
@@ -79,7 +79,7 @@ public class CoreClrBootstrapBlobTests : BaseTest
 			Assert.IsLessThan (1024, output.Length, "A smaller payload must not retain bytes from the previous use.");
 			Assert.IsGreaterThan (output.Length, output.Capacity, "Validation must use the logical length, not pooled buffer capacity.");
 			Assert.AreEqual (0, output.Position);
-			CollectionAssert.AreEqual (expected, output.ToArray ());
+			Assert.AreSequenceEqual (expected, output.ToArray ());
 			CoreClrBootstrapBlob.Validate (output.ToArray ());
 			Assert.ThrowsExactly<InvalidDataException> (() => CoreClrBootstrapBlob.Validate (output.GetBuffer ()),
 				"The byte-array validator must still reject trailing capacity as extra payload bytes.");

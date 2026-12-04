@@ -34,6 +34,7 @@ namespace Android.Runtime
 			public safe int             maxGrefCount;
 			public safe delegate* unmanaged<delegate* unmanaged<MarkCrossReferencesArgs*, void>, delegate* unmanaged<MarkCrossReferencesArgs*, void>> initializeGCBridge;
 			public safe delegate* unmanaged<IntPtr, void> registerThreadDetach;
+			public safe IntPtr          gcBridgeProcessingActive;
 		}
 #pragma warning restore 0649
 
