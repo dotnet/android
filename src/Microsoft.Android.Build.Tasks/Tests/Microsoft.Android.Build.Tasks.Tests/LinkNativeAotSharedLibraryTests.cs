@@ -44,7 +44,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 
 		var executions = Task.WhenAll (Task.Run (first.Task.Execute), Task.Run (second.Task.Execute));
 		Assert.IsTrue (executions.Wait (TimeSpan.FromSeconds (10)), "The linker tasks did not finish.");
-		CollectionAssert.AreEqual (new [] { true, true }, executions.Result);
+		Assert.AreSequenceEqual (new [] { true, true }, executions.Result);
 		AssertProjectResult (first, "one");
 		AssertProjectResult (second, "two");
 	}
@@ -155,7 +155,7 @@ public class LinkNativeAotSharedLibraryTests : BaseTest
 		(LinkNativeAotSharedLibrary Task, MockBuildEngine Engine, List<BuildErrorEventArgs> Errors, string Directory) fixture, string value)
 	{
 		Assert.IsEmpty (fixture.Errors);
-		CollectionAssert.AreEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "tool-environment")));
+		Assert.AreSequenceEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "tool-environment")));
 		Assert.AreEqual ("linked", File.ReadAllText (Path.Combine (fixture.Directory, "out", "libapp.so")));
 		Assert.AreEqual (1, fixture.Engine.YieldCount);
 		Assert.AreEqual (1, fixture.Engine.ReacquireCount);

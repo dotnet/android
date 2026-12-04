@@ -56,7 +56,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		var executions = Task.WhenAll (Task.Run (first.Task.Execute), Task.Run (second.Task.Execute));
 
 		Assert.IsTrue (executions.Wait (TimeSpan.FromSeconds (10)), "The LLVM tasks did not finish.");
-		CollectionAssert.AreEqual (new [] { true, true }, executions.Result);
+		Assert.AreSequenceEqual (new [] { true, true }, executions.Result);
 		AssertProcessResult (first, "one");
 		AssertProcessResult (second, "two");
 	}
@@ -326,8 +326,8 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	{
 		Assert.IsEmpty (fixture.Errors);
 		Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.Fixture.OutputFile));
-		CollectionAssert.AreEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "readobj-environment")));
-		CollectionAssert.AreEqual (new [] { fixture.Directory, value, fixture.Directory, value },
+		Assert.AreSequenceEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "readobj-environment")));
+		Assert.AreSequenceEqual (new [] { fixture.Directory, value, fixture.Directory, value },
 			File.ReadAllLines (Path.Combine (fixture.Directory, "objdump-environment")));
 	}
 
