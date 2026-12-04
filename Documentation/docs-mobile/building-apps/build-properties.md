@@ -193,6 +193,25 @@ Added in .NET 8.
 
 [feature-switches]: /dotnet/core/deploying/trimming/trimming-options?pivots=dotnet-8-0#trim-framework-library-features
 
+## AndroidBindGradleSources
+
+A boolean property that controls whether the output of a `build.gradle.kts` or
+`build.gradle` file in the project directory is bound to C#. The SDK includes
+this file as an `@(AndroidGradleProject)` item by default; see
+[`$(EnableDefaultAndroidGradleItems)`](#enabledefaultandroidgradleitems).
+Gradle compiles the Java and Kotlin sources in `src/main/java` and
+`src/main/kotlin`.
+
+When `True`, the resulting `.aar` file gets C# bindings. When `False`, the
+`.aar` file is packaged into the app, but no C# bindings are generated.
+
+This property does not change explicit `@(AndroidGradleProject)` items. Use
+their `%(Bind)` metadata instead.
+
+Default value is `True`.
+
+Added in .NET 12.
+
 ## AndroidBoundExceptionType
 
 A string value that specifies how
@@ -1823,6 +1842,28 @@ crash report generation at application startup.
 
 This property is `False` by default and is ignored when `$(UseMonoRuntime)`
 is `True`.
+
+## EnableDefaultAndroidGradleItems
+
+A boolean property that controls whether a `build.gradle.kts` or
+`build.gradle` file in the project directory is included as an
+`@(AndroidGradleProject)` item. If both files exist, only `build.gradle.kts`
+is included. No item is added if the project already contains an
+`@(AndroidGradleProject)` item.
+
+When the project directory contains one of these files, Gradle owns
+`src/main/`. Files in `src/main/` are then not included in the default
+`@(AndroidLibrary)`, `@(AndroidNativeLibrary)`, `@(JavaSourceJar)`,
+`@(AndroidJavaSource)`, and `@(ProguardConfiguration)` items. To turn off
+this exclusion, set this property to `False` in a `Directory.Build.props`
+file.
+
+Gradle runs only when Gradle inputs change. Changes to C#, XAML, the project
+file, or .NET Android resources do not run Gradle.
+
+Default value is `$(EnableDefaultAndroidItems)`.
+
+Added in .NET 12.
 
 ## EnableDiagnostics
 

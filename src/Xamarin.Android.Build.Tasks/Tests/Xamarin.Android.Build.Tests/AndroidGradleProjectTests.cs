@@ -69,6 +69,91 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "Building after Clean must recreate the synthetic root.");
 		}
 
+		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		public void AutoImportBuildGradleKts (bool bind)
+		{
+			var kotlin = new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
+				TextContent = () => """
+					package example
+					object KotlinGreeting {
+					    @JvmStatic fun greet(): String = "Hello"
+					}
+					""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => """plugins { id("com.android.library") }""",
+					},
+					kotlin,
+				},
+			};
+			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			// Test projects set EnableDefaultItems=false.
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("AndroidBindGradleSources", bind.ToString ());
+			if (bind) {
+				proj.Sources.Add (new BuildItem.Source ("UseGradle.cs") {
+					TextContent = () => "public class UseGradle { public string Greet () => Example.KotlinGreeting.Greet (); }",
+				});
+			}
+			using var builder = CreateApkBuilder ();
+			builder.Verbosity = LoggerVerbosity.Detailed;
+			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "Gradle must run on the first build.");
+			string intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
+			Assert.AreEqual (bind, Directory.EnumerateFiles (intermediate, "Example.KotlinGreeting.cs", SearchOption.AllDirectories).Any (),
+				"A binding must be generated only when AndroidBindGradleSources=true.");
+
+			// C#, Android resource and .csproj changes do not run Gradle, but the .aar stays in @(AndroidLibrary).
+			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", "System.Console.WriteLine ();");
+			proj.Touch ("MainActivity.cs");
+			proj.StringsXml = proj.StringsXml.Replace ("</resources>", "<string name=\"gradle_test\">Test</string></resources>");
+			proj.Touch ("Resources\\values\\Strings.xml");
+			proj.SetProperty ("UnrelatedProperty", "1");
+			builder.BuildLogFile = "build2.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Second build should have succeeded.");
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "C#, resource and .csproj changes must not run Gradle.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("CoreCompile"), "The C# change must compile.");
+			string dexFile = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/KotlinGreeting;", dexFile, AndroidSdkPath), "The Gradle output must stay in the app.");
+
+			// A Kotlin change runs Gradle.
+			kotlin.TextContent = () => """
+				package example
+				object KotlinGreeting {
+				    @JvmStatic fun greet(): String = "Hello again"
+				}
+				""";
+			proj.Touch ("src/main/kotlin/example/KotlinGreeting.kt");
+			builder.BuildLogFile = "build3.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Third build should have succeeded.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A Kotlin change must run Gradle.");
+		}
+
+		[TestMethod]
+		public void EmptyBuildGradleKtsSkipsGradle ()
+		{
+			var proj = new XamarinAndroidLibraryProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => """
+							// Add Java or Kotlin code to src/main/.
+							plugins { id("com.android.library") }
+							""",
+					},
+				},
+			};
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			using var builder = CreateDllBuilder ();
+			builder.Verbosity = LoggerVerbosity.Detailed;
+			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
+			string log = File.ReadAllText (Path.Combine (Root, builder.ProjectDirectory, builder.BuildLogFile));
+			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", log);
+		}
+
 		[TestInitialize]
 		public void GradleTestSetUp ()
 		{
@@ -290,20 +375,20 @@ namespace Xamarin.Android.Build.Tests
 			var packagedManifestContent = System.Text.Encoding.UTF8.GetString (ZipHelper.ReadFileFromZip (outputAar, "AndroidManifest.xml"));
 			Assert.Contains (@"uses-sdk android:minSdkVersion=""24""", packagedManifestContent);
 
-			// Build again, _BuildAndroidGradleProjects should be skipped
+			// Build again, _RunAndroidGradleProjects should be skipped
 			builder.BuildLogFile = "build2.log";
 			Assert.IsTrue (builder.Build (proj), "Second build should have succeeded.");
-			Assert.IsTrue (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "The '_BuildAndroidGradleProjects' target should be skipped on incremental build");
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "The '_RunAndroidGradleProjects' target should be skipped on incremental build");
 			Assert.IsTrue (File.Exists (outputAar));
 			var outputAarSecondWriteTime = File.GetLastWriteTime (outputAar);
 			Assert.IsTrue (outputAarFirstWriteTime == outputAarSecondWriteTime, $"Expected {outputAar} write time to be '{outputAarFirstWriteTime}', but was '{outputAarSecondWriteTime}'");
 
-			// Update gradle project, _BuildAndroidGradleProjects should run and outputs should be updated
+			// Update gradle project, _RunAndroidGradleProjects should run and outputs should be updated
 			builder.BuildLogFile = "build3.log";
 			gradleModule.MinSdk = 30;
 			gradleModule.WriteGradleBuildFile ();
 			Assert.IsTrue (builder.Build (proj), "Third build should have succeeded.");
-			Assert.IsFalse (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "The '_BuildAndroidGradleProjects' target should run on partial rebuild");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "The '_RunAndroidGradleProjects' target should run on partial rebuild");
 			Assert.IsTrue (File.Exists (outputAar));
 			var outputAarThirdWriteTime = File.GetLastWriteTime (outputAar);
 			Assert.IsTrue (outputAarThirdWriteTime > outputAarFirstWriteTime, $"Expected '{outputAar}' write time of '{outputAarThirdWriteTime}' to be greater than first write '{outputAarFirstWriteTime}'");

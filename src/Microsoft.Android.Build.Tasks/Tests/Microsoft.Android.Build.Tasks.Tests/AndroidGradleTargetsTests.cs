@@ -74,6 +74,8 @@ public class AndroidGradleTargetsTests : BaseTest
 					new XAttribute ("AssemblyFile", typeof (PrepareAndroidGradleProjects).Assembly.Location), new XAttribute ("Runtime", "NET")),
 				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (RunAndroidGradle).FullName),
 					new XAttribute ("AssemblyFile", typeof (RunAndroidGradle).Assembly.Location), new XAttribute ("Runtime", "NET")),
+				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (ResolveAndroidGradleOutputs).FullName),
+					new XAttribute ("AssemblyFile", typeof (ResolveAndroidGradleOutputs).Assembly.Location), new XAttribute ("Runtime", "NET")),
 				new XElement ("PropertyGroup",
 					new XElement ("AndroidGradlePluginVersion", "9.5.1"),
 					new XElement ("AndroidGradleKotlinVersion", "2.4.21"),
@@ -91,9 +93,9 @@ public class AndroidGradleTargetsTests : BaseTest
 					new XElement ("PropertyGroup",
 						new XElement ("AndroidSdkDirectory", "$(MSBuildProjectDirectory)/sdk"),
 						new XElement ("JavaSdkDirectory", "$(MSBuildProjectDirectory)/jdk"))),
-				// Mirrors CopyResource, which creates the init script inside _BuildAndroidGradleProjects after its dependencies ran.
-				new XElement ("Target", new XAttribute ("Name", "_CreateInitScript"), new XAttribute ("BeforeTargets", "_BuildAndroidGradleProjects"),
-					new XElement ("WriteLinesToFile", new XAttribute ("File", "$(_AGPInitScriptPath)"), new XAttribute ("Lines", ""), new XAttribute ("Overwrite", "true"))),
+				// Mirrors CopyResource, which creates the init script inside _RunAndroidGradleProjects after its dependencies ran.
+				new XElement ("Target", new XAttribute ("Name", "_CreateInitScript"), new XAttribute ("BeforeTargets", "_RunAndroidGradleProjects"),
+					new XElement ("WriteLinesToFile", new XAttribute ("File", "$(_AGPInitScriptPath)"), new XAttribute ("Lines", ""), new XAttribute ("Overwrite", "true"), new XAttribute ("WriteOnlyWhenDifferent", "true"))),
 				new XElement ("Target", new XAttribute ("Name", "Clean"), new XAttribute ("DependsOnTargets", "_CleanAndroidGradleProjects")),
 				new XElement ("Target", new XAttribute ("Name", "Build"), new XAttribute ("DependsOnTargets", "_BuildAndroidGradleProjects"))))
 			.Save (project);
@@ -107,6 +109,11 @@ public class AndroidGradleTargetsTests : BaseTest
 			.Select (i => i.Split ('\n', StringSplitOptions.RemoveEmptyEntries))
 			.ToArray ();
 		Assert.AreEqual (1, invocations.Length, File.ReadAllText (log));
+
+		// Nothing changed: Gradle must not run again.
+		result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:Build", "-v:normal", "-nr:false", "-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		Assert.Contains ("Skipping target \"_RunAndroidGradleProjects\"", result.Output);
 
 		AssertInvocation (invocations [0], "assembleRelease");
 		Assert.Contains ($"ANDROID_HOME={sdk}".Replace ('\\', '/'), invocations [0].Select (l => l.Replace ('\\', '/')), "assemble must see the SDK resolved after Clean ran.");
@@ -179,6 +186,9 @@ public class AndroidGradleTargetsTests : BaseTest
 			string root = localSettings ? directory : Path.Combine (directory, "obj", "gradle", "root");
 			Assert.AreEqual (root, prepared.GetMetadata ("_AndroidGradleProjectDirectory"));
 			Assert.AreEqual (localSettings ? "assembleRelease" : "module:assembleRelease", prepared.GetMetadata ("_AndroidGradleAssembleTask"));
+			// An empty build file in a synthetic root with no src/ does not start Gradle.
+			Assert.AreEqual (localSettings ? "false" : "true", prepared.GetMetadata ("_AndroidGradleIsNoOp"));
+			Assert.AreEqual (!localSettings, File.Exists (Path.Combine (directory, "obj", "gradle", ResolveAndroidGradleOutputs.ResultsFileName)));
 			if (!localSettings) {
 				string settings = File.ReadAllText (Path.Combine (root, "settings.gradle.kts"));
 				Assert.Contains ("https://example.invalid/maven", settings);
@@ -186,6 +196,44 @@ public class AndroidGradleTargetsTests : BaseTest
 				Assert.Contains ("buildFileName = \"build.gradle.kts\"", settings);
 				Assert.Contains ("2.4.21", File.ReadAllText (Path.Combine (root, "build.gradle.kts")));
 			}
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow ("// comment\nplugins {\n\tid(\"com.android.library\")\n}\n/* block\n comment */\nandroid {\n\tnamespace = \"a.b\"\n\tcompileSdk = 36\n}\ndependencies { }\n", false, true)]
+	[DataRow ("plugins { id 'com.android.library' }\n", false, true)]
+	[DataRow ("plugins { id(\"com.android.library\") }\n", true, false)]
+	[DataRow ("plugins { id(\"com.android.library\") }\ndependencies { implementation(\"a:b:1\") }\n", false, false)]
+	[DataRow ("plugins { id(\"com.android.library\") }\nandroid { defaultConfig { minSdk = 21 } }\n", false, false)]
+	public void NoOpBuildFile (string text, bool source, bool expected)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			File.WriteAllText (Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew"), "");
+			File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), text);
+			if (source) {
+				Directory.CreateDirectory (Path.Combine (directory, "src", "main", "kotlin"));
+				File.WriteAllText (Path.Combine (directory, "src", "main", "kotlin", "A.kt"), "class A");
+			}
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", "obj/gradle");
+			project.SetMetadata ("Configuration", "Release");
+			var task = new PrepareAndroidGradleProjects {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [project],
+				SdkWrapperDirectory = directory,
+				PluginVersion = "9.5.1",
+				KotlinVersion = "2.4.21",
+			};
+			Assert.IsTrue (task.Execute ());
+			var preparedProjects = task.PreparedProjects;
+			Assert.IsNotNull (preparedProjects);
+			Assert.AreEqual (expected ? "true" : "false", preparedProjects.Single ().GetMetadata ("_AndroidGradleIsNoOp"));
+			Assert.Contains ($"_AndroidGradleIsNoOp={expected}", File.ReadAllText (Path.Combine (directory, "obj", "gradle", "gradle.inputs.cache")));
 		} finally {
 			Directory.Delete (directory, recursive: true);
 		}
