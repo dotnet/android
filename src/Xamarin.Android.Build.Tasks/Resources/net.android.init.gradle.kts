@@ -8,17 +8,10 @@ gradle.projectsLoaded {
 	val properties = gradle.startParameter.projectProperties
 	rootProject.allprojects {
 		val target = this
-		properties["netAndroidBuildDirOverride"]?.let { buildDir ->
-			// A synthetic root and its user module must not write into the same directory.
-			val directory = if (path == ":" && subprojects.isNotEmpty()) file("$buildDir/root-build")
-				else if (path == ":" || path == ":module") file(buildDir)
-				else file("$buildDir/projects/${path.trimStart(':').replace(':', '/')}")
-			layout.buildDirectory.set(directory)
-		}
-		plugins.withId("com.android.library") {
+		fun configureAndroidDefaults(extensionName: String, pluginClassLoader: ClassLoader) {
 			// Init scripts do not have AGP on their compile classpath. Configure its public
-			// LibraryExtension API through the plugin classloader, before the user's script.
-			val type = javaClass.classLoader.loadClass("com.android.build.api.dsl.LibraryExtension")
+			// extension API through the plugin classloader, before the user's script.
+			val type = pluginClassLoader.loadClass("com.android.build.api.dsl.$extensionName")
 			val android = target.extensions.getByType(type)
 			fun setDefault(receiver: Any, name: String, value: Any) {
 				val getter = receiver.javaClass.methods.first { it.name == "get$name" && it.parameterCount == 0 }
@@ -32,10 +25,33 @@ gradle.projectsLoaded {
 				}
 				setDefault(android, "Namespace", namespace)
 			}
-			properties["netAndroidCompileSdk"]?.substringBefore('.')?.toInt()?.let { setDefault(android, "CompileSdk", it) }
-			properties["netAndroidMinSdk"]?.substringBefore('.')?.toInt()?.let {
+			properties["netAndroidCompileSdk"]?.substringBefore('.')?.let { value ->
+				value.toIntOrNull()?.let { setDefault(android, "CompileSdk", it) }
+					?: setDefault(android, "CompileSdkPreview", value.removePrefix("android-"))
+			}
+			properties["netAndroidMinSdk"]?.substringBefore('.')?.takeIf { it.isNotEmpty() }?.let { value ->
 				val config = android.javaClass.getMethod("getDefaultConfig").invoke(android)
-				setDefault(config, "MinSdk", it)
+				value.toIntOrNull()?.let { setDefault(config, "MinSdk", it) }
+					?: setDefault(config, "MinSdkPreview", value.removePrefix("android-"))
+			}
+		}
+		plugins.withId("com.android.library") {
+			configureAndroidDefaults("LibraryExtension", target.plugins.getPlugin("com.android.library").javaClass.classLoader)
+		}
+		plugins.withId("com.android.application") {
+			configureAndroidDefaults("ApplicationExtension", target.plugins.getPlugin("com.android.application").javaClass.classLoader)
+		}
+	}
+	gradle.projectsEvaluated {
+		val properties = gradle.startParameter.projectProperties
+		properties["netAndroidBuildDirOverride"]?.let { buildDir ->
+			// Run after project scripts so this override wins over user buildDirectory assignments.
+			rootProject.allprojects {
+				// A synthetic root and its user module must not write into the same directory.
+				val directory = if (path == ":" && subprojects.isNotEmpty()) file("$buildDir/root-build")
+					else if (path == ":" || path == ":module") file(buildDir)
+					else file("$buildDir/projects/${path.trimStart(':').replace(':', '/')}")
+				layout.buildDirectory.set(directory)
 			}
 		}
 	}

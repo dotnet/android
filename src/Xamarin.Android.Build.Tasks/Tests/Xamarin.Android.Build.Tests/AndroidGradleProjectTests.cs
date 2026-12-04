@@ -25,7 +25,10 @@ namespace Xamarin.Android.Build.Tests
 			var proj = new XamarinAndroidBindingProject {
 				Jars = {
 					new BuildItem (KnownProperties.AndroidGradleProject, "build.gradle.kts") {
-						TextContent = () => """plugins { id("com.android.library") }""",
+						TextContent = () => """
+							plugins { id("com.android.library") }
+							layout.buildDirectory.set(file("custom-build"))
+							""",
 					},
 				},
 				Sources = {
@@ -65,6 +68,14 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (File.Exists (Path.Combine (directory, "settings.gradle.kts")));
 			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".gradle")));
 			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".kotlin")));
+			string customBuild = Path.Combine (directory, "custom-build");
+			Assert.AreEqual (0, Directory.Exists (customBuild) ? Directory.GetFiles (customBuild, "*.aar", SearchOption.AllDirectories).Length : 0,
+				"The AAR must not be written to the user's configured build directory.");
+			string defaultBuild = Path.Combine (directory, "build");
+			Assert.AreEqual (0, Directory.Exists (defaultBuild) ? Directory.GetFiles (defaultBuild, "*.aar", SearchOption.AllDirectories).Length : 0,
+				"The AAR must not be split into Gradle's default build directory.");
+			Assert.IsTrue (Directory.GetFiles (Path.Combine (directory, "obj"), "*.aar", SearchOption.AllDirectories).Length > 0,
+				"The AAR must be written under the SDK-selected output directory.");
 			Assert.IsTrue (builder.Clean (proj), "Clean must not configure the boilerplate-free Gradle project.");
 			Assert.IsTrue (builder.Build (proj), "Building after Clean must recreate the synthetic root.");
 		}

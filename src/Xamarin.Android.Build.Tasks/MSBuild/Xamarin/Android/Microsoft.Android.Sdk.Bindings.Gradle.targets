@@ -24,6 +24,21 @@ Build and consume explicit AndroidGradleProject items.
 
   <Target Name="_GetBuildAndroidGradleProjectsInputs"
       Condition=" '@(AndroidGradleProject->Count())' != '0' ">
+    <PropertyGroup>
+      <_AndroidGradleDefaultNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(RootNamespace)', '[^A-Za-z0-9_.]', '_').ToLowerInvariant()).gradle</_AndroidGradleDefaultNamespace>
+      <_AndroidGradleDefaultNamespace Condition=" '$(ApplicationId)' != '' ">$(ApplicationId).gradle</_AndroidGradleDefaultNamespace>
+      <_AndroidGradleDefaultsFile>$(_AGPOutDirAbs)gradle.defaults</_AndroidGradleDefaultsFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AndroidGradleDefault Include="Namespace=$(_AndroidGradleDefaultNamespace)" />
+      <_AndroidGradleDefault Include="CompileSdk=$(_AndroidApiLevel)" />
+      <_AndroidGradleDefault Include="MinSdk=$(SupportedOSPlatformVersion)" />
+    </ItemGroup>
+    <MakeDir Directories="$(_AGPOutDirAbs)" />
+    <WriteLinesToFile File="$(_AndroidGradleDefaultsFile)" Lines="@(_AndroidGradleDefault)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_AndroidGradleDefaultsFile)" />
+    </ItemGroup>
     <ItemGroup>
       <_AllGradleFiles Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)/**/*"
           Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);$(BaseIntermediateOutputPath)**;$(BaseOutputPath)**;$(IntermediateOutputPath)**;$(OutputPath)**;%(AndroidGradleProject.OutputPath)**;**/.gradle/**;**/.kotlin/**"
@@ -32,6 +47,7 @@ Build and consume explicit AndroidGradleProject items.
           Condition=" '%(Extension)' == '.java' Or '%(Extension)' == '.kt' Or '%(Extension)' == '.kts'
                    Or '%(Extension)' == '.gradle' Or '%(Extension)' == '.properties' Or '%(Extension)' == '.xml' " />
       <_GradleInputs Include="$(MSBuildProjectFullPath);$(_AGPInitScriptTemplate);@(_AndroidMSBuildAllProjects);@(_AndroidGradleGeneratedFiles)" />
+      <_GradleInputs Include="$(_AndroidGradleDefaultsFile)" />
     </ItemGroup>
   </Target>
 
@@ -85,10 +101,6 @@ Build and consume explicit AndroidGradleProject items.
         Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And !Exists('$(_AGPInitScriptTemplate)') " />
     <CopyIfChanged Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) "
         SourceFiles="$(_AGPInitScriptTemplate)" DestinationFiles="$(_AGPInitScriptPath)" VerifyContent="true" />
-    <PropertyGroup>
-      <_AndroidGradleDefaultNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(RootNamespace)', '[^A-Za-z0-9_.]', '_').ToLowerInvariant()).gradle</_AndroidGradleDefaultNamespace>
-      <_AndroidGradleDefaultNamespace Condition=" '$(ApplicationId)' != '' ">$(ApplicationId).gradle</_AndroidGradleDefaultNamespace>
-    </PropertyGroup>
     <ItemGroup>
       <_AndroidGradlePreviousOutputs Include="
           %(AndroidGradleProject.OutputPath)outputs/**/*.aar;%(AndroidGradleProject.OutputPath)outputs/**/*.apk;

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -12,6 +13,13 @@ namespace Microsoft.Android.Tasks;
 [MSBuildMultiThreadableTask]
 public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 {
+	static readonly Regex GradleCommentsAndStrings = new (""""(?<string>""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<comment>/\*.*?\*/|//[^\r\n]*)"""", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+	static readonly Regex GradlePluginsBlock = new ("""(?s)\bplugins\s*\{(?<plugins>[^{}]*)\}""", RegexOptions.CultureInvariant);
+	static readonly Regex GradleBuildscriptBlock = new ("""\bbuildscript\s*\{""", RegexOptions.CultureInvariant);
+	static readonly Regex ExplicitAgpVersion = new ("""id\s*\(?\s*["']com\.android\.(?:library|application)["']\s*\)?\s*version\b""", RegexOptions.CultureInvariant);
+	static readonly Regex ExplicitKotlinVersion = new ("""(?:(?:id\s*\(?\s*["']org\.jetbrains\.kotlin\.(?:android|jvm)["']\s*\)?)|(?:kotlin\s*\(\s*["'](?:android|jvm)["']\s*\)))\s*version\b""", RegexOptions.CultureInvariant);
+	static readonly Regex PluginAlias = new ("""alias\s*\(\s*libs\.plugins\.(?<alias>[\w.]+)""", RegexOptions.CultureInvariant);
+
 	public override string TaskPrefix => "PAGP";
 
 	[Required]
@@ -75,7 +83,12 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 					$"maven {{ url = uri({Literal (RepositoryUrl)}) }}";
 				string settings = $$"""
 					pluginManagement {
-					    plugins { id("com.android.library") version {{Literal (PluginVersion)}} }
+					    plugins {
+					        id("com.android.library") version {{Literal (PluginVersion)}}
+					        id("com.android.application") version {{Literal (PluginVersion)}}
+					        id("org.jetbrains.kotlin.android") version {{Literal (KotlinVersion)}}
+					        id("org.jetbrains.kotlin.jvm") version {{Literal (KotlinVersion)}}
+					    }
 					    repositories {
 					        {{repository}}
 					        {{(string.IsNullOrEmpty (RepositoryUrl) ? "if (System.getenv(\"RUNNINGONCI\") != \"true\") { gradlePluginPortal() }" : "")}}
@@ -93,13 +106,29 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 
 					""";
 				Write (Path.Combine (root, "settings.gradle.kts"), settings);
-				Write (Path.Combine (root, "build.gradle.kts"), $$"""
-					plugins {
-					    id("com.android.library") version {{Literal (PluginVersion)}} apply false
-					    kotlin("jvm") version {{Literal (KotlinVersion)}} apply false
-					}
-
-					""");
+				string buildScript = GradleCommentsAndStrings.Replace (File.ReadAllText (TaskEnvironment.GetAbsolutePath (buildFile)),
+					match => match.Groups ["comment"].Success ? "" : match.Value);
+				var pluginsBlock = GradlePluginsBlock.Match (buildScript);
+				string declaredPlugins = pluginsBlock.Success ? pluginsBlock.Groups ["plugins"].Value : "";
+				bool loadPinnedPlugins = !GradleBuildscriptBlock.IsMatch (buildScript);
+				bool loadAgp = loadPinnedPlugins && !ExplicitAgpVersion.IsMatch (declaredPlugins) &&
+					!HasPluginAlias (declaredPlugins, "android.library", "android.application", "agp");
+				bool loadKotlin = loadPinnedPlugins && !ExplicitKotlinVersion.IsMatch (declaredPlugins) &&
+					!HasPluginAlias (declaredPlugins, "kotlin.android", "kotlin.jvm");
+				var pinnedPlugins = new StringBuilder ();
+				if (loadAgp) {
+					pinnedPlugins.Append ("    id(\"com.android.library\") version ").Append (Literal (PluginVersion)).AppendLine (" apply false");
+					pinnedPlugins.Append ("    id(\"com.android.application\") version ").Append (Literal (PluginVersion)).AppendLine (" apply false");
+				}
+				if (loadKotlin) {
+					pinnedPlugins.Append ("    kotlin(\"jvm\") version ").Append (Literal (KotlinVersion)).AppendLine (" apply false");
+				}
+				string rootBuild = pinnedPlugins.Length == 0 ? "" : $"plugins {{{Environment.NewLine}{pinnedPlugins}}}{Environment.NewLine}";
+				Write (Path.Combine (root, "build.gradle.kts"), rootBuild);
+				string gradleProperties = Path.Combine (directory, "gradle.properties");
+				Write (Path.Combine (root, "gradle.properties"),
+					File.Exists (TaskEnvironment.GetAbsolutePath (gradleProperties)) ?
+						File.ReadAllText (TaskEnvironment.GetAbsolutePath (gradleProperties)) : "");
 				directory = root;
 				module = "module";
 			}
@@ -123,4 +152,17 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 
 	static string Literal (string value) =>
 		"\"" + value.Replace ("\\", "/").Replace ("\"", "\\\"").Replace ("$", "\\$").Replace ("\r", "\\r").Replace ("\n", "\\n") + "\"";
+
+	static bool HasPluginAlias (string plugins, params string [] aliases)
+	{
+		foreach (Match match in PluginAlias.Matches (plugins)) {
+			string path = "." + match.Groups ["alias"].Value + ".";
+			foreach (string alias in aliases) {
+				if (path.Contains ("." + alias + ".", StringComparison.OrdinalIgnoreCase)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
 }
