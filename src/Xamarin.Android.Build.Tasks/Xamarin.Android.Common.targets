@@ -989,6 +989,7 @@ because xbuild doesn't support framework reference assemblies.
 		<_PropertyCacheItems Include="AndroidDexTool=$(AndroidDexTool)" />
 		<_PropertyCacheItems Include="AndroidLinkTool=$(AndroidLinkTool)" />
 		<_PropertyCacheItems Include="AndroidR8ObfuscationMode=$(AndroidR8ObfuscationMode)" />
+		<_PropertyCacheItems Include="_AndroidR8UseLegacyKeepRules=$(_AndroidR8UseLegacyKeepRules)" />
 		<_PropertyCacheItems Include="AndroidLinkResources=$(AndroidLinkResources)" />
 		<_PropertyCacheItems Include="AndroidBundleToolExtraArgs=$(AndroidBundleToolExtraArgs)" />
 		<_PropertyCacheItems Include="AndroidKeyStore=$(AndroidKeyStore)" />
@@ -2028,6 +2029,7 @@ because xbuild doesn't support framework reference assemblies.
 		;@(ProguardConfiguration)
 		;@(MultiDexMainDexList)
 		;$(_AndroidBuildPropertiesCache)
+		;@(_ResolvedFrameworkAssemblies->WithMetadataValue('Filename','Mono.Android'))
 	</_CompileToDalvikInputs>
 </PropertyGroup>
 
