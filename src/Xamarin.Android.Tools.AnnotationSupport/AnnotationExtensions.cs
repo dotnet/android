@@ -15,7 +15,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			                      a.Arguments == null ? null : "(" + string.Join (", ", a.Arguments) + ")");
 		}
 
-		#region annotated member retrieval
 
 		public static IEnumerable<AnnotationData> Data (this IEnumerable<AnnotatedItem> anns)
 		{
@@ -115,9 +114,7 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			return definedArguments.Zip (queriedArguments, (t, s) => t.FullName == s).All (b => b);
 		}
 
-		#endregion
 
-		#region Constant definition analysys
 
 		static Func<AnnotationData, bool> is_intdef = a => a.Name == "IntDef";
 		static Func<AnnotationData, bool> is_stringdef = a => a.Name == "StringDef";
@@ -186,9 +183,7 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			return anns.FirstOrDefault (is_stringdef);
 		}
 
-		#endregion
 
-		#region permission requirements retrieval
 
 		public static IEnumerable<string> GetRequiredPermissions (this IEnumerable<AnnotatedItem> items)
 		{
@@ -197,7 +192,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 				.SelectMany (x => x.Values);
 		}
 
-		#endregion
 	}
 }
 
