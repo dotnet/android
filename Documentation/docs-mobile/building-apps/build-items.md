@@ -652,14 +652,10 @@ Files with a *LinkDescription* build action are used to
 
 ## ProguardConfiguration
 
-Files with a *ProguardConfiguration* build action contain options which
-are used to control `proguard` behavior. For more information about
-this build action, see
-[ProGuard](/xamarin/android/deploy-test/release-prep/proguard).
-
-These files are ignored unless the
-[`$(EnableProguard)`](/xamarin/android/deploy-test/building-apps/build-properties#enableproguard)
-MSBuild property is `True`.
+Files with a *ProguardConfiguration* build action contain ProGuard-format
+rules, such as keep rules for Java classes or members. R8 reads these files
+when it is selected as the Java shrinker. See
+[`$(AndroidLinkTool)`](build-properties.md#androidlinktool).
 
 ## RuntimeEnvironmentVariable
 
