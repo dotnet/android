@@ -71,7 +71,8 @@ namespace Java.InteropTests
 			}
 
 			// Without the fix, this aborts with "A callback was made on a garbage collected delegate".
-			var run = JNIEnv.GetMethodID (first.Class.Handle, "run", "()V");
+			using var klass = first.Class;
+			var run = JNIEnv.GetMethodID (klass.Handle, "run", "()V");
 			JNIEnv.CallVoidMethod (first.Handle, run);
 			Assert.IsTrue (first.Ran);
 		}
