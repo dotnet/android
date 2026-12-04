@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
+  <Import Project="..\..\Configuration.props" />
+  <ItemGroup>
+    <PackageReference Include="mdoc"
+        Version="$(MdocPackageVersion)"
+        GeneratePathProperty="True"
+        ReferenceOutputAssembly="False" />
+  </ItemGroup>
+  <Target Name="_FindDocSourceFiles">
+    <PropertyGroup>
+      <_AndroidDocsExportOutput>$(IntermediateOutputPath)$(AndroidApiLevel)\Mono.Android.xml</_AndroidDocsExportOutput>
+      <_ExternalDocsRoot>$(XamarinAndroidSourcePath)external/android-api-docs/docs/xml</_ExternalDocsRoot>
+      <_Mdoc Condition=" '$(Pkgmdoc)' != '' ">"$(Pkgmdoc)/tools/net6.0/mdoc.dll"</_Mdoc>
+      <_Mdoc Condition=" '$(Pkgmdoc)' == '' ">"$(XAPackagesDir)/mdoc/$(MdocPackageVersion)/tools/net6.0/mdoc.dll"</_Mdoc>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MsxDocSourceFile Include="$(_ExternalDocsRoot)\**" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_ExportMsxDoc"
+      BeforeTargets="PrepareForRun"
+      DependsOnTargets="_FindDocSourceFiles"
+      Inputs="@(_MsxDocSourceFile)"
+      Outputs="$(_AndroidDocsExportOutput)"
+      Returns="$(_AndroidDocsExportOutput)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_AndroidDocsExportOutput)'))" />
+    <Exec Command="dotnet $(_Mdoc) --debug export-msxdoc -o &quot;$(_AndroidDocsExportOutput)&quot; &quot;$(_ExternalDocsRoot)&quot;" />
+    <ItemGroup>
+      <FileWrites Include="$(_AndroidDocsExportOutput)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_AndroidCleanDocumentation" AfterTargets="Clean">
+    <Delete Files="$(IntermediateOutputPath)$(AndroidApiLevel)\Mono.Android.xml" />
+  </Target>
+</Project>
