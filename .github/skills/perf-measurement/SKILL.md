@@ -7,6 +7,15 @@ description: Plans and runs dotnet/android performance comparisons (startup, run
 
 Invalid comparisons can consume substantial measurement time. Verify the artifacts and setup before starting an expensive matrix.
 
+## Choosing the measurement
+
+Pick the measurement that matches the claim; often a change needs both.
+
+- **Microbenchmark** (see [Microbenchmarks](#microbenchmarks)): to compare implementations of a specific algorithm or code path, or to measure per-operation time and allocations. It isolates the change and resolves small differences, but shows the cost of that operation only, not how much it matters in an app.
+- **Startup** (see [Methods](#methods)): to show real-world impact on overall app behavior. Startup time is easy to obtain and matters to users, and it captures effects a microbenchmark misses (JIT/ReadyToRun, type loading, JNI registration, I/O, native and Java initialization). It is noisy, so small per-operation wins may be undetectable; report that rather than inferring a startup gain from a microbenchmark.
+
+Use a microbenchmark to show that the changed code is faster or allocates less, and startup (or another end-to-end metric) to claim user-visible impact. Don't extrapolate one from the other.
+
 ## Preflight (before the full run)
 
 - [ ] **The change is in the measured artifact.** For a PR, use the latest `main` as the default baseline and compare it with the PR; a stock SDK says nothing about the PR. When the question is compatibility or performance against the last stable release, also run a separate comparison against that release (currently .NET 11), and identify the exact revisions and SDKs for each result. Inspect the built APK/AAB (`unzip -l`, assembly/native library contents, `_AndroidRuntime`, Release/`Optimize`). After installing, confirm the device has that APK; `dotnet test --no-build` and `-t:Install` can redeploy a different build.
