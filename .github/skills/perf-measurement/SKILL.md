@@ -20,13 +20,13 @@ Invalid comparisons can consume substantial measurement time. Verify the artifac
 ## Running
 
 - Alternate variants (A, B, A, B) instead of running them in blocks, so device drift affects both.
-- On a shared or noisy host, rerun an unchanged control; if the control's spread exceeds the difference, the result is inconclusive.
+- On a shared or noisy host, rerun an unchanged control to detect drift and inform uncertainty analysis. Individual-run spread alone is not a cutoff: assess uncertainty in the interleaved before/after differences, and gather more runs or report inconclusive if the effect cannot be distinguished from noise.
 - Profiling builds (for example, MIBC collection or trace-enabled builds) explain causes; take timings from the final artifact. Don't add nested profile regions together.
 
 ## Methods
 
 - Startup: `Displayed` time from `logcat` ([profiling guide](../../../Documentation/guides/profiling.md#overall-startup)).
-- Runtime/GC/JNI: EventPipe via `dotnet-trace` for supported CoreCLR configurations ([tracing guide](../../../Documentation/guides/tracing.md)); flame graphs need a CPU-sampling profile such as `dotnet-sampled-thread-time`. Use a method supported by other runtimes.
+- Runtime/GC/JNI: EventPipe via `dotnet-trace` for supported CoreCLR configurations ([tracing guide](../../../Documentation/guides/tracing.md)); flame graphs can use thread-stack sampling such as `dotnet-sampled-thread-time`, which estimates wall-clock thread time, not on-CPU time. Use a CPU-sampling profile to investigate on-CPU cost. Use a method supported by other runtimes.
 - Build time: [MSBuild profiling](../../../Documentation/guides/profiling.md#msbuild-profiling).
 
 ## Reporting
