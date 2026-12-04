@@ -4,7 +4,7 @@ using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests {
 
-	// Deconstructs the Kotlin data classes of the library in tests/Mono.Android-Tests.Gradle.
+	// Deconstructs the Kotlin data classes in src/main/kotlin.
 	[TestClass]
 	public class KotlinDataClassTests {
 
