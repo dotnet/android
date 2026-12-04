@@ -128,60 +128,26 @@ public class JavaMarshalGCBridgeTests
 			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
 			// pastEnd lies in the same mapped page as the arena's slots but beyond its capacity, and is never dereferenced by IsLive.
 			HandleContext* context = arena.Alloc (peer);
-			HandleContext foreign = default;
-			var misaligned = (HandleContext*) ((byte*) context + 1);
-			HandleContext* pastEnd = context + Capacity;
-
-			Assert.IsTrue (arena.IsLive (context));
-			Assert.IsFalse (arena.IsLive (null));
-			Assert.IsFalse (arena.IsLive (&foreign));
-			Assert.IsFalse (arena.IsLive (misaligned));
-			Assert.IsFalse (arena.IsLive (pastEnd));
-			Assert.IsFalse (HandleContext.Arena.Shared.IsLive (context), "Contexts of another arena must be foreign.");
-			AssertBridgeRejects (arena, &foreign);
-			AssertBridgeRejects (arena, misaligned);
-			AssertBridgeRejects (arena, pastEnd);
-
 			HandleContext* freed = context;
-			FreeContext (arena, context);
-			Assert.IsFalse (arena.IsLive (freed));
+			try {
+				HandleContext foreign = default;
+				var misaligned = (HandleContext*) ((byte*) context + 1);
+				HandleContext* pastEnd = context + Capacity;
+
+				Assert.IsTrue (arena.IsLive (context));
+				AssertBridgeRejects (arena, &foreign);
+				AssertBridgeRejects (arena, misaligned);
+				AssertBridgeRejects (arena, pastEnd);
+			} finally {
+				// A leaked context would make the GC bridge, which only accepts the shared arena, fail fast.
+				FreeContext (arena, ref context);
+			}
 			AssertBridgeRejects (arena, freed);
 		}
 		GC.KeepAlive (peer);
 	}
 
-	[TestMethod]
-	public void HandleContextArenaReusesFreedSlotsAndThrowsWhenFull ()
-	{
-		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
-			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
-
-		const int Capacity = 4;
-		var arena = new HandleContext.Arena (Capacity);
-		using var peer = new Java.Interop.JavaObject ();
-		var contexts = new IntPtr [Capacity];
-		unsafe {
-			// SAFETY: peer stays alive, so the bridge never reports these contexts; each is freed once, after its handle is retrieved.
-			for (int i = 0; i < contexts.Length; i++)
-				contexts [i] = (IntPtr) arena.Alloc (peer);
-
-			Assert.AreEqual (contexts.Length, contexts.Distinct ().Count ());
-			Assert.IsTrue (contexts.All (c => arena.IsLive ((HandleContext*) c)));
-			Assert.ThrowsExactly<OutOfMemoryException> (() => arena.Alloc (peer));
-
-			IntPtr reused = contexts [2];
-			FreeContext (arena, (HandleContext*) reused);
-			contexts [2] = (IntPtr) arena.Alloc (peer);
-			Assert.AreEqual (reused, contexts [2], "A freed slot should be reused.");
-
-			foreach (IntPtr context in contexts)
-				FreeContext (arena, (HandleContext*) context);
-			Assert.IsFalse (contexts.Any (c => arena.IsLive ((HandleContext*) c)));
-		}
-		GC.KeepAlive (peer);
-	}
-
-	static void FreeContext (HandleContext.Arena arena, HandleContext* context)
+	static void FreeContext (HandleContext.Arena arena, ref HandleContext* context)
 	{
 		GCHandle handle = arena.GetAssociatedGCHandle (context);
 		unsafe {

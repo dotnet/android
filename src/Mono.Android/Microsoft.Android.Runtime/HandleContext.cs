@@ -146,14 +146,13 @@ internal partial struct HandleContext
 
 		internal Arena (int capacity)
 		{
-			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (capacity);
 			capacityBytes = (nuint) capacity * Size;
 			unsafe {
 				// SAFETY: an anonymous private mapping at a kernel-chosen address does not alias existing memory; it is zero-filled and never unmapped.
 				void* memory = mmap (null, capacityBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 				// mmap returns MAP_FAILED, (void*) -1, on failure.
 				if ((nint) memory == -1) {
-					throw new OutOfMemoryException ($"Failed to reserve address space for {capacity} HandleContexts (errno {Marshal.GetLastSystemError ()}).");
+					throw new OutOfMemoryException ($"Failed to reserve address space for {capacity} HandleContexts (errno {Marshal.GetLastPInvokeError ()}).");
 				}
 				start = (nuint) memory;
 			}
@@ -167,26 +166,30 @@ internal partial struct HandleContext
 		/// so foreign pointers handed to the GC bridge are rejected without reading the memory behind them.
 		/// </remarks>
 		internal bool IsLive (HandleContext* context)
+			=> ReadHandle (context) != IntPtr.Zero;
+
+		// Returns zero for pointers that are not a slot of this arena and for free slots.
+		IntPtr ReadHandle (HandleContext* context)
 		{
 			// Unsigned subtraction wraps for addresses below the range, so one comparison checks both bounds.
 			nuint offset = (nuint) context - start;
 			if (offset >= capacityBytes || offset % Size != 0)
-				return false;
+				return IntPtr.Zero;
 
 			// SAFETY: context is a slot boundary inside our mapping, which stays mapped for the process lifetime; never-written slots read as zero.
-			return unsafe (Volatile.Read (ref context->gcHandle)) != IntPtr.Zero;
+			return unsafe (Volatile.Read (ref context->gcHandle));
 		}
 
 		internal GCHandle GetAssociatedGCHandle (HandleContext* context)
 		{
-			if (!IsLive (context)) {
+			IntPtr handle = ReadHandle (context);
+			if (handle == IntPtr.Zero) {
 				throw new InvalidOperationException ("Unknown reference tracking handle.");
 			}
 
 			unsafe {
-				// SAFETY: IsLive proved that context is an in-use slot of our mapping; its value came from
-				// GCHandle.ToIntPtr in Alloc and the handle stays allocated until the slot's owner frees it.
-				return GCHandle.FromIntPtr (Volatile.Read (ref context->gcHandle));
+				// SAFETY: handle came from GCHandle.ToIntPtr in Alloc and stays allocated until the slot's owner frees it.
+				return GCHandle.FromIntPtr (handle);
 			}
 		}
 
@@ -211,11 +214,13 @@ internal partial struct HandleContext
 
 		internal HandleContext* Alloc (IJavaPeerable peer)
 		{
+			int identityHashCode = peer.JniIdentityHashCode;
+			IntPtr controlBlock = peer.JniObjectReferenceControlBlock;
 			HandleContext* context = AllocSlot ();
 			unsafe {
 				// SAFETY: AllocSlot reserved this slot for this call; peer supplies the control block, whose lifetime is associated with the registered reference-tracking handle.
-				context->identityHashCode = peer.JniIdentityHashCode;
-				context->controlBlock = peer.JniObjectReferenceControlBlock;
+				context->identityHashCode = identityHashCode;
+				context->controlBlock = controlBlock;
 
 				GCHandle handle;
 				try {
