@@ -94,6 +94,12 @@ Overridable MSBuild properties include:
     check when building Mono.Android if set to `True`. The check is performed
     by default.
 
+  * `$(RunAnalyzersDuringBuild)`: Roslyn analyzers do not run in local
+    command-line builds of Mono.Android, which makes rebuilds faster. CI
+    runs them, including when `DisableApiCompatibilityCheck` is set.
+    Set to `true` to run them locally, for example before you push changes
+    to Mono.Android.
+
   * `$(JavaSdkDirectory)`: The JDK directory.  `$(JavaSdkDirectory)\bin\java`,
     `$(JavaSdkDirectory)\bin\javac`, and `$(JavaSdkDirectory)\bin\jar` must
     exist.
