@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -18,14 +17,9 @@ namespace Microsoft.Android.Runtime;
 sealed class SingleUniverseTypeMap : ITypeMap
 {
 	static readonly object s_noEntry = new ();
-	static readonly Func<Type, object> s_createEntry = CreateEntry;
 
 	readonly IReadOnlyDictionary<string, Type> _typeMap;
 	readonly IReadOnlyDictionary<Type, Type> _proxyTypeMap;
-
-	// Typemap entry type -> its canonical JavaPeerProxy, its JavaPeerAliasesAttribute, or s_noEntry.
-	// Every lookup path shares one attribute instance per entry type.
-	readonly ConcurrentDictionary<Type, object> _entries = new ();
 
 	public SingleUniverseTypeMap (IReadOnlyDictionary<string, Type> typeMap, IReadOnlyDictionary<Type, Type> proxyTypeMap)
 	{
@@ -35,9 +29,10 @@ sealed class SingleUniverseTypeMap : ITypeMap
 		_proxyTypeMap = proxyTypeMap;
 	}
 
-	object GetEntry (Type entryType) => _entries.GetOrAdd (entryType, s_createEntry);
-
-	static object CreateEntry (Type entryType)
+	// Returns the entry's JavaPeerProxy, its JavaPeerAliasesAttribute, or s_noEntry.
+	// Not cached: TrimmableTypeMap caches the resulting proxies, and a canonical
+	// per-entry cache allocated more than the duplicate attributes it saved.
+	static object GetEntry (Type entryType)
 	{
 		return (object?) entryType.GetCustomAttribute<JavaPeerProxy> (inherit: false)
 			?? (object?) entryType.GetCustomAttribute<JavaPeerAliasesAttribute> (inherit: false)

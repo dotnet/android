@@ -20,8 +20,8 @@ interface ITypeMap
 	void CollectProxyTypes (string jniName, ref JniProxyCacheBuilder builder);
 
 	/// <summary>
-	/// Resolves a managed type to its canonical <see cref="JavaPeerProxy"/> instance,
-	/// resolving alias holders. Returns the same instance as <see cref="CollectProxyTypes"/>.
+	/// Resolves a managed type to its <see cref="JavaPeerProxy"/> instance,
+	/// resolving alias holders.
 	/// </summary>
 	bool TryGetProxy (Type managedType, [NotNullWhen (true)] out JavaPeerProxy? proxy);
 }
