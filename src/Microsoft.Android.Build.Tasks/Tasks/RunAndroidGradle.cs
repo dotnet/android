@@ -44,6 +44,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string? ResultsFile { get; set; }
 	public bool Daemon { get; set; } = true;
 	public bool ResolveDependencies { get; set; } = true;
+	public bool Bind { get; set; } = true;
 
 	public void Cancel () => cancellation.Cancel ();
 
@@ -77,6 +78,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidAssembleTask", GradleTask);
 			AddProperty ("netAndroidResolveDependencies", ResolveDependencies ? "true" : "false");
 			AddProperty ("netAndroidDependencyManifest", dependencyManifest);
+			AddProperty ("netAndroidBind", Bind ? "true" : "false");
 		}
 		string wrapper = TaskEnvironment.GetAbsolutePath (WrapperPath);
 		if (OperatingSystem.IsWindows ()) {

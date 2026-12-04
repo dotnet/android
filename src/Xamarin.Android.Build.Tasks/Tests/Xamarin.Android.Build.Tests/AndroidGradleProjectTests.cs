@@ -22,6 +22,108 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
+		[DataRow ("synthetic")]
+		[DataRow ("bound")]
+		[DataRow ("unbound")]
+		[DataRow ("java-only")]
+		public void AndroidJavaSourcesCompileTogether (string mode)
+		{
+			var proj = new XamarinAndroidApplicationProject ();
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			proj.SetProperty ("AndroidBindGradleSources", mode is "unbound" or "java-only" ? "false" : "true");
+			proj.OtherBuildItems.Add (new BuildItem ("AndroidJavaSource", "java/example/Greeting.java") {
+				Encoding = new System.Text.UTF8Encoding (false),
+				TextContent = () => $$"""
+					package example;
+					/** A greeting from Java. */
+					public class Greeting {
+					    public static String baseMessage() { return "hello"; }
+					    public static String message(String prefix) {
+					        return prefix + {{(mode is "synthetic" or "java-only" ? "baseMessage()" : "KotlinGreeting.message()")}};
+					    }
+					}
+					""",
+			});
+			var unbound = new BuildItem ("AndroidJavaSource", "java/example/Unbound.java") {
+				Encoding = new System.Text.UTF8Encoding (false),
+				TextContent = () => """
+					package example;
+					public class Unbound {
+					    public static String message(mono.android.IGCUserPeer peer) {
+					        return Greeting.message(Dependency.message());
+					    }
+					}
+					""",
+			};
+			unbound.Metadata ["Bind"] = "false";
+			proj.OtherBuildItems.Add (unbound);
+			proj.Sources.Add (new BuildItem.Source ("UseJava.cs") {
+				TextContent = () => """public class UseJava { public string Message () => Example.Greeting.Message ("prefix"); }""",
+			});
+			Directory.CreateDirectory (Path.Combine (GradleTestProjectDir, "example"));
+			byte [] jar = new JarContentBuilder {
+				BaseDirectory = GradleTestProjectDir,
+				JavaSourceFileName = "example/Dependency.java",
+				JavaSourceText = """package example; public class Dependency { public static String message() { return "dependency"; } }""",
+				JarFileName = "dependency.jar",
+			}.Build ();
+			using var aar = new MemoryStream ();
+			using (var zip = new System.IO.Compression.ZipArchive (aar, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true)) {
+				using var stream = zip.CreateEntry ("classes.jar").Open ();
+				stream.Write (jar, 0, jar.Length);
+			}
+			var dependency = new BuildItem ("AndroidLibrary", "dependency.aar") { BinaryContent = () => aar.ToArray () };
+			dependency.Metadata ["Bind"] = "false";
+			proj.OtherBuildItems.Add (dependency);
+			if (mode != "synthetic") {
+				proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("build.gradle.kts") {
+					TextContent = () => """plugins { id("com.android.library") }""",
+				});
+			}
+			if (mode is "bound" or "unbound") {
+				proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
+					TextContent = () => $$"""
+						package example
+						object KotlinGreeting {
+						    @JvmStatic fun message(): String = {{(mode == "bound" ? "Greeting.baseMessage()" : "\"hello\"")}}
+						}
+						""",
+				});
+			}
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj));
+			string directory = Path.Combine (Root, builder.ProjectDirectory);
+			string intermediate = Path.Combine (directory, proj.IntermediateOutputPath);
+			Assert.AreEqual (mode == "synthetic", File.Exists (Path.Combine (intermediate, "gradle", "synthetic", "build.gradle.kts")));
+			Assert.IsTrue (Directory.EnumerateFiles (intermediate, "Example.Greeting.cs", SearchOption.AllDirectories).Any ());
+			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Unbound.cs", SearchOption.AllDirectories).Any ());
+			string result = Directory.EnumerateFiles (intermediate, "net-android-gradle.results.json", SearchOption.AllDirectories).Single ();
+			using var results = JsonDocument.Parse (File.ReadAllText (result));
+			var outputs = results.RootElement.GetProperty ("outputs").EnumerateArray ().ToArray ();
+			var modules = outputs.Where (o => o.GetProperty ("kind").GetString () == "aar").ToArray ();
+			Assert.AreEqual (mode == "java-only" ? 0 : 1, modules.Length);
+			foreach (var module in modules)
+			using (var zip = System.IO.Compression.ZipFile.OpenRead (module.GetProperty ("path").GetString () ?? "")) {
+				var classes = zip.GetEntry ("classes.jar");
+				if (classes != null) {
+					using var stream = classes.Open ();
+					using var contents = new System.IO.Compression.ZipArchive (stream);
+					Assert.IsNull (contents.GetEntry ("example/Unbound.class"), "The main source set must not include adjacent unbound Java files.");
+					Assert.AreEqual (mode == "bound", contents.GetEntry ("example/Greeting.class") != null);
+				} else {
+					Assert.AreNotEqual ("bound", mode);
+				}
+			}
+			string dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Greeting;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Unbound;", dex, AndroidSdkPath));
+			proj.Touch ("MainActivity.cs");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "C# changes must not run Gradle.");
+		}
+
+		[TestMethod]
 		[DataRow (false)]
 		[DataRow (true)]
 		public void RestoreMavenDependencies (bool localSources)

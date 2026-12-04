@@ -17,6 +17,65 @@ namespace Xamarin.Android.Build.Tests;
 public class AndroidGradleTargetsTests : BaseTest
 {
 	[TestMethod]
+	[DataRow (true)]
+	[DataRow (false)]
+	public void PrepareExactJavaSourcesAndCompileClasspath (bool bindModule)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			string output = Path.Combine (directory, "obj");
+			File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), """plugins { id("com.android.library") }""");
+			File.WriteAllText (Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew"), "");
+			var bound = new TaskItem (Path.Combine (directory, "Bound.java"));
+			bound.SetMetadata ("Bind", "true");
+			var unbound = new TaskItem (Path.Combine (directory, "Unbound.java"));
+			unbound.SetMetadata ("Bind", "false");
+			File.WriteAllText (bound.ItemSpec, "class Bound {}");
+			File.WriteAllText (unbound.ItemSpec, "class Unbound {}");
+			string aar = Path.Combine (directory, "library.aar");
+			using (var zip = System.IO.Compression.ZipFile.Open (aar, System.IO.Compression.ZipArchiveMode.Create)) {
+				foreach (string name in new [] { "classes.jar", "libs/extra.jar", "res/raw/ignored.jar" }) {
+					using var writer = new StreamWriter (zip.CreateEntry (name).Open ());
+					writer.Write (name);
+				}
+			}
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", output);
+			project.SetMetadata ("Bind", bindModule ? "true" : "false");
+			var packageProject = new TaskItem (project);
+			packageProject.SetMetadata ("OutputPath", Path.Combine (directory, "package-output"));
+			packageProject.SetMetadata ("_AndroidGradlePackage", "Example.Package");
+			var task = new PrepareAndroidGradleProjects {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [packageProject, project], SdkWrapperDirectory = directory, PluginVersion = "9.5.1", KotlinVersion = "2.4.21",
+				JavaSources = [unbound, bound], CompileLibraries = [new TaskItem (aar)],
+			};
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual ("false", task.PreparedProjects?.Last ().GetMetadata ("_AndroidGradleIsNoOp"));
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "package-output", "javasource-bound.txt")));
+			Assert.AreEqual (bound.ItemSpec, File.ReadAllText (Path.Combine (output, "javasource-bound.txt")));
+			Assert.AreEqual (unbound.ItemSpec, File.ReadAllText (Path.Combine (output, "javasource-unbound.txt")));
+			string staged = Path.Combine (output, "javasource-bound");
+			Assert.AreEqual (bindModule ? 1 : 0, Directory.Exists (staged) ? Directory.GetFiles (staged, "*.java", SearchOption.AllDirectories).Length : 0);
+			var classpath = File.ReadAllLines (Path.Combine (output, "compile-classpath.txt"));
+			Assert.AreEqual (2, classpath.Length);
+			Assert.IsTrue (classpath.SequenceEqual (classpath.OrderBy (p => p, StringComparer.Ordinal)));
+			Assert.IsTrue (classpath.All (File.Exists));
+			DateTime modified = File.GetLastWriteTimeUtc (Path.Combine (output, "javasource-bound.txt"));
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual (modified, File.GetLastWriteTimeUtc (Path.Combine (output, "javasource-bound.txt")));
+			bound.SetMetadata ("Bind", "false");
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual ("", File.ReadAllText (Path.Combine (output, "javasource-bound.txt")));
+			Assert.IsTrue (!Directory.Exists (staged) || !Directory.EnumerateFiles (staged, "*.java", SearchOption.AllDirectories).Any ());
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[DataRow ("library", "1.0", false, false, "")]
 	[DataRow ("library", "1.0", true, true, "XAGRDL1004")]
 	[DataRow ("library", "1.1", true, true, "XAGRDL1004")]
@@ -360,6 +419,12 @@ public class AndroidGradleTargetsTests : BaseTest
 			.Select (i => i.Split ('\n', StringSplitOptions.RemoveEmptyEntries))
 			.ToArray ();
 		Assert.AreEqual (1, invocations.Length, File.ReadAllText (log));
+
+		string inputsCache = Directory.EnumerateFiles (intermediate, "gradle.inputs.cache", SearchOption.AllDirectories).Single ();
+		DateTime cacheTimestamp = File.GetLastWriteTimeUtc (inputsCache);
+		result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:_AndroidGradleUpToDateCheckInputs", "-p:DesignTimeBuild=true", "-v:normal", "-nr:false");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		Assert.AreEqual (cacheTimestamp, File.GetLastWriteTimeUtc (inputsCache), "The up-to-date check must not rewrite build inputs with unresolved SDK paths.");
 
 		// Nothing changed: Gradle must not run again.
 		result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:Build", "-v:normal", "-nr:false", "-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288");

@@ -40,6 +40,49 @@ in the project directory is an AndroidGradleProject by default.
     </AndroidGradleProject>
   </ItemDefinitionGroup>
 
+  <Target Name="_AndroidCollectGradleSources">
+    <ItemGroup>
+      <_AndroidGradleJavaSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Extension)' == '.java' " />
+    </ItemGroup>
+    <PropertyGroup Condition=" '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', '')->Count())' == '0' And '@(_AndroidGradleJavaSource->Count())' != '0' ">
+      <_AndroidSyntheticGradleBuild>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'gradle', 'synthetic', 'build.gradle.kts'))</_AndroidSyntheticGradleBuild>
+    </PropertyGroup>
+    <ItemGroup>
+      <AndroidGradleProject Include="$(_AndroidSyntheticGradleBuild)" Condition=" '$(_AndroidSyntheticGradleBuild)' != '' "
+          ResolveDependencies="false" Pack="true" Bind="false" CreateAndroidLibrary="false" />
+      <FileWrites Include="$(_AndroidSyntheticGradleBuild)" Condition=" '$(_AndroidSyntheticGradleBuild)' != '' " />
+      <_AndroidGradleLocalSource Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)%(AndroidGradleProject.ModuleName)/src/**/*.java;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)%(AndroidGradleProject.ModuleName)/src/**/*.kt"
+          Condition=" '@(AndroidGradleProject->Count())' != '0' " />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidResolveGradleCompileReferences"
+      Condition=" '@(_AndroidGradleJavaSource->Count())' != '0' Or '@(_AndroidGradleLocalSource->Count())' != '0' "
+      DependsOnTargets="_CollectRuntimeJarFilenames;_AndroidResolveGradleLibraryImports;_MavenRestore">
+    <ItemGroup>
+      <_AndroidGradleCompileLibrary Include="$(_RuntimeJar);@(ExtractedJarImports);@(AndroidLibrary);@(AndroidAarLibrary);@(LibraryProjectZip);@(AndroidJavaLibrary);@(EmbeddedJar);@(EmbeddedReferenceJar);@(ReferenceJar);@(AndroidExternalJavaLibrary)" />
+      <_AndroidGradleCompileLibrary Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Extension)' == '.jar' " />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidResolveGradleLibraryImports"
+      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;$(_AndroidResolveLibraryReferencesDependsOn);_ResolveAars">
+    <!-- Resolve reference payloads in a separate cache without completing _GetLibraryImports:
+         that target must still discover all payloads and import the Gradle outputs later. -->
+    <ResolveLibraryProjectImports
+        AndroidApplication="$(AndroidApplication)"
+        DesignTimeBuild="$(DesignTimeBuild)"
+        Assemblies="@(_MonoAndroidReferencePath);@(_MonoAndroidReferenceDependencyPaths)"
+        AarLibraries="@(AndroidAarLibrary)"
+        ImportsDirectory="$(_LibraryProjectImportsDirectoryName)"
+        NativeImportsDirectory="$(_NativeLibraryImportsDirectoryName)"
+        OutputDirectory="$(IntermediateOutputPath)"
+        AssemblyIdentityMapFile="$(_AGPOutDirAbs)library-imports/map.cache"
+        OutputImportDirectory="$(_AGPOutDirAbs)library-imports/">
+      <Output TaskParameter="Jars" ItemName="_AndroidGradleCompileLibrary" />
+    </ResolveLibraryProjectImports>
+  </Target>
+
   <Target Name="_CalculateAndroidGradleProjectOutputPath"
       Condition=" '@(AndroidGradleProject->Count())' != '0' "
       Outputs="%(AndroidGradleProject.Identity)">
@@ -62,13 +105,18 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_AndroidPrepareGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' ">
+      Condition=" '@(AndroidGradleProject->Count())' != '0' "
+      DependsOnTargets="_AndroidResolveGradleCompileReferences">
+    <WriteLinesToFile Condition=" '$(_AndroidSyntheticGradleBuild)' != '' "
+        File="$(_AndroidSyntheticGradleBuild)" Lines="plugins { id(&quot;com.android.library&quot;) }" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <PropertyGroup>
       <_AndroidGradleDefaultNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(RootNamespace)', '[^A-Za-z0-9_.]', '_').ToLowerInvariant()).gradle</_AndroidGradleDefaultNamespace>
       <_AndroidGradleDefaultNamespace Condition=" '$(ApplicationId)' != '' ">$(ApplicationId).gradle</_AndroidGradleDefaultNamespace>
     </PropertyGroup>
     <PrepareAndroidGradleProjects
         Projects="@(AndroidGradleProject)"
+        JavaSources="@(_AndroidGradleJavaSource)"
+        CompileLibraries="@(_AndroidGradleCompileLibrary)"
         SdkWrapperDirectory="$(_AndroidGradleSdkWrapperDirectory)"
         WrapperDirectory="$(_AndroidGradleWrapperDirectory)"
         PluginVersion="$(AndroidGradlePluginVersion)"
@@ -82,8 +130,10 @@ in the project directory is an AndroidGradleProject by default.
         JavaSdkDirectory="$(JavaSdkDirectory)">
       <Output TaskParameter="PreparedProjects" ItemName="_AndroidPreparedGradleProjects" />
       <Output TaskParameter="GeneratedFiles" ItemName="_AndroidGradleGeneratedFiles" />
+      <Output TaskParameter="CompileInputs" ItemName="_AndroidGradleCompileInputs" />
     </PrepareAndroidGradleProjects>
     <ItemGroup>
+      <_GradleInputs Include="@(_AndroidGradleJavaSource);@(_AndroidGradleCompileInputs)" />
       <AndroidGradleProject Remove="@(AndroidGradleProject)" />
       <AndroidGradleProject Include="@(_AndroidPreparedGradleProjects)" />
       <FileWrites Include="@(_AndroidGradleGeneratedFiles)" />
@@ -175,6 +225,7 @@ in the project directory is an AndroidGradleProject by default.
         DefaultNamespace="$(_AndroidGradleDefaultNamespace)"
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
         ResolveDependencies="%(_AndroidGradleProjectsToRun.ResolveDependencies)"
+        Bind="%(_AndroidGradleProjectsToRun.Bind)"
         Daemon="$(AndroidGradleDaemon)" />
     <!-- Results that did not change keep their old timestamp. Touch them so the target is up to date. -->
     <Touch Files="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json')" />
@@ -231,8 +282,7 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_BuildAndroidGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' "
-      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
+      DependsOnTargets="_AndroidCollectGradleSources;_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
 
   <Target Name="AndroidGradleRestore" DependsOnTargets="_SetupDesignTimeBuildForBuild;_BuildAndroidGradleProjects" />
 
@@ -247,21 +297,26 @@ in the project directory is an AndroidGradleProject by default.
   <!-- Visual Studio's fast up-to-date check builds the project when a Gradle input changes. -->
   <Target Name="_AndroidGradleUpToDateCheckInputs"
       BeforeTargets="CollectUpToDateCheckInputDesignTime"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' "
-      DependsOnTargets="_GetBuildAndroidGradleProjectsInputs">
+      DependsOnTargets="_AndroidCollectGradleSources;_CalculateAndroidGradleProjectOutputPath">
+    <ReadLinesFromFile File="$(_AGPOutDirAbs)gradle.inputs.files" Condition=" Exists('$(_AGPOutDirAbs)gradle.inputs.files') ">
+      <Output TaskParameter="Lines" ItemName="_AndroidGradlePreviousInputs" />
+    </ReadLinesFromFile>
     <!-- A separate set: the Gradle inputs are compared with the Gradle results, not with the assembly. -->
     <ItemGroup>
-      <UpToDateCheckInput Include="@(_GradleInputs)" Set="AndroidGradle" />
+      <UpToDateCheckInput Include="@(_AndroidGradlePreviousInputs);@(_AndroidGradleJavaSource);@(_AndroidGradleLocalSource);@(AndroidGradleProject)" Set="AndroidGradle" />
+      <UpToDateCheckInput Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.gradle;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.gradle.kts;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)gradle/**/*;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*"
+          Exclude="$(DefaultItemExcludes);%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*.cs"
+          Condition=" '@(AndroidGradleProject->Count())' != '0' " Set="AndroidGradle" />
       <UpToDateCheckBuilt Include="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json')" Set="AndroidGradle" />
     </ItemGroup>
   </Target>
 
   <Target Name="_CleanAndroidGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' And '$(DesignTimeBuild)' != 'true' "
+      Condition=" '$(DesignTimeBuild)' != 'true' "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
     <!-- All redirected outputs and project caches are SDK-owned. Clean must also work
          before an SDK/JDK has been resolved, without configuring AGP or starting Java. -->
     <RemoveDir Directories="@(AndroidGradleProject->'%(OutputPath)')" />
-    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files" />
+    <RemoveDir Directories="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'gradle'))" />
   </Target>
 </Project>
