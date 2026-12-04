@@ -37,7 +37,10 @@
       <_GradleOutputFile Include="$(_GradleOutputs)" />
       <_GradleOutputFile Remove="@(_GradleOutputFile)" Condition=" !Exists('%(FullPath)') " />
     </ItemGroup>
-    <Delete Files="$(_GradleCompositeStamp)" Condition=" '@(_GradleOutputFile->Count())' != '$(_GradleOutputs.Split(';').Length)' " />
+    <PropertyGroup>
+      <_GradleOutputCount>$(_GradleOutputs.Split(';').Length)</_GradleOutputCount>
+    </PropertyGroup>
+    <Delete Files="$(_GradleCompositeStamp)" Condition=" '@(_GradleOutputFile->Count())' != '$(_GradleOutputCount)' " />
   </Target>
 
   <Target Name="_BuildGradleProjects"
