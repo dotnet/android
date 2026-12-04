@@ -139,7 +139,7 @@ public class CompressionMetadataTests : BaseTest
 		Assert.IsTrue (compress.Execute ());
 		AssertCompressedAssembly (collect.AssembliesToCompressOutput [0], 1);
 		AssertCompressedAssembly (collect.AssembliesToCompressOutput [1], 17);
-		CollectionAssert.AreEqual (previousOutput, File.ReadAllBytes (lastOutput));
+		Assert.AreSequenceEqual (previousOutput, File.ReadAllBytes (lastOutput));
 		Assert.AreEqual (previousTimestamp, File.GetLastWriteTimeUtc (lastOutput));
 
 		// A composite ReadyToRun image is generated after trimming, not in the input closure.
@@ -152,7 +152,7 @@ public class CompressionMetadataTests : BaseTest
 		Assert.IsTrue (compress.Execute ());
 		Assert.AreEqual (3, collect.AssembliesToCompressOutput.Length, "The generated composite image must not be silently packaged uncompressed.");
 		AssertCompressedAssembly (collect.AssembliesToCompressOutput [2], 18);
-		CollectionAssert.AreEqual (previousOutput, File.ReadAllBytes (lastOutput));
+		Assert.AreSequenceEqual (previousOutput, File.ReadAllBytes (lastOutput));
 		Assert.AreEqual (previousTimestamp, File.GetLastWriteTimeUtc (lastOutput));
 	}
 
@@ -240,6 +240,6 @@ public class CompressionMetadataTests : BaseTest
 		byte [] decoded = new byte [source.Length];
 		Assert.IsTrue (ZstandardDecoder.TryDecompress (compressed, decoded, out int written));
 		Assert.AreEqual (source.Length, written);
-		CollectionAssert.AreEqual (source, decoded);
+		Assert.AreSequenceEqual (source, decoded);
 	}
 }

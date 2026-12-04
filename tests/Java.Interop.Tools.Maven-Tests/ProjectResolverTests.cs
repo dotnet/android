@@ -68,6 +68,35 @@ public class ProjectResolverTests
 	}
 
 	[TestMethod]
+	public void Resolve_ParentIsSelf ()
+	{
+		var artifact = new Artifact ("com.example", "a", "1.0");
+		var project = TestDataExtensions.CreateProject (artifact, TestDataExtensions.CreateProject (artifact));
+
+		var resolver = new DefaultProjectResolver ();
+		resolver.Register (project);
+
+		var ex = Assert.ThrowsExactly<InvalidOperationException> (() => ResolvedProject.FromArtifact (artifact, resolver));
+		Assert.Contains ("cycle", ex.Message);
+	}
+
+	[TestMethod]
+	public void Resolve_ParentCycle ()
+	{
+		var a = new Artifact ("com.example", "a", "1.0");
+		var b = new Artifact ("com.example", "b", "1.0");
+		var c = new Artifact ("com.example", "c", "1.0");
+
+		var resolver = new DefaultProjectResolver ();
+		resolver.Register (TestDataExtensions.CreateProject (a, TestDataExtensions.CreateProject (b)));
+		resolver.Register (TestDataExtensions.CreateProject (b, TestDataExtensions.CreateProject (c)));
+		resolver.Register (TestDataExtensions.CreateProject (c, TestDataExtensions.CreateProject (a)));
+
+		var ex = Assert.ThrowsExactly<InvalidOperationException> (() => ResolvedProject.FromArtifact (a, resolver));
+		Assert.Contains ("cycle", ex.Message);
+	}
+
+	[TestMethod]
 	public void Resolve_PomNotFound ()
 	{
 		var resolver = new DefaultProjectResolver ();

@@ -51,6 +51,21 @@ union of keys files and writes deterministic type-root rules to
 Each retained key emits both alternatives because the key format does not
 encode whether the Java type is a class or interface. The root generator
 never emits member rules or global R8 options.
+
+On CoreCLR, the root generator also writes these rules for each key:
+
+```text
+-if interface example.Outer$Inner
+-keep,allowshrinking,allowobfuscation class * implements example.Outer$Inner
+```
+
+Managed interface proxy selection calls `Class.getInterfaces ()`, which R8
+cannot see, so implementers of bound interfaces keep their interface edges.
+R8 also matches `implements` against superclasses; `-if interface` limits the
+rule to keys that are interfaces. The rule matches indirect implementers too.
+It only has an effect on interfaces in the app's Java code (AndroidX, Kotlin,
+and so on), because R8 never removes library interfaces such as `android.*`.
+Proxy selection compares interface names, so implementers can be renamed.
 CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
@@ -71,8 +86,7 @@ callable wrappers. Fields generated for a non-public `[ExportField]` are not
 kept. R8's member matching includes inherited accessible methods and
 superclass fields. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
-classes and their members, reflection-visible interface implementation
-relationships used for managed proxy selection, plus View constructors used by
+classes and their members, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
 keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
@@ -119,6 +133,25 @@ keep rules for Java classes and members accessed from managed bindings.
 CoreCLR generates `proguard/proguard_project_references.cfg` from the
 untrimmed publish assemblies in each inner RID build before R8 runs.
 Disabling managed trimming does not disable Java shrinking or optimization.
+
+When this pipeline is not used and `AndroidR8ObfuscationMode` is
+`private-members` (the default), the `R8` task writes keep rules into
+`proguard/proguard_xamarin.cfg` only for the Java peer types that the
+typemap scanner found in the managed assemblies: the names in `acw-map.txt`,
+with the interfaces listed in `java-interfaces.txt`:
+
+```
+-keep,allowshrinking,allowoptimization,includedescriptorclasses class example.Bound { public protected *; }
+-keep,allowoptimization,includedescriptorclasses interface example.IBound { public protected *; }
+-keep,allowshrinking,allowobfuscation class * implements example.IBound
+```
+
+Managed code finds these types and their members by name and JNI signature, so the types in the signatures of their members also keep their names. R8 can rename
+all other Java types, for example library-internal AndroidX and Kotlin
+classes. Classes that implement a registered interface are not optimized,
+because managed interface proxy selection uses `Class.getInterfaces()`.
+Their names can change, because proxy selection matches interface names
+only.
 
 # Runtime JNI remapping
 

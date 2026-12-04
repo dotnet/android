@@ -152,7 +152,8 @@
       Outputs="$(_ProguardProjectConfiguration)">
     <GenerateTypeMapProguardConfiguration
         TypeMapKeyFiles="@(_AndroidTypeMapKeyFile)"
-        OutputFile="$(_ProguardProjectConfiguration)" />
+        OutputFile="$(_ProguardProjectConfiguration)"
+        KeepInterfaceImplementations="$(_AndroidUseScopedTypeMapMembers)" />
     <ItemGroup>
       <FileWrites Include="$(_ProguardProjectConfiguration)" />
     </ItemGroup>

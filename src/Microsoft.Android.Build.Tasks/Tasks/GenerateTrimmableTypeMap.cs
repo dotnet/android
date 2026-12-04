@@ -103,6 +103,9 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 	public string? AcwMapOutputFile { get; set; }
 
+	// Java names of the interface peers. R8 keeps 'implements' for these interfaces.
+	public string? JavaInterfacesOutputFile { get; set; }
+
 	public string? ApplicationRegistrationOutputFile { get; set; }
 
 	public string? GeneratedAssembliesListFile { get; set; }
@@ -303,6 +306,13 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					Files.CopyIfStreamChanged (sw.BaseStream, acwPath, TaskEnvironment);
 				}
 				Log.LogDebugMessage ($"Wrote merged acw-map.txt with {result.AllPeers.Count} types to {AcwMapOutputFile}.");
+			}
+
+			if (!JavaInterfacesOutputFile.IsNullOrEmpty ()) {
+				using var sw = MemoryStreamPool.Shared.CreateStreamWriter ();
+				AcwMapWriter.WriteInterfaces (sw, result.AllPeers);
+				sw.Flush ();
+				Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.GetAbsolutePath (JavaInterfacesOutputFile), TaskEnvironment);
 			}
 
 			// Generate ApplicationRegistration.java with registerNatives calls for

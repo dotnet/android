@@ -169,9 +169,9 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			var types = XDocument.Parse (xml).Root?.Elements ("replace-type")
 				.Select (element => (string?) element.Attribute ("from")).ToArray ()
 				?? throw new AssertFailedException ("Generated XML has no root.");
-			CollectionAssert.AreEquivalent (new [] {
+			Assert.AreSequenceEqual (new [] {
 				"com/contoso/Peer$Inner", "com/contoso/Argument", "com/contoso/Result",
-			}, types);
+			}, types, SequenceOrder.InAnyOrder);
 			Assert.Contains ("target-method-signature=\"([La/d;)La/e;\"", xml);
 		}
 
@@ -240,10 +240,8 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""";
 			var root = XDocument.Parse (Run (mapping, objectFile)).Root
 				?? throw new AssertFailedException ("Generated XML has no root.");
-			CollectionAssert.AreEquivalent (new [] { "com/contoso/Pee\u0172", "\u0120Peer" },
-				root.Elements ("replace-type").Select (type => (string?) type.Attribute ("from")).ToArray ());
-			CollectionAssert.AreEquivalent (new [] { ("a/b", "com/contoso/Pee\u0172"), ("c/d", "\u0120Peer") },
-				root.Elements ("reverse-type").Select (type => ((string?) type.Attribute ("from"), (string?) type.Attribute ("to"))).ToArray ());
+			Assert.AreSequenceEqual (new [] { "com/contoso/Pee\u0172", "\u0120Peer" }, root.Elements ("replace-type").Select (type => (string?) type.Attribute ("from")).ToArray (), SequenceOrder.InAnyOrder);
+			Assert.AreSequenceEqual (new (string?, string?) [] { ("a/b", "com/contoso/Pee\u0172"), ("c/d", "\u0120Peer") }, root.Elements ("reverse-type").Select (type => ((string?) type.Attribute ("from"), (string?) type.Attribute ("to"))).ToArray (), SequenceOrder.InAnyOrder);
 
 			string members = Run ($"""
 				com.contoso.Peer -> a.b:
@@ -447,8 +445,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 
 				""", objectFile);
 			var root = XDocument.Parse (xml).Root ?? throw new AssertFailedException ("Generated XML has no root.");
-			CollectionAssert.AreEquivalent (new [] { "com/contoso/Peer$Inner", "com/contoso/Argument" },
-				root.Elements ("replace-type").Select (element => (string?) element.Attribute ("from")).ToArray ());
+			Assert.AreSequenceEqual (new [] { "com/contoso/Peer$Inner", "com/contoso/Argument" }, root.Elements ("replace-type").Select (element => (string?) element.Attribute ("from")).ToArray (), SequenceOrder.InAnyOrder);
 			Assert.Contains ("""<reverse-type from="a/b" to="com/contoso/Peer$Inner" />""", xml);
 			Assert.Contains ("target-method-signature=\"([La/d;)V\"", xml);
 		}
@@ -638,7 +635,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			var fields = XDocument.Load (xmlFile).Root?.Elements ("replace-field")
 				.Select (field => ((string?) field.Attribute ("source-field-signature"), (string?) field.Attribute ("target-field-name"))).ToArray ()
 				?? throw new AssertFailedException ("Generated XML has no root.");
-			CollectionAssert.AreEqual (new [] { ("I", "integerTarget"), ("Ljava/lang/String;", "stringTarget") }, fields);
+			Assert.AreSequenceEqual (new (string?, string?) [] { ("I", "integerTarget"), ("Ljava/lang/String;", "stringTarget") }, fields);
 		}
 
 		[TestMethod]

@@ -30,11 +30,15 @@ namespace xamarin::android {
 		int              maxGrefCount;
 		jnienv_initialize_gc_bridge_fn initializeGCBridge;
 		jnienv_register_thread_detach_fn registerThreadDetach;
+		// Set by the GC bridge callback. Managed code clears it after processing the round's collected peers,
+		// before calling FinishCrossReferenceProcessing.
+		uint32_t       *gcBridgeProcessingActive;
 	};
 
 	static_assert (offsetof (JnienvInitializeArgs, initializeGCBridge) == (sizeof (void*) == 8 ? 80 : 48));
 	static_assert (offsetof (JnienvInitializeArgs, registerThreadDetach) == (sizeof (void*) == 8 ? 88 : 52));
-	static_assert (sizeof (JnienvInitializeArgs) == (sizeof (void*) == 8 ? 96 : 56));
+	static_assert (offsetof (JnienvInitializeArgs, gcBridgeProcessingActive) == (sizeof (void*) == 8 ? 96 : 56));
+	static_assert (sizeof (JnienvInitializeArgs) == (sizeof (void*) == 8 ? 104 : 60));
 
 	// Keep the enum values in sync with those in src/Mono.Android/AndroidRuntime/BoundExceptionType.cs
 	enum class BoundExceptionType : uint8_t

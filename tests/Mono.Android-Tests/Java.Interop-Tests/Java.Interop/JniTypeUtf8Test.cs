@@ -92,7 +92,7 @@ namespace Java.InteropTests
 			static void AssertMessage (ArgumentException e, int offset)
 			{
 				Assert.AreEqual ("value", e.ParamName);
-				StringAssert.Contains (e.Message, $"byte offset {offset}");
+				Assert.Contains ($"byte offset {offset}", e.Message);
 			}
 		}
 

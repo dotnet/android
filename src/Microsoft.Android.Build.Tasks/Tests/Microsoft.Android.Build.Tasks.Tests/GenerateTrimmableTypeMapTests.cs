@@ -401,8 +401,7 @@ namespace Xamarin.Android.Build.Tests {
 			string [] expectedRegistrations = hasNativeConstructor
 				? (hasCallback ? ["nctor_0", "n_onCallback"] : ["nctor_0"])
 				: (hasCallback ? ["n_onCallback"] : []);
-			CollectionAssert.AreEquivalent (expectedRegistrations,
-				proxy.NativeRegistrations.Select (registration => registration.JniMethodName).ToArray ());
+			Assert.AreSequenceEqual (expectedRegistrations, proxy.NativeRegistrations.Select (registration => registration.JniMethodName).ToArray (), SequenceOrder.InAnyOrder);
 			Assert.IsNotNull (proxy.ActivationCtor, "Managed peer creation must retain its activation constructor.");
 
 			using var stream = new MemoryStream ();
@@ -547,8 +546,7 @@ namespace Xamarin.Android.Build.Tests {
 				first.RuntimeProviderJavaName = "mono.MonoRuntimeProvider";
 
 				Assert.IsTrue (first.Execute ());
-				CollectionAssert.AreEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec).ToArray (),
-					File.ReadAllLines (Path.Combine (directory, first.GeneratedAssembliesListFile)));
+				Assert.AreSequenceEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec).ToArray (), File.ReadAllLines (Path.Combine (directory, first.GeneratedAssembliesListFile)));
 				Assert.IsTrue (first.GeneratedAssemblies.All (item => !Path.IsPathRooted (item.ItemSpec)));
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.AcwMapOutputFile)));
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.ApplicationRegistrationOutputFile)));
@@ -616,7 +614,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var typeNames = GenerateTrimmableTypeMap.LoadCustomViewTypeNames (mapFile);
 
-			CollectionAssert.AreEquivalent (new [] { "Example.View", "Other.View" }, typeNames.ToArray ());
+			Assert.AreSequenceEqual (new [] { "Example.View", "Other.View" }, typeNames.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -873,8 +871,8 @@ namespace Xamarin.Android.Build.Tests {
 
 			var generatedAssemblies = task.GeneratedAssemblies.Select (i => i.ItemSpec).ToArray ();
 			var listedAssemblies = File.ReadAllLines (listFile);
-			CollectionAssert.AreEqual (generatedAssemblies, listedAssemblies);
-			CollectionAssert.DoesNotContain (listedAssemblies, staleAssembly);
+			Assert.AreSequenceEqual (generatedAssemblies, listedAssemblies);
+			Assert.DoesNotContain (staleAssembly, listedAssemblies);
 		}
 
 		[TestMethod]
@@ -896,21 +894,21 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (task.Execute (), "Task should succeed.");
 
 			var generatedJavaFiles = task.GeneratedJavaFiles.Select (i => i.ItemSpec).ToArray ();
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "android/runtime/JavaProxyThrowable.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager_FakeSSLSession.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_AlwaysAcceptingHostnameVerifier.java"));
-			CollectionAssert.DoesNotContain (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "android/app/Activity.java"));
+			Assert.Contains (
+				Path.Combine (javaDir, "android/runtime/JavaProxyThrowable.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager_FakeSSLSession.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_AlwaysAcceptingHostnameVerifier.java"),
+				generatedJavaFiles);
+			Assert.DoesNotContain (
+				Path.Combine (javaDir, "android/app/Activity.java"),
+				generatedJavaFiles);
 		}
 
 		[TestMethod]
