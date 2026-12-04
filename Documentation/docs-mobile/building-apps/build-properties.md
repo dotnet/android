@@ -1228,8 +1228,10 @@ dotnet build -p:AndroidSdkDirectory=/path/to/android-sdk
 ```
 
 If this property is not set, .NET for Android looks for an installed SDK.
-Use `ANDROID_HOME` to point discovery at your SDK. The deprecated
-`ANDROID_SDK_ROOT` environment variable is also recognized for compatibility.
+`ANDROID_HOME` is a discovery fallback, and the deprecated `ANDROID_SDK_ROOT`
+environment variable is also recognized for compatibility. If you have multiple
+SDK installations and need to select a specific one, set
+`$(AndroidSdkDirectory)` explicitly.
 
 The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
 target also uses this property as the destination for Android SDK components.
