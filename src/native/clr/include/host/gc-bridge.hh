@@ -17,6 +17,7 @@ struct HandleContext
 {
 	int32_t identity_hash_code;
 	JniObjectReferenceControlBlock *control_block;
+	void *gc_handle;
 };
 
 struct StronglyConnectedComponent

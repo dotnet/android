@@ -64,7 +64,7 @@ sealed class SingleUniverseTypeMap : ITypeMap
 		}
 
 		// Fast path: direct proxy
-		if (mappedProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false) is not null) {
+		if (mappedProxyType.IsDefined (typeof (JavaPeerProxy), inherit: false)) {
 			proxyType = mappedProxyType;
 			return true;
 		}
