@@ -98,6 +98,13 @@ stages:
       value: 1
     - name: Codeql.Language
       value: csharp,cpp,java
+    # The NDK's limits.h ends with `#include_next <limits.h>`. With clang nothing comes after the sysroot,
+    # so that does nothing. The CodeQL C++ extractor also searches the host's /usr/include, last. On this
+    # agent that finds glibc's limits.h, which fails with: cannot open source file "bits/libc-header-start.h".
+    # Nearly every native source file is then missing from the database. Only the extractor searches the
+    # directory below (after the sysroot, before /usr/include), so it finds the empty limits.h there instead.
+    - name: CODEQL_EXTRACTOR_CPP_OPTION_FRONTEND_OPTIONS
+      value: -I$(Agent.TempDirectory)/codeql-empty-limits
     steps:
     - checkout: self
       submodules: recursive
@@ -123,6 +130,11 @@ stages:
     - template: /build-tools/automation/yaml-templates/cache-android-archives.yaml
       parameters:
         xaSourcePath: $(System.DefaultWorkingDirectory)
+
+    - script: |
+        mkdir -p "$(Agent.TempDirectory)/codeql-empty-limits"
+        touch "$(Agent.TempDirectory)/codeql-empty-limits/limits.h"
+      displayName: create empty limits.h for the CodeQL C++ extractor
 
     # CodeQL scans each language at most every 72 hours. On the other nights the Init task does
     # nothing, and this is just a regular Linux build.
