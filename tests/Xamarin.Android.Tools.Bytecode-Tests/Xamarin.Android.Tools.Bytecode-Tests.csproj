@@ -33,6 +33,7 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendFunctions.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.SuspendFunctions.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKt.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.ExtensionsKt.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKtExtensions.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.ExtensionsKtExtensions.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionTypes.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.FunctionTypes.class" />
 
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\NotNullClass.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\IJavaInterface.class" />

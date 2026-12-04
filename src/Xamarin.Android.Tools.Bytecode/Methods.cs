@@ -418,6 +418,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
 
+		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
+		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.
+		public  string?     KotlinFunctionType;
+
 		public  bool        KotlinNotNull;
 
 		public  MethodParameterAccessFlags      AccessFlags;
