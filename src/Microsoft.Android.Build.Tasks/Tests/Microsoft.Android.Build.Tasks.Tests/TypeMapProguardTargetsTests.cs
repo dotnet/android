@@ -74,9 +74,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 
 	void AssertPathsAreEqual (string [] expected, string [] actual)
 	{
-		CollectionAssert.AreEqual (
-			expected.Select (path => Path.GetFullPath (path, directory)).ToArray (),
-			actual.Select (path => Path.GetFullPath (path, directory)).ToArray ());
+		Assert.AreSequenceEqual (
+			expected.Select (path => Path.GetFullPath (path, directory)).ToArray (), actual.Select (path => Path.GetFullPath (path, directory)).ToArray ());
 	}
 
 	[TestMethod]
@@ -208,8 +207,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 		var output = string.Join ("\n", lines);
 		Assert.DoesNotContain ("--scandgmllog:", output);
 		Assert.DoesNotContain ("--dgmllog:", output);
-		CollectionAssert.Contains (lines, "Parallel=");
-		CollectionAssert.Contains (lines, "Scoped=");
+		Assert.Contains ("Parallel=", lines);
+		Assert.Contains ("Scoped=", lines);
 		Assert.Contains ("Diagnostics=" + diagnostics, output);
 	}
 
@@ -241,7 +240,7 @@ public class TypeMapProguardTargetsTests : BaseTest
 		string [] arguments = obsoleteImplementation == null ? [] : [$"-p:AndroidTypeMapImplementation={obsoleteImplementation}"];
 		Build (project, arguments);
 		var rules = Path.Combine (directory, "obj", "proguard", "proguard_project_references.cfg");
-		Assert.AreEqual (TypeRules ("test.Alias", "test.Live", "test.Second"), File.ReadAllText (rules));
+		Assert.AreEqual (CoreClrTypeRules ("test.Alias", "test.Live", "test.Second"), File.ReadAllText (rules));
 		File.Delete (second);
 		Assert.Contains ("XA4327", Build (project, false, arguments));
 	}
@@ -567,10 +566,8 @@ public class TypeMapProguardTargetsTests : BaseTest
 			"Microsoft.VisualStudio.CodeCoverage.Shim.dll",
 			"System.Text.Json.dll",
 		];
-		CollectionAssert.AreEquivalent (
-			applicationFiles.Select (file => $"{file}|{file}|{rid}|PreserveNewest").ToArray (),
-			File.ReadAllLines (Path.Combine (directory, "published.txt")),
-			"Only application dependencies should be returned, with their publish metadata preserved.");
+		Assert.AreSequenceEqual (
+			applicationFiles.Select (file => $"{file}|{file}|{rid}|PreserveNewest").ToArray (), File.ReadAllLines (Path.Combine (directory, "published.txt")), SequenceOrder.InAnyOrder, "Only application dependencies should be returned, with their publish metadata preserved.");
 	}
 
 	[TestMethod]
@@ -691,8 +688,10 @@ public class TypeMapProguardTargetsTests : BaseTest
 	static string TypeRules (params string [] names) =>
 		string.Concat (names.Select (name => $"-keep class {name}\n-keep interface {name}\n"));
 
-	static string MemberRules (params string [] names) =>
-		string.Concat (names.Select (name => $"-keepclassmembers class {name} {{ *; }}\n-keepclassmembers interface {name} {{ *; }}\n"));
+	static string CoreClrTypeRules (params string [] names) =>
+		string.Concat (names.Select (name =>
+			$"-keep class {name}\n-keep interface {name}\n" +
+			$"-if interface {name}\n-keep,allowshrinking,allowobfuscation class * implements {name}\n"));
 
 	string CreateProject (string runtime, params string [] sourceItems)
 	{

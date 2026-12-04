@@ -47,7 +47,7 @@ public class TransferredReferenceActivationTests
 			// Inherited activation is intentionally unsupported, matching GetConstructor().
 			// Do not add inherited-ctor activation as part of a cleanup fix.
 			Assert.IsEmpty (body.ExceptionRegions);
-			CollectionAssert.AreEqual (new [] { (byte) ILOpCode.Ldnull, (byte) ILOpCode.Ret }, il);
+			Assert.AreSequenceEqual (new [] { (byte) ILOpCode.Ldnull, (byte) ILOpCode.Ret }, il);
 			return;
 		}
 

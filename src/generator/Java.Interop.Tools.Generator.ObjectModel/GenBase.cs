@@ -875,7 +875,7 @@ namespace MonoDroid.Generation
 
 		public bool IsObfuscated => support.IsObfuscated;
 
-		protected bool IsThrowable () =>
+		internal protected bool IsThrowable () =>
 			FullName == "Java.Lang.Throwable" || Ancestors ().Any (a => a.FullName == "Java.Lang.Throwable");
 
 		// This is not a perfect match with Java language specification http://docs.oracle.com/javase/specs/jls/se5.0/html/interfaces.html#9.7

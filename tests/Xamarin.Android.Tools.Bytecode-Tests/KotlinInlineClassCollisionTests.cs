@@ -46,10 +46,8 @@ namespace Xamarin.Android.Tools.BytecodeTests
 				.ToList ();
 
 			Assert.AreEqual (2, pads.Count);
-			CollectionAssert.AreEquivalent (
-				new [] { "(F)F", "(FF)F" },
-				pads.Select (m => m.Descriptor).ToArray (),
-				"`pad` overloads have distinct JVM signatures and should both survive after rename.");
+			Assert.AreSequenceEqual (
+				new [] { "(F)F", "(FF)F" }, pads.Select (m => m.Descriptor).ToArray (), SequenceOrder.InAnyOrder, "`pad` overloads have distinct JVM signatures and should both survive after rename.");
 		}
 
 		[TestMethod]
@@ -65,7 +63,7 @@ namespace Xamarin.Android.Tools.BytecodeTests
 				.Select (a => a.Type)
 				.ToList ();
 
-			CollectionAssert.Contains (annotations, "Lkotlin/jvm/JvmInline;");
+			Assert.Contains ("Lkotlin/jvm/JvmInline;", annotations);
 		}
 
 		// dotnet/java-interop#1431 (Phase 2): KotlinFixups must surface the inline
@@ -121,14 +119,12 @@ namespace Xamarin.Android.Tools.BytecodeTests
 				.OrderBy (j => j, StringComparer.Ordinal)
 				.ToList ();
 
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				new [] {
 					"Lxat/bytecode/tests/MyAlpha;",
 					"Lxat/bytecode/tests/MyColor;",
 					"Lxat/bytecode/tests/MyDp;",
-				},
-				stampedJniTypes,
-				"Each tint(<inline class>) parameter must be stamped with its inline-class JNI signature.");
+				}, stampedJniTypes, SequenceOrder.InAnyOrder, "Each tint(<inline class>) parameter must be stamped with its inline-class JNI signature.");
 		}
 
 		[TestMethod]

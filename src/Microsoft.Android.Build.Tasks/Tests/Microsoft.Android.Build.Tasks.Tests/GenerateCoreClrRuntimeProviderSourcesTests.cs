@@ -50,11 +50,11 @@ public class GenerateCoreClrRuntimeProviderSourcesTests : BaseTest
 		Assert.IsFalse (File.Exists (second));
 		Assert.IsTrue (File.Exists (unrelated));
 		Assert.IsTrue (File.Exists (similarName));
-		CollectionAssert.AreEquivalent (new [] { second }, task.DeletedSources);
+		Assert.AreSequenceEqual (new [] { second }, task.DeletedSources, SequenceOrder.InAnyOrder);
 
 		task.AdditionalProviderSources = [];
 		Assert.IsTrue (task.Execute ());
 		Assert.IsFalse (File.Exists (first));
-		CollectionAssert.AreEquivalent (new [] { first }, task.DeletedSources);
+		Assert.AreSequenceEqual (new [] { first }, task.DeletedSources, SequenceOrder.InAnyOrder);
 	}
 }

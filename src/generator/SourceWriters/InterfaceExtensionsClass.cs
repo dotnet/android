@@ -32,6 +32,12 @@ namespace generator.SourceWriters
 
 				if (method.Asyncify)
 					Methods.Add (new MethodExtensionAsyncWrapper (method, opt, iface.FullName));
+
+				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinSuspendMethodWrapper (method, opt, iface.FullName));
+
+				if (KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFunctionOverload (method, opt, iface.FullName));
 			}
 		}
 
