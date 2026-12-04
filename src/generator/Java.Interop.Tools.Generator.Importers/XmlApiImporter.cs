@@ -471,6 +471,7 @@ namespace MonoDroid.Generation
 			var result = new Parameter (name, enum_type ?? java_type, enum_type ?? managed_type, enum_type != null, java_type, not_null) {
 				JniTypeOverride = elem.XGetAttribute ("managed-jni-type"),
 				KotlinInlineClassJniType = kotlin_inline_jni,
+				KotlinFunctionType = elem.Attribute ("kotlin-function-type")?.Value,
 			};
 			if (elem.Attribute ("sender") != null)
 				result.IsSender = true;
