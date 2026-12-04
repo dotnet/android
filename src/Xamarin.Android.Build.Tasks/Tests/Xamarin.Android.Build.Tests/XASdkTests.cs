@@ -279,6 +279,9 @@ namespace Xamarin.Android.Build.Tests
 
 			var project = System.Xml.Linq.XDocument.Load (projectFile);
 			Assert.AreEqual (framework ?? $"{XABuildConfig.LatestDotNetTargetFramework}-android", project.Root.Element ("PropertyGroup").Element ("TargetFramework").Value);
+			Assert.AreEqual (template != "androidtest" && framework != "net11.0-android",
+				File.Exists (Path.Combine (templatePath, "build.gradle.kts")),
+				"Only .NET 12 Android project templates should include the optional Gradle file.");
 		}
 
 		[TestMethod]
@@ -293,6 +296,7 @@ namespace Xamarin.Android.Build.Tests
 			TestOutputDirectories [TestId] = templatePath;
 			var dotnet = new DotNetCLI (Path.Combine (templatePath, $"{templateName}.csproj"));
 			Assert.IsTrue (dotnet.New (template, noRestore: true), $"`dotnet new {template} --no-restore` should succeed");
+			dotnet.Verbosity = "diagnostic";
 
 			var repoNuGetConfig = Path.Combine (XABuildPaths.TopDirectory, "NuGet.config");
 			var projectNuGetConfig = Path.Combine (dotnet.ProjectDirectory, "NuGet.config");
@@ -305,10 +309,16 @@ namespace Xamarin.Android.Build.Tests
 			// Debug build
 			Assert.IsTrue (dotnet.Build (parameters: GetBuildParameters ("Debug")), "`dotnet build` should succeed");
 			dotnet.AssertHasNoWarnings ();
+			Assert.Contains ("Task \"PrepareAndroidGradleProjects\"", File.ReadAllText (dotnet.BuildLogFile));
+			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", File.ReadAllText (dotnet.BuildLogFile),
+				"The unchanged Gradle file must not start Gradle.");
 
 			// Release build
 			Assert.IsTrue (dotnet.Build (parameters: GetBuildParameters ("Release")), "`dotnet build` should succeed");
 			dotnet.AssertHasNoWarnings ();
+			Assert.Contains ("Task \"PrepareAndroidGradleProjects\"", File.ReadAllText (dotnet.BuildLogFile));
+			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", File.ReadAllText (dotnet.BuildLogFile),
+				"The unchanged Gradle file must not start Gradle.");
 
 			string [] GetBuildParameters (string configuration)
 			{
@@ -329,6 +339,64 @@ namespace Xamarin.Android.Build.Tests
 				return parameters.ToArray ();
 			}
 		}
+
+#nullable enable
+		[TestMethod]
+		public void DotNetNewGradleSources ()
+		{
+			var templatePath = Path.Combine (Root, "temp", TestName);
+			if (Directory.Exists (templatePath))
+				Directory.Delete (templatePath, recursive: true);
+			TestOutputDirectories [TestId] = templatePath;
+			var dotnet = new DotNetCLI (Path.Combine (templatePath, $"{TestName}.csproj")) {
+				Verbosity = "diagnostic",
+			};
+			Assert.IsTrue (dotnet.New ("android", noRestore: true), "Creating the Android project should succeed.");
+			string gradleFile = Path.Combine (templatePath, "build.gradle.kts");
+			string gradleContent = File.ReadAllText (gradleFile);
+			string projectContent = File.ReadAllText (Path.Combine (templatePath, $"{TestName}.csproj"));
+			File.Delete (gradleFile);
+			Assert.IsTrue (dotnet.Build (), "Deleting the optional Gradle file must not require project edits.");
+			dotnet.AssertHasNoWarnings ();
+
+			var proj = new XamarinAndroidApplicationProject { ProjectName = TestName };
+			foreach (var items in proj.ItemGroupList)
+				items.Clear ();
+			proj.Imports.Clear ();
+			proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("build.gradle.kts") {
+				TextContent = () => gradleContent,
+			});
+			proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
+				TextContent = () => """
+					package example
+					object KotlinGreeting {
+					    @JvmStatic fun greet(): String = "Hello from Kotlin"
+					}
+					""",
+			});
+			string activity = File.ReadAllText (Path.Combine (templatePath, "MainActivity.cs"))
+				.Replace ("base.OnCreate(savedInstanceState);",
+					"base.OnCreate(savedInstanceState); System.Console.WriteLine(Example.KotlinGreeting.Greet());");
+			proj.Sources.Add (new BuildItem.Source ("MainActivity.cs") { TextContent = () => activity });
+			using var builder = CreateApkBuilder (Path.Combine ("temp", TestName));
+			builder.BuiltBefore = true;
+			builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false);
+			string [] parameters = [$"AndroidGradleRepositoryUrl={TestEnvironment.DotNetPublicMaven}"];
+			Assert.IsTrue (dotnet.Build (parameters: parameters), "The template must compile Kotlin and bind it for C#.");
+			dotnet.AssertHasNoWarnings ();
+			Assert.Contains ("Task \"RunAndroidGradle\"", File.ReadAllText (dotnet.BuildLogFile));
+
+			activity = activity.Replace ("Example.KotlinGreeting.Greet()", "Example.KotlinGreeting.Greet() + \" again\"");
+			proj.Touch ("MainActivity.cs");
+			builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false);
+			Assert.IsTrue (dotnet.Build (parameters: parameters), "A C#-only change must build successfully.");
+			dotnet.AssertHasNoWarnings ();
+			Assert.IsTrue (dotnet.IsTargetSkipped ("_RunAndroidGradleProjects"), "C#-only changes must not run Gradle.");
+			Assert.IsFalse (dotnet.IsTargetSkipped ("CoreCompile"), "The C# change must compile.");
+			Assert.AreEqual (projectContent, File.ReadAllText (Path.Combine (templatePath, $"{TestName}.csproj")),
+				"The workflow must not change the template project file.");
+		}
+#nullable restore
 
 		static IEnumerable<object[]> Get_DotNetPack_Data ()
 		{
