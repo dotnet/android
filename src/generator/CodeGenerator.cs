@@ -252,6 +252,9 @@ namespace Xamarin.Android.Binder
 			if (opt.UsesKotlinCoroutines)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
 
+			if (opt.KotlinFunctionArities.Count > 0)
+				KotlinFunctionsHelper.Generate (opt, gen_info);
+
 			ClassGen.GenerateEnumList (gen_info);
 
 			// Create the .cs files for the enums

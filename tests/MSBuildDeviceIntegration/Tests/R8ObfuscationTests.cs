@@ -57,10 +57,15 @@ namespace Xamarin.Android.Build.Tests
 						},
 					},
 					new BuildItem (AndroidBuildActions.ProguardConfiguration, "proguard.cfg") {
+						// The probe has no managed binding, so R8 can rename all of its names.
+						// Keep only the names that the app finds by string.
 						TextContent = () => """
 							-keep,allowobfuscation class example.ObfuscationProbe {
 							   <methods>;
 							   <fields>;
+							}
+							-keepnames class example.ObfuscationProbe {
+							   public static int publicEntry(int);
 							}
 							""",
 					},
@@ -114,8 +119,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (1, mappingFiles.Length, "The R8 build should produce one mapping file.");
 				var mapping = R8Mapping.Load (mappingFiles [0]);
 
-				Assert.IsTrue (mapping.TryGetRenamedClass (JavaClassName, out string mappedClassName));
-				Assert.AreEqual (JavaClassName, mappedClassName, "Java class names should remain unchanged.");
+				string mappedProtectedMethod = GetRenamedMethod (mapping, "protectedEntry");
 				string mappedPackagePrivateMethod = GetRenamedMethod (mapping, "packagePrivateEntry");
 				string mappedPrivateMethod = GetRenamedMethod (mapping, "privateEntry");
 
@@ -125,9 +129,10 @@ namespace Xamarin.Android.Build.Tests
 					SearchOption.AllDirectories);
 				Assert.IsNotEmpty (dexFiles, "R8 should produce at least one DEX file.");
 				AssertDexContainsMethod (dexFiles, "publicEntry");
-				AssertDexContainsMethod (dexFiles, "protectedEntry");
+				AssertDexContainsMethod (dexFiles, mappedProtectedMethod);
 				AssertDexContainsMethod (dexFiles, mappedPackagePrivateMethod);
 				AssertDexContainsMethod (dexFiles, mappedPrivateMethod);
+				AssertDexDoesNotContainMethod (dexFiles, "protectedEntry");
 				AssertDexDoesNotContainMethod (dexFiles, "packagePrivateEntry");
 				AssertDexDoesNotContainMethod (dexFiles, "privateEntry");
 
