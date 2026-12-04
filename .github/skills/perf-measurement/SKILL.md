@@ -43,6 +43,7 @@ Use a microbenchmark to show that the changed code is faster or allocates less, 
 Use BenchmarkDotNet for isolated managed or JNI operations, not app startup or end-to-end UI claims. For a focused experiment, use a minimal instrumentation-only APK with the benchmark and `Instrumentation` subclass in one C# source file; no activity is needed. Reuse the in-process host pattern in [`tests/Android.Benchmarks`](../../../tests/Android.Benchmarks/README.md) rather than inventing a timing loop.
 
 - Use `InProcessNoEmitToolchain.Instance` on Android, not BenchmarkDotNet's desktop child-process toolchain. Build an optimized APK with the intended SDK/runtime and run it on the selected physical device. This host pattern is not proof of NativeAOT compatibility; verify the chosen runtime/toolchain combination before claiming coverage.
+- Add `[MemoryDiagnoser]` (as the existing benchmarks do) so results include allocated bytes per operation and GC counts, and export GitHub Markdown (`MarkdownExporter.GitHub`) for reporting.
 - Filter to the affected benchmark, keep setup and cleanup outside the timed operation, and return or consume results to prevent dead-code elimination. Use `Job.Dry` only for a smoke check; measurements need warmup and repeated iterations.
 - Check that the selected benchmarks produced successful reports without critical validation errors. Pull the reported on-device `BenchmarkDotNet.Artifacts` directory into the session `files/` directory, preserving raw measurements and configuration alongside the summary.
 
@@ -62,3 +63,6 @@ Keep workload duration, completed operations, and warmup/idle checkpoints compar
 ## Reporting
 
 Give before/after with iteration count, median and spread (for example, p90), device, SDK commit, configuration, and method. If the difference is within noise, say so. Name configurations that weren't measured instead of generalizing to them.
+
+- **Microbenchmarks:** present the BenchmarkDotNet results table (GitHub Markdown export) for baseline and change, including the `[MemoryDiagnoser]` columns (`Allocated`, `Gen0`, …), with the environment header BenchmarkDotNet prints. Don't hand-copy only the means.
+- **Startup:** show the per-run distributions of each variant as side-by-side boxplots on the same axis, alongside a table of iteration count, median, and p90. Keep the raw per-run values with the report.
