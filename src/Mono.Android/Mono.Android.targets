@@ -171,7 +171,14 @@
       <Output TaskParameter="Result" PropertyName="_GeneratedDefineConstants" />
     </XmlPeek>
     <PropertyGroup>
-      <DefineConstants>$(DefineConstants);$([System.String]::Copy('$(_GeneratedDefineConstants)').Replace ('%24(DefineConstants);', ''))</DefineConstants>
+      <_GeneratedDefineConstants>$([System.String]::Copy('$(_GeneratedDefineConstants)').Replace ('%24(DefineConstants);', ''))</_GeneratedDefineConstants>
+    </PropertyGroup>
+    <!-- The generated projitems may already have supplied these defines during evaluation. -->
+    <ItemGroup>
+      <_AndroidDefineConstant Include="$(DefineConstants);$([MSBuild]::Unescape('$(_GeneratedDefineConstants)'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <DefineConstants>@(_AndroidDefineConstant->DistinctWithCase())</DefineConstants>
     </PropertyGroup>
     <Delete Files="$(_MonoAndroidOtherUnmanagedCallersOnlyCallbacksStamp)" />
     <Touch Files="$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)" AlwaysCreate="true" />
