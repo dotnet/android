@@ -41,6 +41,9 @@ static class JavaMarshalGCBridge
 	internal static readonly object BridgeLock = new ();
 	// Graph of the current round, published once preparation is done and cleared when the round finishes.
 	static MarkCrossReferencesArgs* preparedArgs;
+	// Components without peers already visited by RetainReachableComponents in the current round. Components with
+	// peers are marked by their promoted references instead.
+	static readonly HashSet<nuint> visitedEmptyComponents = new ();
 	// Native flag set by the GC bridge callback while the world is stopped.
 	static int* processingActive;
 
@@ -155,8 +158,8 @@ static class JavaMarshalGCBridge
 		}
 	}
 
-	// Promotes the peers of the component and of every component reachable from it. Components without peers
-	// cannot be marked as handled and may be visited more than once; the component graph is acyclic.
+	// Promotes the peers of the component and of every component reachable from it, visiting each component at
+	// most once per round.
 	static void RetainReachableComponents (nuint start)
 	{
 		unsafe {
@@ -166,8 +169,13 @@ static class JavaMarshalGCBridge
 			var pending = new Stack<nuint> ();
 			pending.Push (start);
 			while (pending.TryPop (out nuint index)) {
-				if (!TryPromoteComponent (args->Components [index]))
+				StronglyConnectedComponent component = args->Components [index];
+				if (component.Count == 0) {
+					if (!visitedEmptyComponents.Add (index))
+						continue;
+				} else if (!TryPromoteComponent (component)) {
 					continue;
+				}
 				for (nuint i = 0; i < args->CrossReferenceCount; i++) {
 					if (args->CrossReferences [i].SourceGroupIndex == index)
 						pending.Push (args->CrossReferences [i].DestinationGroupIndex);
@@ -242,6 +250,7 @@ static class JavaMarshalGCBridge
 				lock (BridgeLock) {
 					handlesToFree = ProcessCollectedContexts (args);
 					preparedArgs = null;
+					visitedEmptyComponents.Clear ();
 					// From here on peer references are no longer switched to weak ones or reported dead in this round, so lookups
 					// return to the regular path, which waits only until FinishCrossReferenceProcessing.
 					Volatile.Write (ref *processingActive, 0);
