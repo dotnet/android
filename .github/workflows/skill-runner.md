@@ -74,9 +74,6 @@ safe-outputs:
   create-pull-request:
     allowed-base-branches:
     - main
-    allowed-files:
-    - Configuration.props
-    - src/androidsdk/androidsdk.targets
     auto-close-issue: false
     draft: false
     fallback-as-issue: false
@@ -437,6 +434,4 @@ You **MUST** end by calling `create_issue` exactly once (the tracking report), a
 4. If the skill needs a prerequisite build/bootstrap step (like `update-androidsdk-packages` needs
    `Xamarin.Android.Tools.BootstrapTasks.csproj` built first), add an `elif` branch to the `Select
    skill and bootstrap prerequisites` step's shell script.
-5. If the skill touches files outside `Configuration.props`/`src/androidsdk/androidsdk.targets`,
-   update `safe-outputs.create-pull-request.allowed-files` to include them.
-6. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.
+5. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.
