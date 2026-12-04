@@ -8,11 +8,6 @@
       BeforeTargets="Build"
       Inputs="$(MSBuildThisFile);build.gradle;settings.gradle"
       Outputs="$(_Destination);$(_OptimizeDestination)">
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; extractProguardFiles $(GradleArgs)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
     <ItemGroup>
       <_ProguardRules Include="$(MSBuildThisFileDirectory)build\intermediates\default_proguard_files\global\proguard-android.txt-*">
         <Destination>$(_Destination)</Destination>
@@ -30,11 +25,6 @@
 
   <Target Name="_CleanProguardRules" BeforeTargets="Clean">
     <Delete Files="$(_Destination);$(_OptimizeDestination)" />
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; clean $(GradleArgs)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
   </Target>
 
 </Project>
