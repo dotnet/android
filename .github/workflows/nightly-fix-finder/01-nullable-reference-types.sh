@@ -133,3 +133,8 @@ if [ -n "$STATIC_CALLS" ]; then
 else
     echo "None found"
 fi
+
+if [ -z "$CANDIDATES" ] && [ -z "$STATIC_CALLS" ]; then
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
+fi
