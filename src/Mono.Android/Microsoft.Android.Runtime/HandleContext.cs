@@ -171,7 +171,9 @@ internal partial struct HandleContext
 		// Returns zero for pointers that are not a slot of this arena and for free slots.
 		IntPtr ReadHandle (HandleContext* context)
 		{
-			// Unsigned subtraction wraps for addresses below the range, so one comparison checks both bounds.
+			// For context < start, the unsigned difference wraps to 2^N - (start - context). That is below capacityBytes
+			// only if context < start + capacityBytes - 2^N, which is negative because the mapping cannot wrap the
+			// address space. So one comparison checks both bounds.
 			nuint offset = (nuint) context - start;
 			if (offset >= capacityBytes || offset % Size != 0)
 				return IntPtr.Zero;
