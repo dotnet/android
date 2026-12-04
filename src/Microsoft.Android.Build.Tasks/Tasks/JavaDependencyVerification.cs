@@ -374,12 +374,14 @@ public partial class NuGetPackageVersionFinder
 {
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
+	readonly TaskEnvironment taskEnvironment;
 
 	[GeneratedRegex (@"artifact(?:_versioned)?=(?<GroupId>[^:\s;,]+):(?<ArtifactId>[^:\s;,]+):(?<Version>[^:\s;,]+)", RegexOptions.Compiled, 5000)]
 	static partial Regex TagRegex { get; }
 
-	NuGetPackageVersionFinder (JsonElement lockFile)
+	NuGetPackageVersionFinder (JsonElement lockFile, TaskEnvironment taskEnvironment)
 	{
+		this.taskEnvironment = taskEnvironment;
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
 			? folders.EnumerateObject ().Select (folder => folder.Name).ToArray ()
 			: [];
@@ -412,14 +414,18 @@ public partial class NuGetPackageVersionFinder
 	}
 
 	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log)
+		=> Create (filename, log, TaskEnvironment.Fallback);
+
+	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log, TaskEnvironment taskEnvironment)
 	{
+		ArgumentNullException.ThrowIfNull (taskEnvironment);
 		try {
-			using var stream = File.OpenRead (filename);
+			using var stream = File.OpenRead (taskEnvironment.GetAbsolutePath (filename));
 			using var document = JsonDocument.Parse (stream, new JsonDocumentOptions {
 				AllowTrailingCommas = true,
 				CommentHandling = JsonCommentHandling.Skip,
 			});
-			return new NuGetPackageVersionFinder (document.RootElement);
+			return new NuGetPackageVersionFinder (document.RootElement, taskEnvironment);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) {
 			log.LogMessage ("Could not parse NuGet lock file. Java dependencies fulfilled by NuGet packages may not be available: '{0}'.", e.Message);
 			return null;
@@ -462,10 +468,11 @@ public partial class NuGetPackageVersionFinder
 
 		var nuspec = Path.Combine (nugetPackagePath, path, filename);
 
-		if (!File.Exists (nuspec))
+		if (!File.Exists (taskEnvironment.GetAbsolutePath (nuspec)))
 			return;
 
-		var root = XDocument.Load (nuspec).Root ?? throw new InvalidDataException ($"Missing root element in NuGet specification '{nuspec}'.");
+		using var stream = File.OpenRead (taskEnvironment.GetAbsolutePath (nuspec));
+		var root = XDocument.Load (stream).Root ?? throw new InvalidDataException ($"Missing root element in NuGet specification '{nuspec}'.");
 		var metadata = root.Elements ().FirstOrDefault (element => element.Name.LocalName.Equals ("metadata", StringComparison.OrdinalIgnoreCase));
 		var tags = metadata?.Elements ().FirstOrDefault (element => element.Name.LocalName.Equals ("tags", StringComparison.OrdinalIgnoreCase))?.Value ?? "";
 

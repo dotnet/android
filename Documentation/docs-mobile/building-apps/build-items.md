@@ -226,6 +226,12 @@ The following MSBuild metadata are supported:
 - `%(CreateAndroidLibrary)`: Output AAR files will be added as an [`AndroidLibrary`](#androidlibrary) to the project.
   Metadata supported by `<AndroidLibrary>` like `%(Bind)` or `%(Pack)` will be forwarded if set.
   The default value is `true`.
+- `%(ResolveDependencies)`: Resolve external Maven libraries from the selected variant's
+  runtime classpath. The default value is `true`. Direct `api(...)` dependencies are
+  bound; `implementation(...)` and transitive dependencies aren't bound.
+  Set this metadata to `false` to consume only the project output.
+  External Maven libraries aren't embedded by `dotnet pack`; consuming projects restore
+  them through generated `buildTransitive` assets.
 
 This build action was introduced in .NET 9.
 
