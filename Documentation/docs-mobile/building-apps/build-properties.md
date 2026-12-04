@@ -1176,6 +1176,27 @@ enabled. This path uses the optimizing Android defaults together with
 optimization. The `runtime-remapping` mode uses its own renameable retention
 policy instead of this no-minification path.
 
+## AndroidR8ShrinkResources
+
+Enables R8 optimized resource shrinking when `AndroidLinkTool` is `r8`.
+It defaults to `True` in that case and is blank otherwise. Set it to `False`
+to disable resource shrinking. It applies only when `AndroidPackageFormat`
+is `aab`. See [Shrink your resources][shrink-resources].
+
+The build keeps resources referenced by managed resource fields, resource IDs,
+and literal resource names. For resources found by computed names, add a
+`tools:keep` attribute to an XML file in `Resources/raw`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/my_image,@string/my_string_*" />
+```
+
+[shrink-resources]: https://developer.android.com/topic/performance/app-optimization/customize-which-resources-to-keep
+
+Added in .NET 12.
+
 ## AndroidResgenExtraArgs
 
 Specifies
