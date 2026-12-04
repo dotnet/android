@@ -67,8 +67,6 @@ namespace MonoDroid.Generation
 						foreach (var method in interfaceGen.Methods.ToList ())
 							if (!Methods.Any (m => m.Matches (method)))
 								Methods.Add (method.Clone (this));
-					} else {
-						break;
 					}
 				}
 			}

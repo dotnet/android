@@ -1,20 +1,20 @@
 <Dependencies>
   <ProductDependencies>
-    <Dependency Name="Microsoft.NET.Sdk" Version="12.0.100-alpha.1.26556.115">
+    <Dependency Name="Microsoft.NET.Sdk" Version="12.0.100-alpha.1.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.ILLink" Version="12.0.0-alpha.1.26556.115">
+    <Dependency Name="Microsoft.NET.ILLink" Version="12.0.0-alpha.1.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NETCore.App.Ref" Version="12.0.0-alpha.1.26556.115">
+    <Dependency Name="Microsoft.NETCore.App.Ref" Version="12.0.0-alpha.1.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Cecil" Version="0.11.5-preview.26556.115">
+    <Dependency Name="Microsoft.DotNet.Cecil" Version="0.11.5-preview.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
     <!-- Previous .NET version -->
     <Dependency Name="Microsoft.NET.Workload.Mono.ToolChain.Current.Manifest-9.0.100" Version="9.0.12">
@@ -26,39 +26,39 @@
       <Uri>https://github.com/dotnet/android</Uri>
       <Sha>801f9ecbab5118b13d21cb52409e507ad4b2feb7</Sha>
     </Dependency>
-    <Dependency Name="System.IO.Hashing" Version="12.0.0-alpha.1.26556.115">
+    <Dependency Name="System.IO.Hashing" Version="12.0.0-alpha.1.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26556.115">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="12.0.0-beta.26556.115">
+    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="12.0.0-beta.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.TemplateEngine.Authoring.Tasks" Version="12.0.100-alpha.1.26556.115">
+    <Dependency Name="Microsoft.TemplateEngine.Authoring.Tasks" Version="12.0.100-alpha.1.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
-    <Dependency Name="MSTest" Version="4.6.0-preview.26531.5">
+    <Dependency Name="MSTest" Version="5.0.0-preview.26577.5">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>2a8ebadb17a3b388b62bbb0cedd407999e3ce10a</Sha>
+      <Sha>9b6496553408cd12d10ebe0d3f0d540745af08c8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Testing.Extensions.TrxReport" Version="2.6.0-preview.26531.5">
+    <Dependency Name="Microsoft.Testing.Extensions.TrxReport" Version="3.0.0-preview.26577.5">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>2a8ebadb17a3b388b62bbb0cedd407999e3ce10a</Sha>
+      <Sha>9b6496553408cd12d10ebe0d3f0d540745af08c8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Testing.Extensions.Retry" Version="2.6.0-preview.26531.5">
+    <Dependency Name="Microsoft.Testing.Extensions.Retry" Version="3.0.0-preview.26577.5">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>2a8ebadb17a3b388b62bbb0cedd407999e3ce10a</Sha>
+      <Sha>9b6496553408cd12d10ebe0d3f0d540745af08c8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="12.0.0-beta.26556.115">
+    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="12.0.0-beta.26578.109">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>6e6f978fd9ca19b62796a13ff5230b21af0c42fa</Sha>
+      <Sha>4e2a090337c5ac974a209e8910a0edcdf63cbfac</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>

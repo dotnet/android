@@ -59,6 +59,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public  string?             KotlinDefaultJniSignature { get; set; }
 		public  int[]?              KotlinDefaultParameters { get; set; }
 
+		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), which the JVM erases to `Object`.
+		public  string?             KotlinSuspendReturnType { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;
@@ -409,6 +412,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose JVM type is `J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
+
+		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
+		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.
+		public  string?     KotlinFunctionType;
 
 		public  bool        KotlinNotNull;
 

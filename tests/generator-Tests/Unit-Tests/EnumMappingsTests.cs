@@ -309,7 +309,7 @@ namespace generatortests
 				"0, Android.Support.V4.App.FragmentTagType, Tag, android/support/v4/app/FragmentActivity$FragmentTag.Fragment_tag, 2"
 			};
 
-			CollectionAssert.AreEqual (expected, lines);
+			Assert.AreSequenceEqual (expected, lines);
 		}
 
 		[TestMethodAttribute]
@@ -333,7 +333,7 @@ namespace generatortests
 				"0, Android.Support.V4.App.FragmentTagType, Tag, I:android/support/v4/app/FragmentActivity$FragmentTag.Fragment_tag, 2, Flags"
 			};
 
-			CollectionAssert.AreEqual (expected, lines);
+			Assert.AreSequenceEqual (expected, lines);
 		}
 
 		[TestMethodAttribute]
@@ -357,7 +357,7 @@ namespace generatortests
 				"0, Android.Support.V4.App.FragmentTagType, Tag, , 2, Flags"
 			};
 
-			CollectionAssert.AreEqual (expected, lines);
+			Assert.AreSequenceEqual (expected, lines);
 		}
 
 		[TestMethodAttribute]
@@ -381,7 +381,7 @@ namespace generatortests
 				"0, Android.Support.V4.App.FragmentTagType, Tag, , 2, Flags"
 			};
 
-			CollectionAssert.AreEqual (expected, lines);
+			Assert.AreSequenceEqual (expected, lines);
 		}
 	}
 }

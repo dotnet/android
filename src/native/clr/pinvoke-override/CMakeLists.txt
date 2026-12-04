@@ -5,12 +5,10 @@ set(XA_PINVOKE_OVERRIDE_PRECOMPILED_SOURCES
   precompiled.cc
 )
 
-list(APPEND POTENTIAL_LOCAL_COMPILER_ARGS
+set(PINVOKE_OVERRIDE_CXX_ARGS
   -ffunction-sections
   -fdata-sections
 )
-
-xa_check_c_args(PINVOKE_OVERRIDE_CXX_ARGS "${POTENTIAL_LOCAL_COMPILER_ARGS}")
 
 macro(create_library _libname _alias _sources)
   add_library(

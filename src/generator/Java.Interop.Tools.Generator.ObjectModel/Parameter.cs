@@ -43,11 +43,15 @@ namespace MonoDroid.Generation {
 		public bool IsKotlinInlineClass => sym is KotlinInlineClassBoxedSymbol || !string.IsNullOrEmpty (KotlinInlineClassJniType);
 		public string JniTypeOverride { get; set; }
 
+		// Kotlin function type from class-parse, e.g. `(kotlin/Int) -> kotlin/Unit`; see KotlinFunctionOverload.
+		public string KotlinFunctionType { get; set; }
+
 		public Parameter Clone ()
 		{
 			return new Parameter (name, type, managed_type, is_enumified, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
+				KotlinFunctionType = KotlinFunctionType,
 			};
 		}
 

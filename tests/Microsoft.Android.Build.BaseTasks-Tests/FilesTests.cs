@@ -138,12 +138,12 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var destination = environment.GetAbsolutePath ("nested/foo.txt");
 			stream.WriteByte (42);
 			Assert.IsTrue (Files.CopyIfStreamChanged (stream, destination, environment));
-			CollectionAssert.AreEqual (new byte [] { 42 }, File.ReadAllBytes (destination));
+			Assert.AreSequenceEqual (new byte [] { 42 }, File.ReadAllBytes (destination));
 			Assert.IsFalse (Files.CopyIfStreamChanged (stream, destination, environment));
 			stream.SetLength (0);
 			stream.WriteByte (43);
 			Assert.IsTrue (Files.CopyIfStreamChanged (stream, destination, environment));
-			CollectionAssert.AreEqual (new byte [] { 43 }, File.ReadAllBytes (destination));
+			Assert.AreSequenceEqual (new byte [] { 43 }, File.ReadAllBytes (destination));
 		}
 
 		[TestMethod]
@@ -378,7 +378,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile ("foo");
 			var dest = NewFile ("foo");
 			Assert.IsFalse (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "No change should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -387,7 +387,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile ("foo");
 			var dest = NewFile ();
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -397,7 +397,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var dest = NewFile (contents: "bar", fileName: "bar".PadRight (MaxFileName, 'N'));
 			dest = Files.ToLongPath (dest);
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -406,7 +406,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var src = NewFile ("foo");
 			var dest = NewFile ("bar");
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -416,7 +416,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var dest = NewFile ("bar");
 			File.SetAttributes (dest, FileAttributes.ReadOnly);
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -426,7 +426,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var dest = NewFile (contents: "Foo", fileName: "foo");
 			dest = dest.Replace ("foo", "Foo");
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback), "Changes should have occurred");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 
 			var files = Directory.GetFiles (Path.GetDirectoryName (dest), "Foo");
 			Assert.AreEqual ("Foo", Path.GetFileName (files [0]));

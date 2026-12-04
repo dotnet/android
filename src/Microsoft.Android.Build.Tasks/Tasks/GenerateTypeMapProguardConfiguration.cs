@@ -19,6 +19,8 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 	[Required]
 	public string OutputFile { get; set; } = "";
 
+	public bool KeepInterfaceImplementations { get; set; }
+
 	public override bool RunTask ()
 	{
 		var classes = new SortedSet<string> (StringComparer.Ordinal);
@@ -56,6 +58,7 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 			string temporaryOutputFile = OutputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp";
 			try {
 				using (var writer = new StreamWriter (temporaryOutputFile, append: false, new UTF8Encoding (false)) { NewLine = "\n" }) {
+					WriteHeader (writer);
 					foreach (var name in classes) {
 						WriteClassRule (writer, name);
 					}
@@ -72,10 +75,20 @@ public class GenerateTypeMapProguardConfiguration : AndroidTask
 		return !Log.HasLoggedErrors;
 	}
 
+	protected virtual void WriteHeader (TextWriter writer)
+	{
+	}
+
 	protected virtual void WriteClassRule (TextWriter writer, string name)
 	{
 		writer.WriteLine ($"-keep class {name}");
 		writer.WriteLine ($"-keep interface {name}");
+		if (KeepInterfaceImplementations) {
+			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot see.
+			// R8 "implements" also matches subclasses, so limit the rule to interface keys.
+			writer.WriteLine ($"-if interface {name}");
+			writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {name}");
+		}
 	}
 
 	internal static bool IsClassName (string name)
