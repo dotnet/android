@@ -1,5 +1,4 @@
-﻿<Project>
-  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\..\..\Configuration.props" />
   <Import Project="..\..\TestRunner.MSTest.Android\MSTest.Android.props" />
 
@@ -20,24 +19,8 @@
     <PackageReference Include="Mono.Linq.Expressions" Version="2.0.0" />
   </ItemGroup>
 
-  <!-- Import Microsoft.NET.Sdk targets before our targets so we can override build/clean behavior -->
-  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
-  <Import Project="Java.Interop-Tests.targets" />
-
-  <PropertyGroup>
-    <BuildDependsOn>
-      BuildTestJarFile;
-      _CopyTestJarFiles;
-      $(BuildDependsOn)
-    </BuildDependsOn>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <CleanDependsOn>
-      CleanTestJarFile;
-      $(CleanDependsOn);
-      CleanLocal;
-    </CleanDependsOn>
-  </PropertyGroup>
+  <ItemGroup>
+    <AndroidJavaSource Update="java\**\*.java" Bind="false" />
+  </ItemGroup>
 
 </Project>
