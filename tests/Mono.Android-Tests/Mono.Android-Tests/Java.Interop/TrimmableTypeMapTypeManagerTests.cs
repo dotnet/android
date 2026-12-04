@@ -629,8 +629,33 @@ namespace Java.InteropTests
 					[typeof (DerivedOpenT<>)] = typeof (GenericAliasHolder),
 				});
 
-			Assert.IsTrue (typeMap.TryGetProxyType (typeof (DerivedOpenT<>), out var proxyType));
-			Assert.AreEqual (typeof (DerivedGenericAliasProxy), proxyType);
+			Assert.IsTrue (typeMap.TryGetProxy (typeof (DerivedOpenT<>), out var proxy));
+			Assert.IsInstanceOfType<DerivedGenericAliasProxy> (proxy);
+		}
+
+		[TestMethod]
+		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
+		public void TryGetProxy_SharesInstanceWithJniLookup ()
+		{
+			var typeMap = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> {
+					["base"] = typeof (BaseGenericAliasProxy),
+					["derived"] = typeof (DerivedGenericAliasProxy),
+					["aliased"] = typeof (GenericAliasHolder),
+				},
+				new Dictionary<Type, Type> {
+					[typeof (OpenT<>)] = typeof (BaseGenericAliasProxy),
+					[typeof (DerivedOpenT<>)] = typeof (GenericAliasHolder),
+				});
+
+			var builder = new JniProxyCacheBuilder ();
+			typeMap.CollectProxyTypes ("aliased", ref builder);
+			var proxies = TrimmableTypeMap.GetProxyArrayCacheEntry (builder.Build ());
+
+			Assert.IsTrue (typeMap.TryGetProxy (typeof (OpenT<>), out var directProxy));
+			Assert.IsTrue (typeMap.TryGetProxy (typeof (DerivedOpenT<>), out var aliasProxy));
+			CollectionAssert.Contains (proxies, directProxy, "Direct lookup must return the JNI lookup's instance.");
+			CollectionAssert.Contains (proxies, aliasProxy, "Alias lookup must return the JNI lookup's instance.");
 		}
 
 		[TestMethod]
