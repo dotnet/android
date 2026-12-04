@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -39,6 +40,13 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 
 	public string? RepositoryUrl { get; set; }
 
+	public string? DefaultNamespace { get; set; }
+	public string? CompileSdk { get; set; }
+	public string? MinSdk { get; set; }
+	public string? InitScriptPath { get; set; }
+	public string? AndroidSdkDirectory { get; set; }
+	public string? JavaSdkDirectory { get; set; }
+
 	[Output]
 	public ITaskItem []? PreparedProjects { get; set; }
 
@@ -68,8 +76,10 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				continue;
 			}
 			string module = project.GetMetadata ("ModuleName");
+			bool noOp = false;
 			if (module.Length == 0 && !File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle"))) &&
 					!File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle.kts")))) {
+				noOp = IsNoOp (buildFile, Path.Combine (directory, "src"));
 				string root = Path.Combine (output, "root");
 				string relativeBuildFile = Path.GetRelativePath (TaskEnvironment.GetAbsolutePath ("."), buildFile).Replace ('\\', '/');
 				module = "module-" + Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (relativeBuildFile))).Substring (0, 16).ToLowerInvariant ();
@@ -148,7 +158,31 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleWrapperPath", wrapper);
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
+			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
+			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.
+			Write (Path.Combine (output, "gradle.inputs.cache"), $"""
+				PluginVersion={PluginVersion}
+				KotlinVersion={KotlinVersion}
+				RepositoryUrl={RepositoryUrl}
+				DefaultNamespace={DefaultNamespace}
+				CompileSdk={CompileSdk}
+				MinSdk={MinSdk}
+				Configuration={project.GetMetadata ("Configuration")}
+				ModuleName={project.GetMetadata ("ModuleName")}
+				ProjectDirectory={directory}
+				AssembleTask={project.GetMetadata ("_AndroidGradleAssembleTask")}
+				_AndroidGradleIsNoOp={noOp}
+				InitScriptPath={InitScriptPath}
+				WrapperPath={wrapper}
+				AndroidSdkDirectory={AndroidSdkDirectory}
+				JavaSdkDirectory={JavaSdkDirectory}
+
+				""");
+			if (noOp) {
+				// Not added to GeneratedFiles: it is an output of the Gradle step, not an input.
+				ResolveAndroidGradleOutputs.WriteFiles (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), [], TaskEnvironment);
+			}
 			projects.Add (project);
 		}
 		PreparedProjects = projects.ToArray ();
@@ -177,5 +211,30 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			}
 		}
 		return null;
+	}
+
+	static readonly Regex Whitespace = new (@"\s+", RegexOptions.CultureInvariant);
+	// Only plugins { id("com.android.library") }, android { namespace / compileSdk } and empty dependencies { }.
+	static readonly Regex EmptyBuildFile = new ("""
+		^(?:
+			plugins\{(?:id\(?(?:"com\.android\.library"|'com\.android\.library')\)?)?\}
+			|android\{(?:namespace=?\(?(?:"[^"]*"|'[^']*')\)?|compileSdk=?\(?\d+\)?)*\}
+			|dependencies\{\}
+		)*$
+		""", RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant);
+
+	/// <summary>
+	/// True when the build file does not declare anything that Gradle must build and there is no source.
+	/// Then MSBuild does not start Gradle.
+	/// </summary>
+	bool IsNoOp (string buildFile, string sourceDirectory)
+	{
+		string source = TaskEnvironment.GetAbsolutePath (sourceDirectory);
+		if (Directory.Exists (source) && Directory.EnumerateFiles (source, "*", SearchOption.AllDirectories).Any ()) {
+			return false;
+		}
+		string text = File.ReadAllText (TaskEnvironment.GetAbsolutePath (buildFile));
+		text = Whitespace.Replace (GradleCommentsAndStrings.Replace (text, match => match.Groups ["comment"].Success ? "" : match.Value), "");
+		return EmptyBuildFile.IsMatch (text);
 	}
 }
