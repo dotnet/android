@@ -9,8 +9,9 @@ handle C#, Android resources, signing, packaging, D8, and R8.
 
 ## Add a Gradle build file
 
-The .NET for Android project templates include an optional `build.gradle.kts`
-file:
+The .NET for Android application, class library, binding library, and Wear OS
+project templates include an optional `build.gradle.kts` file when targeting
+.NET 12 or later:
 
 ```kotlin
 plugins {
@@ -21,6 +22,8 @@ plugins {
 You can delete this file if you don't need it. You don't need to add
 `gradlew`, `gradlew.bat`, a wrapper JAR, or `settings.gradle.kts` to use it:
 the Android SDK supplies the Gradle wrapper and Android library defaults.
+The unchanged template file does not start Gradle until you add dependencies
+or source files.
 
 The build automatically includes a `build.gradle.kts` or `build.gradle` file
 in the project root. If both exist, `build.gradle.kts` takes precedence. Set

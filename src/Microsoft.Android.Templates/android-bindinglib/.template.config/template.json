@@ -11,6 +11,18 @@
     "type": "project"
   },
   "sourceName": "AndroidBinding1",
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "modifiers": [
+        {
+          "condition": "(Framework == 'net11.0-android')",
+          "exclude": [ "build.gradle.kts" ]
+        }
+      ]
+    }
+  ],
   "preferNameDirectory": true,
   "primaryOutputs": [
     { "path": "AndroidBinding1.csproj" }

@@ -11,6 +11,18 @@
     "type": "project"
   },
   "sourceName": "AndroidLib1",
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "modifiers": [
+        {
+          "condition": "(Framework == 'net11.0-android')",
+          "exclude": [ "build.gradle.kts" ]
+        }
+      ]
+    }
+  ],
   "preferNameDirectory": true,
   "primaryOutputs": [
     { "path": "AndroidLib1.csproj" }
