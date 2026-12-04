@@ -697,7 +697,8 @@ namespace Xamarin.Android.Build.Tests
 			//NOTE: adb.exe can cause a couple issues on Windows
 			//	1) it holds a lock on ~/android-toolchain, so a future build that needs to delete/recreate would fail
 			//	2) the MSBuild <Exec /> task *can* hang until adb.exe exits
-			if (TestEnvironment.IsWindows) {
+			// Only on CI: local machines share adb with other sessions and devices.
+			if (TestEnvironment.IsWindows && TestEnvironment.IsRunningOnCI) {
 				try {
 					RunAdbCommand ("kill-server", true);
 				} catch (Exception ex) {
