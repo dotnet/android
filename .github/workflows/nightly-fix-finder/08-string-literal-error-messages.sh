@@ -46,7 +46,8 @@ RESOURCE_ROOTS=$(find src -path '*/Properties/Resources.resx' -type f 2>/dev/nul
 
 if [ -z "$RESOURCE_ROOTS" ]; then
     echo "None found"
-    exit 0
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
 fi
 
 MATCHES=$(
@@ -81,4 +82,5 @@ if [ -n "$MATCHES" ]; then
     echo "$MATCHES"
 else
     echo "None found"
+    exit 78
 fi

@@ -49,6 +49,19 @@ Follow the repo's nullable conventions documented in the AI instructions:
 - Files that are already opted in (`#nullable enable` present anywhere)
 - Files that are trivially small (less than ~20 lines) — low value
 - Files dominated by `[DllImport]` / pinvoke — annotations are often meaningless there
+
+### Static `string.IsNullOrEmpty` in files that already use NRT
+The last scan section lists files in `src/Xamarin.Android.Build.Tasks/`
+(`netstandard2.0`) that already have `#nullable enable` but still call the
+static `string.IsNullOrEmpty (x)` or `string.IsNullOrWhiteSpace (x)`. On
+`netstandard2.0` these methods have no `[NotNullWhen]` annotation, so the
+compiler does not know that `x` is not null after the check. Replace them with
+the `x.IsNullOrEmpty ()` / `x.IsNullOrWhiteSpace ()` extension methods from
+`Utilities/NullableExtensions.cs`, then remove any `!` or redundant null check
+that the change makes unnecessary. Fix one file per PR. This is a valid fix
+for this category even when the files listed above are poor candidates.
+Do not change `NullableExtensions.cs` or `MavenExtensions.cs`, which implement
+the extensions.
 GUIDANCE
 
 echo ""
@@ -102,3 +115,21 @@ grep -rL '#nullable enable' \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' \
     --exclude='*Test.cs' --exclude='*Tests.cs' \
     src/ 2>/dev/null | wc -l || true
+
+echo ""
+echo "### Static string.IsNullOrEmpty/IsNullOrWhiteSpace in #nullable enable files (Xamarin.Android.Build.Tasks)"
+STATIC_CALLS=$(grep -rl '#nullable enable' \
+    --include='*.cs' \
+    --exclude-dir=obj --exclude-dir=bin \
+    --exclude-dir=Tests --exclude-dir=Test --exclude-dir=tests \
+    --exclude='*.generated.cs' --exclude='*.Designer.cs' \
+    --exclude='MonoAndroidHelper.Basic.cs' \
+    --exclude='NullableExtensions.cs' --exclude='MavenExtensions.cs' \
+    src/Xamarin.Android.Build.Tasks/ 2>/dev/null \
+  | xargs -r grep -nP '\b[Ss]tring\.IsNullOr(Empty|WhiteSpace)\s*\(' \
+  || true)
+if [ -n "$STATIC_CALLS" ]; then
+    echo "$STATIC_CALLS"
+else
+    echo "None found"
+fi
