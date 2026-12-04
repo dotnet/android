@@ -208,8 +208,9 @@ namespace Xamarin.Android.Build.Tests
 			var libBBuilder = CreateDllBuilder (Path.Combine (path, libB.ProjectName));
 			Assert.IsTrue (libBBuilder.Build (libB), $"{libB.ProjectName} should succeed");
 
-			var projectJarHash = Files.HashString (Path.Combine (libB.IntermediateOutputPath,
-					"binding", "bin", $"{libB.ProjectName}.jar").Replace ("\\", "/"));
+			var projectJar = Directory.EnumerateFiles (libBBuilder.Output.GetIntermediaryPath ("gradle"),
+				"net-android-javasource-bound.jar", SearchOption.AllDirectories).Single ();
+			var projectJarHash = Files.HashString (projectJar.Replace ("\\", "/"));
 
 			// Check .aar file for class library
 			var libBOutputPath = Path.Combine (Root, libBBuilder.ProjectDirectory, libB.OutputPath);
@@ -257,6 +258,23 @@ namespace Xamarin.Android.Build.Tests
 				appA.OtherBuildItems.Add (new AndroidItem.AndroidLibrary (aarPath));
 			}
 			appA.SetProperty ("AndroidUseDesignerAssembly", useDesignerAssembly.ToString ());
+			// Java sources compile against Java code from referenced projects, before Gradle outputs are imported.
+			bool referenceJavaSource = useDesignerAssembly && !duplicateAar;
+			if (referenceJavaSource) {
+				appA.OtherBuildItems.Add (new AndroidItem.AndroidJavaSource ("UsesLibrary.java") {
+					Encoding = Encoding.ASCII,
+					MetadataValues = "Bind=false",
+					TextContent = () => """
+						package appa;
+						public class UsesLibrary {
+						    public static String ask () {
+						        return new com.xamarin.android.test.msbuildtest.JavaSourceTestExtension ().greetWithQuestion ("a", null, "?") +
+						            com.soundcloud.android.crop.Crop.class.getName ();
+						    }
+						}
+						""",
+				});
+			}
 			var appBuilder = CreateApkBuilder (Path.Combine (path, appA.ProjectName));
 			Assert.IsTrue (appBuilder.Build (appA), $"{appA.ProjectName} should succeed");
 
@@ -286,6 +304,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (DexUtils.ContainsClass (className, dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}`!");
 			className = "Lcom/soundcloud/android/crop/Crop;"; // from android-crop-1.0.1.aar
 			Assert.IsTrue (DexUtils.ContainsClass (className, dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}`!");
+			if (referenceJavaSource) {
+				className = "Lappa/UsesLibrary;";
+				Assert.IsTrue (DexUtils.ContainsClass (className, dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}`!");
+			}
 
 			// Check AndroidManifest
 			var androidManifest = Path.Combine (intermediate, "android", "AndroidManifest.xml");

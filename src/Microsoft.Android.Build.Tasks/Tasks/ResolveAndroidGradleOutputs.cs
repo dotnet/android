@@ -178,6 +178,12 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					if (bind) {
 						provided [artifact.ArtifactString] = (artifact, true, true);
 					}
+				} else if (output.Origin == "javasource") {
+					if (paths.TryAdd (GetPath (output.Path), item)) {
+						item.SetMetadata ("Bind", output.Bind == true ? "true" : "false");
+						item.SetMetadata ("Pack", "true");
+						libraries.Add (item);
+					}
 				} else if (output.Kind == "apk") {
 					apps.Add (item);
 				} else if (string.Equals (project.GetMetadata ("CreateAndroidLibrary"), "true", StringComparison.OrdinalIgnoreCase)) {
@@ -409,7 +415,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				bool? bind = null;
 				Artifact? artifact = null;
 				if (output.TryGetProperty ("origin", out var o)) {
-					if (o.ValueKind != JsonValueKind.String || (o.GetString () != "project" && o.GetString () != "dependency")) {
+					if (o.ValueKind != JsonValueKind.String || (o.GetString () != "project" && o.GetString () != "dependency" && o.GetString () != "javasource")) {
 						return null;
 					}
 					origin = o.GetString () ?? "";
@@ -425,6 +431,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					return null;
 				}
 				if (origin == "dependency" && (artifact is null || bind is null || kind == "apk")) {
+					return null;
+				}
+				if (origin == "javasource" && (bind is null || kind != "jar")) {
 					return null;
 				}
 				list.Add (new GradleOutput (path, kind, origin, bind, artifact));
@@ -463,7 +472,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		string manifest = environment.GetAbsolutePath (Path.Combine (outputPath, DependenciesFileName));
 		if (File.Exists (manifest)) {
 			var dependencies = Read (manifest, environment, out bool includeProjectOutputs);
-			if (dependencies is null || dependencies.Any (d => d.Origin != "dependency")) {
+			if (dependencies is null || dependencies.Any (d => d.Origin != "dependency" && d.Origin != "javasource")) {
 				throw new InvalidDataException ($"Missing, invalid, or stale Gradle dependency manifest '{manifest}'.");
 			}
 			if (!includeProjectOutputs) {
