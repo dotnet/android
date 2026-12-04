@@ -3390,6 +3390,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			string [] properties = [
 				$"AndroidNdkDirectory={AndroidNdkPath}",
 				"Configuration=Release",
+				$"Device={GetAttachedDeviceSerial ()}",
 			];
 			var projectDirectory = Path.Combine (XABuildPaths.TopDirectory, "samples", "NativeAOT");
 			try {
@@ -3478,6 +3479,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				runParameters.Add ("--report-trx");
 			else if (mode == "list")
 				runParameters.Add ("--list-tests");
+			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
