@@ -2199,7 +2199,11 @@ namespace Lib2
 
 				builder.Output.AssertTargetIsSkipped ("_GenerateJavaStubs");
 				builder.Output.AssertTargetIsSkipped ("_CompileJava");
-				builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
+				if (runtime == AndroidRuntime.NativeAOT) {
+					builder.Output.AssertTargetIsNotSkipped ("_CompileToDalvik");
+				} else {
+					builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
+				}
 				if (runtime == AndroidRuntime.NativeAOT) {
 					Assert.AreEqual (rulesTimestamp, File.GetLastWriteTimeUtc (rules), "Unchanged AAPT rules should retain their timestamp.");
 				}

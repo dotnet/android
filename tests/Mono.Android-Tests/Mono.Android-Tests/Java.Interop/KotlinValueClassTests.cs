@@ -7,7 +7,7 @@ using Net.Dot.Android.Test.Kotlin;
 namespace Java.InteropTests {
 
 	// Calls the Kotlin library in tests/Mono.Android-Tests.Gradle.
-	[TestClass]
+	[TestClass, TestCategory ("KotlinInterop")]
 	public class KotlinValueClassTests {
 
 		[TestMethod]

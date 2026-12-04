@@ -5,7 +5,7 @@ using Net.Dot.Android.Test.Kotlin;
 namespace Java.InteropTests {
 
 	// Calls the Kotlin default-argument overloads of the library in tests/Mono.Android-Tests.Gradle.
-	[TestClass]
+	[TestClass, TestCategory ("KotlinInterop")]
 	public class KotlinDefaultArgumentTests {
 
 		[TestMethod]

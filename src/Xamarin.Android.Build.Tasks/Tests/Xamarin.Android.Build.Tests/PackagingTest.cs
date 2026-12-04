@@ -1418,6 +1418,7 @@ public class Test
 				EnableDefaultItems = true,
 			};
 			proj.SetRuntime (runtime);
+			proj.SetProperty ("AndroidR8ShrinkResources", "false");
 
 			var builder = CreateApkBuilder ();
 			builder.Save (proj);
