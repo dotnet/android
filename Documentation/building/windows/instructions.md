@@ -44,6 +44,11 @@ It is the Windows equivalent of [`make jenkins`](../unix/instructions.md).
 
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
 
+`ConfigureLocalWorkload` installs prerequisite workloads, then generates pack
+lists and packs templates in parallel. It skips `WorkloadDependencies.json`,
+which describes JDK and Android SDK requirements for external tools.
+`PackDotNet` still includes this file in the workload manifest package.
+
 Once an initial build succeeds, for incremental builds, you can simply do:
 
     dotnet-local.cmd build Microsoft.Android.slnx
