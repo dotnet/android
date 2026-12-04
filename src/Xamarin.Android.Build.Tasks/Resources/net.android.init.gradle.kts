@@ -5,6 +5,8 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Category
+import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.api.tasks.bundling.Jar
 
 /**
  * This is a generated file used by the .NET for Android build process to override the build output directory of a Gradle project.
@@ -29,6 +31,22 @@ gradle.projectsLoaded {
 			// LibraryExtension API through the plugin classloader, before the user's script.
 			val type = javaClass.classLoader.loadClass("com.android.build.api.dsl.LibraryExtension")
 			val android = target.extensions.getByType(type)
+			val output = file(properties.getValue("netAndroidBuildDirOverride"))
+			val classpath = file("$output/compile-classpath.txt")
+			if (classpath.exists()) {
+				target.dependencies.add("compileOnly", target.files(classpath.readLines().filter { it.isNotBlank() }))
+			}
+			val taskPath = ":" + properties.getValue("netAndroidAssembleTask").trimStart(':')
+			val modulePath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
+			if (path == modulePath && properties["netAndroidBind"] != "false" && file("$output/javasource-bound").exists()) {
+				val sets = android.javaClass.getMethod("getSourceSets").invoke(android) as org.gradle.api.NamedDomainObjectContainer<*>
+				val main = sets.getByName("main") ?: error("Missing main source set")
+				val java = main.javaClass.getMethod("getJava").invoke(main)
+				java.javaClass.getMethod("srcDir", Any::class.java).invoke(java, file("$output/javasource-bound"))
+			}
+			target.tasks.withType(JavaCompile::class.java).configureEach {
+				options.compilerArgs.add("-parameters")
+			}
 			fun setDefault(receiver: Any, name: String, value: Any) {
 				val getter = receiver.javaClass.methods.first { it.name == "get$name" && it.parameterCount == 0 }
 				if (getter.invoke(receiver) == null) {
@@ -76,13 +94,60 @@ gradle.beforeProject {
 	plugins.withId("com.android.library") {
 		afterEvaluate {
 			val resolve = properties["netAndroidResolveDependencies"] != "false"
+			val output = target.file(properties.getValue("netAndroidBuildDirOverride"))
+			fun sources(name: String): List<java.io.File> {
+				val list = target.file("$output/javasource-$name.txt")
+				return if (list.exists()) list.readLines().filter { it.isNotBlank() }.map { target.file(it) } else emptyList()
+			}
+			val boundSources = sources("bound")
+			val unboundSources = sources("unbound")
+			val javaOutputs = mutableListOf<Map<String, Any>>()
+			val javaJars = mutableListOf<org.gradle.api.tasks.TaskProvider<Jar>>()
+			if (boundSources.isNotEmpty() || unboundSources.isNotEmpty()) {
+				val mainJava = target.tasks.named("compile${configuration}JavaWithJavac", JavaCompile::class.java)
+				val mainClasspath = target.files(mainJava.map { it.classpath }, mainJava.flatMap { it.destinationDirectory })
+				target.tasks.findByName("compile${configuration}Kotlin")?.let { mainClasspath.from(it.outputs.files) }
+				fun compileJava(name: String, sources: List<java.io.File>, bind: Boolean): org.gradle.api.tasks.TaskProvider<JavaCompile> {
+					val compile = target.tasks.register("netAndroidCompile${name}Java", JavaCompile::class.java) {
+						source(sources)
+						classpath = mainClasspath
+						dependsOn(mainJava)
+						options.bootstrapClasspath = mainJava.get().options.bootstrapClasspath
+						javaCompiler.set(mainJava.flatMap { it.javaCompiler })
+						options.encoding = mainJava.get().options.encoding
+						options.compilerArgumentProviders.addAll(mainJava.get().options.compilerArgumentProviders)
+						sourceCompatibility = mainJava.get().sourceCompatibility
+						targetCompatibility = mainJava.get().targetCompatibility
+						destinationDirectory.set(target.layout.buildDirectory.dir("intermediates/net-android-${name.lowercase()}"))
+					}
+					val jarFile = target.file("$output/outputs/net-android-${if (bind) "javasource-bound" else "unbound"}.jar")
+					val jar = target.tasks.register("netAndroidJar$name", Jar::class.java) {
+						from(compile.flatMap { it.destinationDirectory })
+						archiveFileName.set(jarFile.name)
+						destinationDirectory.set(jarFile.parentFile)
+					}
+					javaJars.add(jar)
+					javaOutputs.add(mapOf("path" to jarFile.absolutePath, "kind" to "jar", "origin" to "javasource", "bind" to bind))
+					return compile
+				}
+				val bound = if (properties["netAndroidBind"] == "false" && boundSources.isNotEmpty())
+					compileJava("JavaSourceBound", boundSources, true) else null
+				if (unboundSources.isNotEmpty()) {
+					val unbound = compileJava("Unbound", unboundSources, false)
+					if (bound != null) unbound.configure {
+						classpath = classpath.plus(target.files(bound.flatMap { it.destinationDirectory }))
+						dependsOn(bound)
+					}
+				}
+			}
 			val sourceDirectory = target.file("src")
-			val hasSources = sourceDirectory.exists() && sourceDirectory.walkTopDown().any { it.isFile }
+			val hasSources = (properties["netAndroidBind"] != "false" && boundSources.isNotEmpty()) ||
+				(sourceDirectory.exists() && sourceDirectory.walkTopDown().any { it.isFile })
 			val runtime = target.configurations.getByName("${variant}RuntimeClasspath")
 			val hasProjectDependencies = runtime.allDependencies.any { it is ProjectDependency }
 			val assemble = !resolve || hasSources || hasProjectDependencies
 			val artifacts = runtime.incoming.artifactView { lenient(false) }.artifacts
-			val content = if (!resolve) target.providers.provider { """{"schemaVersion":1,"outputs":[]}""" }
+			val content = if (!resolve) target.providers.provider { JsonOutput.toJson(mapOf("schemaVersion" to 1, "outputs" to javaOutputs)) }
 			else artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
 				val libraries = resolved.filter { it.file.extension == "jar" || it.file.extension == "aar" }
 				fun key(id: ModuleComponentIdentifier) = "${id.group}:${id.module}"
@@ -117,13 +182,14 @@ gradle.beforeProject {
 						"javaArtifact" to "${id.group}:${id.module}:${id.version}"
 					)
 				}
-				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble, "outputs" to dependencies))
+				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble, "outputs" to (dependencies + javaOutputs)))
 			}
 			val manifest = target.file(properties.getValue("netAndroidDependencyManifest"))
 			target.tasks.register("netAndroidBuild") {
 				if (assemble) {
 					dependsOn("assemble$configuration")
 				}
+				dependsOn(javaJars)
 				if (resolve) inputs.files(artifacts.artifactFiles)
 				inputs.property("dependencyManifest", content)
 				outputs.file(manifest)

@@ -1062,7 +1062,7 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 					"generated", "src", "Com.Xamarin.Android.Test.Msbuildtest.IJavaSourceTestInterface.cs");
 				StringAssertEx.ContainsText (File.ReadAllLines (generatedIface), "string GreetWithQuestion (string name, global::Java.Util.Date date, string question);");
 				Assert.IsTrue (libBuilder.Build (lib), "Library build should have succeeded.");
-				Assert.IsTrue (libBuilder.Output.IsTargetSkipped ("_CompileBindingJava", defaultIfNotUsed: true), $"`_CompileBindingJava` should be skipped on second build!");
+				Assert.IsTrue (libBuilder.Output.IsTargetSkipped ("_RunAndroidGradleProjects", defaultIfNotUsed: true), $"`_RunAndroidGradleProjects` should be skipped on second build!");
 				Assert.IsTrue (libBuilder.Output.IsTargetSkipped ("_ClearGeneratedManagedBindings", defaultIfNotUsed: true), $"`_ClearGeneratedManagedBindings` should be skipped on second build!");
 				Assert.IsTrue (File.Exists (generatedCode), $"'{generatedCode}' should have not be deleted on second build.");
 				Assert.IsTrue (libBuilder.DesignTimeBuild (lib, target: "UpdateGeneratedFiles"), "DTB should have succeeded.");
@@ -1070,12 +1070,7 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 				Assert.IsTrue (appBuilder.Build (app), "App build should have succeeded.");
 				appBuilder.Target = "SignAndroidPackage";
 				Assert.IsTrue (appBuilder.Build (app), "App SignAndroidPackage should have succeeded.");
-				var hash = Files.HashString (Path.Combine (lib.IntermediateOutputPath,
-					"binding", "bin", $"{lib.ProjectName}.jar").Replace ("\\", "/"));
 				var intermediate = Path.Combine (Root, appBuilder.ProjectDirectory, app.IntermediateOutputPath);
-				var lpPath = Path.Combine ("1", "jl", "libs", $"{hash}.jar");
-				var jar = Path.Combine (intermediate, "lp", lpPath);
-				Assert.IsTrue (File.Exists (jar), $"'{jar}' should have been generated.");
 				var dexFile = Path.Combine (intermediate, "android", "bin", "classes.dex");
 				Assert.IsTrue (File.Exists (dexFile));
 				string className = "Lcom/xamarin/android/test/msbuildtest/JavaSourceJarTest;";

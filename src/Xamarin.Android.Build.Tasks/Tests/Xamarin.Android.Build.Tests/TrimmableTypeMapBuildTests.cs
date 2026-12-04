@@ -3723,9 +3723,14 @@ namespace Xamarin.Android.Build.Tests {
 				TextContent = () => """
 					package example;
 					public class JavaCaller {
-					    public static int run() {
-					        new ConstructorPeer(42);
-					        return new MethodPeer().getValue() + new MethodPeer(41).getValue() + FieldPeer.VALUE;
+					    public static int run() throws ReflectiveOperationException {
+					        // Managed peer stubs do not exist when Gradle compiles this source.
+					        Class.forName("example.ConstructorPeer").getConstructor(int.class).newInstance(42);
+					        Class<?> peer = Class.forName("example.MethodPeer");
+					        java.lang.reflect.Method getValue = peer.getMethod("getValue");
+					        return (Integer) getValue.invoke(peer.getConstructor().newInstance()) +
+					            (Integer) getValue.invoke(peer.getConstructor(int.class).newInstance(41)) +
+					            Class.forName("example.FieldPeer").getField("VALUE").getInt(null);
 					    }
 					}
 					""",

@@ -418,6 +418,21 @@ public class JavaSourceTest {
 				}
 			};
 			proj.SetRuntime (runtime);
+			if (dotnetVersion == XABuildConfig.LatestDotNetTargetFramework) {
+				proj.AndroidJavaSources.Add (new AndroidItem.AndroidJavaSource ("Unbound.java") {
+					Encoding = Encoding.ASCII,
+					TextContent = () => """
+						package com.xamarin.android.test.msbuildtest;
+						public class Unbound {
+						    public static String say() { return new JavaSourceTest().Say("unbound"); }
+						}
+						""",
+				});
+				proj.OtherBuildItems.Add (new AndroidItem.AndroidJavaSource (default (Func<string>)) {
+					Update = () => "Unbound.java",
+					MetadataValues = "Bind=false",
+				});
+			}
 			if (IsPreviewFrameworkVersion (targetFramework)) {
 				proj.SetProperty ("EnablePreviewFeatures", "true");
 			}
@@ -478,7 +493,8 @@ public class JavaSourceTest {
 			int count = aar.Entries.Count (e =>
 				e.FullName.StartsWith ("libs/", StringComparison.OrdinalIgnoreCase) &&
 				e.FullName.EndsWith (".jar", StringComparison.OrdinalIgnoreCase));
-			Assert.AreEqual (3, count, $"There should be 3 .jar files in the {aarPath} archive, but found {count}.");
+			Assert.AreEqual (dotnetVersion == XABuildConfig.LatestDotNetTargetFramework ? 4 : 3, count,
+				$"The {aarPath} archive must contain the dependencies and compiled Java sources.");
 		}
 
 		static IEnumerable<object[]> Get_DotNetTargetFrameworks_Data ()
