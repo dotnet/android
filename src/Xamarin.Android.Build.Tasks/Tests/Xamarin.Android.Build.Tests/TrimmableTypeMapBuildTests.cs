@@ -115,7 +115,11 @@ namespace Xamarin.Android.Build.Tests {
 			if (runtime == AndroidRuntime.CoreCLR) {
 				Assert.DoesNotContain ("-keepclassmembers class * {", common);
 				Assert.AreSequenceEqual (
-					new [] { "-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }" }.Concat (
+					new [] {
+						"-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }",
+						"-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }",
+						"-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }",
+					}.Concat (
 					keys.OrderBy (key => key, StringComparer.Ordinal).SelectMany (key => new [] {
 						"-keepclassmembers,includedescriptorclasses class " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",
 						"-keepclassmembers,includedescriptorclasses interface " + key.Replace ('/', '.') + " { public protected *; native <methods>; }",

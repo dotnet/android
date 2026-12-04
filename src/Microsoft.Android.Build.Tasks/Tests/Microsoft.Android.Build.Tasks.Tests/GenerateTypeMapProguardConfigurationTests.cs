@@ -142,7 +142,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		retry.OutputFile = output;
 		Assert.IsTrue (retry.Execute ());
 		Assert.AreEqual (members
-			? "-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }\n-keepclassmembers,includedescriptorclasses class test.Live { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Live { public protected *; native <methods>; }\n"
+			? "-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }\n-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }\n-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }\n-keepclassmembers,includedescriptorclasses class test.Live { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Live { public protected *; native <methods>; }\n"
 			: "-keep class test.Live\n-keep interface test.Live\n", File.ReadAllText (output));
 		Assert.IsGreaterThan (old, File.GetLastWriteTimeUtc (output));
 	}
@@ -233,6 +233,8 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 
 		Assert.IsTrue (task.Execute ());
 		Assert.AreEqual (
+			"-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }\n" +
+			"-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }\n" +
 			"-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }\n" +
 			"-keepclassmembers,includedescriptorclasses class test.Base { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Base { public protected *; native <methods>; }\n" +
 			"-keepclassmembers,includedescriptorclasses class test.Contract { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Contract { public protected *; native <methods>; }\n" +

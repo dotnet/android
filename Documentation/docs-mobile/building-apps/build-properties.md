@@ -1171,10 +1171,12 @@ values report [XA1050](../messages/xa1050.md) when R8 is enabled.
 
 Managed-trimmed CoreCLR builds with retained typemap rules respect this
 setting. With `private-members`, the retained JNI type and member names,
-including types in member signatures, are preserved; other Java names can
-change. With `disabled`, all Java names are preserved. Both modes use the
-optimizing Android defaults on this path. The opt-in NativeAOT retained-key
-path still disables renaming and uses the non-optimizing defaults.
+including types in member signatures, are preserved. Public static interface
+fields are also preserved for older precompiled bindings that access inherited
+fields through a child interface; other Java names can change. With `disabled`,
+all Java names are preserved. Both modes use the optimizing Android defaults
+on this path. The opt-in NativeAOT retained-key path still disables renaming
+and uses the non-optimizing defaults.
 The `runtime-remapping` mode uses a separate retention policy that also
 allows bound Java names to change.
 

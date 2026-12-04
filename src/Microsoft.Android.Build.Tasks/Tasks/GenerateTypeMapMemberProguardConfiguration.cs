@@ -8,6 +8,9 @@ public class GenerateTypeMapMemberProguardConfiguration : GenerateTypeMapProguar
 
 	protected override void WriteHeader (TextWriter writer)
 	{
+		// Older bindings look up inherited interface fields through the child interface's class.
+		writer.WriteLine ("-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }");
+		writer.WriteLine ("-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }");
 		// Java callable wrappers declare private [Export] methods, which JNI can call by name.
 		writer.WriteLine ("-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }");
 	}

@@ -70,6 +70,8 @@ CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
 ```text
+-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }
+-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }
 -keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }
 -keepclassmembers,includedescriptorclasses class android.app.Activity { public protected *; native <methods>; }
 -keepclassmembers,includedescriptorclasses interface android.app.Activity { public protected *; native <methods>; }
@@ -81,10 +83,16 @@ This preserves JNI-facing methods, constructors, and fields without also
 preserving every member of Java-only dependencies. Bindings use only public
 and protected Java members, and Java callable wrappers call managed code
 through `native` methods, so private and package-private members are not
-kept by name. The first rule keeps private `[Export]` methods of Java
-callable wrappers. Fields generated for a non-public `[ExportField]` are not
-kept. R8's member matching includes inherited accessible methods and
-superclass fields. The separate
+kept by name. The first two rules preserve public static interface fields and
+their descriptor types so older precompiled bindings can look up inherited
+fields through a child interface. They keep each declaring interface and its
+field available, but allow its name to change. The Java callable wrapper rule
+keeps private `[Export]` methods. Fields generated for a non-public
+`[ExportField]` are not kept. R8's member matching includes inherited
+accessible methods and superclass fields. Runtime field lookup reads from the
+declaring interface, including when several superinterfaces are inherited. The
+global field rules also keep otherwise unused Java-only interfaces that declare
+public static fields, which can reduce shrinking. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
 classes and their members, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
