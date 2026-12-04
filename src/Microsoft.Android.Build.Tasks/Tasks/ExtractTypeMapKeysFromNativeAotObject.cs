@@ -7,7 +7,6 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tools;
@@ -67,7 +66,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 				CancellationToken.ThrowIfCancellationRequested ();
 				currentFile = file.ItemSpec;
 				using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (currentFile));
-				string metadata = WaitForAsyncHook (() => ReadObjectMetadataAsync (currentFile));
+				string metadata = ReadObjectMetadata (currentFile);
 				using var document = JsonDocument.Parse (metadata);
 				ReadKeys (currentFile, stream, document.RootElement, keys);
 			}
@@ -100,23 +99,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 		}
 	}
 
-	static T WaitForAsyncHook<T> (Func<Task<T>> hook)
-	{
-		var context = SynchronizationContext.Current;
-		if (context == null) {
-			return hook ().GetAwaiter ().GetResult ();
-		}
-		try {
-			// The old asynchronous task invoked overrides without the caller's context.
-			SynchronizationContext.SetSynchronizationContext (null);
-			return hook ().GetAwaiter ().GetResult ();
-		} finally {
-			SynchronizationContext.SetSynchronizationContext (context);
-		}
-	}
-
-	// Preserve the virtual async hooks for task subclasses while running the tools on the task thread.
-	protected virtual Task<string> ReadObjectMetadataAsync (string objectFile)
+	protected virtual string ReadObjectMetadata (string objectFile)
 	{
 		var startInfo = TaskEnvironment.GetProcessStartInfo ();
 		startInfo.FileName = TaskEnvironment.GetAbsolutePath (LlvmReadObjPath);
@@ -194,16 +177,16 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 			json.WriteEndObject ();
 			json.WriteEndArray ();
 		}
-		return Task.FromResult (Encoding.UTF8.GetString (result.ToArray ()));
+		return Encoding.UTF8.GetString (result.ToArray ());
 	}
 
-	protected virtual Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end)
+	protected virtual string ReadObjectRelocations (string objectFile, string section, long start, long end)
 	{
 		using var stdout = new StringWriter (CultureInfo.InvariantCulture);
 		RunObjdump (stdout, "--reloc", "--section=" + section,
 			"--start-address=0x" + start.ToString ("x", CultureInfo.InvariantCulture),
 			"--stop-address=0x" + end.ToString ("x", CultureInfo.InvariantCulture), TaskEnvironment.GetAbsolutePath (objectFile));
-		return Task.FromResult (stdout.ToString ());
+		return stdout.ToString ();
 	}
 
 	void RunObjdump (TextWriter stdout, params string [] arguments)
@@ -228,12 +211,12 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 		}
 	}
 
-	protected virtual Task<HashSet<uint>> GetJavaTypeMapGroupsAsync (
+	protected virtual HashSet<uint> GetJavaTypeMapGroups (
 		string objectFile, JsonElement metadata, string mapSymbol, IReadOnlyCollection<uint> groupIndices, long fileLength)
 	{
 		var selected = new HashSet<uint> ();
 		if (groupIndices.Count == 0) {
-			return Task.FromResult (selected);
+			return selected;
 		}
 
 		string fixupsName = mapSymbol.Substring (0, mapSymbol.Length - TypeMapSymbol.Length) + CommonFixupsSymbol;
@@ -294,7 +277,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 			_ => throw new BadImageFormatException ("Unsupported NativeAOT relocation architecture."),
 		};
 		var resolved = new HashSet<uint> ();
-		string relocations = WaitForAsyncHook (() => ReadObjectRelocationsAsync (objectFile, relocationSection, start, end));
+		string relocations = ReadObjectRelocations (objectFile, relocationSection, start, end);
 		using var lines = new StringReader (relocations);
 		string? line;
 		while ((line = lines.ReadLine ()) != null) {
@@ -319,7 +302,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 		if (selected.Count == 0) {
 			throw new BadImageFormatException ("No Java type map group was found in the NativeAOT object.");
 		}
-		return Task.FromResult (selected);
+		return selected;
 	}
 
 	void ReadKeys (string objectFile, FileStream stream, JsonElement root, ISet<string> keys)
@@ -357,7 +340,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask, I
 			var data = new byte [(int) region.Size];
 			stream.ReadExactly (data);
 			var reader = new NativeAotTypeMapReader (data);
-			var javaGroups = WaitForAsyncHook (() => GetJavaTypeMapGroupsAsync (objectFile, file, name, reader.ReadGroupTypeIndices (), stream.Length));
+			var javaGroups = GetJavaTypeMapGroups (objectFile, file, name, reader.ReadGroupTypeIndices (), stream.Length);
 			reader.ReadKeys (keys, javaGroups);
 		}
 		if (!found) {

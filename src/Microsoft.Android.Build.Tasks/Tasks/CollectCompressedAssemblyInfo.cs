@@ -89,9 +89,7 @@ public class CollectCompressedAssemblyInfo : MultithreadedAndroidTask
 			}
 		}
 
-		string key = CompressedAssemblyInfo.GetKey (
-			Path.GetFullPath (TaskEnvironment.GetAbsolutePath (ProjectFullPath).Value),
-			Path.TrimEndingDirectorySeparator (Path.GetFullPath (TaskEnvironment.GetAbsolutePath (IntermediateOutputPath).Value)));
+		string key = CompressedAssemblyInfo.GetKey (ProjectFullPath, IntermediateOutputPath, TaskEnvironment);
 		Log.LogDebugMessage ($"Storing compression assemblies info with key '{key}'");
 		BuildEngine4.RegisterTaskObjectAssemblyLocal (key, archAssemblies, RegisteredTaskObjectLifetime.Build);
 		return !Log.HasLoggedErrors;

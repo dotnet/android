@@ -15,7 +15,7 @@ public class FixupAssetPackArchive : MultithreadedAndroidTask
 
 	public override bool RunTask ()
 	{
-		using var archive = new ZipArchiveEx (TaskEnvironment.GetAbsolutePath (ArchiveFile), FileMode.Open, TaskEnvironment);
+		using var archive = new ZipArchiveEx (ArchiveFile, FileMode.Open, TaskEnvironment);
 		archive.MoveEntry ("AndroidManifest.xml", "manifest/AndroidManifest.xml");
 		archive.DeleteEntry ("resources.pb");
 		archive.FixupWindowsPathSeparators (Log);

@@ -19,8 +19,8 @@ public class CreateJavaArchive : MultithreadedAndroidTask
 
 	public override bool RunTask ()
 	{
-		using var archive = new ZipArchiveEx (TaskEnvironment.GetAbsolutePath (OutputFile), FileMode.OpenOrCreate, TaskEnvironment);
-		archive.AddDirectory (TaskEnvironment.GetAbsolutePath (SourceDirectory), "", CompressionLevel.NoCompression);
+		using var archive = new ZipArchiveEx (OutputFile, FileMode.OpenOrCreate, TaskEnvironment);
+		archive.AddDirectory (SourceDirectory, "", CompressionLevel.NoCompression);
 		return !Log.HasLoggedErrors;
 	}
 }

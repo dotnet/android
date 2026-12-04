@@ -117,9 +117,7 @@ public class CollectAssemblyFilesToCompress : MultithreadedAndroidTask
 
 	IDictionary<AndroidTargetArch, Dictionary<string, CompressedAssemblyInfo>> GetCompressedAssemblyInfo ()
 	{
-		var key = CompressedAssemblyInfo.GetKey (
-			Path.GetFullPath (TaskEnvironment.GetAbsolutePath (ProjectFullPath).Value),
-			Path.TrimEndingDirectorySeparator (Path.GetFullPath (TaskEnvironment.GetAbsolutePath (IntermediateOutputPath).Value)));
+		var key = CompressedAssemblyInfo.GetKey (ProjectFullPath, IntermediateOutputPath, TaskEnvironment);
 		Log.LogDebugMessage ($"Retrieving assembly compression info with key '{key}'");
 
 		var compressedAssembliesInfo = BuildEngine4.GetRegisteredTaskObjectAssemblyLocal<IDictionary<AndroidTargetArch, Dictionary<string, CompressedAssemblyInfo>>> (key, RegisteredTaskObjectLifetime.Build);

@@ -78,10 +78,8 @@ create child processes through the engine-supplied `TaskEnvironment`, including
 failure cleanup. Keep output item paths and metadata project-relative when that is
 their existing contract; resolve only the physical I/O paths.
 
-The original 28 `Microsoft.Android.Build.Tasks` tasks now support multithreaded
-execution except `BuildAppBundle`. That task still depends on the legacy
-`BundleTool`/`JavaToolTask` chain and must remain unmarked until those shared bases
-and their tool execution paths are migrated.
+`BuildAppBundle` is not marked yet: it still depends on the legacy
+`BundleTool`/`JavaToolTask` chain.
 
 `FilterAssemblies` resolves input file paths through `TaskEnvironment` but
 returns the original items, including their relative paths and metadata.

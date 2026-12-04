@@ -34,7 +34,7 @@ namespace Microsoft.Android.Tasks
 			var keys = new SortedSet<string> (StringComparer.Ordinal);
 			foreach (var assembly in LinkedAssemblies) {
 				try {
-					ReadKeys (TaskEnvironment.GetAbsolutePath (assembly.ItemSpec), keys);
+					ReadKeys (assembly.ItemSpec, keys);
 				} catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is BadImageFormatException || ex is ArgumentException) {
 					Log.LogCodedError ("XA4327", Properties.Resources.XA4327, assembly.ItemSpec, ex.Message);
 				}

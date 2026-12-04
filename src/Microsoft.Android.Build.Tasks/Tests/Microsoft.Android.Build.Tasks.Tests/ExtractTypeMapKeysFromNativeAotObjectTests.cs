@@ -62,35 +62,6 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	[TestMethod]
-	[DataRow (false)]
-	[DataRow (true)]
-	public void AsyncHooksDoNotCaptureCallingSynchronizationContext (bool fail)
-	{
-		var fixture = CreateFixture ();
-		var errors = new List<BuildErrorEventArgs> ();
-		var task = new AsyncMetadataTask {
-			BuildEngine = new MockBuildEngine (Console.Out, errors),
-			NativeObjectFiles = [new TaskItem (fixture.ObjectFile)],
-			LlvmReadObjPath = Path.Combine (Path.GetDirectoryName (fixture.ObjectFile) ?? throw new InvalidOperationException (), "llvm-readobj-placeholder"),
-			OutputFile = fixture.OutputFile,
-			Metadata = fixture.Metadata,
-			Relocations = fixture.Relocations,
-			Fail = fail,
-		};
-		var previous = SynchronizationContext.Current;
-		var context = new SynchronizationContext ();
-		try {
-			SynchronizationContext.SetSynchronizationContext (context);
-			Assert.AreEqual (!fail, task.Execute ());
-			Assert.HasCount (fail ? 1 : 0, errors);
-			Assert.IsNull (task.MetadataContext);
-			Assert.AreSame (context, SynchronizationContext.Current);
-		} finally {
-			SynchronizationContext.SetSynchronizationContext (previous);
-		}
-	}
-
-	[TestMethod]
 	public void CancellationStopsToolAndReacquires ()
 	{
 		if (OperatingSystem.IsWindows ()) {
@@ -415,10 +386,9 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		public bool FailAfterPartialWrite { get; set; }
 		public string? PartialOutputFile { get; private set; }
 
-		protected override Task<string> ReadObjectMetadataAsync (string objectFile) => Task.FromResult (Metadata);
+		protected override string ReadObjectMetadata (string objectFile) => Metadata;
 
-		protected override Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end) =>
-			Task.FromResult (Relocations);
+		protected override string ReadObjectRelocations (string objectFile, string section, long start, long end) => Relocations;
 
 		protected override void WriteOutputFile (string outputFile, IReadOnlyCollection<string> keys)
 		{
@@ -431,24 +401,4 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		}
 	}
 
-	sealed class AsyncMetadataTask : ExtractTypeMapKeysFromNativeAotObject
-	{
-		public string Metadata { get; set; } = "";
-		public string Relocations { get; set; } = "";
-		public bool Fail { get; set; }
-		public SynchronizationContext? MetadataContext { get; private set; }
-
-		protected override async Task<string> ReadObjectMetadataAsync (string objectFile)
-		{
-			MetadataContext = SynchronizationContext.Current;
-			await Task.Yield ();
-			if (Fail) {
-				throw new IOException ("Failed to read object metadata.");
-			}
-			return Metadata;
-		}
-
-		protected override Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end) =>
-			Task.FromResult (Relocations);
-	}
 }
