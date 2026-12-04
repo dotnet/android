@@ -23,6 +23,8 @@
     <ProjectReference Include="..\runtime\gradle-runtime.csproj" ReferenceOutputAssembly="False" />
     <_GradleTask Include=":manifestmerger:build;:proguard-android:extractProguardFiles;:bundletool:build" />
     <_GradleProjectDir Include="$(_SrcDir)manifestmerger;$(_SrcDir)proguard-android;$(_SrcDir)bundletool" />
+    <!-- extractProguardFiles adds files named after the Android Gradle plugin version, but does not remove old ones. -->
+    <_GradleCleanDir Include="$(_ProguardRulesDir)" />
     <_GradleInput Include="$(_BundleToolDownloadLocation)" />
     <_GradleInput Include="$(_SrcDir)manifestmerger\*.gradle;$(_SrcDir)manifestmerger\gradle.properties;$(_SrcDir)manifestmerger\proguard.pro;$(_SrcDir)manifestmerger\src\**\*.java" />
     <_GradleInput Include="$(_SrcDir)proguard-android\*.gradle" />

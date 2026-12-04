@@ -48,6 +48,7 @@
       DependsOnTargets="_BuildGradleProjectsInputs"
       Inputs="@(_GradleInput)"
       Outputs="$(_GradleCompositeStamp)">
+    <RemoveDir Directories="@(_GradleCleanDir)" />
     <Exec
         Command="&quot;$(GradleWPath)&quot; $(GradleArgs) -PjavaSourceVer=$(JavacSourceVersion) -PjavaTargetVer=$(JavacTargetVersion) $(_GradleExtraArgs) $(_GradleTasks)"
         EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
