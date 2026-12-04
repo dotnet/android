@@ -1719,11 +1719,20 @@ namespace Xamarin.Android.Tasks.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Executable &apos;gradlew&apos; not found in project directory &apos;{0}&apos;. Please ensure the path to your Gradle project folder is correct, and that it contains Gradle Wrapper scripts..
+        ///   Looks up a localized string similar to No Gradle Wrapper was found for &apos;{0}&apos;. Check the explicit wrapper directory, project-local wrapper, and SDK tools/gradle directory..
         /// </summary>
         public static string XAGRDL1000 {
             get {
                 return ResourceManager.GetString("XAGRDL1000", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle task &apos;{0}&apos; failed with exit code {1}. See the Gradle output for details..
+        /// </summary>
+        public static string XAGRDL1001 {
+            get {
+                return ResourceManager.GetString("XAGRDL1001", resourceCulture);
             }
         }
         

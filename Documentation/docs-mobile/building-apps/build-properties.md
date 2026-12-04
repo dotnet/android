@@ -629,6 +629,37 @@ The default value is `false`.
 
 The default value is `true`. When set to `false`, disables the generation of `Resource.designer.cs`.
 
+## AndroidGradleDaemon
+
+Controls whether `AndroidGradleProject` builds use the Gradle daemon. Defaults
+to `true`, or `false` when `ContinuousIntegrationBuild` is `true`. Set this
+property explicitly to override that default.
+
+## AndroidGradleVersion
+
+Identifies the Gradle distribution bundled with the SDK's Gradle Wrapper
+(currently `9.6.0`). Setting this property does not rewrite a wrapper's
+`gradle-wrapper.properties`. Use a project-local wrapper to select a different
+distribution.
+
+## AndroidGradlePluginVersion
+
+Sets the Android Gradle Plugin version used by the SDK-generated root for a
+single `AndroidGradleProject` build file. Defaults to `9.5.1`. Existing projects
+with their own settings and plugin declarations keep those versions.
+
+## AndroidGradleKotlinVersion
+
+Sets the Kotlin version used by the SDK-generated Gradle root. Defaults to
+`2.4.21`. The root loads this version for AGP's built-in Kotlin support.
+
+## AndroidGradleRepositoryUrl
+
+Sets the Maven repository used for plugins and dependencies in an
+SDK-generated Gradle root. When unset, `RUNNINGONCI=true` selects the anonymous
+`dotnet-public-maven` feed; otherwise the standard public repositories are
+used. This property does not replace repositories in user-owned settings.
+
 ## AndroidHttpClientHandlerType
 
 > [!NOTE]
