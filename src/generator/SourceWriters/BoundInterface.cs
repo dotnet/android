@@ -79,7 +79,7 @@ namespace generator.SourceWriters
 				return;
 
 			if (!iface.AssemblyQualifiedName.Contains ('/')) {
-				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify))
+				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.ShouldGenerate (m, iface, opt)))))
 					post_sibling_types.Add (new InterfaceExtensionsClass (iface, null, opt));
 			}
 
@@ -243,6 +243,12 @@ namespace generator.SourceWriters
 
 				if (method.Asyncify)
 					Methods.Add (new MethodAsyncWrapper (method, opt, iface));
+
+				if (method.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+				if (method.IsStatic && KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFunctionOverload (method, opt));
 			}
 		}
 

@@ -1,7 +1,9 @@
-<Project>
+<Project TreatAsLocalProperty="$(_AndroidInnerBuildLocalProperties)">
 
   <!-- User-facing configuration-agnostic defaults -->
   <PropertyGroup>
+    <!-- Preserve the caller's global value for project references while isolating inner-build outputs. -->
+    <AppendRuntimeIdentifierToOutputPath Condition=" '$(_AndroidForceRidOutputPath)' == 'true' ">true</AppendRuntimeIdentifierToOutputPath>
     <AndroidBoundExceptionType Condition=" '$(AndroidBoundExceptionType)' == '' ">System</AndroidBoundExceptionType>
     <MonoAndroidResourcePrefix Condition=" '$(MonoAndroidResourcePrefix)' == '' ">Resources</MonoAndroidResourcePrefix>
     <MonoAndroidAssetsPrefix Condition=" '$(MonoAndroidAssetsPrefix)' == '' ">Assets</MonoAndroidAssetsPrefix>

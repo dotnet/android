@@ -33,6 +33,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// True when the value class has an `init` block, so construction must call `constructor-impl`.
 		public bool KotlinInlineClassHasInit { get; set; }
 
+		// Set by KotlinFixups when this class is a Kotlin `data class`: the names of the
+		// primary constructor parameters, which have the `componentN ()` functions.
+		public string[]? KotlinDataClassComponents { get; set; }
+
 		ClassSignature?             signature;
 
 

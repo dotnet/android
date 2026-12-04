@@ -43,7 +43,7 @@ namespace Xamarin.Android.Build.Tests {
 			var stubs = task.GeneratedStubs.Select (i => i.ItemSpec).ToArray ();
 			Assert.AreEqual (1, stubs.Length, "Exactly one stub should be generated.");
 			var stubPath = Path.Combine (linkedDir, "_Trimmed.TypeMap.dll");
-			CollectionAssert.Contains (stubs, stubPath);
+			Assert.Contains (stubPath, stubs);
 			Assert.IsTrue (File.Exists (stubPath));
 
 			Assert.AreEqual ("survivor", File.ReadAllText (Path.Combine (linkedDir, "_Kept.TypeMap.dll")),

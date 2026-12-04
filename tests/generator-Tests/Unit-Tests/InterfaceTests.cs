@@ -8,6 +8,30 @@ namespace generatortests
 	[TestClassAttribute]
 	public class InterfaceTests
 	{
+#nullable enable
+		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		public void FixupAccessModifiersChecksAllBaseInterfaces (bool publicFirst)
+		{
+			var options = new CodeGenerationOptions ();
+			var publicBase = SupportTypeBuilder.CreateEmptyInterface ("My.Test.PublicBase");
+			var hiddenBase = SupportTypeBuilder.CreateEmptyInterface ("My.Test.HiddenBase");
+			hiddenBase.Visibility = "";
+			hiddenBase.Methods.Add (SupportTypeBuilder.CreateMethod (hiddenBase, "HiddenMethod", options));
+			options.SymbolTable.AddType (publicBase);
+			options.SymbolTable.AddType (hiddenBase);
+			var iface = SupportTypeBuilder.CreateEmptyInterface ("My.Test.Derived");
+			iface.AddImplementedInterface (publicFirst ? publicBase.JavaName : hiddenBase.JavaName);
+			iface.AddImplementedInterface (publicFirst ? hiddenBase.JavaName : publicBase.JavaName);
+
+			iface.FixupAccessModifiers (options);
+
+			Assert.AreEqual (1, iface.Methods.Count);
+			Assert.AreEqual ("HiddenMethod", iface.Methods [0].Name);
+		}
+#nullable restore
+
 		[TestMethodAttribute]
 		public void ValidateInterfaceMethods ()
 		{
