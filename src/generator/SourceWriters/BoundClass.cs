@@ -90,7 +90,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt))))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.ShouldGenerate (m, nestedIface.Type, opt)))))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 			}
 
@@ -105,6 +105,7 @@ namespace generator.SourceWriters
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
+			KotlinDataClassDeconstruct.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
 
 			context.ContextGeneratedMethods.Clear ();
@@ -311,6 +312,9 @@ namespace generator.SourceWriters
 
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new KotlinFunctionOverload (method, opt));
 		}
 
 		void AddMethod (GenBase klass, Method method, CodeGenerationOptions opt)
@@ -328,6 +332,9 @@ namespace generator.SourceWriters
 
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinFunctionOverload (method, opt));
 		}
 
 		void AddProperties (ClassGen klass, CodeGenerationOptions opt)
