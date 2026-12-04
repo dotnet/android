@@ -15,7 +15,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests;
 
 [TestClass]
-[DoNotParallelize]
 public class BootAndroidEmulatorTests
 {
 	List<BuildErrorEventArgs> errors = [];

@@ -410,7 +410,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void CheckAssemblyCounts ([CombinatorialValues (true, false)] bool isRelease,
 				                 [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
 		{
@@ -798,7 +797,6 @@ public class Test
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildApplicationWithSpacesInPath ([CombinatorialValues (true, false)] bool enableMultiDex, [CombinatorialValues ("", "r8")] string linkTool, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
@@ -854,7 +852,6 @@ AAMMAAABzYW1wbGUvSGVsbG8uY2xhc3NQSwUGAAAAAAMAAwC9AAAA1gEAAAAA") });
 		//This test validates the _CleanIntermediateIfNeeded target
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildAfterUpgradingNuget ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;

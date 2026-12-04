@@ -8,7 +8,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class R8Tests
 	{
 		[TestMethod]
