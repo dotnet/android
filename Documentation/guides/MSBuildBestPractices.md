@@ -71,13 +71,10 @@ MSBuild's `ToolTask` already implements `IMultiThreadableTask` and
 `AndroidToolTask`, this base does not capture the process working directory.
 Keep other tasks on their existing base until all their code paths are safe.
 
-Tasks that run child processes can use `MultithreadedAndroidTask` while keeping
-task-environment access and logging on the task thread. When moving such a task off
-`AsyncTask`, drop its `Yield()`/`Reacquire()` and cancellation plumbing unless a
-target needs it. Resolve file paths and
-create child processes through the engine-supplied `TaskEnvironment`, including
-failure cleanup. Keep output item paths and metadata project-relative when that is
-their existing contract; resolve only the physical I/O paths.
+Tasks that run child processes can use `MultithreadedAndroidTask`. Resolve file
+paths and create child processes through the engine-supplied `TaskEnvironment`,
+including failure cleanup. Keep output item paths and metadata project-relative
+when that is their existing contract; resolve only the physical I/O paths.
 
 `BuildAppBundle` is not marked yet: it still depends on the legacy
 `BundleTool`/`JavaToolTask` chain.
