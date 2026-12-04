@@ -4,10 +4,8 @@
     <_OptimizeDestination>$(MicrosoftAndroidSdkOutDir)proguard-android-optimize.txt</_OptimizeDestination>
   </PropertyGroup>
 
-  <Target Name="_GenerateProGuardRules"
-      BeforeTargets="Build"
-      Inputs="$(MSBuildThisFile);build.gradle;settings.gradle"
-      Outputs="$(_Destination);$(_OptimizeDestination)">
+  <!-- Runs after the build-tools/gradle-composite reference has extracted the rules. -->
+  <Target Name="_GetProGuardRules">
     <ItemGroup>
       <_ProguardRules Include="$(MSBuildThisFileDirectory)build\intermediates\default_proguard_files\global\proguard-android.txt-*">
         <Destination>$(_Destination)</Destination>
@@ -16,6 +14,17 @@
         <Destination>$(_OptimizeDestination)</Destination>
       </_ProguardRules>
     </ItemGroup>
+    <Error
+        Condition=" '@(_ProguardRules->Count())' != '2' "
+        Text="Expected 2 extracted ProGuard rule files, but found: @(_ProguardRules)"
+    />
+  </Target>
+
+  <Target Name="_GenerateProGuardRules"
+      BeforeTargets="Build"
+      DependsOnTargets="_GetProGuardRules"
+      Inputs="@(_ProguardRules)"
+      Outputs="$(_Destination);$(_OptimizeDestination)">
     <Copy
         SourceFiles="@(_ProguardRules)"
         DestinationFiles="@(_ProguardRules->'%(Destination)')"

@@ -11,12 +11,18 @@
   <Import Project="..\GradleComposite.targets" />
   <Import Project="..\..\scripts\DownloadFileWithRetry.targets" />
 
+  <PropertyGroup>
+    <_ProguardRulesDir>$(_SrcDir)proguard-android\build\intermediates\default_proguard_files\global\</_ProguardRulesDir>
+    <_GradleOutputs>$(_SrcDir)manifestmerger\build\libs\manifestmerger.jar;$(_ProguardRulesDir)proguard-android.txt-*;$(_ProguardRulesDir)proguard-android-optimize.txt-*;$(_SrcDir)bundletool\build\libs\bundletool.jar</_GradleOutputs>
+  </PropertyGroup>
+
   <ItemGroup>
+    <!-- proguard-android needs the Android SDK. -->
+    <ProjectReference Include="$(_SrcDir)androidsdk\androidsdk.csproj" ReferenceOutputAssembly="False" />
     <!-- Runs after gradle-runtime, so that only one Gradle client runs at a time. -->
     <ProjectReference Include="..\runtime\gradle-runtime.csproj" ReferenceOutputAssembly="False" />
     <_GradleTask Include=":manifestmerger:build;:proguard-android:extractProguardFiles;:bundletool:build" />
     <_GradleProjectDir Include="$(_SrcDir)manifestmerger;$(_SrcDir)proguard-android;$(_SrcDir)bundletool" />
-    <_GradleOutput Include="$(_SrcDir)manifestmerger\build\libs\manifestmerger.jar;$(_SrcDir)proguard-android\build\intermediates\default_proguard_files\global;$(_SrcDir)bundletool\build\libs\bundletool.jar" />
     <_GradleInput Include="$(_BundleToolDownloadLocation)" />
     <_GradleInput Include="$(_SrcDir)manifestmerger\*.gradle;$(_SrcDir)manifestmerger\gradle.properties;$(_SrcDir)manifestmerger\proguard.pro;$(_SrcDir)manifestmerger\src\**\*.java" />
     <_GradleInput Include="$(_SrcDir)proguard-android\*.gradle" />

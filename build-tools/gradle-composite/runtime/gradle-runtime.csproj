@@ -3,10 +3,13 @@
   <Import Project="..\..\..\Configuration.props" />
   <Import Project="..\GradleComposite.targets" />
 
+  <PropertyGroup>
+    <_GradleOutputs>$(_SrcDir)java-source-utils\build\libs\java-source-utils.jar;$(_SrcDir)r8\build\libs\r8.jar</_GradleOutputs>
+  </PropertyGroup>
+
   <ItemGroup>
     <_GradleTask Include=":java-source-utils:jar;:r8:jar" />
     <_GradleProjectDir Include="$(_SrcDir)java-source-utils;$(_SrcDir)r8" />
-    <_GradleOutput Include="$(_SrcDir)java-source-utils\build\libs\java-source-utils.jar;$(_SrcDir)r8\build\libs\r8.jar" />
     <_GradleInput Include="$(_SrcDir)java-source-utils\*.gradle;$(_SrcDir)java-source-utils\src\main\**\*" />
     <_GradleInput Include="$(_SrcDir)r8\*.gradle" />
   </ItemGroup>

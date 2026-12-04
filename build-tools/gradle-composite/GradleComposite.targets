@@ -12,27 +12,32 @@
     <_GradleCompositeInputsFile>$(BaseIntermediateOutputPath)gradle.inputs</_GradleCompositeInputsFile>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="$(_SrcDir)androidsdk\androidsdk.csproj" ReferenceOutputAssembly="False" />
-  </ItemGroup>
 
   <Target Name="_BuildGradleProjectsInputs" DependsOnTargets="$(_GradleInputsDependsOn)">
     <PropertyGroup>
       <_GradleTasks>@(_GradleTask, ' ')</_GradleTasks>
     </PropertyGroup>
-    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
-    <WriteLinesToFile
-        File="$(_GradleCompositeInputsFile)"
-        Lines="JDK=$(JavaSdkDirectory);Gradle=$(GradleWPath);GradleArgs=$(GradleArgs) $(_GradleExtraArgs);Javac=$(JavacSourceVersion)/$(JavacTargetVersion);Tasks=$(_GradleTasks)"
-        Overwrite="true"
-        WriteOnlyWhenDifferent="true"
-    />
-    <!-- The outputs in src/*/build can be deleted while the stamp stays; then Gradle must run again. -->
-    <Delete Files="$(_GradleCompositeStamp)" Condition=" !Exists('%(_GradleOutput.FullPath)') " />
     <ItemGroup>
       <_GradleInput Include="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)settings.gradle;$(MSBuildThisFileDirectory)gradle.properties;$(_GradleCompositeInputsFile)" />
       <_GradleInput Include="$(MSBuildThisFileDirectory)..\..\eng\gradle\*.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release" />
     </ItemGroup>
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <!-- The input paths are recorded too, so that a deleted input also makes Gradle run again. -->
+    <WriteLinesToFile
+        File="$(_GradleCompositeInputsFile)"
+        Lines="JDK=$(JavaSdkDirectory);Gradle=$(GradleWPath);GradleArgs=$(GradleArgs) $(_GradleExtraArgs);Javac=$(JavacSourceVersion)/$(JavacTargetVersion);Tasks=$(_GradleTasks);@(_GradleInput->'%(FullPath)')"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
+    <!--
+      The outputs in src/*/build can be deleted while the stamp stays; then Gradle must run again.
+      $(_GradleOutputs) can contain wildcards, so it is expanded here, when the target runs.
+    -->
+    <ItemGroup>
+      <_GradleOutputFile Include="$(_GradleOutputs)" />
+      <_GradleOutputFile Remove="@(_GradleOutputFile)" Condition=" !Exists('%(FullPath)') " />
+    </ItemGroup>
+    <Delete Files="$(_GradleCompositeStamp)" Condition=" '@(_GradleOutputFile->Count())' != '$(_GradleOutputs.Split(';').Length)' " />
   </Target>
 
   <Target Name="_BuildGradleProjects"
