@@ -2200,12 +2200,11 @@ namespace Lib2
 				builder.Output.AssertTargetIsSkipped ("_GenerateJavaStubs");
 				builder.Output.AssertTargetIsSkipped ("_CompileJava");
 				if (runtime == AndroidRuntime.NativeAOT) {
+					// R8 shrinks resources in Release, so it runs again when resources change.
 					builder.Output.AssertTargetIsNotSkipped ("_CompileToDalvik");
+					Assert.AreEqual (rulesTimestamp, File.GetLastWriteTimeUtc (rules), "Unchanged AAPT rules should retain their timestamp.");
 				} else {
 					builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
-				}
-				if (runtime == AndroidRuntime.NativeAOT) {
-					Assert.AreEqual (rulesTimestamp, File.GetLastWriteTimeUtc (rules), "Unchanged AAPT rules should retain their timestamp.");
 				}
 
 				builder.BuildLogFile = "build3.log";

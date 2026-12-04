@@ -1793,7 +1793,7 @@ because xbuild doesn't support framework reference assemblies.
 		<_CompileToDalvikInputs>
 			$(_CompileToDalvikInputs)
 			;$(_PackagedResources)
-			;@(_ShrunkUserAssemblies)
+			;@(_ResolvedUserAssemblies)
 		</_CompileToDalvikInputs>
 	</PropertyGroup>
 </Target>

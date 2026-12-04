@@ -62,7 +62,7 @@ Copyright (C) 2018 Xamarin. All rights reserved.
         Condition=" '$(_AndroidR8ShrinkResources)' == 'true' "
         ResourcesArchive="$(_PackagedResources)"
         RTxtFile="$(IntermediateOutputPath)R.txt"
-        Assemblies="@(_ShrunkUserAssemblies)"
+        Assemblies="@(_ResolvedUserAssemblies)"
         OutputFile="$(_AndroidR8ResourcesInput)"
     />
     <R8
