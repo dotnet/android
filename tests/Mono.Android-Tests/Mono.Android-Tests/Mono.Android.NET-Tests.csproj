@@ -198,14 +198,6 @@
     <Compile Include="Xamarin.Android.RuntimeTests\TestInstrumentation.cs" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <_AndroidGradleWrapperDirectory>$(GradleHome)</_AndroidGradleWrapperDirectory>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <AndroidGradleProject Include="..\..\Mono.Android-Tests.Gradle\build.gradle.kts" ModuleName="library" />
-  </ItemGroup>
-
   <ItemGroup>
     <AndroidInterfaceDescription Include="Android.OS\IAidlProxyTest.aidl" />
     <AndroidJavaSource Update="java\net\dot\android\test\InterfaceCollectionFixture.java" Bind="false" />

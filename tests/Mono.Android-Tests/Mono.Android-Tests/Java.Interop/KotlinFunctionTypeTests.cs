@@ -4,7 +4,7 @@ using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests {
 
-	// Passes C# delegates to Kotlin function type parameters in tests/Mono.Android-Tests.Gradle.
+	// Passes C# delegates to Kotlin function type parameters in src/main/kotlin.
 	[TestClass]
 	public class KotlinFunctionTypeTests {
 
