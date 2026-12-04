@@ -987,8 +987,9 @@ command line:
 dotnet build -p:AndroidNdkDirectory=/path/to/android-ndk
 ```
 
-If this property is not set, .NET for Android locates the NDK from the
-configured Android development environment.
+If this property is not set, .NET for Android looks for a compatible NDK
+under the selected [Android SDK](#androidsdkdirectory), such as in
+`ndk/<version>`, before checking other configured locations.
 
 In .NET 11 and later, NativeAOT builds require an installed Android NDK.
 The final native link uses the NDK's `ld.lld`, `llvm-objcopy`, CRT objects,
@@ -1215,6 +1216,23 @@ the default value may be overridden within your project file to
 choose an alternate build-tools version, if (for example) the
 latest aapt is crashing out while a previous aapt version is known
 to work.
+
+## AndroidSdkDirectory
+
+The `$(AndroidSdkDirectory)` property specifies the root directory of the
+Android SDK to use for the build. Set it in the project file or on the command
+line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:AndroidSdkDirectory=/path/to/android-sdk
+```
+
+If this property is not set, .NET for Android looks for an installed SDK.
+Use `ANDROID_HOME` to point discovery at your SDK. The deprecated
+`ANDROID_SDK_ROOT` environment variable is also recognized for compatibility.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination for Android SDK components.
 
 ## AndroidSigningKeyAlias
 
@@ -1895,6 +1913,22 @@ Customize the value by changing:
 
 Specifies command-line options
 to pass to **java** when building the `.dex` file.
+
+## JavaSdkDirectory
+
+The `$(JavaSdkDirectory)` property specifies the root directory of the Java
+Development Kit (JDK) to use for the build, not its `bin` subdirectory. Set it
+in the project file or on the command line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:JavaSdkDirectory=/path/to/jdk
+```
+
+If this property is not set, .NET for Android looks for an installed JDK.
+`JAVA_HOME` is one of the locations it checks.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination when it installs a JDK.
 
 ## JarsignerTimestampAuthorityCertificateAlias
 
