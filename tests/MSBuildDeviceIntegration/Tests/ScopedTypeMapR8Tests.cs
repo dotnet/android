@@ -10,6 +10,8 @@ namespace Xamarin.Android.Build.Tests;
 
 [TestClass]
 [TestCategory ("UsesDevice")]
+// Preserve existing guest users on shared devices.
+[NoClassCleanup]
 public class ScopedTypeMapR8Tests : DeviceTest
 {
 	[TestMethod]
@@ -42,6 +44,18 @@ public class ScopedTypeMapR8Tests : DeviceTest
 			    default int defaultMethod() { return 29; }
 			}
 			"""));
+		proj.AndroidJavaSources.Add (JavaSource ("ParentContract.java", """
+			package example;
+			public interface ParentContract {
+			    int PARENT_VALUE = Integer.parseInt("47");
+			}
+			"""));
+		proj.AndroidJavaSources.Add (JavaSource ("InheritedContract.java", """
+			package example;
+			public interface InheritedContract extends ParentContract {
+			    static int ownMethod() { return 1; }
+			}
+			"""));
 		proj.AndroidJavaSources.Add (JavaSource ("ScopedPeer.java", """
 			package example;
 			public class ScopedPeer extends ScopedBase implements ScopedContract {
@@ -62,6 +76,7 @@ public class ScopedTypeMapR8Tests : DeviceTest
 			using var peer = new Example.ScopedPeer ();
 			Require (peer.KeptMethod (), 7);
 			Require (((Example.IScopedContract) peer).DefaultMethod (), 29);
+			Require (Example.InheritedContract.ParentValue, 47);
 			var klass = Android.Runtime.JNIEnv.GetObjectClass (peer.Handle);
 			try {
 				Require (Invoke ("jniOnly"), 3);
@@ -97,6 +112,13 @@ public class ScopedTypeMapR8Tests : DeviceTest
 			installed = builder.Install (proj);
 			Assert.IsTrue (installed, "The scoped-retention app should install.");
 			var projectDirectory = Path.Combine (Root, builder.ProjectDirectory);
+			var keys = Directory.GetFiles (
+				Path.Combine (projectDirectory, proj.IntermediateOutputPath),
+				"typemap.keys.txt",
+				SearchOption.AllDirectories).SelectMany (File.ReadAllLines).ToArray ();
+			Assert.Contains ("mono/internal/example/InheritedContract", keys);
+			Assert.Contains ("example/ParentContract", keys);
+			Assert.DoesNotContain ("mono/internal/example/ParentContract", keys);
 			var memberRuleFiles = Directory.GetFiles (
 				Path.Combine (projectDirectory, proj.IntermediateOutputPath),
 				"proguard_typemap_members.cfg",
