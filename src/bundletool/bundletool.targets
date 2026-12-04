@@ -37,7 +37,7 @@
   <Target Name="_StripAndCopyBundleTool"
       BeforeTargets="Build"
       DependsOnTargets="_StripAndCopyBundleToolInputs"
-      Inputs="$(MSBuildThisFile);$(_AndroidBundleToolInputsFile);$(_BundleToolDownloadLocation);build.gradle;settings.gradle;proguard.pro;$(MSBuildThisFileDirectory)..\..\eng\gradle\dependency-repositories.gradle;$(MSBuildThisFileDirectory)..\..\eng\gradle\plugin-repositories.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release"
+      Inputs="$(MSBuildThisFile);$(_AndroidBundleToolInputsFile);$(_BundleToolDownloadLocation);build.gradle;settings.gradle;proguard.pro;$(MSBuildThisFileDirectory)..\..\eng\gradle\dependency-constraints.gradle;$(MSBuildThisFileDirectory)..\..\eng\gradle\dependency-repositories.gradle;$(MSBuildThisFileDirectory)..\..\eng\gradle\plugin-repositories.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release"
       Outputs="$(_Destination)bundletool.jar">
     <Exec
         Command="&quot;$(GradleWPath)&quot; build $(GradleArgs) -PbundletoolJar=&quot;$(_BundleToolDownloadLocation)&quot;"
