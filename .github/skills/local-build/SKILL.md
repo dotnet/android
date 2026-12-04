@@ -18,7 +18,7 @@ make prepare CONFIGURATION=Debug && make leeroy CONFIGURATION=Debug   # = make j
 On Windows, run `build.cmd`.
 
 - `make prepare` and `build.cmd` initialize `external/android-api-docs`. If bypassing preparation, initialize it with `git submodule update --init --depth 1 -- external/android-api-docs` before building.
-- `.gitmodules` makes new API documentation clones shallow, including in CI. Prepare also sets the depth when fetching a pinned commit that is not the remote branch tip. On Windows, Prepare uses `RunParallelCmds` to run the checkout and .NET SDK installation at the same time; no extra MSBuild flags are needed.
+- `.gitmodules` makes new API documentation clones shallow, including in CI. Prepare also sets the depth when fetching a pinned commit that is not the remote branch tip.
 - Don't use `make all`. It skips `BuildExtraApiLevels`, so `ConfigureLocalWorkload` fails.
 - Pass extra flags via `MSBUILD_ARGS='...'`. Overriding `MSBUILD_FLAGS` drops `-p:Configuration`.
 - On failure, read `bin/Build<cfg>/msbuild-*.binlog` (for example `binlogtool search bin/Build<cfg>/msbuild-*.binlog "error"`; see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.

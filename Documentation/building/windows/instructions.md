@@ -4,11 +4,7 @@ Building .NET for Android on Windows requires .NET and the `dotnet` command
 be available within the Command-Line environment.
 (The **Developer Command Prompt** that Visual Studio installs is sufficient.)
 
-You need the .NET 9 SDK or later to start a build. On a clean Windows
-`Prepare` run, the .NET SDK on `PATH` must be version 11 or later because the
-bootstrap tasks target `net11.0`. If the SDK version pinned in
-`eng/Versions.props` is already installed locally, `Prepare` uses it when
-building those tasks.
+.NET 9 SDK or later is required at the time of writing.
 
 ## Building .NET for Android
 
@@ -30,8 +26,7 @@ building those tasks.
     the `external/android-api-docs` submodule, download NuGet dependencies,
     and perform other "preparatory" and pre-build tasks that need to be
     performed. The submodule uses a shallow clone because the build only needs
-    its checked-out files. This checkout and the .NET SDK installation run
-    at the same time.
+    its checked-out files.
 
  6. Build the project:
 
