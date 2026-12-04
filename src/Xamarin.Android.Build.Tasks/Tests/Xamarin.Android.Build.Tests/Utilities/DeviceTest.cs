@@ -599,16 +599,9 @@ namespace Xamarin.Android.Build.Tests
 		/// <returns></returns>
 		protected static string GetAttachedDeviceSerial ()
 		{
-			var text = RunAdbCommand ("devices");
-			var lines = text.Split ('\n');
-			if (lines.Length < 2) {
-				Assert.Fail ($"Unexpected `adb devices` output: {text}");
-			}
-			var serial = lines [1];
-			var index = serial.IndexOf ('\t');
-			if (index != -1) {
-				serial = serial.Substring (0, index);
-			}
+			var (code, serial, error) = RunAdbCommandWithExitCode ("get-serialno");
+			if (code != 0)
+				Assert.Fail ($"Could not get the serial for the selected ADB target: {error}");
 			return serial.Trim ();
 		}
 
