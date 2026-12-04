@@ -167,17 +167,33 @@ stages:
     timeoutInMinutes: 180
     strategy:
       matrix:
-        Android21-x86:
-          avdApiLevel: 21
-          avdAbi: x86
-          avdType: default
-        Android23-x86_64:
-          avdApiLevel: 23
+        Android34-x86_64:
+          avdApiLevel: 34
           avdAbi: x86_64
-          avdType: default
-        Android24-x86:
+          avdType: google_apis
+        Android35-x86_64:
+          avdApiLevel: 35
+          avdAbi: x86_64
+          avdType: google_apis
+        Android36-x86_64:
+          avdApiLevel: 36
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37-x86_64:
+          avdApiLevel: '37.0'
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37_1-x86_64:
+          avdApiLevel: '37.1'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
+        Android37_2-x86_64:
+          avdApiLevel: '37.2'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
+        Android24-x86_64:
           avdApiLevel: 24
-          avdAbi: x86
+          avdAbi: x86_64
           avdType: default
         Android26-x86_64:
           avdApiLevel: 26
@@ -221,7 +237,9 @@ stages:
         avdApiLevel: $(avdApiLevel)
         avdAbi: $(avdAbi)
         avdType: $(avdType)
-        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME)
+        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME) -p:TestAvdExtraBootArgs="-no-window -no-boot-anim -gpu swiftshader -cores 2"
+        launchTimeoutMin: 30
+        taskTimeoutInMinutes: 40
 
     - template: /build-tools/automation/yaml-templates/apk-instrumentation.yaml
       parameters:
@@ -246,6 +264,8 @@ stages:
       emulatorMSBuildArgs: -p:TestAvdExtraBootArgs=-writable-system
       jobName: SystemApplicationTests
       jobTimeout: 120
+      jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+      useAgentJdkPath: false
       use1ESTemplate: false
       testSteps:
       - template: run-mstest-tests.yaml
@@ -388,12 +408,24 @@ stages:
       parameters:
         installApkDiff: false
 
-    ### Copy .dll, .exe, .pdb files for APIScan
+    - pwsh: |
+        $previousVersion = (& "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/dotnet/dotnet.exe" msbuild "$(System.DefaultWorkingDirectory)/eng/Versions.props" -nologo -getProperty:AndroidNetPreviousVersion | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # An empty or malformed value would make the exclusion below drop every pack from the scan.
+        if ($previousVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+          Write-Host "##vso[task.logissue type=error]Unexpected AndroidNetPreviousVersion: '$previousVersion'"
+          exit 1
+        }
+        Write-Host "##vso[task.setvariable variable=AndroidNetPreviousVersion]$previousVersion"
+      displayName: Read previous .NET for Android pack version
+
+    ### Copy .dll, .exe, .pdb files for APIScan, excluding the previous-major workload.
     - task: CopyFiles@2
       displayName: Collect Files for APIScan
       inputs:
         Contents: |
           $(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\**\?(*.dll|*.exe|*.pdb)
+          !$(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\$(AndroidNetPreviousVersion)\**
         TargetFolder: $(Agent.TempDirectory)\T
         OverWrite: true
         flattenFolders: true

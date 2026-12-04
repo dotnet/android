@@ -2,3 +2,4 @@
     path = external/android-api-docs
     url = https://github.com/dotnet/android-api-docs
     branch = main
+    shallow = true
