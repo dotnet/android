@@ -155,6 +155,7 @@ properties that determine build ordering.
       _SeparateAppExtensionReferences;
       $(ResolveReferencesDependsOn);
       _AddAndroidCustomMetaData;
+      _BuildAndroidGradleProjects;
       _CategorizeAndroidLibraries;
       _ResolveAars;
     </CoreResolveReferencesDependsOn>
@@ -175,6 +176,7 @@ properties that determine build ordering.
       _SetupMSBuildAllProjects;
       _SetupDesignTimeBuildForCompile;
       AndroidPrepareForBuild;
+      _BuildAndroidGradleProjects;
       _IncludeLayoutBindingSources;
       AddLibraryJarsToBind;
       _CollectLibrariesToBind;
