@@ -53,3 +53,5 @@
 # Other Information
 
   * [Wikipedia Entry for .NET for Android](https://en.wikipedia.org/w/index.php?title=.NET_for_Android&redirect=yes)
+
+<!-- CI skip test: docs-only change -->
