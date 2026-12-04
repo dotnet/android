@@ -41,12 +41,9 @@ gradle.projectsLoaded {
 		plugins.withId("com.android.application") {
 			configureAndroidDefaults("ApplicationExtension", target.plugins.getPlugin("com.android.application").javaClass.classLoader)
 		}
-	}
-	gradle.projectsEvaluated {
-		val properties = gradle.startParameter.projectProperties
 		properties["netAndroidBuildDirOverride"]?.let { buildDir ->
-			// Run after project scripts so this override wins over user buildDirectory assignments.
-			rootProject.allprojects {
+			// Register before AGP's afterEvaluate callbacks, but run after the project script.
+			afterEvaluate {
 				// A synthetic root and its user module must not write into the same directory.
 				val directory = if (path == ":" && subprojects.isNotEmpty()) file("$buildDir/root-build")
 					else if (path == ":" || path == ":module" || path == ":${properties["netAndroidSyntheticModule"]}") file(buildDir)
