@@ -38,6 +38,9 @@ namespace generator.SourceWriters
 
 				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName));
+
+				if (KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFunctionOverload (method, opt, iface.FullName));
 			}
 
 			foreach (var prop in iface.Properties.Where (p => !p.Getter.IsStatic)) {

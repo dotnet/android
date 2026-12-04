@@ -363,12 +363,15 @@ namespace Xamarin.Android.Tools.Bytecode
 				java_p.KotlinInlineClassJniType = GetInlineClassJniType (kotlin_p.Type.ClassName, java_p.Type.TypeSignature, inlineClasses);
 
 				java_p.KotlinNotNull = IsNotNullReference (kotlin_p.Type, java_p.Type.BinaryName);
+
+				java_p.KotlinFunctionType = GetFunctionType (kotlin_p.Type, java_p.Type.BinaryName);
 			}
 
 			// The extension receiver (e.g. `fun Dp.coerceAtLeast()`) is the first Java parameter
 			if (metadata.ReceiverType != null && start > 0) {
 				java_parameters [0].KotlinNotNull = IsNotNullReference (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
 				java_parameters [0].KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReceiverType.ClassName, java_parameters [0].Type.TypeSignature, inlineClasses);
+				java_parameters [0].KotlinFunctionType = GetFunctionType (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
 			}
 
 			method.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, method.ReturnType.BinaryName);
@@ -381,7 +384,7 @@ namespace Xamarin.Android.Tools.Bytecode
 
 			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
 					method.Descriptor.EndsWith ("Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", StringComparison.Ordinal))
-				method.KotlinSuspendReturnType = GetSuspendReturnType (metadata.ReturnType);
+				method.KotlinSuspendReturnType = GetTypeName (metadata.ReturnType);
 			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
 				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
 
@@ -456,7 +459,7 @@ namespace Xamarin.Android.Tools.Bytecode
 
 		// Type parameters have no class name, so they become `kotlin/Any?`.
 		// Platform types (`T!`) from Java can be null.
-		static string GetSuspendReturnType (KotlinType? type)
+		static string GetTypeName (KotlinType? type)
 		{
 			var name = type?.ClassName?.TrimEnd (';');
 			if (type is null || name is null || name.Length == 0)
@@ -473,14 +476,40 @@ namespace Xamarin.Android.Tools.Bytecode
 			"kotlinx/coroutines/flow/MutableStateFlow;",
 		};
 
-		// Returns the element type of a non-null `Flow<T>` return type, in the same format as GetSuspendReturnType.
+		// Returns the element type of a non-null `Flow<T>` return type, in the same format as GetTypeName.
 		static string? GetFlowElementType (KotlinType? type, string jvmDescriptor)
 		{
 			if (type?.ClassName is null || !FlowTypes.Contains (type.ClassName) || !IsNotNullReference (type, jvmDescriptor))
 				return null;
 			// For `MutableStateFlow<in T>`, the items are not always a `T`.
 			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
-			return GetSuspendReturnType (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
+			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
+		}
+
+		// Formats a non-null Kotlin function type, e.g. `(kotlin/Int) -> kotlin/Unit`.
+		// `suspend (A) -> R` is `Function2<A, Continuation<R>, Any?>` in metadata, and is written as `suspend (A) -> R`.
+		// Nullable function types return null: a delegate overload would make `null` arguments ambiguous.
+		static string? GetFunctionType (KotlinType type, string jvmType)
+		{
+			var name = type.ClassName?.TrimEnd (';');
+			if (name is null || !name.StartsWith ("kotlin/Function", StringComparison.Ordinal) ||
+					jvmType != "Lkotlin/jvm/functions/" + name.Substring ("kotlin/".Length) + ";" ||
+					type.Nullable || type.FlexibleUpperBound != null || type.FlexibleTypeCapabilitiesId != null ||
+					type.Arguments is not List<KotlinTypeArgument> arguments || arguments.Count == 0)
+				return null;
+
+			var types = arguments.Select (a => GetTypeName (a.Type)).ToList ();
+			var suspend = type.Flags.HasFlag (KotlinTypeFlags.SuspendType);
+			if (suspend) {
+				// Replace `Continuation<R>, Any?` with `R`.
+				if (types.Count < 2 || arguments [types.Count - 2].Type?.Arguments is not [var result])
+					return null;
+				types.RemoveRange (types.Count - 2, 2);
+				types.Add (GetTypeName (result.Type));
+			}
+
+			var parameters = string.Join (", ", types.Take (types.Count - 1));
+			return $"{(suspend ? "suspend " : "")}({parameters}) -> {types [types.Count - 1]}";
 		}
 
 		static string PascalCase (string name)

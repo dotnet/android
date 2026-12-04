@@ -68,7 +68,7 @@ namespace generator.SourceWriters
 
 			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinFlowElementType, value, opt);
 			if (element.Type == null)
-				element = ("global::Java.Lang.Object", value);
+				element = ("global::Java.Lang.Object", value, value);
 
 			ReturnType = new TypeReferenceWriter ($"global::System.Collections.Generic.IAsyncEnumerable<{element.Type}>");
 			Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.AsAsyncEnumerable<{element.Type}> ({target}, {value} => {element.Convert}, {token});");
