@@ -175,7 +175,7 @@ one shared macOS zip still covers both).
   `'$(_IsArm64Apple)' == 'true'` alongside the existing x86_64 item gated on
   `'$(_IsArm64Apple)' != 'true'`, plus a new `*HashMacOSArm64` property. Follow the existing
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
-  `_IsArm64Apple` is already computed in `Configuration.props`.
+  `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
 - For platform packages already in `_PlatformPackage`, update the `Include` (new package/revision
   string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
   extension-level suffix too when Google has published one for an API level that already uses it

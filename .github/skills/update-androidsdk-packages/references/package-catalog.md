@@ -27,8 +27,8 @@ channel as proof of a new stable release.
 
 ## Notes on Apple Silicon archives
 
-`_IsArm64Apple` (computed in `Configuration.props` from `RuntimeInformation.ProcessArchitecture`
-on a Darwin host) is the existing gate used to pick an arm64-specific archive when one exists
+`_IsArm64Apple` (computed in `src/androidsdk/androidsdk.targets` from the Darwin host and host
+architecture) is the existing gate used to pick an arm64-specific archive when one exists
 (emulator, system image, and — as of PR #12371 — cmdline-tools). When Google adds an arm64-specific
 archive for a package family that didn't have one before, mirror that same conditional pattern:
 an `'$(_IsArm64Apple)' != 'true'` item for the existing x86_64/generic macOS archive, and a new
