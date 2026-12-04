@@ -66,12 +66,17 @@ GUIDANCE
 echo ""
 echo "## Scan Data"
 echo "### Random C# source files in shipped code under src/ for general review (sample)"
-find src -name '*.cs' -type f \
+SOURCE_FILES=$(find src -name '*.cs' -type f \
     ! -path '*/obj/*' ! -path '*/bin/*' \
     ! -path '*/Tests/*' ! -path '*/Test/*' ! -path '*/tests/*' \
     ! -name '*.generated.cs' ! -name '*.Designer.cs' ! -name 'AssemblyInfo.cs' \
     ! -name '*Test.cs' ! -name '*Tests.cs' \
-    2>/dev/null | shuf -n 5
+    2>/dev/null | shuf -n 5)
+if [ -n "$SOURCE_FILES" ]; then
+    echo "$SOURCE_FILES"
+else
+    echo "None found"
+fi
 
 echo ""
 echo "### MSBuild task filesystem operations to investigate for working-directory races (sample)"
@@ -94,4 +99,9 @@ else
         echo "Filesystem scan failed (grep exit code $STATUS)" >&2
         exit "$STATUS"
     fi
+fi
+
+if [ -z "$SOURCE_FILES" ] && [ -z "$MATCHES" ]; then
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
 fi
