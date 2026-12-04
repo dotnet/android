@@ -107,6 +107,7 @@ namespace generator.SourceWriters
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
 			KotlinDataClassDeconstruct.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
+			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
 
 			context.ContextGeneratedMethods.Clear ();
 			context.ContextTypes.Pop ();

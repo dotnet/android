@@ -25,7 +25,8 @@ be available within the Command-Line environment.
     This will ensure that the build dependencies are installed, initialize
     the `external/android-api-docs` submodule, download NuGet dependencies,
     and perform other "preparatory" and pre-build tasks that need to be
-    performed.
+    performed. The submodule uses a shallow clone because the build only needs
+    its checked-out files.
 
  6. Build the project:
 
@@ -43,6 +44,11 @@ be available within the Command-Line environment.
 It is the Windows equivalent of [`make jenkins`](../unix/instructions.md).
 
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
+
+`ConfigureLocalWorkload` installs prerequisite workloads, then generates pack
+lists and packs templates in parallel. It skips `WorkloadDependencies.json`,
+which describes JDK and Android SDK requirements for external tools.
+`PackDotNet` still includes this file in the workload manifest package.
 
 Once an initial build succeeds, for incremental builds, you can simply do:
 

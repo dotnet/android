@@ -147,6 +147,7 @@ extern "C" void NativeAOT_OnInit (JNIEnv *env, jstring language, jstring filesDi
 	initArgs->maxGrefCount = static_cast<int>(AndroidSystem::get_max_gref_count ());
 	initArgs->initializeGCBridge = &GCBridge::initialize_callback;
 	initArgs->registerThreadDetach = &RuntimeEnvironment::register_thread_detach;
+	initArgs->gcBridgeProcessingActive = GCBridge::get_processing_active_flag ();
 	initArgs->grefIGCUserPeer = create_igc_user_peer_global_ref (env);
 	initArgs->jniRemappingData = load_nativeaot_remapping ();
 }
