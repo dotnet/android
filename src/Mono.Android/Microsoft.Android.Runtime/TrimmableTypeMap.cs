@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Runtime;
@@ -489,6 +490,9 @@ public class TrimmableTypeMap
 			unsafe {
 				// SAFETY: JNI owns the UTF-16 buffer until ReleaseStringChars below; copy only the reported length into the bounded destination.
 				char* chars = JniEnvironment.Strings.GetStringChars (name, null);
+				if (chars == null) {
+					ThrowGetStringCharsFailure ();
+				}
 				try {
 					var source = new ReadOnlySpan<char> (chars, length);
 					if (TryGetBuiltinJniTypeName (source, destination, out charsWritten)) {
@@ -504,6 +508,21 @@ public class TrimmableTypeMap
 		} finally {
 			JniObjectReference.Dispose (ref name, JniObjectReferenceOptions.CopyAndDispose);
 		}
+	}
+
+	[DoesNotReturn]
+	static void ThrowGetStringCharsFailure ()
+	{
+		var exception = JniEnvironment.Exceptions.ExceptionOccurred ();
+		if (exception.IsValid) {
+			JniEnvironment.Exceptions.ExceptionClear ();
+			var managedException = JniEnvironment.Runtime.GetExceptionForThrowable (ref exception, JniObjectReferenceOptions.CopyAndDispose);
+			if (managedException is not null) {
+				ExceptionDispatchInfo.Capture (managedException).Throw ();
+			}
+		}
+
+		throw new OutOfMemoryException ("JNI GetStringChars returned null without a pending Java exception.");
 	}
 
 	static bool TryGetBuiltinJniTypeName (scoped ReadOnlySpan<char> name, scoped Span<char> destination, out int charsWritten)
