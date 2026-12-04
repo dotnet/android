@@ -1,5 +1,40 @@
-This guide describes the current retained-typemap R8 pipeline, followed by
-historical notes from the original D8 and R8 integration.
+# Recommended Release settings
+
+For .NET for Android and the Android target of .NET MAUI, start with the
+project template's `Release` settings. Leave optimization overrides unset
+unless you have a specific size or startup goal, or need to meet a store
+requirement. For Google Play, publish a signed Android App Bundle (`.aab`)
+and check the [Google Play code optimization requirements][play-optimization].
+Those requirements depend on the size of your app's DEX code, and enabling
+R8 alone does not guarantee that your app meets them.
+
+## D8 and R8 do different jobs
+
+- **D8** compiles Java bytecode into Android DEX bytecode. It replaces `dx`
+  and is the default when you leave [`AndroidDexTool`][dex-tool] unset.
+- **R8** shrinks Java bytecode and produces DEX in the same step, so a separate
+  D8 pass is not needed. R8 replaces standalone ProGuard for this purpose.
+  `Release` alone does not turn on R8. Some configurations, such as trimmable
+  NativeAOT, enable it automatically.
+
+If you want to reduce Java code size, set [`AndroidLinkTool`][link-tool] to
+`r8` for Android `Release` builds. R8 does not trim managed .NET assemblies.
+It reads ProGuard-format rules: add any needed keep rules in a file with the
+[`ProguardConfiguration`][proguard-configuration] build action. Test the
+resulting `Release` build, especially code that accesses Java classes or
+members by name through reflection or JNI.
+
+If startup time is the goal, measure it separately. Compiling more managed
+code ahead of time can improve startup but increase app size. The relevant
+settings depend on the runtime; see [ReadyToRun][ready-to-run] for CoreCLR
+or [Mono AOT][mono-aot] for apps using Mono.
+
+[play-optimization]: https://learn.microsoft.com/dotnet/maui/android/deployment/publish-google-play#google-play-code-optimization-requirements
+[dex-tool]: ../docs-mobile/building-apps/build-properties.md#androiddextool
+[link-tool]: ../docs-mobile/building-apps/build-properties.md#androidlinktool
+[proguard-configuration]: ../docs-mobile/building-apps/build-items.md#proguardconfiguration
+[ready-to-run]: ../docs-mobile/building-apps/build-properties.md#publishreadytorun
+[mono-aot]: ../docs-mobile/building-apps/build-properties.md#runaotcompilation
 
 # Retained typemap type roots
 

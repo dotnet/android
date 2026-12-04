@@ -40,10 +40,21 @@ echo "## Scan Data"
 echo "### Postfix null-forgiving operator (\`!.\`, \`![\`, \`!;\`, \`!,\`, \`!)\`) in shipped code (sample)"
 # Match identifier-or-closing-bracket followed by '!' followed by . [ ; , or )
 # This intentionally excludes !=, !foo (prefix), and the start-of-line case.
-grep -rnP '[A-Za-z0-9_\)\]]\!(\.|\[|;|,|\))' \
+CANDIDATES=$(grep -rnP '[A-Za-z0-9_\)\]]\!(\.|\[|;|,|\))' \
     --include='*.cs' \
     --exclude-dir=obj --exclude-dir=bin \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='*.g.cs' \
-    src/ 2>/dev/null \
-  | shuf | head -20 \
-  || echo "None found"
+    src/ 2>/dev/null)
+STATUS=$?
+if [ "$STATUS" -gt 1 ]; then
+    echo "Null-forgiving scan failed (grep exit code $STATUS)" >&2
+    exit "$STATUS"
+fi
+
+if [ -z "$CANDIDATES" ]; then
+    echo "None found"
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
+fi
+
+printf '%s\n' "$CANDIDATES" | shuf -n 20

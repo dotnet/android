@@ -318,7 +318,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 		}
 
 		// class-parse attributes for Kotlin value classes, data classes and default arguments that the generator reads.
-		internal static readonly string [] KotlinClassAttributes = { "kotlin-inline-class", "kotlin-inline-class-underlying-jni-type", "kotlin-inline-class-has-init", "kotlin-data-class-components" };
+		internal static readonly string [] KotlinClassAttributes = { "kotlin-inline-class", "kotlin-inline-class-underlying-jni-type", "kotlin-inline-class-has-init", "kotlin-companion", "kotlin-data-class-components" };
 		internal static readonly string [] KotlinMethodAttributes = { "managedName", "kotlin-inline-class-return-jni-type", "kotlin-default-jni-signature", "kotlin-default-parameters", "kotlin-suspend-return-type" };
 		internal static readonly string [] KotlinParameterAttributes = { "kotlin-inline-class-jni-type", "kotlin-function-type" };
 

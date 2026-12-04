@@ -94,6 +94,7 @@
   </Target>
 
   <Target Name="PackLocalTemplates"
+      DependsOnTargets="_CreateLocalFrameworkLists"
       Inputs="@(_TemplatesInputs)"
       Outputs="@(_TemplatesOutputs)">
     <ItemGroup>
@@ -153,7 +154,7 @@
     <MakeDir Directories="$(_LocalAndroidManifestFolder)" />
     <MSBuild
         Projects="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.Android.proj"
-        Properties="WorkloadManifestJsonPath=$(_LocalAndroidManifestFolder)WorkloadManifest.json;WorkloadManifestTargetsPath=$(_LocalAndroidManifestFolder)WorkloadManifest.targets;WorkloadVersion=$(AndroidPackVersion)"
+        Properties="WorkloadManifestJsonPath=$(_LocalAndroidManifestFolder)WorkloadManifest.json;WorkloadManifestTargetsPath=$(_LocalAndroidManifestFolder)WorkloadManifest.targets;WorkloadVersion=$(AndroidPackVersion);_AndroidSkipWorkloadDependencies=true"
         Targets="_GenerateXAWorkloadContent"
     />
 
@@ -186,9 +187,22 @@
   </Target>
 
   <PropertyGroup>
-    <!-- Clean before installing the previous Android SDK. -->
-    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">CreateLocalFrameworkLists;CreateLocalRuntimeLists;DeleteExtractedWorkloadPacks;InstallManifestAndDependencies;PackLocalTemplates</ConfigureLocalWorkloadDependsOn>
+    <!-- Install before parallel SDK evaluations read workload manifests and packs. -->
+    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;InstallManifestAndDependencies;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
   </PropertyGroup>
+
+  <Target Name="_AndroidConfigureLocalWorkload">
+    <ItemGroup>
+      <_AndroidLocalWorkloadTargets Include="CreateLocalFrameworkLists;CreateLocalRuntimeLists;PackLocalTemplates" />
+      <_AndroidLocalWorkloadProjects Include="$(MSBuildProjectFullPath)"
+          AdditionalProperties="_AndroidLocalWorkloadTarget=%(_AndroidLocalWorkloadTargets.Identity)" />
+    </ItemGroup>
+    <!-- Different global properties give each independent step its own project instance. -->
+    <MSBuild Projects="@(_AndroidLocalWorkloadProjects)" Targets="_AndroidConfigureLocalWorkloadStep" BuildInParallel="true" />
+  </Target>
+
+  <Target Name="_AndroidConfigureLocalWorkloadStep" DependsOnTargets="$(_AndroidLocalWorkloadTarget)" />
+
   <Target Name="ConfigureLocalWorkload" DependsOnTargets="$(ConfigureLocalWorkloadDependsOn)" />
 
 </Project>

@@ -38,6 +38,7 @@ namespace Xamarin.Android.Tools.Bytecode
 
 					if (class_metadata != null) {
 						FixupClassVisibility (c, class_metadata);
+						c.IsKotlinCompanion = class_metadata.ObjectType == KotlinClassType.CompanionObject;
 
 						if (!c.AccessFlags.IsPubliclyVisible ())
 							continue;
