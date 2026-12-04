@@ -11,6 +11,7 @@ in the project directory is an AndroidGradleProject by default.
     <AndroidGradleDaemon Condition=" '$(AndroidGradleDaemon)' == '' ">true</AndroidGradleDaemon>
     <EnableDefaultAndroidGradleItems Condition=" '$(EnableDefaultAndroidGradleItems)' == '' ">$(EnableDefaultAndroidItems)</EnableDefaultAndroidGradleItems>
     <AndroidBindGradleSources Condition=" '$(AndroidBindGradleSources)' == '' ">true</AndroidBindGradleSources>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AndroidPackGradleDependencies</TargetsForTfmSpecificContentInPackage>
     <!--
     Gradle owns src/main/ when the project directory has a build file. AutoImport.props uses this
     property in default item excludes. MSBuild evaluates all properties before items, so the value
@@ -34,6 +35,7 @@ in the project directory is an AndroidGradleProject by default.
       <OutputPath></OutputPath>
       <Pack>true</Pack>
       <CreateAndroidLibrary>true</CreateAndroidLibrary>
+      <ResolveDependencies>true</ResolveDependencies>
       <Visible></Visible>
     </AndroidGradleProject>
   </ItemDefinitionGroup>
@@ -137,7 +139,7 @@ in the project directory is an AndroidGradleProject by default.
       <_GradleInputs Include="$(_AGPInitScriptPath)" Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And Exists('$(_AGPInitScriptPath)') " />
     </ItemGroup>
     <!-- Delete results that are not valid any more, so that _RunAndroidGradleProjects is out of date. -->
-    <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)" Condition=" '$(DesignTimeBuild)' != 'true' " />
+    <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)" ValidateOnly="true" Condition=" '$(DesignTimeBuild)' != 'true' " />
   </Target>
 
   <Target Name="_RunAndroidGradleProjects"
@@ -173,6 +175,7 @@ in the project directory is an AndroidGradleProject by default.
         DefaultNamespace="$(_AndroidGradleDefaultNamespace)"
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
         SyntheticModule="%(_AndroidGradleProjectsToRun._AndroidGradleSyntheticModule)"
+        ResolveDependencies="%(_AndroidGradleProjectsToRun.ResolveDependencies)"
         Daemon="$(AndroidGradleDaemon)" />
     <!-- Results that did not change keep their old timestamp. Touch them so the target is up to date. -->
     <Touch Files="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json')" />
@@ -188,10 +191,31 @@ in the project directory is an AndroidGradleProject by default.
   -->
   <Target Name="_ResolveAndroidGradleOutputs"
       Condition=" '@(AndroidGradleProject->Count())' != '0' "
-      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
-    <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)">
+      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_MavenRestore">
+    <PropertyGroup Condition=" '$(AndroidApplication)' != 'true' And '$(IsPackable)' == 'true' ">
+      <_AndroidGradlePackTargetsPath>$(IntermediateOutputPath)gradle-pack\$(PackageId).targets</_AndroidGradlePackTargetsPath>
+    </PropertyGroup>
+    <GetNuGetShortFolderName
+        Condition=" '$(_AndroidGradlePackTargetsPath)' != '' "
+        TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
+        TargetPlatformMoniker="$(TargetPlatformMoniker)">
+      <Output TaskParameter="NuGetShortFolderName" PropertyName="_AndroidGradlePackFramework" />
+    </GetNuGetShortFolderName>
+    <ResolveAndroidGradleOutputs
+        Projects="@(AndroidGradleProject)"
+        ExistingAndroidLibraries="@(AndroidLibrary)"
+        AndroidMavenLibraries="@(AndroidMavenLibrary)"
+        References="@(Reference);@(ReferencePath);@(_AndroidGradleProvidedArtifact)"
+        PackageReferences="@(PackageReference)"
+        ProjectAssetsFile="$(ProjectAssetsFile)"
+        PackTargetsPath="$(_AndroidGradlePackTargetsPath)"
+        PackDirectory="buildTransitive/$(_AndroidGradlePackFramework)"
+        PackageId="$(PackageId)">
       <Output TaskParameter="AndroidLibraries" ItemName="_AndroidGradleProjectLibraryOutputs" />
       <Output TaskParameter="AppOutputs" ItemName="_AndroidGradleProjectAppOutputs" />
+      <Output TaskParameter="RemovedAndroidLibraries" ItemName="_AndroidGradleRemovedLibraries" />
+      <Output TaskParameter="IgnoredJavaDependencies" ItemName="_AndroidGradleIgnoredJavaDependencies" />
+      <Output TaskParameter="PackageFiles" ItemName="_AndroidGradlePackageFiles" />
     </ResolveAndroidGradleOutputs>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
         Condition=" '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' " />
@@ -201,13 +225,25 @@ in the project directory is an AndroidGradleProject by default.
           Condition=" Exists('%(AndroidGradleProject.OutputPath)net-android-gradle.results.json') " />
       <FileWrites Include="@(_AndroidGradleResultsFile)" />
       <None Include="@(_AndroidGradleProjectAppOutputs)" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+      <AndroidLibrary Remove="@(_AndroidGradleRemovedLibraries)" />
       <AndroidLibrary Include="@(_AndroidGradleProjectLibraryOutputs)" />
+      <FileWrites Include="@(_AndroidGradlePackageFiles)" />
     </ItemGroup>
   </Target>
 
   <Target Name="_BuildAndroidGradleProjects"
       Condition=" '@(AndroidGradleProject->Count())' != '0' "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
+
+  <Target Name="AndroidGradleRestore" DependsOnTargets="_SetupDesignTimeBuildForBuild;_BuildAndroidGradleProjects" />
+
+  <Target Name="_AndroidPackGradleDependencies"
+      Condition=" '$(AndroidApplication)' != 'true' And '$(IsPackable)' == 'true' "
+      DependsOnTargets="_BuildAndroidGradleProjects">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_AndroidGradlePackageFiles)" />
+    </ItemGroup>
+  </Target>
 
   <!-- Visual Studio's fast up-to-date check builds the project when a Gradle input changes. -->
   <Target Name="_AndroidGradleUpToDateCheckInputs"

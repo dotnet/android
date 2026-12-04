@@ -1735,6 +1735,24 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XAGRDL1001", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string reporting a Gradle dependency newer than an existing Java dependency.
+        /// </summary>
+        public static string XAGRDL1003 {
+            get {
+                return ResourceManager.GetString("XAGRDL1003", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string reporting an already-bound Gradle API dependency.
+        /// </summary>
+        public static string XAGRDL1004 {
+            get {
+                return ResourceManager.GetString("XAGRDL1004", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Adding reference to Gradle output: &apos;{0}&apos;. The &apos;%(CreateAndroidLibrary)&apos; metadata can be set to &apos;false&apos; to opt out of this behavior..
