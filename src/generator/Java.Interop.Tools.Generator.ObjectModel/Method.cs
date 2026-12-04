@@ -35,6 +35,9 @@ namespace MonoDroid.Generation
 		public string KotlinInlineClassReturnJniType { get; set; }
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), or null.
 		public string KotlinSuspendReturnType { get; set; }
+		// A static Kotlin extension function, whose first parameter is the receiver.
+		public bool IsKotlinExtension { get; set; }
+		internal string KotlinExtensionReceiverType { get; set; }
 		public string PropertyNameOverride { get; set; }
 		public string Return { get; set; }
 		public bool ReturnNotNull { get; set; }
@@ -162,6 +165,8 @@ namespace MonoDroid.Generation
 			clone.ManagedReturn = ManagedReturn;
 			clone.KotlinInlineClassReturnJniType = KotlinInlineClassReturnJniType;
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
+			clone.IsKotlinExtension = IsKotlinExtension;
+			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
 			clone.PropertyNameOverride = PropertyNameOverride;
 			clone.Return = Return;
 			clone.ReturnNotNull = ReturnNotNull;

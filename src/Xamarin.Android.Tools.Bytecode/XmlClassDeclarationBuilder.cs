@@ -422,6 +422,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 				jniRet,
 				GetKotlinInlineClassReturnJniType (method),
 				method.KotlinSuspendReturnType != null ? new XAttribute ("kotlin-suspend-return-type", method.KotlinSuspendReturnType) : null,
+				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
+				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
 				new XAttribute ("static",       (method.AccessFlags & MethodAccessFlags.Static) != 0),
 				GetSynchronized (method),
 				new XAttribute ("visibility",   GetVisibility (method.AccessFlags)),
