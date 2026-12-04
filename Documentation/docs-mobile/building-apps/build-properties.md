@@ -307,7 +307,8 @@ A boolean property that controls whether an application project runs as
 a console application. A console application keeps `OutputType=Exe`, and
 `dotnet run` invokes its entry point (`Main` or top-level statements)
 through an instrumentation, forwarding the console output, arguments,
-and exit code.
+and exit code. The [`Run` target](build-targets.md#run) starts the application
+without passing arguments to `Main`, streaming output, or returning its exit code.
 
 By default, a C# project with `OutputType=Exe` is a console application
 when it has no `AndroidManifest.xml` and does not set `$(ApplicationId)`,
@@ -2134,6 +2135,9 @@ When `$(WaitForExit)` is not `false` (the default), `dotnet run` will:
 When `$(WaitForExit)` is `false`, `dotnet run` will simply launch the
 application and return immediately without waiting for the application to exit
 or streaming any output.
+
+For console applications, `$(WaitForExit)` must not be `false` when using `dotnet run`.
+The [`Run` target](build-targets.md#run) starts them without waiting.
 
 This property also controls whether `adb shell am instrument` is passed `-w`
 when the application is launched through its

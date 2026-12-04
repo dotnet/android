@@ -113,7 +113,7 @@ This file contains targets specific for Android application projects.
     <PropertyGroup Condition=" '$(_AndroidConsoleApplication)' == 'true' and '$(AndroidLaunchActivity)' == '' and '$(AndroidInstrumentation)' == '' ">
       <AndroidInstrumentation>net.dot.android.ConsoleInstrumentation</AndroidInstrumentation>
       <!-- Must be last: arguments after the separator, including those from `dotnet run`, go to Main. -->
-      <_AndroidRunConsoleArg>--console --</_AndroidRunConsoleArg>
+      <_AndroidRunConsoleArg Condition=" '$(_AndroidRunTarget)' != 'true' ">--console --</_AndroidRunConsoleArg>
     </PropertyGroup>
     <!-- $(AndroidUseInstrumentation), set by default by $(EnableMSTestRunner), takes precedence over a launchable activity. -->
     <GetAndroidActivityName
