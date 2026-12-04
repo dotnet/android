@@ -320,10 +320,38 @@ stages:
       parameters:
         condition: true
 
+# Windows MSBuild Tests Stage
+# Windows tests use packs and test assemblies from a Windows build, so they do not wait for mac_build.
+- stage: win_msbuild_dotnet
+  displayName: Windows MSBuild Tests
+  dependsOn: []
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'))
+  jobs:
+  - job: win_build
+    displayName: Windows > Build
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
+    timeoutInMinutes: 240
+    steps:
+    - checkout: self
+      submodules: recursive
+      persistCredentials: false
+
+    - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml
+      parameters:
+        buildResultArtifactName: Build Results - Windows Build
+        runTests: false
+        nugetArtifactName: $(WindowsNuGetArtifactName)
+        testAssembliesArtifactName: $(WindowsTestAssembliesArtifactName)
+        use1ESTemplate: false
+
   - job: win_msbuild_tests
     strategy:
       parallel: 7
     displayName: Windows > Tests > MSBuild
+    dependsOn: win_build
     pool:
       name: $(NetCorePublicPoolName)
       demands:
@@ -340,6 +368,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
         useAgentJdkPath: false
+        nugetArtifactName: $(WindowsNuGetArtifactName)
         use1ESTemplate: false
 
     # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
@@ -350,7 +379,7 @@ stages:
 
     - task: DownloadPipelineArtifact@2
       inputs:
-        artifactName: $(TestAssembliesArtifactName)
+        artifactName: $(WindowsTestAssembliesArtifactName)
         downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml

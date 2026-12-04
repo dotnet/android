@@ -4,6 +4,9 @@
 parameters:
   buildResultArtifactName: Build Results - Windows
   use1ESTemplate: true
+  runTests: true
+  nugetArtifactName: ''
+  testAssembliesArtifactName: ''
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -52,89 +55,120 @@ steps:
     displayName: Build Solution
     continueOnError: false
 
-- template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
-  parameters:
-    project: build-tools/create-packs/Microsoft.Android.Sdk.proj
-    arguments: >-
-      -t:ConfigureLocalWorkload -c $(XA.Build.Configuration) -v:n -p:RunningOnCI=false
-      -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\local-workload.binlog
-    displayName: Run ConfigureLocalWorkload target
-    continueOnError: false
+- ${{ if eq(parameters.runTests, true) }}:
+  - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+    parameters:
+      project: build-tools/create-packs/Microsoft.Android.Sdk.proj
+      arguments: >-
+        -t:ConfigureLocalWorkload -c $(XA.Build.Configuration) -v:n -p:RunningOnCI=false
+        -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\local-workload.binlog
+      displayName: Run ConfigureLocalWorkload target
+      continueOnError: false
 
-- template: /build-tools/automation/yaml-templates/log-disk-space.yaml
+  - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
 
-- template: /build-tools/automation/yaml-templates/install-dotnet-tool.yaml
-  parameters:
-    toolName: apkdiff
-    version: $(ApkDiffToolVersion)
+  - template: /build-tools/automation/yaml-templates/install-dotnet-tool.yaml
+    parameters:
+      toolName: apkdiff
+      version: $(ApkDiffToolVersion)
 
-- template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
-  parameters:
-    testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
-    testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
-    testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+  - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
+    parameters:
+      testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
+      testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
+      testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
 
-- template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
-  parameters:
-    command: test
-    project: src/Microsoft.Android.Sdk.Analysis/Tests/Microsoft.Android.Sdk.Analysis.Tests.csproj
-    arguments: -c $(XA.Build.Configuration) --report-trx --results-directory $(Agent.TempDirectory)/analysis-tests
-    displayName: Test Microsoft.Android.Sdk.Analysis $(XA.Build.Configuration)
+  - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
+    parameters:
+      command: test
+      project: src/Microsoft.Android.Sdk.Analysis/Tests/Microsoft.Android.Sdk.Analysis.Tests.csproj
+      arguments: -c $(XA.Build.Configuration) --report-trx --results-directory $(Agent.TempDirectory)/analysis-tests
+      displayName: Test Microsoft.Android.Sdk.Analysis $(XA.Build.Configuration)
+      continueOnError: true
+
+  - task: PublishTestResults@2
+    displayName: publish Microsoft.Android.Sdk.Analysis.Tests results
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: "$(Agent.TempDirectory)/analysis-tests/*.trx"
+      testRunTitle: Microsoft.Android.Sdk.Analysis.Tests
     continueOnError: true
 
-- task: PublishTestResults@2
-  displayName: publish Microsoft.Android.Sdk.Analysis.Tests results
-  inputs:
-    testResultsFormat: VSTest
-    testResultsFiles: "$(Agent.TempDirectory)/analysis-tests/*.trx"
-    testRunTitle: Microsoft.Android.Sdk.Analysis.Tests
-  continueOnError: true
+  - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
+    parameters:
+      command: test
+      project: src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj
+      arguments: -c $(XA.Build.Configuration) --report-trx --results-directory $(Agent.TempDirectory)/microsoft-android-build-tasks-tests
+      displayName: Test Microsoft.Android.Build.Tasks.Tests $(XA.Build.Configuration)
 
-- template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
-  parameters:
-    command: test
-    project: src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj
-    arguments: -c $(XA.Build.Configuration) --report-trx --results-directory $(Agent.TempDirectory)/microsoft-android-build-tasks-tests
-    displayName: Test Microsoft.Android.Build.Tasks.Tests $(XA.Build.Configuration)
+  - task: PublishTestResults@2
+    displayName: publish Microsoft.Android.Build.Tasks.Tests results
+    condition: always()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: "$(Agent.TempDirectory)/microsoft-android-build-tasks-tests/*.trx"
+      testRunTitle: Microsoft.Android.Build.Tasks.Tests
 
-- task: PublishTestResults@2
-  displayName: publish Microsoft.Android.Build.Tasks.Tests results
-  condition: always()
-  inputs:
-    testResultsFormat: VSTest
-    testResultsFiles: "$(Agent.TempDirectory)/microsoft-android-build-tasks-tests/*.trx"
-    testRunTitle: Microsoft.Android.Build.Tasks.Tests
+  - task: BatchScript@1
+    displayName: Test dotnet-local.cmd - create template
+    inputs:
+      filename: dotnet-local.cmd
+      arguments: new android -o "$(Build.StagingDirectory)\LocalWorkloadTest"
 
-- task: BatchScript@1
-  displayName: Test dotnet-local.cmd - create template
-  inputs:
-    filename: dotnet-local.cmd
-    arguments: new android -o "$(Build.StagingDirectory)\LocalWorkloadTest"
+  - task: BatchScript@1
+    displayName: Test dotnet-local.cmd - build template
+    inputs:
+      filename: dotnet-local.cmd
+      arguments: >-
+        build -v:n "$(Build.StagingDirectory)\LocalWorkloadTest"
+        -p:RestoreConfigFile="$(System.DefaultWorkingDirectory)\NuGet.config"
+        -p:AndroidSdkDirectory="$(USERPROFILE)\android-toolchain\sdk"
+        -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\build-template.binlog
 
-- task: BatchScript@1
-  displayName: Test dotnet-local.cmd - build template
-  inputs:
-    filename: dotnet-local.cmd
-    arguments: >-
-      build -v:n "$(Build.StagingDirectory)\LocalWorkloadTest"
-      -p:RestoreConfigFile="$(System.DefaultWorkingDirectory)\NuGet.config"
-      -p:AndroidSdkDirectory="$(USERPROFILE)\android-toolchain\sdk"
-      -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\build-template.binlog
+  - task: BatchScript@1
+    displayName: Shut down build servers
+    inputs:
+      filename: dotnet-local.cmd
+      arguments: build-server shutdown
 
-- task: BatchScript@1
-  displayName: Shut down build servers
-  inputs:
-    filename: dotnet-local.cmd
-    arguments: build-server shutdown
+  # Pack .nupkgs and extract workload packs to dotnet preview test directory
+  - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+    parameters:
+      project: Microsoft.Android.slnx
+      arguments: >-
+        -t:PackDotNet -c $(XA.Build.Configuration) -v:n
+        -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-pack.binlog
+      displayName: Test PackDotNet
+- ${{ else }}:
+  # Only create the .nupkgs; downstream test jobs install the workload themselves
+  - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+    parameters:
+      project: build-tools/create-packs/Microsoft.Android.Sdk.proj
+      arguments: >-
+        -t:CreateAllPacks -c $(XA.Build.Configuration) -v:n
+        -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-pack.binlog
+      displayName: Create packs
+      continueOnError: false
 
-# Pack .nupkgs and extract workload packs to dotnet preview test directory
-- template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
-  parameters:
-    project: Microsoft.Android.slnx
-    arguments: >-
-      -t:PackDotNet -c $(XA.Build.Configuration) -v:n
-      -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-pack.binlog
-    displayName: Test PackDotNet
+- ${{ if ne(parameters.nugetArtifactName, '') }}:
+  - task: DeleteFiles@1
+    displayName: Remove symbol packages
+    inputs:
+      SourceFolder: $(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\nuget-unsigned
+      Contents: '*.symbols.nupkg'
+
+  - task: PublishPipelineArtifact@1
+    displayName: upload nupkgs
+    inputs:
+      artifactName: ${{ parameters.nugetArtifactName }}
+      targetPath: $(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\nuget-unsigned
+
+- ${{ if ne(parameters.testAssembliesArtifactName, '') }}:
+  - task: PublishPipelineArtifact@1
+    displayName: upload test assemblies
+    inputs:
+      artifactName: ${{ parameters.testAssembliesArtifactName }}
+      targetPath: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)
 
 - template: /build-tools/automation/yaml-templates/upload-results.yaml
   parameters:

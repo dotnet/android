@@ -10,6 +10,7 @@ parameters:
   dotnetVersion: $(DotNetSdkVersion)
   installApkDiff: true
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
+  nugetArtifactName: $(NuGetArtifactName)
   repositoryAlias: 'self'
   commit: ''
   use1ESTemplate: false
@@ -31,4 +32,5 @@ steps:
     dotnetVersion: ${{ parameters.dotnetVersion }}
     installApkDiff: ${{ parameters.installApkDiff }}
     androidSdkPlatforms: ${{ parameters.androidSdkPlatforms }}
+    nugetArtifactName: ${{ parameters.nugetArtifactName }}
     use1ESTemplate: ${{ parameters.use1ESTemplate }}

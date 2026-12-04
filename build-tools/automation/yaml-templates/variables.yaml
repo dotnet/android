@@ -11,6 +11,10 @@ variables:
   value: installers-unsigned
 - name: TestAssembliesArtifactName
   value: test-assemblies
+- name: WindowsNuGetArtifactName
+  value: nuget-windows-unsigned
+- name: WindowsTestAssembliesArtifactName
+  value: test-assemblies-windows
 - name: ApkDiffToolVersion
   value: 0.0.17
 - name: BootsToolVersion

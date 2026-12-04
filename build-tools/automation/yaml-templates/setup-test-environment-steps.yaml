@@ -10,6 +10,7 @@ parameters:
   dotnetVersion: $(DotNetSdkVersion)
   installApkDiff: true
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
+  nugetArtifactName: $(NuGetArtifactName)
   use1ESTemplate: true
 
 steps:
@@ -76,7 +77,7 @@ steps:
 # Download and install .NET nupkgs
 - task: DownloadPipelineArtifact@2
   inputs:
-    artifactName: $(NuGetArtifactName)
+    artifactName: ${{ parameters.nugetArtifactName }}
     downloadPath: ${{ parameters.xaSourcePath }}/bin/Build${{ parameters.configuration }}/nuget-unsigned
 
 - task: DownloadPipelineArtifact@2
