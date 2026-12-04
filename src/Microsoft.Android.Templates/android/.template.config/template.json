@@ -15,7 +15,13 @@
       {
         "source": "./",
         "target": "./",
-        "copyOnly": "**/Resources/**/*.png"
+        "copyOnly": "**/Resources/**/*.png",
+        "modifiers": [
+          {
+            "condition": "(Framework == 'net11.0-android')",
+            "exclude": [ "build.gradle.kts" ]
+          }
+        ]
       }
   ],
   "preferNameDirectory": true,
