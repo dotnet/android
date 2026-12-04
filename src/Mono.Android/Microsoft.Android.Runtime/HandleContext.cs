@@ -121,6 +121,7 @@ internal struct HandleContext
 	/// </summary>
 	/// <remarks>
 	/// Slabs are never freed: the shared allocator is a process singleton, so its high-water mark is retained.
+	/// Each new slab doubles in size up to a cap, so the number of slabs scanned by <see cref="IsLive"/> stays small.
 	/// Free slots are reused through an intrusive free list linked through their <c>controlBlock</c> field.
 	/// </remarks>
 	internal sealed class Slabs
@@ -128,25 +129,27 @@ internal struct HandleContext
 		static readonly nuint Size = (nuint)Marshal.SizeOf<HandleContext> ();
 
 		// Declared after Size, which its constructor reads.
-		internal static readonly Slabs Shared = new (slotsPerSlab: 1024);
+		// 1,024 slots (24 KB on 64-bit) doubling to 65,536 slots (1.5 MB): one million contexts need 21 slabs.
+		internal static readonly Slabs Shared = new (initialSlotsPerSlab: 1024, maxSlotsPerSlab: 65536);
 
-		readonly nuint slotsPerSlab;
-		readonly nuint slabSize;
+		readonly nuint maxSlotsPerSlab;
+		nuint nextSlotsPerSlab;
 		readonly Lock allocationLock = new ();
 
 		// Replaced (never mutated) under allocationLock and read without a lock by IsLive.
-		nuint [] slabs = [];
+		Slab [] slabs = [];
 
 		// Guarded by allocationLock.
 		HandleContext* freeList;
 		nuint nextUnused;
 		nuint unusedEnd;
 
-		internal Slabs (int slotsPerSlab)
+		internal Slabs (int initialSlotsPerSlab, int maxSlotsPerSlab)
 		{
-			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (slotsPerSlab);
-			this.slotsPerSlab = (nuint) slotsPerSlab;
-			slabSize = this.slotsPerSlab * Size;
+			ArgumentOutOfRangeException.ThrowIfNegativeOrZero (initialSlotsPerSlab);
+			ArgumentOutOfRangeException.ThrowIfLessThan (maxSlotsPerSlab, initialSlotsPerSlab);
+			nextSlotsPerSlab = (nuint) initialSlotsPerSlab;
+			this.maxSlotsPerSlab = (nuint) maxSlotsPerSlab;
 		}
 
 		internal int SlabCount => Volatile.Read (ref slabs).Length;
@@ -161,11 +164,12 @@ internal struct HandleContext
 		internal bool IsLive (HandleContext* context)
 		{
 			nuint address = (nuint) context;
-			nuint [] current = Volatile.Read (ref slabs);
-			for (int i = 0; i < current.Length; i++) {
+			Slab [] current = Volatile.Read (ref slabs);
+			// Newest slabs are the largest, so they hold most contexts.
+			for (int i = current.Length - 1; i >= 0; i--) {
 				// Unsigned subtraction wraps for addresses below the slab, so one comparison checks both bounds.
-				nuint offset = address - current [i];
-				if (offset >= slabSize)
+				nuint offset = address - current [i].Start;
+				if (offset >= current [i].Length)
 					continue;
 				if (offset % Size != 0)
 					return false;
@@ -293,21 +297,26 @@ internal struct HandleContext
 		void AddSlab ()
 		{
 			unsafe {
-				// SAFETY: AllocZeroed owns slabSize bytes that are never freed; zeroed slots read as not in use until Alloc stores their handle.
-				void* memory = NativeMemory.AllocZeroed (slotsPerSlab, Size);
+				// SAFETY: AllocZeroed owns slots * Size bytes that are never freed; zeroed slots read as not in use until Alloc stores their handle.
+				nuint slots = nextSlotsPerSlab;
+				void* memory = NativeMemory.AllocZeroed (slots, Size);
 				if (memory == null) {
 					throw new OutOfMemoryException ("Failed to allocate memory for HandleContext slots.");
 				}
 
-				nuint [] current = slabs;
-				var grown = new nuint [current.Length + 1];
+				var slab = new Slab ((nuint) memory, slots * Size);
+				Slab [] current = slabs;
+				var grown = new Slab [current.Length + 1];
 				current.CopyTo (grown, 0);
-				grown [current.Length] = (nuint) memory;
+				grown [current.Length] = slab;
 				Volatile.Write (ref slabs, grown);
 
 				nextUnused = (nuint) memory;
-				unusedEnd = nextUnused + slabSize;
+				unusedEnd = nextUnused + slab.Length;
+				nextSlotsPerSlab = Math.Min (slots * 2, maxSlotsPerSlab);
 			}
 		}
+
+		readonly record struct Slab (nuint Start, nuint Length);
 	}
 }

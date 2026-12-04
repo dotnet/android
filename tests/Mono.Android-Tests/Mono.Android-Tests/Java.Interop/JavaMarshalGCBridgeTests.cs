@@ -121,7 +121,7 @@ public class JavaMarshalGCBridgeTests
 			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
 
 		// A private allocator keeps the test independent of peers registered by other threads.
-		var slabs = new HandleContext.Slabs (slotsPerSlab: 4);
+		var slabs = new HandleContext.Slabs (initialSlotsPerSlab: 4, maxSlotsPerSlab: 4);
 		using var peer = new Java.Interop.JavaObject ();
 		unsafe {
 			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
@@ -151,24 +151,24 @@ public class JavaMarshalGCBridgeTests
 		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
 			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
 
-		const int SlotsPerSlab = 4;
-		var slabs = new HandleContext.Slabs (SlotsPerSlab);
+		// Slabs of 2, 4, 8, 8 and 8 slots: growth doubles up to the cap, then repeats the capped size.
+		var slabs = new HandleContext.Slabs (initialSlotsPerSlab: 2, maxSlotsPerSlab: 8);
 		using var peer = new Java.Interop.JavaObject ();
-		var contexts = new IntPtr [(SlotsPerSlab * 2) + 1];
+		var contexts = new IntPtr [2 + 4 + 8 + 8 + 1];
 		unsafe {
 			// SAFETY: peer stays alive, so the bridge never reports these contexts; each is freed once, after its handle is retrieved.
 			for (int i = 0; i < contexts.Length; i++)
 				contexts [i] = (IntPtr) slabs.Alloc (peer);
 
-			Assert.AreEqual (3, slabs.SlabCount);
+			Assert.AreEqual (5, slabs.SlabCount);
 			Assert.AreEqual (contexts.Length, contexts.Distinct ().Count ());
 			Assert.IsTrue (contexts.All (c => slabs.IsLive ((HandleContext*) c)));
 
-			IntPtr reused = contexts [SlotsPerSlab];
+			IntPtr reused = contexts [10];
 			FreeContext (slabs, (HandleContext*) reused);
-			contexts [SlotsPerSlab] = (IntPtr) slabs.Alloc (peer);
-			Assert.AreEqual (reused, contexts [SlotsPerSlab], "A freed slot should be reused before the slabs grow.");
-			Assert.AreEqual (3, slabs.SlabCount);
+			contexts [10] = (IntPtr) slabs.Alloc (peer);
+			Assert.AreEqual (reused, contexts [10], "A freed slot should be reused before the slabs grow.");
+			Assert.AreEqual (5, slabs.SlabCount);
 
 			foreach (IntPtr context in contexts)
 				FreeContext (slabs, (HandleContext*) context);
