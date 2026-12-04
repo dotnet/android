@@ -19,6 +19,56 @@ namespace Xamarin.Android.Build.Tests
 	{
 		string GradleTestProjectDir = string.Empty;
 
+		[TestMethod]
+		public void SdkWrapperWithSingleBuildFile ()
+		{
+			var proj = new XamarinAndroidBindingProject {
+				Jars = {
+					new BuildItem (KnownProperties.AndroidGradleProject, "build.gradle.kts") {
+						TextContent = () => """plugins { id("com.android.library") }""",
+					},
+				},
+				Sources = {
+					new BuildItem.NoActionResource ("src/main/java/example/JavaGreeting.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """
+							package example;
+							public class JavaGreeting {
+							    public static String greet() { return KotlinGreeting.greet(); }
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
+						TextContent = () => """
+							package example
+							object KotlinGreeting {
+							    @JvmStatic fun greet(): String = "Hello from Kotlin"
+							}
+							""",
+					},
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => """
+							public class UseGradle {
+							    public string Greet() => Example.JavaGreeting.Greet() + Example.KotlinGreeting.Greet();
+							}
+							""",
+					},
+				},
+			};
+			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			proj.SetProperty ("RootNamespace", "Example.Native");
+			using var builder = CreateDllBuilder ();
+			Assert.IsTrue (builder.Build (proj), "A build.gradle.kts with only a plugin declaration must build and bind Java and Kotlin.");
+			string directory = Path.Combine (Root, builder.ProjectDirectory);
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew.bat")));
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew")));
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "settings.gradle.kts")));
+			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".gradle")));
+			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".kotlin")));
+			Assert.IsTrue (builder.Clean (proj), "Clean must not configure the boilerplate-free Gradle project.");
+			Assert.IsTrue (builder.Build (proj), "Building after Clean must recreate the synthetic root.");
+		}
+
 		[TestInitialize]
 		public void GradleTestSetUp ()
 		{
@@ -459,8 +509,8 @@ $@"<Project>
 			using var builder = CreateDllBuilder ();
 			builder.ThrowOnBuildFailure = false;
 			Assert.IsFalse (builder.Build (proj), "Build should have failed.");
-			StringAssertEx.Contains ("error XAGRDL1000", builder.LastBuildOutput);
-			StringAssertEx.Contains ($"Executable 'gradlew' not found in project directory '{invalidProjectPath}{Path.DirectorySeparatorChar}'. Please ensure the path to your Gradle project folder is correct", builder.LastBuildOutput);
+			StringAssertEx.Contains ("error XA0116", builder.LastBuildOutput);
+			StringAssertEx.Contains (Path.Combine (invalidProjectPath, "build.gradle.kts"), builder.LastBuildOutput);
 		}
 
 		[TestMethod]
@@ -489,7 +539,7 @@ $@"<Project>
 			using var builder = CreateDllBuilder ();
 			builder.ThrowOnBuildFailure = false;
 			Assert.IsFalse (builder.Build (proj), "Build should have failed.");
-			StringAssertEx.Contains ("error MSB3073", builder.LastBuildOutput);
+			StringAssertEx.Contains ("error XAGRDL1001", builder.LastBuildOutput);
 			StringAssertEx.Contains ($"'{invalidModuleName}' not found in root project '{TestName}'", builder.LastBuildOutput);
 		}
 

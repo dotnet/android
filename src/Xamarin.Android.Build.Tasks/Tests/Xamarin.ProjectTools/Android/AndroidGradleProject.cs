@@ -64,6 +64,8 @@ android.useAndroidX=true
 						@"distributionUrl=.*",
 						$@"distributionUrl=https\://services.gradle.org/distributions/gradle-{GradleVersion}-bin.zip"
 					);
+					// The repository checksum only describes its pinned distribution.
+					content = System.Text.RegularExpressions.Regex.Replace (content, @"(?m)^distributionSha256Sum=.*\r?\n?", "");
 					File.WriteAllText (wrapperPropertiesPath, content);
 				}
 			}

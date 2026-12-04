@@ -2,6 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using System.Collections.Generic;
+using Microsoft.Android.Tasks;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -16,11 +20,6 @@ public class AndroidGradleTargetsTests : BaseTest
 	[DataRow ("feature$HOME")]
 	public void CleanThenBuildPassesLiteralPathsAndResolvedSdkEnvironment (string moduleName)
 	{
-		if (OperatingSystem.IsWindows ()) {
-			Assert.Inconclusive ("The fake Gradle wrapper is a POSIX shell script.");
-			return;
-		}
-
 		string directory = Path.Combine (Root, "temp", TestName, "gradle $HOME `echo x` %PATH% apostrophe's");
 		string gradleProject = Path.Combine (directory, "lib");
 		string sdk = Path.Combine (directory, "sdk");
@@ -35,12 +34,20 @@ public class AndroidGradleTargetsTests : BaseTest
 		}
 		string buildGradle = Path.Combine (gradleProject, "build.gradle.kts");
 		File.WriteAllText (buildGradle, "");
+		File.WriteAllText (Path.Combine (gradleProject, "settings.gradle.kts"), "");
 		string initScript = Path.Combine (directory, "init.gradle.kts");
 		if (File.Exists (initScript)) {
 			File.Delete (initScript);
 		}
-		string wrapper = Path.Combine (gradleProject, "gradlew");
-		File.WriteAllText (wrapper, """
+		string wrapper = Path.Combine (gradleProject, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
+		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
+			@echo off
+			>> "%~dp0invocations.log" echo ANDROID_HOME=%ANDROID_HOME%
+			>> "%~dp0invocations.log" echo JAVA_HOME=%JAVA_HOME%
+			>> "%~dp0invocations.log" echo ARGS=%*
+			>> "%~dp0invocations.log" echo END
+
+			""" : """
 			#!/bin/sh
 			{
 				printf 'ANDROID_HOME=%s\n' "$ANDROID_HOME"
@@ -52,7 +59,9 @@ public class AndroidGradleTargetsTests : BaseTest
 			} >> "$(dirname "$0")/invocations.log"
 
 			""");
-		File.SetUnixFileMode (wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+		if (!OperatingSystem.IsWindows ()) {
+			File.SetUnixFileMode (wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+		}
 
 		string targets = Path.Combine (NativeAotBootstrapTestTools.FindRepositoryRoot (), "src", "Xamarin.Android.Build.Tasks",
 			"MSBuild", "Xamarin", "Android", "Microsoft.Android.Sdk.Bindings.Gradle.targets");
@@ -61,7 +70,14 @@ public class AndroidGradleTargetsTests : BaseTest
 		// Paths come from $(MSBuildProjectDirectory), as in real projects, so MSBuild keeps special characters escaped.
 		new XDocument (
 			new XElement ("Project",
+				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (PrepareAndroidGradleProjects).FullName),
+					new XAttribute ("AssemblyFile", typeof (PrepareAndroidGradleProjects).Assembly.Location), new XAttribute ("Runtime", "NET")),
+				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (RunAndroidGradle).FullName),
+					new XAttribute ("AssemblyFile", typeof (RunAndroidGradle).Assembly.Location), new XAttribute ("Runtime", "NET")),
 				new XElement ("PropertyGroup",
+					new XElement ("AndroidGradlePluginVersion", "9.5.1"),
+					new XElement ("AndroidGradleKotlinVersion", "2.4.21"),
+					new XElement ("AndroidGradleDaemon", "false"),
 					new XElement ("IntermediateOutputPath", "obj/"),
 					new XElement ("_AndroidStampDirectory", "$(MSBuildProjectDirectory)/stamp/"),
 					new XElement ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)/init.gradle.kts")),
@@ -83,37 +99,95 @@ public class AndroidGradleTargetsTests : BaseTest
 			.Save (project);
 
 		string dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
-		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:Clean;Build", "-v:normal", "-nr:false");
+		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:Clean;Build", "-v:normal", "-nr:false", "-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288");
 		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
 
 		Assert.IsTrue (File.Exists (log), "The wrapper path must reach the shell literally.\n" + result.Output);
-		var invocations = File.ReadAllText (log).Split ("END\n", StringSplitOptions.RemoveEmptyEntries)
+		var invocations = File.ReadAllText (log).Replace ("\r\n", "\n").Split ("END\n", StringSplitOptions.RemoveEmptyEntries)
 			.Select (i => i.Split ('\n', StringSplitOptions.RemoveEmptyEntries))
 			.ToArray ();
-		Assert.AreEqual (2, invocations.Length, File.ReadAllText (log));
+		Assert.AreEqual (1, invocations.Length, File.ReadAllText (log));
 
-		AssertInvocation (invocations [0], "clean", hasInitScript: false);
-		AssertInvocation (invocations [1], "assembleRelease", hasInitScript: true);
-		Assert.Contains ($"ANDROID_HOME={sdk}", invocations [1], "assemble must see the SDK resolved after Clean ran.");
-		Assert.Contains ($"JAVA_HOME={jdk}", invocations [1], "assemble must see the JDK resolved after Clean ran.");
+		AssertInvocation (invocations [0], "assembleRelease");
+		Assert.Contains ($"ANDROID_HOME={sdk}".Replace ('\\', '/'), invocations [0].Select (l => l.Replace ('\\', '/')), "assemble must see the SDK resolved after Clean ran.");
+		Assert.Contains ($"JAVA_HOME={jdk}".Replace ('\\', '/'), invocations [0].Select (l => l.Replace ('\\', '/')), "assemble must see the JDK resolved after Clean ran.");
 
-		void AssertInvocation (string [] lines, string task, bool hasInitScript)
+		void AssertInvocation (string [] lines, string task)
 		{
 			if (moduleName.Length != 0) {
 				task = $"{moduleName}:{task}";
 			}
-			var args = lines.Where (l => l.StartsWith ("ARG=", StringComparison.Ordinal)).Select (l => l.Substring (4)).ToArray ();
+			var args = OperatingSystem.IsWindows () ?
+				System.Text.RegularExpressions.Regex.Matches (lines.Single (l => l.StartsWith ("ARGS=", StringComparison.Ordinal)), "\"([^\"]*)\"")
+					.Select (m => m.Groups [1].Value).ToArray () :
+				lines.Where (l => l.StartsWith ("ARG=", StringComparison.Ordinal)).Select (l => l.Substring (4)).ToArray ();
 			Assert.AreEqual (task, args [0], string.Join ("\n", lines));
-			if (!hasInitScript) {
-				Assert.AreSequenceEqual (new [] { task, "--no-daemon" }, args);
-				return;
+			Assert.Contains ("--project-cache-dir", args);
+			Assert.Contains ("--console=plain", args);
+			Assert.Contains ("--no-daemon", args);
+			Assert.Contains ("--init-script", args);
+			Assert.IsTrue (args.Any (a => a.Replace ('\\', '/') == initScript.Replace ('\\', '/')), string.Join ("\n", args));
+			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
+			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);
+		}
+	}
+
+	[TestMethod]
+	[DataRow ("sdk", false)]
+	[DataRow ("local", false)]
+	[DataRow ("explicit", false)]
+	[DataRow ("sdk", true)]
+	public void PrepareWrapperAndRoot (string source, bool localSettings)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			string sdk = Path.Combine (directory, "sdk");
+			string explicitWrapper = Path.Combine (directory, "wrapper");
+			Directory.CreateDirectory (sdk);
+			Directory.CreateDirectory (explicitWrapper);
+			string tool = OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew";
+			File.WriteAllText (Path.Combine (sdk, tool), "");
+			if (source != "sdk") {
+				File.WriteAllText (Path.Combine (directory, tool), "");
 			}
-			Assert.AreEqual (5, args.Length, string.Join ("\n", lines));
-			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={intermediate}gradle/{moduleName}Release-", args [1]);
-			Assert.EndsWith ("/.", args [1]);
-			Assert.AreEqual ("--init-script", args [2]);
-			Assert.AreEqual (initScript, args [3]);
-			Assert.AreEqual ("--no-daemon", args [4]);
+			if (source == "explicit") {
+				File.WriteAllText (Path.Combine (explicitWrapper, tool), "");
+			}
+			if (localSettings) {
+				File.WriteAllText (Path.Combine (directory, "settings.gradle.kts"), "");
+			}
+			var project = new TaskItem ("build.gradle.kts");
+			File.WriteAllText (Path.Combine (directory, project.ItemSpec), "");
+			project.SetMetadata ("OutputPath", "obj/gradle");
+			project.SetMetadata ("Configuration", "Release");
+			var task = new PrepareAndroidGradleProjects {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [project],
+				SdkWrapperDirectory = sdk,
+				WrapperDirectory = source == "explicit" ? explicitWrapper : null,
+				PluginVersion = "9.5.1",
+				KotlinVersion = "2.4.21",
+				RepositoryUrl = "https://example.invalid/maven",
+			};
+			Assert.IsTrue (task.Execute ());
+			var preparedProjects = task.PreparedProjects;
+			Assert.IsNotNull (preparedProjects);
+			var prepared = preparedProjects.Single ();
+			Assert.AreEqual (Path.Combine (source == "sdk" ? sdk : source == "local" ? directory : explicitWrapper, tool),
+				prepared.GetMetadata ("_AndroidGradleWrapperPath"));
+			string root = localSettings ? directory : Path.Combine (directory, "obj", "gradle", "root");
+			Assert.AreEqual (root, prepared.GetMetadata ("_AndroidGradleProjectDirectory"));
+			Assert.AreEqual (localSettings ? "assembleRelease" : "module:assembleRelease", prepared.GetMetadata ("_AndroidGradleAssembleTask"));
+			if (!localSettings) {
+				string settings = File.ReadAllText (Path.Combine (root, "settings.gradle.kts"));
+				Assert.Contains ("https://example.invalid/maven", settings);
+				Assert.Contains (directory.Replace ('\\', '/'), settings);
+				Assert.Contains ("buildFileName = \"build.gradle.kts\"", settings);
+				Assert.Contains ("2.4.21", File.ReadAllText (Path.Combine (root, "build.gradle.kts")));
+			}
+		} finally {
+			Directory.Delete (directory, recursive: true);
 		}
 	}
 }
