@@ -136,6 +136,53 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		[DoNotParallelize]
+		public async Task CheckCertificateRevocationList_RejectsWhenUnhandledExceptionIsHandled (bool trustedIssuer)
+		{
+			using var revocationServer = LocalRevocationServer.Start (revoked: trustedIssuer);
+			using var handler = CreateRevocationHandler (revocationServer, checkRevocation: true);
+			if (!trustedIssuer) {
+				handler.TrustedCerts = null;
+			}
+
+			var listener = new TcpListener (IPAddress.Loopback, 0);
+			listener.Start ();
+			int port = ((IPEndPoint) listener.LocalEndpoint).Port;
+			var receivedTask = Task.Run (async () => {
+				using var connection = await listener.AcceptTcpClientAsync ();
+				using var ssl = new SslStream (connection.GetStream (), leaveInnerStreamOpen: false);
+				try {
+					await ssl.AuthenticateAsServerAsync (revocationServer.ServerCertificate, clientCertificateRequired: false, enabledSslProtocols: System.Security.Authentication.SslProtocols.None, checkCertificateRevocation: false);
+					return await ssl.ReadAsync (new byte [1]);
+				} catch (System.Security.Authentication.AuthenticationException) {
+					return 0;
+				} catch (IOException) {
+					return 0;
+				}
+			});
+			using var client = new HttpClient (handler);
+			using var request = new HttpRequestMessage (HttpMethod.Post, $"https://localhost:{port}/probe") { Content = new StringContent ("body") };
+			request.Headers.TryAddWithoutValidation ("Authorization", "Bearer REVOCATION-HEADER-PROBE");
+			request.Headers.TryAddWithoutValidation ("X-Padding", new string ('A', 16384));
+			EventHandler<RaiseThrowableEventArgs> markHandled = (sender, args) => args.Handled = true;
+
+			AndroidEnvironment.UnhandledExceptionRaiser += markHandled;
+			try {
+				await Assert.ThrowsAsync<HttpRequestException> (() => client.SendAsync (request));
+				listener.Stop ();
+				Assert.AreEqual (0, await receivedTask, "The rejected server must not receive any HTTP request bytes.");
+				if (trustedIssuer) {
+					Assert.IsGreaterThan (0, revocationServer.CrlRequests, "The revoked certificate must reach the revocation checker.");
+				}
+			} finally {
+				AndroidEnvironment.UnhandledExceptionRaiser -= markHandled;
+				listener.Stop ();
+			}
+		}
+
+		[TestMethod]
 		public async Task CheckCertificateRevocationList_RejectsRevokedIntermediate ()
 		{
 			if (!OperatingSystem.IsAndroidVersionAtLeast (24)) {
@@ -211,7 +258,7 @@ namespace Xamarin.Android.NetTests
 				called = true;
 				Assert.AreEqual (checkRevocation && revoked ? SslPolicyErrors.RemoteCertificateChainErrors : SslPolicyErrors.None, errors);
 				Assert.IsNotNull (chain);
-				Assert.AreEqual (checkRevocation ? X509RevocationMode.Online : X509RevocationMode.NoCheck, chain.ChainPolicy.RevocationMode);
+				Assert.AreEqual (X509RevocationMode.Online, chain.ChainPolicy.RevocationMode);
 				return accept;
 			};
 			using var client = new HttpClient (handler);
@@ -271,6 +318,40 @@ namespace Xamarin.Android.NetTests
 				return Javax.Net.Ssl.HttpsURLConnection.DefaultSSLSocketFactory
 					?? throw new InvalidOperationException ("The default SSL socket factory was not available.");
 			}
+		}
+
+		sealed class StandardOnlyTrustManager : Java.Lang.Object, Javax.Net.Ssl.IX509TrustManager
+		{
+			public void CheckClientTrusted (Java.Security.Cert.X509Certificate[] chain, string authType)
+			{
+			}
+
+			public void CheckServerTrusted (Java.Security.Cert.X509Certificate[] chain, string authType)
+			{
+			}
+
+			public Java.Security.Cert.X509Certificate[] GetAcceptedIssuers () => [];
+		}
+
+		[TestMethod]
+		public void CheckCertificateRevocationList_RejectsUnsupportedCustomTrustManager ()
+		{
+			using var server = LocalHttpsServer.Start ();
+			using var stream = new MemoryStream (server.CertificateData);
+			using var factory = Java.Security.Cert.CertificateFactory.GetInstance ("X.509")
+				?? throw new InvalidOperationException ("Failed to create the test X.509 certificate factory.");
+			using var certificate = factory.GenerateCertificate (stream)?.JavaCast<Java.Security.Cert.X509Certificate> ()
+				?? throw new InvalidOperationException ("Failed to load the test certificate.");
+			using var request = new HttpRequestMessage (HttpMethod.Get, server.OkUri);
+			using var trustManager = new StandardOnlyTrustManager ();
+			var trustManagers = ServerCertificateCustomValidator.ReplaceX509TrustManager (
+				new Javax.Net.Ssl.ITrustManager[] { trustManager }, request, true, null);
+			if (Array.Find (trustManagers, manager => manager is Javax.Net.Ssl.IX509TrustManager) is not Javax.Net.Ssl.IX509TrustManager wrappedManager) {
+				throw new InvalidOperationException ("The test X.509 trust manager was not available.");
+			}
+
+			var exception = Assert.ThrowsExactly<InvalidOperationException> (() => wrappedManager.CheckServerTrusted ([certificate], "RSA"));
+			Assert.Contains ("hostname-aware checkServerTrusted", exception.Message);
 		}
 
 		[TestMethod]

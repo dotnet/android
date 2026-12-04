@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Net.Security;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography.X509Certificates;
 
 using Android.OS;
@@ -62,11 +63,31 @@ namespace Xamarin.Android.Net
 			{
 				ArgumentNullException.ThrowIfNull (javaChain);
 				ArgumentNullException.ThrowIfNull (authType);
+				try {
+					Validate (javaChain, authType);
+				} catch (Exception ex) {
+					// TLS must observe certificate failures even when an UnhandledExceptionRaiser subscriber handles them.
+					AndroidEnvironment.MarkExceptionForJniPropagation (ex);
+					throw;
+				}
+			}
+
+			void Validate (JavaX509Certificate[] javaChain, string authType)
+			{
 				var sslPolicyErrors = SslPolicyErrors.None;
 
 				try {
-					using var trustManagerExtensions = new X509TrustManagerExtensions (_internalTrustManager);
-					var trustedChain = trustManagerExtensions.CheckServerTrusted (javaChain, authType, _request.RequestUri?.Host);
+					X509TrustManagerExtensions trustManagerExtensions;
+					try {
+						trustManagerExtensions = new X509TrustManagerExtensions (_internalTrustManager);
+					} catch (Java.Lang.IllegalArgumentException ex) when (_checkCertificateRevocationList) {
+						throw new InvalidOperationException ("The configured trust manager must support Android's hostname-aware checkServerTrusted method when certificate revocation checking is enabled.", ex);
+					}
+
+					IList<JavaX509Certificate>? trustedChain;
+					using (trustManagerExtensions) {
+						trustedChain = trustManagerExtensions.CheckServerTrusted (javaChain, authType, _request.RequestUri?.Host);
+					}
 					if (_checkCertificateRevocationList) {
 						CheckRevocation (trustedChain ?? throw new JavaCertificateException ("The verified certificate chain was not available."));
 					}
@@ -91,7 +112,7 @@ namespace Xamarin.Android.Net
 					sslPolicyErrors |= SslPolicyErrors.RemoteCertificateNameMismatch;
 				}
 
-				if (!_serverCertificateCustomValidationCallback (_request, certificate, CreateChain (certificates, _checkCertificateRevocationList), sslPolicyErrors)) {
+				if (!_serverCertificateCustomValidationCallback (_request, certificate, CreateChain (certificates), sslPolicyErrors)) {
 					throw new JavaCertificateException ("The remote certificate was rejected by the provided RemoteCertificateValidationCallback.");
 				}
 			}
@@ -154,12 +175,12 @@ namespace Xamarin.Android.Net
 				return hostnameVerifier.Verify(_request.RequestUri?.Host, sslSession);
 			}
 
-			private static X509Chain CreateChain (X509Certificate2[] certificates, bool checkCertificateRevocationList)
+			private static X509Chain CreateChain (X509Certificate2[] certificates)
 			{
 				// the chain initialization is based on dotnet/runtime implementation in System.Net.Security.SecureChannel
 				var chain = new X509Chain ();
 
-				chain.ChainPolicy.RevocationMode = checkCertificateRevocationList ? X509RevocationMode.Online : X509RevocationMode.NoCheck;
+				chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
 				chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 
 				chain.ChainPolicy.ExtraStore.AddRange (certificates);

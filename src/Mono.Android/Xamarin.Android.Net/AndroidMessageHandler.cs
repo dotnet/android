@@ -685,6 +685,10 @@ namespace Xamarin.Android.Net
 		/// certificates using OCSP or CRLs. The trust anchor is excluded. Failure to establish
 		/// revocation status rejects the certificate unless a custom validation callback accepts it.
 		/// Requires Android API 24 or later and a provider supporting PKIX revocation checking.
+		/// Custom trust managers returned by <see cref="ConfigureTrustManagerFactory"/> must support
+		/// Android's hostname-aware <c>checkServerTrusted</c> method. On Android 16 and later, connections
+		/// requiring certificate transparency may fail if their SCT or OCSP data is available only through
+		/// TLS stapling.
 		/// Cannot be combined with a custom SSL socket factory.
 		/// </remarks>
 		public bool CheckCertificateRevocationList { get; set; } = false;
@@ -1667,9 +1671,6 @@ namespace Xamarin.Android.Net
 		{
 			if (httpsConnection == null)
 				return;
-			if (CheckCertificateRevocationList && !OperatingSystem.IsAndroidVersionAtLeast (24)) {
-				throw new PlatformNotSupportedException ("Certificate revocation checking requires Android API 24 or later.");
-			}
 
 			var socketFactory = ConfigureCustomSSLSocketFactory (httpsConnection);
 			if (socketFactory != null) {

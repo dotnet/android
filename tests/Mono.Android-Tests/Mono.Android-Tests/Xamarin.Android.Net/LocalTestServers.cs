@@ -492,7 +492,7 @@ namespace Xamarin.Android.NetTests {
 
 	sealed class LocalHttpsServer : LocalHttpServer
 	{
-		readonly RSA? certificateKey;
+		readonly RSA certificateKey;
 		readonly X509Certificate2 certificate;
 		readonly bool clientCertificateRequired;
 
