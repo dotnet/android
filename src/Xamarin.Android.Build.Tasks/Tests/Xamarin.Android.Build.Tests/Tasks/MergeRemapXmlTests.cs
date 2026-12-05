@@ -15,7 +15,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests.Tasks
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class MergeRemapXmlTests : BaseTest
 	{
 		[TestMethod]
