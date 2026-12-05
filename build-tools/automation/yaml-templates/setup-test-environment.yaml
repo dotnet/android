@@ -9,6 +9,8 @@ parameters:
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
   repositoryAlias: 'self'
   commit: ''
+  installEmulator: true
+  useAndroidArchivesCache: true
   use1ESTemplate: true
 
 steps:
@@ -37,3 +39,5 @@ steps:
     installApkDiff: ${{ parameters.installApkDiff }}
     androidSdkPlatforms: ${{ parameters.androidSdkPlatforms }}
     use1ESTemplate: ${{ parameters.use1ESTemplate }}
+    installEmulator: ${{ parameters.installEmulator }}
+    useAndroidArchivesCache: ${{ parameters.useAndroidArchivesCache }}

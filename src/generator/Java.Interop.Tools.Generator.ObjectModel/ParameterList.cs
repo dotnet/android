@@ -27,6 +27,8 @@ namespace MonoDroid.Generation {
 			get { return items [idx]; }
 		}
 
+		internal void Replace (int index, Parameter parameter) => items [index] = parameter;
+
 		public IEnumerator<Parameter> GetEnumerator ()
 		{
 			return items.GetEnumerator ();

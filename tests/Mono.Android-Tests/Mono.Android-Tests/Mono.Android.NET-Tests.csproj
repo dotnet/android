@@ -139,6 +139,7 @@
     <Compile Include="Java.Interop\KotlinDataClassTests.cs" />
     <Compile Include="Java.Interop\KotlinDefaultArgumentTests.cs" />
     <Compile Include="Java.Interop\KotlinFlowTests.cs" />
+    <Compile Include="Java.Interop\KotlinExtensionMethodTests.cs" />
     <Compile Include="Java.Interop\KotlinFunctionTypeTests.cs" />
     <Compile Include="Java.Interop\KotlinValueClassTests.cs" />
     <Compile Include="Java.Interop\ManagedObjectProxyTests.cs" />

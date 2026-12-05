@@ -14,7 +14,7 @@ namespace generatortests
 		const string Token = "global::System.Threading.CancellationToken cancellationToken = default";
 
 		// In a real build, these types come from the Kotlin standard library binding.
-		const string KotlinStdLib =
+		internal const string KotlinStdLib =
 			"<package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
 			"<interface abstract='true' deprecated='not deprecated' final='false' name='Continuation' static='false' visibility='public' jni-signature='Lkotlin/coroutines/Continuation;' />" +
 			"<interface abstract='true' deprecated='not deprecated' final='false' name='CoroutineContext' static='false' visibility='public' jni-signature='Lkotlin/coroutines/CoroutineContext;' />" +

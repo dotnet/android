@@ -401,6 +401,8 @@ namespace MonoDroid.Generation
 				KotlinInlineClassReturnJniType = elem.Attribute ("kotlin-inline-class-return-jni-type") != null ? elem.XGetAttribute ("kotlin-inline-class-return-jni-type") : null,
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
+				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
+				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
 				PropertyNameOverride = elem.XGetAttribute ("propertyName"),
 				Return = elem.XGetAttribute ("return"),
 				ReturnNotNull = elem.XGetAttribute ("return-not-null") == "true",
