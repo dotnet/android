@@ -109,6 +109,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\build-tools\gradle\gradlew;..\..\build-tools\gradle\gradlew.bat;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.jar;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.properties">
+      <Link>gradle\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>gradle\%(Filename)%(Extension)</TargetPath>
+      <TargetPath Condition=" '%(Extension)' == '.jar' Or '%(Extension)' == '.properties' ">gradle\gradle\wrapper\%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Microsoft.Android.Sdk\PreserveLists\*.xml">
       <Link>..\PreserveLists\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
