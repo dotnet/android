@@ -84,6 +84,9 @@ steps:
   displayName: make jenkins
   retryCountOnTaskFailure: 1
   condition: and(succeeded(), or(ne(variables['AlreadyBuiltLinuxSdk'], 'true'), ne(variables['AlreadyBuiltLinuxSdkSymbols'], 'true')))
+  env:
+    # The build agent never boots an emulator; skip the emulator and system image archives
+    AndroidSdkInstallEmulator: false
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

@@ -10,11 +10,19 @@
 # retry downloads a fresh copy. Change the cache namespace when an immutable
 # cache needs to be discarded.
 #
+# Set `useCache: false` on persistent agents (e.g. AcesShared) that keep
+# $HOME/android-archives between runs: restoring the cache there only adds
+# a multi-GB download.
+#
 # See: https://learn.microsoft.com/azure/devops/pipelines/release/caching
 
 parameters:
   xaSourcePath: $(System.DefaultWorkingDirectory)/android
   condition: succeeded()
+  useCache: true
+  # Jobs that download different sets of archives must use different scopes.
+  # A cache key is immutable, so the first job to save it decides its contents.
+  scope: build
 
 steps:
 - script: echo "##vso[task.setvariable variable=ANDROID_ARCHIVES_DIR]$HOME/android-archives"
@@ -28,15 +36,15 @@ steps:
   condition: and(${{ parameters.condition }}, eq(variables['Agent.OS'], 'Windows_NT'))
 
 # Key off every file that defines what gets downloaded or its expected hash.
-# Bumping a version or hash in any of these invalidates the cache; the
-# `restoreKeys` fallback still recovers most of the previous cache when only
-# a subset changes (e.g. a single component bump).
-- task: Cache@2
-  displayName: cache Android toolchain archives
-  condition: ${{ parameters.condition }}
-  inputs:
-    key: '"android-archives" | "v2" | "$(Agent.OS)" | ${{ parameters.xaSourcePath }}/Configuration.props | ${{ parameters.xaSourcePath }}/src/androidsdk/androidsdk.targets | ${{ parameters.xaSourcePath }}/src/openjdk/openjdk.targets | ${{ parameters.xaSourcePath }}/src/aapt2/aapt2.targets | ${{ parameters.xaSourcePath }}/build-tools/gradle-composite/tools/gradle-tools.csproj'
-    restoreKeys: |
-      "android-archives" | "v2" | "$(Agent.OS)"
-      "android-archives" | "v1" | "$(Agent.OS)"
-    path: $(ANDROID_ARCHIVES_DIR)
+# Bumping a version or hash in any of these invalidates the cache. There are
+# intentionally no `restoreKeys`: a partial restore would carry superseded
+# archives forward into the next saved cache, so it would grow without bound.
+# The key includes the CPU architecture because some archives (e.g. the
+# emulator and system images) are architecture specific.
+- ${{ if eq(parameters.useCache, true) }}:
+  - task: Cache@2
+    displayName: cache Android toolchain archives
+    condition: ${{ parameters.condition }}
+    inputs:
+      key: '"android-archives" | "v3" | "${{ parameters.scope }}" | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | ${{ parameters.xaSourcePath }}/Configuration.props | ${{ parameters.xaSourcePath }}/src/androidsdk/androidsdk.targets | ${{ parameters.xaSourcePath }}/src/openjdk/openjdk.targets | ${{ parameters.xaSourcePath }}/src/aapt2/aapt2.targets | ${{ parameters.xaSourcePath }}/build-tools/gradle-composite/tools/gradle-tools.csproj'
+      path: $(ANDROID_ARCHIVES_DIR)
