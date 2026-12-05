@@ -62,11 +62,8 @@
   </PropertyGroup>
   
   <PropertyGroup>
-    <!-- 
-      Use $(TreatWarningsAsErrors) for CI builds.
-      This can be opted into locally with $(_AndroidTreatWarningsAsErrors) = true.
-    -->
-    <TreatWarningsAsErrors Condition=" '$(RunningOnCI)' == 'true' OR '$(_AndroidTreatWarningsAsErrors)' == 'true' ">true</TreatWarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
   </PropertyGroup>
 
 </Project>
