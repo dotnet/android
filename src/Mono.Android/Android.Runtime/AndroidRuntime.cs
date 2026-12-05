@@ -70,7 +70,7 @@ namespace Android.Runtime {
 			// If a subscriber sets Handled = true, the exception is considered handled
 			// and we return without transitioning to JNI.
 			// See: https://github.com/dotnet/android/issues/10654
-			if (AndroidEnvironment.TryRaiseUnhandledException (e)) {
+			if (AndroidEnvironment.TryRaiseUnhandledException (e) && !AndroidEnvironment.RequiresJniPropagation (e)) {
 				return;
 			}
 
