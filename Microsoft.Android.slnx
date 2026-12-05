@@ -8,6 +8,10 @@
     <Project Path="build-tools/api-merge/api-merge.csproj" />
     <Project Path="build-tools/api-xml-adjuster/api-xml-adjuster.csproj" />
     <Project Path="build-tools/create-android-api/create-android-api.csproj" />
+    <Project Path="build-tools/gradle-composite/runtime/gradle-runtime.csproj">
+      <BuildDependency Project="src/openjdk/openjdk.csproj" />
+    </Project>
+    <Project Path="build-tools/gradle-composite/tools/gradle-tools.csproj" />
     <Project Path="build-tools/jnienv-gen/jnienv-gen.csproj" />
     <Project Path="build-tools/mono-android-docs/mono-android-docs.csproj" />
   </Folder>
