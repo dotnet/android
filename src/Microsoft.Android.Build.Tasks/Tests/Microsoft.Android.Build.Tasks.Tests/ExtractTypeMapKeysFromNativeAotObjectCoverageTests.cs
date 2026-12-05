@@ -816,21 +816,21 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		public long RelocationStart { get; private set; }
 		public long RelocationEnd { get; private set; }
 
-		protected override Task<string> ReadObjectMetadataAsync (string objectFile) => Task.FromResult (MetadataReader (objectFile));
+		protected override string ReadObjectMetadata (string objectFile) => MetadataReader (objectFile);
 
 		// Parser fixtures model Java groups; separate relocation tests exercise group selection.
-		protected override Task<HashSet<uint>> GetJavaTypeMapGroupsAsync (
+		protected override HashSet<uint> GetJavaTypeMapGroups (
 			string objectFile, JsonElement fileMetadata, string mapSymbol, IReadOnlyCollection<uint> groupIndices, long fileLength) =>
 			UseGroupMetadata
-				? base.GetJavaTypeMapGroupsAsync (objectFile, fileMetadata, mapSymbol, groupIndices, fileLength)
-				: Task.FromResult (new HashSet<uint> (groupIndices));
+				? base.GetJavaTypeMapGroups (objectFile, fileMetadata, mapSymbol, groupIndices, fileLength)
+				: new HashSet<uint> (groupIndices);
 
-		protected override Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end)
+		protected override string ReadObjectRelocations (string objectFile, string section, long start, long end)
 		{
 			RelocationSection = section;
 			RelocationStart = start;
 			RelocationEnd = end;
-			return Task.FromResult (RelocationOutput);
+			return RelocationOutput;
 		}
 	}
 }

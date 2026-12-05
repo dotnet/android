@@ -6,7 +6,8 @@ using Microsoft.Build.Framework;
 
 namespace Microsoft.Android.Tasks;
 
-public class CreateJavaArchive : AndroidTask
+[MSBuildMultiThreadableTask]
+public class CreateJavaArchive : MultithreadedAndroidTask
 {
 	public override string TaskPrefix => "CJA";
 
@@ -18,7 +19,7 @@ public class CreateJavaArchive : AndroidTask
 
 	public override bool RunTask ()
 	{
-		using var archive = new ZipArchiveEx (OutputFile, FileMode.OpenOrCreate);
+		using var archive = new ZipArchiveEx (OutputFile, FileMode.OpenOrCreate, TaskEnvironment);
 		archive.AddDirectory (SourceDirectory, "", CompressionLevel.NoCompression);
 		return !Log.HasLoggedErrors;
 	}
