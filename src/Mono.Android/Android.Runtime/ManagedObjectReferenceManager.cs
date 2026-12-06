@@ -26,8 +26,13 @@ namespace Android.Runtime {
 		[ThreadStatic]
 		static GCBridgeReferenceOperation gcBridgeReferenceOperation;
 
+		const int ForcedCollectionIntervalMilliseconds = 1000;
+		const int ForcedCollectionGrowth = 2048;
+
 		int grefCount;
 		int weakGrefCount;
+		long lastForcedCollectionTicks;
+		int lastForcedCollectionCount;
 
 		public override int GlobalReferenceCount => Volatile.Read (ref grefCount);
 		public override int WeakGlobalReferenceCount => Volatile.Read (ref weakGrefCount);
@@ -125,13 +130,45 @@ namespace Android.Runtime {
 				RuntimeEventSource.GlobalReference (ReferenceLogEvent.GlobalCreated, value, reference, count, weakCount, gcBridgeReferenceOperation);
 			}
 
-			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None && count >= JNIEnvInit.gref_gc_threshold) {
-				Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
-				GC.WaitForPendingFinalizers ();
-				GC.Collect ();
+			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None) {
+				if (count >= JNIEnvInit.gref_gc_threshold) {
+					if (ShouldForceCollection (count)) {
+						Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
+						GC.WaitForPendingFinalizers ();
+						GC.Collect ();
+					}
+				} else if (Volatile.Read (ref lastForcedCollectionCount) != 0) {
+					Volatile.Write (ref lastForcedCollectionCount, 0);
+				}
 			}
 
 			return reference;
+		}
+
+		// Peers that die in a collection give their global references back only after the GC bridge and the
+		// finalizer have run, and live peers never do, so the count stays above the threshold after a forced GC.
+		// Forcing one on every new reference from there turns a single GC into one blocking GC per new reference.
+		// Collect again once the interval has passed and the count has grown since the last forced GC (or dipped
+		// under the threshold in between), and unconditionally only in the last stretch before the table's limit.
+		bool ShouldForceCollection (int count)
+		{
+			long limit = (long) JNIEnvInit.gref_gc_threshold * 10 / 9;
+			if (count >= limit - limit / 64) {
+				return true;
+			}
+
+			long now = Environment.TickCount64;
+			long last = Interlocked.Read (ref lastForcedCollectionTicks);
+			int baseline = Volatile.Read (ref lastForcedCollectionCount);
+			if (last != 0 &&
+					(now - last < ForcedCollectionIntervalMilliseconds ||
+					 (baseline != 0 && count - baseline < ForcedCollectionGrowth))) {
+				return false;
+			}
+
+			Interlocked.Exchange (ref lastForcedCollectionTicks, now);
+			Volatile.Write (ref lastForcedCollectionCount, count);
+			return true;
 		}
 
 		public override void DeleteGlobalReference (ref JniObjectReference value)
