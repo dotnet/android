@@ -26,8 +26,8 @@ namespace Android.Runtime {
 		[ThreadStatic]
 		static GCBridgeReferenceOperation gcBridgeReferenceOperation;
 
-		const int ForcedCollectionIntervalMilliseconds = 1000;
-		const int ForcedCollectionGrowth = 2048;
+		internal const int ForcedCollectionIntervalMilliseconds = 1000;
+		internal const int ForcedCollectionGrowth = 2048;
 
 		int grefCount;
 		int weakGrefCount;
@@ -130,16 +130,11 @@ namespace Android.Runtime {
 				RuntimeEventSource.GlobalReference (ReferenceLogEvent.GlobalCreated, value, reference, count, weakCount, gcBridgeReferenceOperation);
 			}
 
-			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None) {
-				if (count >= JNIEnvInit.gref_gc_threshold) {
-					if (ShouldForceCollection (count)) {
-						Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
-						GC.WaitForPendingFinalizers ();
-						GC.Collect ();
-					}
-				} else if (Volatile.Read (ref lastForcedCollectionCount) != 0) {
-					Volatile.Write (ref lastForcedCollectionCount, 0);
-				}
+			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None &&
+					ShouldForceCollection (count, JNIEnvInit.gref_gc_threshold, Environment.TickCount64)) {
+				Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
+				GC.WaitForPendingFinalizers ();
+				GC.Collect ();
 			}
 
 			return reference;
@@ -148,16 +143,23 @@ namespace Android.Runtime {
 		// Peers that die in a collection give their global references back only after the GC bridge and the
 		// finalizer have run, and live peers never do, so the count stays above the threshold after a forced GC.
 		// Forcing one on every new reference from there turns a single GC into one blocking GC per new reference.
-		// Collect again once the interval has passed and the count has grown since the last forced GC (or dipped
-		// under the threshold in between), and unconditionally only in the last stretch before the table's limit.
-		bool ShouldForceCollection (int count)
+		// Collect again once the interval has passed and either the count has grown since the last forced GC or it
+		// dipped under the threshold in between, and unconditionally only in the last stretch before the table's
+		// limit. Outside that stretch only the caller that wins the compare-exchange on the timestamp collects.
+		internal bool ShouldForceCollection (int count, int threshold, long now)
 		{
-			long limit = (long) JNIEnvInit.gref_gc_threshold * 10 / 9;
+			if (count < threshold) {
+				if (Volatile.Read (ref lastForcedCollectionCount) != 0) {
+					Volatile.Write (ref lastForcedCollectionCount, 0);
+				}
+				return false;
+			}
+
+			long limit = (long) threshold * 10 / 9;
 			if (count >= limit - limit / 64) {
 				return true;
 			}
 
-			long now = Environment.TickCount64;
 			long last = Interlocked.Read (ref lastForcedCollectionTicks);
 			int baseline = Volatile.Read (ref lastForcedCollectionCount);
 			if (last != 0 &&
@@ -166,7 +168,9 @@ namespace Android.Runtime {
 				return false;
 			}
 
-			Interlocked.Exchange (ref lastForcedCollectionTicks, now);
+			if (Interlocked.CompareExchange (ref lastForcedCollectionTicks, now, last) != last) {
+				return false;
+			}
 			Volatile.Write (ref lastForcedCollectionCount, count);
 			return true;
 		}
