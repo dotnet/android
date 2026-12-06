@@ -20,6 +20,7 @@ internal struct HandleContext
 	safe nuint componentIndex;
 
 	public int PeerIdentityHashCode => identityHashCode;
+	public IntPtr ControlBlock => controlBlock;
 	public nuint ComponentIndex
 	{
 		get => componentIndex;
