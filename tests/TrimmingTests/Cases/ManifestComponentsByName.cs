@@ -10,33 +10,21 @@
 // Here Android creates a receiver and a service that the app refers to only by their Java names.
 
 using System;
+using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using Android.OS;
-using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
+var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+// The receiver starts the service, and the service completes the test.
+var packageName = context.PackageName ?? throw new InvalidOperationException ("The application has no package name.");
+context.SendBroadcast (new Intent ().SetClassName (packageName, "net.dot.trimmingtests.ByNameReceiver"));
+await TestState.Completion.Task.ConfigureAwait (false);
 
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			// The receiver starts the service, and the service reports the result.
-			var packageName = context.PackageName ?? throw new InvalidOperationException ("The application has no package name.");
-			context.SendBroadcast (new Intent ().SetClassName (packageName, "net.dot.trimmingtests.ByNameReceiver"));
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+static class TestState
+{
+	public static readonly TaskCompletionSource Completion = new (TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
 [BroadcastReceiver (Name = "net.dot.trimmingtests.ByNameReceiver", Exported = false)]
@@ -48,10 +36,14 @@ class ByNameReceiver : BroadcastReceiver
 	public override void OnReceive (Context? context, Intent? intent)
 	{
 		if (context?.PackageName is not { } packageName) {
-			Android.Util.Log.Error ("TrimmingTests", "TRIMMING_TEST_RESULT: FAIL The receiver got no context package name.");
+			TestState.Completion.TrySetException (new InvalidOperationException ("The receiver got no context package name."));
 			return;
 		}
-		context.StartService (new Intent ().SetClassName (packageName, "net.dot.trimmingtests.ByNameService"));
+		try {
+			context.StartService (new Intent ().SetClassName (packageName, "net.dot.trimmingtests.ByNameService"));
+		} catch (Exception e) {
+			TestState.Completion.TrySetException (e);
+		}
 	}
 }
 
@@ -65,7 +57,7 @@ class ByNameService : Service
 	[Kept]
 	public override StartCommandResult OnStartCommand (Intent? intent, StartCommandFlags flags, int startId)
 	{
-		Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
+		TestState.Completion.TrySetResult ();
 		StopSelf ();
 		return StartCommandResult.NotSticky;
 	}

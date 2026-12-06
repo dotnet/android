@@ -8,7 +8,7 @@ namespace Microsoft.Android.TrimmingTests;
 [TestCategory ("UsesDevice")]
 public class JavaPeerActivationTests : TrimmingTestBase
 {
-	// The case app converts a Java array of closed generic peers with JNIEnv.GetArray<T> () and reports PASS only if every
+	// The case app converts a Java array of closed generic peers with JNIEnv.GetArray<T> () and succeeds only if every
 	// element comes back. The [Kept] activation constructor must survive trimming.
 	[TestMethod]
 	[CombinatorialData]
