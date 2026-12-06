@@ -14,36 +14,17 @@ using Android.Runtime;
 using Java.Interop;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			// Load the Java class without referencing the managed type.
-			var type = Java.Lang.Class.ForName ("net.dot.trimmingtests.ExportOnly", true, context.ClassLoader);
-			var instance = type.GetConstructor ()?.NewInstance () ?? throw new InvalidOperationException ("newInstance returned null.");
-			var value = type.GetMethod ("getValue")?.Invoke (instance)?.ToString ();
-			if (value != "42") {
-				throw new InvalidOperationException ($"getValue () returned {value}.");
-			}
-			var echo = type.GetMethod ("echo", Java.Lang.Class.ForName ("java.lang.String"))?.Invoke (instance, new Java.Lang.String ("hello"))?.ToString ();
-			if (echo != "hello") {
-				throw new InvalidOperationException ($"echo () returned {echo}.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+// Load the Java class without referencing the managed type.
+var type = Java.Lang.Class.ForName ("net.dot.trimmingtests.ExportOnly", true, context.ClassLoader);
+var instance = type.GetConstructor ()?.NewInstance () ?? throw new InvalidOperationException ("newInstance returned null.");
+var value = type.GetMethod ("getValue")?.Invoke (instance)?.ToString ();
+if (value != "42") {
+	throw new InvalidOperationException ($"getValue () returned {value}.");
+}
+var echo = type.GetMethod ("echo", Java.Lang.Class.ForName ("java.lang.String"))?.Invoke (instance, new Java.Lang.String ("hello"))?.ToString ();
+if (echo != "hello") {
+	throw new InvalidOperationException ($"echo () returned {echo}.");
 }
 
 [Register ("net/dot/trimmingtests/ExportOnly")]

@@ -124,9 +124,14 @@ Assembly: `bin/TestDebug/TrimmingTests/${TFM}/TrimmingTests.dll`
 Build: Full-build + device/emulator connected
 Device: **Yes** (`[TestCategory("UsesDevice")]`)
 
-Each case is a purpose-built single-file app in `tests/TrimmingTests/Cases/` (`#:property` and `#:package` directives, its own
-`ApplicationId`, `#:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj`, and one `TRIMMING_TEST_RESULT: PASS`/`FAIL`
-log line). A case that needs more files lives in `Cases/<Case>/<Case>.cs` next to its `Resources/`, `AndroidManifest.xml`, or a
+Each case is a purpose-built single-file Android console app in `tests/TrimmingTests/Cases/` with a `#:property` directive for its
+own `ApplicationId`; `Cases/Directory.Build.props` sets `AndroidConsoleApplication=true` for the case apps. Cases declaring
+trimming expectations also reference
+`#:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj`.
+Prefer top-level statements for the entry point, which succeeds by returning normally or fails with an exception or nonzero exit
+code. Cases that need an activity window are normal apps run without instrumentation: they set
+`#:property AndroidConsoleApplication=false`, have a `MainLauncher` activity, and log one `TRIMMING_TEST_RESULT: PASS` or
+`TRIMMING_TEST_RESULT: FAIL ...` line; their tests are `[DoNotParallelize]`. A case that needs more files lives in `Cases/<Case>/<Case>.cs` next to its `Resources/`, `AndroidManifest.xml`, or a
 `Case.targets` with MSBuild items. Cases for reported bugs start with a comment linking the issue or PR; known failures are
 `[Ignore]`d (or `Assert.Inconclusive` for one configuration) with the link to the open issue.
 A test takes `[TrimmingConfigurations] TrimmingConfiguration configuration`, which runs it with CoreCLR full trimming, NativeAOT, and
@@ -134,7 +139,7 @@ CoreCLR partial trimming (the CoreCLR Release default, which trims only trimmabl
 only in the configurations it lists, and calls `var app = BuildAndRun ("Cases/<Case>.cs", configuration, expectedWarnings: [...])`, which copies the case into its own
 directory shielded from the repository's `Directory.Build.*` files, builds it in that configuration, fails on any build
 warning whose code is not in `expectedWarnings` (with `TrimmerSingleWarn=false`) or on an expected one that is missing, and then installs
-and launches it and requires PASS.
+and runs it through the SDK's console instrumentation.
 
 The test then calls `AssertTrimmingExpectations (app)`, which checks `[Kept]`, `[Removed]`, `[KeptMember]` and
 `[Kept|Removed][Type|Member]InAssembly` (optionally `By = Tool.FullTrimming|Tool.PartialTrimming|Tool.NativeAot`, or `Tool.Trimmer` for both ILLink modes) against ILLink's `linked/` assemblies (CoreCLR)
@@ -144,8 +149,10 @@ or ILC's mstat file (NativeAOT). In partial mode, expectations on assemblies ILL
 inlined methods.
 
 Two tests run at a time (`[assembly: Parallelize (Workers = 2)]`), also on the device: each configuration installs its
-own package (`<ApplicationId>.coreclr`/`.nativeaot`) and results are matched by process ID in a logcat stream started before the launch, so never clear logcat in a test. Expectation attributes take strings only, never `typeof`, so they cannot keep anything themselves. Never root anything in a case
-unless rooting is the behavior under test.
+own package (`<ApplicationId>` plus its configuration) and receives the console instrumentation's output and exit code. Activity cases
+launch the app's launcher activity from the entry point, wait for its result, and remain `[DoNotParallelize]`. Checks requiring the main thread
+post to the main looper and await completion. Expectation attributes take strings only, never `typeof`, so they cannot keep anything
+themselves. Never root anything in a case unless rooting is the behavior under test.
 
 | Test Area | Filter | Notes |
 |-----------|--------|-------|
