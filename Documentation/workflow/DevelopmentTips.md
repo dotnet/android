@@ -15,7 +15,7 @@ Android device (hardware or emulator).  There are *lots* of tests in here, and
 running them all can take a significant amount of time.
 
 If you need to run only *one* `[TestMethod]` method, you can use
-[`dotnet test --filter`](https://docs.microsoft.com/dotnet/core/testing/selective-unit-tests?pivots=mstest):
+[`dotnetup dotnet test --filter`](https://docs.microsoft.com/dotnet/core/testing/selective-unit-tests?pivots=mstest):
 
     ./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/net11.0/MSBuildDeviceIntegration.dll --filter "Name~TypeAndMemberRemapping"
 
@@ -493,21 +493,21 @@ be preferred if it is not blank.
 
 ## Installing .NET MAUI
 
-`dotnet build Microsoft.Android.slnx`
+`dotnetup dotnet build Microsoft.Android.slnx`
 configures the locally built Android workload under:
 
     bin/$(Configuration)/lib/
 
-`dotnet pack Microsoft.Android.slnx` creates distribution packages
-without installing them. CI can also extract packages into the private SDK
-using `ExtractWorkloadPacks`.
+`dotnetup dotnet pack Microsoft.Android.slnx` creates distribution packages
+without installing them. CI can also extract packages into
+`bin/$(Configuration)/workload/` for testing.
 
-If you *also* want .NET MAUI, install it into the private SDK rather than a
-system-wide SDK.
+If you *also* want .NET MAUI, you don't want to `dotnet workload
+install maui` into the shared SDK. Keep development packs isolated instead.
 
 To simplify things, we have an MSBuild target to install .NET MAUI:
 
-    dotnet build Microsoft.Android.slnx -t:InstallMaui -p:MauiVersion=MAUI_VERSION
+    dotnetup dotnet build Microsoft.Android.slnx -t:InstallMaui -p:MauiVersion=MAUI_VERSION
 
 Replace `MAUI_VERSION` with a version compatible with the repository's .NET SDK.
 Find the `Microsoft.NET.Sdk.Maui.Manifest-<feature-band>` package on the
