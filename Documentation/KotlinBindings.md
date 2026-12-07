@@ -301,6 +301,16 @@ struct.
 A Java object is created only where Kotlin also passes the boxed value, for
 example for `Foo?` parameters (one call to `box-impl`).
 
+### Declared members
+
+Public methods and computed properties declared inside a value class become
+instance members on the struct. For example, `fun doubled(): Meters` becomes
+`Meters Doubled ()`, and `val isZero: Boolean` becomes `bool IsZero { get; }`.
+These members call Kotlin's static implementation methods with `Value` as the
+first JNI argument. Parameters and return values use the same value-class
+marshaling as top-level functions. Operator functions remain named methods,
+for example `plus` becomes `Plus`.
+
 ### R8
 
 The struct helpers call `box-impl`, `unbox-impl`, and `constructor-impl` by
@@ -318,8 +328,10 @@ uses, so you do not need to add R8 rules.
     GC.KeepAlive (item);
     ```
   * Members that use arrays of value classes are not bound.
-  * Members declared in a value class, and types nested in a value class (for
-    example `Companion`), are not bound.
+  * Types nested in a value class (for example `Companion`), and members that
+    use those types, are not bound. Generic and suspend member functions are
+    not bound. The struct keeps its generated equality, hash code and string
+    conversion instead of calling Kotlin overrides.
   * Value classes backed by a reference type (for example `String`) are not
     changed to structs.
   * A value class named `Value` keeps the class binding, because the struct's

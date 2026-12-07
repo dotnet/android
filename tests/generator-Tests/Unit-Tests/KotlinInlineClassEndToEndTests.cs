@@ -23,6 +23,33 @@ namespace generatortests
 	public class KotlinInlineClassEndToEndTests
 	{
 		[TestMethodAttribute]
+		public void GeneratorBindsValueClassMembers ()
+		{
+			var xml = BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class");
+			var output = GenerateCSharp (xml, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("MemberLength Doubled ()", output);
+			Assert.Contains ("MemberLength Plus (Xat.Bytecode.Tests.MemberLength other)", output);
+			Assert.Contains ("MemberLength Plus (double other)", output);
+			Assert.Contains ("bool IsZero", output);
+			Assert.Contains ("int Rounded", output);
+			Assert.Contains ("MemberLength Checked", output);
+			Assert.DoesNotContain ("void SetChecked", output);
+			Assert.Contains ("MemberLength OrOther (Xat.Bytecode.Tests.MemberLength? other)", output);
+			Assert.Contains ("string Describe (string prefix)", output);
+			Assert.Contains ("MemberLength Scale (double __this)", output);
+			Assert.Contains ("MemberLength AddReceiver (Xat.Bytecode.Tests.MemberLength obj)", output);
+			Assert.Contains ("int Compute ()", output);
+			Assert.Contains ("int Compute (double other)", output);
+			Assert.DoesNotContain (" Create (", output);
+			Assert.DoesNotContain (" Hidden (", output);
+			Assert.DoesNotContain (" Secret (", output);
+			Assert.DoesNotContain ("Box_impl", output);
+			Assert.DoesNotContain (" HashCode (", output);
+			AssertCompiles ("delegate int _JniMarshal_PPD_I (IntPtr env, IntPtr obj, double value);\n" + output, "Xat.Bytecode.Tests");
+		}
+
+		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{
 			var apiXml = BuildApiXmlFromKotlinFixture ();

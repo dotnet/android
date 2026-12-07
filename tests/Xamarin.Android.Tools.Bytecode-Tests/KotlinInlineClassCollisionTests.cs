@@ -14,6 +14,21 @@ namespace Xamarin.Android.Tools.BytecodeTests
 	public class KotlinInlineClassCollisionTests : ClassFileFixture
 	{
 		[TestMethod]
+		public void Fixup_PreservesSourceDeclaredValueClassMembers ()
+		{
+			var klass = LoadClassFile ("MemberLength.class");
+			KotlinFixups.Fixup (new List<ClassFile> { klass });
+
+			var doubled = klass.Methods.Single (m => m.Name.StartsWith ("doubled-"));
+			Assert.IsTrue (doubled.IsPubliclyVisible);
+			Assert.IsTrue (doubled.AccessFlags.HasFlag (MethodAccessFlags.Static));
+			Assert.AreEqual ("Lxat/bytecode/tests/MemberLength;", doubled.KotlinInlineClassReturnJniType);
+			Assert.IsTrue (klass.Methods.Single (m => m.Name == "isZero-impl").IsPubliclyVisible);
+			Assert.IsFalse (klass.Methods.Single (m => m.Name == "box-impl").IsPubliclyVisible);
+			Assert.IsFalse (klass.Methods.Single (m => m.Name.StartsWith ("hidden-")).IsPubliclyVisible);
+		}
+
+		[TestMethod]
 		public void Widgets_HasCollidingHashMangledSiblings ()
 		{
 			var klass = LoadClassFile ("Widgets.class");

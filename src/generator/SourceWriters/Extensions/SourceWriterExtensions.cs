@@ -269,9 +269,10 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false)
+		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false, string invokeExpression = null)
 		{
-			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			if (invokeExpression == null)
+				body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
 			body.Add ("unsafe {");
 			var unsafeBodyStart = body.Count;
 			body.Add (JniCallSafetyComment);
@@ -286,7 +287,7 @@ namespace generator.SourceWriters
 			if (needsTry)
 				body.Add ("try {");
 
-			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull);
+			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull, invokeExpression: invokeExpression);
 
 			if (method.IsCompatVirtualMethod) {
 				if (!needsFinally) {
@@ -385,7 +386,7 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false)
+		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false, string invokeExpression = null)
 		{
 			AddParameterListCallArgs (body, method.Parameters, opt, indent);
 			var indentation = indent ? "\t" : "";
@@ -406,7 +407,7 @@ namespace generator.SourceWriters
 			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
 
 			// Example: var __rm = _members.InstanceMethods.InvokeVirtualObjectMethod (__id, this, __args);
-			body.Add ($"{indentation}{return_var}{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param});");
+			body.Add ($"{indentation}{return_var}{invokeExpression ?? $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})"};");
 
 			if (!method.IsVoid) {
 				var r = "__rm";
