@@ -69,6 +69,22 @@ namespace Com.Mypackage
 		public MyDp? Maybe (MyDp? dp) => dp;
 	}
 
+#nullable enable
+	[Register ("com/mypackage/MyName", DoNotGenerateAcw = true)]
+	public readonly struct MyName {
+		public readonly string? Value;
+	}
+
+	[Register ("com/mypackage/NameUser")]
+	public class NameUser : Java.Lang.Object {
+		[Register ("echo-abc", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+		public MyName Echo (MyName value) => value;
+
+		[Register ("maybe-abc", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+		public MyName? Maybe (MyName? value) => value;
+	}
+#nullable disable
+
 }
 
 namespace GenericTestClasses
@@ -181,6 +197,17 @@ namespace generatortests
 			Assert.AreEqual ("Com.Mypackage.MyDp?", maybe.Parameters [0].Type);
 			Assert.AreEqual ("Lcom/mypackage/MyDp;", maybe.Parameters [0].JniType);
 			Assert.AreEqual ("Com.Mypackage.MyDp?", maybe.RetVal.FullName);
+
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyName"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.NameUser"), options));
+			var names = (ClassGen) options.SymbolTable.Lookup ("com.mypackage.NameUser");
+			Assert.IsTrue (names.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()));
+			var echo = names.Methods.Single (m => m.Name == "Echo");
+			Assert.AreEqual ("Com.Mypackage.MyName", echo.Parameters [0].Type);
+			Assert.AreEqual ("Com.Mypackage.MyName", echo.RetVal.FullName);
+			var nullable = names.Methods.Single (m => m.Name == "Maybe");
+			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.Parameters [0].Type);
+			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.RetVal.FullName);
 		}
 
 		[TestMethodAttribute]

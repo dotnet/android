@@ -399,6 +399,7 @@ namespace MonoDroid.Generation
 				ManagedOverride = elem.XGetAttribute ("managedOverride"),
 				ManagedReturn = elem.XGetAttribute ("managedReturn"),
 				KotlinInlineClassReturnJniType = elem.Attribute ("kotlin-inline-class-return-jni-type") != null ? elem.XGetAttribute ("kotlin-inline-class-return-jni-type") : null,
+				KotlinInlineClassReturnNullable = elem.XGetAttribute ("kotlin-inline-class-return-nullable") == "true",
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
@@ -475,6 +476,7 @@ namespace MonoDroid.Generation
 			var result = new Parameter (name, enum_type ?? java_type, enum_type ?? managed_type, enum_type != null, java_type, not_null) {
 				JniTypeOverride = elem.XGetAttribute ("managed-jni-type"),
 				KotlinInlineClassJniType = kotlin_inline_jni,
+				KotlinInlineClassNullable = elem.XGetAttribute ("kotlin-inline-class-nullable") == "true",
 				KotlinFunctionType = elem.Attribute ("kotlin-function-type")?.Value,
 			};
 			if (elem.Attribute ("sender") != null)

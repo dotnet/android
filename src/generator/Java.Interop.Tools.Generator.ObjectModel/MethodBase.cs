@@ -127,6 +127,9 @@ namespace MonoDroid.Generation
 				// also compare the inline-class JNI type to keep them apart.
 				if (Parameters [i].KotlinInlineClassJniType != other.Parameters [i].KotlinInlineClassJniType)
 					return false;
+				if (!string.IsNullOrEmpty (Parameters [i].KotlinInlineClassJniType) &&
+				    Parameters [i].KotlinInlineClassNullable != other.Parameters [i].KotlinInlineClassNullable)
+					return false;
 			}
 
 			return true;

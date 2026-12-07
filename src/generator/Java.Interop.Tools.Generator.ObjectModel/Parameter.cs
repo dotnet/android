@@ -38,6 +38,7 @@ namespace MonoDroid.Generation {
 		// with the wrapper struct's full name so the C# parameter signature uses the
 		// struct, while JNI marshaling stays on the underlying primitive (the `type`).
 		public string KotlinInlineClassJniType { get; set; }
+		public bool KotlinInlineClassNullable { get; set; }
 
 		// A Kotlin value class projected as a struct, either unboxed (`Foo`) or boxed (`Foo?`).
 		public bool IsKotlinInlineClass => sym is KotlinInlineClassBoxedSymbol || !string.IsNullOrEmpty (KotlinInlineClassJniType);
@@ -51,6 +52,7 @@ namespace MonoDroid.Generation {
 			return new Parameter (name, type, managed_type, is_enumified, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
+				KotlinInlineClassNullable = KotlinInlineClassNullable,
 				KotlinFunctionType = KotlinFunctionType,
 			};
 		}
@@ -60,6 +62,7 @@ namespace MonoDroid.Generation {
 			return new Parameter (name, newType, null, false, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
+				KotlinInlineClassNullable = KotlinInlineClassNullable,
 			};
 		}
 
@@ -332,6 +335,12 @@ namespace MonoDroid.Generation {
 			var wrapper = opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
 			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
 				return;
+			if (sym.NativeType == "IntPtr") {
+				sym = new KotlinInlineClassReferenceSymbol (wrapper, sym, KotlinInlineClassNullable);
+				managed_type = null;
+				NotNull = true;
+				return;
+			}
 			managed_type = wrapper.FullName;
 			NotNull = true;
 		}

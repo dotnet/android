@@ -33,6 +33,7 @@ namespace MonoDroid.Generation
 		public string ManagedOverride { get; set; }
 		public string ManagedReturn { get; set; }
 		public string KotlinInlineClassReturnJniType { get; set; }
+		public bool KotlinInlineClassReturnNullable { get; set; }
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), or null.
 		public string KotlinSuspendReturnType { get; set; }
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), or null.
@@ -166,6 +167,7 @@ namespace MonoDroid.Generation
 			clone.ManagedOverride = ManagedOverride;
 			clone.ManagedReturn = ManagedReturn;
 			clone.KotlinInlineClassReturnJniType = KotlinInlineClassReturnJniType;
+			clone.KotlinInlineClassReturnNullable = KotlinInlineClassReturnNullable;
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
 			clone.KotlinFlowElementType = KotlinFlowElementType;
 			clone.IsKotlinExtension = IsKotlinExtension;

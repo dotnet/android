@@ -22,6 +22,27 @@ namespace generatortests
 	[TestClassAttribute]
 	public class KotlinInlineClassEndToEndTests
 	{
+		[TestMethod]
+		public void GeneratorMarshalsReferenceBackedValueClasses ()
+		{
+			var xml = BuildApiXmlFromKotlinFixture ("UserId.class", "MaybeName.class", "PayloadId.class", "ReferencePayload.class", "ReferenceValues.class");
+			Assert.Contains ("kotlin-inline-class-underlying-jni-type=\"Ljava/lang/String;\"", xml);
+			Assert.Contains ("kotlin-inline-class-nullable=\"true\"", xml);
+			var output = GenerateCSharp (xml, nullableReferenceTypes: true).Output;
+			Assert.Contains ("readonly partial struct UserId", output);
+			Assert.Contains ("UserId Echo (Xat.Bytecode.Tests.UserId value)", output);
+			Assert.Contains ("UserId? Nullable (Xat.Bytecode.Tests.UserId? value)", output);
+			Assert.Contains ("MaybeName Maybe (Xat.Bytecode.Tests.MaybeName value)", output);
+			Assert.Contains ("MaybeName? Boxed (Xat.Bytecode.Tests.MaybeName? value)", output);
+			Assert.Contains ("PayloadId Payload (Xat.Bytecode.Tests.PayloadId value)", output);
+			Assert.Contains ("int Overload (Xat.Bytecode.Tests.UserId value)", output);
+			Assert.Contains ("int Overload (Xat.Bytecode.Tests.UserId? value)", output);
+			Assert.Contains ("JNIEnv.NewString (value.Value)", output);
+			Assert.Contains ("JNIEnv.NewString (value?.Value)", output);
+			Assert.Contains ("\"box-impl\", \"(Ljava/lang/String;)Lxat/bytecode/tests/UserId;\"", output);
+			AssertCompiles (output, "Xat.Bytecode.Tests");
+		}
+
 		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{

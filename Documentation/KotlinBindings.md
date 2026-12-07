@@ -285,9 +285,24 @@ Meters(-1.0) // throws IllegalArgumentException
 
 ### Construction
 
+Value classes can also wrap reference types, for example
+`@JvmInline value class UserId(val value: String)`. The struct's `Value` field
+then uses `string`, or the bound Java type for other references. These values
+use the existing string and object JNI conversions. The struct keeps its
+`Register` attribute, including when another binding assembly references it.
+
+`UserId?` is a nullable struct. Kotlin can pass it as a nullable `String`
+without boxing. This differs from
+`value class MaybeName(val value: String?)`: `MaybeName(null)` is a non-null
+struct that contains null, while `MaybeName?` uses Kotlin's boxed object.
+The binding preserves this distinction. Reference fields permit null to
+represent nullable backing values and default structs; Kotlin constructor
+checks still run when a C# constructor calls `constructor-impl`.
+
 In Kotlin, `Meters(-1.0)` runs the `init` block. To do the same, the C#
-constructor calls Kotlin's static `constructor-impl` method, but only for value
-classes that have an `init` block. This call does not create a Java object.
+constructor calls Kotlin's static `constructor-impl` method when it contains
+checks, including `init` blocks and non-null reference checks. This call does
+not box the value class.
 
 | | No `init` block (`Id`) | `init` block (`Meters`) |
 |---|---|---|
@@ -320,8 +335,8 @@ uses, so you do not need to add R8 rules.
   * Members that use arrays of value classes are not bound.
   * Members declared in a value class, and types nested in a value class (for
     example `Companion`), are not bound.
-  * Value classes backed by a reference type (for example `String`) are not
-    changed to structs.
+  * Generic value classes and value classes backed by an array keep the class
+    binding.
   * A value class named `Value` keeps the class binding, because the struct's
     `Value` field cannot have the type's name.
   * Kotlin interfaces and open classes with value-class parameters have

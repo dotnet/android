@@ -454,11 +454,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// dotnet/java-interop#1431 (Phase 2): when a method's Kotlin source-level
 		// return type was a `@JvmInline value class`, surface that type's JNI
 		// signature so the generator can project the return type to a wrapper struct.
-		static XAttribute? GetKotlinInlineClassReturnJniType (MethodInfo method)
+		static IEnumerable<XAttribute> GetKotlinInlineClassReturnJniType (MethodInfo method)
 		{
 			if (string.IsNullOrEmpty (method.KotlinInlineClassReturnJniType))
-				return null;
-			return new XAttribute ("kotlin-inline-class-return-jni-type", method.KotlinInlineClassReturnJniType);
+				yield break;
+			yield return new XAttribute ("kotlin-inline-class-return-jni-type", method.KotlinInlineClassReturnJniType);
+			if (method.KotlinInlineClassReturnNullable)
+				yield return new XAttribute ("kotlin-inline-class-return-nullable", true);
 		}
 
 		static IEnumerable<XAttribute> GetKotlinDefaultArguments (MethodInfo method)
@@ -543,11 +545,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// dotnet/java-interop#1431 (Phase 2): when the parameter's Kotlin source-level
 		// type was a `@JvmInline value class`, surface that type's JNI signature so
 		// the generator can project the parameter to a strongly-typed wrapper struct.
-		static XAttribute? GetKotlinInlineClassJniType (ParameterInfo p)
+		static IEnumerable<XAttribute> GetKotlinInlineClassJniType (ParameterInfo p)
 		{
 			if (string.IsNullOrEmpty (p.KotlinInlineClassJniType))
-				return null;
-			return new XAttribute ("kotlin-inline-class-jni-type", p.KotlinInlineClassJniType);
+				yield break;
+			yield return new XAttribute ("kotlin-inline-class-jni-type", p.KotlinInlineClassJniType);
+			if (p.KotlinInlineClassNullable)
+				yield return new XAttribute ("kotlin-inline-class-nullable", true);
 		}
 
 		IEnumerable<XElement> GetExceptions (MethodInfo method)

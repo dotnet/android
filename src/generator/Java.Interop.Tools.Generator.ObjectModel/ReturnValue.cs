@@ -166,6 +166,12 @@ namespace MonoDroid.Generation {
 			var wrapper = opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
 			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
 				return;
+			if (sym.NativeType == "IntPtr") {
+				sym = new KotlinInlineClassReferenceSymbol (wrapper, sym, owner.KotlinInlineClassReturnNullable);
+				managed_type = null;
+				NotNull = true;
+				return;
+			}
 			managed_type = wrapper.FullName;
 			unboxed_kotlin_inline_class = true;
 			NotNull = true;

@@ -27,7 +27,12 @@ namespace MonoDroid.Generation
 				klass.BaseType = "Java.Lang.Object";
 				klass.IsKotlinInlineClass = true;
 				var value = t.Fields.FirstOrDefault (f => f.Name == "Value" && !f.IsStatic);
-				klass.KotlinInlineClassUnderlyingJniType = value == null ? null : (opt.SymbolTable.Lookup (value.FieldType.FullName, null) as SimpleSymbol)?.JniName;
+				if (value != null) {
+					klass.KotlinInlineClassUnderlyingJniType = opt.SymbolTable.Lookup (value.FieldType.FullName, null)?.JniName;
+					if (klass.KotlinInlineClassUnderlyingJniType == null && opt.TypeCache.Resolve (value.FieldType) is TypeDefinition backing &&
+					    GetRegisterAttribute (backing.CustomAttributes, opt)?.ConstructorArguments [0].Value is string jni)
+						klass.KotlinInlineClassUnderlyingJniType = $"L{jni};";
+				}
 				return klass;
 			}
 
@@ -238,8 +243,10 @@ namespace MonoDroid.Generation
 				if (valueClass != null) {
 					// A Kotlin value-class struct (`Foo` or `Foo?`) is bound from its JNI type, like class-parse output.
 					method.ManagedReturn = null;
-					if (rt.IsKeyword)
+					if (rt.Type != valueClass.Replace ('/', '.').Replace ('$', '.')) {
 						method.KotlinInlineClassReturnJniType = $"L{valueClass};";
+						method.KotlinInlineClassReturnNullable = m.ReturnType is GenericInstanceType nullable && nullable.ElementType.FullName == "System.Nullable`1";
+					}
 				}
 			}
 
