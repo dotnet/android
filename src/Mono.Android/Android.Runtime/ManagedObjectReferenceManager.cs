@@ -130,8 +130,10 @@ namespace Android.Runtime {
 				RuntimeEventSource.GlobalReference (ReferenceLogEvent.GlobalCreated, value, reference, count, weakCount, gcBridgeReferenceOperation);
 			}
 
+			// Below the threshold ShouldForceCollection does not use the time, so the clock is read only at or above it.
+			int threshold = JNIEnvInit.gref_gc_threshold;
 			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None &&
-					ShouldForceCollection (count, JNIEnvInit.gref_gc_threshold, Environment.TickCount64)) {
+					ShouldForceCollection (count, threshold, count >= threshold ? Environment.TickCount64 : 0)) {
 				Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
 				GC.WaitForPendingFinalizers ();
 				GC.Collect ();
