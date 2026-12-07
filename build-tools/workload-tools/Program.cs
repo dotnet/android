@@ -34,9 +34,13 @@ namespace Xamarin.Android.BuildTools
 				var localProvider = new SdkDirectoryWorkloadManifestProvider (packRoot, sdkVersion, null, null);
 				var provider = new LocalManifestProvider (sdkProvider, localProvider, manifestDirectory);
 				var resolver = WorkloadResolver.Create (provider, sdkRoot, sdkVersion, null, _ => null);
+				using var manifest = JsonDocument.Parse (File.ReadAllText (Path.Combine (manifestDirectory, "WorkloadManifest.json")));
+				var androidManifestVersion = manifest.RootElement.GetProperty ("version").GetString ();
+				// Source packs use the short version, unlike their distribution-version manifest directory.
+				var sourceAndroidManifest = androidManifestVersion != Path.GetFileName (Path.TrimEndingDirectorySeparator (manifestDirectory));
+				var androidPacks = manifest.RootElement.GetProperty ("packs");
 				var workloadIds = new List<WorkloadId> ();
 				if (args [6] == "dependencies") {
-					using var manifest = JsonDocument.Parse (File.ReadAllText (Path.Combine (manifestDirectory, "WorkloadManifest.json")));
 					foreach (var dependency in manifest.RootElement.GetProperty ("workloads").GetProperty ("android").GetProperty ("extends").EnumerateArray ()) {
 						var name = dependency.GetString () ?? throw new InvalidDataException ("A workload dependency has no name.");
 						workloadIds.Add (new WorkloadId (name));
@@ -59,6 +63,9 @@ namespace Xamarin.Android.BuildTools
 					var pack = resolver.TryGetPackInfo (packId);
 					if (pack == null)
 						continue; // The resolver excludes packs with no alias for this host.
+					if (args [6] == "dependencies" && Directory.Exists (pack.Path))
+						continue;
+
 					var id = pack.ResolvedPackageId.ToLowerInvariant ();
 					var version = pack.Version.ToLowerInvariant ();
 					var fileName = $"{id}.{version}.nupkg";
@@ -72,8 +79,9 @@ namespace Xamarin.Android.BuildTools
 						WorkloadPackKind.Sdk or WorkloadPackKind.Framework => Path.Combine (packRoot, "packs", pack.ResolvedPackageId, pack.Version),
 						_ => throw new InvalidDataException ($"Unknown workload pack kind: {pack.Kind}"),
 					};
-					if (args [6] != "android" && (Directory.Exists (pack.Path) ||
-							(packed ? File.Exists (Path.Combine (destination, fileName)) : Directory.Exists (destination))))
+					if (args [6] != "android" && sourceAndroidManifest && pack.Version == androidManifestVersion &&
+							androidPacks.TryGetProperty (packId.ToString (), out _) &&
+							(packed ? File.Exists (Path.Combine (destination, fileName)) : Directory.Exists (destination)))
 						continue;
 
 					string source;
