@@ -283,21 +283,251 @@ val id = findId(-1)
 Meters(-1.0) // throws IllegalArgumentException
 ```
 
+### Reference-backed value classes
+
+A value class can also wrap a reference type, such as `String` or a Java or
+Kotlin class. The struct's `Value` field then has the type `string`, or the
+bound C# type of the class. Values go through the same JNI conversions as
+`string` and `Java.Lang.Object` parameters.
+
+Kotlin and C# side by side:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+@file:JvmName("ReferenceValues")
+package example
+
+@JvmInline
+value class UserId(val value: String) {
+    init { require(value.isNotEmpty()) }
+}
+
+@JvmInline
+value class MaybeName(val value: String?)
+
+class Payload(val text: String)
+
+@JvmInline
+value class PayloadId(val value: Payload)
+
+fun echo(value: UserId): UserId = value
+fun nullable(value: UserId?): UserId? = value
+fun maybe(value: MaybeName): MaybeName = value
+fun boxed(value: MaybeName?): MaybeName? = value
+fun payload(value: PayloadId): PayloadId = value
+```
+
+</td><td>
+
+```csharp
+namespace Example;
+
+public readonly partial struct UserId {
+	public readonly string? Value;
+	public UserId (string? value); // runs `init`
+}
+
+public readonly partial struct MaybeName {
+	public readonly string? Value;
+	public MaybeName (string? value);
+}
+
+public sealed partial class Payload : Java.Lang.Object { … }
+
+public readonly partial struct PayloadId {
+	public readonly Payload? Value;
+	public PayloadId (Payload? value);
+}
+
+public sealed partial class ReferenceValues : Java.Lang.Object {
+	public static UserId Echo (UserId value);
+	public static UserId? Nullable (UserId? value);
+	public static MaybeName Maybe (MaybeName value);
+	public static MaybeName? Boxed (MaybeName? value);
+	public static PayloadId Payload (PayloadId value);
+}
+```
+
+</td></tr>
+</table>
+
+On the JVM, the value class erases to its underlying type, except for a
+nullable value class whose underlying type is also nullable:
+
+| Kotlin | JVM signature | C# |
+|---|---|---|
+| `echo(value: UserId): UserId` | `echo-…(Ljava/lang/String;)Ljava/lang/String;` | `UserId Echo (UserId value)` |
+| `nullable(value: UserId?): UserId?` | `nullable-…(Ljava/lang/String;)Ljava/lang/String;` | `UserId? Nullable (UserId? value)` |
+| `maybe(value: MaybeName): MaybeName` | `maybe-…(Ljava/lang/String;)Ljava/lang/String;` | `MaybeName Maybe (MaybeName value)` |
+| `boxed(value: MaybeName?): MaybeName?` | `boxed-…(Lexample/MaybeName;)Lexample/MaybeName;` | `MaybeName? Boxed (MaybeName? value)` |
+| `payload(value: PayloadId): PayloadId` | `payload-…(Lexample/Payload;)Lexample/Payload;` | `PayloadId Payload (PayloadId value)` |
+
+`UserId` cannot contain null, so Kotlin passes `UserId?` as a nullable
+`String` without boxing. In C#, `null` is a `UserId?` with no value.
+`MaybeName` can contain null, so `MaybeName (null)` is a non-null struct, and
+Kotlin must box `MaybeName?` to tell it apart from `null`. The binding keeps
+this difference.
+
+Usage in C#:
+
+```csharp
+using Example;
+using static Example.ReferenceValues;
+
+var id = Echo (new UserId ("hello"));            // UserId ("hello")
+var none = Nullable (null);                      // null (UserId?)
+var empty = Maybe (new MaybeName (null));        // MaybeName (null), not null
+var boxed = Boxed (null);                        // null (MaybeName?)
+using var p = new Payload ("text");
+var text = Payload (new PayloadId (p)).Value?.Text; // "text"
+new UserId ("");                                 // throws Java.Lang.IllegalArgumentException
+```
+
+The same code in Kotlin:
+
+```kotlin
+val id = echo(UserId("hello"))
+val none = nullable(null)
+val empty = maybe(MaybeName(null))
+val boxed = boxed(null)
+val text = payload(PayloadId(Payload("text"))).value.text
+UserId("") // throws IllegalArgumentException
+```
+
+#### Generated glue
+
+This is the generator output for the `GeneratorMarshalsReferenceBackedValueClasses`
+test, with shorter names, without `global::` and comments, and with static
+calls for the file facade. A non-null `UserId` is passed as a Java `String`:
+
+```csharp
+[Register ("echo-tzYfajE", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+public static UserId Echo (UserId value)
+{
+	const string __id = "echo-tzYfajE.(Ljava/lang/String;)Ljava/lang/String;";
+	unsafe {
+		IntPtr native_value = JNIEnv.NewString (value.Value);
+		try {
+			JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+			__args [0] = new JniArgumentValue (native_value);
+			var __rm = _members.StaticMethods.InvokeObjectMethod (__id, __args);
+			return UserId.FromJniValue (JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef));
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+}
+```
+
+`UserId?` is also passed as a `String`. A Java `null` becomes a C# `null`:
+
+```csharp
+IntPtr native_value = JNIEnv.NewString (value?.Value);
+…
+return (__rm.Handle == IntPtr.Zero ? (UserId?) null : UserId.FromJniValue (JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)));
+```
+
+`MaybeName?` is passed as the boxed Kotlin object:
+
+```csharp
+IntPtr native_value = MaybeName.ToLocalJniHandle (value);
+…
+return MaybeName.FromJniHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef);
+```
+
+`PayloadId` is passed as its `Payload` object:
+
+```csharp
+IntPtr native_value = JNIEnv.ToLocalJniHandle (value.Value);
+…
+return PayloadId.FromJniValue (global::Java.Lang.Object.GetObject<Payload> (__rm.Handle, JniHandleOwnership.TransferLocalRef));
+```
+
+The `UserId` struct:
+
+```csharp
+[Register ("example/UserId", DoNotGenerateAcw=true)]
+public readonly partial struct UserId : IEquatable<UserId> {
+	public readonly string? Value;
+
+	// Calls Kotlin's `constructor-impl`, which runs the `init` block checks.
+	public UserId (string? value) { Value = ConstructorImpl (value); }
+
+	UserId (string? value, bool raw) { Value = value; }
+
+	// For values from Java, which already ran the `init` block.
+	[EditorBrowsable (EditorBrowsableState.Never)]
+	public static UserId FromJniValue (string? value) => new UserId (value, raw: true);
+
+	public static implicit operator string? (UserId value) => value.Value;
+	public static explicit operator UserId (string? value) => new UserId (value);
+
+	// Equals, ==, !=, GetHashCode, ToString …
+
+	static string? ConstructorImpl (string? value)
+	{
+		var native_value = JNIEnv.NewString (value);
+		try {
+			unsafe {
+				var __m = __GetJniType ().GetCachedStaticMethod (ref __constructorImpl, "constructor-impl", "(Ljava/lang/String;)Ljava/lang/String;");
+				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+				__args [0] = new JniArgumentValue (native_value);
+				return JNIEnv.GetString (JniEnvironment.StaticMethods.CallStaticObjectMethod (__GetJniType ().PeerReference, __m, __args).Handle, JniHandleOwnership.TransferLocalRef);
+			}
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+
+	// Calls Kotlin's `box-impl`. The caller owns the returned JNI local reference.
+	public static IntPtr ToLocalJniHandle (UserId? value)
+	{
+		if (value is not UserId __value)
+			return IntPtr.Zero;
+		var native_value = JNIEnv.NewString (__value.Value);
+		try {
+			unsafe {
+				var __m = __GetJniType ().GetCachedStaticMethod (ref __boxImpl, "box-impl", "(Ljava/lang/String;)Lexample/UserId;");
+				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+				__args [0] = new JniArgumentValue (native_value);
+				return JniEnvironment.StaticMethods.CallStaticObjectMethod (__GetJniType ().PeerReference, __m, __args).Handle;
+			}
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+
+	// Calls Kotlin's `unbox-impl` on a boxed value, then releases `handle` as `transfer` specifies.
+	public static UserId? FromJniHandle (IntPtr handle, JniHandleOwnership transfer)
+	{
+		if (handle == IntPtr.Zero)
+			return null;
+		unsafe {
+			try {
+				var __m = __GetJniType ().GetCachedInstanceMethod (ref __unboxImpl, "unbox-impl", "()Ljava/lang/String;");
+				return FromJniValue (JNIEnv.GetString (JniEnvironment.InstanceMethods.CallObjectMethod (new JniObjectReference (handle), __m).Handle, JniHandleOwnership.TransferLocalRef));
+			} finally {
+				if (transfer == JniHandleOwnership.TransferLocalRef)
+					JNIEnv.DeleteLocalRef (handle);
+				else if (transfer == JniHandleOwnership.TransferGlobalRef)
+					JNIEnv.DeleteGlobalRef (handle);
+			}
+		}
+	}
+}
+```
+
+`MaybeName` has no `init` block, so its constructor stores the value and its
+conversion from `string?` is `implicit`. A non-null reference type, such as
+`String` in `UserId`, also makes kotlinc emit a null check in
+`constructor-impl`, so `new UserId (null)` throws. The struct keeps its
+`Register` attribute, so another binding assembly that uses `UserId` imports
+it as the same struct.
+
 ### Construction
-
-Value classes can also wrap reference types, for example
-`@JvmInline value class UserId(val value: String)`. The struct's `Value` field
-then uses `string`, or the bound Java type for other references. These values
-use the existing string and object JNI conversions. The struct keeps its
-`Register` attribute, including when another binding assembly references it.
-
-`UserId?` is a nullable struct. Kotlin can pass it as a nullable `String`
-without boxing. This differs from
-`value class MaybeName(val value: String?)`: `MaybeName(null)` is a non-null
-struct that contains null, while `MaybeName?` uses Kotlin's boxed object.
-The binding preserves this distinction. Reference fields permit null to
-represent nullable backing values and default structs; Kotlin constructor
-checks still run when a C# constructor calls `constructor-impl`.
 
 In Kotlin, `Meters(-1.0)` runs the `init` block. To do the same, the C#
 constructor calls Kotlin's static `constructor-impl` method when it contains
