@@ -13,7 +13,15 @@
   </PropertyGroup>
 
 
-  <Target Name="_BuildGradleProjectsInputs" DependsOnTargets="$(_GradleInputsDependsOn)">
+  <!--
+    Gradle runs with JAVA_HOME=$(JavaSdkDirectory), so the JDK must be installed first.
+    This is not a @(ProjectReference): a Clean of these projects must not remove the shared JDK.
+  -->
+  <Target Name="_InstallGradleJdk">
+    <MSBuild Projects="$(_SrcDir)openjdk\openjdk.csproj" />
+  </Target>
+
+  <Target Name="_BuildGradleProjectsInputs" DependsOnTargets="_InstallGradleJdk;$(_GradleInputsDependsOn)">
     <PropertyGroup>
       <_GradleTasks>@(_GradleTask, ' ')</_GradleTasks>
     </PropertyGroup>
