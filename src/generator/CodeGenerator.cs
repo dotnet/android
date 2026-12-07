@@ -254,6 +254,8 @@ namespace Xamarin.Android.Binder
 
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
+			if (opt.KotlinFunInterfaces.Count > 0)
+				KotlinFunInterfaceAdapter.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 

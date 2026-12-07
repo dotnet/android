@@ -27,6 +27,7 @@ features add new members next to them.
 | [Extension functions](#extension-functions) | C# extension methods | |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
+| [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
 
 The "Requires" column shows the bindings that the binding project must
@@ -36,7 +37,8 @@ new members.
 
 Some features add internal helper classes to the binding assembly:
 `__KotlinCoroutines` (for `suspend` functions and flows) and
-`__KotlinFunctions` (for function types). They are not public API, and
+`__KotlinFunctions` (for function types), and `__KotlinFunInterfaces` (for
+`fun interface` parameters). They are not public API, and
 `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
 rules for them.
 
@@ -856,6 +858,45 @@ call when the method also has a `Java.Lang.Object` overload.
   * Nested types and `const` aliases in function types become
     `Java.Lang.Object`.
   * The overloads do not get a `new` modifier when they hide a base method.
+
+## `fun interface`
+
+A Kotlin `fun interface` has one abstract method. Methods that take a non-null
+`fun interface` parameter get an overload that takes a C# delegate:
+
+```kotlin
+fun interface OnResult {
+    fun call(value: Int)
+}
+
+class Results {
+    fun deliver(callback: OnResult) = callback.call(42)
+}
+```
+
+```csharp
+using var results = new Results ();
+results.Deliver (value => Console.WriteLine (value));
+```
+
+A `void` return becomes `Action<>`; other return types become `Func<>`. The
+delegate uses the bound method's parameter and return types. The original
+interface overload remains available. Interface instance methods get extension
+methods, as with Kotlin function types.
+
+The generator reads `kotlin-fun-interface="true"` from `api.xml` and writes an
+internal adapter that implements the bound interface. No new `Mono.Android`
+API or ProGuard rules are needed.
+
+Only Kotlin `fun interface` types are supported, not ordinary Kotlin or Java
+SAM interfaces. The Kotlin flag provides an explicit opt-in. Nullable parameters
+get no delegate overload, to avoid ambiguity for `null`. Overloads that would
+have the same C# signature are skipped.
+
+Generic interfaces, inherited interfaces, interfaces with properties, suspend
+methods, and methods with more than 16 parameters keep the interface overload
+only. The interface must be present in the binding's API XML. A referenced
+binding assembly does not preserve the Kotlin `fun interface` flag.
 
 ## `Flow<T>`
 

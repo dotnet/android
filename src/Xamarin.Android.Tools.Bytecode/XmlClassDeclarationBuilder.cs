@@ -92,6 +92,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
+					classFile.IsKotlinFunInterface ? new XAttribute ("kotlin-fun-interface", "true") : null,
 					GetKotlinDataClassAttributes (),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
