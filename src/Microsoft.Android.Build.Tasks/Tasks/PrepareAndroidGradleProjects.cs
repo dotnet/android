@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -46,6 +47,8 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	public string? InitScriptPath { get; set; }
 	public string? AndroidSdkDirectory { get; set; }
 	public string? JavaSdkDirectory { get; set; }
+	public ITaskItem [] JavaSources { get; set; } = [];
+	public ITaskItem [] CompileLibraries { get; set; } = [];
 
 	[Output]
 	public ITaskItem []? PreparedProjects { get; set; }
@@ -53,10 +56,16 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	[Output]
 	public ITaskItem []? GeneratedFiles { get; set; }
 
+	[Output]
+	public ITaskItem []? CompileInputs { get; set; }
+
 	public override bool RunTask ()
 	{
 		var projects = new System.Collections.Generic.List<ITaskItem> ();
 		var files = new System.Collections.Generic.List<ITaskItem> ();
+		var compileInputs = new System.Collections.Generic.List<ITaskItem> ();
+		var localProjects = Projects.Where (p => p.GetMetadata ("_AndroidGradlePackage").Length == 0).ToArray ();
+		var sourceOwner = localProjects.FirstOrDefault (p => Path.GetDirectoryName (GetPath (p.ItemSpec)) == GetPath (".")) ?? localProjects.FirstOrDefault ();
 		string tool = OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew";
 		foreach (var input in Projects) {
 			var project = new TaskItem (input);
@@ -76,10 +85,69 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				continue;
 			}
 			string module = project.GetMetadata ("ModuleName");
+			var sources = input == sourceOwner ? JavaSources : [];
+			string sourceDirectory = Path.Combine (directory, module.Replace (':', Path.DirectorySeparatorChar).TrimStart (Path.DirectorySeparatorChar), "src");
+			bool hasSources = sources.Length != 0 || (Directory.Exists (TaskEnvironment.GetAbsolutePath (sourceDirectory)) &&
+				Directory.EnumerateFiles (TaskEnvironment.GetAbsolutePath (sourceDirectory), "*", SearchOption.AllDirectories)
+					.Any (p => Path.GetExtension (p) is ".java" or ".kt"));
+			bool bind = string.Equals (project.GetMetadata ("Bind"), "true", StringComparison.OrdinalIgnoreCase);
+			string boundDirectory = Path.Combine (output, "javasource-bound");
+			var staged = new System.Collections.Generic.HashSet<string> (StringComparer.Ordinal);
+			foreach (bool bound in new [] { true, false }) {
+				var paths = sources.Where (s => string.Equals (s.GetMetadata ("Bind"), "true", StringComparison.OrdinalIgnoreCase) == bound)
+					.Select (s => GetPath (s.ItemSpec)).Distinct (StringComparer.Ordinal).OrderBy (s => s, StringComparer.Ordinal).ToArray ();
+				string list = Path.Combine (output, bound ? "javasource-bound.txt" : "javasource-unbound.txt");
+				if (paths.Length != 0 || File.Exists (TaskEnvironment.GetAbsolutePath (list))) {
+					Write (list, string.Join ("\n", paths));
+				}
+				if (bound && bind) {
+					// SourceDirectorySet accepts directories, not individual files. Stage only the exact
+					// bound list, keeping files with the same name in different directories separate.
+					foreach (string path in paths) {
+						string destination = Path.Combine (boundDirectory, Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (Path.GetDirectoryName (path) ?? ""))), Path.GetFileName (path));
+						using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (path));
+						Files.CopyIfStreamChanged (stream, TaskEnvironment.GetAbsolutePath (destination), TaskEnvironment);
+						staged.Add (destination);
+						files.Add (new TaskItem (destination));
+					}
+				}
+			}
+			if (Directory.Exists (TaskEnvironment.GetAbsolutePath (boundDirectory))) {
+				foreach (string path in Directory.EnumerateFiles (TaskEnvironment.GetAbsolutePath (boundDirectory), "*.java", SearchOption.AllDirectories).Where (p => !staged.Contains (p))) {
+					File.Delete (TaskEnvironment.GetAbsolutePath (path));
+				}
+			}
+			var classpath = new System.Collections.Generic.SortedSet<string> (StringComparer.Ordinal);
+			if (hasSources) {
+				foreach (string library in CompileLibraries.Select (i => GetPath (i.ItemSpec)).Distinct (StringComparer.Ordinal)) {
+					if (Path.GetExtension (library).Equals (".jar", StringComparison.OrdinalIgnoreCase)) {
+						classpath.Add (library);
+					} else if (Path.GetExtension (library).Equals (".aar", StringComparison.OrdinalIgnoreCase) || Path.GetExtension (library).Equals (".zip", StringComparison.OrdinalIgnoreCase)) {
+						using var archive = ZipFile.OpenRead (TaskEnvironment.GetAbsolutePath (library));
+						string cache = Path.Combine (output, "compile-libraries", Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (library))));
+						foreach (var entry in archive.Entries.Where (e => e.FullName == "classes.jar" ||
+								(e.FullName.StartsWith ("libs/", StringComparison.Ordinal) && e.FullName.EndsWith (".jar", StringComparison.OrdinalIgnoreCase)))) {
+							// Flatten archive names: never allow an archive path to escape the cache.
+							string destination = Path.Combine (cache, Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (entry.FullName))) + ".jar");
+							using var stream = entry.Open ();
+							using var content = new MemoryStream ();
+							stream.CopyTo (content);
+							Files.CopyIfStreamChanged (content, TaskEnvironment.GetAbsolutePath (destination), TaskEnvironment);
+							classpath.Add (destination);
+							files.Add (new TaskItem (destination));
+						}
+					}
+				}
+			}
+			string classpathFile = Path.Combine (output, "compile-classpath.txt");
+			if (hasSources || File.Exists (TaskEnvironment.GetAbsolutePath (classpathFile))) {
+				Write (classpathFile, string.Join ("\n", classpath));
+			}
+			compileInputs.AddRange (classpath.Select (p => new TaskItem (p)));
 			bool noOp = false;
 			if (module.Length == 0 && !File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle"))) &&
 					!File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle.kts")))) {
-				noOp = IsNoOp (buildFile, Path.Combine (directory, "src"));
+				noOp = !hasSources && IsNoOp (buildFile, Path.Combine (directory, "src"));
 				string root = Path.Combine (output, "root");
 				string relativeBuildFile = Path.GetRelativePath (TaskEnvironment.GetAbsolutePath ("."), buildFile).Replace ('\\', '/');
 				module = "module-" + Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (relativeBuildFile))).Substring (0, 16).ToLowerInvariant ();
@@ -169,6 +237,7 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				CompileSdk={CompileSdk}
 				MinSdk={MinSdk}
 				Configuration={project.GetMetadata ("Configuration")}
+				Bind={project.GetMetadata ("Bind")}
 				ResolveDependencies={project.GetMetadata ("ResolveDependencies")}
 				ModuleName={project.GetMetadata ("ModuleName")}
 				ProjectDirectory={directory}
@@ -188,6 +257,7 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 		}
 		PreparedProjects = projects.ToArray ();
 		GeneratedFiles = files.ToArray ();
+		CompileInputs = compileInputs.ToArray ();
 		return !Log.HasLoggedErrors;
 
 		void Write (string path, string content)
@@ -197,6 +267,8 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			files.Add (new TaskItem (path));
 		}
 	}
+
+	string GetPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
 
 	static string Literal (string value) =>
 		"\"" + value.Replace ("\\", "/").Replace ("\"", "\\\"").Replace ("$", "\\$").Replace ("\r", "\\r").Replace ("\n", "\\n") + "\"";

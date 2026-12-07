@@ -54,7 +54,9 @@ Copyright (C) 2018 Xamarin. All rights reserved.
       <_JavaClassFile Include="$(_AndroidIntermediateJavaClassDirectory)**\*.class" />
       <!-- User-authored AndroidJavaSource (Bind != True) is not in the acw-map; pass it to R8 so it
            is kept when shrinking is enabled rather than silently removed. -->
-      <_R8KeepJavaSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Bind)' != 'True' " />
+      <_R8KeepJavaSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Extension)' == '.java' And '%(AndroidJavaSource.Bind)' != 'True' " />
+      <_R8KeepJavaSource Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)%(AndroidGradleProject.ModuleName)/src/main/java/**/*.java"
+          Condition=" '@(AndroidGradleProject->Count())' != '0' And '%(AndroidGradleProject.Bind)' != 'True' " />
     </ItemGroup>
 
     <R8

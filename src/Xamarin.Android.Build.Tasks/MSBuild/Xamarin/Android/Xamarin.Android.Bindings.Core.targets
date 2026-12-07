@@ -43,7 +43,6 @@ It is shared between "legacy" binding projects and .NET 5 projects.
       <_LibrariesToBind  Include="@(EmbeddedJar)" />
       <_LibrariesToBind  Include="@(InputJar)" />
       <_LibrariesToBind  Include="@(LibraryProjectZip)" />
-      <_LibrariesToBind  Include="@(_JavaBindingSource)" Condition=" '%(_JavaBindingSource.Bind)' == 'true' "/>
     </ItemGroup>
   </Target>
 
@@ -77,7 +76,8 @@ It is shared between "legacy" binding projects and .NET 5 projects.
 
   <Target Name="GenerateBindings"
       Condition=" '$(_AndroidGenerateManagedBindings)' == 'true' "
-      Inputs="$(ApiOutputFile);@(TransformFile);@(ReferencePath);@(ReferenceDependencyPaths);@(_AndroidMSBuildAllProjects)"
+      DependsOnTargets="_CollectJavaSourceForBinding;_GenerateJavaSourceJavadoc"
+      Inputs="$(ApiOutputFile);@(TransformFile);@(ReferencePath);@(ReferenceDependencyPaths);@(_AndroidMSBuildAllProjects);@(_AndroidJavaSourceJavadoc)"
       Outputs="$(_GeneratorStampFile)">
 
     <PropertyGroup>
@@ -94,10 +94,7 @@ It is shared between "legacy" binding projects and .NET 5 projects.
 
     <ItemGroup>
       <_JavadocXml Include="@(_JavaSourceJavadocXml)" />
-      <_JavadocXml
-          Condition=" Exists('$(_AndroidIntermediateBindingClassesDocs)') "
-          Include="$(_AndroidIntermediateBindingClassesDocs)"
-      />
+      <_JavadocXml Include="@(_AndroidJavaSourceJavadoc)" />
     </ItemGroup>
 
     <!-- Create the .cs binding source files -->
@@ -177,12 +174,10 @@ It is shared between "legacy" binding projects and .NET 5 projects.
     <Delete Files="$(_AndroidIntermediateDesignTimeStampDirectory)generator-uco-callbacks-true.stamp;$(_AndroidIntermediateDesignTimeStampDirectory)generator-uco-callbacks-false.stamp" />
     <Delete Files="@(IntermediateAssembly->'$(OutputPath)%(filename).xml')" />
     <Delete Files="@(IntermediateAssembly->'$(IntermediateOutputPath)%(filename).xml')" />
-    <Delete Files="$(_AndroidIntermediateBindingClassesZip)" />
     <RemoveDirFixed Directories="$(GeneratedOutputPath)" />
     <RemoveDirFixed Directories="$(IntermediateOutputPath)docs" />
     <RemoveDirFixed Directories="$(IntermediateOutputPath)javadocs" />
     <RemoveDirFixed Directories="$(IntermediateOutputPath)javasources" />
-    <RemoveDirFixed Directories="$(_AndroidIntermediateBindingJavaClassDirectory)" />
   </Target>
 
   <Target Name="CleanLibraryProjectIntermediaries">

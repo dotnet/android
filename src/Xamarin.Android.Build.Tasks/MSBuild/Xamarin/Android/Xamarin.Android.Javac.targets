@@ -13,37 +13,15 @@ It is shared between "legacy" binding projects and .NET 7+ projects.
 
   <UsingTask TaskName="Xamarin.Android.Tasks.DetermineJavaLibrariesToCompile" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
   <UsingTask TaskName="Xamarin.Android.Tasks.Javac" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
-  <UsingTask TaskName="Microsoft.Android.Tasks.CreateJavaArchive" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
-  <UsingTask TaskName="Microsoft.Android.Tasks.CreateJavaArchive" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 
   <PropertyGroup>
-    <_AndroidIntermediateBindingJavaClassDirectory>$(IntermediateOutputPath)binding\bin\classes\</_AndroidIntermediateBindingJavaClassDirectory>
-    <_AndroidIntermediateBindingJavaSourceDirectory>$(IntermediateOutputPath)binding\src</_AndroidIntermediateBindingJavaSourceDirectory>
-    <_AndroidIntermediateBindingClassesZip>$(IntermediateOutputPath)binding\bin\$(MSBuildProjectName).jar</_AndroidIntermediateBindingClassesZip>
     <_AndroidIntermediateBindingClassesDocs>$(IntermediateOutputPath)binding\bin\$(MSBuildProjectName)-docs.xml</_AndroidIntermediateBindingClassesDocs>
     <_AndroidCompileJavaStampFile>$(_AndroidStampDirectory)_CompileJava.stamp</_AndroidCompileJavaStampFile>
-    <_AndroidCompileJavaFileList>$(IntermediateOutputPath)_CompileJava.FileList.txt</_AndroidCompileJavaFileList>
-    <_AndroidCompileBindingJavaStampFile>$(_AndroidStampDirectory)_CompileBindingJava.stamp</_AndroidCompileBindingJavaStampFile>
     <_AndroidCompileBindingJavaFileList>$(IntermediateOutputPath)_CompileBindingJava.FileList.txt</_AndroidCompileBindingJavaFileList>
   </PropertyGroup>
 
-  <Target Name="_DetermineBindingJavaLibrariesToCompile"
-      Condition=" '@(_JavaBindingSource->Count())' != '0' "
-      DependsOnTargets="_CollectRuntimeJarFilenames">
-    <DetermineJavaLibrariesToCompile
-        MonoPlatformJarPaths="$(_RuntimeJar)"
-        JavaSourceFiles="@(_JavaBindingSource)"
-        JavaLibraries="@(AndroidJavaLibrary);@(EmbeddedJar)"
-        ExternalJavaLibraries="@(AndroidExternalJavaLibrary)"
-        LibraryProjectJars="@(ExtractedJarImports)"
-        DoNotPackageJavaLibraries="@(_ResolvedDoNotPackageAttributes)">
-      <Output TaskParameter="JavaLibrariesToCompile" ItemName="_BindingJavaLibrariesToCompile" />
-      <Output TaskParameter="ReferenceJavaLibraries" ItemName="_ReferenceJavaLibs" />
-    </DetermineJavaLibrariesToCompile>
-  </Target>
-
   <Target Name="_DetermineJavaLibrariesToCompile"
-      DependsOnTargets="_CollectRuntimeJarFilenames;_CategorizeAndroidLibraries;_CollectJavaSourceForBinding;_CompileBindingJava">
+      DependsOnTargets="_CollectRuntimeJarFilenames;_CategorizeAndroidLibraries">
 
     <DetermineJavaLibrariesToCompile
         MonoPlatformJarPaths="$(_RuntimeJar)"
@@ -63,7 +41,7 @@ It is shared between "legacy" binding projects and .NET 7+ projects.
 
   <Target Name="_CollectJavaSourceForBinding">
     <ItemGroup>
-      <_JavaBindingSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Bind)' == 'True' " />
+      <_JavaBindingSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Extension)' == '.java' And '%(AndroidJavaSource.Bind)' == 'True' " />
     </ItemGroup>
     <WriteLinesToFile
         File="$(_AndroidCompileBindingJavaFileList)"
@@ -76,51 +54,10 @@ It is shared between "legacy" binding projects and .NET 7+ projects.
     </ItemGroup>
   </Target>
 
-  <Target Name="_CollectJavaSource">
-    <ItemGroup>
-      <_JavaSource Include="@(AndroidJavaSource)" Condition=" '%(AndroidJavaSource.Bind)' != 'True' " />
-    </ItemGroup>
-   <WriteLinesToFile
-        File="$(_AndroidCompileJavaFileList)"
-        Lines="@(_JavaSource->ToLowerInvariant())"
-        Overwrite="true"
-        WriteOnlyWhenDifferent="true"
-    />
-    <ItemGroup>
-      <FileWrites Include="$(_AndroidCompileJavaFileList)" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="_CompileBindingJava"
+  <Target Name="_GenerateJavaSourceJavadoc"
       Condition=" '@(_JavaBindingSource->Count())' != '0' "
-      DependsOnTargets="_CollectRuntimeJarFilenames;$(_CompileBindingJavaDependsOnTargets)"
-      Inputs="@(_AndroidMSBuildAllProjects);$(_AndroidCompileBindingJavaFileList);$(_RuntimeJar);@(_JavaBindingSource)"
-      Outputs="$(_AndroidCompileBindingJavaStampFile)">
-
-    <!-- remove existing <Javac /> outputs, since *.class files and classes.zip could contain old files -->
-    <RemoveDirFixed Directories="$(_AndroidIntermediateBindingJavaClassDirectory)" Condition="Exists('$(_AndroidIntermediateBindingJavaClassDirectory)')" />
-    <Delete Files="$(_AndroidIntermediateBindingClassesZip)" Condition="Exists('$(_AndroidIntermediateBindingClassesZip)')" />
-    <!-- Compile java code -->
-    <Javac
-        Condition=" '@(_JavaBindingSource->Count())' != '0' "
-        JavaPlatformJarPath="$(JavaPlatformJarPath)"
-        ClassesOutputDirectory="$(_AndroidIntermediateBindingJavaClassDirectory)"
-        StubSourceDirectory="$(_AndroidIntermediateBindingJavaSourceDirectory)"
-        JavaSourceFiles="@(_JavaBindingSource)"
-        ToolPath="$(JavacToolPath)"
-        ToolExe="$(JavacToolExe)"
-        Jars="@(_BindingJavaLibrariesToCompile);@(_ReferenceJavaLibs)"
-        JavacTargetVersion="$(JavacTargetVersion)"
-        JavacSourceVersion="$(JavacSourceVersion)"
-        JdkVersion="$(_JdkVersion)"
-        IntermediateOutputPath="$(IntermediateOutputPath)"
-        AssemblyIdentityMapFile="$(_AndroidLibrayProjectAssemblyMapFile)"
-    />
-    <CreateJavaArchive
-        Condition=" '@(_JavaBindingSource->Count())' != '0' "
-        SourceDirectory="$(_AndroidIntermediateBindingJavaClassDirectory)"
-        OutputFile="$(_AndroidIntermediateBindingClassesZip)"
-    />
+      Inputs="@(_AndroidMSBuildAllProjects);$(_AndroidCompileBindingJavaFileList);@(_JavaBindingSource)"
+      Outputs="$(_AndroidIntermediateBindingClassesDocs)">
     <JavaSourceUtils
         Condition=" '@(_JavaBindingSource->Count())' != '0' "
         JavaSourceUtilsJar="$(AndroidJavaSourceUtilsJar)"
@@ -135,18 +72,15 @@ It is shared between "legacy" binding projects and .NET 7+ projects.
         OutputJavadocXml="$(_AndroidIntermediateBindingClassesDocs)"
         References="@(JavaSourceJar)"
     />
-    <Touch Files="$(_AndroidCompileBindingJavaStampFile)" AlwaysCreate="true" />
     <ItemGroup>
-      <EmbeddedJar Include="$(_AndroidIntermediateBindingClassesZip)" Condition="Exists('$(_AndroidIntermediateBindingClassesZip)')" />
-      <AndroidJavaLibrary Include="$(_AndroidIntermediateBindingClassesZip)" Condition="Exists('$(_AndroidIntermediateBindingClassesZip)')" />
-      <FileWrites Include="$(_AndroidIntermediateBindingClassesZip)" Condition="Exists('$(_AndroidIntermediateBindingClassesZip)')" />
+      <_AndroidJavaSourceJavadoc Include="$(_AndroidIntermediateBindingClassesDocs)" />
       <FileWrites Include="$(_AndroidIntermediateBindingClassesDocs)" Condition=" Exists('$(_AndroidIntermediateBindingClassesDocs)') " />
     </ItemGroup>
   </Target>
 
   <Target Name="_CompileJava"
-    DependsOnTargets="_CollectRuntimeJarFilenames;$(_CompileJavaDependsOnTargets);_CollectJavaSource"
-    Inputs="@(_AndroidMSBuildAllProjects);$(_AndroidCompileJavaFileList);$(_RuntimeJar);@(_JavaStubFiles);@(_JavaSource)"
+    DependsOnTargets="_CollectRuntimeJarFilenames;$(_CompileJavaDependsOnTargets)"
+    Inputs="@(_AndroidMSBuildAllProjects);$(_RuntimeJar);@(_JavaStubFiles)"
     Outputs="$(_AndroidCompileJavaStampFile)">
 
     <!-- remove existing <Javac /> outputs, since *.class files could contain old files -->
@@ -158,7 +92,6 @@ It is shared between "legacy" binding projects and .NET 7+ projects.
         ClassesOutputDirectory="$(_AndroidIntermediateJavaClassDirectory)"
         StubSourceDirectory="$(_AndroidIntermediateJavaSourceDirectory)"
         AdditionalStubSourceDirectories="@(_AdditionalJavaStubDirectory)"
-        JavaSourceFiles="@(_JavaSource)"
         ToolPath="$(JavacToolPath)"
         ToolExe="$(JavacToolExe)"
         Jars="@(_JavaLibrariesToCompile);@(_ReferenceJavaLibs)"

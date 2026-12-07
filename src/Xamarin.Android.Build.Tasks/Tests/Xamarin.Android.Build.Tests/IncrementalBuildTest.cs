@@ -55,7 +55,7 @@ namespace Xamarin.Android.Build.Tests
 			proj.Touch ("Extra.java");
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Incremental build should succeed.");
 			builder.Output.AssertTargetIsSkipped ("_CreateBaseApk");
-			builder.Output.AssertTargetIsNotSkipped ("_CompileJava");
+			builder.Output.AssertTargetIsNotSkipped ("_RunAndroidGradleProjects");
 			builder.Output.AssertTargetIsNotSkipped ("_CompileToDalvik");
 			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("AaptRulesInR8Configuration=") && line.Contains ("aapt_rules.txt")),
 				"The incremental R8 configuration should still contain the merged AAPT2 rules.");
@@ -176,8 +176,8 @@ namespace Xamarin.Android.Build.Tests
 			library.SetRuntime (AndroidRuntime.CoreCLR);
 			using var libraryBuilder = CreateDllBuilder (Path.Combine (path, library.ProjectName));
 			Assert.IsTrue (libraryBuilder.Build (library), "The Java library build should succeed.");
-			var libraryJar = libraryBuilder.Output.GetIntermediaryPath (Path.Combine ("binding", "bin", $"{library.ProjectName}.jar"));
-			Assert.IsTrue (File.Exists (libraryJar));
+			var libraryJar = Directory.EnumerateFiles (libraryBuilder.Output.GetIntermediaryPath ("gradle"),
+				"net-android-javasource-bound.jar", SearchOption.AllDirectories).Single ();
 
 			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = true,
@@ -879,13 +879,14 @@ public class TestMe {
 				Assert.IsFalse (
 					b.Output.IsTargetSkipped ("_BuildApkEmbed"),
 					"the _BuildApkEmbed target should not be skipped");
-				var expectedOutput = Path.Combine (Root, b.ProjectDirectory, app.IntermediateOutputPath, "android", "bin", "classes",
-					"com", "android", "test", "TestMe.class");
+				var expectedOutput = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, app.IntermediateOutputPath, "gradle"),
+					"net-android-unbound.jar", SearchOption.AllDirectories).Single ();
 				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
 				Assert.IsTrue (b.Build (app), "Second build should have succeeded");
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_CompileJava"),
 					"the _CompileJava target should be skipped");
+				Assert.IsTrue (b.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "Java sources should not be recompiled.");
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_BuildApkEmbed"),
 					"the _BuildApkEmbed target should be skipped");
