@@ -43,8 +43,13 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 				// first we collect base method candidates by name (which is absolutely required!)
 				var candidates = k.Members.OfType<JavaMethod> ().Where (_ => _.Name == method.Name);
 				// Then we find exact parameter type matches.
-				// No need to check returns. We only care about Java.
-				var candidate = candidates.FirstOrDefault (c => method.IsImplementing (c, cls.GenericInheritanceMapping ?? throw new InvalidOperationException ($"missing {nameof(cls.GenericInheritanceMapping)}!")));
+				// If there are more matches (e.g. a synthetic bridge method), prefer the non-synthetic
+				// method that has the most specific return type.
+				var candidate = candidates
+					.Where (c => method.IsImplementing (c, cls.GenericInheritanceMapping ?? throw new InvalidOperationException ($"missing {nameof(cls.GenericInheritanceMapping)}!")))
+					.OrderBy (c => c.ExtendedSynthetic)
+					.ThenByDescending (c => GetClassDepth (c.ResolvedReturnType))
+					.FirstOrDefault ();
 				if (candidate != null) {
 					method.BaseMethod = new JavaMethodReference (candidate);
 					
@@ -55,6 +60,14 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 					break;
 				}
 			}
+		}
+
+		static int GetClassDepth (JavaTypeReference? type)
+		{
+			int depth = 0;
+			for (var t = type; t?.ReferencedType is JavaClass k; t = k.ResolvedExtends)
+				depth++;
+			return depth;
 		}
 	}
 }

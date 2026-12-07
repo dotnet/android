@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Xml;
+using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Tools.ApiXmlAdjuster.Tests
@@ -91,6 +92,47 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster.Tests
 			var t = xapi.AllPackages.First (_ => _.Name == "XXX").AllTypes.First (_ => _.Name == "GenericConstructors");
 			var m = t.Members.OfType<JavaConstructor> ().FirstOrDefault ();
 			Assert.IsNotNull (m.TypeParameters, "constructor not found");
+		}
+
+		[TestMethod]
+		public void CovariantReturnOverrides ()
+		{
+			static string Method (string ret, bool synthetic = false) =>
+				$"<method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='{ret}' static='false' synchronized='false' synthetic='{(synthetic ? "true" : "false")}' visibility='public' />";
+			static string Class (string name, string extends, params string [] methods) =>
+				$"<class abstract='false' deprecated='not deprecated' extends='{extends}' extends-generic-aware='{extends}' final='false' name='{name}' static='false' visibility='public'>{string.Join ("", methods)}</class>";
+
+			string xml = $"""
+				<api>
+				  <package name='XXX'>
+				    {Class ("Base", "java.lang.Object", Method ("XXX.Base"))}
+				    {Class ("Mid", "XXX.Base", Method ("XXX.Base", synthetic: true), Method ("XXX.Mid"))}
+				    {Class ("Derived", "XXX.Mid", Method ("XXX.Derived"))}
+				    {Class ("Same", "XXX.Derived", Method ("XXX.Derived"))}
+				  </package>
+				</api>
+				""";
+			var xapi = JavaApiTestHelper.GetLoadedApi ();
+			using (var xr = XmlReader.Create (new StringReader (xml)))
+				xapi.Load (xr, false);
+			xapi.Resolve ();
+			xapi.CreateGenericInheritanceMapping ();
+			xapi.MarkOverrides ();
+
+			JavaClass Find (string name) => (JavaClass) xapi.AllPackages.First (_ => _.Name == "XXX").AllTypes.First (_ => _.Name == name);
+			var derived = Find ("Derived").Members.OfType<JavaMethod> ().Single ();
+			Assert.AreEqual ("XXX.Mid", derived.BaseMethod?.Method?.Return, "Base method must be the non-synthetic method with the most specific return type.");
+
+			var sw = new StringWriter ();
+			using (var xw = XmlWriter.Create (sw))
+				xapi.Save (xw);
+			var saved = XDocument.Parse (sw.ToString ());
+			string [] Saved (string name) => saved.Descendants ("package").Single (p => p.Attribute ("name")?.Value == "XXX").Elements ("class").Single (c => c.Attribute ("name")?.Value == name)
+				.Elements ("method").Select (m => m.Attribute ("return")?.Value ?? "").ToArray ();
+
+			Assert.AreEqual ("XXX.Mid", string.Join (",", Saved ("Mid")));
+			Assert.AreEqual ("XXX.Derived", string.Join (",", Saved ("Derived")));
+			Assert.AreEqual (0, Saved ("Same").Length);
 		}
 	}
 }

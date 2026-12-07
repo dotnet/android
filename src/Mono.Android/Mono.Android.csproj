@@ -174,7 +174,6 @@
     <Compile Include="Android.Content\ContentProvider.cs" />
     <Compile Include="Android.Content\ContentValues.cs" />
     <Compile Include="Android.Content\Context.cs" />
-    <Compile Include="Android.Content\CursorLoader.cs" />
     <Compile Include="Android.Content\GrantUriPermissionAttribute.cs" />
     <Compile Include="Android.Content\Intent.cs" />
     <Compile Include="Android.Content.Res\IXmlResourceParser.cs" />

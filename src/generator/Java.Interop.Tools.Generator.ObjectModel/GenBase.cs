@@ -114,6 +114,10 @@ namespace MonoDroid.Generation
 						// ContainsProperty() check is required here to not exclude such methods
 						// that are known to be property. AbstractSelectionKey.IsValid is an example.
 						unmatched.Add (m);
+					else if (HidesSettableBaseProperty (m, prop_name))
+						// A getter with a covariant return type can not override a settable base property,
+						// and a get-only property would hide the base setter. Keep it as a method.
+						unmatched.Add (m);
 					else {
 						if (prop_hash.TryGetValue (prop_name, out var existing)) {
 							if (m.Name.StartsWith ("Get", StringComparison.Ordinal))
@@ -171,6 +175,15 @@ namespace MonoDroid.Generation
 					dispatchingProp.GenerateDispatchingSetter = true;
 			}
 			Methods = unmatched;
+		}
+
+		bool HidesSettableBaseProperty (Method getter, string propertyName)
+		{
+			foreach (var ancestor in Ancestors ()) {
+				if (ancestor.prop_hash.TryGetValue (propertyName, out var baseProp))
+					return baseProp.Setter != null && baseProp.Getter.RetVal.FullName != getter.RetVal.FullName;
+			}
+			return false;
 		}
 
 		IEnumerable<GenBase> Ancestors ()
@@ -309,14 +322,30 @@ namespace MonoDroid.Generation
 		{
 			// Process regular methods (non-static, non-interface default methods)
 			foreach (var m in Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod)) {
-				bool Matches (Method mm) =>
+				bool MatchesSignature (Method mm) =>
 					mm.Name == m.Name &&
 					mm.Visibility == m.Visibility &&
-					mm.RetVal.FullName == m.RetVal.FullName && // if return type is different, it could be still "new", not "override".
 					ParameterList.Equals (mm.Parameters, m.Parameters);
+
+				// If the return type is different, it is an "override" only when C# allows a covariant return.
+				// Otherwise it is "new".
+				bool Matches (Method mm) =>
+					MatchesSignature (mm) &&
+					mm.RetVal.FullName == m.RetVal.FullName;
 
 				for (var bt = GetBaseGen (opt); bt != null; bt = bt.GetBaseGen (opt)) {
 					var bm = bt.Methods.FirstOrDefault (Matches);
+					if (bm == null) {
+						// Abstract declarations are always emitted with `new`, so do not link them.
+						var hidden = m.IsAbstract ? null : bt.Methods.FirstOrDefault (MatchesSignature);
+						if (hidden != null && IsCovariantReturn (m, hidden, opt))
+							bm = hidden;
+						else if (hidden != null && hidden.IsAbstract && CanReturnBaseType (m, hidden)) {
+							// C# can not hide an abstract method with `new`. Override it, and use the return type of the base method.
+							m.RetVal.SetManagedType (hidden.RetVal.FullName);
+							bm = hidden;
+						}
+					}
 					if (bm == null && bt is ClassGen { IsAbstract: true } abstractBase &&
 							!bt.ContainsMethod (m, false, false)) {
 						// These abstract slots are emitted from interfaces later, during class generation.
@@ -856,6 +885,47 @@ namespace MonoDroid.Generation
 			implemented_interfaces.Any (n => n == "Java.Lang.Annotation.Annotation" || n == "java.lang.annotation.Annotation");
 
 		public bool IsArray => false;
+
+		// Returns true when C# can declare `method` as a covariant `override` of `baseMethod`:
+		// the managed return type of `method` must convert to the return type of `baseMethod`
+		// by an implicit reference conversion.
+		internal static bool IsCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
+		{
+			if (method.RetVal.FullName == baseMethod.RetVal.FullName)
+				return true;
+			if (method.RetVal.IsArray || baseMethod.RetVal.IsArray)
+				return false;
+			// Mono.Android binds generic types with their erased names, e.g. `Future<T>` is `IFuture`.
+			static GenBase GetReturnGen (ReturnValue r) => r.Symbol as GenBase ?? (r.Symbol as GenericSymbol)?.Gen;
+			var derived = GetReturnGen (method.RetVal);
+			var target = GetReturnGen (baseMethod.RetVal);
+			if (derived == null || target == null)
+				return false;
+			if (derived.FullName != method.RetVal.FullName || target.FullName != baseMethod.RetVal.FullName)
+				return false;
+
+			if (target is InterfaceGen) {
+				for (GenBase t = derived; t != null; t = t.GetBaseGen (opt)) {
+					if (t == target || t.GetAllDerivedInterfaces ().Contains (target))
+						return true;
+				}
+				return false;
+			}
+
+			if (!(derived is ClassGen))
+				return false;
+			for (var c = derived.GetBaseGen (opt); c != null; c = c.GetBaseGen (opt)) {
+				if (c == target)
+					return true;
+			}
+			return false;
+		}
+
+		// Returns true when `method` can return its Java object as the class type that `baseMethod` returns.
+		static bool CanReturnBaseType (Method method, Method baseMethod) =>
+			(method.RetVal.Symbol is ClassGen || method.RetVal.Symbol is InterfaceGen) &&
+			!baseMethod.RetVal.IsArray &&
+			baseMethod.RetVal.FullName == "Java.Lang.Object";
 
 		// TODO: check that method.ReturnType is a superclass of m.ReturnType
 		public bool IsCovariantMethod (Method method) =>

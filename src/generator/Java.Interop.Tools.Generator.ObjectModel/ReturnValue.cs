@@ -52,6 +52,12 @@ namespace MonoDroid.Generation {
 			}
 		}
 		
+		// Keeps the Java return type, but declares the C# return type as `managedType`.
+		internal void SetManagedType (string managedType)
+		{
+			managed_type = managedType;
+		}
+
 		public void SetGeneratedEnumType (string enumType)
 		{
 			sym = new GeneratedEnumSymbol (enumType);

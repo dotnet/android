@@ -149,6 +149,50 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void CovariantReturn_OverrideOnlyForImplicitReferenceConversion ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Closeable' static='false' visibility='public' jni-signature='Lexample/Closeable;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='example.Closeable' jni-return='Lexample/Closeable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Loader' static='false' visibility='public' jni-signature='Lexample/Loader;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='load' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Loader' final='false' name='CloseableLoader' static='false' visibility='public' jni-signature='Lexample/CloseableLoader;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Closeable' jni-return='Lexample/Closeable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml).Output;
+
+			// A class return type converts to its base class: C# covariant override.
+			Assert.Contains ("public override Example.Derived Copy ()", output);
+			Assert.Contains ("public override Example.Derived Parent {", output);
+
+			// An interface return type does not convert implicitly to Java.Lang.Object: hide with `new`.
+			Assert.Contains ("public new virtual Example.ICloseable Open ()", output);
+
+			// `new` can not hide an abstract method: override it with the base return type, and keep the Java signature.
+			Assert.Contains ("[Register (\"load\", \"()Lexample/Closeable;\", \"GetLoadHandler\")]", output);
+			Assert.Contains ("public override Java.Lang.Object Load ()", output);
+		}
+
+		[TestMethodAttribute]
 		public void ManagedOverrideMethod_Virtual ()
 		{
 			var xml = @"<api>
