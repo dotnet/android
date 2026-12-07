@@ -43,6 +43,7 @@ namespace MonoDroid.Generation
 
 		// Set when a Kotlin `suspend` function gets a `*Async` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinCoroutines { get; set; }
+		internal bool UsesKotlinSuspendLambdas { get; set; }
 
 		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinFlows { get; set; }

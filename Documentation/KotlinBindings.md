@@ -845,6 +845,27 @@ call when the method also has a `Java.Lang.Object` overload.
 
   * An interface instance method gets an extension method.
 
+### Async `suspend` lambdas
+
+A `suspend` lambda also gets an overload that takes
+`Func<..., CancellationToken, Task>` for `Unit`, or
+`Func<..., CancellationToken, Task<T>>` for a result. The token is an extra
+lambda parameter, so existing synchronous lambdas keep their overload:
+
+```csharp
+await PreferencesKt.EditAsync (store, async (preferences, token) => {
+    await LoadDefaultsAsync (token);
+    preferences.Clear ();
+});
+```
+
+The internal adapter returns `COROUTINE_SUSPENDED` and resumes the Kotlin
+continuation through its dispatcher when the managed task finishes. Exceptions
+return to Kotlin as a failed result. The managed callback runs on the thread
+pool. With the kotlinx.coroutines bindings, its token is cancelled when the
+coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
+the token cannot be cancelled. No public `Mono.Android` API is added.
+
 ### Limitations
 
   * A nullable function type (`(() -> Unit)?`) gets no overload, so a `null`
