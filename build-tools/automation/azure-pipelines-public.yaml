@@ -204,10 +204,16 @@ stages:
       submodules: recursive
       persistCredentials: false
 
+    - template: /build-tools/automation/yaml-templates/disable-defender-realtime-monitoring.yaml
+
     - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml
       parameters:
         buildResultArtifactName: Build Results - Windows
         use1ESTemplate: false
+
+    - template: /build-tools/automation/yaml-templates/disable-defender-realtime-monitoring.yaml
+      parameters:
+        restore: true
 
 # Linux Build Stage
 - stage: linux_build
@@ -429,6 +435,8 @@ stages:
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
     steps:
+    - template: /build-tools/automation/yaml-templates/disable-defender-realtime-monitoring.yaml
+
     - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
     - template: /build-tools/automation/yaml-templates/kill-processes.yaml
@@ -469,6 +477,10 @@ stages:
     - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml
       parameters:
         condition: true
+
+    - template: /build-tools/automation/yaml-templates/disable-defender-realtime-monitoring.yaml
+      parameters:
+        restore: true
 
 # MSBuild Emulator Tests Stage
 - stage: msbuilddevice_tests
@@ -608,6 +620,7 @@ stages:
       demands:
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
       os: windows
+    disableDefenderRealtimeMonitoring: true
     macPool:
       name: AcesShared
       demands:

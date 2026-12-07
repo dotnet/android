@@ -1,0 +1,65 @@
+# Only call this on NetCore-Public Windows CI agents; pair it with an always() restore step.
+parameters:
+  restore: false
+
+steps:
+- powershell: |
+    if ($env:TF_BUILD -ne 'True' -or
+        $env:AGENT_OS -ne 'Windows_NT' -or
+        $env:SYSTEM_COLLECTIONURI -ne 'https://dev.azure.com/dnceng-public/' -or
+        $env:SYSTEM_TEAMPROJECT -ne 'public') {
+      Write-Host "##vso[task.logissue type=warning]Skipping Defender configuration outside public Windows CI."
+      exit 0
+    }
+
+    # Keep policy failures warning-only; SucceededWithIssues fails fail-on-issue.yaml.
+    try {
+      if ('${{ parameters.restore }}' -eq 'True') {
+        if ($env:ANDROID_RESTORE_DEFENDER -ne 'true') {
+          Write-Host "This job did not change Defender settings; no restore is needed."
+          exit 0
+        }
+        Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
+        $status = Get-MpComputerStatus -ErrorAction Stop
+        Write-Host "Restored: RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled)"
+        if ($status.RealTimeProtectionEnabled -ne $true) {
+          throw "Defender real-time monitoring was not restored or its status is unavailable."
+        }
+        Write-Host "Defender real-time monitoring is enabled."
+        exit 0
+      }
+
+      Write-Host "##vso[task.setvariable variable=AndroidRestoreDefenderRealtimeMonitoring]false"
+      $status = Get-MpComputerStatus -ErrorAction Stop
+      Write-Host "Before: RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled); IsTamperProtected=$($status.IsTamperProtected)"
+      if ($status.RealTimeProtectionEnabled -eq $false) {
+        Write-Host "Defender real-time monitoring is already disabled."
+        exit 0
+      }
+      if ($status.RealTimeProtectionEnabled -ne $true) {
+        throw "Defender real-time protection status is unavailable."
+      }
+      if ($status.IsTamperProtected -eq $true) {
+        Write-Host "##vso[task.logissue type=warning]Tamper Protection is enabled; leaving Defender settings unchanged."
+        exit 0
+      }
+
+      # Restore even if the command fails after changing the setting.
+      Write-Host "##vso[task.setvariable variable=AndroidRestoreDefenderRealtimeMonitoring]true"
+      Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+      $status = Get-MpComputerStatus -ErrorAction Stop
+      Write-Host "After: RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled); IsTamperProtected=$($status.IsTamperProtected)"
+      if ($status.RealTimeProtectionEnabled -ne $false) {
+        throw "Defender real-time monitoring remains enabled or its status is unavailable."
+      }
+      Write-Host "Defender real-time monitoring is disabled."
+    } catch {
+      Write-Host "##vso[task.logissue type=warning]Could not configure Defender real-time monitoring: $($_.Exception.Message)"
+    }
+  ${{ if eq(parameters.restore, true) }}:
+    displayName: Restore Defender real-time monitoring
+    condition: always()
+  ${{ else }}:
+    displayName: Disable Defender real-time monitoring
+  env:
+    ANDROID_RESTORE_DEFENDER: $(AndroidRestoreDefenderRealtimeMonitoring)
