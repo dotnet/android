@@ -177,6 +177,16 @@ Each of the references below contributed to the design and implementation to ens
 
 ## Known Issues
 
+### Copilot request rejected with HTTP 429
+
+If an agentic workflow reports “had a request rejected,” check the `agent` job's `Execute GitHub Copilot CLI` logs. A `429 quota exceeded` session error before any tool call is a Copilot inference rejection, not a failure to publish a safe output. Check the session trace for repeated attempts even if the generated issue reports zero retries.
+
+The PAT pool randomly selects a non-empty secret; it does not check the account's Copilot quota. If the error recurs, compare the `Selected PAT number` lines in the affected runs' `pat_pool` logs. If failures cluster on one slot, use its [sidecar secret name](#pat-pool-secrets) to identify the owner and ask them to check their Copilot quota. A 429 alone does not identify which quota was exhausted. Do not print or share PAT values.
+
+Wait for the limit to clear before requesting another run (for the Android PR Reviewer, comment `/review` again). If failures continue across multiple slots, check for a Copilot service incident before changing the workflow. More immediate retries or suppressing failure reports will not restore an exhausted quota.
+
+### Missing `pre_activation` job
+
 The `pat_pool` import integration requires that the workflow's compilation results in a `pre_activation` job. If nothing in your workflow definition produces a `pre_activation` job, a compilation error will be received.
 
 ```text
