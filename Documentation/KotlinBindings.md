@@ -310,8 +310,13 @@ uses, so you do not need to add R8 rules.
 ### Limitations
 
   * A value class in a generic type argument becomes `Java.Lang.Object`. For
-    example, `List<Foo>` becomes `IList<Java.Lang.Object>`. Convert the items
-    with `Foo.FromJniHandle (item.Handle, JniHandleOwnership.DoNotTransfer)`.
+    example, `List<Foo>` becomes `IList<Java.Lang.Object>`. Convert each item,
+    and keep `item` alive until the conversion is done:
+
+    ```csharp
+    var value = Foo.FromJniHandle (item.Handle, JniHandleOwnership.DoNotTransfer);
+    GC.KeepAlive (item);
+    ```
   * Members that use arrays of value classes are not bound.
   * Members declared in a value class, and types nested in a value class (for
     example `Companion`), are not bound.
@@ -727,7 +732,7 @@ public sealed partial class CompanionCounter : Java.Lang.Object {
 }
 ```
 
-`Foo.Companion.Bar ()` and the existing members do not change.
+The nested `Foo.Companion` type and the existing members do not change.
 
 ### Limitations
 
