@@ -157,8 +157,8 @@
   </PropertyGroup>
   <PropertyGroup>
     <!-- Default to Java 17 for desktop, projects targeting Android should use 1.8 -->
-    <JavacSourceVersion>17</JavacSourceVersion>
-    <JavacTargetVersion>17</JavacTargetVersion>
+    <JavacSourceVersion Condition=" '$(JavacSourceVersion)' == '' ">17</JavacSourceVersion>
+    <JavacTargetVersion Condition=" '$(JavacTargetVersion)' == '' ">17</JavacTargetVersion>
   </PropertyGroup>
   <PropertyGroup>
     <AndroidNdkFullPath>$([System.IO.Path]::GetFullPath ('$(AndroidNdkDirectory)'))</AndroidNdkFullPath>
