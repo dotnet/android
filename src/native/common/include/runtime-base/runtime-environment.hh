@@ -8,7 +8,7 @@ namespace xamarin::android {
 	public:
 		static void initialize (JavaVM *vm) noexcept;
 		static auto get_java_vm () noexcept -> JavaVM* { return jvm; }
-		static auto get_jnienv () noexcept -> JNIEnv*;
+		static auto get_jnienv (char *thread_name = nullptr) noexcept -> JNIEnv*;
 		static void register_thread_detach (JNIEnv *env) noexcept;
 
 	private:
