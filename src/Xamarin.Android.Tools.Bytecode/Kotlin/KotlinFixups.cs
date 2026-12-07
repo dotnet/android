@@ -390,6 +390,8 @@ namespace Xamarin.Android.Tools.Bytecode
 			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
 					method.Descriptor.EndsWith ("Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", StringComparison.Ordinal))
 				method.KotlinSuspendReturnType = GetTypeName (metadata.ReturnType);
+			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
+				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
 
 			// Recover the unmangled Kotlin source-level name when the Kotlin
 			// compiler mangled the JVM name for inline-class binary compat
@@ -469,6 +471,24 @@ namespace Xamarin.Android.Tools.Bytecode
 				return "kotlin/Any?";
 			var nullable = type.Nullable || type.FlexibleUpperBound != null || type.FlexibleTypeCapabilitiesId != null;
 			return nullable ? name + "?" : name;
+		}
+
+		static readonly HashSet<string> FlowTypes = new HashSet<string> (StringComparer.Ordinal) {
+			"kotlinx/coroutines/flow/Flow;",
+			"kotlinx/coroutines/flow/SharedFlow;",
+			"kotlinx/coroutines/flow/StateFlow;",
+			"kotlinx/coroutines/flow/MutableSharedFlow;",
+			"kotlinx/coroutines/flow/MutableStateFlow;",
+		};
+
+		// Returns the element type of a non-null `Flow<T>` return type, in the same format as GetTypeName.
+		static string? GetFlowElementType (KotlinType? type, string jvmDescriptor)
+		{
+			if (type?.ClassName is null || !FlowTypes.Contains (type.ClassName) || !IsNotNullReference (type, jvmDescriptor))
+				return null;
+			// For `MutableStateFlow<in T>`, the items are not always a `T`.
+			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
+			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
 		}
 
 		// Formats a non-null Kotlin function type, e.g. `(kotlin/Int) -> kotlin/Unit`.
@@ -603,8 +623,10 @@ namespace Xamarin.Android.Tools.Bytecode
 			if (getter != null) {
 				getter.KotlinReturnType = GetKotlinType (getter.ReturnType.TypeSignature, metadata.ReturnType?.ClassName);
 				getter.KotlinInlineClassReturnJniType = GetInlineClassJniType (metadata.ReturnType?.ClassName, getter.ReturnType.TypeSignature, inlineClasses);
-				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata.GetterJvmSignature))
+				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata.GetterJvmSignature)) {
 					getter.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+				}
 			}
 
 			if (setter != null) {

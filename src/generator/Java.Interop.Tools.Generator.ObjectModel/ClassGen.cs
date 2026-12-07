@@ -519,6 +519,7 @@ namespace MonoDroid.Generation
 				target.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					target.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
 			}
 
 			foreach (var p in GetAbstractInterfaceProperties ()) {
@@ -529,6 +530,7 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -602,6 +604,16 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
 				if (m.Asyncify)
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
+				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+			}
+
+			void AddFlowPropertyWrapper (Property property)
+			{
+				var target = Target (property.Getter.Visibility);
+				if (target == null || !generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					return;
+				target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
 			}
 
 			foreach (var m in GetMethodsToDeclare (opt)) {
