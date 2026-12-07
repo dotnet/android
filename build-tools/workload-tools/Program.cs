@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Android.Build.Tasks;
+using Microsoft.Build.Framework;
 using Microsoft.NET.Sdk.WorkloadManifestReader;
 
 namespace Xamarin.Android.BuildTools
@@ -52,7 +53,7 @@ namespace Xamarin.Android.BuildTools
 				var installs = new XElement ("ItemGroup");
 				var resolvedPacks = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
 				var packages = packageDirectories.Where (Directory.Exists).SelectMany (d => Directory.GetFiles (d, "*.nupkg"))
-					.ToDictionary (Path.GetFileName, StringComparer.OrdinalIgnoreCase);
+					.ToDictionary (p => Path.GetFileName (p), StringComparer.OrdinalIgnoreCase);
 				foreach (var packId in packIds.Distinct ()) {
 					var pack = resolver.TryGetPackInfo (packId);
 					if (pack == null)
@@ -134,9 +135,9 @@ namespace Xamarin.Android.BuildTools
 			if (!File.Exists (permissionsFile))
 				return;
 			foreach (var entry in XDocument.Load (permissionsFile).Descendants ("File")) {
-				var path = (string) entry.Attribute ("Path") ?? throw new InvalidDataException ("A file permission entry has no path.");
-				var permission = (string) entry.Attribute ("Permission") ?? throw new InvalidDataException ("A file permission entry has no mode.");
-				File.SetUnixFileMode (Files.GetArchiveExtractionPath (directory, path), (UnixFileMode) Convert.ToInt32 (permission, 8));
+				var path = (string?) entry.Attribute ("Path") ?? throw new InvalidDataException ("A file permission entry has no path.");
+				var permission = (string?) entry.Attribute ("Permission") ?? throw new InvalidDataException ("A file permission entry has no mode.");
+				File.SetUnixFileMode (Files.GetArchiveExtractionPath (new AbsolutePath (directory), path), (UnixFileMode) Convert.ToInt32 (permission, 8));
 			}
 		}
 
