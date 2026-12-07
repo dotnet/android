@@ -2,21 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Threading.Tasks;
+using System.Threading;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
 using Properties = Xamarin.Android.Tasks.Properties;
-using Task = System.Threading.Tasks.Task;
 
 namespace Microsoft.Android.Tasks;
 
-public class LinkNativeAotSharedLibrary : AsyncTask
+[MSBuildMultiThreadableTask]
+public class LinkNativeAotSharedLibrary : MultithreadedAndroidTask
 {
 	static readonly string [] ArmEhabiPersonalitySymbols = [
 		"__aeabi_unwind_cpp_pr0",
@@ -61,32 +60,33 @@ public class LinkNativeAotSharedLibrary : AsyncTask
 
 	string ArmEhabiArchive => Path.Combine (IntermediateOutputPath, "libRuntime.WorkstationGC.arm-ehabi.a");
 
-	public override async Task RunTaskAsync ()
+	public override bool RunTask ()
 	{
 		bool success = false;
 		try {
-			success = await LinkAsync ().ConfigureAwait (false);
+			success = Link ();
+			return success && !Log.HasLoggedErrors;
 		} finally {
 			// A failed link or debug-info operation must not leave outputs that make
 			// the next incremental build skip the link target.
 			if (!success) {
-				File.Delete (OutputSharedLibrary);
-				File.Delete (Path.ChangeExtension (OutputSharedLibrary, ".dbg.so"));
+				File.Delete (TaskEnvironment.GetAbsolutePath (OutputSharedLibrary));
+				File.Delete (TaskEnvironment.GetAbsolutePath (Path.ChangeExtension (OutputSharedLibrary, ".dbg.so")));
 				if (Abi == "armeabi-v7a") {
-					File.Delete (ArmEhabiArchive);
+					File.Delete (TaskEnvironment.GetAbsolutePath (ArmEhabiArchive));
 				}
 			}
 		}
 	}
 
-	async Task<bool> LinkAsync ()
+	bool Link ()
 	{
-		Directory.CreateDirectory (IntermediateOutputPath);
-		Directory.CreateDirectory (Path.GetDirectoryName (Path.GetFullPath (OutputSharedLibrary)) ?? throw new InvalidOperationException ("Missing output directory."));
+		Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (IntermediateOutputPath));
+		Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (Path.GetDirectoryName (TaskEnvironment.GetAbsolutePath (OutputSharedLibrary)) ?? throw new InvalidOperationException ("Missing output directory.")));
 
 		if (!string.IsNullOrEmpty (LinkerScriptContent) && !string.IsNullOrEmpty (LinkerScript)) {
-			Directory.CreateDirectory (Path.GetDirectoryName (Path.GetFullPath (LinkerScript)) ?? throw new InvalidOperationException ("Missing linker script directory."));
-			File.WriteAllText (LinkerScript, LinkerScriptContent);
+			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (Path.GetDirectoryName (TaskEnvironment.GetAbsolutePath (LinkerScript)) ?? throw new InvalidOperationException ("Missing linker script directory.")));
+			File.WriteAllText (TaskEnvironment.GetAbsolutePath (LinkerScript), LinkerScriptContent);
 		}
 
 		var libraries = new List<ITaskItem> ();
@@ -105,7 +105,7 @@ public class LinkNativeAotSharedLibrary : AsyncTask
 			}
 			args.Add (library.ItemSpec);
 			args.Add (ArmEhabiArchive);
-			if (!await RunToolAsync (ObjcopyToolPath, "XA3007", Properties.Resources.XA3007, args.ToArray ()).ConfigureAwait (false)) {
+			if (!RunTool (ObjcopyToolPath, "XA3007", Properties.Resources.XA3007, args.ToArray ())) {
 				return false;
 			}
 			libraries.Add (new TaskItem (library) { ItemSpec = ArmEhabiArchive });
@@ -113,8 +113,8 @@ public class LinkNativeAotSharedLibrary : AsyncTask
 
 		string responseFile = Path.Combine (IntermediateOutputPath, $"ld.{Path.GetFileNameWithoutExtension (OutputSharedLibrary)}.{Abi}.rsp");
 		WriteResponseFile (responseFile, libraries);
-		if (!await RunToolAsync (LinkerToolPath, "XA3007", Properties.Resources.XA3007,
-			"@" + responseFile, "-o", OutputSharedLibrary).ConfigureAwait (false)) {
+		if (!RunTool (LinkerToolPath, "XA3007", Properties.Resources.XA3007,
+			"@" + responseFile, "-o", OutputSharedLibrary)) {
 			return false;
 		}
 		if (DebugBuild) {
@@ -122,21 +122,21 @@ public class LinkNativeAotSharedLibrary : AsyncTask
 		}
 
 		string debugFile = Path.ChangeExtension (OutputSharedLibrary, ".dbg.so");
-		if (!await RunToolAsync (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
-			"--only-keep-debug", OutputSharedLibrary, debugFile).ConfigureAwait (false)) {
+		if (!RunTool (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
+			"--only-keep-debug", OutputSharedLibrary, debugFile)) {
 			return false;
 		}
-		if (!await RunToolAsync (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
-			"--strip-debug", "--strip-unneeded", OutputSharedLibrary).ConfigureAwait (false)) {
+		if (!RunTool (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
+			"--strip-debug", "--strip-unneeded", OutputSharedLibrary)) {
 			return false;
 		}
-		return await RunToolAsync (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
-			"--add-gnu-debuglink=" + debugFile, OutputSharedLibrary).ConfigureAwait (false);
+		return RunTool (ObjcopyToolPath, "XA3008", Properties.Resources.XA3008,
+			"--add-gnu-debuglink=" + debugFile, OutputSharedLibrary);
 	}
 
 	void WriteResponseFile (string path, IEnumerable<ITaskItem> libraries)
 	{
-		using var writer = new StreamWriter (path, append: false, new UTF8Encoding (false));
+		using var writer = new StreamWriter (TaskEnvironment.GetAbsolutePath (path), append: false, new UTF8Encoding (false));
 		foreach (string arg in new [] {
 			"--shared", "--gc-sections", "-z relro", "-z noexecstack", "-z now",
 			"--enable-new-dtags", "--build-id=sha1", "--warn-shared-textrel",
@@ -205,26 +205,30 @@ public class LinkNativeAotSharedLibrary : AsyncTask
 		}
 	}
 
-	async Task<bool> RunToolAsync (string tool, string errorCode, string errorMessage, params string [] arguments)
+	bool RunTool (string tool, string errorCode, string errorMessage, params string [] arguments)
 	{
-		LogDebugMessage ("{0} {1}", tool, string.Join (" ", arguments));
-		var startInfo = ProcessUtils.CreateProcessStartInfo (tool, arguments);
+		Log.LogMessage (MessageImportance.Low, "{0} {1}", tool, string.Join (" ", arguments));
+		var startInfo = TaskEnvironment.GetProcessStartInfo ();
+		startInfo.FileName = TaskEnvironment.GetAbsolutePath (tool);
+		foreach (var argument in arguments) {
+			startInfo.ArgumentList.Add (argument);
+		}
 		startInfo.RedirectStandardOutput = true;
 		startInfo.RedirectStandardError = true;
 		ProcessTextOutput result;
 		try {
-			result = await Process.RunAndCaptureTextAsync (startInfo, CancellationToken).ConfigureAwait (false);
+			result = Process.RunAndCaptureTextAsync (startInfo, CancellationToken.None).GetAwaiter ().GetResult ();
 		} catch (Win32Exception e) {
-			LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary), Environment.NewLine + e.Message);
+			Log.LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary), Environment.NewLine + e.Message);
 			return false;
 		}
 		if (result.ExitStatus.ExitCode != 0) {
-			LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary),
+			Log.LogCodedError (errorCode, errorMessage, Path.GetFileName (OutputSharedLibrary),
 				$"{Environment.NewLine}{Path.GetFileName (tool)} exited with code {result.ExitStatus.ExitCode}.{Environment.NewLine}{result.StandardOutput}{result.StandardError}");
 			return false;
 		}
-		LogDebugMessage (result.StandardOutput);
-		LogDebugMessage (result.StandardError);
+		Log.LogMessage (MessageImportance.Low, result.StandardOutput);
+		Log.LogMessage (MessageImportance.Low, result.StandardError);
 		return true;
 	}
 

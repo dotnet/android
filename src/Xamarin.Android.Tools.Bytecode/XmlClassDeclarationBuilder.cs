@@ -91,6 +91,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 					new XAttribute ("visibility",               GetVisibility (classFile.Visibility)),
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
+					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
+					GetKotlinDataClassAttributes (),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -111,6 +113,12 @@ namespace Xamarin.Android.Tools.Bytecode {
 			yield return new XAttribute ("kotlin-inline-class-underlying-jni-type", underlying);
 			if (classFile.KotlinInlineClassHasInit)
 				yield return new XAttribute ("kotlin-inline-class-has-init", "true");
+		}
+
+		IEnumerable<XAttribute> GetKotlinDataClassAttributes ()
+		{
+			if (classFile.KotlinDataClassComponents is string [] components)
+				yield return new XAttribute ("kotlin-data-class-components", string.Join (",", components));
 		}
 
 		string GetElementName ()
@@ -413,6 +421,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 				ret,
 				jniRet,
 				GetKotlinInlineClassReturnJniType (method),
+				method.KotlinSuspendReturnType != null ? new XAttribute ("kotlin-suspend-return-type", method.KotlinSuspendReturnType) : null,
+				method.KotlinFlowElementType != null ? new XAttribute ("kotlin-flow-element-type", method.KotlinFlowElementType) : null,
+				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
+				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
 				new XAttribute ("static",       (method.AccessFlags & MethodAccessFlags.Static) != 0),
 				GetSynchronized (method),
 				new XAttribute ("visibility",   GetVisibility (method.AccessFlags)),
@@ -523,6 +535,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 						new XAttribute ("type",     genericType),
 						new XAttribute ("jni-type", p.Type.TypeSignature ?? p.Type.BinaryName),
 						GetKotlinInlineClassJniType (p),
+						p.KotlinFunctionType != null ? new XAttribute ("kotlin-function-type", p.KotlinFunctionType) : null,
 						GetNotNull (method, annotations, i));
 			}
 		}

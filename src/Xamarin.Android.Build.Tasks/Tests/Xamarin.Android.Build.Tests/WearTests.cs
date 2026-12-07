@@ -7,7 +7,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class WearTests : BaseTest
 	{
 		[TestMethod]

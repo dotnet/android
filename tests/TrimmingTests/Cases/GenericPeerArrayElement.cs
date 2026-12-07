@@ -12,7 +12,6 @@
 
 using System;
 using System.Collections.Generic;
-using Android.App;
 using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
@@ -21,51 +20,32 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: KeptTypeInAssembly ("GenericPeerArrayElement", "GenericArrayElement`1<System.String>", By = Tool.NativeAot)]
 [assembly: RemovedTypeInAssembly ("GenericPeerArrayElement", "GenericArrayElement`1<System.Int64>", By = Tool.NativeAot)]
 [assembly: RemovedTypeInAssembly ("GenericPeerArrayElement", "GenericArrayElement`1<System.Object>", By = Tool.NativeAot)]
-[assembly: RemovedTypeInAssembly ("GenericPeerArrayElement", "GenericArrayElement`1<CaseInstrumentation>", By = Tool.NativeAot)]
+[assembly: RemovedTypeInAssembly ("GenericPeerArrayElement", "GenericArrayElement`1<Program>", By = Tool.NativeAot)]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
+Check ("managed state");
+Check (42);
+
+static void Check<T> (T value)
 {
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
+	IntPtr array;
+	using (var element = new GenericArrayElement<T> { Value = value }) {
+		array = JNIEnv.NewObjectArray (1, element.Class.Handle, element.Handle);
 	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			Check ("managed state");
-			Check (42);
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
+	try {
+		var items = JNIEnv.GetArray<GenericArrayElement<T>> (array);
+		if (items is not { Length: 1 } || items [0] is not { } item) {
+			throw new InvalidOperationException ($"Unable to convert the Java array element to {typeof (GenericArrayElement<T>)}.");
 		}
-	}
-
-	static void Check<T> (T value)
-	{
-		IntPtr array;
-		using (var element = new GenericArrayElement<T> { Value = value }) {
-			array = JNIEnv.NewObjectArray (1, element.Class.Handle, element.Handle);
+		if (item.GetType () != typeof (GenericArrayElement<T>)) {
+			throw new InvalidOperationException ($"Expected {typeof (GenericArrayElement<T>)}, got {item.GetType ()}.");
 		}
-		try {
-			var items = JNIEnv.GetArray<GenericArrayElement<T>> (array);
-			if (items is not { Length: 1 } || items [0] is not { } item) {
-				throw new InvalidOperationException ($"Unable to convert the Java array element to {typeof (GenericArrayElement<T>)}.");
-			}
-			if (item.GetType () != typeof (GenericArrayElement<T>)) {
-				throw new InvalidOperationException ($"Expected {typeof (GenericArrayElement<T>)}, got {item.GetType ()}.");
-			}
-			// The original peer was disposed, so this must be a new peer from the activation constructor, without its managed state.
-			if (!EqualityComparer<T>.Default.Equals (item.Value, default)) {
-				throw new InvalidOperationException ($"Expected a newly activated peer, but Value is '{item.Value}'.");
-			}
-			item.Dispose ();
-		} finally {
-			JNIEnv.DeleteLocalRef (array);
+		// The original peer was disposed, so this must be a new peer from the activation constructor, without its managed state.
+		if (!EqualityComparer<T>.Default.Equals (item.Value, default)) {
+			throw new InvalidOperationException ($"Expected a newly activated peer, but Value is '{item.Value}'.");
 		}
+		item.Dispose ();
+	} finally {
+		JNIEnv.DeleteLocalRef (array);
 	}
 }
 

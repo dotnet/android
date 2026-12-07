@@ -6,13 +6,8 @@
 
   <Target Name="_BuildR8"
       BeforeTargets="Build"
-      Inputs="$(MSBuildThisFile);build.gradle"
+      Inputs="build\libs\r8.jar"
       Outputs="$(_Destination)">
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; jar $(GradleArgs) -PjavaSourceVer=$(JavacSourceVersion) -PjavaTargetVer=$(JavacTargetVersion)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
     <Copy
         SourceFiles="build\libs\r8.jar"
         DestinationFiles="$(_Destination)"
@@ -22,7 +17,6 @@
 
   <Target Name="_CleanR8" BeforeTargets="Clean">
     <Delete Files="$(_Destination)" />
-    <RemoveDir Directories="$(MSBuildThisFileDirectory)build" />
   </Target>
 
 </Project>

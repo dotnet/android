@@ -38,11 +38,15 @@ namespace Xamarin.Android.Tools.Bytecode
 
 					if (class_metadata != null) {
 						FixupClassVisibility (c, class_metadata);
+						c.IsKotlinCompanion = class_metadata.ObjectType == KotlinClassType.CompanionObject;
 
 						if (!c.AccessFlags.IsPubliclyVisible ())
 							continue;
 						if (class_metadata.Constructors == null)
 							continue;
+
+						if (class_metadata.Flags.HasFlag (KotlinClassFlags.IsData))
+							FixupDataClass (c, class_metadata.Constructors);
 
 						foreach (var con in class_metadata.Constructors) {
 							var java_constructors = FindJavaConstructors (class_metadata, con, c);
@@ -360,12 +364,19 @@ namespace Xamarin.Android.Tools.Bytecode
 				java_p.KotlinInlineClassJniType = GetInlineClassJniType (kotlin_p.Type.ClassName, java_p.Type.TypeSignature, inlineClasses);
 
 				java_p.KotlinNotNull = IsNotNullReference (kotlin_p.Type, java_p.Type.BinaryName);
+
+				java_p.KotlinFunctionType = GetFunctionType (kotlin_p.Type, java_p.Type.BinaryName);
 			}
 
 			// The extension receiver (e.g. `fun Dp.coerceAtLeast()`) is the first Java parameter
 			if (metadata.ReceiverType != null && start > 0) {
 				java_parameters [0].KotlinNotNull = IsNotNullReference (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
 				java_parameters [0].KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReceiverType.ClassName, java_parameters [0].Type.TypeSignature, inlineClasses);
+				java_parameters [0].KotlinFunctionType = GetFunctionType (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
+				// With `start > 1`, the first parameter is a dispatch or context receiver, not the extension receiver.
+				method.KotlinExtension = start == 1 && IsStaticExtension (method, metadata.ReceiverType);
+				if (method.KotlinExtension)
+					method.KotlinExtensionReceiverType = GetKotlinType (java_parameters [0].Type.TypeSignature, metadata.ReceiverType.ClassName);
 			}
 
 			method.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, method.ReturnType.BinaryName);
@@ -376,6 +387,12 @@ namespace Xamarin.Android.Tools.Bytecode
 			// Same projection as above, but for the return type.
 			method.KotlinInlineClassReturnJniType = GetInlineClassJniType (metadata.ReturnType?.ClassName, method.ReturnType.TypeSignature, inlineClasses);
 
+			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
+					method.Descriptor.EndsWith ("Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", StringComparison.Ordinal))
+				method.KotlinSuspendReturnType = GetTypeName (metadata.ReturnType);
+			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
+				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
+
 			// Recover the unmangled Kotlin source-level name when the Kotlin
 			// compiler mangled the JVM name for inline-class binary compat
 			// (e.g. JVM name `tint-Rn_QMJI`, Kotlin name `tint`). The generator
@@ -384,6 +401,22 @@ namespace Xamarin.Android.Tools.Bytecode
 			// target. See dotnet/java-interop#1431 (Phase 2).
 			if (metadata.Name != null && metadata.JvmName != null && metadata.Name != metadata.JvmName)
 				method.KotlinName = PascalCase (metadata.Name);
+		}
+
+		// A data class has one `componentN ()` function for each primary constructor parameter.
+		// The generator uses these names for the parameters of `Deconstruct ()`.
+		static void FixupDataClass (ClassFile klass, List<KotlinConstructor> constructors)
+		{
+			var primary = constructors.FirstOrDefault (c => !c.Flags.HasFlag (KotlinConstructorFlags.IsSecondary));
+			if (primary?.ValueParameters is not List<KotlinValueParameter> parameters || parameters.Count == 0)
+				return;
+			var names = new string [parameters.Count];
+			for (var i = 0; i < names.Length; i++) {
+				if (parameters [i].Name is not string name || name.Length == 0 || name.Contains (','))
+					return;
+				names [i] = name;
+			}
+			klass.KotlinDataClassComponents = names;
 		}
 
 		// Records the helper that computes Kotlin default arguments, so the generator can
@@ -427,6 +460,61 @@ namespace Xamarin.Android.Tools.Bytecode
 				return;
 			method.KotlinDefaultJniSignature = helper_signature;
 			method.KotlinDefaultParameters = defaults;
+		}
+
+		// Type parameters have no class name, so they become `kotlin/Any?`.
+		// Platform types (`T!`) from Java can be null.
+		static string GetTypeName (KotlinType? type)
+		{
+			var name = type?.ClassName?.TrimEnd (';');
+			if (type is null || name is null || name.Length == 0)
+				return "kotlin/Any?";
+			var nullable = type.Nullable || type.FlexibleUpperBound != null || type.FlexibleTypeCapabilitiesId != null;
+			return nullable ? name + "?" : name;
+		}
+
+		static readonly HashSet<string> FlowTypes = new HashSet<string> (StringComparer.Ordinal) {
+			"kotlinx/coroutines/flow/Flow;",
+			"kotlinx/coroutines/flow/SharedFlow;",
+			"kotlinx/coroutines/flow/StateFlow;",
+			"kotlinx/coroutines/flow/MutableSharedFlow;",
+			"kotlinx/coroutines/flow/MutableStateFlow;",
+		};
+
+		// Returns the element type of a non-null `Flow<T>` return type, in the same format as GetTypeName.
+		static string? GetFlowElementType (KotlinType? type, string jvmDescriptor)
+		{
+			if (type?.ClassName is null || !FlowTypes.Contains (type.ClassName) || !IsNotNullReference (type, jvmDescriptor))
+				return null;
+			// For `MutableStateFlow<in T>`, the items are not always a `T`.
+			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
+			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
+		}
+
+		// Formats a non-null Kotlin function type, e.g. `(kotlin/Int) -> kotlin/Unit`.
+		// `suspend (A) -> R` is `Function2<A, Continuation<R>, Any?>` in metadata, and is written as `suspend (A) -> R`.
+		// Nullable function types return null: a delegate overload would make `null` arguments ambiguous.
+		static string? GetFunctionType (KotlinType type, string jvmType)
+		{
+			var name = type.ClassName?.TrimEnd (';');
+			if (name is null || !name.StartsWith ("kotlin/Function", StringComparison.Ordinal) ||
+					jvmType != "Lkotlin/jvm/functions/" + name.Substring ("kotlin/".Length) + ";" ||
+					type.Nullable || type.FlexibleUpperBound != null || type.FlexibleTypeCapabilitiesId != null ||
+					type.Arguments is not List<KotlinTypeArgument> arguments || arguments.Count == 0)
+				return null;
+
+			var types = arguments.Select (a => GetTypeName (a.Type)).ToList ();
+			var suspend = type.Flags.HasFlag (KotlinTypeFlags.SuspendType);
+			if (suspend) {
+				// Replace `Continuation<R>, Any?` with `R`.
+				if (types.Count < 2 || arguments [types.Count - 2].Type?.Arguments is not [var result])
+					return null;
+				types.RemoveRange (types.Count - 2, 2);
+				types.Add (GetTypeName (result.Type));
+			}
+
+			var parameters = string.Join (", ", types.Take (types.Count - 1));
+			return $"{(suspend ? "suspend " : "")}({parameters}) -> {types [types.Count - 1]}";
 		}
 
 		static string PascalCase (string name)
@@ -509,16 +597,40 @@ namespace Xamarin.Android.Tools.Bytecode
 				return;
 			}
 
+			if (IsInternalAccessor (metadata.GetterFlags) && getter?.IsPubliclyVisible == true)
+				getter.AccessFlags = SetVisibility (getter.AccessFlags, MethodAccessFlags.Internal);
+			if (IsInternalAccessor (metadata.SetterFlags) && setter?.IsPubliclyVisible == true)
+				setter.AccessFlags = SetVisibility (setter.AccessFlags, MethodAccessFlags.Internal);
+
+			var receiver = metadata.ReceiverType;
+			if (receiver != null) {
+				foreach (var method in new [] { getter, setter }) {
+					if (method is null)
+						continue;
+					var receiver_parameter = method.GetParameters () [0];
+					receiver_parameter.KotlinNotNull = IsNotNullReference (receiver, receiver_parameter.Type.BinaryName);
+					receiver_parameter.KotlinInlineClassJniType = GetInlineClassJniType (receiver.ClassName, receiver_parameter.Type.TypeSignature, inlineClasses);
+					method.KotlinExtension = IsStaticExtension (method, receiver);
+					if (method.KotlinExtension) {
+						method.KotlinExtensionReceiverType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+					} else {
+						receiver_parameter.KotlinType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+					}
+				}
+			}
+
 			// Handle erasure of Kotlin unsigned types
 			if (getter != null) {
 				getter.KotlinReturnType = GetKotlinType (getter.ReturnType.TypeSignature, metadata.ReturnType?.ClassName);
 				getter.KotlinInlineClassReturnJniType = GetInlineClassJniType (metadata.ReturnType?.ClassName, getter.ReturnType.TypeSignature, inlineClasses);
-				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata))
+				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata.GetterJvmSignature)) {
 					getter.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+				}
 			}
 
 			if (setter != null) {
-				var setter_parameter = setter.GetParameters ().First ();
+				var setter_parameter = setter.GetParameters () [metadata.ReceiverType is null ? 0 : 1];
 
 				if (setter_parameter.IsUnnamedParameter () || setter_parameter.Name == "<set-?>") {
 					Log.Debug ($"Kotlin: Renaming setter parameter {setter.DeclaringType?.ThisClass.Name.Value} - {setter.Name} - {setter_parameter.Name} -> value");
@@ -528,16 +640,21 @@ namespace Xamarin.Android.Tools.Bytecode
 				// Handle erasure of Kotlin unsigned types
 				setter_parameter.KotlinType = GetKotlinType (setter_parameter.Type.TypeSignature, metadata.ReturnType?.ClassName);
 				setter_parameter.KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReturnType?.ClassName, setter_parameter.Type.TypeSignature, inlineClasses);
-				if (IsExactAccessor (setter, metadata.SetterJvmName, metadata))
+				if (IsExactAccessor (setter, metadata.SetterJvmName, metadata.SetterJvmSignature))
 					setter_parameter.KotlinNotNull = IsNotNullReference (metadata.ReturnType, setter_parameter.Type.BinaryName);
 			}
 		}
 
-		// FindJavaPropertyGetter/Setter match by name pattern only, so an unrelated
-		// `fun getX(): String?` can match. An extension property accessor also has
-		// a receiver parameter, so a match without one is the wrong method.
-		static bool IsExactAccessor (MethodInfo method, string? jvmName, KotlinProperty metadata)
-			=> metadata.ReceiverType is null && method.Name == jvmName;
+		static bool IsInternalAccessor (KotlinAccessorFlags? flags)
+			=> flags.HasValue && (flags.Value & KotlinAccessorFlags.VisibilityMask) == KotlinAccessorFlags.Internal;
+
+		static bool IsExactAccessor (MethodInfo method, string? jvmName, string? jvmSignature)
+			=> (jvmName is null || method.Name == jvmName) && (jvmSignature is null || method.Descriptor == jvmSignature);
+
+		// A static extension (e.g. in a `FooKt` file facade) can be a C# extension method.
+		// A type parameter receiver (`fun <T> T.bar()`) erases to `Object`, so it is not one.
+		static bool IsStaticExtension (MethodInfo method, KotlinType receiver)
+			=> method.AccessFlags.HasFlag (MethodAccessFlags.Static) && receiver.ClassName != null;
 
 		static void FixupField (FieldInfo? field, KotlinProperty metadata)
 		{
@@ -648,20 +765,25 @@ namespace Xamarin.Android.Tools.Bytecode
 		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
 		{
 			// Private properties do not have getters
-			if (property.IsPrivateVisibility)
+			if (property.IsPrivateVisibility || !property.HasGetterJvmSignature)
 				return null;
 
 			// Public/protected getters look like "getFoo"
 			// Public/protected getters with unsigned types look like "getFoo-abcdefg"
 			// Internal getters look like "getFoo$main"
 			// Internal getters with unsigned types look like "getFoo-WZ4Q5Ns$main"
-			var possible_methods = property.IsInternalVisibility ?
-				klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().StartsWith ($"get{property.Name.Capitalize ()}$", StringComparison.Ordinal)) :
-				klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().Equals ($"get{property.Name.Capitalize ()}", StringComparison.Ordinal));
+			var internalGetter = property.IsInternalVisibility || IsInternalAccessor (property.GetterFlags);
+			var possible_methods = property.GetterJvmName != null ?
+				klass.Methods.Where (method => method.Name == property.GetterJvmName) :
+				internalGetter ?
+					klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().StartsWith ($"get{property.Name.Capitalize ()}$", StringComparison.Ordinal)) :
+					klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().Equals ($"get{property.Name.Capitalize ()}", StringComparison.Ordinal));
 
 			possible_methods = possible_methods.Where (method =>
-					method.GetParameters ().Length == 0 &&
+					method.GetParameters ().Length == (property.ReceiverType is null ? 0 : 1) &&
+					(property.ReceiverType is null || TypesMatch (method.GetParameters () [0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
 					property.ReturnType != null &&
+					(property.GetterJvmSignature is null || method.Descriptor == property.GetterJvmSignature) &&
 					TypesMatch (method.ReturnType, property.ReturnType, kotlinClass, inlineClasses));
 
 			return possible_methods.FirstOrDefault ();
@@ -670,22 +792,27 @@ namespace Xamarin.Android.Tools.Bytecode
 		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
 		{
 			// Private properties do not have setters
-			if (property.IsPrivateVisibility)
+			if (property.IsPrivateVisibility || !property.HasSetterJvmSignature)
 				return null;
 
 			// Public/protected setters look like "setFoo"
 			// Public/protected setters with unsigned types look like "setFoo-abcdefg"
 			// Internal setters look like "setFoo$main"
 			// Internal setters with unsigned types look like "setFoo-WZ4Q5Ns$main"
-			var possible_methods = property.IsInternalVisibility ?
-				klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().StartsWith ($"set{property.Name.Capitalize ()}$", StringComparison.Ordinal)) :
-				klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().Equals ($"set{property.Name.Capitalize ()}", StringComparison.Ordinal));
+			var internalSetter = property.IsInternalVisibility || IsInternalAccessor (property.SetterFlags);
+			var possible_methods = property.SetterJvmName != null ?
+				klass.Methods.Where (method => method.Name == property.SetterJvmName) :
+				internalSetter ?
+					klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().StartsWith ($"set{property.Name.Capitalize ()}$", StringComparison.Ordinal)) :
+					klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().Equals ($"set{property.Name.Capitalize ()}", StringComparison.Ordinal));
 
 			possible_methods = possible_methods.Where (method => 
 						property.ReturnType != null &&
-						method.GetParameters ().Length == 1 &&
+						method.GetParameters ().Length == (property.ReceiverType is null ? 1 : 2) &&
 						method.ReturnType.BinaryName == "V" &&
-						TypesMatch (method.GetParameters () [0].Type, property.ReturnType, kotlinClass, inlineClasses));
+						(property.SetterJvmSignature is null || method.Descriptor == property.SetterJvmSignature) &&
+						(property.ReceiverType is null || TypesMatch (method.GetParameters () [0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
+						TypesMatch (method.GetParameters () [property.ReceiverType is null ? 0 : 1].Type, property.ReturnType, kotlinClass, inlineClasses));
 
 			return possible_methods.FirstOrDefault ();
 		}

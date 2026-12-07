@@ -61,9 +61,8 @@ do not update it unattended; report the ambiguity instead.
 pins. A command-line-tools bump must also update
 `src/Xamarin.Installer.Build.Tasks/Xamarin.Installer.Common.props` and the matching latest entry in
 `tools/workload-dependencies/AndroidManifestFeed_d18.0.xml`, including every published
-host/architecture archive. Confirm `CodeGenerator.targets` tracks the property file that supplies
-`AndroidCommandLineToolsVersion`. If the automated workflow is not authorized to change every
-required file, stop and report the coordinated update instead of opening a partial PR.
+host/architecture archive. If the automated workflow is not authorized to change every required
+file, stop and report the coordinated update instead of opening a partial PR.
 
 **6. Never execute an unverified downloader to accept licenses.** License acceptance must not run
 the `android` bootstrapper, `sdkmanager`, or any payload fetched at execution time. Preserve all
@@ -175,7 +174,7 @@ one shared macOS zip still covers both).
   `'$(_IsArm64Apple)' == 'true'` alongside the existing x86_64 item gated on
   `'$(_IsArm64Apple)' != 'true'`, plus a new `*HashMacOSArm64` property. Follow the existing
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
-  `_IsArm64Apple` is already computed in `Configuration.props`.
+  `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
 - For platform packages already in `_PlatformPackage`, update the `Include` (new package/revision
   string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
   extension-level suffix too when Google has published one for an API level that already uses it

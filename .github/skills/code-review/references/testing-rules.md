@@ -13,7 +13,7 @@ Guidance for test code. The repo-specific conventions (e.g., `BaseTest`,
 | **Test framework** | Use MSTest conventions (`[TestClass]`, `[TestMethod]`, `[DataRow]`/`[DynamicData]`, `[TestCategory]`); add `[DoNotParallelize]` only when needed. |
 | **Test command** | See the `tests` skill: standalone tooling uses `dotnet test`; full-build tests use the local SDK. |
 | **Tests must earn their place** | Flag new tests that duplicate coverage, overfit the implementation, or rely on GC timing. Request a test only for an unprotected real regression, never as a default. |
-| **Test assertions** | Assert the relevant behavior and add diagnostic context when a failure would otherwise be ambiguous. |
+| **Test assertions** | Assert the relevant behavior and add diagnostic context when a failure would otherwise be ambiguous. MSTest 5 does not provide `StringAssert`; use `Assert.Contains (expected, actual)` for substring assertions. |
 | **Deterministic test data** | Tests should not depend on system locale, timezone, or current date. Use explicit `CultureInfo.InvariantCulture` and hardcoded dates when testing formatting. |
 | **Android tools SDK/JDK fixtures** | Tests under `tests/Xamarin.Android.Tools.AndroidSdk-Tests/` commonly build isolated fake SDK/JDK layouts and platform-specific tool scripts (`.bat` on Windows, shell scripts on Unix). Keep these fixtures self-contained and cleaned up in setup/teardown rather than depending on the developer machine's installed SDK/JDK. |
 | **Generator Invoker tests** | When a change affects invoker generation, cover the relevant interface and `*Invoker` behavior, including default methods or virtual dispatch where applicable. |
@@ -34,7 +34,7 @@ Flag as ❌ in new or modified tests when they can fail without a product bug; a
 | **No wall-clock thresholds** | Elapsed-time assertions measure agent load. Assert behavior (`AssertTargetIsSkipped`, changed output); benchmark performance separately. |
 | **No sleeps as synchronization** | Fixed `Thread.Sleep`/`Task.Delay` waits for a process, device, or log line are races. Wait for an explicit condition (exit code, `sys.boot_completed`, unique log marker, `TaskCompletionSource`) with a generous deadline and diagnostics on timeout. |
 | **Deterministic concurrency tests** | Reach the intended state with gates (`TaskCompletionSource`, `ManualResetEventSlim`, blocking streams), not delays, GC timing, or finalizers. |
-| **Unique test directories** | Use a per-case subdirectory under the shared `Root`, named with every distinguishing parameter; `TestName` alone collides across `[TestCase]`/`[Values]` rows. |
+| **Unique test directories** | Use a per-case subdirectory under the shared `Root`, named with every distinguishing parameter; `TestName` alone collides across `[DataRow]`/`[DynamicData]` cases. |
 | **No shared mutable state** | Don't share caches (NuGet, Maven, `~/.android`), fixed `%TEMP%` paths, environment variables, the current directory, or statics. Use `[DoNotParallelize]`, with a reason, only when isolation is impossible. |
 | **No process-wide counter crosstalk** | Other tests and pending finalizers change gref counts, peer maps, GC counts, and thread-pool state. Don't assert exact deltas; assert on objects the test owns (a specific handle or weak reference). For `GC.KeepAlive` fixes, follow the GC-timing rule above. |
 | **No avoidable network** | Prefer small in-repo fixtures to remote SDKs or dependency graphs; when a download is under test, report network failures separately. |

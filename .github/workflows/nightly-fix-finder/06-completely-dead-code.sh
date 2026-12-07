@@ -83,4 +83,8 @@ if [ -n "$CANDIDATES" ]; then
     echo "$CANDIDATES"
 else
     echo "None found"
+    if [ -z "$OBVIOUS" ]; then
+        # 78: no candidates; the nightly selector tries another script.
+        exit 78
+    fi
 fi

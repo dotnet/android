@@ -10,7 +10,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class GetAvailableAndroidDevicesTests : BaseTest
 	{
 		List<BuildErrorEventArgs> errors;

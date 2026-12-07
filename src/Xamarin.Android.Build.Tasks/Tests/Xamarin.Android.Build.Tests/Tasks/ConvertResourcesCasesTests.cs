@@ -9,7 +9,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class ConvertResourcesCasesTests  : BaseTest
 	{
 		void DeleteDirectory (string path)

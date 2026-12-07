@@ -1113,9 +1113,13 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
 {0} - The unsupported AndroidRuntime task parameter value.</comment>
   </data>
   <data name="XAGRDL1000" xml:space="preserve">
-    <value>Executable 'gradlew' not found in project directory '{0}'. Please ensure the path to your Gradle project folder is correct, and that it contains Gradle Wrapper scripts.</value>
+    <value>No Gradle Wrapper was found for '{0}'. Check the explicit wrapper directory, project-local wrapper, and SDK tools/gradle directory.</value>
     <comment>The following are literal names and should not be translated: gradlew, Gradle, Gradle Wrapper
 {0} - The value of the AndroidGradleProject item</comment>
+  </data>
+  <data name="XAGRDL1001" xml:space="preserve">
+    <value>Gradle task '{0}' failed with exit code {1}. See the Gradle output for details.</value>
+    <comment>{0} - Gradle task name; {1} - process exit code</comment>
   </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>

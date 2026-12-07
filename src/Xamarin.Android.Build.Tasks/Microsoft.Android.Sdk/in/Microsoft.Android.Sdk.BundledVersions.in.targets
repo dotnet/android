@@ -9,6 +9,9 @@ WARNING:  DO NOT MODIFY this file unless you are knowledgeable about MSBuild and
 <Project>
   <PropertyGroup>
     <AndroidNETSdkVersion>@ANDROID_PACK_VERSION_LONG@</AndroidNETSdkVersion>
+    <AndroidGradleVersion Condition=" '$(AndroidGradleVersion)' == '' ">@ANDROID_GRADLE_VERSION@</AndroidGradleVersion>
+    <AndroidGradlePluginVersion Condition=" '$(AndroidGradlePluginVersion)' == '' ">@ANDROID_GRADLE_PLUGIN_VERSION@</AndroidGradlePluginVersion>
+    <AndroidGradleKotlinVersion Condition=" '$(AndroidGradleKotlinVersion)' == '' ">@ANDROID_GRADLE_KOTLIN_VERSION@</AndroidGradleKotlinVersion>
     <XamarinAndroidVersion>@ANDROID_PACK_VERSION_LONG@</XamarinAndroidVersion>
     <_AndroidLatestStableApiLevel>@ANDROID_LATEST_STABLE_API_LEVEL@</_AndroidLatestStableApiLevel>
     <_AndroidLatestUnstableApiLevel>@ANDROID_LATEST_UNSTABLE_API_LEVEL@</_AndroidLatestUnstableApiLevel>

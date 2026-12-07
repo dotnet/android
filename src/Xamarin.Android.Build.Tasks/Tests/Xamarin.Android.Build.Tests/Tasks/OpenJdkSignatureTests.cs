@@ -18,7 +18,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class OpenJdkSignatureTests
 	{
 		static readonly byte [] archiveBytes = Encoding.UTF8.GetBytes ("OpenJDK archive test contents");

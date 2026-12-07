@@ -33,6 +33,8 @@ each worktree.
     API levels and ABIs, and configures the local Android workload. No separate
     preparation command is needed. Workload setup runs for command-line
     solution builds, not IDE builds or individual project builds.
+    The documentation submodule uses a shallow clone because the build only
+    needs its checked-out files.
 
     For a Release build:
 

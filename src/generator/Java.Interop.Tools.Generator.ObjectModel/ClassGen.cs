@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
+using generator.SourceWriters;
 using Xamarin.Android.Binder;
 
 namespace MonoDroid.Generation
@@ -220,6 +221,95 @@ namespace MonoDroid.Generation
 		// The value class has an `init` block, so the struct constructor calls `constructor-impl`.
 		public bool KotlinInlineClassHasInit { get; set; }
 
+		// A Kotlin `companion object`. The enclosing class forwards its members as static members.
+		public bool IsKotlinCompanion { get; set; }
+
+		// The public Kotlin companions of this class, with the static field that holds each instance.
+		// A `@RestrictTo` companion is not forwarded, so its members keep the XAOBS001 warning.
+		internal IEnumerable<(ClassGen Companion, Field Field)> GetKotlinCompanions ()
+		{
+			foreach (var companion in NestedTypes.OfType<ClassGen> ()) {
+				if (!companion.IsKotlinCompanion || !companion.IsValid || companion.Visibility != "public" || !string.IsNullOrEmpty (companion.AnnotatedVisibility))
+					continue;
+				var name = companion.JavaName.Substring (companion.JavaName.LastIndexOf ('.') + 1);
+				var field = Fields.FirstOrDefault (f => f.IsStatic && f.Visibility == "public" && f.JavaName == name && f.TypeName == companion.JavaName);
+				if (field != null)
+					yield return (companion, field);
+			}
+		}
+
+		internal static bool IsKotlinCompanionForwardable (Property p) =>
+			IsKotlinCompanionForwardable (p.Getter) && (p.Setter == null || IsKotlinCompanionForwardable (p.Setter));
+
+		// Overrides (such as `toString ()`) would hide inherited instance members.
+		internal static bool IsKotlinCompanionForwardable (Method m) =>
+			m.IsValid &&
+			!m.IsStatic &&
+			!m.IsOverride &&
+			m.Visibility == "public" &&
+			string.IsNullOrEmpty (m.ExplicitInterface) &&
+			(m.GenericArguments == null || m.GenericArguments.Count == 0);
+
+		// True when a base class forwards a companion member with this name (and parameter types).
+		internal bool HidesBaseKotlinCompanionMember (string name, string [] paramTypes, CodeGenerationOptions opt)
+		{
+			for (var b = GetBaseGen (opt) as ClassGen; b != null; b = b.GetBaseGen (opt) as ClassGen) {
+				var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (b, opt);
+				bool IsAccessible (string visibility) =>
+					!string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase) &&
+					(b.IsGeneratable || !string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase));
+
+				var names = new HashSet<string> (b.Fields.Where (f => IsAccessible (f.Visibility)).Select (f => f.Name), StringComparer.Ordinal);
+				names.UnionWith (b.Properties.Where (p => string.IsNullOrEmpty (p.ExplicitInterface) && IsAccessible ((p.Setter ?? p.Getter).Visibility)).Select (p => p.AdjustedName));
+				names.UnionWith (b.NestedTypes.Where (t => IsAccessible (t.Visibility)).Select (t => t.Name));
+				var inheritedMethods = b.Methods.Where (m => m.IsValid && string.IsNullOrEmpty (m.ExplicitInterface) && IsAccessible (m.Visibility));
+				if (names.Contains (name) || inheritedMethods.Any (m =>
+					m.AdjustedName == name && (paramTypes == null || GetParameterTypes (m.Parameters, opt, stringOverload: false).SequenceEqual (paramTypes))))
+					return false;
+
+				var methodNames = new HashSet<string> (inheritedMethods.Select (m => m.AdjustedName), StringComparer.Ordinal);
+				var signatures = new HashSet<string> (inheritedMethods.Select (m => GetParameterTypes (m.Parameters, opt, stringOverload: false)
+					.Aggregate (m.AdjustedName, (current, type) => current + "|" + type)), StringComparer.Ordinal);
+
+				foreach (var (companion, field) in b.GetKotlinCompanions ()) {
+					if (!isObsoleteContext && (field.IsDeprecated || SourceWriterExtensions.IsTypeObsolete (companion, opt)))
+						continue;
+
+					foreach (var p in companion.Properties) {
+						if (!IsKotlinCompanionForwardable (p) || SourceWriterExtensions.ReferencesObsoleteType (p, opt))
+							continue;
+						if (names.Contains (p.AdjustedName) || methodNames.Contains (p.AdjustedName))
+							continue;
+						var isShadow = b.RequiresNewForMethod (p.AdjustedName, null, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (p.AdjustedName, null, opt)) {
+							if (p.AdjustedName == name && paramTypes == null)
+								return true;
+							names.Add (p.AdjustedName);
+						}
+					}
+
+					foreach (var m in companion.Methods) {
+						if (!IsKotlinCompanionForwardable (m) || SourceWriterExtensions.ReferencesObsoleteType (m, opt))
+							continue;
+						var methodParamTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
+						var signature = methodParamTypes.Aggregate (m.AdjustedName, (current, type) => current + "|" + type);
+						if (names.Contains (m.AdjustedName) || !signatures.Add (signature))
+							continue;
+						var isShadow = b.RequiresNewForMethod (m.AdjustedName, methodParamTypes, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (m.AdjustedName, methodParamTypes, opt)) {
+							if (m.AdjustedName == name && (paramTypes == null || methodParamTypes.SequenceEqual (paramTypes)))
+								return true;
+							methodNames.Add (m.AdjustedName);
+						}
+					}
+				}
+			}
+			return false;
+		}
+
+		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
+		public string [] KotlinDataClassComponents { get; set; }
+
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
 			IsKotlinInlineClass &&
@@ -429,6 +519,7 @@ namespace MonoDroid.Generation
 				target.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					target.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
 			}
 
 			foreach (var p in GetAbstractInterfaceProperties ()) {
@@ -439,6 +530,7 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -494,6 +586,16 @@ namespace MonoDroid.Generation
 			if (Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence"))
 				accessible.AddMethod ("GetEnumerator", []);
 
+			// Kotlin companion forwarders (see KotlinCompanionMembers). Some may not be emitted
+			// because of a name clash, but then the clashing member has the same name.
+			foreach (var (companion, field) in GetKotlinCompanions ()) {
+				privateOnly.AddNonMethod ("__" + field.Name);
+				foreach (var p in companion.Properties.Where (IsKotlinCompanionForwardable))
+					accessible.AddNonMethod (p.AdjustedName);
+				foreach (var m in companion.Methods.Where (IsKotlinCompanionForwardable))
+					accessible.AddMethod (m.AdjustedName, GetParameterTypes (m.Parameters, opt, stringOverload: false));
+			}
+
 			void AddEmittedMethod (Method m, bool isAbstractDecl, EmittedMemberTable target)
 			{
 				var paramTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
@@ -502,6 +604,16 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
 				if (m.Asyncify)
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
+				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+			}
+
+			void AddFlowPropertyWrapper (Property property)
+			{
+				var target = Target (property.Getter.Visibility);
+				if (target == null || !generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					return;
+				target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
 			}
 
 			foreach (var m in GetMethodsToDeclare (opt)) {
