@@ -5,7 +5,7 @@
 // Usage:
 //   dotnet run diff_platform_api.cs -- <old-url> <old-sha256> <new-url> <new-sha1> <new-size>
 //
-// <old-sha256> is the Hash pinned in androidsdk.targets. <new-sha1> and
+// <old-sha256> is the Hash pinned in AndroidPlatformPackages.props. <new-sha1> and
 // <new-size> come from the manifest. Requires javap (JAVA_HOME or PATH).
 
 using System.Diagnostics;

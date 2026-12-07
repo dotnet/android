@@ -7,7 +7,8 @@
 // release is easy to spot. Also reads legacy <doc> entries as path "docs".
 // Read-only research tooling: it never edits repo files.
 // Use it to answer "what is the current stable revision/URL/SHA-256
-// for package X" before hand-editing Configuration.props / androidsdk.targets.
+// for package X" before hand-editing Configuration.props / androidsdk.targets /
+// AndroidPlatformPackages.props.
 //
 // Usage:
 //   dotnet run fetch_repo_package.cs -- --path build-tools

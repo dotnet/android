@@ -2,7 +2,7 @@
 name: update-androidsdk-packages
 description: >-
   Update stable Android SDK package pins (versions, revisions, URLs, SHA-256 hashes) in
-  src/androidsdk/androidsdk.targets and Configuration.props for androidsdk.csproj. Use for
+  src/androidsdk/androidsdk.targets, src/androidsdk/AndroidPlatformPackages.props, and Configuration.props for androidsdk.csproj. Use for
   requests to update/refresh Android SDK packages, tools, or archive hashes. Never for the
   Android NDK (out of scope) or unrelated NuGet/MSBuild SDK versions.
 ---
@@ -10,13 +10,14 @@ description: >-
 # Update Android SDK packages
 
 `src/androidsdk/androidsdk.csproj` installs the Android SDK by downloading a fixed catalog of
-Google-published zips and verifying each one's SHA-256 against a hardcoded hash. The catalog
-lives in two files:
+Google-published zips and verifying each one's SHA-256 against a hardcoded hash. Its pins
+are declared in three files:
 
 - **`Configuration.props`** — version numbers, `PkgRevision`s, and every `XA*Hash*`/`CommandLineTools*` property.
-- **`src/androidsdk/androidsdk.targets`** — the `_AndroidSdkPackage` item list (one item per zip a host downloads) and the `_PlatformPackage` catalog (one item per Android platform API already shipped).
+- **`src/androidsdk/androidsdk.targets`** — the `_AndroidSdkPackage` item list (one item per zip a host downloads).
+- **`src/androidsdk/AndroidPlatformPackages.props`** — the `_PlatformPackage` catalog (one item per Android platform API already shipped).
 
-Google republishes tool revisions on their own cadence; this skill brings those two files back in
+Google republishes tool revisions on their own cadence; this skill brings the package pins back in
 sync with Google's *current stable* releases with a minimal, reviewable diff — matching the shape of PR #12371, which did exactly this (build-tools/platform-tools/cmdline-tools/cmake/emulator/sources/platform revisions all bumped, hashes recomputed, and per-arch macOS cmdline-tools support added when Apple Silicon archives showed up).
 
 ## Eight hard rules — read these before touching anything
@@ -28,7 +29,7 @@ its own release cadence and compatibility constraints that this workflow doesn't
 every NDK-related line exactly as you found it, even if Google has published a newer NDK.
 
 **2. Never add a new Android platform API level to `_PlatformPackage` — but ALWAYS report when one exists.**
-This item group in `androidsdk.targets` is the list of Android platform SDKs this repo ships
+This item group in `AndroidPlatformPackages.props` is the list of Android platform SDKs this repo ships
 against; adding an entry is a deliberate, separate decision (usually tied to a new Android OS
 release and API surface changes elsewhere in the repo), not something to do as a side effect of a
 routine package refresh. If Google has published a newer *revision* of a platform API level that's
@@ -92,8 +93,8 @@ If the script fails, stop and report the failure.
 ### 1. Read the current catalog
 
 Read `Configuration.props` (the `XA*`/`CommandLineTools*`/`Emulator*` properties, roughly lines
-100-190) and `src/androidsdk/androidsdk.targets` (`_PlatformPackage` item group near the top, and
-the `_AndroidSdkPackage` item group with per-host `Include`s) so you know exactly which package
+100-190), `src/androidsdk/androidsdk.targets` (the `_AndroidSdkPackage` item list), and
+`src/androidsdk/AndroidPlatformPackages.props` (the `_PlatformPackage` catalog) so you know exactly which package
 families and API levels already exist. You are only ever refreshing what's already there.
 
 ### 2. Look up what Google currently publishes
@@ -132,7 +133,7 @@ The script sorts matches by revision (newest first) and reports each package's c
 metadata is ambiguous: keep the previous confirmed-stable revision and report it rather than
 guessing.
 
-Reference `references/package-catalog.md` for the mapping between each `androidsdk.targets` entry,
+Reference `references/package-catalog.md` for the mapping between each package catalog entry,
 its manifest `path`, and its `Configuration.props` properties — it documents the current package
 families (build-tools, platform-tools, cmdline-tools, cmake, emulator, the API 29 system image,
 m2repository, docs, sources, platforms) so you don't have to re-derive the mapping from scratch
@@ -175,7 +176,7 @@ one shared macOS zip still covers both).
   `'$(_IsArm64Apple)' != 'true'`, plus a new `*HashMacOSArm64` property. Follow the existing
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
   `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
-- For platform packages already in `_PlatformPackage`, update the `Include` (new package/revision
+- For platform packages already in `_PlatformPackage` in `AndroidPlatformPackages.props`, update the `Include` (new package/revision
   string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
   extension-level suffix too when Google has published one for an API level that already uses it
   (e.g. `platform-34-ext7_r02` → `platform-34-ext12_r01`) — do not introduce an extension suffix for
@@ -185,7 +186,7 @@ one shared macOS zip still covers both).
 
   ```bash
   dotnet run .github/skills/update-androidsdk-packages/scripts/diff_platform_api.cs -- \
-    <old-zip-url> <old Hash from androidsdk.targets> <new-zip-url> <manifest-sha1> <manifest-size>
+    <old-zip-url> <old Hash from AndroidPlatformPackages.props> <new-zip-url> <manifest-sha1> <manifest-size>
   ```
 
   It does not report parameter-name changes.
@@ -219,11 +220,11 @@ dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal -t:_AddPla
 ```
 
 Also check:
-- **XML validity** — both edited files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets)"` catches issues faster).
-- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props` and `src/androidsdk/androidsdk.targets`; command-line-tools updates additionally require the two shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
+- **XML validity** — all edited XML files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets); [xml](Get-Content src/androidsdk/AndroidPlatformPackages.props)"` catches issues faster).
+- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props`, `src/androidsdk/androidsdk.targets`, and `src/androidsdk/AndroidPlatformPackages.props`; command-line-tools updates additionally require the two shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
 - **The eight hard rules above** — diff the NDK properties and the `_PlatformPackage` item count/API-level set, verify every `IsLatestStable` platform has its own sources package, verify selected releases are stable, verify extraction outputs remain archive/hash-specific, and verify each platform revision bump has an API diff.
 - **Command-line tools compatibility** — test with `licenses/android-sdk-license` and `.licenses-accepted` absent, with a pre-existing unrelated valid fingerprint, and with malformed content. Confirm the expected pinned fingerprint is created, the unrelated fingerprint is preserved, malformed content fails, writes are atomic/locked, and Gradle recognizes the Build Tools and platform licenses. No license-acceptance path may execute a network-capable Android CLI.
-- **Formatting** — match the existing tab indentation and column alignment in both files (several `_PlatformPackage`/`_AndroidSdkPackage` lines are hand-aligned with extra spaces before `<ApiLevel>`/`<Hash>` — preserve that style rather than reformatting the whole block).
+- **Formatting** — match the existing tab indentation and column alignment in the package catalog files (several `_PlatformPackage`/`_AndroidSdkPackage` lines are hand-aligned with extra spaces before `<ApiLevel>`/`<Hash>` — preserve that style rather than reformatting the whole block).
 
 ### 6. Summarize what changed
 
@@ -240,5 +241,5 @@ For each platform revision bump, include the full `diff_platform_api.cs` output 
 ## Reference
 
 - `references/package-catalog.md` — the current package families, their manifest paths, and their
-  `Configuration.props`/`androidsdk.targets` locations.
+  `Configuration.props`, `androidsdk.targets`, and `AndroidPlatformPackages.props` locations.
 - `scripts/diff_platform_api.cs` — API diff between two platform revisions.
