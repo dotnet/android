@@ -3718,6 +3718,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				IsRelease = runtime == AndroidRuntime.NativeAOT,
 			};
 			proj.SetProperty ("OutputType", "Exe");
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.SetRuntime (runtime);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {

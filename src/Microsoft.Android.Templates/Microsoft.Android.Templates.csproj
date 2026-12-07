@@ -37,7 +37,7 @@
       BeforeTargets="_GetPackageFiles"
       DependsOnTargets="_GetDefaultPackageVersion">
     <ItemGroup>
-      <_TemplateProject Include="@(Content)" Condition=" '%(Extension)' == '.csproj' or '%(Identity)' == 'android-console\Program.cs' ">
+      <_TemplateProject Include="@(Content)" Condition=" '%(Extension)' == '.csproj' or '%(Filename)%(Extension)' == 'Program.cs' ">
         <ReplacedPath>$(IntermediateOutputPath)templates\%(Identity)</ReplacedPath>
         <PackagePath>content\%(RelativeDir)</PackagePath>
       </_TemplateProject>
