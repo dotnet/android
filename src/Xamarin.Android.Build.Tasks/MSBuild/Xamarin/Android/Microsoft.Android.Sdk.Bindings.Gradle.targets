@@ -17,20 +17,42 @@ in the project directory is an AndroidGradleProject by default.
   Gradle owns src/ when it auto-imports the build file in the project directory. Remove the
   default Android items under src/, so that MSBuild does not use the files a second time.
   -->
-  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0'
-      And (Exists('$(MSBuildProjectDirectory)\build.gradle.kts') Or Exists('$(MSBuildProjectDirectory)\build.gradle')) ">
-    <AndroidLibrary Remove="$(MSBuildProjectDirectory)\src\**" />
-    <AndroidNativeLibrary Remove="$(MSBuildProjectDirectory)\src\**" />
-    <JavaSourceJar Remove="$(MSBuildProjectDirectory)\src\**" />
-    <AndroidJavaSource Remove="$(MSBuildProjectDirectory)\src\**" />
-    <ProguardConfiguration Remove="$(MSBuildProjectDirectory)\src\**" />
-  </ItemGroup>
+  <Target Name="_RemoveAndroidGradleDefaultItems"
+      Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradleDefaultProject', 'true')->Count())' != '0' ">
+    <ItemGroup>
+      <AndroidLibrary Update="src\**\*.jar;src\**\*.aar" Condition=" '%(AndroidLibrary._AndroidSdkDefaultItem)' == 'true' ">
+        <_AndroidGradleOwnedItem>true</_AndroidGradleOwnedItem>
+      </AndroidLibrary>
+      <AndroidLibrary Remove="@(AndroidLibrary->WithMetadataValue('_AndroidGradleOwnedItem', 'true'))" MatchOnMetadata="_AndroidGradleOwnedItem" />
+      <AndroidNativeLibrary Update="src\**\*.so" Condition=" '%(AndroidNativeLibrary._AndroidSdkDefaultItem)' == 'true' ">
+        <_AndroidGradleOwnedItem>true</_AndroidGradleOwnedItem>
+      </AndroidNativeLibrary>
+      <AndroidNativeLibrary Remove="@(AndroidNativeLibrary->WithMetadataValue('_AndroidGradleOwnedItem', 'true'))" MatchOnMetadata="_AndroidGradleOwnedItem" />
+      <JavaSourceJar Update="src\**\*-source.jar;src\**\*-sources.jar;src\**\*-src.jar" Condition=" '%(JavaSourceJar._AndroidSdkDefaultItem)' == 'true' ">
+        <_AndroidGradleOwnedItem>true</_AndroidGradleOwnedItem>
+      </JavaSourceJar>
+      <JavaSourceJar Remove="@(JavaSourceJar->WithMetadataValue('_AndroidGradleOwnedItem', 'true'))" MatchOnMetadata="_AndroidGradleOwnedItem" />
+      <AndroidJavaSource Update="src\**\*.java" Condition=" '%(AndroidJavaSource._AndroidSdkDefaultItem)' == 'true' ">
+        <_AndroidGradleOwnedItem>true</_AndroidGradleOwnedItem>
+      </AndroidJavaSource>
+      <AndroidJavaSource Remove="@(AndroidJavaSource->WithMetadataValue('_AndroidGradleOwnedItem', 'true'))" MatchOnMetadata="_AndroidGradleOwnedItem" />
+      <ProguardConfiguration Update="src\**\proguard.cfg;src\**\proguard.txt;src\**\proguard-rules.pro"
+          Condition=" '%(ProguardConfiguration._AndroidSdkDefaultItem)' == 'true' ">
+        <_AndroidGradleOwnedItem>true</_AndroidGradleOwnedItem>
+      </ProguardConfiguration>
+      <ProguardConfiguration Remove="@(ProguardConfiguration->WithMetadataValue('_AndroidGradleOwnedItem', 'true'))" MatchOnMetadata="_AndroidGradleOwnedItem" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0' ">
     <AndroidGradleProject Include="$(MSBuildProjectDirectory)\build.gradle.kts" Bind="$(AndroidBindGradleSources)"
-        Condition=" Exists('$(MSBuildProjectDirectory)\build.gradle.kts') " />
+        Condition=" Exists('$(MSBuildProjectDirectory)\build.gradle.kts') ">
+      <_AndroidGradleDefaultProject>true</_AndroidGradleDefaultProject>
+    </AndroidGradleProject>
     <AndroidGradleProject Include="$(MSBuildProjectDirectory)\build.gradle" Bind="$(AndroidBindGradleSources)"
-        Condition=" !Exists('$(MSBuildProjectDirectory)\build.gradle.kts') And Exists('$(MSBuildProjectDirectory)\build.gradle') " />
+        Condition=" !Exists('$(MSBuildProjectDirectory)\build.gradle.kts') And Exists('$(MSBuildProjectDirectory)\build.gradle') ">
+      <_AndroidGradleDefaultProject>true</_AndroidGradleDefaultProject>
+    </AndroidGradleProject>
   </ItemGroup>
 
   <ItemDefinitionGroup>
@@ -221,7 +243,7 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_BuildAndroidGradleProjects"
-      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
+      DependsOnTargets="_RemoveAndroidGradleDefaultItems;_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
 
   <!-- Visual Studio's fast up-to-date check builds the project when a Gradle input changes. -->
   <Target Name="_AndroidGradleUpToDateCheckInputs"

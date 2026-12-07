@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Xml.Linq;
 using System.Collections.Generic;
 using Microsoft.Android.Tasks;
@@ -193,6 +194,53 @@ public class AndroidGradleTargetsTests : BaseTest
 			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
 			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);
 		}
+	}
+
+	[TestMethod]
+	public void AutoImportPreservesExplicitAndroidNativeLibraryUnderSrc ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		string defaultLibrary = Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a", "libdefault.so");
+		string explicitLibrary = Path.Combine (directory, "src", "vendor", "arm64-v8a", "libvendor.so");
+		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a"));
+		Directory.CreateDirectory (Path.Combine (directory, "src", "vendor", "arm64-v8a"));
+		File.WriteAllBytes (defaultLibrary, []);
+		File.WriteAllBytes (explicitLibrary, []);
+		File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), "");
+
+		string repository = NativeAotBootstrapTestTools.FindRepositoryRoot ();
+		string autoImportTemplate = Path.Combine (repository, "src", "Xamarin.Android.Build.Tasks",
+			"Microsoft.Android.Sdk", "Sdk", "AutoImport.in.props");
+		string autoImport = Path.Combine (directory, "AutoImport.props");
+		File.WriteAllText (autoImport, File.ReadAllText (autoImportTemplate).Replace ("@DOTNET_TARGET_FRAMEWORK_VERSION@", "12.0"));
+		string gradleTargets = Path.Combine (repository, "src", "Xamarin.Android.Build.Tasks",
+			"MSBuild", "Xamarin", "Android", "Microsoft.Android.Sdk.Bindings.Gradle.targets");
+		string project = Path.Combine (directory, "gradle.proj");
+		new XDocument (
+			new XElement ("Project",
+				new XElement ("PropertyGroup",
+					new XElement ("TargetPlatformIdentifier", "android"),
+					new XElement ("TargetFrameworkVersion", "12.0"),
+					new XElement ("EnableDefaultAndroidItems", "true"),
+					new XElement ("EnableDefaultAndroidGradleItems", "true"),
+					new XElement ("DefaultItemExcludes", "obj\\**;bin\\**"),
+					new XElement ("DefaultExcludesInProjectFolder", "")),
+				new XElement ("Import", new XAttribute ("Project", autoImport)),
+				new XElement ("ItemGroup",
+					new XElement ("AndroidNativeLibrary", new XAttribute ("Include", "src\\vendor\\arm64-v8a\\libvendor.so"))),
+				new XElement ("Import", new XAttribute ("Project", gradleTargets))))
+			.Save (project);
+
+		string dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
+		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project,
+			"-t:_RemoveAndroidGradleDefaultItems", "-getItem:AndroidNativeLibrary", "-v:quiet", "-nr:false");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		using var document = JsonDocument.Parse (result.Output);
+		var items = document.RootElement.GetProperty ("Items").GetProperty ("AndroidNativeLibrary");
+		Assert.AreEqual (1, items.GetArrayLength (), result.Output);
+		string? identity = items [0].GetProperty ("Identity").GetString ();
+		Assert.IsNotNull (identity);
+		Assert.AreEqual ("src/vendor/arm64-v8a/libvendor.so", identity.Replace ('\\', '/'));
 	}
 
 	[TestMethod]
