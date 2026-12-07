@@ -882,7 +882,6 @@ class MemTest {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildBasicApplicationAppCompat ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -975,7 +974,6 @@ class MemTest {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void SkipConvertResourcesCases ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -1346,7 +1344,6 @@ namespace UnamedProject
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void CheckTimestamps ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;

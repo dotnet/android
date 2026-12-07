@@ -20,7 +20,6 @@ namespace Xamarin.Android.Build.Tests
 	/// </summary>
 	[TestClass]
 	[TestCategory ("Node-2")]
-	[DoNotParallelize]
 	public class NativeAotBuildTests : BaseTest
 	{
 		static readonly string [] ArmEhabiPersonalitySymbols = [
@@ -204,6 +203,7 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[DoNotParallelize]
 		public void BootstrapUpdatesForCommandLineFlavorChanges ()
 		{
 			var proj = new XamarinAndroidApplicationProject {

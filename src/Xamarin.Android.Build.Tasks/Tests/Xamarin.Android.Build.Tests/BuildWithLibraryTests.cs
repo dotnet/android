@@ -17,7 +17,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class BuildWithLibraryTests : BaseTest
 	{
 		static readonly object [] [] DotNetBuildLibrarySource = new object [] [] {
@@ -413,7 +412,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildWithNativeLibraries ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;

@@ -20,7 +20,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests {
 	[TestClass]
 	[TestCategory ("Node-2")]
-	[DoNotParallelize]
 	public class TrimmableTypeMapBuildTests : BaseTest {
 
 		[TestMethod]
