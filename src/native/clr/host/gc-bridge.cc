@@ -2,6 +2,7 @@
 #include <semaphore.h>
 
 #include <host/gc-bridge.hh>
+#include <runtime-base/runtime-environment.hh>
 #include <shared/helpers.hh>
 
 using namespace xamarin::android;
@@ -69,6 +70,9 @@ void GCBridge::bridge_processing () noexcept
 
 auto GCBridge::bridge_processing_thread_entry ([[maybe_unused]] void *arg) noexcept -> void*
 {
+	// ART uses the attachment name for both the Java peer and the native thread.
+	char thread_name[] = ".NET GC Bridge";
+	RuntimeEnvironment::get_jnienv (thread_name);
 	bridge_processing ();
 	return nullptr;
 }
