@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    Shared download helper. Wraps curl in an outer
+    Shared download helper. Wraps MSBuild's `<DownloadFile>` task in an outer
     retry loop and an optional SHA-256 self-heal step.
 
     Why this exists:
@@ -11,7 +11,7 @@
       The `ResponseEnded` failure that flaky CDNs produce is thrown as a
       top-level `HttpIOException`, so `Retries` does NOT cover it - the task
       errors out on the first mid-stream disconnect. This file's
-      `DownloadOneFileWithRetry` target wraps curl in five
+      `DownloadOneFileWithRetry` target wraps `<DownloadFile>` in five
       outer attempts using `ContinueOnError="WarnAndContinue"`, so transient
       stream failures get retried before failing the build.
 
@@ -20,15 +20,26 @@
       `Sleep` task below. Without that delay the attempts fire back-to-back
       within milliseconds, so a short CDN outage (a `ResponseEnded` hiccup
       typically lasts tens of seconds) blows through every attempt instantly
-      and fails the build.
+      and fails the build. The `RetryDelayMilliseconds` on `<DownloadFile>`
+      does NOT help here because, as noted above, the inner retry never
+      engages for `ResponseEnded`.
 
-      DownloadFile's HTTP timeout only covers response headers; its body
-      copy can stall indefinitely. curl's low-speed timeout also bounds a
-      stalled body: below 1 byte/second for 100 seconds aborts an attempt,
-      without limiting the duration of a progressing download. Downloads
-      use a temporary path and are moved into the cache only on success,
-      so a partial file cannot bypass retries, even for unhashed JDK
-      checksum files. curl must be available on PATH on all build hosts.
+      `<DownloadFile>`'s `Timeout` is `HttpClient.Timeout`, which only
+      covers the response headers; the body is then copied with no timeout,
+      so a stalled transfer hangs forever and the retries above never run.
+      MSBuild has no idle/stall timeout, so each attempt runs
+      `<DownloadFile>` (target `_DownloadOneFileAttempt`) in a child MSBuild
+      process under `<Exec Timeout>`, which kills the process tree when
+      `$(_DownloadAttemptTimeoutMilliseconds)` expires. This caps the WHOLE
+      attempt, not idle time: a download that is slow but progressing is
+      also killed once the cap is reached. The default (15 minutes) is
+      sized for the largest archive, the ~950 MB NDK, and still only needs
+      ~1.1 MB/s; worst case, five timed-out attempts plus backoff take
+      ~80 minutes, which leaves room in a 3-hour CI job.
+
+      Each attempt downloads to `$(_DownloadFileName).download`, which is
+      moved into the cache only after a successful attempt, so a partial
+      file cannot satisfy the `!Exists()` gates, even for unhashed files.
 
     Why callers dispatch via `<MSBuild>` (and not `<CallTarget>`):
       Two MSBuild semantics force this:
@@ -51,8 +62,9 @@
       _DownloadFileName            = file name to write inside _DownloadFolder
 
     Optional input properties:
-      _DownloadStallTimeoutSeconds = minimum-speed window (default 100 seconds
-                                     below 1 byte/second).
+      _DownloadAttemptTimeoutMilliseconds = per-attempt cap on the child
+                                     MSBuild process (default 900000, i.e.
+                                     15 minutes).
       _DownloadSha256              = expected SHA-256 (uppercase hex). When
                                      set, the downloaded file is hashed and
                                      removed/errored if the hash does not
@@ -128,9 +140,11 @@
 
   <PropertyGroup>
     <DownloadFileWithRetryFile>$(MSBuildThisFileFullPath)</DownloadFileWithRetryFile>
-    <_DownloadStallTimeoutSeconds>100</_DownloadStallTimeoutSeconds>
+    <_DownloadRetries>5</_DownloadRetries>
+    <_DownloadRetryDelayMilliseconds>5000</_DownloadRetryDelayMilliseconds>
+    <_DownloadAttemptTimeoutMilliseconds>900000</_DownloadAttemptTimeoutMilliseconds>
     <!-- Base delay for the escalating backoff between the five outer attempts
-         that wrap curl (see header comment). Attempt N waits
+         that wrap `<DownloadFile>` (see header comment). Attempt N waits
          `_DownloadBackoffBaseMs` * (N-1) before retrying: 30s, 60s, 90s, 120s. -->
     <_DownloadBackoffBaseMs>30000</_DownloadBackoffBaseMs>
     <!-- Computed up-front (vs inside the target body) so the per-file
@@ -139,8 +153,14 @@
          request that calls into this file gets its own evaluated
          scope with these AdditionalProperties already set. -->
     <_DownloadPath>$(_DownloadFolder)\$(_DownloadFileName)</_DownloadPath>
-    <_DownloadTemporaryPath>$([MSBuild]::NormalizePath('$(_DownloadPath).download'))</_DownloadTemporaryPath>
-    <_DownloadCommand>curl --disable --fail --location --silent --show-error --connect-timeout 100 --speed-limit 1 --speed-time $(_DownloadStallTimeoutSeconds) --output &quot;$(_DownloadTemporaryPath)&quot; &quot;$(_DownloadUrl)&quot;</_DownloadCommand>
+    <_DownloadTemporaryFileName>$(_DownloadFileName).download</_DownloadTemporaryFileName>
+    <_DownloadTemporaryPath>$(_DownloadFolder)\$(_DownloadTemporaryFileName)</_DownloadTemporaryPath>
+    <!-- Run the child with the same MSBuild that runs this build. -->
+    <_DownloadDotNetHost>$(DOTNET_HOST_PATH)</_DownloadDotNetHost>
+    <_DownloadDotNetHost Condition=" '$(_DownloadDotNetHost)' == '' ">dotnet</_DownloadDotNetHost>
+    <_DownloadMSBuild Condition=" '$(MSBuildRuntimeType)' == 'Core' ">&quot;$(_DownloadDotNetHost)&quot; &quot;$(MSBuildBinPath)$([System.IO.Path]::DirectorySeparatorChar)MSBuild.dll&quot;</_DownloadMSBuild>
+    <_DownloadMSBuild Condition=" '$(MSBuildRuntimeType)' != 'Core' ">&quot;$(MSBuildBinPath)\MSBuild.exe&quot;</_DownloadMSBuild>
+    <_DownloadCommand>$(_DownloadMSBuild) &quot;$(MSBuildThisFileFullPath)&quot; -t:_DownloadOneFileAttempt -nologo -v:m -nr:false &quot;-p:_DownloadUrl=$(_DownloadUrl)&quot; &quot;-p:_DownloadFolder=$(_DownloadFolder)&quot; &quot;-p:_DownloadFileName=$(_DownloadFileName)&quot;</_DownloadCommand>
     <_DownloadStamp Condition=" '$(_DownloadSha256)' != '' ">$(_DownloadPath).$(_DownloadSha256).stamp</_DownloadStamp>
     <_DownloadStamp Condition=" '$(_DownloadSha256)' == '' ">$(_DownloadPath).stamp</_DownloadStamp>
   </PropertyGroup>
@@ -177,6 +197,7 @@
     </PropertyGroup>
     <Exec Condition=" !Exists('$(_DownloadPath)') "
         Command="$(_DownloadCommand)"
+        Timeout="$(_DownloadAttemptTimeoutMilliseconds)"
         ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
     </Exec>
@@ -184,6 +205,7 @@
     <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 1))" />
     <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
         Command="$(_DownloadCommand)"
+        Timeout="$(_DownloadAttemptTimeoutMilliseconds)"
         ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
     </Exec>
@@ -191,6 +213,7 @@
     <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 2))" />
     <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
         Command="$(_DownloadCommand)"
+        Timeout="$(_DownloadAttemptTimeoutMilliseconds)"
         ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
     </Exec>
@@ -198,13 +221,15 @@
     <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 3))" />
     <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
         Command="$(_DownloadCommand)"
+        Timeout="$(_DownloadAttemptTimeoutMilliseconds)"
         ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
     </Exec>
 
     <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 4))" />
     <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
-        Command="$(_DownloadCommand)">
+        Command="$(_DownloadCommand)"
+        Timeout="$(_DownloadAttemptTimeoutMilliseconds)">
       <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
     </Exec>
 
@@ -236,6 +261,21 @@
 
   <Target Name="_CleanFailedDownload">
     <Delete Files="$(_DownloadTemporaryPath)" />
+  </Target>
+
+  <!-- One download attempt, run in a child MSBuild process by
+       DownloadOneFileWithRetry so that `<Exec Timeout>` can kill it if the
+       body transfer stalls. -->
+  <Target Name="_DownloadOneFileAttempt">
+    <Delete Files="$(_DownloadTemporaryPath)" />
+    <DownloadFile
+        SourceUrl="$(_DownloadUrl)"
+        DestinationFolder="$(_DownloadFolder)"
+        DestinationFileName="$(_DownloadTemporaryFileName)"
+        SkipUnchangedFiles="false"
+        Retries="$(_DownloadRetries)"
+        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+    />
   </Target>
 
   <!-- Self-heal helper for the Inputs/Outputs gate on DownloadOneFileWithRetry.
