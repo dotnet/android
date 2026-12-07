@@ -29,8 +29,8 @@
   <ItemGroup>
     <AndroidGradleProject Include="..\..\Mono.Android-Tests.Gradle\build.gradle.kts" ModuleName="library" />
     <!-- The Kotlin test library uses kotlin-stdlib and kotlinx.coroutines (Flow). -->
-    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
-    <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="1.11.0.1" />
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="$(AndroidGradleKotlinVersion)" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="$(XamarinKotlinXCoroutinesCorePackageVersion)" />
   </ItemGroup>
 
   <ItemGroup>
