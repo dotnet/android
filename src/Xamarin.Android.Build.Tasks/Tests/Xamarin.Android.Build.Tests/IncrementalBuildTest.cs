@@ -17,6 +17,48 @@ namespace Xamarin.Android.Build.Tests
 	public class IncrementalBuildTest : BaseTest
 	{
 		[Test]
+		public void AndroidLibraryJarRemainsInDexAfterR8Rebuild ()
+		{
+			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
+			if (IgnoreUnsupportedConfiguration (runtime, release: true)) {
+				return;
+			}
+
+			var javaSource = "public class Extra { }";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+				OtherBuildItems = {
+					new AndroidItem.AndroidLibrary ("input.jar") {
+						BinaryContent = () => ResourceData.JavaSourceJarTestJar,
+						MetadataValues = "Bind=False",
+					},
+					new AndroidItem.ProguardConfiguration ("keep-jar.cfg") {
+						TextContent = () => "-keep class com.xamarin.android.test.msbuildtest.JavaSourceJarTest { *; }",
+					},
+					new AndroidItem.AndroidJavaSource ("Extra.java") {
+						TextContent = () => javaSource,
+						Encoding = Encoding.ASCII,
+						MetadataValues = "Bind=False",
+					},
+				},
+			};
+			proj.SetRuntime (runtime);
+			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidLinkTool, "r8");
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "Initial build should succeed.");
+			var dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			const string className = "Lcom/xamarin/android/test/msbuildtest/JavaSourceJarTest;";
+			Assert.IsTrue (DexUtils.ContainsClass (className, dex, AndroidSdkPath), "The initial dex should contain the jar class.");
+
+			javaSource = "public class Extra { public static final int Value = 1; }";
+			proj.Touch ("Extra.java");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Incremental build should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("_CompileToDalvik");
+			Assert.IsTrue (DexUtils.ContainsClass (className, dex, AndroidSdkPath), "The rebuilt dex should contain the jar class.");
+		}
+
+		[Test]
 		public void AaptRulesRemainInR8ConfigurationAfterIncrementalBuild ()
 		{
 			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
