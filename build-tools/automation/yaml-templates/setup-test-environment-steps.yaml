@@ -6,7 +6,8 @@ parameters:
   xaSourcePath: $(System.DefaultWorkingDirectory)
   jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
   useAgentJdkPath: true
-  dotnetRuntimeVersion: $(DotNetRuntimeVersion)
+  remove_dotnet: false
+  dotnetVersion: $(DotNetSdkVersion)
   installApkDiff: true
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
   use1ESTemplate: true
@@ -17,32 +18,49 @@ steps:
     jdkMajorVersion: ${{ parameters.jdkMajorVersion }}
     useAgentJdkPath: ${{ parameters.useAgentJdkPath }}
 
-# Install the repository SDK and the runtime needed by host-side tests.
-- template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+# Install the pinned .NET SDK
+- template: /build-tools/automation/yaml-templates/use-dot-net.yaml
   parameters:
-    xaSourcePath: ${{ parameters.xaSourcePath }}
-    toolingRuntimeVersion: ${{ parameters.dotnetRuntimeVersion }}
+    version: ${{ parameters.dotnetVersion }}
+    remove_dotnet: ${{ parameters.remove_dotnet }}
 
-- pwsh: dotnetup dotnet build-server shutdown
+- task: DotNetCoreCLI@2
   displayName: shut down existing build daemons
-  workingDirectory: ${{ parameters.xaSourcePath }}
+  inputs:
+    command: custom
+    custom: build-server
+    arguments: shutdown
 
 - template: /build-tools/automation/yaml-templates/cache-android-archives.yaml
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
     condition: and(succeeded(), eq(variables['agent.os'], 'Darwin'))
 
-- pwsh: >-
-    dotnetup dotnet build "${{ parameters.xaSourcePath }}/src/workloads/workloads.csproj"
-    -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/workloads.binlog
-  displayName: restore CoreCLR Android runtime packs
-  workingDirectory: ${{ parameters.xaSourcePath }}
+- pwsh: |
+    & "${{ parameters.xaSourcePath }}/eng/install-dotnet.ps1" -configuration ${{ parameters.configuration }}
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  displayName: install .NET SDK to bin/${{ parameters.configuration }}/dotnet
+  condition: and(succeeded(), eq(variables['agent.os'], 'Windows_NT'))
 
-- pwsh: >-
-    dotnetup dotnet build "${{ parameters.xaSourcePath }}/build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj"
-    -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/BootstrapTasks.binlog
+- bash: |
+    set -e
+    bash "${{ parameters.xaSourcePath }}/eng/install-dotnet.sh"
+  displayName: install .NET SDK to bin/${{ parameters.configuration }}/dotnet
+  condition: and(succeeded(), ne(variables['agent.os'], 'Windows_NT'))
+  env:
+    CONFIGURATION: ${{ parameters.configuration }}
+
+- task: DotNetCoreCLI@2
+  displayName: restore CoreCLR Android runtime packs
+  inputs:
+    projects: ${{ parameters.xaSourcePath }}/src/workloads/workloads.csproj
+    arguments: -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/workloads.binlog
+
+- task: DotNetCoreCLI@2
   displayName: build Xamarin.Android.Tools.BootstrapTasks.csproj
-  workingDirectory: ${{ parameters.xaSourcePath }}
+  inputs:
+    projects: ${{ parameters.xaSourcePath }}/build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj
+    arguments: -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/BootstrapTasks.binlog
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
@@ -81,4 +99,3 @@ steps:
     parameters:
       toolName: apkdiff
       version: $(ApkDiffToolVersion)
-      xaSourcePath: ${{ parameters.xaSourcePath }}

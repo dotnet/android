@@ -2,29 +2,29 @@ parameters:
   toolName: ''
   version: ''
   condition: succeeded()
-  xaSourcePath: $(System.DefaultWorkingDirectory)
 
 steps:
-- powershell: dotnetup dotnet tool uninstall ${{ parameters.toolName }} -g
+- powershell: dotnet tool uninstall ${{ parameters.toolName }} -g
   displayName: uninstall global ${{ parameters.toolName }}
   ignoreLASTEXITCODE: true
   condition: ${{ parameters.condition }}
-  workingDirectory: ${{ parameters.xaSourcePath }}
 
-- powershell: dotnetup dotnet tool uninstall ${{ parameters.toolName }} --tool-path "$(Agent.ToolsDirectory)"
+- powershell: dotnet tool uninstall ${{ parameters.toolName }} --tool-path "$(Agent.ToolsDirectory)"
   displayName: uninstall cached ${{ parameters.toolName }}
   ignoreLASTEXITCODE: true
   condition: ${{ parameters.condition }}
-  workingDirectory: ${{ parameters.xaSourcePath }}
 
-- powershell: >-
-    dotnetup dotnet tool install ${{ parameters.toolName }} -v:diag
-    --tool-path "$(Agent.ToolsDirectory)"
-    --version ${{ parameters.version }}
-    --source "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/index.json"
+- task: DotNetCoreCLI@2
   displayName: install ${{ parameters.toolName }} ${{ parameters.version }}
   condition: ${{ parameters.condition }}
-  workingDirectory: ${{ parameters.xaSourcePath }}
+  inputs:
+    command: custom
+    custom: tool
+    arguments: >-
+      install ${{ parameters.toolName }} -v:diag
+      --tool-path "$(Agent.ToolsDirectory)"
+      --version ${{ parameters.version }}
+      --source "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/index.json"
 
 - powershell: Write-Host "##vso[task.prependpath]$(Agent.ToolsDirectory)"
   displayName: add dotnet tools to PATH

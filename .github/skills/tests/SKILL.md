@@ -2,7 +2,7 @@
 name: tests
 description: >-
   Runs, discovers, or recommends dotnet/android tests. Handles standalone tests
-  (dotnetup dotnet test), full-build tests (local Android workload required), and on-device
+  (plain dotnet test), full-build tests (local SDK required), and on-device
   MTP tests. Maps source files to relevant test suites. Trigger on test
   execution requests, questions about available tests, or "which tests should I
   run for this change?"
@@ -14,21 +14,16 @@ Consult `references/test-catalog.md` for the full mapping of test areas → asse
 
 ## Test categories
 
-- **Standalone** — `dotnetup dotnet test --project <project>.csproj` (`global.json` selects MTP; the positional form fails). Only the pinned shared SDK is needed, not a local Android build.
-- **Full-build** — requires worktree-local Android packs and manifests. Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows) with the shared SDK.
+- **Standalone** — `dotnet test --project <project>.csproj` (`global.json` selects MTP; the positional form fails). No local SDK needed.
+- **Full-build** — requires the local SDK at `bin/Debug/dotnet/dotnet` (or Release). Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows); see `local-build` if the wrapper selects the wrong configuration.
 
-Install the pinned SDK with `dotnetup sdk install` from the repository root.
-For full-build tests, build `Microsoft.Android.slnx` with `dotnetup dotnet build`
-first; rebuild after source changes. The wrappers report missing local workloads.
-They default to Debug; export `CONFIGURATION=Release` for Release workloads and
-also pass `-c Release` to build/test commands. The wrappers keep the repository
-root's SDK pin while preserving the caller's `global.json` test-runner settings.
-Forward SDK help with `dotnetup dotnet -- test --help`.
+Check for the local SDK in the configuration needed by the tests:
+```bash
+CONFIGURATION=Debug # Set to Release for Release tests.
+test -x "bin/${CONFIGURATION}/dotnet/dotnet"
+```
 
-Validate locally before pushing: build missing prerequisites, run focused tests,
-then expand coverage as needed. Do not skip required builds/device tests because
-of presumed duration or use CI as a substitute. Report exact commands and outcomes,
-including concrete blockers and remaining unvalidated coverage.
+**If the local SDK is missing, prepare and build it, then run the full-build tests.** On macOS/Linux, use `bash eng/install-dotnet.sh`, then `bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c Debug`; on Windows, run `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug`, then `bin\Debug\dotnet\dotnet.exe build Microsoft.Android.slnx -c Debug`. For Release tests on macOS/Linux, use `CONFIGURATION=Release bash eng/install-dotnet.sh`, then `bin/Release/dotnet/dotnet build Microsoft.Android.slnx -c Release`. The presence of the `dotnet` executable only confirms provisioning, not that the SDK or test assemblies have been built. Rebuild after source changes so tests exercise the updated SDK. See `local-build` for per-project rebuilds and known issues, and `android-devices` for emulators.
 
 Validation and test-adding rules are in `.github/copilot-instructions.md` (Testing).
 
@@ -79,8 +74,8 @@ The `${TFM}` placeholder = `DotNetStableTargetFramework` from `Directory.Build.p
 
 ### Standalone
 ```bash
-dotnetup dotnet test --project <project>.csproj -v minimal
-dotnetup dotnet test --project <project>.csproj -v minimal --filter "Name~TestName"
+dotnet test --project <project>.csproj -v minimal
+dotnet test --project <project>.csproj -v minimal --filter "Name~TestName"
 ```
 In a worktree with no commits on its branch, SourceLink fails with `Repository has no commit`; add `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false` locally. Omit `--no-restore` from test commands in new worktrees and scratch projects (NETSDK1004).
 
@@ -101,28 +96,28 @@ ADB_TARGET='-s emulator-5554' ./dotnet-local.sh test --test-modules bin/TestDebu
 
 CI runs these assemblies with Microsoft Testing Platform. `build-tools/automation/yaml-templates/run-mstest-tests.yaml` splits them across jobs: it lists the tests with `--list-tests json`, takes every N-th test UID for its slice, and runs them with `--filter-uid`. To run a single slice locally the same way:
 ```bash
-dotnetup dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --list-tests json --filter "FullyQualifiedName~BuildTest2"
-dotnetup dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter-uid <uid> [<uid> ...]
+dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --list-tests json --filter "FullyQualifiedName~BuildTest2"
+dotnet bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll --filter-uid <uid> [<uid> ...]
 ```
 
 ### On-device runtime tests (native MSTest/MTP, full-build + device)
 
-Build and install the APK first, then run `dotnet-local test` from the test project directory so the project-local `global.json` enables Microsoft Testing Platform:
+Build and install the APK first, then run `dotnet test` from the test project directory so the project-local `global.json` enables Microsoft Testing Platform:
 ```bash
 ./dotnet-local.sh build -t:Install -c Debug tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
 (
   cd tests/Mono.Android-Tests/Mono.Android-Tests
-  ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
+  ../../../dotnet-local.sh test Mono.Android.NET-Tests.csproj --no-build -c Debug --report-trx --results-directory ../../../bin/TestDebug/TestResults
 )
 ```
-Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet-local test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.
+Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.
 
 ### Java.Interop tests
-Tooling tests are standalone (`dotnetup dotnet test --project <project>.csproj`). Core JNI interop tests
+Tooling tests are standalone (`dotnet test --project <project>.csproj`). Core JNI interop tests
 live in `tests/Mono.Android-Tests/Java.Interop-Tests/` and run on Android as part
 of `Mono.Android.NET-Tests.csproj`, using the on-device commands above.
 
 To build the generator tooling and its tests using the main solution's filter:
 ```bash
-dotnetup dotnet build src/generator/generator.slnf -c Debug
+dotnet build src/generator/generator.slnf -c Debug
 ```

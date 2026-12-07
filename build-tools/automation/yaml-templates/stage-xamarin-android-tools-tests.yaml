@@ -46,7 +46,7 @@ stages:
   dependsOn: ${{ parameters.dependsOn }}
   condition: ${{ parameters.condition }}
   variables:
-    XatBuildProperties: -p:AndroidToolsDisableMultiTargeting=false -p:DotNetTargetFrameworkVersion=$(DotNetStableTargetFrameworkVersion)
+    XatBuildProperties: -p:AndroidToolsDisableMultiTargeting=false -p:DotNetTargetFrameworkVersion=$(DotNetSdkChannel)
   jobs:
 
   # Check - "Xamarin.Android (Android Tools Tests Windows - .NET)"
@@ -69,28 +69,30 @@ stages:
     - checkout: self
       clean: true
 
-    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+    - task: UseDotNet@2
+      displayName: Use .NET SDK $(DotNetSdkVersion)
+      inputs:
+        version: $(DotNetSdkVersion)
+        includePreviewVersions: true
 
-    - pwsh: |
-        foreach ($project in @(
-          'src/Xamarin.Android.Tools.AndroidSdk/Xamarin.Android.Tools.AndroidSdk.csproj',
-          'tests/Xamarin.Android.Tools.Benchmarks/Xamarin.Android.Tools.Benchmarks.csproj'
-        )) {
-          dotnetup dotnet build $project -c Debug $(XatBuildProperties) "-bl:$(Build.ArtifactStagingDirectory)/$([IO.Path]::GetFileNameWithoutExtension($project))-windows.binlog"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
+    - task: DotNetCoreCLI@2
       displayName: Build Android tools projects
-      workingDirectory: $(System.DefaultWorkingDirectory)
+      inputs:
+        command: build
+        projects: |
+          $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Tools.AndroidSdk/Xamarin.Android.Tools.AndroidSdk.csproj
+          $(System.DefaultWorkingDirectory)/tests/Xamarin.Android.Tools.Benchmarks/Xamarin.Android.Tools.Benchmarks.csproj
+        arguments: -c Debug $(XatBuildProperties) -bl:$(Build.ArtifactStagingDirectory)/build-windows.binlog
 
     - script: >-
-        dotnetup dotnet test
+        dotnet test
         --project $(System.DefaultWorkingDirectory)/tests/Microsoft.Android.Build.BaseTasks-Tests/Microsoft.Android.Build.BaseTasks-Tests.csproj
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Microsoft.Android.Build.BaseTasks-Tests
 
     - script: >-
-        dotnetup dotnet test
+        dotnet test
         --project $(System.DefaultWorkingDirectory)/tests/Xamarin.Android.Tools.AndroidSdk-Tests/Xamarin.Android.Tools.AndroidSdk-Tests.csproj
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
@@ -135,28 +137,30 @@ stages:
     - checkout: self
       clean: true
 
-    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+    - task: UseDotNet@2
+      displayName: Use .NET SDK $(DotNetSdkVersion)
+      inputs:
+        version: $(DotNetSdkVersion)
+        includePreviewVersions: true
 
-    - pwsh: |
-        foreach ($project in @(
-          'src/Xamarin.Android.Tools.AndroidSdk/Xamarin.Android.Tools.AndroidSdk.csproj',
-          'tests/Xamarin.Android.Tools.Benchmarks/Xamarin.Android.Tools.Benchmarks.csproj'
-        )) {
-          dotnetup dotnet build $project -c Debug $(XatBuildProperties) "-bl:$(Build.ArtifactStagingDirectory)/$([IO.Path]::GetFileNameWithoutExtension($project))-mac.binlog"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
+    - task: DotNetCoreCLI@2
       displayName: Build Android tools projects
-      workingDirectory: $(System.DefaultWorkingDirectory)
+      inputs:
+        command: build
+        projects: |
+          $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Tools.AndroidSdk/Xamarin.Android.Tools.AndroidSdk.csproj
+          $(System.DefaultWorkingDirectory)/tests/Xamarin.Android.Tools.Benchmarks/Xamarin.Android.Tools.Benchmarks.csproj
+        arguments: -c Debug $(XatBuildProperties) -bl:$(Build.ArtifactStagingDirectory)/build-mac.binlog
 
     - script: >-
-        dotnetup dotnet test
+        dotnet test
         --project $(System.DefaultWorkingDirectory)/tests/Microsoft.Android.Build.BaseTasks-Tests/Microsoft.Android.Build.BaseTasks-Tests.csproj
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Microsoft.Android.Build.BaseTasks-Tests
 
     - script: >-
-        dotnetup dotnet test
+        dotnet test
         --project $(System.DefaultWorkingDirectory)/tests/Xamarin.Android.Tools.AndroidSdk-Tests/Xamarin.Android.Tools.AndroidSdk-Tests.csproj
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults

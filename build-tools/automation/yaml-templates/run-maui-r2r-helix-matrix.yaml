@@ -141,7 +141,6 @@ steps:
 - ${{ each testCase in parameters.testCases }}:
   - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
     parameters:
-      useLocalWorkload: true
       project: ${{ parameters.matrixDirectory }}/${{ testCase.name }}/MauiTestProj.csproj
       arguments: >-
         -f $(DotNetTargetFramework)-android -c Release
@@ -259,9 +258,20 @@ steps:
 
     . (Join-Path $xaSourcePath 'build-tools/automation/scripts/ConfigureMauiR2RHelixEnvironment.ps1')
 
-    $dotnetupPath = (Get-Command dotnetup -CommandType Application).Source
+    if ([Environment]::OSVersion.Platform -eq "Unix") {
+      $dotnetRoot = Join-Path $xaSourcePath 'bin/$(XA.Build.Configuration)/dotnet'
+      $dotnetPath = Join-Path $dotnetRoot 'dotnet'
+    } else {
+      $dotnetRoot = Join-Path $xaSourcePath 'bin\$(XA.Build.Configuration)\dotnet'
+      $dotnetPath = Join-Path $dotnetRoot 'dotnet.exe'
+    }
+
+    if (-not (Test-Path $dotnetPath)) {
+      throw "Could not find dotnet at '$dotnetPath'."
+    }
 
     $helixProject = Join-Path $xaSourcePath 'build-tools/automation/MauiR2RHelix.proj'
+    $pathSeparator = [IO.Path]::PathSeparator
     $powerShellExe = (Get-Process -Id $PID).Path
     if (-not $powerShellExe) {
       $powerShellExe = 'powershell.exe'
@@ -284,7 +294,8 @@ steps:
 
       $scriptLines = @(
         '$ErrorActionPreference = ''Stop'''
-        "Set-Location '$xaSourcePath'"
+        "`$env:DOTNET_ROOT = '$dotnetRoot'"
+        "`$env:PATH = '$dotnetRoot$pathSeparator' + `$env:PATH"
         "`$env:BuildConfig = '$(XA.Build.Configuration)'"
         "`$env:HelixSource = 'pr/dotnet/android'"
         "`$env:HelixType = 'tests/android/maui-r2r/$($case.name)/'"
@@ -300,7 +311,7 @@ steps:
         "`$env:WorkItemTimeout = '00:10:00'"
         "`$env:WaitForWorkItemCompletion = 'true'"
         "`$env:Creator = 'dotnet-android'"
-        "& '$dotnetupPath' dotnet msbuild '$helixProject' /p:TreatWarningsAsErrors=false /t:Test /bl:'$binlogPath'"
+        "& '$dotnetPath' msbuild '$helixProject' /p:TreatWarningsAsErrors=false /t:Test /bl:'$binlogPath'"
         'exit $LASTEXITCODE'
       )
       Set-Content -LiteralPath $scriptPath -Value $scriptLines -Encoding ASCII

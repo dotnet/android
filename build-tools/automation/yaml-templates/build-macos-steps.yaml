@@ -24,9 +24,9 @@ steps:
     useAgentJdkPath: false
     jdkMajorVersion: $(LatestJavaSdkMajorVersion)
 
-- template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+- template: /build-tools/automation/yaml-templates/use-dot-net.yaml
   parameters:
-    xaSourcePath: ${{ parameters.xaSourcePath }}
+    remove_dotnet: true
 
 - task: NuGetAuthenticate@1
   displayName: authenticate with azure artifacts
@@ -44,7 +44,7 @@ steps:
     xaSourcePath: ${{ parameters.xaSourcePath }}
 
 # Prepare and Build everything
-- script: dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+- script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: build solution
   retryCountOnTaskFailure: 1
@@ -54,7 +54,7 @@ steps:
     configuration: $(XA.Build.Configuration)
     xaSourcePath: ${{ parameters.xaSourcePath }}
 
-- script: dotnetup dotnet pack Microsoft.Android.slnx --no-build -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/pack.binlog
+- script: bin/$(XA.Build.Configuration)/dotnet/dotnet pack Microsoft.Android.slnx --no-build -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/pack.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: create workload packages
 
