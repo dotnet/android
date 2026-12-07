@@ -6,7 +6,7 @@ using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests {
 
-	// Calls Kotlin extension functions in tests/Mono.Android-Tests.Gradle as C# extension methods.
+	// Calls Kotlin extension functions in src/main/kotlin as C# extension methods.
 	[TestClass]
 	public class KotlinExtensionMethodTests {
 

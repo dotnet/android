@@ -2,8 +2,6 @@
 
 package net.dot.android.test.kotlin
 
-// These functions only use JVM primitives at runtime, so the test app does not need the Kotlin standard library.
-
 @JvmInline
 value class Meters(val value: Double) {
     init {

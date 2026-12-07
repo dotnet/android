@@ -9,7 +9,7 @@ using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests {
 
-	// Enumerates the Kotlin `Flow` members of the library in tests/Mono.Android-Tests.Gradle
+	// Enumerates the Kotlin `Flow` members of the library in src/main/kotlin
 	// with the generated `*AsAsyncEnumerable` members.
 	[TestClass]
 	[TestCategory ("KotlinFlow")]

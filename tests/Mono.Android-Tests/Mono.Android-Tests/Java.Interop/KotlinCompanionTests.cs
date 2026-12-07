@@ -4,7 +4,7 @@ using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests {
 
-	// Calls the Kotlin companion object members of the library in tests/Mono.Android-Tests.Gradle
+	// Calls the Kotlin companion object members of the library in src/main/kotlin
 	// through the static forwarders on the outer class.
 	[TestClass]
 	public class KotlinCompanionTests {
