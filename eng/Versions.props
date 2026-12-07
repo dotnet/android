@@ -11,9 +11,9 @@
     <MicrosoftDotNetBuildTasksFeedPackageVersion>12.0.0-beta.26606.107</MicrosoftDotNetBuildTasksFeedPackageVersion>
     <MicrosoftTemplateEngineAuthoringTasksPackageVersion>12.0.100-alpha.1.26606.107</MicrosoftTemplateEngineAuthoringTasksPackageVersion>
     <MicrosoftDotNetCecilPackageVersion>0.11.5-preview.26606.107</MicrosoftDotNetCecilPackageVersion>
-    <MSTestPackageVersion>5.0.0-preview.26577.5</MSTestPackageVersion>
-    <MicrosoftTestingExtensionsTrxReportPackageVersion>3.0.0-preview.26577.5</MicrosoftTestingExtensionsTrxReportPackageVersion>
-    <MicrosoftTestingExtensionsRetryPackageVersion>3.0.0-preview.26577.5</MicrosoftTestingExtensionsRetryPackageVersion>
+    <MSTestPackageVersion>5.0.0-preview.26605.3</MSTestPackageVersion>
+    <MicrosoftTestingExtensionsTrxReportPackageVersion>3.0.0-preview.26605.3</MicrosoftTestingExtensionsTrxReportPackageVersion>
+    <MicrosoftTestingExtensionsRetryPackageVersion>3.0.0-preview.26605.3</MicrosoftTestingExtensionsRetryPackageVersion>
     <SystemIOHashingPackageVersion>12.0.0-alpha.1.26606.107</SystemIOHashingPackageVersion>
     <SystemReflectionMetadataPackageVersion>11.0.0-preview.1.26104.118</SystemReflectionMetadataPackageVersion>
     <!-- Previous .NET Android version -->
