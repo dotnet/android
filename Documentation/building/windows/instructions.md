@@ -31,7 +31,7 @@ from `eng/Versions.props`.
     The solution automatically prepares build dependencies, builds the configured
     Android API levels and ABIs, and configures the local Android workload.
     No build wrapper or separate preparation command is needed after SDK
-    installation. For Release, install with `-Configuration Release` and run
+    installation. For Release, install with `-Configuration Release`,
     select `bin\Release\dotnet` on `PATH`, and run
     `dotnet build Microsoft.Android.slnx -c Release`.
 
