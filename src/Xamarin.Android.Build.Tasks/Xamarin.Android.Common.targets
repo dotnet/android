@@ -2605,14 +2605,6 @@ because xbuild doesn't support framework reference assemblies.
   </ItemGroup>
 </Target>
 
-<Target Name="_CleanMsymArchive"
-	Condition=" '$(OutDir)' != '' and '$(AndroidPackageFormat)' != '' ">
-	<ItemGroup>
-		<_AndroidMSymArchive Include="$(OutDir)*.$(AndroidPackageFormat).mSYM" />
-	</ItemGroup>
-	<RemoveDirFixed Directories="@(_AndroidMSymArchive)" />
-</Target>
-
 <Target Name="_CleanDesignTimeIntermediateDir">
 	<RemoveDirFixed Directories="$(_AndroidIntermediateDesignTimeBuildDirectory)" Condition="Exists ('$(_AndroidIntermediateDesignTimeBuildDirectory)')" />
 </Target>
@@ -2624,7 +2616,7 @@ because xbuild doesn't support framework reference assemblies.
 	<Delete Files="@(_OutputDeploymentFiles)"/>
 </Target>
 
-<Target Name="_CleanMonoAndroidIntermediateDir" DependsOnTargets="_CleanGeneratedDeploymentFiles;_CleanMsymArchive">
+<Target Name="_CleanMonoAndroidIntermediateDir" DependsOnTargets="_CleanGeneratedDeploymentFiles">
 	<PropertyGroup>
 		<_AndroidProguardIntermediateDirectory>$([System.IO.Path]::Combine('$(IntermediateOutputPath)', 'proguard'))</_AndroidProguardIntermediateDirectory>
 	</PropertyGroup>
