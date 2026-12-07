@@ -37,6 +37,12 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string? CompileSdk { get; set; }
 	public string? MinSdk { get; set; }
 	public string? SyntheticModule { get; set; }
+
+	/// <summary>
+	/// When set, a successful Gradle run writes this file with the .aar and .apk files
+	/// that Gradle produced under OutputPath. See ResolveAndroidGradleOutputs.
+	/// </summary>
+	public string? ResultsFile { get; set; }
 	public bool Daemon { get; set; } = true;
 
 	public void Cancel () => cancellation.Cancel ();
@@ -119,6 +125,8 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			}
 			if (process.ExitCode != 0) {
 				Log.LogCodedError ("XAGRDL1001", Properties.Resources.XAGRDL1001, GradleTask, process.ExitCode);
+			} else if (!string.IsNullOrEmpty (ResultsFile)) {
+				ResolveAndroidGradleOutputs.Write (ResultsFile, output, TaskEnvironment);
 			}
 			return !Log.HasLoggedErrors;
 		} finally {
