@@ -45,6 +45,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// Metadata.xml XPath class reference: path=\"{klass.MetadataXPathReference}\"");
 
 			SourceWriterExtensions.AddObsolete (Attributes, klass.DeprecatedComment, opt, forceDeprecate: klass.IsDeprecated, deprecatedSince: klass.DeprecatedSince);
+			SourceWriterExtensions.AddExperimental (Attributes, klass);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, klass.AnnotatedVisibility, true, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, klass, opt);

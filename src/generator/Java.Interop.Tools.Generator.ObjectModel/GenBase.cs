@@ -863,6 +863,10 @@ namespace MonoDroid.Generation
 
 		public bool IsDeprecated => support.IsDeprecated;
 
+		public string ExperimentalId => support.ExperimentalId;
+
+		public string ExperimentalMessage => support.ExperimentalMessage;
+
 		public bool IsEnum => false;
 
 		public bool IsGeneratable => support.IsGeneratable;

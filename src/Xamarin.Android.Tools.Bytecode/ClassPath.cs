@@ -33,6 +33,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public bool AutoRename { get; set; }
 
+		// Kotlin opt-in marker annotations (JNI name to `@RequiresOptIn` message), for example from reference .jar files.
+		// Markers declared in this ClassPath are found automatically.
+		public IDictionary<string, string> OptInMarkers { get; } = new Dictionary<string, string> (StringComparer.Ordinal);
+
 		public ClassPath (string? path = null)
 		{
 			if (path == null || string.IsNullOrEmpty (path))
@@ -374,6 +378,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 			KotlinFixups.Fixup (classFiles);
 			FixupModuleVisibility (removeModules: true);
 
+			var optInMarkers = new Dictionary<string, string> (OptInMarkers, StringComparer.Ordinal);
+			foreach (var marker in GetOptInMarkers ())
+				optInMarkers [marker.Key] = marker.Value;
+
 			var packagesDictionary = GetPackages ();
 			var packageInfos = packagesDictionary.ToDictionary (
 				kv => kv.Key,
@@ -387,9 +395,25 @@ namespace Xamarin.Android.Tools.Bytecode {
 						new XAttribute ("jni-name", p.Replace ('.', '/')),
 						packagesDictionary [p].Where (c => !c.IsPackageInfo)
 						.OrderBy (c => c.ThisClass.Name.Value, StringComparer.OrdinalIgnoreCase)
-						.Select (c => new XmlClassDeclarationBuilder (c, packageInfos [p]).ToXElement ()))));
+						.Select (c => new XmlClassDeclarationBuilder (c, packageInfos [p]) { OptInMarkers = optInMarkers }.ToXElement ()))));
 			FixupParametersFromDocs (api);
 			return api;
+		}
+
+		// A Kotlin opt-in marker is an annotation class that has `@RequiresOptIn`.
+		// Returns the JNI name of each marker and its `message`, or "" if it has no message.
+		public IEnumerable<KeyValuePair<string, string>> GetOptInMarkers ()
+		{
+			foreach (var c in classFiles) {
+				if ((c.AccessFlags & ClassAccessFlags.Annotation) == 0)
+					continue;
+				var requiresOptIn = XmlClassDeclarationBuilder.EnumerateDeclarationAnnotations (c.Attributes)
+					.FirstOrDefault (a => a.Type == "Lkotlin/RequiresOptIn;" || a.Type == "Landroidx/annotation/RequiresOptIn;");
+				if (requiresOptIn == null)
+					continue;
+				var message = requiresOptIn.Values.FirstOrDefault (v => v.Key == "message").Value as AnnotationStringElementConstant;
+				yield return new KeyValuePair<string, string> (c.ThisClass.Name.Value, message?.Value ?? "");
+			}
 		}
 
 		public void FixupModuleVisibility (bool removeModules)

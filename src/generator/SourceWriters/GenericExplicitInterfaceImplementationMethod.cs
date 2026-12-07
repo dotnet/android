@@ -29,6 +29,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// This method is explicitly implemented as a member of an instantiated {gen.FullName}");
 
 			SourceWriterExtensions.AddMethodCustomAttributes (Attributes, method);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
 			this.AddMethodParameters (method.Parameters, opt);
 		}
 

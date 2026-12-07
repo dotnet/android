@@ -80,17 +80,19 @@ namespace generator.SourceWriters
 			if (!omitObsolete) {
 				if (property.IsWholePropertyDeprecated) {
 					// This case applies [Obsolete] to the entire property
-					SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter.DeprecatedSince);
+					SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, isError: property.Getter.IsDeprecatedError, deprecatedSince: property.Getter.DeprecatedSince);
 				} else {
 					// This case applies [Obsolete] to just the getter
 					if (property.Getter?.Deprecated != null)
-						SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter?.DeprecatedSince);
+						SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, isError: property.Getter.IsDeprecatedError, deprecatedSince: property.Getter?.DeprecatedSince);
 
 					// This case applies [Obsolete] to just the setter
 					if (property.Setter?.Deprecated != null)
-						SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, deprecatedSince: property.Setter?.DeprecatedSince);
+						SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, isError: property.Setter.IsDeprecatedError, deprecatedSince: property.Setter?.DeprecatedSince);
 				}
 			}
+
+			SourceWriterExtensions.AddExperimental (Attributes, property);
 
 			SourceWriterExtensions.AddRestrictToWarning (GetterAttributes, property.Getter.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddRestrictToWarning (SetterAttributes, property.Setter?.AnnotatedVisibility, false, opt);
@@ -127,6 +129,8 @@ namespace generator.SourceWriters
 				HasSet = true;
 				SetterComments.Add ("// This is a dispatching setter");
 				SetBody.Add ($"Set{property.Name} (value);");
+				if (!omitObsolete)
+					SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, gen.Methods.FirstOrDefault (m => m.Name == $"Set{property.Name}" && m.IsDeprecatedError), opt);
 			}
 
 			AddJavadocs (property);

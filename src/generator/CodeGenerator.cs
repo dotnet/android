@@ -240,6 +240,16 @@ namespace Xamarin.Android.Binder
 			GenerationInfo gen_info = new GenerationInfo (csdir, javadir, assemblyQN);
 			opt.AssemblyName = gen_info.Assembly;
 
+			foreach (var gen in FlattenNestedTypes (gens)) {
+				var ids = gen.Methods.Select (m => m.ExperimentalId)
+					.Concat (gen.Properties.SelectMany (p => new [] { p.Getter?.ExperimentalId, p.Setter?.ExperimentalId }))
+					.Concat ((gen as ClassGen)?.Ctors.Select (c => c.ExperimentalId) ?? [])
+					.Append (gen.ExperimentalId);
+				foreach (var id in ids)
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+			}
+
 			if (mapping_file != null)
 				GenerateMappingReportFile (gens, mapping_file);
 

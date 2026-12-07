@@ -108,9 +108,10 @@ namespace generator.SourceWriters
 					var setter = "__Set" + prop.Name;
 					props.Add (prop.Name);
 
+					// The event calls the setter, so an error-level setter makes the event obsolete too.
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, setter,
 						string.Format ("__v => {0} = __v", prop.Name),
-						string.Format ("__v => {0} = null", prop.Name), opt, prop.Getter);
+						string.Format ("__v => {0} = null", prop.Name), opt, prop.Setter.IsDeprecatedError ? prop.Setter : prop.Getter);
 					if (tw.Events.Count > eventCount)
 						refs.Add (setter);
 				} else {
@@ -567,6 +568,43 @@ namespace generator.SourceWriters
 				return;
 
 			attributes.Add (new ObsoleteAttr (message, isError));
+		}
+
+		public static void AddObsolete (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null)
+				AddObsolete (attributes, method.Deprecated, opt, isError: method.IsDeprecatedError, deprecatedSince: method.DeprecatedSince);
+		}
+
+		// A wrapper that calls a member with `[Obsolete (…, error: true)]` must also be
+		// obsolete, because `#pragma` cannot disable CS0619.
+		public static void AddObsoleteIfError (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null && method.IsDeprecatedError)
+				AddObsolete (attributes, method, opt);
+		}
+
+		public static void AddExperimental (List<AttributeWriter> attributes, MethodBase method)
+		{
+			if (method != null)
+				AddExperimental (attributes, method.ExperimentalId, method.ExperimentalMessage);
+		}
+
+		public static void AddExperimental (List<AttributeWriter> attributes, GenBase type) =>
+			AddExperimental (attributes, type.ExperimentalId, type.ExperimentalMessage);
+
+		// C# does not allow [Experimental] on accessors, so it goes on the property.
+		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
+			AddExperimental (attributes, property.Getter?.ExperimentalId is null ? property.Setter : property.Getter);
+
+		static void AddExperimental (List<AttributeWriter> attributes, string diagnosticId, string message)
+		{
+			if (!diagnosticId.HasValue ())
+				return;
+			var args = $"\"{diagnosticId}\"";
+			if (message.HasValue ())
+				args += $", Message = @\"{message.Replace ("\"", "\"\"")}\"";
+			attributes.Add (new CustomAttr ($"[global::System.Diagnostics.CodeAnalysis.Experimental ({args})]"));
 		}
 
 		// Returns true if attribute was applied

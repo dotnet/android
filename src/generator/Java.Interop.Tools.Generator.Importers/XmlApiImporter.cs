@@ -204,6 +204,7 @@ namespace MonoDroid.Generation
 			ctor.Name = EnsureValidIdentifer (ctor.Name);
 
 			SetKotlinDefaultArguments (ctor, elem);
+			SetKotlinAnnotations (ctor, elem);
 
 			// If declaring type was deprecated earlier than member, use the type's deprecated-since
 			if (declaringType.DeprecatedSince.HasValue && declaringType.DeprecatedSince < ctor.DeprecatedSince.GetValueOrDefault (default))
@@ -283,6 +284,9 @@ namespace MonoDroid.Generation
 				if (support.DeprecatedComment == "deprecated")
 					support.DeprecatedComment = "This class is obsoleted in this android platform";
 			}
+
+			support.ExperimentalId = GetExperimentalId (elem);
+			support.ExperimentalMessage = elem.XGetAttribute ("kotlin-opt-in-message");
 
 			if (support.Visibility == "protected")
 				support.Visibility = "protected internal";
@@ -439,6 +443,7 @@ namespace MonoDroid.Generation
 			method.Name = EnsureValidIdentifer (method.Name);
 
 			SetKotlinDefaultArguments (method, elem);
+			SetKotlinAnnotations (method, elem);
 
 			method.FillReturnType ();
 
@@ -450,6 +455,24 @@ namespace MonoDroid.Generation
 			SetLineInfo (method, elem, options);
 
 			return method;
+		}
+
+		// Kotlin `@Deprecated (level = ERROR | HIDDEN)` and `@RequiresOptIn` markers, see XmlClassDeclarationBuilder
+		static void SetKotlinAnnotations (MethodBase method, XElement elem)
+		{
+			var level = elem.XGetAttribute ("kotlin-deprecated-level");
+			method.IsDeprecatedError = level == "ERROR" || level == "HIDDEN";
+			method.ExperimentalId = GetExperimentalId (elem);
+			method.ExperimentalMessage = elem.XGetAttribute ("kotlin-opt-in-message");
+		}
+
+		// The diagnostic ID is the simple name of the opt-in marker, for example `ExperimentalCoroutinesApi`.
+		static string GetExperimentalId (XElement elem)
+		{
+			var marker = elem.XGetAttribute ("kotlin-opt-in");
+			if (string.IsNullOrEmpty (marker))
+				return null;
+			return marker.Substring (marker.LastIndexOfAny (new [] { '.', '$' }) + 1);
 		}
 
 		static void SetKotlinDefaultArguments (MethodBase method, XElement elem)

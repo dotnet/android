@@ -78,6 +78,14 @@ namespace Xamarin.Android.Tools.Bytecode
 
 							FixupProperty (getter, setter, prop, inlineClasses);
 
+							if (prop.SyntheticMethodJvmName != null) {
+								var holder = c.Methods.FirstOrDefault (m => m.Name == prop.SyntheticMethodJvmName && (prop.SyntheticMethodJvmSignature is null || m.Descriptor == prop.SyntheticMethodJvmSignature));
+								if (getter != null)
+									getter.KotlinAnnotationsHolder = holder;
+								if (setter != null)
+									setter.KotlinAnnotationsHolder = holder;
+							}
+
 							FixupField (FindJavaFieldProperty (metadata, prop, c), prop);
 						}
 					}

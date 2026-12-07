@@ -21,6 +21,7 @@ namespace generator.SourceWriters
 			IsPublic = true;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
 
 			HasAdd = true;
 
@@ -64,6 +65,7 @@ namespace generator.SourceWriters
 			ReturnType = TypeReferenceWriter.Void;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
 
 			Body.Add ($"{add} (value, null);");
 		}
