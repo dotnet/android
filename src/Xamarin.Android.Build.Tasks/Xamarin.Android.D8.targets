@@ -17,6 +17,17 @@ Copyright (C) 2018 Xamarin. All rights reserved.
   <UsingTask TaskName="Xamarin.Android.Tasks.D8" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
   <UsingTask TaskName="Xamarin.Android.Tasks.R8" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
 
+  <Target Name="_CompileToDalvikInputs"
+      Condition=" '$(AndroidLinkTool)' == 'r8' and ('$(_ProguardProjectConfiguration)' != '' or '$(AndroidEnableMultiDex)' == 'true') and '$(_AcwMapFile)' != '' and '$(_AndroidR8UseLegacyKeepRules)' != 'true' and '$(_UseTrimmableNativeAotProguardConfiguration)' != 'true' ">
+    <ItemGroup>
+      <_R8MonoAndroidAssembly Include="@(_ResolvedFrameworkAssemblies)" Condition=" '%(_ResolvedFrameworkAssemblies.Filename)' == 'Mono.Android' " />
+      <_R8MonoAndroidAssemblyList Include="$(IntermediateOutputPath)R8MonoAndroidAssemblies.txt" />
+      <FileWrites Include="@(_R8MonoAndroidAssemblyList)" />
+    </ItemGroup>
+    <!-- Track membership as well as timestamps so a removed assembly triggers R8. -->
+    <WriteLinesToFile File="@(_R8MonoAndroidAssemblyList)" Lines="@(_R8MonoAndroidAssembly)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
   <Target Name="_CompileToDalvik"
       DependsOnTargets="$(_BeforeCompileToDalvik);$(_CompileToDalvikDependsOnTargets)"
       Inputs="$(_CompileToDalvikInputs)"
@@ -75,6 +86,9 @@ Copyright (C) 2018 Xamarin. All rights reserved.
         AndroidSdkBuildToolsPath="$(AndroidSdkBuildToolsPath)"
         AcwMapFile="$(_AcwMapFile)"
         JavaSourceFiles="@(_R8KeepJavaSource)"
+        MonoPlatformJarPath="$(MonoPlatformJarPath)"
+        MonoAndroidAssemblies="@(_R8MonoAndroidAssembly)"
+        UseLegacyKeepRules="$(_AndroidR8UseLegacyKeepRules)"
         ProguardCommonXamarinConfiguration="$(IntermediateOutputPath)proguard\proguard_xamarin.cfg"
         ProguardGeneratedReferenceConfiguration="$(_ProguardProjectConfiguration)"
         ProguardGeneratedApplicationConfiguration="$(IntermediateOutputPath)proguard\proguard_project_primary.cfg"

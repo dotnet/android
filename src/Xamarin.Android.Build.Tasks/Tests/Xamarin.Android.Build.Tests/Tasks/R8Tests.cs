@@ -1,4 +1,9 @@
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using Microsoft.Build.Utilities;
+using Mono.Cecil;
 using NUnit.Framework;
 using Xamarin.Android.Tasks;
 
@@ -103,6 +108,106 @@ namespace Xamarin.Android.Build.Tests
 			} finally {
 				Directory.Delete (directory, recursive: true);
 			}
+		}
+
+		[TestCase (false)]
+		[TestCase (true)]
+		public void MonoPlatformJarRulesKeepSurvivingPeers (bool useLegacyKeepRules)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), "R8MonoJar_" + System.Guid.NewGuid ().ToString ("N"));
+			Directory.CreateDirectory (directory);
+			try {
+				var jar = Path.Combine (directory, "mono.android.jar");
+				using (var zip = ZipFile.Open (jar, ZipArchiveMode.Create)) {
+					foreach (var entry in new [] {
+						"META-INF/MANIFEST.MF",
+						"mono/android/Foo.class",
+						"mono/android/Bar.class",
+						"mono/android/Trimmed.class",
+						"xamarin/android/net/ServerCertificateCustomValidator_TrustManager.class",
+						"xamarin/android/net/ServerCertificateCustomValidator_TrustManager_FakeSSLSession.class",
+					}) {
+						zip.CreateEntry (entry);
+					}
+				}
+				// Each runtime has its own trimmed Mono.Android.dll; the copy has the same content as the first.
+				var coreclr = Path.Combine (directory, "coreclr", "Mono.Android.dll");
+				var mono = Path.Combine (directory, "mono", "Mono.Android.dll");
+				var copy = Path.Combine (directory, "copy", "Mono.Android.dll");
+				CreateMonoAndroid (coreclr, ("Example", "Foo", "mono/android/Foo"), ("Xamarin.Android.Net", "ServerCertificateCustomValidator", null));
+				CreateMonoAndroid (mono, ("Example", "Foo", "mono/android/Foo"), ("Example", "Bar", "mono/android/Bar"));
+				Directory.CreateDirectory (Path.GetDirectoryName (copy));
+				File.Copy (coreclr, copy);
+
+				var map = Path.Combine (directory, "acw-map.txt");
+				File.WriteAllText (map, "A.Peer;example.A\n");
+				var task = new R8ResponseTestTask {
+					BuildEngine = new MockBuildEngine (TestContext.Out),
+					AcwMapFile = map,
+					JavaPlatformJarPath = Path.Combine (directory, "android.jar"),
+					MonoPlatformJarPath = jar,
+					MonoAndroidAssemblies = new [] { new TaskItem (coreclr), new TaskItem (mono), new TaskItem (copy) },
+					UseLegacyKeepRules = useLegacyKeepRules,
+					ProguardCommonXamarinConfiguration = Path.Combine (directory, "xamarin.cfg"),
+					ProguardGeneratedApplicationConfiguration = Path.Combine (directory, "primary.cfg"),
+					ResponseFile = Path.Combine (directory, "r8.rsp"),
+				};
+				task.WriteResponse ();
+
+				var expected = new List<string> {
+					"-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }",
+					"-keep class example.A { public protected *; native <methods>; }",
+				};
+				if (!useLegacyKeepRules) {
+					expected.Add ("-keep class mono.android.Bar { *; <init>(...); }");
+					expected.Add ("-keep class mono.android.Foo { *; <init>(...); }");
+					expected.Add ("-keep class xamarin.android.net.ServerCertificateCustomValidator_TrustManager { *; <init>(...); }");
+					expected.Add ("-keep class xamarin.android.net.ServerCertificateCustomValidator_TrustManager_FakeSSLSession { *; <init>(...); }");
+				}
+				CollectionAssert.AreEqual (expected, File.ReadAllLines (task.ProguardGeneratedApplicationConfiguration));
+
+				var legacyRules = new [] {
+					"-keep class mono.android.** { *; <init>(...); }",
+					"-keep class mono.java.** { *; <init>(...); }",
+					"-keep class mono.javax.** { *; <init>(...); }",
+					"-keep class xamarin.android.net.ServerCertificateCustomValidator_* { *; <init>(...); }",
+				};
+				var xamarinRules = File.ReadAllLines (task.ProguardCommonXamarinConfiguration);
+				foreach (var rule in legacyRules) {
+					Assert.AreEqual (useLegacyKeepRules, xamarinRules.Contains (rule), rule);
+				}
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		// A type with a register name gets [Register]. A type without one gets unregistered nested types
+		// TrustManager and TrustManager.FakeSSLSession, like ServerCertificateCustomValidator.
+		static void CreateMonoAndroid (string path, params (string ns, string name, string? register) [] types)
+		{
+			Directory.CreateDirectory (Path.GetDirectoryName (path));
+			using var assembly = AssemblyDefinition.CreateAssembly (
+				new AssemblyNameDefinition ("Mono.Android", new System.Version (1, 0)), "Mono.Android", ModuleKind.Dll);
+			var module = assembly.MainModule;
+			var registerType = new TypeDefinition ("Android.Runtime", "RegisterAttribute", TypeAttributes.Public, module.ImportReference (typeof (System.Attribute)));
+			var ctor = new MethodDefinition (".ctor", MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, module.TypeSystem.Void);
+			ctor.Parameters.Add (new ParameterDefinition (module.TypeSystem.String));
+			registerType.Methods.Add (ctor);
+			module.Types.Add (registerType);
+			foreach (var (ns, name, register) in types) {
+				var type = new TypeDefinition (ns, name, TypeAttributes.Public, module.TypeSystem.Object);
+				if (register != null) {
+					var attribute = new CustomAttribute (ctor);
+					attribute.ConstructorArguments.Add (new CustomAttributeArgument (module.TypeSystem.String, register));
+					type.CustomAttributes.Add (attribute);
+				} else {
+					var nested = new TypeDefinition ("", "TrustManager", TypeAttributes.NestedPublic, module.TypeSystem.Object);
+					nested.NestedTypes.Add (new TypeDefinition ("", "FakeSSLSession", TypeAttributes.NestedPublic, module.TypeSystem.Object));
+					type.NestedTypes.Add (nested);
+				}
+				module.Types.Add (type);
+			}
+			assembly.Write (path);
 		}
 
 		sealed class R8ResponseTestTask : R8
