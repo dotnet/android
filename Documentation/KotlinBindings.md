@@ -849,8 +849,51 @@ call when the method also has a `Java.Lang.Object` overload.
 
 A `suspend` lambda also gets an overload that takes
 `Func<..., CancellationToken, Task>` for `Unit`, or
-`Func<..., CancellationToken, Task<T>>` for a result. The token is an extra
-lambda parameter, so existing synchronous lambdas keep their overload:
+`Func<..., CancellationToken, Task<T>>` for a result. C# code can then use
+`await` inside the lambda. The token is an extra lambda parameter, so existing
+synchronous lambdas keep their overload:
+
+<table>
+<tr><th>Kotlin library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```kotlin
+class AsyncLambdas {
+    suspend fun map(value: Int,
+            block: suspend (Int) -> String): String =
+        block(value)
+
+    suspend fun run(block: suspend () -> Unit) =
+        block()
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var lambdas = new AsyncLambdas ();
+
+var s = await lambdas.MapAsync (42, async (value, token) => {
+    await Task.Delay (10, token);
+    return $"value={value}";
+});
+// s == "value=42"
+
+await lambdas.RunAsync (async token => {
+    await Task.Delay (10, token);
+});
+
+// The synchronous overload still works:
+s = await lambdas.MapAsync (42, value => "sync");
+```
+
+</td>
+</tr>
+</table>
+
+For DataStore:
 
 ```csharp
 await PreferencesKt.EditAsync (store, async (preferences, token) => {
@@ -859,8 +902,51 @@ await PreferencesKt.EditAsync (store, async (preferences, token) => {
 });
 ```
 
-The internal adapter returns `COROUTINE_SUSPENDED` and resumes the Kotlin
-continuation through its dispatcher when the managed task finishes. Exceptions
+#### Generated code
+
+The async overload is next to the synchronous one:
+
+```csharp
+public global::System.Threading.Tasks.Task<string> MapAsync (int value, global::System.Func<int, string> block, global::System.Threading.CancellationToken cancellationToken = default)
+{
+	return this.MapAsync (value, (global::Kotlin.Jvm.Functions.IFunction2) new global::__KotlinFunctions.Function2 ((__p0, __p1) => { var __result = block (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue ()); return (global::Java.Lang.Object) __result; }), cancellationToken);
+}
+
+public global::System.Threading.Tasks.Task<string> MapAsync (int value, global::System.Func<int, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<string>> block, global::System.Threading.CancellationToken cancellationToken = default)
+{
+	return this.MapAsync (value, (global::Kotlin.Jvm.Functions.IFunction2) new global::__KotlinFunctions.Function2 ((__p0, __p1) => global::__KotlinCoroutines.InvokeSuspend (global::Android.Runtime.Extensions.JavaCast<global::Kotlin.Coroutines.IContinuation> (__p1), async __cancellationToken => { var __result = await block (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __cancellationToken).ConfigureAwait (false); return (global::Java.Lang.Object) __result; })), cancellationToken);
+}
+```
+
+The Kotlin compiler adds a `Continuation` as the last lambda argument
+(`__p1`). The internal `__KotlinCoroutines.InvokeSuspend` helper starts the
+managed task and returns `COROUTINE_SUSPENDED`. When the task completes, it
+resumes the continuation:
+
+```csharp
+public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.IContinuation continuation, Func<CancellationToken, Task<global::Java.Lang.Object>> invoke)
+{
+	continuation = global::Kotlin.Coroutines.Intrinsics.IntrinsicsKt.Intercepted (continuation);
+	// Resume through Kotlin's dispatcher, and never re-enter the caller on this stack.
+	_ = Task.Run (async () => {
+		global::Java.Lang.Object result;
+		var cancellation = new CancellationTokenSource ();
+		// ...
+		try {
+			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			result = await invoke (cancellation.Token).ConfigureAwait (false);
+		} catch (Exception e) {
+			// ... a `kotlin.Result.Failure` with the exception
+		} finally {
+			// ...
+		}
+		continuation.ResumeWith (result);
+	});
+	return Continuation.Suspended;
+}
+```
+
+The continuation resumes through its dispatcher. Exceptions
 return to Kotlin as a failed result. The managed callback runs on the thread
 pool. With the kotlinx.coroutines bindings, its token is cancelled when the
 coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
