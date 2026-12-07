@@ -298,7 +298,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[DynamicData (nameof (Get_ClassParseOptions))]
-		[DoNotParallelize]
 		public void BuildLibraryZipBindingLibraryWithAarOfJar (string classParser, AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
@@ -1298,6 +1297,31 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 			// The binding references kotlinx.coroutines, so cancellation uses a `Job`.
 			var helper = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "__KotlinCoroutines__.cs")));
 			Assert.Contains ("JobKt.Job (null)", helper);
+		}
+
+		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinFlowsAsAsyncEnumerables ()
+		{
+			// datastore-core has a real Kotlin `Flow` property: `val data: Flow<T>` on `interface DataStore<T>`.
+			var library = new BuildItem ("AndroidMavenLibrary", "androidx.datastore:datastore-core-android");
+			library.Metadata.Add ("Version", "1.2.1");
+			library.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+			library.Metadata.Add ("VerifyDependencies", "false");
+
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { library },
+				PackageReferences = {
+					new Package { Id = "Xamarin.KotlinX.Coroutines.Core.Jvm", Version = "1.10.2.3" },
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+				},
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+
+			var code = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Datastore.Core.IDataStore.cs")));
+			Assert.Contains ("public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)", code);
 		}
 
 		[TestMethod]

@@ -55,5 +55,6 @@ Use the `pull-request` skill. Write a plain, short description: why before what,
 
 - **Release branch** (for example `release/11.0.1xx`): set it as the base and prefix the title with `[release/11.0.1xx]`.
 - **Fixes an issue:** add a `Fixes:` line with the full issue URL.
+- **Claims a speed, size, or time improvement** (in the PR description or summary): include a measured before/after table with columns for what was measured, the command, the before value, and the after value. If you did not measure, write that the benefit is expected but not measured, and do not state a number.
 
 Do not comment `/azp run` on the PR. CI starts by itself.

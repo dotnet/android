@@ -26,6 +26,7 @@
   * [D8 and R8 Integration](guides/D8andR8.md)
   * [Gradle Integration](guides/GradleIntegration.md)
   * [Java and managed interoperability](guides/internals/JavaJNI_Interop.md)
+  * [Kotlin library bindings](KotlinBindings.md)
   * [Profiling Startup](guides/profiling.md)
 
 
