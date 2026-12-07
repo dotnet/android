@@ -23,14 +23,20 @@ namespace generator.SourceWriters
 			!type.ContainsName (method.AdjustedName + "Async") &&
 			KotlinCoroutinesHelper.IsSupported (opt);
 
-		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null)
+		// `staticOwner` exposes a static Kotlin extension function as a C# extension method that calls `staticOwner.Method`.
+		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, string staticOwner = null)
+			: this (method, opt, selfType, staticOwner, null)
+		{
+		}
+
+		internal KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType, string staticOwner, string targetMethodName, string visibility = null)
 		{
 			opt.UsesKotlinCoroutines = true;
 
 			Name = method.AdjustedName + "Async";
-			IsStatic = method.IsStatic || selfType != null;
+			IsStatic = method.IsStatic || selfType != null || staticOwner != null;
 
-			SetVisibility (method.Visibility);
+			SetVisibility (visibility ?? method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
 			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
@@ -41,28 +47,24 @@ namespace generator.SourceWriters
 				parameters.Add (p);
 
 			// The generated names must not collide with Kotlin parameter names.
-			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
-			string GetFreeName (string name)
-			{
-				while (!names.Add (name))
-					name = "_" + name;
-				return name;
-			}
-			var self = GetFreeName ("self");
-			var token = GetFreeName ("cancellationToken");
-			var continuation = GetFreeName ("__continuation");
-			var value = GetFreeName ("__value");
+			var names = GetNameAllocator (parameters, opt);
+			var self = names ("self");
+			var token = names ("cancellationToken");
+			var continuation = names ("__continuation");
+			var value = names ("__value");
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			this.AddMethodParameters (parameters, opt);
+			if (staticOwner != null)
+				Parameters [0].IsExtension = true;
 			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
 			var args = parameters.GetCall (opt);
 			if (args.Length > 0)
 				args += ", ";
 			args += continuation;
-			var target = selfType != null ? $"{self}.{method.AdjustedName}" : method.AdjustedName;
+			var target = selfType != null ? $"{self}.{method.AdjustedName}" : staticOwner != null ? $"{staticOwner}.{targetMethodName ?? method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
 			var result = GetResult (method.KotlinSuspendReturnType, value, opt);
@@ -81,6 +83,17 @@ namespace generator.SourceWriters
 		public override void Write (CodeWriter writer)
 		{
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+		}
+
+		// Returns a function that gives names that do not collide with the parameter names, or with each other.
+		internal static Func<string, string> GetNameAllocator (IEnumerable<Parameter> parameters, CodeGenerationOptions opt)
+		{
+			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
+			return name => {
+				while (!names.Add (name))
+					name = "_" + name;
+				return name;
+			};
 		}
 
 		// Maps a Kotlin type (e.g. `kotlin/Int?`) to a C# type. `Convert` converts the `Java.Lang.Object` named `value`

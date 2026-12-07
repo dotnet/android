@@ -182,6 +182,8 @@ stages:
         testAssembliesArtifactName: $(TestAssembliesArtifactName)
         buildResultArtifactName: Build Results - macOS
         use1ESTemplate: false
+        # AcesShared agents keep $HOME/android-archives between runs
+        useAndroidArchivesCache: false
 
 # Windows Build Stage
 - stage: win_build_test
@@ -281,6 +283,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -315,6 +318,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -380,6 +384,9 @@ stages:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
         use1ESTemplate: false
+        installEmulator: false
+        # AcesShared agents keep $HOME/android-archives between runs
+        useAndroidArchivesCache: false
 
     # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
     # Gradle distribution and Maven dependencies on first use.
@@ -431,6 +438,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
     # Gradle distribution and Maven dependencies on first use.

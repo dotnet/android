@@ -86,6 +86,15 @@ Overridable MSBuild properties include:
     Android NDK and SDK files. This value defaults to
     `$(HOME)\android-archives`.
 
+  * `$(AndroidSdkInstallBuildDependencies)`: Install the Android SDK packages
+    that only the product build uses: the `docs`, `extras/android/m2repository`,
+    and `sources` directories. Defaults to `true`. CI test agents set it to
+    `false`, because they use a pre-built SDK.
+
+  * `$(AndroidSdkInstallEmulator)`: Install the Android `emulator` and the
+    system images that the emulator tests use. Defaults to `true`. CI build
+    agents and CI test agents that do not boot an emulator set it to `false`.
+
   * `$(AndroidToolchainDirectory)`: The directory to install the downloaded
     Android NDK and SDK files. This value defaults to
     `$(HOME)\android-toolchain`.

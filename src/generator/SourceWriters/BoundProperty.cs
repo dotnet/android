@@ -155,7 +155,7 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () => base.Write (writer));
 		}
 
-		bool ShouldForceOverride (Property property)
+		internal static bool ShouldForceOverride (Property property)
 		{
 			// <TechnicalDebt>
 			// This is a special workaround for AdapterView inheritance.

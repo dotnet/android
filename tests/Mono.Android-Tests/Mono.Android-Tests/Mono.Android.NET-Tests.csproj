@@ -57,6 +57,10 @@
 
   <ItemGroup>
     <PackageReference Include="Mono.Linq.Expressions" Version="2.0.0" />
+    <!-- The Kotlin test library uses kotlin-stdlib (for example kotlin.jvm.internal.DefaultConstructorMarker)
+         and kotlinx.coroutines (Flow). -->
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="1.11.0.1" />
   </ItemGroup>
 
   <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
@@ -134,6 +138,8 @@
     <Compile Include="Java.Interop\KotlinCompanionTests.cs" />
     <Compile Include="Java.Interop\KotlinDataClassTests.cs" />
     <Compile Include="Java.Interop\KotlinDefaultArgumentTests.cs" />
+    <Compile Include="Java.Interop\KotlinFlowTests.cs" />
+    <Compile Include="Java.Interop\KotlinExtensionMethodTests.cs" />
     <Compile Include="Java.Interop\KotlinFunctionTypeTests.cs" />
     <Compile Include="Java.Interop\KotlinValueClassTests.cs" />
     <Compile Include="Java.Interop\ManagedObjectProxyTests.cs" />
@@ -198,8 +204,6 @@
 
   <ItemGroup>
     <AndroidGradleProject Include="..\..\Mono.Android-Tests.Gradle\build.gradle.kts" ModuleName="library" />
-    <!-- Kotlin function type overloads need the Kotlin.Unit and Kotlin.Jvm.Functions.IFunctionN bindings. -->
-    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
   </ItemGroup>
 
   <ItemGroup>

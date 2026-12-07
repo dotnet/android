@@ -122,6 +122,10 @@
         href: "messages/index.md#javacxxxx-java-compiler"
       - name: JAVAC0000
         href: messages/javac0000.md
+    - name: "XAGRDLxxxx: Gradle"
+      items:
+      - name: XAGRDL1001
+        href: messages/xagrdl1001.md
     - name: "XA0xxx: Environment issue or missing tooling"
       items:
       - name: "XA0xxx: Environment issue or missing tooling"

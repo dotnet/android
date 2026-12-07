@@ -44,6 +44,9 @@ namespace MonoDroid.Generation
 		// Set when a Kotlin `suspend` function gets a `*Async` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinCoroutines { get; set; }
 
+		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
+		internal bool UsesKotlinFlows { get; set; }
+
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
 		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
 

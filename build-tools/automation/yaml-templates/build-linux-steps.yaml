@@ -45,6 +45,9 @@ steps:
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: make jenkins
   retryCountOnTaskFailure: 1
+  env:
+    # The build agent never boots an emulator; skip the emulator and system image archives
+    AndroidSdkInstallEmulator: false
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

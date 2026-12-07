@@ -26,6 +26,8 @@ namespace Android.Runtime {
 		static IX509TrustManager? sslTrustManager;
 		static KeyStore? certStore;
 		static readonly Lock lock_ = new ();
+		static readonly ConditionalWeakTable<Exception, object> exceptionsRequiringJniPropagation = new ();
+		static readonly object exceptionRequiringJniPropagation = new ();
 
 		static void SetupTrustManager ()
 		{
@@ -75,6 +77,12 @@ namespace Android.Runtime {
 		}
 
 		public static event EventHandler<RaiseThrowableEventArgs>? UnhandledExceptionRaiser;
+
+		internal static void MarkExceptionForJniPropagation (Exception exception)
+			=> exceptionsRequiringJniPropagation.AddOrUpdate (exception, exceptionRequiringJniPropagation);
+
+		internal static bool RequiresJniPropagation (Exception exception)
+			=> exceptionsRequiringJniPropagation.TryGetValue (exception, out _);
 
 		public static void RaiseThrowable (Java.Lang.Throwable throwable)
 		{

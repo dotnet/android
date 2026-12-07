@@ -13,6 +13,7 @@ using Lock = System.Object;
 #if !NETSTANDARD2_0
 using System.Net.Security;
 using System.Net.WebSockets;
+using System.Numerics;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -331,7 +332,7 @@ namespace Xamarin.Android.NetTests {
 			return WriteResponseAsync (stream, statusCode, Encoding.UTF8.GetBytes (content), contentType, contentEncoding, location);
 		}
 
-		static async Task WriteResponseAsync (Stream stream, HttpStatusCode statusCode, byte[] body, string contentType, string contentEncoding, string location)
+		protected static async Task WriteResponseAsync (Stream stream, HttpStatusCode statusCode, byte[] body, string contentType, string contentEncoding, string location)
 		{
 			var headers = new StringBuilder ();
 			headers.Append ("HTTP/1.1 ").Append ((int) statusCode).Append (' ').Append (GetReasonPhrase (statusCode)).Append ("\r\n");
@@ -412,6 +413,83 @@ namespace Xamarin.Android.NetTests {
 	}
 
 #if !NETSTANDARD2_0
+	sealed class LocalRevocationServer : LocalHttpServer
+	{
+		readonly RSA issuerKey = RSA.Create (2048);
+		readonly RSA serverKey = RSA.Create (2048);
+		byte[] crl;
+		int crlRequests;
+
+		public X509Certificate2 IssuerCertificate { get; }
+		public X509Certificate2 ServerCertificate { get; }
+		public int CrlRequests => Volatile.Read (ref crlRequests);
+
+		LocalRevocationServer (bool revoked, bool publishRevocationInformation, string certificateHost)
+			: base ("Local revocation server")
+		{
+			StartListening ();
+			var now = DateTimeOffset.UtcNow;
+			var issuerRequest = new CertificateRequest ($"CN=Revocation test CA {Guid.NewGuid ()}", issuerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+			issuerRequest.CertificateExtensions.Add (new X509BasicConstraintsExtension (true, false, 0, true));
+			issuerRequest.CertificateExtensions.Add (new X509KeyUsageExtension (X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+			issuerRequest.CertificateExtensions.Add (new X509SubjectKeyIdentifierExtension (issuerRequest.PublicKey, false));
+			IssuerCertificate = issuerRequest.CreateSelfSigned (now.AddDays (-2), now.AddDays (2));
+
+			var serverRequest = new CertificateRequest ($"CN={certificateHost}", serverKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+			serverRequest.CertificateExtensions.Add (new X509BasicConstraintsExtension (false, false, 0, true));
+			serverRequest.CertificateExtensions.Add (new X509KeyUsageExtension (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+			serverRequest.CertificateExtensions.Add (new X509EnhancedKeyUsageExtension (new OidCollection { new Oid ("1.3.6.1.5.5.7.3.1") }, false));
+			var names = new SubjectAlternativeNameBuilder ();
+			names.AddDnsName (certificateHost);
+			serverRequest.CertificateExtensions.Add (names.Build ());
+			if (publishRevocationInformation) {
+				serverRequest.CertificateExtensions.Add (CertificateRevocationListBuilder.BuildCrlDistributionPointExtension (new [] { GetUri ("crl").AbsoluteUri }));
+			}
+			using var certificate = serverRequest.Create (IssuerCertificate, now.AddDays (-1), now.AddDays (1), new byte[] { 1 });
+			ServerCertificate = certificate.CopyWithPrivateKey (serverKey);
+
+			crl = BuildCrl (ServerCertificate, revoked);
+		}
+
+		byte[] BuildCrl (X509Certificate2 certificate, bool revoked)
+		{
+			var now = DateTimeOffset.UtcNow;
+			var builder = new CertificateRevocationListBuilder ();
+			if (revoked) {
+				builder.AddEntry (certificate, now.AddHours (-1));
+			}
+			return builder.Build (IssuerCertificate, BigInteger.One, now.AddDays (1), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now.AddHours (-2));
+		}
+
+		public void Revoke (X509Certificate2 certificate)
+		{
+			crl = BuildCrl (certificate, revoked: true);
+		}
+
+		public static LocalRevocationServer Start (bool revoked, bool publishRevocationInformation = true, string certificateHost = "localhost")
+		{
+			return new LocalRevocationServer (revoked, publishRevocationInformation, certificateHost);
+		}
+
+		protected override Task HandleRequest (Stream stream, LocalHttpRequest request)
+		{
+			if (request.Path == "/crl") {
+				Interlocked.Increment (ref crlRequests);
+				return WriteResponseAsync (stream, HttpStatusCode.OK, crl, "application/pkix-crl", null, null);
+			}
+			return base.HandleRequest (stream, request);
+		}
+
+		public override void Dispose ()
+		{
+			base.Dispose ();
+			ServerCertificate.Dispose ();
+			IssuerCertificate.Dispose ();
+			serverKey.Dispose ();
+			issuerKey.Dispose ();
+		}
+	}
+
 	sealed class LocalHttpsServer : LocalHttpServer
 	{
 		readonly RSA certificateKey;
@@ -424,6 +502,12 @@ namespace Xamarin.Android.NetTests {
 			certificateKey = RSA.Create (keySizeInBits: 2048);
 			certificate = CreateCertificate (certificateKey, certificateHost);
 			this.clientCertificateRequired = clientCertificateRequired;
+		}
+
+		LocalHttpsServer (X509Certificate2 certificate)
+			: base ("Local HTTPS server")
+		{
+			this.certificate = X509CertificateLoader.LoadPkcs12 (certificate.Export (X509ContentType.Pkcs12), null);
 		}
 
 		public byte [] CertificateData {
@@ -450,11 +534,18 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
+		public static LocalHttpsServer Start (X509Certificate2 certificate)
+		{
+			var server = new LocalHttpsServer (certificate);
+			server.StartListening ();
+			return server;
+		}
+
 		public override void Dispose ()
 		{
 			base.Dispose ();
 			certificate.Dispose ();
-			certificateKey.Dispose ();
+			certificateKey?.Dispose ();
 		}
 
 		protected override async Task<Stream> GetRequestStream (TcpClient client)

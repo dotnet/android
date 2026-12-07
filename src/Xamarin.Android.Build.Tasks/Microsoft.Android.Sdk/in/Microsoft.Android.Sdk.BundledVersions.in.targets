@@ -9,6 +9,9 @@ WARNING:  DO NOT MODIFY this file unless you are knowledgeable about MSBuild and
 <Project>
   <PropertyGroup>
     <AndroidNETSdkVersion>@ANDROID_PACK_VERSION_LONG@</AndroidNETSdkVersion>
+    <AndroidGradleVersion Condition=" '$(AndroidGradleVersion)' == '' ">@ANDROID_GRADLE_VERSION@</AndroidGradleVersion>
+    <AndroidGradlePluginVersion Condition=" '$(AndroidGradlePluginVersion)' == '' ">@ANDROID_GRADLE_PLUGIN_VERSION@</AndroidGradlePluginVersion>
+    <AndroidGradleKotlinVersion Condition=" '$(AndroidGradleKotlinVersion)' == '' ">@ANDROID_GRADLE_KOTLIN_VERSION@</AndroidGradleKotlinVersion>
     <XamarinAndroidVersion>@ANDROID_PACK_VERSION_LONG@</XamarinAndroidVersion>
     <!-- The NuGet that contains these targets, see build-tools/create-packs/Microsoft.Android.Sdk.proj -->
     <_AndroidSdkPackageId>@MICROSOFT_ANDROID_SDK_PACKAGE_ID@</_AndroidSdkPackageId>
