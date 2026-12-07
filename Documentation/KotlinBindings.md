@@ -864,29 +864,123 @@ call when the method also has a `Java.Lang.Object` overload.
 A Kotlin `fun interface` has one abstract method. Methods that take a non-null
 `fun interface` parameter get an overload that takes a C# delegate:
 
+<table>
+<tr><th>Kotlin library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
 ```kotlin
-fun interface OnResult {
-    fun call(value: Int)
+fun interface ResultConsumer {
+    fun accept(value: Int)
 }
 
-class Results {
-    fun deliver(callback: OnResult) = callback.call(42)
+fun interface ResultTransform {
+    fun transform(value: Int, text: String?): String
+}
+
+class FunInterfaces {
+    fun retain(consumer: ResultConsumer) { /* ... */ }
+    fun deliver(value: Int) { /* ... */ }
+    fun map(transform: ResultTransform): String =
+        transform.transform(2, null)
 }
 ```
+
+</td>
+<td>
 
 ```csharp
-using var results = new Results ();
-results.Deliver (value => Console.WriteLine (value));
+using var callbacks = new FunInterfaces ();
+
+int result = 0;
+callbacks.Retain (value => result = value);
+callbacks.Deliver (7);
+// result == 7
+
+var s = callbacks.Map ((value, text) => $"{text ?? "null"}{value}");
+// s == "null2"
 ```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written class:
+
+```csharp
+class Consumer : Java.Lang.Object, IResultConsumer {
+	public int Result;
+	public void Accept (int value) => Result = value;
+}
+callbacks.Retain (new Consumer ());
+```
+
+### Generated code
+
+The overloads are next to the existing interface overloads:
+
+```csharp
+public string Map (global::System.Func<int, string, string> transform)
+{
+	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) new global::__KotlinFunInterfaces.Interface0 (transform));
+}
+
+public void Retain (global::System.Action<int> consumer)
+{
+	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) new global::__KotlinFunInterfaces.Interface1 (consumer));
+}
+```
+
+The internal `__KotlinFunInterfaces` class has one adapter for each
+`fun interface` that the binding uses:
+
+```csharp
+static class __KotlinFunInterfaces
+{
+	internal sealed class Interface0 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultTransform
+	{
+		readonly global::System.Func<int, string, string> invoke;
+		public Interface0 (global::System.Func<int, string, string> invoke) => this.invoke = invoke;
+		string global::Net.Dot.Android.Test.Kotlin.IResultTransform.Transform (int value, string text)
+		{
+			return this.invoke (value, text);
+		}
+	}
+	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultConsumer
+	{
+		readonly global::System.Action<int> invoke;
+		public Interface1 (global::System.Action<int> invoke) => this.invoke = invoke;
+		void global::Net.Dot.Android.Test.Kotlin.IResultConsumer.Accept (int value)
+		{
+			this.invoke (value);
+		}
+	}
+}
+```
+
+An interface method gets an extension method instead. For
+`interface SamCaller { fun run(action: SamAction) }`, the generator writes:
+
+```csharp
+public static partial class ISamCallerExtensions {
+	public static void Run (this Xat.Bytecode.Tests.ISamCaller self, global::System.Action<int> action)
+	{
+		self.Run ((Xat.Bytecode.Tests.ISamAction) new global::__KotlinFunInterfaces.Interface1 (action));
+	}
+}
+```
+
+### Rules
 
 A `void` return becomes `Action<>`; other return types become `Func<>`. The
 delegate uses the bound method's parameter and return types. The original
-interface overload remains available. Interface instance methods get extension
-methods, as with Kotlin function types.
+interface overload remains available.
 
 The generator reads `kotlin-fun-interface="true"` from `api.xml` and writes an
 internal adapter that implements the bound interface. No new `Mono.Android`
 API or ProGuard rules are needed.
+
+### Limitations
 
 Only Kotlin `fun interface` types are supported, not ordinary Kotlin or Java
 SAM interfaces. The Kotlin flag provides an explicit opt-in. Nullable parameters
