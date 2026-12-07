@@ -157,6 +157,16 @@ namespace generator.SourceWriters
 			writer.WriteLine ("\t\t}");
 			writer.WriteLine ("\t}");
 			writer.WriteLine ("}");
+
+			writer.WriteLine ();
+			writer.WriteLine ($"static readonly global::System.Func<global::System.IntPtr, global::Android.Runtime.JniHandleOwnership, {n}> __fromJniListItem = (handle, transfer) => FromJniHandle (handle, transfer) ?? throw new global::System.InvalidOperationException (\"A value-class list cannot contain null.\");");
+			writer.WriteLine ($"static readonly global::System.Func<{n}, global::System.IntPtr> __toJniListItem = value => ToLocalJniHandle (value);");
+			writer.WriteLine ();
+			writer.WriteLine ($"public static global::System.Collections.Generic.IList<{n}>{q} FromJniListHandle (global::System.IntPtr handle, global::Android.Runtime.JniHandleOwnership transfer)");
+			writer.WriteLine ($"\t=> global::Android.Runtime.JavaList<{n}>.FromJniHandle (handle, transfer, __fromJniListItem, __toJniListItem);");
+			writer.WriteLine ();
+			writer.WriteLine ($"public static global::System.IntPtr ToLocalJniListHandle (global::System.Collections.Generic.IList<{n}>{q} values)");
+			writer.WriteLine ($"\t=> global::Android.Runtime.JavaList<{n}>.ToLocalJniHandle (values, __fromJniListItem, __toJniListItem);");
 		}
 	}
 }

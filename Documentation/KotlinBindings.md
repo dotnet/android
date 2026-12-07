@@ -307,10 +307,58 @@ The struct helpers call `box-impl`, `unbox-impl`, and `constructor-impl` by
 name. The build keeps these methods only for the value classes that the app
 uses, so you do not need to add R8 rules.
 
+### Lists
+
+A `List<Foo>` or `MutableList<Foo>` of a value class becomes `IList<Foo>`.
+For example, the runtime test library has these functions. The C# column
+shows the API with nullable annotations enabled.
+
+| Kotlin | C# |
+|---|---|
+| `fun lengths(count: Int): List<Meters>` | `static IList<Meters> Lengths (int count)` |
+| `fun echoLengths(values: List<Meters>?): List<Meters>?` | `static IList<Meters>? EchoLengths (IList<Meters>? values)` |
+
+```csharp
+IList<Meters> lengths = ValueClasses.Lengths (3);
+Meters second = lengths [1];
+lengths.Add (new Meters (4));
+```
+
+The list adapter calls `unbox-impl` when it reads an item and `box-impl` when
+it writes an item. It does not create a managed Java peer for each item.
+The adapter keeps the Java list, so changes to a mutable list are visible
+to Kotlin. A C# list passed to Kotlin is copied to a new Java list.
+Kotlin read-only lists can reject changes with `NotSupportedException`.
+
+The struct also has `FromJniListHandle` and `ToLocalJniListHandle` helpers
+for direct JNI calls. They use `JavaList<T>` overloads with item converters.
+A null item causes `InvalidOperationException`; nullable value-class items
+are not supported.
+
+This is the generated JNI call inside the runtime test binding's
+`ValueClassLists.EchoLengths` method:
+
+```csharp
+const string __id = "echoLengths.(Ljava/util/List;)Ljava/util/List;";
+unsafe {
+	// SAFETY: __id fixes argument types/count; initialized stack arguments and JNI locals stay on this thread for the synchronous call.
+	IntPtr native_values = global::Net.Dot.Android.Test.Kotlin.Meters.ToLocalJniListHandle (values);
+	try {
+		JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+		__args [0] = new JniArgumentValue (native_values);
+		var __rm = _members.StaticMethods.InvokeObjectMethod (__id, __args);
+		return global::Net.Dot.Android.Test.Kotlin.Meters.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef);
+	} finally {
+		JNIEnv.DeleteLocalRef (native_values);
+		global::System.GC.KeepAlive (values);
+	}
+}
+```
+
 ### Limitations
 
-  * A value class in a generic type argument becomes `Java.Lang.Object`. For
-    example, `List<Foo>` becomes `IList<Java.Lang.Object>`. Convert each item,
+  * A value class in other generic positions, including `Set`, `Map`,
+    `Collection`, and nested lists, becomes `Java.Lang.Object`. Convert each item,
     and keep `item` alive until the conversion is done:
 
     ```csharp
