@@ -44,6 +44,8 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	public string? CompileSdk { get; set; }
 	public string? MinSdk { get; set; }
 	public string? InitScriptPath { get; set; }
+	/// <summary>False when the user sets a custom init script. Gradle then always runs, because the script can add work.</summary>
+	public bool DefaultInitScript { get; set; } = true;
 	public string? AndroidSdkDirectory { get; set; }
 	public string? JavaSdkDirectory { get; set; }
 
@@ -79,7 +81,7 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			bool noOp = false;
 			if (module.Length == 0 && !File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle"))) &&
 					!File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle.kts")))) {
-				noOp = IsNoOp (buildFile, Path.Combine (directory, "src"));
+				noOp = DefaultInitScript && IsNoOp (buildFile, Path.Combine (directory, "src"));
 				string root = Path.Combine (output, "root");
 				string relativeBuildFile = Path.GetRelativePath (TaskEnvironment.GetAbsolutePath ("."), buildFile).Replace ('\\', '/');
 				module = "module-" + Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (relativeBuildFile))).Substring (0, 16).ToLowerInvariant ();

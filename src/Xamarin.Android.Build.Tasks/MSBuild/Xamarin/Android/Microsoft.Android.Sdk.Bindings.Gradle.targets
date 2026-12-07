@@ -11,13 +11,20 @@ in the project directory is an AndroidGradleProject by default.
     <AndroidGradleDaemon Condition=" '$(AndroidGradleDaemon)' == '' ">true</AndroidGradleDaemon>
     <EnableDefaultAndroidGradleItems Condition=" '$(EnableDefaultAndroidGradleItems)' == '' ">$(EnableDefaultAndroidItems)</EnableDefaultAndroidGradleItems>
     <AndroidBindGradleSources Condition=" '$(AndroidBindGradleSources)' == '' ">true</AndroidBindGradleSources>
-    <!--
-    Gradle owns src/main/ when the project directory has a build file. AutoImport.props uses this
-    property in default item excludes. MSBuild evaluates all properties before items, so the value
-    set here is visible there.
-    -->
-    <_AndroidGradleDefaultItemExcludes Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And (Exists('$(MSBuildProjectDirectory)\build.gradle.kts') Or Exists('$(MSBuildProjectDirectory)\build.gradle')) ">src\main\**</_AndroidGradleDefaultItemExcludes>
   </PropertyGroup>
+
+  <!--
+  Gradle owns src/ when it auto-imports the build file in the project directory. Remove the
+  default Android items under src/, so that MSBuild does not use the files a second time.
+  -->
+  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0'
+      And (Exists('$(MSBuildProjectDirectory)\build.gradle.kts') Or Exists('$(MSBuildProjectDirectory)\build.gradle')) ">
+    <AndroidLibrary Remove="$(MSBuildProjectDirectory)\src\**" />
+    <AndroidNativeLibrary Remove="$(MSBuildProjectDirectory)\src\**" />
+    <JavaSourceJar Remove="$(MSBuildProjectDirectory)\src\**" />
+    <AndroidJavaSource Remove="$(MSBuildProjectDirectory)\src\**" />
+    <ProguardConfiguration Remove="$(MSBuildProjectDirectory)\src\**" />
+  </ItemGroup>
 
   <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0' ">
     <AndroidGradleProject Include="$(MSBuildProjectDirectory)\build.gradle.kts" Bind="$(AndroidBindGradleSources)"
@@ -76,6 +83,7 @@ in the project directory is an AndroidGradleProject by default.
         CompileSdk="$(_AndroidApiLevel)"
         MinSdk="$(SupportedOSPlatformVersion)"
         InitScriptPath="$(_AGPInitScriptPath)"
+        DefaultInitScript="$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)'))"
         AndroidSdkDirectory="$(AndroidSdkDirectory)"
         JavaSdkDirectory="$(JavaSdkDirectory)">
       <Output TaskParameter="PreparedProjects" ItemName="_AndroidPreparedGradleProjects" />
@@ -98,35 +106,34 @@ in the project directory is an AndroidGradleProject by default.
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
     <PropertyGroup>
       <_AndroidGradleMSBuildProjectDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_AndroidGradleMSBuildProjectDirectory>
+      <!-- .NET folders and Gradle outputs. They are never Gradle inputs. -->
+      <_AndroidGradleInputExcludes>$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);
+          $(_AndroidGradleMSBuildProjectDirectory)Resources/**;$(_AndroidGradleMSBuildProjectDirectory)Properties/**;$(_AndroidGradleMSBuildProjectDirectory)Platforms/**;
+          $(_AndroidGradleMSBuildProjectDirectory)obj/**;$(_AndroidGradleMSBuildProjectDirectory)bin/**</_AndroidGradleInputExcludes>
     </PropertyGroup>
     <ItemGroup>
       <!-- A single build.gradle[.kts] in the .NET project directory: only the Gradle files and src/. -->
       <_GradleInputs
-          Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.gradle;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.gradle.kts;
+          Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.gradle;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.gradle.kts;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.properties;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.pro;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.lockfile;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)gradle/**/*;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*"
-          Exclude="$(DefaultItemExcludes);%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*.cs"
+          Exclude="$(_AndroidGradleInputExcludes);%(AndroidGradleProject.OutputPath)**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs"
           Condition=" '%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' == '$(_AndroidGradleMSBuildProjectDirectory)'
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts') " />
-      <!-- Other Gradle projects: all Gradle, Java and Kotlin files, except .NET project folders and outputs. -->
-      <_AllGradleFiles Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)/**/*"
-          Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);$(BaseIntermediateOutputPath)**;$(BaseOutputPath)**;$(IntermediateOutputPath)**;$(OutputPath)**;%(AndroidGradleProject.OutputPath)**;**/.gradle/**;**/.kotlin/**;
-                   $(_AndroidGradleMSBuildProjectDirectory)Resources/**;$(_AndroidGradleMSBuildProjectDirectory)Properties/**;$(_AndroidGradleMSBuildProjectDirectory)Platforms/**;
-                   $(_AndroidGradleMSBuildProjectDirectory)obj/**;$(_AndroidGradleMSBuildProjectDirectory)bin/**"
+      <!-- Other Gradle projects: all files of the Gradle build, for example res/ and assets/ files. -->
+      <_GradleInputs Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)/**/*"
+          Exclude="$(_AndroidGradleInputExcludes);$(BaseIntermediateOutputPath)**;$(BaseOutputPath)**;$(IntermediateOutputPath)**;$(OutputPath)**;%(AndroidGradleProject.OutputPath)**;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/.*/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.xaml;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.*proj"
           Condition=" Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)')
                   And ('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' != '$(_AndroidGradleMSBuildProjectDirectory)'
                     Or Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
                     Or Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts')) " />
-      <_GradleInputs Include="@(_AllGradleFiles)"
-          Condition=" '%(_AllGradleFiles.Extension)' == '.java' Or '%(_AllGradleFiles.Extension)' == '.kt' Or '%(_AllGradleFiles.Extension)' == '.kts'
-                   Or '%(_AllGradleFiles.Extension)' == '.gradle' Or '%(_AllGradleFiles.Extension)' == '.properties'
-                   Or '%(_AllGradleFiles.Extension)' == '.xml' Or '%(_AllGradleFiles.Extension)' == '.toml'
-                   Or '%(_AllGradleFiles.Extension)' == '.pro' Or '%(_AllGradleFiles.Extension)' == '.lockfile' " />
     </ItemGroup>
     <!-- The list of files, so that a deleted file also runs Gradle again. -->
     <WriteLinesToFile File="$(_AGPOutDirAbs)gradle.inputs.files" Lines="@(_GradleInputs)" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -186,19 +193,27 @@ in the project directory is an AndroidGradleProject by default.
   Inputs and Outputs, so it also runs when _RunAndroidGradleProjects is up to date, and in
   design-time builds.
   -->
+  <PropertyGroup>
+    <_AndroidGradleResultsListFile>$(IntermediateOutputPath)gradle\gradle.results.files</_AndroidGradleResultsListFile>
+  </PropertyGroup>
   <Target Name="_ResolveAndroidGradleOutputs"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' "
+      Condition=" '@(AndroidGradleProject->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)') "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
-    <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)">
+    <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)" Condition=" '@(AndroidGradleProject->Count())' != '0' ">
       <Output TaskParameter="AndroidLibraries" ItemName="_AndroidGradleProjectLibraryOutputs" />
       <Output TaskParameter="AppOutputs" ItemName="_AndroidGradleProjectAppOutputs" />
     </ResolveAndroidGradleOutputs>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
         Condition=" '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' " />
     <ItemGroup>
-      <!-- An input of _ExtractAar, so that it runs again when the Gradle outputs change, also to no outputs. -->
+      <!-- Inputs of _ExtractAar and _ResolveLibraryProjectImports, so that they run again when the Gradle outputs change. -->
       <_AndroidGradleResultsFile Include="%(AndroidGradleProject.OutputPath)net-android-gradle.results.json"
           Condition=" Exists('%(AndroidGradleProject.OutputPath)net-android-gradle.results.json') " />
+    </ItemGroup>
+    <!-- The list of results files changes when a Gradle project is added or removed, also when no Gradle projects remain. -->
+    <WriteLinesToFile File="$(_AndroidGradleResultsListFile)" Lines="# Gradle results files;@(_AndroidGradleResultsFile)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_AndroidGradleResultsFile Include="$(_AndroidGradleResultsListFile)" />
       <FileWrites Include="@(_AndroidGradleResultsFile)" />
       <None Include="@(_AndroidGradleProjectAppOutputs)" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
       <AndroidLibrary Include="@(_AndroidGradleProjectLibraryOutputs)" />
@@ -206,7 +221,6 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_BuildAndroidGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
 
   <!-- Visual Studio's fast up-to-date check builds the project when a Gradle input changes. -->
@@ -227,6 +241,6 @@ in the project directory is an AndroidGradleProject by default.
     <!-- All redirected outputs and project caches are SDK-owned. Clean must also work
          before an SDK/JDK has been resolved, without configuring AGP or starting Java. -->
     <RemoveDir Directories="@(AndroidGradleProject->'%(OutputPath)')" />
-    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files" />
+    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files;$(_AndroidGradleResultsListFile)" />
   </Target>
 </Project>

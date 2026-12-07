@@ -29,7 +29,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		foreach (string d in new [] { gradleProject, sdk, jdk, stamps }) {
 			Directory.CreateDirectory (d);
 		}
-		string log = Path.Combine (gradleProject, "invocations.log");
+		string log = Path.Combine (directory, "invocations.log");
 		if (File.Exists (log)) {
 			File.Delete (log);
 		}
@@ -49,10 +49,10 @@ public class AndroidGradleTargetsTests : BaseTest
 		string wrapper = Path.Combine (gradleProject, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
 		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
 			@echo off
-			>> "%~dp0invocations.log" echo ANDROID_HOME=%ANDROID_HOME%
-			>> "%~dp0invocations.log" echo JAVA_HOME=%JAVA_HOME%
-			>> "%~dp0invocations.log" echo ARGS=%*
-			>> "%~dp0invocations.log" echo END
+			>> "%~dp0..\invocations.log" echo ANDROID_HOME=%ANDROID_HOME%
+			>> "%~dp0..\invocations.log" echo JAVA_HOME=%JAVA_HOME%
+			>> "%~dp0..\invocations.log" echo ARGS=%*
+			>> "%~dp0..\invocations.log" echo END
 
 			""" : """
 			#!/bin/sh
@@ -63,7 +63,7 @@ public class AndroidGradleTargetsTests : BaseTest
 					printf 'ARG=%s\n' "$arg"
 				done
 				printf 'END\n'
-			} >> "$(dirname "$0")/invocations.log"
+			} >> "$(dirname "$0")/../invocations.log"
 
 			""");
 		if (!OperatingSystem.IsWindows ()) {
@@ -90,6 +90,9 @@ public class AndroidGradleTargetsTests : BaseTest
 					new XElement ("AndroidGradleKotlinVersion", "2.4.21"),
 					new XElement ("AndroidGradleDaemon", "false"),
 					new XElement ("IntermediateOutputPath", "obj/"),
+					new XElement ("BaseIntermediateOutputPath", "obj/"),
+					new XElement ("OutputPath", "bin/"),
+					new XElement ("BaseOutputPath", "bin/"),
 					new XElement ("_AndroidStampDirectory", "$(MSBuildProjectDirectory)/stamp/"),
 					new XElement ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)/init.gradle.kts")),
 				new XElement ("ItemGroup",
@@ -145,6 +148,11 @@ public class AndroidGradleTargetsTests : BaseTest
 			string generatedRoot = Directory.GetDirectories (Path.Combine (intermediate, "gradle"), "Release-*").Single ();
 			File.Delete (Path.Combine (generatedRoot, "root", "settings.gradle.kts"));
 			RunBuild (5);
+			// Gradle packages all files in the source sets, not only code.
+			string drawable = Path.Combine (gradleProject, "src", "main", "res", "drawable");
+			Directory.CreateDirectory (drawable);
+			File.WriteAllBytes (Path.Combine (drawable, "logo.png"), [0x89, 0x50, 0x4E, 0x47]);
+			RunBuild (6);
 		}
 
 		void RunBuild (int expected)
