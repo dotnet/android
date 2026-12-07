@@ -130,16 +130,18 @@ namespace Xamarin.ProjectTools
 		/// </summary>
 		public static string DotNetPreviewAndroidSdkDirectory => GetLibraryPackDirectory ($"Microsoft.Android.{XABuildConfig.LatestDotNetTargetFramework}");
 
-		public static string WorkloadPackOverridePath => Path.Combine (XABuildPaths.PrefixDirectory, "lib");
+		public static string WorkloadPackOverridePath => Directory.Exists (Path.Combine (XABuildPaths.PrefixDirectory, "workload", "sdk-manifests"))
+			? Path.Combine (XABuildPaths.PrefixDirectory, "workload")
+			: Path.Combine (XABuildPaths.PrefixDirectory, "lib");
 
 		public static string WorkloadManifestOverridePath => Path.Combine (WorkloadPackOverridePath, "sdk-manifests");
 
-		static string LibraryPacksDirectory => Path.Combine (DotNetPreviewDirectory, "library-packs");
+		static string LibraryPacksDirectory => Path.Combine (WorkloadPackOverridePath, "library-packs");
 
 		static readonly object libraryPacksLock = new object ();
 
 		/// <summary>
-		/// Extracts an installed library pack, dotnet/library-packs/[id].[version].nupkg, and returns its directory.
+		/// Extracts a worktree-local library pack, library-packs/[id].[version].nupkg, and returns its directory.
 		/// </summary>
 		public static string GetLibraryPackDirectory (string packageId)
 		{

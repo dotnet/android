@@ -114,9 +114,7 @@ stages:
         useAgentJdkPath: false
         jdkMajorVersion: $(LatestJavaSdkMajorVersion)
 
-    - template: /build-tools/automation/yaml-templates/use-dot-net.yaml
-      parameters:
-        remove_dotnet: true
+    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 
     - task: NuGetAuthenticate@1
       displayName: authenticate with azure artifacts
@@ -141,7 +139,7 @@ stages:
     - task: CodeQL3000Init@0
       displayName: CodeQL 3000 Init
 
-    - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+    - script: dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
       workingDirectory: $(System.DefaultWorkingDirectory)
       displayName: build solution
       retryCountOnTaskFailure: 1
@@ -417,7 +415,7 @@ stages:
 
     - pwsh: |
         $ErrorActionPreference = 'Stop'
-        $manifestPath = "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/dotnet/sdk-manifests/*/microsoft.net.sdk.android/*/WorkloadManifest.json"
+        $manifestPath = "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/workload/sdk-manifests/*/microsoft.net.sdk.android/*/WorkloadManifest.json"
         $manifests = @(Get-ChildItem -Path $manifestPath -File | ForEach-Object {
           Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json -AsHashtable
         } | Where-Object { $_.packs['Microsoft.Android'].kind -eq 'library' })

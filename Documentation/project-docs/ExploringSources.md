@@ -2,7 +2,7 @@
 
 There are two project configurations, `Debug` and `Release`. The project
 configuration is controlled by the `$(Configuration)` MSBuild property.
-By default this is `Debug`. [`dotnet build Microsoft.Android.slnx`](../building/unix/instructions.md)
+By default this is `Debug`. [`dotnetup dotnet build Microsoft.Android.slnx`](../building/unix/instructions.md)
 builds the selected configuration; pass `-c Release` for Release. The configuration name
 is used within many of the output directories which are created.
 
