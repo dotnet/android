@@ -15,7 +15,7 @@ Building .NET for Android requires:
 [dotnetsdk]: https://docs.microsoft.com/de-de/dotnet/core/install/sdk
 
 Run `bash eng/install-dotnet.sh` to install the SDK pinned in `eng/Versions.props`.
-`./bin/Debug/dotnet/dotnet build Microsoft.Android.slnx` provisions build tools and
+`dotnet build Microsoft.Android.slnx` provisions build tools and
 checks required dependencies automatically. If a dependency is
 missing, the build will fail and an error message will be displayed
 attempting to provide install instructions to obtain the missing

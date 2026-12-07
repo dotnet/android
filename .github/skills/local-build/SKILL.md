@@ -13,11 +13,15 @@ description: >-
 
 ```bash
 bash eng/install-dotnet.sh
-./bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c Debug -bl:bin/BuildDebug/local-build.binlog
+export PATH="$PWD/bin/Debug/dotnet:$PATH"
+dotnet build Microsoft.Android.slnx -c Debug -bl:bin/BuildDebug/local-build.binlog
 ```
 
 On Windows, run `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug`,
-then `bin\Debug\dotnet\dotnet.exe build Microsoft.Android.slnx -c Debug`.
+set `PATH=%CD%\bin\Debug\dotnet;%PATH%`, then
+`dotnet build Microsoft.Android.slnx -c Debug`.
+
+Select the same configuration's private SDK on `PATH` for nested build tools.
 
 - The solution build prepares prerequisites, initializes `external/android-api-docs`, builds extra API levels, and configures the local workload.
 - Pass extra MSBuild flags directly to `./bin/Debug/dotnet/dotnet build`.

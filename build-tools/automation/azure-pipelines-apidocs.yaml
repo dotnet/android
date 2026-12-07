@@ -136,7 +136,7 @@ extends:
         - script: boots https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.188.macos10.xamarin.universal.pkg
           displayName: Install Mono
 
-        - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && bin/$(XA.Build.Configuration)/dotnet/dotnet build build-tools/scripts/Prepare.proj -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/prepare.binlog
+        - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build build-tools/scripts/Prepare.proj -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/prepare.binlog
           workingDirectory: $(Build.SourcesDirectory)
           displayName: prepare documentation tooling
 
@@ -146,7 +146,7 @@ extends:
             xaSourcePath: $(Build.SourcesDirectory)
 
         - script: >-
-            bin/$(XA.Build.Configuration)/dotnet/dotnet build src/Mono.Android/Mono.Android.csproj -t:UpdateExternalDocumentation -c $(XA.Build.Configuration)
+            PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build src/Mono.Android/Mono.Android.csproj -t:UpdateExternalDocumentation -c $(XA.Build.Configuration)
             $(DocsApiLevelArg) $(DocsPlatformIdArg) $(DocsFxVersionArg) $(MdocPackageVersionArg) $(AndroidJavadocVerbosity)
             -bl:bin/Build$(XA.Build.Configuration)/UpdateApiDocs-$(Build.BuildId).binlog
           workingDirectory: $(Build.SourcesDirectory)

@@ -7,7 +7,7 @@ Mapping of test area keywords to assemblies, filters, and build prerequisites.
 - **Filter**: The `--filter` argument for host-side `dotnet test`, or on-device MTP category/property notes.
 - **Build**: What must be built before running:
   - **Standalone** — Can run with `dotnet test --project <project>.csproj`. No local SDK needed.
-  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `bash eng/install-dotnet.sh`, then `bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c Debug`.
+  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `bash eng/install-dotnet.sh`, select `bin/Debug/dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Debug`.
 - **Device**: Whether an Android device/emulator is required.
 
 ---
@@ -68,7 +68,7 @@ skipped. Other target regression cases do not require native tools.
 ## Host-Side MSBuild Tests (full-build — requires local SDK)
 
 Assembly: `bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll`
-Build: Full-build — `bash eng/install-dotnet.sh`, then `bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c Debug`
+Build: Full-build — `bash eng/install-dotnet.sh`, select `bin/Debug/dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Debug`
 Device: No
 
 | Test Area | Filter | Test Classes / Notes |
