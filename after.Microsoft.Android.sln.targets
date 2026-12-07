@@ -13,7 +13,7 @@
     <MSBuild
         Projects="$(MSBuildThisFileDirectory)build-tools\create-packs\Microsoft.Android.Sdk.proj"
         Targets="CreateAllPacks"
-        Properties="Configuration=$(Configuration)"
+        Properties="Configuration=$(Configuration);_AndroidSolutionPack=true"
     />
   </Target>
 
