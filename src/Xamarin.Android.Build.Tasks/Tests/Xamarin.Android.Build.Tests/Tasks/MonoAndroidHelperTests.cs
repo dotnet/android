@@ -10,7 +10,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests.Tasks
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class MonoAndroidHelperTests : BaseTest
 	{
 		[TestMethod]

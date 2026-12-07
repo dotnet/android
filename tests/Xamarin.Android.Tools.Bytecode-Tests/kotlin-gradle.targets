@@ -28,6 +28,7 @@
     <_TestKotlinGradleProjectCacheDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\project-cache'))</_TestKotlinGradleProjectCacheDir>
     <_TestKotlinGradleStampFile>$(IntermediateOutputPath)kotlin-gradle\classes.stamp</_TestKotlinGradleStampFile>
     <_TestKotlinGradleSourceList>$(IntermediateOutputPath)kotlin-gradle\sources.txt</_TestKotlinGradleSourceList>
+    <_TestKotlinGradleClassList>$(IntermediateOutputPath)kotlin-gradle\classes.txt</_TestKotlinGradleClassList>
     <PrepareResourcesDependsOn>_AddKotlinGradleEmbeddedResources;$(PrepareResourcesDependsOn)</PrepareResourcesDependsOn>
     <!--
         This target is imported by two projects (Xamarin.Android.Tools.Bytecode-Tests
@@ -44,17 +45,34 @@
     <_KotlinGradleUserHome Condition=" '$(_KotlinGradleUserHome)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\.gradle'))</_KotlinGradleUserHome>
   </PropertyGroup>
 
-  <!-- Rerun Gradle when a .kt file is added or deleted, not only when one changes. -->
-  <Target Name="_WriteKotlinGradleSourceList">
+  <!--
+      Rerun Gradle when a .kt file is added or deleted, not only when one changes.
+      Also rerun it when a .class file from the last Gradle build is missing.
+  -->
+  <Target Name="_PrepareKotlinGradleProject">
     <WriteLinesToFile File="$(_TestKotlinGradleSourceList)" Lines="@(TestKotlinGradleSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ReadLinesFromFile File="$(_TestKotlinGradleClassList)">
+      <Output TaskParameter="Lines" ItemName="_TestKotlinGradleExpectedClass" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_TestKotlinGradleMissingClass Include="@(_TestKotlinGradleExpectedClass)" Condition=" !Exists('%(Identity)') " />
+    </ItemGroup>
+    <Delete Files="$(_TestKotlinGradleStampFile)" Condition=" '@(_TestKotlinGradleMissingClass)' != '' " />
+    <ItemGroup>
+      <FileWrites Include="$(_TestKotlinGradleSourceList);$(_TestKotlinGradleClassList);$(_TestKotlinGradleStampFile)" />
+    </ItemGroup>
   </Target>
 
   <Target Name="BuildKotlinGradleProject"
-        DependsOnTargets="_WriteKotlinGradleSourceList"
+        DependsOnTargets="_PrepareKotlinGradleProject"
         Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
-        Outputs="$(_TestKotlinGradleStampFile)">
-    <Exec Command="&quot;$(GradleWPath)&quot; $(GradleArgs) --project-cache-dir &quot;$(_TestKotlinGradleProjectCacheDir)&quot; -p &quot;$(_KotlinGradleProjectDir)&quot; -PkotlinBuildDir=&quot;$(_TestKotlinGradleBuildDir)&quot; -PkotlinClassesDir=&quot;$(_TestKotlinGradleOutputDir)&quot; classes"
+        Outputs="$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)">
+    <Exec YieldDuringToolExecution="true" Command="&quot;$(GradleWPath)&quot; $(GradleArgs) --project-cache-dir &quot;$(_TestKotlinGradleProjectCacheDir)&quot; -p &quot;$(_KotlinGradleProjectDir)&quot; -PkotlinBuildDir=&quot;$(_TestKotlinGradleBuildDir)&quot; -PkotlinClassesDir=&quot;$(_TestKotlinGradleOutputDir)&quot; classes"
           EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome);GRADLE_USER_HOME=$(_KotlinGradleUserHome)" />
+    <ItemGroup>
+      <_TestKotlinGradleBuiltClass Include="$(_TestKotlinGradleOutputDir)\**\*.class" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TestKotlinGradleClassList)" Lines="@(_TestKotlinGradleBuiltClass->'%(FullPath)')" Overwrite="true" />
     <Touch Files="$(_TestKotlinGradleStampFile)" AlwaysCreate="true" />
   </Target>
 
