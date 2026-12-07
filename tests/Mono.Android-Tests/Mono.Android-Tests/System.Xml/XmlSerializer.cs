@@ -17,8 +17,21 @@ namespace System.XmlTests {
 
         [TestMethod]
         [RequiresUnreferencedCode ("Tests XML serialization metadata after trimming.")]
-        [RequiresDynamicCode ("Tests XML serialization that may require runtime code generation.")]
         public void TrimmingDefaultValueAttribute ()
+        {
+            if (System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported) {
+                XmlSerializerTestHelpers.TrimmingDefaultValueAttribute ();
+                return;
+            }
+
+            Assert.Inconclusive ("XML serialization metadata requires runtime code generation.");
+        }
+    }
+
+    static class XmlSerializerTestHelpers {
+        [RequiresUnreferencedCode ("Tests XML serialization metadata after trimming.")]
+        [RequiresDynamicCode ("Tests XML serialization that may require runtime code generation.")]
+        internal static void TrimmingDefaultValueAttribute ()
         {
             // Context: https://github.com/dotnet/runtime/issues/109724
             var s = new XmlSerializer(typeof(C));
