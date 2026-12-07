@@ -14,25 +14,9 @@
   <attr path="/api/package[@name='android.view.accessibility']/class[@name='AccessibilityEvent']/method[@name='getAction']" name="propertyName"></attr>
   <attr path="/api/package[@name='android.view.accessibility']/class[@name='AccessibilityEvent']/method[@name='setAction']" name="propertyName"></attr>
 
-  <!-- FIXME: hack to workaround api-merge bug that brings two identical methods (it doesn't care generic type params) -->
-  <remove-node path="/api/package[@name='android.animation']/interface[@name='TypeEvaluator']/method[@name='evaluate' and @merge.SourceFile]" />
-
   <!-- FIXME: this should NOT be exposed as public, but needs to exist. -->
   <attr api-since="5" api-until="8" path="/api/package[@name='java.util.concurrent.locks']/class[@name='AbstractOwnableSynchronizer']" name="visibility">public</attr>
 
-  <!-- FIXME: hack to workaround api-merge bug that brings two identical methods (it doesn't care generic type params) -->
-  <remove-node path="/api/package[@name='java.util']/class[@name='EventListenerProxy']/constructor[parameter[@name='p0']]" />
-
-  <!-- API-18 made EventListenerProxy *non*-generic, which "changed" getListener(); ALL OTHER API-LEVELS HAVE A GENERIC INTERFACE (!) -->
-  <add-node path="/api/package[@name='java.util']/class[@name='EventListenerProxy' and count(typeParameters)=0]">
-    <typeParameters>
-      <typeParameter name="T">
-        <genericConstraints>
-          <genericConstraint type="java.util.EventListener"></genericConstraint>
-        </genericConstraints>
-      </typeParameter>
-    </typeParameters>
-  </add-node>
   <attr path="/api/package[@name='java.util']/class[@name='EventListenerProxy']/method[@name='getListener']" name="return">T</attr>
 
   <remove-node path="/api/package[@name='java.lang']/class[@name='String']/constructor[count(parameter)=0]" />
@@ -466,6 +450,7 @@
   <remove-node path="/api/package[@name='android.content']/class[@name='ContentValues']/method[@name='put']/parameter[@type='java.lang.Short']/.." />
   <remove-node path="/api/package[@name='android.content']/class[@name='ContentValues']/method[@name='valueSet']" />
   <remove-node api-since="8" path="/api/package[@name='android.content']/interface[@name='EntityIterator']" />
+  <remove-node api-since="8" path="/api/package/class/method[@return='android.content.EntityIterator']" />
   <remove-node path="/api/package[@name='com.android.internal.util']" />
   <remove-node path="/api/package[@name='android.text.method']/class[@name='PasswordTransformationMethod']/implements[@name='android.text.TextWatcher']" />
   <!-- Adding global:: to everywhere before System.* is annoying, so let's just rename it to SystemInterop -->
@@ -495,6 +480,8 @@
   <!-- FIXME: they bring too messy breakages, so just kill 'em so far -->
   <remove-node path="/api/package[@name='java.util.concurrent']/class[@name='ConcurrentSkipListSet']" api-since="10" />
   <remove-node path="/api/package[@name='java.util.concurrent']/interface[@name='ConcurrentNavigableMap']" api-since="10" />
+  <remove-node path="/api/package[@name='java.util.concurrent']/class[@name='ConcurrentSkipListMap']/implements[@name='java.util.concurrent.ConcurrentNavigableMap']" api-since="10" />
+  <remove-node path="/api/package[@name='java.util.concurrent']/class[@name='ConcurrentSkipListMap']/method[starts-with(@return, 'java.util.concurrent.ConcurrentNavigableMap')]" api-since="10" />
 
   <!-- generic collections have those generic inheritance which we cannot support - remove type parameters for now -->
   <!-- comment out them so far, as removing them somehow rather causes more API removal.
@@ -524,6 +511,16 @@
   <!--attr path="/api/package[@name='java.util.jar']/class[@name='Attributes']/method/parameter[starts-with(@type, 'java.util.Collection&lt;')]" name="type">java.util.Collection</attr-->
   <remove-node path="/api/package[@name='junit.framework']" />
   <remove-node path="/api/package[@name='junit.runner']" />
+  <!-- android.test types and members that depend on removed junit.framework/junit.runner/com.android.internal.util types -->
+  <remove-node path="/api/package[@name='android.test']/class[@name='ActivityInstrumentationTestCase' or @name='ActivityInstrumentationTestCase2' or @name='ActivityTestCase' or @name='ActivityUnitTestCase' or @name='AndroidTestCase' or @name='AndroidTestRunner' or @name='ApplicationTestCase' or @name='InstrumentationTestCase' or @name='InstrumentationTestSuite' or @name='LoaderTestCase' or @name='ProviderTestCase' or @name='ProviderTestCase2' or @name='ServiceTestCase' or @name='SingleLaunchActivityTestCase' or @name='SyncBaseInstrumentation']" />
+  <remove-node path="/api/package[@name='android.test']/interface[@name='TestSuiteProvider']" />
+  <remove-node path="/api/package[@name='android.test']/class[@name='InstrumentationTestRunner']/implements[@name='android.test.TestSuiteProvider']" />
+  <remove-node path="/api/package[@name='android.test']/class[@name='InstrumentationTestRunner']/method[@return='junit.framework.TestSuite' or @return='android.test.AndroidTestRunner']" />
+  <remove-node path="/api/package[@name='android.test']/class[@name='TouchUtils']/method[parameter[@type='android.test.InstrumentationTestCase' or @type='android.test.ActivityInstrumentationTestCase']]" />
+  <remove-node path="/api/package[@name='android.test.suitebuilder']/class[@name='TestSuiteBuilder.FailedToCreateTests']" />
+  <remove-node path="/api/package[@name='android.test.suitebuilder']/class[@name='TestMethod']/constructor[parameter[@type='junit.framework.TestCase' or contains(@type, 'junit.framework.TestCase')]]" />
+  <remove-node path="/api/package[@name='android.test.suitebuilder']/class[@name='TestMethod']/method[contains(@return, 'junit.framework.TestCase')]" />
+  <remove-node path="/api/package[@name='android.test.suitebuilder']/class[@name='TestSuiteBuilder']/method[@return='junit.framework.TestSuite' or parameter[contains(@type, 'com.android.internal.util.Predicate')]]" />
 
   <attr api-since="14" path="/api/package[@name='android.view']/class[@name='View']/field[@name='SCALE_X']" name="managedName">ScaleXs</attr>
   <attr api-since="14" path="/api/package[@name='android.view']/class[@name='View']/field[@name='SCALE_Y']" name="managedName">ScaleYs</attr>
@@ -1213,9 +1210,14 @@
   -->
 
   <remove-node path="/api/package[@name='java.nio.channels']/interface[@name='NetworkChannel']" />
+  <remove-node path="/api/package[@name='java.nio.channels']/interface[@name='MulticastChannel']" />
+  <remove-node path="/api/package[@name='java.nio.channels']/class[@name='AsynchronousServerSocketChannel']/implements[@name='java.nio.channels.NetworkChannel']" />
+  <remove-node path="/api/package[@name='java.nio.channels']/class[@name='AsynchronousSocketChannel']/implements[@name='java.nio.channels.NetworkChannel']" />
   <remove-node path="/api/package[@name='java.nio.channels']/class[@name='DatagramChannel']/implements[@name='java.nio.channels.NetworkChannel']" />
+  <remove-node path="/api/package[@name='java.nio.channels']/class[@name='DatagramChannel']/implements[@name='java.nio.channels.MulticastChannel']" />
   <remove-node path="/api/package[@name='java.nio.channels']/class[@name='SocketChannel']/implements[@name='java.nio.channels.NetworkChannel']" />
   <remove-node path="/api/package[@name='java.nio.channels']/class[@name='ServerSocketChannel']/implements[@name='java.nio.channels.NetworkChannel']" />
+  <remove-node path="/api/package[@name='java.nio.channels']/class[@name='MembershipKey']/method[@return='java.nio.channels.MulticastChannel']" />
 
   <attr path="/api/package[@name='java.util.concurrent.atomic']/class[@name='Striped64']" name="visibility">public</attr>
 
@@ -1241,29 +1243,12 @@
   -->
 
   <remove-node path="/api/package[@name='java.util']/interface[starts-with (@name, 'Spliterator.Of')]" />
-
-  <!--
-    This is more like a workaround for a generator issue - some
-    interface default method within generic types don't get marked
-    as override as expected. For example, some Spliterator.AbstractIntSpliterator#forEachRemaining() overload
-    (among many) isn't marked as override, while it should be.
-
-    Here we are removing interface default method. Usually removing
-    interface method cannot be done as Java stub generator will
-    not emit required Java methods for the ACWs and then javac
-    will reject such incomplete interface implementation.
-    But here it is about default methods which don't have to be
-    necessarily implemented.
-
-    Same goes for other spliterator methods, streams and
-    PrimitiveIterators.
-
-  <remove-node path="/api/package[@name='java.util']/interface[starts-with (@name, 'Spliterator.Of')]/method[@name='forEachRemaining']" />
-  -->
-
-  <attr path="/api/package[@name='java.util.stream']/interface[@name='IntStream' or @name='LongStream' or @name='DoubleStream']/method[@name='spliterator']" name="managedReturn">Java.Util.ISpliterator</attr>
-  <attr path="/api/package[@name='java.util.stream']/interface[@name='IntStream' or @name='LongStream' or @name='DoubleStream']/method[@name='sequential' or @name='parallel']" name="managedReturn">Java.Lang.Object</attr>
-  <attr path="/api/package[@name='java.util.stream']/interface[@name='IntStream' or @name='LongStream' or @name='DoubleStream']/method[@name='iterator']" name="managedReturn">Java.Util.IIterator</attr>
+  <remove-node path="/api/package[@name='java.util']/class[starts-with (@name, 'Spliterators.Abstract')]/implements[starts-with(@name, 'java.util.Spliterator.Of')]" />
+  <remove-node path="/api/package[@name='java.util.stream']/interface[@name='DoubleStream' or starts-with(@name, 'DoubleStream.') or @name='IntStream' or starts-with(@name, 'IntStream.') or @name='LongStream' or starts-with(@name, 'LongStream.') or @name='Stream' or starts-with(@name, 'Stream.')]" />
+  <remove-node path="/api/package[@name='java.util.random']/interface[@name='RandomGenerator.StreamableGenerator' or @name='RandomGenerator.JumpableGenerator' or @name='RandomGenerator.LeapableGenerator' or @name='RandomGenerator.ArbitrarilyJumpableGenerator' or @name='RandomGenerator.SplittableGenerator']" />
+  <remove-node path="/api/package[@name='java.util']/class[@name='SplittableRandom']/implements[@name='java.util.random.RandomGenerator.SplittableGenerator']" />
+  <remove-node path="/api/package/*/method[starts-with(@return, 'java.util.Spliterator.Of') or parameter[starts-with(@type, 'java.util.Spliterator.Of')]]" />
+  <remove-node path="/api/package/*/method[@return='java.util.stream.IntStream' or @return='java.util.stream.LongStream' or @return='java.util.stream.DoubleStream' or starts-with(@return, 'java.util.stream.Stream&lt;') or parameter[contains(@type, 'java.util.stream.Stream&lt;') or @type='java.util.random.RandomGenerator.SplittableGenerator']]" />
 
   <attr path="/api/package[@name='java.util']/interface[starts-with (@name, 'PrimitiveIterator.Of')]/method[@name='next']" name="managedReturn">Java.Lang.Object</attr>
 
@@ -1496,7 +1481,8 @@
   <!-- API Level 28 -->
   <attr path="/api/package[@name='android.app.slice']" name="managedName">Android.App.Slices</attr>
   <!-- okay you are NOT documented. Wasn't Google going to kill nonpublic classes? -->
-  <remove-node path="/api/package[@name='android.text']/class[@name='PrecomputedText']" />
+  <remove-node path="/api/package[@name='android.text']/class[@name='PrecomputedText' or starts-with(@name, 'PrecomputedText.')]" />
+  <remove-node path="/api/package[@name='android.widget']/class[@name='TextView']/method[@return='android.text.PrecomputedText.Params' or parameter[@type='android.text.PrecomputedText.Params']]" />
   <attr path="/api/package[@name='android.provider']/class[@name='Telephony.CarrierId']/field[@name='CARRIER_ID']" name="managedName">CarrierIdField</attr>
 
   <!-- Android Q -->
@@ -1508,6 +1494,7 @@
   <!-- requires default interface methods.
        Can be hacked around, but it's not much required class... -->
   <remove-node path="/api/package[@name='java.util.concurrent']/class[@name='ConcurrentHashMap.KeySetView']" />
+  <remove-node path="/api/package[@name='java.util.concurrent']/class[@name='ConcurrentHashMap']/method[starts-with(@return, 'java.util.concurrent.ConcurrentHashMap.KeySetView')]" />
 
   <!-- API Level 29 -->
   <!-- Google has Modified base type of Android.App.Backup.FileBackupHelper and Android.App.Backup.SharedPreferencesBackupHelper from Android.App.Backup.FileBackupHelperBase to Java.Lang.Object so we need to fix it by adding it back -->
@@ -1987,8 +1974,7 @@
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='setMirrorMode' and count(parameter)=2 and parameter[1][@type='android.view.Surface'] and parameter[2][@type='int']]/parameter[2]" name="enumType">Android.Hardware.Camera2.Params.MirrorMode</attr>
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2']/class[@name='MultiResolutionImageReader']/constructor[@name='MultiResolutionImageReader' and count(parameter)=4 and parameter[1][@type='java.util.Collection&lt;android.hardware.camera2.params.MultiResolutionStreamInfo&gt;'] and parameter[2][@type='int'] and parameter[3][@type='int'] and parameter[4][@type='long']]/parameter[2]" name="enumType">Android.Graphics.ImageFormatType</attr>
   <attr api-since="36" path="/api/package[@name='android.view.accessibility']/class[@name='AccessibilityNodeInfo']/method[@name='setChecked' and count(parameter)=1 and parameter[1][@type='int']]/parameter[1]" name="enumType">Android.Views.Accessibility.CheckedState</attr>
-  <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='getMirrorMode' and count(parameter)=1 and parameter[1][@type='android.view.Surface']]" name="managedReturn">Android.Hardware.Camera2.Params.MirrorMode</attr>
-  <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='getMirrorMode' and count(parameter)=1 and parameter[1][@type='android.view.Surface']]" name="enumReturn">true</attr>
+  <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='getMirrorMode' and count(parameter)=1 and parameter[1][@type='android.view.Surface']]" name="enumReturn">Android.Hardware.Camera2.Params.MirrorMode</attr>
 
   <!-- API-36.1 changes -->
 
@@ -2047,6 +2033,62 @@
        limited to the profiles that use videoState. -->
   <attr api-since="34" api-until="36.1" path="/api/package[@name='android.telecom']/*[@name='CallControl']/method[@name='answer']/parameter[@name='videoState']" name="enumType">Android.Telecom.CallType</attr>
   <attr api-since="35" api-until="36.1" path="/api/package[@name='android.telecom']/*[@name='CallControl']/method[@name='requestVideoState']/parameter[@name='videoState']" name="enumType">Android.Telecom.CallType</attr>
+
+  <!-- Shipped public types whose names match their enclosing namespace cannot be renamed without breaking API compatibility. -->
+  <attr api-since="37" path="/api/package[@name='android.crypto.hpke']/class[@name='Hpke']" name="noWarn">BG8403</attr>
+  <attr path="/api/package[@name='android.media.effect']/class[@name='Effect']" name="noWarn">BG8403</attr>
+  <attr path="/api/package[@name='android.view.displayhash']/class[@name='DisplayHash']" name="noWarn">BG8403</attr>
+  <attr path="/api/package[@name='java.nio.channels']/class[@name='Channels']" name="noWarn">BG8403</attr>
+  <attr path="/api/package[@name='java.nio.charset']/class[@name='Charset']" name="noWarn">BG8403</attr>
+  <attr path="/api/package[@name='java.security']/class[@name='Security']" name="noWarn">BG8403</attr>
+
+  <!-- Suppress empty event name generation (BG8501) for addListener methods that cannot derive an event name. -->
+  <attr path="/api/package[@name='android.accessibilityservice']/class[@name='AccessibilityService.MagnificationController']/method[@name='addListener']" name="eventName"></attr>
+  <attr path="/api/package[@name='android.animation']/class[@name='Animator']/method[@name='addListener']" name="eventName"></attr>
+
+  <!-- Remove fields already skipped by generator due to duplicate C# member names (BG8401 / BG8402). -->
+  <remove-node path="/api/package[@name='android.app']/class[@name='ApplicationErrorReport']/field[@name='anrInfo' or @name='batteryInfo' or @name='crashInfo' or @name='runningServiceInfo']" />
+  <remove-node path="/api/package[@name='android.app']/class[@name='Notification.Action']/field[@name='icon']" />
+  <remove-node api-since="37" path="/api/package[@name='android.app.appsearch']/class[@name='AppSearchAccount']/field[@name='SCHEMA_TYPE']" />
+  <remove-node path="/api/package[@name='android.content.pm']/class[@name='ActivityInfo']/field[@name='windowLayout']" />
+  <remove-node path="/api/package[@name='android.graphics']/class[@name='Color']/field[@name='BLUE' or @name='GREEN' or @name='RED']" />
+  <remove-node path="/api/package[@name='android.hardware.camera2.params']/class[@name='RggbChannelVector']/field[@name='BLUE' or @name='GREEN_EVEN' or @name='GREEN_ODD' or @name='RED']" />
+  <remove-node path="/api/package[@name='android.icu.text']/class[@name='DateFormat']/field[@name='calendar' or @name='numberFormat']" />
+  <remove-node path="/api/package[@name='android.icu.text']/class[starts-with(@name, 'DisplayOptions.')]/field[@name='VALUES']" />
+  <remove-node path="/api/package[@name='android.icu.text']/class[@name='SearchIterator']/field[@name='breakIterator' or @name='matchLength']" />
+  <remove-node path="/api/package[@name='android.icu.text']/class[@name='UnicodeSetIterator']/field[@name='string']" />
+  <remove-node path="/api/package[@name='android.icu.util']/class[@name='VersionInfo']/field[@name='UNICODE_11_0']" />
+  <remove-node path="/api/package[@name='android.telephony']/class[@name='SubscriptionManager']/field[@name='DEFAULT_SUBSCRIPTION_ID']" />
+  <remove-node path="/api/package[@name='android.text']/class[@name='TextPaint']/field[@name='underlineThickness']" />
+  <remove-node path="/api/package[@name='android.view']/class[@name='View']/field[@name='ALPHA' or @name='HAPTIC_FEEDBACK_ENABLED' or @name='KEEP_SCREEN_ON' or @name='ROTATION' or @name='ROTATION_X' or @name='ROTATION_Y' or @name='SOUND_EFFECTS_ENABLED' or @name='TRANSLATION_X' or @name='TRANSLATION_Y' or @name='TRANSLATION_Z']" />
+  <remove-node path="/api/package[@name='java.lang']/class[@name='SecurityManager']/field[@name='inCheck']" />
+  <remove-node path="/api/package[@name='java.lang.annotation']/class[@name='RetentionPolicy']/field[@name='CLASS']" />
+  <remove-node path="/api/package[@name='java.net']/class[@name='DatagramSocketImpl']/field[@name='localPort']" />
+  <remove-node path="/api/package[@name='java.net']/class[@name='HttpURLConnection']/field[@name='instanceFollowRedirects' or @name='responseCode' or @name='responseMessage']" />
+  <remove-node path="/api/package[@name='java.net']/class[@name='SocketImpl']/field[@name='port']" />
+  <remove-node path="/api/package[@name='java.net']/class[@name='URLConnection']/field[@name='allowUserInteraction' or @name='doInput' or @name='doOutput' or @name='ifModifiedSince' or @name='useCaches']" />
+  <remove-node path="/api/package[@name='java.text']/class[@name='DateFormat']/field[@name='calendar' or @name='numberFormat']" />
+  <remove-node path="/api/package[@name='java.util']/class[@name='Calendar']/field[@name='isSet' or @name='time']" />
+  <remove-node path="/api/package[@name='java.util']/class[@name='Collections']/field[@name='EMPTY_LIST' or @name='EMPTY_MAP' or @name='EMPTY_SET']" />
+  <remove-node path="/api/package[@name='java.util']/class[@name='EventObject']/field[@name='source']" />
+  <remove-node path="/api/package[@name='java.util.logging']/class[@name='Logger']/field[@name='global']" />
+  <remove-node path="/api/package[@name='javax.microedition.khronos.opengles']/interface[@name='GL10']/field[@name='GL_CLEAR' or @name='GL_POINT_SIZE' or @name='GL_SAMPLE_COVERAGE']" />
+  <remove-node path="/api/package[@name='javax.microedition.khronos.opengles']/interface[@name='GL11ExtensionPack']/field[@name='GL_BLEND_EQUATION']" />
+  <remove-node path="/api/package[@name='javax.net.ssl']/class[@name='HttpsURLConnection']/field[@name='hostnameVerifier']" />
+  <remove-node path="/api/package[@name='org.apache.http']/class[@name='HttpHost']/field[@name='port' or @name='schemeName']" />
+  <remove-node path="/api/package[@name='org.apache.http']/class[@name='ProtocolVersion']/field[@name='major' or @name='minor' or @name='protocol']" />
+  <remove-node path="/api/package[@name='org.apache.http.entity']/class[@name='ByteArrayEntity' or @name='StringEntity']/field[@name='content']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl']/class[@name='HttpConnectionMetricsImpl']/field[@name='RECEIVED_BYTES_COUNT' or @name='REQUEST_COUNT' or @name='RESPONSE_COUNT' or @name='SENT_BYTES_COUNT']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.client']/class[@name='ClientParamsStack']/field[@name='applicationParams' or @name='clientParams' or @name='overrideParams' or @name='requestParams']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.client']/class[@name='RoutedRequest']/field[@name='request' or @name='route']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.conn']/class[@name='AbstractPoolEntry']/field[@name='state']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.conn']/class[@name='ProxySelectorRoutePlanner']/field[@name='proxySelector']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.conn']/class[@name='SingleClientConnManager']/field[@name='schemeRegistry']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.conn.tsccm']/class[@name='RouteSpecificPool']/field[@name='maxEntries' or @name='route']" />
+  <remove-node path="/api/package[@name='org.apache.http.impl.conn.tsccm']/class[@name='ThreadSafeClientConnManager']/field[@name='schemeRegistry']" />
+  <remove-node path="/api/package[@name='org.apache.http.message']/class[@name='AbstractHttpMessage']/field[@name='params']" />
+  <remove-node path="/api/package[@name='org.xmlpull.v1']/class[@name='XmlPullParserException']/field[@name='detail']" />
+  <remove-node path="/api/package[@name='org.xmlpull.v1.sax2']/class[@name='Driver']/field[@name='contentHandler' or @name='errorHandler' or @name='systemId']" />
 
   <!--
     ***********************************************************************

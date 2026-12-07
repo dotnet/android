@@ -25,7 +25,7 @@ namespace generator.SourceWriters
 
 				AddInlineComment ($"// The following are fields from: {iface.JavaName}");
 
-				SourceWriterExtensions.AddFields (this, iface, iface.Fields, seen, opt, context);
+				SourceWriterExtensions.AddFields (this, iface, iface.Fields, seen, opt, context, warnOnDuplicate: false);
 			}
 		}
 

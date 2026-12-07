@@ -82,21 +82,21 @@ namespace generator.SourceWriters
 			var seen = new HashSet<string> ();
 
 			var original_fields = DeprecateFields (iface, shouldObsolete);
-			var needs_peer_members = AddInterfaceFields (iface, iface.Fields, seen, opt, context);
+			var needs_peer_members = AddInterfaceFields (iface, iface.Fields, seen, opt, context, warnOnDuplicate: true);
 			RestoreDeprecatedFields (original_fields);
 
 			foreach (var i in iface.GetAllImplementedInterfaces ().OfType<InterfaceGen> ()) {
 				AddInlineComment ($"// The following are fields from: {i.JavaName}");
 
 				original_fields = DeprecateFields (i, shouldObsolete);
-				needs_peer_members = AddInterfaceFields (i, i.Fields, seen, opt, context) || needs_peer_members;
+				needs_peer_members = AddInterfaceFields (i, i.Fields, seen, opt, context, warnOnDuplicate: false) || needs_peer_members;
 				RestoreDeprecatedFields (original_fields);
 			}
 
 			return needs_peer_members;
 		}
 
-		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, bool warnOnDuplicate)
 		{
 			var needs_property = false;
 
@@ -107,7 +107,8 @@ namespace generator.SourceWriters
 				}
 
 				if (seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, iface.FullName, f.Name, iface.JavaName);
+					if (warnOnDuplicate)
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, iface.FullName, f.Name, iface.JavaName);
 					continue;
 				}
 

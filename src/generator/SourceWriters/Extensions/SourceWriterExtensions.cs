@@ -44,7 +44,7 @@ namespace generator.SourceWriters
 				tw.Fields.Add (new BoundField (type, field, opt, isShadow));
 		}
 
-		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, bool warnOnDuplicate = true)
 		{
 			var needsProperty = false;
 
@@ -55,7 +55,8 @@ namespace generator.SourceWriters
 				}
 
 				if (seen != null && seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
+					if (warnOnDuplicate)
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
 					continue;
 				}
 
@@ -670,6 +671,9 @@ namespace generator.SourceWriters
 
 		public static void WarnIfTypeNameMatchesNamespace (TypeWriter type, GenBase gen)
 		{
+			if (gen.IsWarningSuppressed ("BG8403"))
+				return;
+
 			// We only care about the last part of a namespace
 			// eg: android.graphics.drawable -> drawable
 			var ns = gen.Namespace?.LastSubset ('.');

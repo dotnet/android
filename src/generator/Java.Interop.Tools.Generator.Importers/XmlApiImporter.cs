@@ -277,6 +277,10 @@ namespace MonoDroid.Generation
 				foreach (var m in skip.Split (new char [] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 					support.SkippedInvokerMethods.Add (m);
 
+			if (elem.Attribute ("noWarn")?.Value is string noWarn)
+				foreach (var code in noWarn.Split (new char [] { ';', ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+					support.NoWarn.Add (code);
+
 			if (support.IsDeprecated) {
 				support.DeprecatedComment = elem.XGetAttribute ("deprecated");
 

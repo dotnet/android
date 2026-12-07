@@ -1200,6 +1200,78 @@ namespace generatortests
 			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"));
 		}
 
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnIfBG8403SuppressedViaNoWarn ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='java.myclass' jni-name='java/myclass'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='MyClass' static='false' visibility='public' jni-signature='Ljava/myclass/MyClass;' noWarn='BG8403' />
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var klass = gens.Single (g => g.Name == "MyClass");
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				generator.Context.ContextTypes.Push (klass);
+				generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"), sb.ToString ());
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnBG8402ForInheritedInterfaceShadowedField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='BaseColumns' static='false' visibility='public' jni-signature='Lcom/example/BaseColumns;'>
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='SubColumns' static='false' visibility='public' jni-signature='Lcom/example/SubColumns;'>
+				      <implements name='com.example.BaseColumns' name-generic-aware='com.example.BaseColumns' jni-type='Lcom/example/BaseColumns;' />
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.SubColumns' name-generic-aware='com.example.SubColumns' jni-type='Lcom/example/SubColumns;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				foreach (var g in gens.Where (g => g.Namespace == "Com.Example")) {
+					generator.Context.ContextTypes.Push (g);
+					generator.WriteType (g, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+					generator.Context.ContextTypes.Pop ();
+				}
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8402"), sb.ToString ());
+		}
+
 
 		[TestMethodAttribute]
 		public void AvoidNREOnInvalidBaseMethod ()

@@ -12,6 +12,7 @@
     <AssemblyOriginatorKeyFile>..\..\product.snk</AssemblyOriginatorKeyFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);CS2002</WarningsAsErrors>
+    <MSBuildWarningsAsErrors Condition=" '$(TreatWarningsAsErrors)' == 'true' ">$(MSBuildWarningsAsErrors);BG8101;BG8102;BG8103;BG8200;BG8300;BG8400;BG8401;BG8402;BG8403;BG8500;BG8501;BG8502;BG8503;BG8504;BG8505;BG8506;BG8600;BG8601;BG8602;BG8603;BG8604;BG8605;BG8606;BG8700;BG8701;BG8800;BG8801;BG8A00;BG8A01;BG8A03;BG8A04;BG8A05;BG8A06;BG8A07;BG8A08;BG8B00;BG8C00;BG8C01;BG8C02;BG8C03</MSBuildWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\android-$(AndroidPlatformId)\</IntermediateOutputPath>
     <ImplicitlyExpandDesignTimeFacades>false</ImplicitlyExpandDesignTimeFacades>
