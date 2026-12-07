@@ -9,7 +9,7 @@
   </Target>
 
   <Target Name="_BuildRuntimes" BeforeTargets="Build"
-          DependsOnTargets="_PrepareCommonProperties;_ConfigureRuntimes;_BuildTestJniLibrary;_BuildAndroidRuntimes;_CopyToPackDirs">
+          DependsOnTargets="_PrepareCommonProperties;_ConfigureRuntimes;_BuildAndroidRuntimes;_CopyToPackDirs">
   </Target>
 
   <Target Name="_ConfigureRuntimesInputs">
@@ -53,20 +53,8 @@
       <_TestJniLibraryOutputDirToCreate Include="@(_TestJniLibraryAbi->'$(FlavorIntermediateOutputPath)%(AndroidRID)-test-jni-library')" />
 
       <_TestJniLibraryBuildOutput Include="@(_TestJniLibraryAbi->'$(TestOutputDirectory)%(AndroidRID)\libtest-jni-library.so')" />
+      <_TestJniLibraryBuildInput Include="@(_TestJniLibraryOutput);common\test-jni-library\stub.cc" />
     </ItemGroup>
-  </Target>
-
-  <!-- The test JNI library is configured by _ConfigureRuntimes, in the same parallel batch as the runtimes. -->
-  <Target Name="_BuildTestJniLibrary"
-          Condition=" '$(CMakeRuntimeFlavor)' != 'NativeAOT' "
-          DependsOnTargets="_PrepareCommonProperties;_ConfigureTestJniLibraryInputsAndOutputs"
-          Inputs="@(_TestJniLibraryOutput);common\test-jni-library\stub.cc"
-          Outputs="@(_TestJniLibraryBuildOutput)">
-    <Exec
-        Command="$(NinjaPath) -v"
-        WorkingDirectory="$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library" />
-
-    <Touch Files="@(_TestJniLibraryBuildOutput)" />
   </Target>
 
   <Target Name="_ConfigureRuntimes"
@@ -164,18 +152,31 @@
   </Target>
 
   <Target Name="_BuildAndroidRuntimes"
-          DependsOnTargets="_BuildAndroidRuntimesInputs"
-          Inputs="@(_BuildAndroidRuntimesInputs)"
-          Outputs="@(_BuildAndroidRuntimesOutputs)">
-    <Exec
-        Command="$(NinjaPath) -v"
-        WorkingDirectory="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Debug" />
+          DependsOnTargets="_BuildAndroidRuntimesInputs;_ConfigureTestJniLibraryInputsAndOutputs"
+          Inputs="@(_BuildAndroidRuntimesInputs);@(_TestJniLibraryBuildInput)"
+          Outputs="@(_BuildAndroidRuntimesOutputs);@(_TestJniLibraryBuildOutput)">
+    <ItemGroup>
+      <_BuildRuntimeCommands Include="@(AndroidSupportedTargetJitAbi)">
+        <WorkingDirectory>$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Debug</WorkingDirectory>
+      </_BuildRuntimeCommands>
 
-    <Exec
-        Command="$(NinjaPath) -v"
-        WorkingDirectory="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Release" />
+      <_BuildRuntimeCommands Include="@(AndroidSupportedTargetJitAbi)">
+        <WorkingDirectory>$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Release</WorkingDirectory>
+      </_BuildRuntimeCommands>
 
-    <Touch Files="@(_BuildAndroidRuntimesOutputs)" />
+      <_BuildRuntimeCommands Include="@(_TestJniLibraryAbi)">
+        <WorkingDirectory>$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library</WorkingDirectory>
+      </_BuildRuntimeCommands>
+
+      <!-- Both runtime projects can build at once; bound each Ninja process's worker count. -->
+      <_BuildRuntimeCommands Update="@(_BuildRuntimeCommands)">
+        <Command>$(NinjaPath)</Command>
+        <Arguments>-v -j 2</Arguments>
+      </_BuildRuntimeCommands>
+    </ItemGroup>
+
+    <RunParallelCmds Commands="@(_BuildRuntimeCommands)" />
+    <Touch Files="@(_BuildAndroidRuntimesOutputs);@(_TestJniLibraryBuildOutput)" />
   </Target>
 
   <Target Name="_CleanRuntimes"
