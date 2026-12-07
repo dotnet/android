@@ -37,20 +37,20 @@
       BeforeTargets="_GetPackageFiles"
       DependsOnTargets="_GetDefaultPackageVersion">
     <ItemGroup>
-      <_TemplateProject Include="@(Content)" Condition=" '%(Extension)' == '.csproj' or '%(Filename)%(Extension)' == 'Program.cs' ">
+      <_TemplateFile Include="@(Content)" Condition=" '%(Extension)' == '.csproj' or '%(Extension)' == '.cs' ">
         <ReplacedPath>$(IntermediateOutputPath)templates\%(Identity)</ReplacedPath>
         <PackagePath>content\%(RelativeDir)</PackagePath>
-      </_TemplateProject>
+      </_TemplateFile>
     </ItemGroup>
-    <MakeDir Directories="@(_TemplateProject->'%(ReplacedPath)'->'%(RootDir)%(Directory)')" />
+    <MakeDir Directories="@(_TemplateFile->'%(ReplacedPath)'->'%(RootDir)%(Directory)')" />
     <ReplaceFileContents
-        SourceFile="%(_TemplateProject.Identity)"
-        DestinationFile="%(_TemplateProject.ReplacedPath)"
+        SourceFile="%(_TemplateFile.Identity)"
+        DestinationFile="%(_TemplateFile.ReplacedPath)"
         Replacements="MICROSOFT_ANDROID_PACKAGE_VERSION=$(PackageVersion)"
     />
     <ItemGroup>
-      <Content Remove="@(_TemplateProject)" />
-      <Content Include="@(_TemplateProject->'%(ReplacedPath)')" />
+      <Content Remove="@(_TemplateFile)" />
+      <Content Include="@(_TemplateFile->'%(ReplacedPath)')" />
     </ItemGroup>
   </Target>
 

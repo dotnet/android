@@ -3908,6 +3908,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			proj.SetProperty ("OutputType", "Exe");
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.PackageReferences.Add (new Package { Id = "BenchmarkDotNet", Version = "0.15.8" });
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
 				TextContent = () => """
