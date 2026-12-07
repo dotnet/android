@@ -539,6 +539,11 @@ Copyright (C) 2011-2012 Xamarin. All rights reserved.
 <Target Name="_ValidateLinkMode">
 </Target>
 
+<!-- PrepareForBuild normally creates these directories before PreBuildEvent. -->
+<Target Name="_CreateOutDirForPreBuildEvent">
+  <MakeDir Directories="$(OutDir);$(IntermediateOutputPath)" ContinueOnError="true" />
+</Target>
+
 <Target Name="UpdateGeneratedFiles"
 		DependsOnTargets="ResolveAssemblyReferences;_RemoveLegacyDesigner;UpdateAndroidResources"
 	>
@@ -2605,7 +2610,9 @@ because xbuild doesn't support framework reference assemblies.
   </ItemGroup>
 </Target>
 
+<!-- A generated manifest may be missing during Clean. -->
 <Target Name="_CleanMsymArchive"
+    Condition=" '$(AndroidManifest)' == '' Or Exists ('$(ProjectDir)$(AndroidManifest)') "
     DependsOnTargets="_GetAndroidPackageName">
 	<RemoveDirFixed Directories="$(OutDir)$(_AndroidPackage).$(AndroidPackageFormat).mSYM" Condition=" '$(_AndroidPackage)' != '' " />
 </Target>
