@@ -48,14 +48,28 @@ namespace Xamarin.Android.Tasks
 		readonly Dictionary<int, string> resourcesById = new ();
 		readonly Dictionary<string, List<string>> resourcesByName = new (StringComparer.OrdinalIgnoreCase);
 		readonly SortedSet<string> keep = new (StringComparer.Ordinal);
+		readonly Dictionary<string, PrimitiveTypeCode> enumTypes = new (StringComparer.Ordinal);
 
 		public override bool RunTask ()
 		{
 			ReadRTxt ();
-			foreach (var item in Assemblies ?? []) {
-				// Designer members are named after resources, so references to them are matched by name.
-				if (!string.Equals (Path.GetFileNameWithoutExtension (item.ItemSpec), DesignerNamespace, StringComparison.OrdinalIgnoreCase))
-					ScanAssembly (TaskEnvironment.GetAbsolutePath (item.ItemSpec));
+			var assemblies = new List<(AbsolutePath Path, PEReader PE)> ();
+			try {
+				foreach (var item in Assemblies ?? []) {
+					// Designer members are named after resources, so references to them are matched by name.
+					if (string.Equals (Path.GetFileNameWithoutExtension (item.ItemSpec), DesignerNamespace, StringComparison.OrdinalIgnoreCase))
+						continue;
+					var path = TaskEnvironment.GetAbsolutePath (item.ItemSpec);
+					assemblies.Add ((path, new PEReader (File.OpenRead (path))));
+				}
+				// Attribute arguments can use enums from other assemblies, so read all enum types first.
+				foreach (var assembly in assemblies)
+					ReadEnumTypes (assembly.PE.GetMetadataReader ());
+				foreach (var assembly in assemblies)
+					ScanAssembly (assembly.Path, assembly.PE);
+			} finally {
+				foreach (var assembly in assemblies)
+					assembly.PE.Dispose ();
 			}
 			Log.LogDebugMessage ($"Keeping {keep.Count} resources used by managed code: {string.Join (",", keep)}");
 			WriteArchive ();
@@ -100,10 +114,45 @@ namespace Xamarin.Android.Tasks
 			list.Add (reference);
 		}
 
-		void ScanAssembly (AbsolutePath path)
+		// An enum stores its value in the "value__" instance field.
+		void ReadEnumTypes (MetadataReader reader)
 		{
-			using var pe = new PEReader (File.OpenRead (path));
+			foreach (var handle in reader.TypeDefinitions) {
+				foreach (var fieldHandle in reader.GetTypeDefinition (handle).GetFields ()) {
+					var field = reader.GetFieldDefinition (fieldHandle);
+					if ((field.Attributes & FieldAttributes.Static) != 0 || !reader.StringComparer.Equals (field.Name, "value__"))
+						continue;
+					var signature = reader.GetBlobReader (field.Signature);
+					signature.ReadSignatureHeader ();
+					enumTypes [GetFullName (reader, handle)] = (PrimitiveTypeCode) signature.ReadSignatureTypeCode ();
+					break;
+				}
+			}
+		}
+
+		static string GetFullName (MetadataReader reader, TypeDefinitionHandle handle)
+		{
+			var type = reader.GetTypeDefinition (handle);
+			var declaringType = type.GetDeclaringType ();
+			if (!declaringType.IsNil)
+				return $"{GetFullName (reader, declaringType)}+{reader.GetString (type.Name)}";
+			return GetFullName (reader.GetString (type.Namespace), reader.GetString (type.Name));
+		}
+
+		static string GetFullName (MetadataReader reader, TypeReferenceHandle handle)
+		{
+			var type = reader.GetTypeReference (handle);
+			if (type.ResolutionScope.Kind == HandleKind.TypeReference)
+				return $"{GetFullName (reader, (TypeReferenceHandle) type.ResolutionScope)}+{reader.GetString (type.Name)}";
+			return GetFullName (reader.GetString (type.Namespace), reader.GetString (type.Name));
+		}
+
+		static string GetFullName (string ns, string name) => ns.Length == 0 ? name : $"{ns}.{name}";
+
+		void ScanAssembly (AbsolutePath path, PEReader pe)
+		{
 			var reader = pe.GetMetadataReader ();
+			var attributeTypes = new AttributeTypeProvider (enumTypes);
 
 			foreach (var handle in reader.MethodDefinitions) {
 				int rva = reader.GetMethodDefinition (handle).RelativeVirtualAddress;
@@ -144,7 +193,7 @@ namespace Xamarin.Android.Tasks
 			foreach (var handle in reader.CustomAttributes) {
 				CustomAttributeValue<string?> value;
 				try {
-					value = reader.GetCustomAttribute (handle).DecodeValue (AttributeTypeProvider.Instance);
+					value = reader.GetCustomAttribute (handle).DecodeValue (attributeTypes);
 				} catch (BadImageFormatException e) {
 					Log.LogDebugMessage ($"Skipping a custom attribute in {path}: {e.Message}");
 					continue;
@@ -328,20 +377,19 @@ namespace Xamarin.Android.Tasks
 			writer.WriteEndDocument ();
 		}
 
-		// Types are only needed to tell System.Type from enums, which are assumed to be int.
-		sealed class AttributeTypeProvider : ICustomAttributeTypeProvider<string?>
+		// Types are full names, which are needed to tell System.Type from enums and to find the size of an enum.
+		// Enums that are not in the scanned assemblies are assumed to be int.
+		sealed class AttributeTypeProvider (Dictionary<string, PrimitiveTypeCode> enumTypes) : ICustomAttributeTypeProvider<string?>
 		{
-			public static readonly AttributeTypeProvider Instance = new ();
-
 			public string? GetPrimitiveType (PrimitiveTypeCode typeCode) => null;
 			public string? GetSystemType () => "System.Type";
 			public string? GetSZArrayType (string? elementType) => null;
-			public string? GetTypeFromDefinition (MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => null;
-			public string? GetTypeFromReference (MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
-				reader.StringComparer.Equals (reader.GetTypeReference (handle).Namespace, "System") &&
-				reader.StringComparer.Equals (reader.GetTypeReference (handle).Name, "Type") ? "System.Type" : null;
-			public string? GetTypeFromSerializedName (string name) => name;
-			public PrimitiveTypeCode GetUnderlyingEnumType (string? type) => PrimitiveTypeCode.Int32;
+			public string? GetTypeFromDefinition (MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => GetFullName (reader, handle);
+			public string? GetTypeFromReference (MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => GetFullName (reader, handle);
+			// Serialized names can be assembly-qualified: "Namespace.Type, Assembly, Version=...".
+			public string? GetTypeFromSerializedName (string name) => name.Split (',') [0].Trim ();
+			public PrimitiveTypeCode GetUnderlyingEnumType (string? type) =>
+				type is not null && enumTypes.TryGetValue (type, out var typeCode) ? typeCode : PrimitiveTypeCode.Int32;
 			public bool IsSystemType (string? type) => type == "System.Type";
 		}
 	}

@@ -210,12 +210,14 @@ namespace Xamarin.Android.Build.Tests
 				""");
 			proj.MainActivity = proj.MainActivity
 				.Replace ("public class MainActivity : Activity",
-					"[KeepResourceId (Resource.Drawable.attribute_shape)] public class MainActivity : Activity")
+					"[KeepResourceId (SmallKind.Value, Resource.Drawable.attribute_shape)] public class MainActivity : Activity")
 				+ """
+
+				enum SmallKind : byte { Value }
 
 				sealed class KeepResourceIdAttribute : System.Attribute
 				{
-					public KeepResourceIdAttribute (int id) {}
+					public KeepResourceIdAttribute (SmallKind kind, int id) {}
 				}
 				""";
 
