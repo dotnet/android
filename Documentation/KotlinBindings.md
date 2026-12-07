@@ -304,12 +304,116 @@ example for `Foo?` parameters (one call to `box-impl`).
 ### Declared members
 
 Public methods and computed properties declared inside a value class become
-instance members on the struct. For example, `fun doubled(): Meters` becomes
-`Meters Doubled ()`, and `val isZero: Boolean` becomes `bool IsZero { get; }`.
-These members call Kotlin's static implementation methods with `Value` as the
-first JNI argument. Parameters and return values use the same value-class
-marshaling as top-level functions. Operator functions remain named methods,
-for example `plus` becomes `Plus`.
+instance members on the struct. Kotlin compiles each member to a static
+method on the value class, with the underlying value as an extra first
+parameter. For example, `fun doubled(): MemberLength` becomes the JVM method
+`static double doubled-k-EVRm8(double)`. The struct member calls this static
+method with `Value` as the first JNI argument. Parameters and return values use
+the same value-class marshaling as top-level functions. Operator functions
+remain named methods, for example `plus` becomes `Plus`.
+
+Kotlin:
+
+```kotlin
+@JvmInline
+value class MemberLength(val value: Double) {
+    fun doubled(): MemberLength = MemberLength(value * 2)
+    operator fun plus(other: MemberLength): MemberLength = MemberLength(value + other.value)
+    val isZero: Boolean get() = value == 0.0
+    var checked: MemberLength
+        get() = this
+        set(value) { require(value.value == this.value) }
+    fun orOther(other: MemberLength?): MemberLength = other ?: this
+}
+```
+
+C# API:
+
+```csharp
+public readonly partial struct MemberLength : IEquatable<MemberLength> {
+	public readonly double Value;
+	public MemberLength (double value);
+
+	public MemberLength Doubled ();
+	public MemberLength Plus (MemberLength other);
+	public bool IsZero { get; }
+	public MemberLength Checked { get; set; }
+	public MemberLength OrOther (MemberLength? other);
+}
+```
+
+Usage, C# and Kotlin:
+
+```csharp
+var length = new MemberLength (2);
+var twice = length.Doubled ();                 // 4
+var sum = length.Plus (new MemberLength (3));  // 5
+var zero = new MemberLength (0).IsZero;        // true
+var other = length.OrOther (null);             // 2
+length.Checked = new MemberLength (3);         // throws Java.Lang.IllegalArgumentException
+```
+
+```kotlin
+val length = MemberLength(2.0)
+val twice = length.doubled()
+val sum = length + MemberLength(3.0)
+val zero = MemberLength(0.0).isZero
+val other = length.orOther(null)
+length.checked = MemberLength(3.0) // throws IllegalArgumentException
+```
+
+The generator emits this glue for `Doubled ()` and `IsZero` (comments are
+removed here):
+
+```csharp
+static global::Java.Interop.JniMethodInfo? __member4;
+public Xat.Bytecode.Tests.MemberLength Doubled ()
+{
+	var __this = this.Value;
+	unsafe {
+		JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+		__args [0] = new JniArgumentValue (__this);
+		var __rm = global::Java.Interop.JniEnvironment.StaticMethods.CallStaticDoubleMethod (__GetJniType ().PeerReference, __GetJniType ().GetCachedStaticMethod (ref __member4, "doubled-k-EVRm8", "(D)D"), __args);
+		return Xat.Bytecode.Tests.MemberLength.FromJniValue (__rm);
+	}
+}
+
+static global::Java.Interop.JniMethodInfo? __member7;
+public bool IsZero {
+	get {
+		var __this = this.Value;
+		unsafe {
+			JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+			__args [0] = new JniArgumentValue (__this);
+			var __rm = global::Java.Interop.JniEnvironment.StaticMethods.CallStaticBooleanMethod (__GetJniType ().PeerReference, __GetJniType ().GetCachedStaticMethod (ref __member7, "isZero-impl", "(D)Z"), __args);
+			return __rm;
+		}
+	}
+}
+```
+
+A `MemberLength?` parameter is passed boxed, as Kotlin expects. The generated
+`OrOther` calls `box-impl` through `ToLocalJniHandle` and deletes the local
+reference after the call:
+
+```csharp
+IntPtr native_other = Xat.Bytecode.Tests.MemberLength.ToLocalJniHandle (other);
+try {
+	JniArgumentValue* __args = stackalloc JniArgumentValue [2];
+	__args [0] = new JniArgumentValue (__this);
+	__args [1] = new JniArgumentValue (native_other);
+	var __rm = global::Java.Interop.JniEnvironment.StaticMethods.CallStaticDoubleMethod (__GetJniType ().PeerReference, __GetJniType ().GetCachedStaticMethod (ref __member8, "orOther-1E5FYSY", "(DLxat/bytecode/tests/MemberLength;)D"), __args);
+	return Xat.Bytecode.Tests.MemberLength.FromJniValue (__rm);
+} finally {
+	JNIEnv.DeleteLocalRef (native_other);
+}
+```
+
+These members are not bound:
+
+  * Compiler helpers such as `box-impl`, `equals-impl` and `hashCode-impl`.
+  * Companion bridges, for example a `@JvmStatic` function in `companion object`.
+  * `internal` and `private` members.
 
 ### R8
 
