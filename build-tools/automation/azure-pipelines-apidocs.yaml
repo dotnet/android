@@ -123,17 +123,16 @@ extends:
           - script: echo "##vso[task.setvariable variable=AndroidJavadocVerbosity]-p:AndroidJavadocVerbosity=${{ parameters.javadocVerbosity }}"
             displayName: set AndroidJavadocVerbosity
 
-        - template: /build-tools/automation/yaml-templates/use-dot-net.yaml@self
+        - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml@self
+          parameters:
+            xaSourcePath: $(Build.SourcesDirectory)
 
         - task: NuGetAuthenticate@1
           displayName: authenticate with azure artifacts
           inputs:
             forceReinstallCredentialProvider: true
 
-        - script: dotnet tool update -v:n boots --version 1.1.0.36 --global
-          displayName: Install boots
-
-        - script: boots https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.188.macos10.xamarin.universal.pkg
+        - script: dotnetup dotnet -- tool exec boots@1.1.0.36 --allow-roll-forward -- https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.188.macos10.xamarin.universal.pkg
           displayName: Install Mono
 
         - script: make prepare CONFIGURATION=$(XA.Build.Configuration)
@@ -166,7 +165,7 @@ extends:
         - powershell: |
             $docsUpdateBinlog = Get-ChildItem -Path "$(Build.SourcesDirectory)/bin/Build$(XA.Build.Configuration)" -Filter *UpdateApiDocs-*.binlog | Select-Object -First 1
             $buildLog = "$(Build.SourcesDirectory)/bin/Build$(XA.Build.Configuration)/temp-UpdateApiDocs-build.log"
-            & "$(Build.SourcesDirectory)/bin/$(XA.Build.Configuration)/dotnet/dotnet" build $docsUpdateBinlog > $buildLog
+            & dotnetup dotnet msbuild $docsUpdateBinlog > $buildLog
 
             $issueContent = & {
                 Get-Content -Path $buildLog | Select-String "## Exception translating remarks" -Context 0, 3

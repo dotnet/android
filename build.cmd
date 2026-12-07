@@ -8,18 +8,24 @@ IF ERRORLEVEL 1 CALL:FAILED_CASE
 IF ERRORLEVEL 1 CALL :DEFAULT_CASE
 
 :Prepare_CASE
-    dotnet msbuild Microsoft.Android.slnx -t:Prepare -nodeReuse:false
+    dotnetup sdk install
+    IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
+    dotnetup dotnet msbuild Microsoft.Android.slnx -t:Prepare -nodeReuse:false
     GOTO END_CASE
 :Build_CASE
-    dotnet-local.cmd build Microsoft.Android.slnx  -nodeReuse:false
+    dotnetup dotnet build Microsoft.Android.slnx -t:BuildDotNet -nodeReuse:false
     GOTO END_CASE
 :Pack_CASE
-    dotnet-local.cmd build  Microsoft.Android.slnx -t:PackDotNet -nodeReuse:false
+    dotnetup dotnet build Microsoft.Android.slnx -t:PackDotNet -nodeReuse:false
     GOTO END_CASE
 :DEFAULT_CASE
-    dotnet msbuild Microsoft.Android.slnx -t:Prepare -nodeReuse:false
-    dotnet-local.cmd build Microsoft.Android.slnx -nodeReuse:false
-    dotnet-local.cmd build Microsoft.Android.slnx -t:PackDotNet -nodeReuse:false
+    dotnetup sdk install
+    IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
+    dotnetup dotnet msbuild Microsoft.Android.slnx -t:Prepare -nodeReuse:false
+    IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
+    dotnetup dotnet build Microsoft.Android.slnx -t:BuildDotNet -nodeReuse:false
+    IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
+    dotnetup dotnet build Microsoft.Android.slnx -t:PackDotNet -nodeReuse:false
     GOTO END_CASE
 :FAILED_CASE
     echo "Failed to find an instance of Visual Studio. Please check it is correctly installed."

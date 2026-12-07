@@ -14,11 +14,19 @@
 **Build System:** MSBuild + .NET Arcade SDK + CMake (native)
 
 ## Essential Commands
-- **Build the local SDK:** `make prepare && make leeroy` (not `make all`) or `build.cmd`; see the `local-build` skill
-- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd` (prefers `bin/Release` when present)
+- **Install SDK:** `dotnetup sdk install` (reads the exact pin in `global.json`)
+- **Build:** `make prepare && make leeroy` (Windows: `build.cmd`)
+- **Package:** `make create-nupkgs` (Windows: `dotnetup dotnet build Microsoft.Android.slnx -t:PackDotNet`)
+- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd`
 - **Run tests:** see the `tests` skill for standalone, full-build, and device commands.
 
 Shared Android tooling targets `netstandard2.0` and/or modern .NET; check APIs against all target frameworks. Prefer `ANDROID_HOME` for new SDK environment handling; retain `ANDROID_SDK_ROOT` only for compatibility.
+
+Use `dotnetup dotnet` for repository commands; only dotnetup needs to be on `PATH`.
+`dotnet-local` adds worktree-local workload paths. It defaults to Debug; set
+`CONFIGURATION=Release` for Release workloads (`-c` is only forwarded).
+Never install development workloads into the shared SDK with `dotnet workload install`.
+See [`eng/README.md`](../eng/README.md#sdk-selection-and-ci) for SDK pin updates and CI setup.
 
 ## NuGet feeds
 

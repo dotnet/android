@@ -73,7 +73,7 @@ prepare: install-dotnet
 
 .PHONY: install-dotnet
 install-dotnet:
-	CONFIGURATION=$(CONFIGURATION) bash ./eng/install-dotnet.sh
+	dotnetup sdk install
 
 update-api-docs:
 		$(call DOTNET_BINLOG,update-api-docs) -t:UpdateExternalDocumentation src/Mono.Android/Mono.Android.csproj

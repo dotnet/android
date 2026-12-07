@@ -2,8 +2,8 @@
 name: local-build
 description: >-
   Builds the local dotnet/android SDK and fixes local build problems. Use
-  before full-build or device tests, when `bin/<Configuration>/dotnet` is
-  missing or stale, when `make` or `dotnet-local.sh` builds fail, stall, or run
+  before full-build or device tests, when `bin/<Configuration>/workload` is
+  missing or stale, when `dotnetup dotnet` or `dotnet-local.sh` builds fail, stall, or run
   out of disk, and when several sessions build on one host.
 ---
 
@@ -12,25 +12,25 @@ description: >-
 ## Build
 
 ```bash
-make prepare CONFIGURATION=Debug && make leeroy CONFIGURATION=Debug   # = make jenkins, as CI does
+dotnetup sdk install
+make prepare CONFIGURATION=Debug && make leeroy CONFIGURATION=Debug
 ```
 
 On Windows, run `build.cmd`.
 
-- `make prepare` and `build.cmd` initialize `external/android-api-docs`. If bypassing preparation, initialize it with `git submodule update --init -- external/android-api-docs` before building.
-- Don't use `make all`. It skips `BuildExtraApiLevels`, so `ConfigureLocalWorkload` fails.
-- Pass extra flags via `MSBUILD_ARGS='...'`. Overriding `MSBUILD_FLAGS` drops `-p:Configuration`.
-- On failure, read `bin/Build<cfg>/msbuild-*.binlog` (for example `binlogtool search bin/Build<cfg>/msbuild-*.binlog "error"`; see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.
-- `dotnet-local.sh` runs `bin/Release` whenever it exists, regardless of `CONFIGURATION`. To select another configuration, call `bin/<cfg>/dotnet/dotnet` directly with `PATH="$PWD/bin/<cfg>/dotnet:$PATH"` and the same workload roots the wrapper sets: `DOTNETSDK_WORKLOAD_MANIFEST_ROOTS="$PWD/bin/<cfg>/lib/sdk-manifests" DOTNETSDK_WORKLOAD_PACK_ROOTS="$PWD/bin/<cfg>/lib"`.
-- An existing `bin/<cfg>/dotnet` only means `make prepare` ran, not that the SDK was built.
+- Make prepares prerequisites, initializes `external/android-api-docs`, builds extra API levels, and configures the local workload.
+- Pass extra MSBuild flags through `MSBUILD_ARGS='...'`. Do not use `make all`, which skips extra API levels.
+- On failure, read the captured `bin/Build<cfg>/msbuild-*.binlog` (see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.
+- `dotnet-local.sh` defaults to Debug workloads; set `CONFIGURATION=Release` for Release workloads and also pass `-c Release` to build/test commands. On Windows, set the environment variable and use `dotnet-local.cmd`.
+- An installed shared SDK does not mean the repository's Android packs or test assemblies have been built.
 
 ## Rebuild only what changed
 
 | Change in | Command |
 |---|---|
 | `src/Xamarin.Android.Build.Tasks/` (tasks, `.targets`) | `./dotnet-local.sh build src/Xamarin.Android.Build.Tasks/Xamarin.Android.Build.Tasks.csproj -c <cfg>`, where `<cfg>` matches the SDK and tests (it defaults to Debug and outputs into that configuration's local SDK) |
-| Standalone libraries (`Microsoft.Android.Build.BaseTasks`, `Xamarin.Android.Tools.AndroidSdk`, `Microsoft.Android.Build.Tasks`, Java.Interop tooling, `generator`) | `dotnet build` / `dotnet test` the project; no local SDK needed |
-| Bindings, native runtime, packaging, or unsure | `make leeroy CONFIGURATION=<cfg>` (incremental; `CONFIGURATION` defaults to Debug) |
+| Standalone libraries (`Microsoft.Android.Build.BaseTasks`, `Xamarin.Android.Tools.AndroidSdk`, `Microsoft.Android.Build.Tasks`, Java.Interop tooling, `generator`) | `dotnetup dotnet build` / `dotnetup dotnet test` the project; no local Android build needed |
+| Bindings, native runtime, packaging, or unsure | `make leeroy CONFIGURATION=<cfg>` (incremental; configuration defaults to Debug) |
 
 ## Known issues
 
@@ -43,7 +43,7 @@ On Windows, run `build.cmd`.
 
 ## Parallel sessions on one host
 
-- Prefer per-project rebuilds or an existing SDK; build the full SDK only when the change requires it (see `tests`). Run at most two at once, capping others with `MSBUILD_ARGS='-m:4'`.
+- Prefer per-project rebuilds or an existing SDK; build the full SDK only when the change requires it (see `tests`). Run at most two at once, capping others with `-m:4`.
 - Start a build once and wait on its process or log; don't poll `df`/`ps` in sleep loops or broadcast disk/admission rules to other sessions.
 - Never kill processes you didn't start. Before parallel provisioning or `Clean`/`Rebuild`, verify resolved SDK/JDK/NDK, archive-cache, and `XAPackagesDir` paths; a private `HOME` alone doesn't isolate them. Use owned paths or coordinate one provisioner. `java-runtime` Clean can delete a shared JDK.
 - Before fanning out, check that no existing PR, branch, or session already covers the work.
