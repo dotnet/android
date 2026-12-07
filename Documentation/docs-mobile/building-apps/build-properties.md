@@ -266,6 +266,35 @@ including the list of file extensions to leave uncompressed.
 This property is only relevant if
 [`$(AndroidPackageFormat)`](#androidpackageformat) is set to `aab`.
 
+To compress native libraries in APKs generated from an app bundle, set this
+property to a JSON configuration file:
+
+```xml
+<PropertyGroup>
+  <AndroidBundleConfigurationFile>BundleConfig.json</AndroidBundleConfigurationFile>
+</PropertyGroup>
+```
+
+In `BundleConfig.json`, disable the native library uncompression optimization:
+
+```json
+{
+  "optimizations": {
+    "uncompress_native_libraries": {
+      "enabled": false
+    }
+  }
+}
+```
+
+This makes `bundletool` compress native libraries and set
+`android:extractNativeLibs="true"` in the generated APKs, so Android extracts
+the libraries at installation. Do not include `.so` in
+`$(AndroidStoreUncompressedFileExtensions)` or set
+`android:extractNativeLibs="false"` in the merged manifest when using this
+configuration. The latter setting automatically adds `.so` to the uncompressed
+file extensions.
+
 [bundle-config-format]: https://developer.android.com/studio/build/building-cmdline#bundleconfig
 
 ## AndroidBundleToolExtraArgs
