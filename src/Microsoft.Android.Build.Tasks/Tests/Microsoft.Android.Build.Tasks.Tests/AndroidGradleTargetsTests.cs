@@ -202,10 +202,13 @@ public class AndroidGradleTargetsTests : BaseTest
 		string directory = Path.Combine (Root, "temp", TestName);
 		string defaultLibrary = Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a", "libdefault.so");
 		string explicitLibrary = Path.Combine (directory, "src", "vendor", "arm64-v8a", "libvendor.so");
+		string libraryOutsideGradleSources = Path.Combine (directory, "libs", "arm64-v8a", "libapp.so");
 		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a"));
 		Directory.CreateDirectory (Path.Combine (directory, "src", "vendor", "arm64-v8a"));
+		Directory.CreateDirectory (Path.Combine (directory, "libs", "arm64-v8a"));
 		File.WriteAllBytes (defaultLibrary, []);
 		File.WriteAllBytes (explicitLibrary, []);
+		File.WriteAllBytes (libraryOutsideGradleSources, []);
 		File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), "");
 
 		string repository = NativeAotBootstrapTestTools.FindRepositoryRoot ();
@@ -237,10 +240,12 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
 		using var document = JsonDocument.Parse (result.Output);
 		var items = document.RootElement.GetProperty ("Items").GetProperty ("AndroidNativeLibrary");
-		Assert.AreEqual (1, items.GetArrayLength (), result.Output);
-		string? identity = items [0].GetProperty ("Identity").GetString ();
-		Assert.IsNotNull (identity);
-		Assert.AreEqual ("src/vendor/arm64-v8a/libvendor.so", identity.Replace ('\\', '/'));
+		var identities = items.EnumerateArray ()
+			.Select (item => item.GetProperty ("Identity").GetString ()?.Replace ('\\', '/'))
+			.ToArray ();
+		Assert.AreEqual (2, identities.Length, result.Output);
+		Assert.Contains ("src/vendor/arm64-v8a/libvendor.so", identities);
+		Assert.Contains ("libs/arm64-v8a/libapp.so", identities);
 	}
 
 	[TestMethod]

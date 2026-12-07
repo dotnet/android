@@ -1889,8 +1889,8 @@ A boolean property that controls whether a `build.gradle.kts` or
 is included. No item is added if the project already contains an
 `@(AndroidGradleProject)` item.
 
-When the project directory contains one of these files, Gradle owns
-`src/main/`. Files in `src/main/` are then not included in the default
+When a root Gradle build file is auto-imported, Gradle owns `src/`. Files
+in `src/` are then not included in the default
 `@(AndroidLibrary)`, `@(AndroidNativeLibrary)`, `@(JavaSourceJar)`,
 `@(AndroidJavaSource)`, and `@(ProguardConfiguration)` items. To turn off
 this exclusion, set this property to `False` in a `Directory.Build.props`
