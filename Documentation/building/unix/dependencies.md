@@ -7,6 +7,7 @@ Building .NET for Android requires:
   * [Autotools (`autoconf`, `automake`, etc.)](#autotools)
   * [The Android SDK and NDK](#ndk)
   * [The Microsoft .NET SDK][dotnetsdk]
+  * curl (on `PATH`, used for SDK and JDK downloads with stall detection)
   * [Linux](#Linux) and [macOS](#macOS) Dependencies
   * C++ compiler with support for C++17 (clang 5, gcc 7 or higher)
   * MinGW 6 or newer, if cross-building of Windows tooling on the

@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    Shared download helper. Wraps MSBuild's `<DownloadFile>` task in an outer
+    Shared download helper. Wraps curl in an outer
     retry loop and an optional SHA-256 self-heal step.
 
     Why this exists:
@@ -11,7 +11,7 @@
       The `ResponseEnded` failure that flaky CDNs produce is thrown as a
       top-level `HttpIOException`, so `Retries` does NOT cover it - the task
       errors out on the first mid-stream disconnect. This file's
-      `DownloadOneFileWithRetry` target wraps `<DownloadFile>` in five
+      `DownloadOneFileWithRetry` target wraps curl in five
       outer attempts using `ContinueOnError="WarnAndContinue"`, so transient
       stream failures get retried before failing the build.
 
@@ -20,9 +20,15 @@
       `Sleep` task below. Without that delay the attempts fire back-to-back
       within milliseconds, so a short CDN outage (a `ResponseEnded` hiccup
       typically lasts tens of seconds) blows through every attempt instantly
-      and fails the build. The `RetryDelayMilliseconds` on `<DownloadFile>`
-      does NOT help here because, as noted above, the inner retry never
-      engages for `ResponseEnded`.
+      and fails the build.
+
+      DownloadFile's HTTP timeout only covers response headers; its body
+      copy can stall indefinitely. curl's low-speed timeout also bounds a
+      stalled body: below 1 byte/second for 100 seconds aborts an attempt,
+      without limiting the duration of a progressing download. Downloads
+      use a temporary path and are moved into the cache only on success,
+      so a partial file cannot bypass retries, even for unhashed JDK
+      checksum files. curl must be available on PATH on all build hosts.
 
     Why callers dispatch via `<MSBuild>` (and not `<CallTarget>`):
       Two MSBuild semantics force this:
@@ -45,6 +51,8 @@
       _DownloadFileName            = file name to write inside _DownloadFolder
 
     Optional input properties:
+      _DownloadStallTimeoutSeconds = minimum-speed window (default 100 seconds
+                                     below 1 byte/second).
       _DownloadSha256              = expected SHA-256 (uppercase hex). When
                                      set, the downloaded file is hashed and
                                      removed/errored if the hash does not
@@ -120,10 +128,9 @@
 
   <PropertyGroup>
     <DownloadFileWithRetryFile>$(MSBuildThisFileFullPath)</DownloadFileWithRetryFile>
-    <_DownloadRetries>5</_DownloadRetries>
-    <_DownloadRetryDelayMilliseconds>5000</_DownloadRetryDelayMilliseconds>
+    <_DownloadStallTimeoutSeconds>100</_DownloadStallTimeoutSeconds>
     <!-- Base delay for the escalating backoff between the five outer attempts
-         that wrap `<DownloadFile>` (see header comment). Attempt N waits
+         that wrap curl (see header comment). Attempt N waits
          `_DownloadBackoffBaseMs` * (N-1) before retrying: 30s, 60s, 90s, 120s. -->
     <_DownloadBackoffBaseMs>30000</_DownloadBackoffBaseMs>
     <!-- Computed up-front (vs inside the target body) so the per-file
@@ -132,6 +139,8 @@
          request that calls into this file gets its own evaluated
          scope with these AdditionalProperties already set. -->
     <_DownloadPath>$(_DownloadFolder)\$(_DownloadFileName)</_DownloadPath>
+    <_DownloadTemporaryPath>$([MSBuild]::NormalizePath('$(_DownloadPath).download'))</_DownloadTemporaryPath>
+    <_DownloadCommand>curl --disable --fail --location --silent --show-error --connect-timeout 100 --speed-limit 1 --speed-time $(_DownloadStallTimeoutSeconds) --output &quot;$(_DownloadTemporaryPath)&quot; &quot;$(_DownloadUrl)&quot;</_DownloadCommand>
     <_DownloadStamp Condition=" '$(_DownloadSha256)' != '' ">$(_DownloadPath).$(_DownloadSha256).stamp</_DownloadStamp>
     <_DownloadStamp Condition=" '$(_DownloadSha256)' == '' ">$(_DownloadPath).stamp</_DownloadStamp>
   </PropertyGroup>
@@ -156,59 +165,51 @@
         Files="$(_DownloadPath);$(_DownloadCleanupOnMismatch)"
     />
 
-    <!-- Outer retry loop. Each `<DownloadFile>` is gated by `!Exists()`, so
+    <!-- Outer retry loop. Each attempt is gated by the exit code and `!Exists()`, so
          once a download succeeds the remaining attempts (and their preceding
          sleeps) no-op. Every attempt but the last uses `WarnAndContinue` so
          transient failures don't fail the build; the last lets the error
          propagate. A `Sleep` with escalating backoff precedes each retry so a
          short CDN outage has time to clear before the next attempt. -->
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
-        SourceUrl="$(_DownloadUrl)"
-        DestinationFolder="$(_DownloadFolder)"
-        DestinationFileName="$(_DownloadFileName)"
-        Retries="$(_DownloadRetries)"
-        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
-        ContinueOnError="WarnAndContinue"
-    />
+    <MakeDir Directories="$(_DownloadFolder)" Condition=" !Exists('$(_DownloadPath)') " />
+    <PropertyGroup>
+      <_DownloadExitCode>-1</_DownloadExitCode>
+    </PropertyGroup>
+    <Exec Condition=" !Exists('$(_DownloadPath)') "
+        Command="$(_DownloadCommand)"
+        ContinueOnError="WarnAndContinue">
+      <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
+    </Exec>
 
-    <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 1))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
-        SourceUrl="$(_DownloadUrl)"
-        DestinationFolder="$(_DownloadFolder)"
-        DestinationFileName="$(_DownloadFileName)"
-        Retries="$(_DownloadRetries)"
-        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
-        ContinueOnError="WarnAndContinue"
-    />
+    <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 1))" />
+    <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
+        Command="$(_DownloadCommand)"
+        ContinueOnError="WarnAndContinue">
+      <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
+    </Exec>
 
-    <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 2))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
-        SourceUrl="$(_DownloadUrl)"
-        DestinationFolder="$(_DownloadFolder)"
-        DestinationFileName="$(_DownloadFileName)"
-        Retries="$(_DownloadRetries)"
-        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
-        ContinueOnError="WarnAndContinue"
-    />
+    <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 2))" />
+    <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
+        Command="$(_DownloadCommand)"
+        ContinueOnError="WarnAndContinue">
+      <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
+    </Exec>
 
-    <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 3))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
-        SourceUrl="$(_DownloadUrl)"
-        DestinationFolder="$(_DownloadFolder)"
-        DestinationFileName="$(_DownloadFileName)"
-        Retries="$(_DownloadRetries)"
-        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
-        ContinueOnError="WarnAndContinue"
-    />
+    <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 3))" />
+    <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
+        Command="$(_DownloadCommand)"
+        ContinueOnError="WarnAndContinue">
+      <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
+    </Exec>
 
-    <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 4))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
-        SourceUrl="$(_DownloadUrl)"
-        DestinationFolder="$(_DownloadFolder)"
-        DestinationFileName="$(_DownloadFileName)"
-        Retries="$(_DownloadRetries)"
-        RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
-    />
+    <Sleep Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 4))" />
+    <Exec Condition=" !Exists('$(_DownloadPath)') and '$(_DownloadExitCode)' != '0' "
+        Command="$(_DownloadCommand)">
+      <Output TaskParameter="ExitCode" PropertyName="_DownloadExitCode" />
+    </Exec>
+
+    <Move Condition=" !Exists('$(_DownloadPath)') "
+        SourceFiles="$(_DownloadTemporaryPath)" DestinationFiles="$(_DownloadPath)" />
 
     <!-- Final SHA-256 verification (covers the just-downloaded case). -->
     <GetFileHash Condition=" '$(_DownloadSha256)' != '' "
@@ -230,6 +231,11 @@
          file). Reached only when the SHA check above passed - or when no
          hash was supplied to verify against. -->
     <Touch Files="$(_DownloadStamp)" AlwaysCreate="True" />
+    <OnError ExecuteTargets="_CleanFailedDownload" />
+  </Target>
+
+  <Target Name="_CleanFailedDownload">
+    <Delete Files="$(_DownloadTemporaryPath)" />
   </Target>
 
   <!-- Self-heal helper for the Inputs/Outputs gate on DownloadOneFileWithRetry.

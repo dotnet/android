@@ -8,6 +8,8 @@ Building .NET for Android requires:
 
 * Git for Windows
 
+* curl on `PATH` (included with Windows, used for SDK and JDK downloads with stall detection)
+
 * The Java Development Kit (JDK)
 
 The recommended steps to install these dependencies are:
