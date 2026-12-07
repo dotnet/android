@@ -52,6 +52,30 @@ public partial class MonoAndroidHelper
 	}
 
 #if MSBUILD
+	public static int RunProcess (TaskEnvironment taskEnvironment, string name, string args, DataReceivedEventHandler onOutput, DataReceivedEventHandler onError)
+	{
+		if (taskEnvironment == null)
+			throw new ArgumentNullException (nameof (taskEnvironment));
+
+		var psi = taskEnvironment.GetProcessStartInfo ();
+		psi.FileName = name;
+		psi.Arguments = args;
+		psi.UseShellExecute = false;
+		psi.RedirectStandardOutput = true;
+		psi.RedirectStandardError = true;
+		psi.CreateNoWindow = true;
+		psi.WindowStyle = ProcessWindowStyle.Hidden;
+		using var process = new Process ();
+		process.StartInfo = psi;
+		process.OutputDataReceived += onOutput;
+		process.ErrorDataReceived += onError;
+		process.Start ();
+		process.BeginErrorReadLine ();
+		process.BeginOutputReadLine ();
+		process.WaitForExit ();
+		return process.ExitCode;
+	}
+
 	public static string GetExecutablePath (string? dir, string exe, TaskEnvironment taskEnvironment)
 	{
 		if (dir is not { Length: > 0 })
