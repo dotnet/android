@@ -12,11 +12,21 @@ internal partial struct HandleContext
 {
 	// SAFETY: Scalar storage does not dereference controlBlock; access to its allocation remains separately guarded.
 	safe int identityHashCode;
+	// Guarded by Arena's allocation lock, including after the tracking handle has been taken.
+	safe int slotAllocated;
 	safe IntPtr controlBlock;
-	// Non-zero exactly while the slot is in use.
+	// Index of the context's component in the current bridge round, set during preparation. Lets acquiring
+	// this peer during bridge processing find its component without searching the bridge graph.
+	safe nuint componentIndex;
+	// Non-zero while the slot owns a reference-tracking handle.
 	safe IntPtr gcHandle;
 
 	public int PeerIdentityHashCode => identityHashCode;
+	public nuint ComponentIndex
+	{
+		get => componentIndex;
+		set => componentIndex = value;
+	}
 	public bool IsCollected
 	{
 		get
@@ -90,6 +100,21 @@ internal partial struct HandleContext
 	public static GCHandle GetAssociatedGCHandle (HandleContext* context)
 		=> Arena.Shared.GetAssociatedGCHandle (context);
 
+	/// <summary>
+	/// Removes the context's handle so it can be passed to the runtime to be freed. Afterwards,
+	/// <see cref="GetTargetUnsafe"/> returns <c>null</c> for the context instead of reading the freed handle.
+	/// </summary>
+	public static GCHandle TakeAssociatedGCHandle (HandleContext* context)
+		=> Arena.Shared.TakeAssociatedGCHandle (context);
+
+	/// <summary>
+	/// Reads the peer through its crossreference handle. Unlike a <see cref="WeakReference{T}"/> read,
+	/// this does not wait for bridge processing, so it can return a peer that the bridge is about to
+	/// report as collected.
+	/// </summary>
+	public static IJavaPeerable? GetTargetUnsafe (HandleContext* context)
+		=> Arena.Shared.GetTargetUnsafe (context);
+
 	/// <safety>
 	/// <paramref name="mcr"/> must address the CLR bridge's live descriptor and correctly bounded
 	/// component/context arrays for the entire callback. Checking membership does not validate native memory.
@@ -130,7 +155,7 @@ internal partial struct HandleContext
 	{
 		static readonly nuint Size = (nuint)Marshal.SizeOf<HandleContext> ();
 
-		// 24 MB of address space on 64-bit, 12 MB on 32-bit. Each context belongs to a peer that holds a JNI global
+		// 32 MiB of address space on 64-bit, 20 MiB on 32-bit. Each context belongs to a peer that holds a JNI global
 		// or weak global reference, and ART caps both, so live contexts stay far below this. That cap is not exposed
 		// by the OS, so exhausting the reservation throws instead of relying on it.
 		// Declared after Size, which its constructor reads.
@@ -159,7 +184,7 @@ internal partial struct HandleContext
 		}
 
 		/// <summary>
-		/// Returns whether <paramref name="context"/> is an in-use slot allocated by this arena.
+		/// Returns whether <paramref name="context"/> is a slot with a live tracking handle in this arena.
 		/// </summary>
 		/// <remarks>
 		/// The pointer is only dereferenced once it is known to be a slot boundary inside our reservation,
@@ -168,14 +193,19 @@ internal partial struct HandleContext
 		internal bool IsLive (HandleContext* context)
 			=> ReadHandle (context) != IntPtr.Zero;
 
-		// Returns zero for pointers that are not a slot of this arena and for free slots.
+		bool IsArenaSlot (HandleContext* context)
+		{
+			nuint address = (nuint) context;
+			if (address < start)
+				return false;
+			nuint offset = address - start;
+			return offset < capacityBytes && offset % Size == 0;
+		}
+
+		// Returns zero for pointers that are not a slot of this arena or no longer own a handle.
 		IntPtr ReadHandle (HandleContext* context)
 		{
-			// For context < start, the unsigned difference wraps to 2^N - (start - context). That is below capacityBytes
-			// only if context < start + capacityBytes - 2^N, which is negative because the mapping cannot wrap the
-			// address space. So one comparison checks both bounds.
-			nuint offset = (nuint) context - start;
-			if (offset >= capacityBytes || offset % Size != 0)
+			if (!IsArenaSlot (context))
 				return IntPtr.Zero;
 
 			// SAFETY: context is a slot boundary inside our mapping, which stays mapped for the process lifetime; never-written slots read as zero.
@@ -192,6 +222,31 @@ internal partial struct HandleContext
 			unsafe {
 				// SAFETY: handle came from GCHandle.ToIntPtr in Alloc and stays allocated until the slot's owner frees it.
 				return GCHandle.FromIntPtr (handle);
+			}
+		}
+
+		internal GCHandle TakeAssociatedGCHandle (HandleContext* context)
+		{
+			lock (allocationLock) {
+				GCHandle handle = GetAssociatedGCHandle (context);
+				unsafe {
+					// SAFETY: GetAssociatedGCHandle validated this slot; the lock excludes a concurrent target read or release.
+					Volatile.Write (ref context->gcHandle, IntPtr.Zero);
+				}
+				return handle;
+			}
+		}
+
+		internal IJavaPeerable? GetTargetUnsafe (HandleContext* context)
+		{
+			lock (allocationLock) {
+				IntPtr handle = ReadHandle (context);
+				if (handle == IntPtr.Zero)
+					return null;
+				unsafe {
+					// SAFETY: the lock prevents the slot's handle from being taken or released until its target has been read.
+					return GCHandle.FromIntPtr (handle).Target as IJavaPeerable;
+				}
 			}
 		}
 
@@ -242,17 +297,17 @@ internal partial struct HandleContext
 		/// <paramref name="context"/> must be null or an unreleased context allocated by <see cref="Alloc"/>.
 		/// The caller must own its release and prevent access through aliases after this call.
 		/// Synchronize with bridge processing before freeing: the slot can be reused by the next <see cref="Alloc"/>.
-		/// The associated GCHandle is not freed; retrieve it with <see cref="GetAssociatedGCHandle"/> first.
+		/// The associated GCHandle is not freed; retrieve or take it before releasing the slot.
 		/// </safety>
 		internal unsafe void Free (ref HandleContext* context)
 		{
 			unsafe {
-				// SAFETY: the caller owns this Alloc-created context and excludes aliases during release; IsLive rejects foreign pointers and double frees before the slot is recycled, and the caller's pointer is cleared.
+				// SAFETY: the caller owns this Alloc-created context and excludes aliases during release; IsArenaSlot rejects foreign pointers, and ReleaseSlot rejects double frees before recycling.
 				if (context == null) {
 					return;
 				}
 
-				if (!IsLive (context)) {
+				if (!IsArenaSlot (context)) {
 					throw new InvalidOperationException ("Unknown reference tracking handle.");
 				}
 
@@ -270,15 +325,15 @@ internal partial struct HandleContext
 					if (context != null) {
 						freeList = (HandleContext*) context->controlBlock;
 						context->controlBlock = IntPtr.Zero;
-						return context;
+					} else {
+						if (nextUnusedOffset == capacityBytes) {
+							throw new OutOfMemoryException ("All reserved HandleContext slots are in use.");
+						}
+						context = (HandleContext*) (start + nextUnusedOffset);
+						nextUnusedOffset += Size;
 					}
 
-					if (nextUnusedOffset == capacityBytes) {
-						throw new OutOfMemoryException ("All reserved HandleContext slots are in use.");
-					}
-
-					context = (HandleContext*) (start + nextUnusedOffset);
-					nextUnusedOffset += Size;
+					context->slotAllocated = 1;
 					return context;
 				}
 			}
@@ -288,9 +343,13 @@ internal partial struct HandleContext
 		{
 			lock (allocationLock) {
 				unsafe {
-					// SAFETY: context is a reserved slot of our mapping; clearing gcHandle first makes IsLive reject it before controlBlock is reused as the free-list link.
+					// SAFETY: context is a slot of our mapping; the lock protects its allocation state and free-list link.
+					if (context->slotAllocated == 0)
+						throw new InvalidOperationException ("Unknown reference tracking handle.");
 					Volatile.Write (ref context->gcHandle, IntPtr.Zero);
+					context->slotAllocated = 0;
 					context->identityHashCode = 0;
+					context->componentIndex = 0;
 					context->controlBlock = (IntPtr) freeList;
 					freeList = context;
 				}

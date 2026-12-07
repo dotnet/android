@@ -300,6 +300,7 @@ namespace Xamarin.Android.Build.Tests
 			var serial = GetAttachedDeviceSerial ();
 			var proj = new XamarinAndroidApplicationProject () {
 			};
+			proj.RemoveProperty ("AdbTarget");
 			proj.SetProperty (proj.DebugProperties, "EmbedAssembliesIntoApk", false);
 
 			using (var b = CreateApkBuilder ()) {
@@ -648,6 +649,9 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void AdbTargetChangesAppBundle ()
 		{
+			if (!string.IsNullOrEmpty (Environment.GetEnvironmentVariable ("ADB_TARGET")))
+				Assert.Inconclusive ("This test requires the default ADB target.");
+
 			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = true
 			};

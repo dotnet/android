@@ -6,7 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
+using System.Threading;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tools;
@@ -14,7 +14,8 @@ using Properties = Xamarin.Android.Tasks.Properties;
 
 namespace Microsoft.Android.Tasks;
 
-public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
+[MSBuildMultiThreadableTask]
+public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask
 {
 	const string TypeMapSymbol = "__external_type_map__";
 	const string CommonFixupsSymbol = "__external_CommonFixupsTable_references";
@@ -31,7 +32,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 	[Required]
 	public string OutputFile { get; set; } = "";
 
-	public override async Task RunTaskAsync ()
+	public override bool RunTask ()
 	{
 		string currentFile = nameof (NativeObjectFiles);
 		try {
@@ -39,54 +40,56 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 				throw new BadImageFormatException ("No NativeAOT object files were supplied.");
 			}
 			currentFile = LlvmReadObjPath;
-			if (!Path.IsPathFullyQualified (LlvmReadObjPath) || !File.Exists (LlvmReadObjPath)) {
+			if (!Path.IsPathFullyQualified (LlvmReadObjPath) || !File.Exists (TaskEnvironment.GetAbsolutePath (LlvmReadObjPath))) {
 				throw new FileNotFoundException ("An existing full path to llvm-readobj is required.", LlvmReadObjPath);
 			}
 
 			var keys = new SortedSet<string> (StringComparer.Ordinal);
 			foreach (var file in NativeObjectFiles) {
-				CancellationToken.ThrowIfCancellationRequested ();
 				currentFile = file.ItemSpec;
-				using var stream = File.OpenRead (currentFile);
-				string metadata = await ReadObjectMetadataAsync (currentFile).ConfigureAwait (false);
+				using var stream = File.OpenRead (TaskEnvironment.GetAbsolutePath (currentFile));
+				string metadata = ReadObjectMetadata (currentFile);
 				using var document = JsonDocument.Parse (metadata);
-				await ReadKeysAsync (currentFile, stream, document.RootElement, keys).ConfigureAwait (false);
+				ReadKeys (currentFile, stream, document.RootElement, keys);
 			}
 
-			CancellationToken.ThrowIfCancellationRequested ();
 			currentFile = OutputFile;
 			string? directory = Path.GetDirectoryName (OutputFile);
 			if (!string.IsNullOrEmpty (directory)) {
-				Directory.CreateDirectory (directory);
+				Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (directory));
 			}
-			string temporaryOutputFile = OutputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp";
+			var temporaryOutputFile = TaskEnvironment.GetAbsolutePath (OutputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp");
 			try {
 				WriteOutputFile (temporaryOutputFile, keys);
-				File.Move (temporaryOutputFile, OutputFile, overwrite: true);
+				File.Move (temporaryOutputFile, TaskEnvironment.GetAbsolutePath (OutputFile), overwrite: true);
 			} finally {
 				File.Delete (temporaryOutputFile);
 			}
 		} catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is BadImageFormatException ||
 			e is JsonException || e is InvalidOperationException || e is FormatException || e is ArgumentException || e is Win32Exception) {
-			LogCodedError ("XA4327", Properties.Resources.XA4327, currentFile, e.Message);
+			Log.LogCodedError ("XA4327", Properties.Resources.XA4327, currentFile, e.Message);
 		}
+		return !Log.HasLoggedErrors;
 	}
 
 	protected virtual void WriteOutputFile (string outputFile, IReadOnlyCollection<string> keys)
 	{
-		using var writer = new StreamWriter (outputFile, append: false, new UTF8Encoding (false, true)) { NewLine = "\n" };
+		using var writer = new StreamWriter (TaskEnvironment.GetAbsolutePath (outputFile), append: false, new UTF8Encoding (false, true)) { NewLine = "\n" };
 		foreach (string key in keys) {
 			writer.WriteLine (key);
 		}
 	}
 
-	protected virtual async Task<string> ReadObjectMetadataAsync (string objectFile)
+	protected virtual string ReadObjectMetadata (string objectFile)
 	{
-		var startInfo = ProcessUtils.CreateProcessStartInfo (LlvmReadObjPath,
-			"--elf-output-style=JSON", "--file-headers", "--sections", Path.GetFullPath (objectFile));
+		var startInfo = TaskEnvironment.GetProcessStartInfo ();
+		startInfo.FileName = TaskEnvironment.GetAbsolutePath (LlvmReadObjPath);
+		foreach (var argument in new [] { "--elf-output-style=JSON", "--file-headers", "--sections", TaskEnvironment.GetAbsolutePath (objectFile).ToString () }) {
+			startInfo.ArgumentList.Add (argument);
+		}
 		startInfo.RedirectStandardOutput = true;
 		startInfo.RedirectStandardError = true;
-		var readobj = await Process.RunAndCaptureTextAsync (startInfo, CancellationToken).ConfigureAwait (false);
+		var readobj = Process.RunAndCaptureTextAsync (startInfo, CancellationToken.None).GetAwaiter ().GetResult ();
 		if (readobj.ExitStatus.ExitCode != 0) {
 			throw new InvalidOperationException ($"llvm-readobj exited with code {readobj.ExitStatus.ExitCode}: {readobj.StandardError}");
 		}
@@ -113,7 +116,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 		// A real app can have hundreds of MB of symbol JSON. Keep only the two
 		// non-COMDAT .rodata symbols emitted by ILC, not a DOM of the entire symbol table.
 		using var symbols = new TypeMapSymbolWriter ();
-		await RunObjdumpAsync (symbols, "--syms", Path.GetFullPath (objectFile)).ConfigureAwait (false);
+		RunObjdump (symbols, "--syms", TaskEnvironment.GetAbsolutePath (objectFile));
 		symbols.Flush ();
 		using var result = new MemoryStream ();
 		using (var json = new Utf8JsonWriter (result)) {
@@ -158,34 +161,38 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 		return Encoding.UTF8.GetString (result.ToArray ());
 	}
 
-	protected virtual async Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end)
+	protected virtual string ReadObjectRelocations (string objectFile, string section, long start, long end)
 	{
 		using var stdout = new StringWriter (CultureInfo.InvariantCulture);
-		await RunObjdumpAsync (stdout, "--reloc", "--section=" + section,
+		RunObjdump (stdout, "--reloc", "--section=" + section,
 			"--start-address=0x" + start.ToString ("x", CultureInfo.InvariantCulture),
-			"--stop-address=0x" + end.ToString ("x", CultureInfo.InvariantCulture), Path.GetFullPath (objectFile)).ConfigureAwait (false);
+			"--stop-address=0x" + end.ToString ("x", CultureInfo.InvariantCulture), TaskEnvironment.GetAbsolutePath (objectFile));
 		return stdout.ToString ();
 	}
 
-	async Task RunObjdumpAsync (TextWriter stdout, params string [] arguments)
+	void RunObjdump (TextWriter stdout, params string [] arguments)
 	{
 		string? directory = Path.GetDirectoryName (LlvmReadObjPath);
 		if (string.IsNullOrEmpty (directory)) {
 			throw new ArgumentException ("Expected a full path to llvm-readobj.", nameof (LlvmReadObjPath));
 		}
 		string objdump = Path.Combine (directory, OperatingSystem.IsWindows () ? "llvm-objdump.exe" : "llvm-objdump");
-		if (!File.Exists (objdump)) {
+		if (!File.Exists (TaskEnvironment.GetAbsolutePath (objdump))) {
 			throw new FileNotFoundException ("llvm-objdump is required alongside llvm-readobj.", objdump);
 		}
 		using var stderr = new StringWriter (CultureInfo.InvariantCulture);
-		var startInfo = ProcessUtils.CreateProcessStartInfo (objdump, arguments);
-		int exitCode = await ProcessUtils.StartProcess (startInfo, stdout, stderr, CancellationToken).ConfigureAwait (false);
+		var startInfo = TaskEnvironment.GetProcessStartInfo ();
+		startInfo.FileName = TaskEnvironment.GetAbsolutePath (objdump);
+		foreach (var argument in arguments) {
+			startInfo.ArgumentList.Add (argument);
+		}
+		int exitCode = ProcessUtils.StartProcess (startInfo, stdout, stderr, CancellationToken.None).GetAwaiter ().GetResult ();
 		if (exitCode != 0) {
 			throw new InvalidOperationException ($"llvm-objdump exited with code {exitCode}: {stderr}");
 		}
 	}
 
-	protected virtual async Task<HashSet<uint>> GetJavaTypeMapGroupsAsync (
+	protected virtual HashSet<uint> GetJavaTypeMapGroups (
 		string objectFile, JsonElement metadata, string mapSymbol, IReadOnlyCollection<uint> groupIndices, long fileLength)
 	{
 		var selected = new HashSet<uint> ();
@@ -251,7 +258,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 			_ => throw new BadImageFormatException ("Unsupported NativeAOT relocation architecture."),
 		};
 		var resolved = new HashSet<uint> ();
-		string relocations = await ReadObjectRelocationsAsync (objectFile, relocationSection, start, end).ConfigureAwait (false);
+		string relocations = ReadObjectRelocations (objectFile, relocationSection, start, end);
 		using var lines = new StringReader (relocations);
 		string? line;
 		while ((line = lines.ReadLine ()) != null) {
@@ -265,7 +272,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 			}
 			string groupSymbol = fields [2].Trim ();
 			bool isJavaGroup = TypeMapKey.IsJavaGroupSymbol (groupSymbol);
-			LogDebugMessage ("NativeAOT type map group {0}: {1} ({2}).", index, groupSymbol, isJavaGroup ? "Java" : "not Java");
+			Log.LogMessage (MessageImportance.Low, "NativeAOT type map group {0}: {1} ({2}).", index, groupSymbol, isJavaGroup ? "Java" : "not Java");
 			if (isJavaGroup) {
 				selected.Add (index);
 			}
@@ -279,7 +286,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 		return selected;
 	}
 
-	async Task ReadKeysAsync (string objectFile, FileStream stream, JsonElement root, ISet<string> keys)
+	void ReadKeys (string objectFile, FileStream stream, JsonElement root, ISet<string> keys)
 	{
 		if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength () != 1) {
 			throw new BadImageFormatException ("Expected llvm-readobj metadata for one native object.");
@@ -314,7 +321,7 @@ public class ExtractTypeMapKeysFromNativeAotObject : AsyncTask
 			var data = new byte [(int) region.Size];
 			stream.ReadExactly (data);
 			var reader = new NativeAotTypeMapReader (data);
-			var javaGroups = await GetJavaTypeMapGroupsAsync (objectFile, file, name, reader.ReadGroupTypeIndices (), stream.Length).ConfigureAwait (false);
+			var javaGroups = GetJavaTypeMapGroups (objectFile, file, name, reader.ReadGroupTypeIndices (), stream.Length);
 			reader.ReadKeys (keys, javaGroups);
 		}
 		if (!found) {

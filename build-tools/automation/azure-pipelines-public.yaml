@@ -29,6 +29,10 @@ parameters:
   values:
   - 'true'
   - 'false'
+- name: forceFullValidation
+  displayName: Force Full Validation
+  type: boolean
+  default: false
 
 # Repository resources
 resources:
@@ -56,7 +60,7 @@ variables:
   value: windows.vs2026.amd64.open
 - name: LinuxPoolImageNetCorePublic
   value: build.Ubuntu.2204.amd64.open
-# Skip tests when explicitly requested; otherwise run full PR test matrix.
+# Manual override; PR change detection supplies an additional runtime test gate.
 - name: SkipTestStages
   ${{ if eq(parameters.skipTests, 'true') }}:
     value: true
@@ -65,9 +69,87 @@ variables:
 
 # Public builds don't use 1ES templates - just plain stages
 stages:
+# Keep the required dotnet-android check even when no builds or tests are needed.
+- stage: classify_changes
+  displayName: Classify Changes
+  jobs:
+  - job: classify
+    displayName: Classify PR changes
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
+    timeoutInMinutes: 10
+    steps:
+    - checkout: self
+      fetchDepth: 2
+      fetchTags: false
+      submodules: false
+      persistCredentials: false
+
+    - bash: |
+        set -euo pipefail
+        runBuildStages=true
+        skipTestStages=false
+        reason="full validation is required"
+
+        if [[ "$FORCE_FULL_VALIDATION" == "true" ]]; then
+          reason="full validation was explicitly requested"
+        elif [[ "$BUILD_REASON" != "PullRequest" ]]; then
+          reason="this is not a pull request build"
+        elif [[ "$BUILD_SOURCEBRANCH" != refs/pull/*/merge ]] ||
+             ! git rev-parse --verify "HEAD^1" >/dev/null 2>&1 ||
+             ! git rev-parse --verify "HEAD^2" >/dev/null 2>&1; then
+          echo "##vso[task.logissue type=warning]The PR merge commit is unavailable; running full validation."
+        else
+          diffFile="$(mktemp)"
+          trap 'rm -f "$diffFile"' EXIT
+          # Compare the complete PR merge with its target parent, including both sides of renames.
+          if git diff --no-renames --name-only -z HEAD^1 HEAD > "$diffFile"; then
+            mapfile -d '' -t changedFiles < "$diffFile"
+            docsOnly=true
+            for path in "${changedFiles[@]}"; do
+              printf 'Changed file: %q\n' "$path"
+              # Do not skip arbitrary Markdown: analyzer release notes and package READMEs are build inputs.
+              case "$path" in
+                Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml) ;;
+                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md) ;;
+                README.md|SECURITY.md|CODE-OF-CONDUCT.md|AGENTS.md) ;;
+                *) docsOnly=false ;;
+              esac
+            done
+
+            if [[ ${#changedFiles[@]} -gt 0 && "$docsOnly" == "true" ]]; then
+              runBuildStages=false
+              skipTestStages=true
+              reason="only approved documentation or agent guidance changed"
+            elif [[ ${#changedFiles[@]} -eq 1 && "${changedFiles[0]}" == "external/android-api-docs" ]] &&
+                 [[ "$(git ls-tree HEAD^1 -- external/android-api-docs)" == "160000 commit "* ]] &&
+                 [[ "$(git ls-tree HEAD -- external/android-api-docs)" == "160000 commit "* ]]; then
+              skipTestStages=true
+              reason="only the API documentation submodule changed; product builds are required"
+            fi
+          else
+            echo "##vso[task.logissue type=warning]Could not calculate the PR diff; running full validation."
+          fi
+        fi
+
+        echo "RunBuildStages=$runBuildStages, SkipTestStages=$skipTestStages: $reason"
+        echo "##vso[task.setvariable variable=RunBuildStages;isOutput=true]$runBuildStages"
+        echo "##vso[task.setvariable variable=SkipTestStages;isOutput=true]$skipTestStages"
+      name: detect
+      displayName: Select validation mode
+      env:
+        ${{ if eq(parameters.forceFullValidation, true) }}:
+          FORCE_FULL_VALIDATION: 'true'
+        ${{ else }}:
+          FORCE_FULL_VALIDATION: 'false'
+
 # macOS Build Stage
 - stage: mac_build
   displayName: Mac
+  dependsOn: classify_changes
+  condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
   jobs:
   - job: mac_build_create_installers
     displayName: macOS > Build
@@ -100,11 +182,14 @@ stages:
         testAssembliesArtifactName: $(TestAssembliesArtifactName)
         buildResultArtifactName: Build Results - macOS
         use1ESTemplate: false
+        # AcesShared agents keep $HOME/android-archives between runs
+        useAndroidArchivesCache: false
 
 # Windows Build Stage
 - stage: win_build_test
   displayName: Windows
-  dependsOn: []
+  dependsOn: classify_changes
+  condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
   jobs:
   - job: win_build_test
     displayName: Windows > Build & Smoke Test
@@ -127,7 +212,8 @@ stages:
 # Linux Build Stage
 - stage: linux_build
   displayName: Linux
-  dependsOn: []
+  dependsOn: classify_changes
+  condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
   jobs:
   - job: linux_build_create_sdk_pack
     displayName: Linux > Build
@@ -170,14 +256,19 @@ stages:
     parameters:
       macTestAgentsUseCleanImages: ${{ parameters.macTestAgentsUseCleanImages }}
       use1ESTemplate: false
+      dependsOn:
+      - classify_changes
+      - mac_build
+      condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
 
 # Linux Tests Stage
 - stage: linux_tests
   displayName: Linux Tests
   dependsOn: 
+  - classify_changes
   - mac_build
   - linux_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'))
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
   jobs:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
@@ -193,6 +284,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -227,6 +319,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -272,8 +365,10 @@ stages:
 # MSBuild Tests Stage
 - stage: msbuild_dotnet
   displayName: MSBuild Tests
-  dependsOn: mac_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'))
+  dependsOn:
+  - classify_changes
+  - mac_build
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
   jobs:
   - job: mac_msbuild_tests
     strategy:
@@ -290,6 +385,9 @@ stages:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
         use1ESTemplate: false
+        installEmulator: false
+        # AcesShared agents keep $HOME/android-archives between runs
+        useAndroidArchivesCache: false
 
     # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
     # Gradle distribution and Maven dependencies on first use.
@@ -341,6 +439,7 @@ stages:
       parameters:
         useAgentJdkPath: false
         use1ESTemplate: false
+        installEmulator: false
 
     # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
     # Gradle distribution and Maven dependencies on first use.
@@ -374,8 +473,10 @@ stages:
 # MSBuild Emulator Tests Stage
 - stage: msbuilddevice_tests
   displayName: MSBuild Emulator Tests
-  dependsOn: mac_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'))
+  dependsOn:
+  - classify_changes
+  - mac_build
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
   jobs:
   - job: mac_dotnetdevice_tests
     strategy:
@@ -499,6 +600,9 @@ stages:
 # Android Tools Tests Stage
 - template: /build-tools/automation/yaml-templates/stage-xamarin-android-tools-tests.yaml@self
   parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
     windowsPool:
       name: $(NetCorePublicPoolName)
       demands:
@@ -513,8 +617,10 @@ stages:
 # MAUI Tests Stage
 - stage: maui_tests
   displayName: MAUI Tests
-  dependsOn: mac_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'))
+  dependsOn:
+  - classify_changes
+  - mac_build
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'))
   jobs:
   - job: maui_tests_integration
     displayName: MAUI Integration

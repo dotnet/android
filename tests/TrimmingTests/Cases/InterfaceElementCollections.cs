@@ -12,36 +12,15 @@
 
 using System;
 using System.Collections.Generic;
-using Android.App;
-using Android.OS;
 using Android.Runtime;
 using Java.Lang;
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			using var inner = new Java.Util.ArrayList ();
-			inner.Add (new Java.Lang.String ("value"));
-			using var outer = new Java.Util.ArrayList ();
-			outer.Add (inner);
-			using var lists = new JavaList<IList<ICharSequence>> (outer.Handle, JniHandleOwnership.DoNotTransfer);
-			var list = lists [0] ?? throw new InvalidOperationException ("The inner list is missing.");
-			if (list.Count != 1 || list [0]?.ToString () != "value") {
-				throw new InvalidOperationException ($"The list was converted as [{string.Join (", ", list)}].");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (System.Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+using var inner = new Java.Util.ArrayList ();
+inner.Add (new Java.Lang.String ("value"));
+using var outer = new Java.Util.ArrayList ();
+outer.Add (inner);
+using var lists = new JavaList<IList<ICharSequence>> (outer.Handle, JniHandleOwnership.DoNotTransfer);
+var list = lists [0] ?? throw new InvalidOperationException ("The inner list is missing.");
+if (list.Count != 1 || list [0]?.ToString () != "value") {
+	throw new InvalidOperationException ($"The list was converted as [{string.Join (", ", list)}].");
 }

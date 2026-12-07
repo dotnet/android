@@ -103,9 +103,11 @@ public class JavaMarshalGCBridgeTests
 
 		Type handleContext = typeof (HandleContext);
 		Assert.AreEqual (0, Marshal.OffsetOf (handleContext, "identityHashCode").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "gcHandle").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
+		Assert.AreEqual (sizeof (int), Marshal.OffsetOf (handleContext, "slotAllocated").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "gcHandle").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
 
 		Type controlBlock = typeof (HandleContext.JniObjectReferenceControlBlock);
 		Assert.AreEqual (0, Marshal.OffsetOf (controlBlock, "handle").ToInt32 ());
@@ -143,6 +145,43 @@ public class JavaMarshalGCBridgeTests
 				FreeContext (arena, ref context);
 			}
 			AssertBridgeRejects (arena, freed);
+		}
+		GC.KeepAlive (peer);
+	}
+
+	[TestMethod]
+	public void HandleContextArenaReleasesSlotAfterHandleIsTaken ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		var arena = new HandleContext.Arena (1);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: the peer is kept alive and this test owns the context and its handle throughout.
+			HandleContext* context = arena.Alloc (peer);
+			IntPtr original = (IntPtr) context;
+			GCHandle handle = default;
+			try {
+				Assert.AreSame (peer, arena.GetTargetUnsafe (context));
+				handle = arena.TakeAssociatedGCHandle (context);
+				Assert.IsTrue (handle.IsAllocated);
+				Assert.IsNull (arena.GetTargetUnsafe (context));
+				AssertBridgeRejects (arena, context);
+
+				arena.Free (ref context);
+				handle.Free ();
+				context = arena.Alloc (peer);
+				Assert.AreEqual (original, (IntPtr) context);
+			} finally {
+				if (context != null) {
+					if (!handle.IsAllocated)
+						handle = arena.TakeAssociatedGCHandle (context);
+					arena.Free (ref context);
+				}
+				if (handle.IsAllocated)
+					handle.Free ();
+			}
 		}
 		GC.KeepAlive (peer);
 	}

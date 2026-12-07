@@ -301,6 +301,24 @@ Possible values include:
 The default and only supported value is `XAJavaInterop1`, including for
 the NativeAOT runtime.
 
+## AndroidConsoleApplication
+
+A boolean property that controls whether an application project runs as
+a console application. A console application keeps `OutputType=Exe`, and
+`dotnet run` invokes its entry point (`Main` or top-level statements)
+through an instrumentation, forwarding the console output, arguments,
+and exit code. The [`Run` target](build-targets.md#run) starts the application
+without passing arguments to `Main`, streaming output, or returning its exit code.
+
+By default, a C# project with `OutputType=Exe` is a console application
+when it has no `AndroidManifest.xml` and does not set `$(ApplicationId)`,
+`$(AndroidManifest)`, `$(EnableMSTestRunner)`, or
+`$(AndroidUseInstrumentation)`. Set `AndroidConsoleApplication` to `true`
+to run a project with an explicit `$(ApplicationId)` as a console
+application, or to `false` to disable the detection.
+
+Added in .NET 12.
+
 ## AndroidCreatePackagePerAbi
 
 A boolean property that determines whether to create one `.apk` per selected
@@ -628,6 +646,37 @@ The default value is `false`.
 ## AndroidGenerateResourceDesigner
 
 The default value is `true`. When set to `false`, disables the generation of `Resource.designer.cs`.
+
+## AndroidGradleDaemon
+
+Controls whether `AndroidGradleProject` builds use the Gradle daemon. Defaults
+to `true`, or `false` when `ContinuousIntegrationBuild` is `true`. Set this
+property explicitly to override that default.
+
+## AndroidGradleVersion
+
+Identifies the Gradle distribution bundled with the SDK's Gradle Wrapper
+(currently `9.6.0`). Setting this property does not rewrite a wrapper's
+`gradle-wrapper.properties`. Use a project-local wrapper to select a different
+distribution.
+
+## AndroidGradlePluginVersion
+
+Sets the Android Gradle Plugin version used by the SDK-generated root for a
+single `AndroidGradleProject` build file. Defaults to `9.5.1`. Existing projects
+with their own settings and plugin declarations keep those versions.
+
+## AndroidGradleKotlinVersion
+
+Sets the Kotlin version used by the SDK-generated Gradle root. Defaults to
+`2.4.21`. The root loads this version for AGP's built-in Kotlin support.
+
+## AndroidGradleRepositoryUrl
+
+Sets the Maven repository used for plugins and dependencies in an
+SDK-generated Gradle root. When unset, `RUNNINGONCI=true` selects the anonymous
+`dotnet-public-maven` feed; otherwise the standard public repositories are
+used. This property does not replace repositories in user-owned settings.
 
 ## AndroidHttpClientHandlerType
 
@@ -987,8 +1036,9 @@ command line:
 dotnet build -p:AndroidNdkDirectory=/path/to/android-ndk
 ```
 
-If this property is not set, .NET for Android locates the NDK from the
-configured Android development environment.
+If this property is not set, .NET for Android looks for a compatible NDK
+under the selected [Android SDK](#androidsdkdirectory), such as in
+`ndk/<version>`, before checking other configured locations.
 
 In .NET 11 and later, NativeAOT builds require an installed Android NDK.
 The final native link uses the NDK's `ld.lld`, `llvm-objcopy`, CRT objects,
@@ -1116,7 +1166,7 @@ An enum-style property that specifies how `r8` obfuscates Java names when
 
 | Value | Behavior |
 |---|---|
-| `private-members` | Preserves Java class and interface names and public or protected member names. Private and package-private members can be obfuscated, and R8 optimization is enabled. |
+| `private-members` | Preserves the Java class and interface names and the public or protected member names of Java types that managed code references (Java peer types in the managed assemblies, for example types with `[Register]`). R8 can obfuscate all other Java names, and R8 optimization is enabled. |
 | `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
 | `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using a separate read-only binary data library. Available for trimmed CoreCLR and NativeAOT applications. |
 
@@ -1215,6 +1265,25 @@ the default value may be overridden within your project file to
 choose an alternate build-tools version, if (for example) the
 latest aapt is crashing out while a previous aapt version is known
 to work.
+
+## AndroidSdkDirectory
+
+The `$(AndroidSdkDirectory)` property specifies the root directory of the
+Android SDK to use for the build. Set it in the project file or on the command
+line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:AndroidSdkDirectory=/path/to/android-sdk
+```
+
+If this property is not set, .NET for Android looks for an installed SDK.
+`ANDROID_HOME` is a discovery fallback, and the deprecated `ANDROID_SDK_ROOT`
+environment variable is also recognized for compatibility. If you have multiple
+SDK installations and need to select a specific one, set
+`$(AndroidSdkDirectory)` explicitly.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination for Android SDK components.
 
 ## AndroidSigningKeyAlias
 
@@ -1896,6 +1965,22 @@ Customize the value by changing:
 Specifies command-line options
 to pass to **java** when building the `.dex` file.
 
+## JavaSdkDirectory
+
+The `$(JavaSdkDirectory)` property specifies the root directory of the Java
+Development Kit (JDK) to use for the build, not its `bin` subdirectory. Set it
+in the project file or on the command line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:JavaSdkDirectory=/path/to/jdk
+```
+
+If this property is not set, .NET for Android looks for an installed JDK.
+`JAVA_HOME` is one of the locations it checks.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination when it installs a JDK.
+
 ## JarsignerTimestampAuthorityCertificateAlias
 
 This
@@ -2117,6 +2202,9 @@ When `$(WaitForExit)` is not `false` (the default), `dotnet run` will:
 When `$(WaitForExit)` is `false`, `dotnet run` will simply launch the
 application and return immediately without waiting for the application to exit
 or streaming any output.
+
+For console applications, `$(WaitForExit)` must not be `false` when using `dotnet run`.
+The [`Run` target](build-targets.md#run) starts them without waiting.
 
 This property also controls whether `adb shell am instrument` is passed `-w`
 when the application is launched through its

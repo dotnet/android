@@ -62,6 +62,14 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), which the JVM erases to `Object`.
 		public  string?             KotlinSuspendReturnType { get; set; }
 
+		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), which the JVM erases.
+		public  string?             KotlinFlowElementType { get; set; }
+
+		// A static Kotlin extension function or property accessor (e.g. `fun Foo.bar()`),
+		// whose first parameter is the receiver.
+		public  bool                KotlinExtension { get; set; }
+		internal string?            KotlinExtensionReceiverType { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;
@@ -412,6 +420,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose JVM type is `J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
+
+		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
+		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.
+		public  string?     KotlinFunctionType;
 
 		public  bool        KotlinNotNull;
 
