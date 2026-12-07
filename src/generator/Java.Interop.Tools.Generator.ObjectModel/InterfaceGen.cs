@@ -67,8 +67,6 @@ namespace MonoDroid.Generation
 						foreach (var method in interfaceGen.Methods.ToList ())
 							if (!Methods.Any (m => m.Matches (method)))
 								Methods.Add (method.Clone (this));
-					} else {
-						break;
 					}
 				}
 			}
@@ -305,6 +303,8 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (isDimOrStatic && p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
+				if (p.Getter.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
+					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -328,6 +328,8 @@ namespace MonoDroid.Generation
 					if (m.Asyncify)
 						accessible.AddMethod (m.AdjustedName + "Async", paramTypes);
 				}
+				if (m.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
+					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
 			}
 		}
 

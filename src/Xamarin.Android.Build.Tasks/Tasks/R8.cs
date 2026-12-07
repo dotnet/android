@@ -44,6 +44,9 @@ namespace Xamarin.Android.Tasks
 		public string? AndroidResourcesInput { get; set; }
 		public string? AndroidResourcesOutput { get; set; }
 
+		// Written by <GenerateTrimmableTypeMap/>: Java names of the interface peers in the acw-map.
+		public string? JavaInterfacesFile { get; set; }
+
 		// User-authored AndroidJavaSource (Bind != true) .java files. These have no managed peer and are
 		// therefore absent from the acw-map, so they must be kept explicitly when shrinking is enabled.
 		public ITaskItem []? JavaSourceFiles { get; set; }
@@ -176,6 +179,8 @@ namespace Xamarin.Android.Tasks
 				if (UseTypeMapProguardConfiguration && !runtimeRemapping) {
 					WriteArg (response, "--no-minification");
 				}
+				// Java name of each managed peer type in the acw-map -> true if it is an interface.
+				var peerTypes = new SortedDictionary<string, bool> (StringComparer.Ordinal);
 				if (UseTypeMapProguardConfiguration && !ProguardGeneratedApplicationConfiguration.IsNullOrEmpty ()) {
 					// Class roots come from retained typemap keys, not the complete ACW map.
 					// User-authored AndroidJavaSource (Bind != true) has no managed peer
@@ -189,13 +194,11 @@ namespace Xamarin.Android.Tasks
 					}
 				} else if (!UseTypeMapProguardConfiguration && !AcwMapFile.IsNullOrEmpty ()) {
 					var acwMap      = MonoAndroidHelper.LoadMapFile (BuildEngine4, Path.GetFullPath (AcwMapFile), StringComparer.OrdinalIgnoreCase);
-					var javaTypes   = new List<string> (acwMap.Values.Count);
 					foreach (var v in acwMap.Values) {
-						javaTypes.Add (v);
+						peerTypes [v] = false;
 					}
-					javaTypes.Sort (StringComparer.Ordinal);
 					using (var appcfg = File.CreateText (ProguardGeneratedApplicationConfiguration)) {
-						foreach (var java in javaTypes) {
+						foreach (var java in peerTypes.Keys) {
 							appcfg.WriteLine ($"{KeepOption} class {java} {{ *; }}");
 						}
 						// User-authored AndroidJavaSource (Bind != true) has no managed peer and is absent
@@ -207,9 +210,11 @@ namespace Xamarin.Android.Tasks
 				}
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
-						WriteObfuscationRules (
-							xamcfg,
-							UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode);
+						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
+						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
+							MarkInterfaces (peerTypes);
+						}
+						WriteObfuscationRules (xamcfg, obfuscationMode, peerTypes);
 						xamcfg.WriteLine ();
 						xamcfg.Flush ();
 						if (UseTypeMapProguardConfiguration) {
@@ -275,7 +280,8 @@ namespace Xamarin.Android.Tasks
 
 		internal string KeepOption => string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase) ? "-keep,allowobfuscation" : "-keep";
 
-		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode)
+		// peerTypes: Java name of each managed peer type -> true if it is an interface.
+		internal static void WriteObfuscationRules (TextWriter writer, string obfuscationMode, IDictionary<string, bool> peerTypes)
 		{
 			if (string.Equals (obfuscationMode, "disabled", StringComparison.OrdinalIgnoreCase)) {
 				writer.WriteLine ("-dontobfuscate");
@@ -304,15 +310,36 @@ namespace Xamarin.Android.Tasks
 				throw new InvalidOperationException ($"Unsupported R8 obfuscation mode '{obfuscationMode}'.");
 			}
 
-			writer.WriteLine ("-keep,allowshrinking,allowoptimization class **");
-			writer.WriteLine ("-keepclassmembers,allowshrinking,allowoptimization class ** {");
-			writer.WriteLine ("   public protected *;");
-			writer.WriteLine ("}");
-			// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot infer.
-			writer.WriteLine ("-keep,allowoptimization interface ** {");
-			writer.WriteLine ("   public protected *;");
-			writer.WriteLine ("}");
-			writer.WriteLine ("-keep,allowshrinking class * implements **");
+			// Managed code finds bound Java types and members by name and JNI signature, so keep the
+			// managed peer types and the types in their member signatures. R8 can rename all other types.
+			foreach (var type in peerTypes) {
+				if (!type.Value) {
+					writer.WriteLine ($"-keep,allowshrinking,allowoptimization,includedescriptorclasses class {type.Key} {{ public protected *; }}");
+					continue;
+				}
+				// Managed interface proxy selection observes Class.getInterfaces(), which R8 cannot infer.
+				// It matches interface names only, so implementing classes can be renamed.
+				writer.WriteLine ($"-keep,allowoptimization,includedescriptorclasses interface {type.Key} {{ public protected *; }}");
+				writer.WriteLine ($"-keep,allowshrinking,allowobfuscation class * implements {type.Key}");
+			}
+		}
+
+		void MarkInterfaces (IDictionary<string, bool> peerTypes)
+		{
+			if (!JavaInterfacesFile.IsNullOrEmpty () && File.Exists (JavaInterfacesFile)) {
+				foreach (var line in File.ReadLines (JavaInterfacesFile)) {
+					if (line.Length > 0) {
+						peerTypes [line] = true;
+					}
+				}
+			}
+			// Static members of interfaces are bound on a companion class registered as
+			// "mono/internal/<interface>"; it finds the real interface by name.
+			foreach (var name in new List<string> (peerTypes.Keys)) {
+				if (name.StartsWith ("mono.internal.", StringComparison.Ordinal)) {
+					peerTypes [name.Substring ("mono.internal.".Length)] = true;
+				}
+			}
 		}
 
 		// ProGuard "global" options that affect the whole build and are not allowed inside

@@ -1,5 +1,3 @@
-using System.Linq;
-
 namespace Java.Lang.Invoke
 {
 	// A new interface (Java.Lang.Invoke.ITypeDescriptor.IOfMethod) was added to the MethodType class in API-34.
@@ -17,6 +15,6 @@ namespace Java.Lang.Invoke
 		// Helper method needed to cast Object to Class for an explicitly implemented method:
 		// Java.Lang.Invoke.ITypeDescriptor.IOfMethod.InsertParameterTypes (int p0, params Java.Lang.Object[]? p1)
 		Java.Lang.Invoke.MethodType? InsertParameterTypes (int num, params Java.Lang.Object []? ptypesToInsert)
-			=> InsertParameterTypes (num, ptypesToInsert?.Cast<Java.Lang.Class> ().ToArray ());
+			=> InsertParameterTypes (num, ptypesToInsert == null ? null : System.Array.ConvertAll (ptypesToInsert, t => (Java.Lang.Class) t));
 	}
 }

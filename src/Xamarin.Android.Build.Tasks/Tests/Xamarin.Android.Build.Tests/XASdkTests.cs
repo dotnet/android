@@ -282,6 +282,36 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[DataRow ("android-console", "AndroidConsole.cs")]
+		[DataRow ("android-benchmark", "Benchmarks.cs")]
+		public void DotNetNewFileBasedApplication (string template, string fileName)
+		{
+			var templatePath = Path.Combine (Root, "temp", TestName);
+			if (Directory.Exists (templatePath))
+				Directory.Delete (templatePath, recursive: true);
+
+			TestOutputDirectories [TestId] = templatePath;
+			var dotnet = new DotNetCLI (Path.Combine (templatePath, fileName));
+			Assert.IsTrue (dotnet.New (template), $"`dotnet new {template}` should succeed.");
+			Assert.AreSequenceEqual (new [] { fileName }, Directory.GetFiles (templatePath, "*.cs").Select (Path.GetFileName).ToArray ());
+			Assert.IsEmpty (Directory.GetFiles (templatePath, "*.csproj", SearchOption.AllDirectories),
+				"The template should generate a file-based app, not a project.");
+		}
+
+		[TestMethod]
+		public void DotNetNewBenchmarkNamedBenchmarkBuilds ()
+		{
+			var templatePath = Path.Combine (Root, "temp", TestName);
+			if (Directory.Exists (templatePath))
+				Directory.Delete (templatePath, recursive: true);
+
+			TestOutputDirectories [TestId] = templatePath;
+			var dotnet = new DotNetCLI (Path.Combine (templatePath, "Benchmark.cs"));
+			Assert.IsTrue (dotnet.New ("android-benchmark", name: "Benchmark"), "`dotnet new android-benchmark -n Benchmark` should succeed.");
+			Assert.IsTrue (dotnet.BuildFileBased (), $"The generated benchmark should build. See {dotnet.ProcessLogFile}.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void DotNetNew ([CombinatorialValues ("android", "androidlib", "android-bindinglib", "androidwear")] string template)
 		{

@@ -174,8 +174,12 @@ namespace MonoDroid.Generation {
 				},
 				(value, list) => {
 					// Key already exists, add it to List
-					if (!list.Any (v => object.ReferenceEquals (v, symbol)))
-						list.Add (symbol);
+					if (!list.Any (v => object.ReferenceEquals (v, symbol))) {
+						lock (cache_population_lock) {
+							list.Add (symbol);
+							all_symbols_cache = null;
+						}
+					}
 
 					return list;
 				});
@@ -258,6 +262,33 @@ namespace MonoDroid.Generation {
 
 		ConcurrentDictionary<string, ISymbol> all_symbols_cache;
 		static readonly Lock cache_population_lock = new Lock ();
+		readonly Dictionary<GenBase, string> generated_type_names = new Dictionary<GenBase, string> ();
+		readonly HashSet<string> reserved_type_names = new HashSet<string> ();
+
+		ConcurrentDictionary<string, ISymbol> GetManagedSymbols ()
+		{
+			if (all_symbols_cache == null)
+				all_symbols_cache = new ConcurrentDictionary<string, ISymbol> (symbols.Values.SelectMany (v => v).GroupBy (s => s.FullName).ToDictionary (s => s.Key, s => s.FirstOrDefault ()));
+			return all_symbols_cache;
+		}
+
+		internal string ReserveGeneratedTypeName (GenBase owner, string baseName)
+		{
+			lock (cache_population_lock) {
+				if (generated_type_names.TryGetValue (owner, out var existing))
+					return existing;
+
+				var name = baseName;
+				var suffix = 2;
+				string FullName (string candidate) => string.IsNullOrEmpty (owner.Namespace) ? candidate : $"{owner.Namespace}.{candidate}";
+				while (GetManagedSymbols ().ContainsKey (FullName (name)) || reserved_type_names.Contains (FullName (name)))
+					name = $"{baseName}{suffix++}";
+
+				reserved_type_names.Add (FullName (name));
+				generated_type_names.Add (owner, name);
+				return name;
+			}
+		}
 
 		public ISymbol Lookup (string java_type)
 		{
@@ -274,17 +305,15 @@ namespace MonoDroid.Generation {
 				// Anything we find we will populate before returning to the user
 
 				lock (cache_population_lock) {
-					if (all_symbols_cache == null)
-						all_symbols_cache = new ConcurrentDictionary<string, ISymbol> (symbols.Values.SelectMany (v => v).GroupBy (s => s.FullName).ToDictionary (s => s.Key, s => s.FirstOrDefault ()));
-
-					if (!all_symbols_cache.TryGetValue (key, out sym)) {
+					var managedSymbols = GetManagedSymbols ();
+					if (!managedSymbols.TryGetValue (key, out sym)) {
 						// We may be looking for a type like:
 						// - System.Collections.Generic.IList<Java.Util.Locale.LanguageRange>
 						// Our key is "System.Collections.Generic.IList", but it's stored in
 						// the symbol table with the arity so we need to look for
 						// "System.Collections.Generic.IList`1" to find a match
 						key = AddArity (key, type_params);
-						all_symbols_cache.TryGetValue (key, out sym);
+						managedSymbols.TryGetValue (key, out sym);
 					}
 				}
 			}

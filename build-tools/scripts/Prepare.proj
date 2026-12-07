@@ -21,7 +21,7 @@
     />
     <!-- Mono.Android.xml is generated from this submodule late in the build. -->
     <Exec
-        Command="git submodule update --init -- external/android-api-docs"
+        Command="git submodule update --init --depth 1 -- external/android-api-docs"
         WorkingDirectory="$(_TopDir)"
     />
     <!-- Build out of process so NuGet-generated props are evaluated after restore. -->

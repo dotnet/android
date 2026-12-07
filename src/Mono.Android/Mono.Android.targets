@@ -171,7 +171,14 @@
       <Output TaskParameter="Result" PropertyName="_GeneratedDefineConstants" />
     </XmlPeek>
     <PropertyGroup>
-      <DefineConstants>$(DefineConstants);$([System.String]::Copy('$(_GeneratedDefineConstants)').Replace ('%24(DefineConstants);', ''))</DefineConstants>
+      <_GeneratedDefineConstants>$([System.String]::Copy('$(_GeneratedDefineConstants)').Replace ('%24(DefineConstants);', ''))</_GeneratedDefineConstants>
+    </PropertyGroup>
+    <!-- The generated projitems may already have supplied these defines during evaluation. -->
+    <ItemGroup>
+      <_AndroidDefineConstant Include="$(DefineConstants);$([MSBuild]::Unescape('$(_GeneratedDefineConstants)'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <DefineConstants>@(_AndroidDefineConstant->DistinctWithCase())</DefineConstants>
     </PropertyGroup>
     <Delete Files="$(_MonoAndroidOtherUnmanagedCallersOnlyCallbacksStamp)" />
     <Touch Files="$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)" AlwaysCreate="true" />
@@ -366,9 +373,23 @@
       DependsOnTargets="_FindDocSourceFiles"
       Inputs="@(_MsxDocSourceFile)"
       Outputs="$(DocsExportOutput)">
+    <!-- The solution exports documentation in parallel. Keep standalone and update-docs exports local. -->
+    <MSBuild
+        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        Projects="$(XamarinAndroidSourcePath)build-tools\mono-android-docs\mono-android-docs.csproj"
+        Targets="_ExportMsxDoc"
+        RebaseOutputs="true"
+        Properties="Configuration=$(Configuration)"
+        RemoveProperties="TargetFramework">
+      <Output TaskParameter="TargetOutputs" ItemName="_AndroidExportedDocs" />
+    </MSBuild>
+    <Copy
+        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        SourceFiles="@(_AndroidExportedDocs)"
+        DestinationFiles="$(DocsExportOutput)" />
     <Exec
-        Command="dotnet $(_Mdoc) --debug export-msxdoc -o &quot;$(DocsExportOutput)&quot; &quot;$(_ExternalDocsRoot)&quot;"
-    />
+        Condition=" '$(BuildingSolutionFile)' != 'true' or '$(DocsExportOutput)' != '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        Command="dotnet $(_Mdoc) --debug export-msxdoc -o &quot;$(DocsExportOutput)&quot; &quot;$(_ExternalDocsRoot)&quot;" />
   </Target>
 
 </Project>

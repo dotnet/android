@@ -1,0 +1,73 @@
+<Project>
+  <!--
+    Shared logic for the two projects that run `gradlew` on the composite build in this directory
+    (see settings.gradle). Each project runs one `gradlew` call with @(_GradleTask), and the
+    "tools" project references the "runtime" project, so only one Gradle client runs at a time.
+    The projects that ship the outputs reference one of these projects and only copy their files.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <_SrcDir>$(MSBuildThisFileDirectory)..\..\src\</_SrcDir>
+    <_GradleCompositeStamp>$(BaseIntermediateOutputPath)gradle.stamp</_GradleCompositeStamp>
+    <_GradleCompositeInputsFile>$(BaseIntermediateOutputPath)gradle.inputs</_GradleCompositeInputsFile>
+  </PropertyGroup>
+
+
+  <!--
+    Gradle runs with JAVA_HOME=$(JavaSdkDirectory), so the JDK must be installed first.
+    This is not a @(ProjectReference): a Clean of these projects must not remove the shared JDK.
+  -->
+  <Target Name="_InstallGradleJdk">
+    <MSBuild Projects="$(_SrcDir)openjdk\openjdk.csproj" />
+  </Target>
+
+  <Target Name="_BuildGradleProjectsInputs" DependsOnTargets="_InstallGradleJdk;$(_GradleInputsDependsOn)">
+    <PropertyGroup>
+      <_GradleTasks>@(_GradleTask, ' ')</_GradleTasks>
+    </PropertyGroup>
+    <ItemGroup>
+      <_GradleInput Include="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)settings.gradle;$(MSBuildThisFileDirectory)gradle.properties;$(_GradleCompositeInputsFile)" />
+      <_GradleInput Include="$(MSBuildThisFileDirectory)..\..\eng\gradle\*.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release" />
+    </ItemGroup>
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <!-- The input paths are recorded too, so that a deleted input also makes Gradle run again. -->
+    <WriteLinesToFile
+        File="$(_GradleCompositeInputsFile)"
+        Lines="JDK=$(JavaSdkDirectory);Gradle=$(GradleWPath);GradleArgs=$(GradleArgs) $(_GradleExtraArgs);Javac=$(JavacSourceVersion)/$(JavacTargetVersion);Tasks=$(_GradleTasks);@(_GradleInput->'%(FullPath)')"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
+    <!--
+      The outputs in src/*/build can be deleted while the stamp stays; then Gradle must run again.
+      $(_GradleOutputs) can contain wildcards, so it is expanded here, when the target runs.
+    -->
+    <ItemGroup>
+      <_GradleOutputFile Include="$(_GradleOutputs)" />
+      <_GradleOutputFile Remove="@(_GradleOutputFile)" Condition=" !Exists('%(FullPath)') " />
+    </ItemGroup>
+    <PropertyGroup>
+      <_GradleOutputCount>$(_GradleOutputs.Split(';').Length)</_GradleOutputCount>
+    </PropertyGroup>
+    <Delete Files="$(_GradleCompositeStamp)" Condition=" '@(_GradleOutputFile->Count())' != '$(_GradleOutputCount)' " />
+  </Target>
+
+  <Target Name="_BuildGradleProjects"
+      BeforeTargets="Build"
+      DependsOnTargets="_BuildGradleProjectsInputs"
+      Inputs="@(_GradleInput)"
+      Outputs="$(_GradleCompositeStamp)">
+    <RemoveDir Directories="@(_GradleCleanDir)" />
+    <Exec
+        Command="&quot;$(GradleWPath)&quot; $(GradleArgs) -PjavaSourceVer=$(JavacSourceVersion) -PjavaTargetVer=$(JavacTargetVersion) $(_GradleExtraArgs) $(_GradleTasks)"
+        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
+        WorkingDirectory="$(MSBuildThisFileDirectory)"
+        YieldDuringToolExecution="true"
+    />
+    <Touch Files="$(_GradleCompositeStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="_CleanGradleProjects" BeforeTargets="Clean">
+    <RemoveDir Directories="@(_GradleProjectDir->'%(FullPath)\build');$(MSBuildThisFileDirectory)build" />
+    <Delete Files="$(_GradleCompositeStamp);$(_GradleCompositeInputsFile)" />
+  </Target>
+</Project>

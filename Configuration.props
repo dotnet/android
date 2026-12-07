@@ -17,15 +17,18 @@
          Must match $(AndroidApiLevelMin) in dotnet/runtime's Directory.Build.props. -->
     <AndroidMinimumDotNetApiLevel Condition="'$(AndroidMinimumDotNetApiLevel)' == ''">24</AndroidMinimumDotNetApiLevel>
     <!-- *Latest* *stable* API level binding that we support; used when building src/Xamarin.Android.Build.Tasks -->
-    <AndroidLatestStableApiLevel Condition="'$(AndroidLatestStableApiLevel)' == ''">37</AndroidLatestStableApiLevel>
-    <AndroidLatestStablePlatformId Condition="'$(AndroidLatestStablePlatformId)' == ''">37.0</AndroidLatestStablePlatformId>
-    <AndroidLatestStableFrameworkVersion Condition="'$(AndroidLatestStableFrameworkVersion)'==''">v17.0</AndroidLatestStableFrameworkVersion>
-    <!-- If there is a second *stable* API level (e.g. 38.1 alongside 38), set it here: -->
-    <AndroidLatestStableApiLevel2 Condition="'$(AndroidLatestStableApiLevel2)' == ''">37.2</AndroidLatestStableApiLevel2>
+    <AndroidLatestStableApiLevel Condition="'$(AndroidLatestStableApiLevel)' == ''">37.2</AndroidLatestStableApiLevel>
+    <!-- Android 37 and later SDK platforms use a .0 suffix for major API levels. -->
+    <AndroidLatestStablePlatformId Condition="'$(AndroidLatestStablePlatformId)' == '' And !$(AndroidLatestStableApiLevel.Contains('.')) And $([MSBuild]::VersionGreaterThanOrEquals($(AndroidLatestStableApiLevel), '37'))">$(AndroidLatestStableApiLevel).0</AndroidLatestStablePlatformId>
+    <AndroidLatestStablePlatformId Condition="'$(AndroidLatestStablePlatformId)' == ''">$(AndroidLatestStableApiLevel)</AndroidLatestStablePlatformId>
+    <AndroidLatestStableFrameworkVersion Condition="'$(AndroidLatestStableFrameworkVersion)'==''">v17.2</AndroidLatestStableFrameworkVersion>
+    <!-- If there is a second *stable* API level (e.g. 38.1 alongside 38), set it here:
+    <AndroidLatestStableApiLevel2 Condition="'$(AndroidLatestStableApiLevel2)' == ''">38.1</AndroidLatestStableApiLevel2>
+    -->
     <!-- *Latest* *unstable* API level binding that we support; this can be the same as *stable* -->
-    <AndroidLatestUnstableApiLevel Condition="'$(AndroidLatestUnstableApiLevel)' == ''">37.2</AndroidLatestUnstableApiLevel>
-    <AndroidLatestUnstablePlatformId Condition="'$(AndroidLatestUnstablePlatformId)' == ''">37.2</AndroidLatestUnstablePlatformId>
-    <AndroidLatestUnstableFrameworkVersion Condition="'$(AndroidLatestUnstableFrameworkVersion)'==''">v17.2</AndroidLatestUnstableFrameworkVersion>
+    <AndroidLatestUnstableApiLevel Condition="'$(AndroidLatestUnstableApiLevel)' == ''">$(AndroidLatestStableApiLevel)</AndroidLatestUnstableApiLevel>
+    <AndroidLatestUnstablePlatformId Condition="'$(AndroidLatestUnstablePlatformId)' == ''">$(AndroidLatestStablePlatformId)</AndroidLatestUnstablePlatformId>
+    <AndroidLatestUnstableFrameworkVersion Condition="'$(AndroidLatestUnstableFrameworkVersion)'==''">$(AndroidLatestStableFrameworkVersion)</AndroidLatestUnstableFrameworkVersion>
     <!-- The default API level used for $(TargetPlatformVersion) -->
     <AndroidDefaultTargetDotnetApiLevel Condition=" '$(AndroidDefaultTargetDotnetApiLevel)' == '' ">$(AndroidLatestStableApiLevel)</AndroidDefaultTargetDotnetApiLevel>
     <!-- The API level and TargetFrameworkVersion for the default Mono.Android.dll build -->
@@ -39,19 +42,9 @@
     <LangVersion Condition=" '$(LangVersion)' == '' ">latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <AndroidBuildApiLevel Include="37">
-      <PlatformId>37.0</PlatformId>
-      <FrameworkVersion>v17.0</FrameworkVersion>
-      <Unstable>false</Unstable>
-    </AndroidBuildApiLevel>
-    <AndroidBuildApiLevel Include="37.1">
-      <PlatformId>37.1</PlatformId>
-      <FrameworkVersion>v17.1</FrameworkVersion>
-      <Unstable>false</Unstable>
-    </AndroidBuildApiLevel>
-    <AndroidBuildApiLevel Include="37.2">
-      <PlatformId>37.2</PlatformId>
-      <FrameworkVersion>v17.2</FrameworkVersion>
+    <AndroidBuildApiLevel Include="$(AndroidLatestStableApiLevel)">
+      <PlatformId>$(AndroidLatestStablePlatformId)</PlatformId>
+      <FrameworkVersion>$(AndroidLatestStableFrameworkVersion)</FrameworkVersion>
       <Unstable>false</Unstable>
     </AndroidBuildApiLevel>
   </ItemGroup>
@@ -94,6 +87,9 @@
     <CmakePath Condition=" '$(CmakePath)' == '' ">$(AndroidSdkCmakeDirectory)\bin\cmake</CmakePath>
     <NinjaPath Condition=" '$(NinjaPath)' == '' ">$(AndroidSdkCmakeDirectory)\bin\ninja</NinjaPath>
     <GradleHome Condition=" '$(GradleHome)' == '' ">$(MSBuildThisFileDirectory)build-tools\gradle</GradleHome>
+    <AndroidGradleVersion>9.6.0</AndroidGradleVersion>
+    <AndroidGradlePluginVersion>9.5.1</AndroidGradlePluginVersion>
+    <AndroidGradleKotlinVersion>2.4.21</AndroidGradleKotlinVersion>
     <GradleWPath Condition=" '$(GradleWPath)' == '' ">$(GradleHome)\gradlew</GradleWPath>
     <GradleArgs Condition=" '$(GradleArgs)' == '' ">--stacktrace --no-daemon</GradleArgs>
     <AndroidSupportedTargetJitAbis Condition=" '$(AndroidSupportedTargetJitAbis)' == '' ">armeabi-v7a:arm64-v8a:x86:x86_64</AndroidSupportedTargetJitAbis>

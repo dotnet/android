@@ -19,6 +19,109 @@ namespace Xamarin.Android.Build.Tests
 	{
 		string GradleTestProjectDir = string.Empty;
 
+		[TestMethod]
+		public void SdkWrapperWithStandaloneBuildFiles ()
+		{
+			var catalog = new BuildItem.NoActionResource ("gradle/libs.versions.toml") {
+				Encoding = new System.Text.UTF8Encoding (false),
+				TextContent = () => """
+					[plugins]
+					android-library = { id = "com.android.library", version = "9.5.1" }
+					""",
+			};
+			var proj = new XamarinAndroidBindingProject {
+				Jars = {
+					new BuildItem (KnownProperties.AndroidGradleProject, "build.gradle.kts") {
+						TextContent = () => """
+							plugins { alias(libs.plugins.android.library) }
+							layout.buildDirectory.set(file("custom-build"))
+							""",
+					},
+					new BuildItem (KnownProperties.AndroidGradleProject, "second/build.gradle.kts") {
+						TextContent = () => """plugins { id("com.android.library") }""",
+					},
+				},
+				Sources = {
+					catalog,
+					new BuildItem.NoActionResource ("src/main/java/example/JavaGreeting.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """
+							package example;
+							public class JavaGreeting {
+							    public static String greet() { return KotlinGreeting.greet(); }
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
+						TextContent = () => """
+							package example
+							object KotlinGreeting {
+							    @JvmStatic fun greet(): String = "Hello from Kotlin"
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("second/src/main/java/other/SecondGreeting.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """
+							package other;
+							public class SecondGreeting {
+							    public static String greet() { return "second"; }
+							}
+							""",
+					},
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => """
+							public class UseGradle {
+							    public string Greet() => Example.JavaGreeting.Greet() + Example.KotlinGreeting.Greet() + Other.SecondGreeting.Greet();
+							}
+							""",
+					},
+				},
+			};
+			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			proj.SetProperty ("RootNamespace", "Example.Native");
+			using var builder = CreateDllBuilder ();
+			Assert.IsTrue (builder.Build (proj), "Standalone Gradle projects must build and bind Java and Kotlin.");
+			string directory = Path.Combine (Root, builder.ProjectDirectory);
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew.bat")));
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "gradlew")));
+			Assert.IsFalse (File.Exists (Path.Combine (directory, "settings.gradle.kts")));
+			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".gradle")));
+			Assert.IsFalse (Directory.Exists (Path.Combine (directory, ".kotlin")));
+			string customBuild = Path.Combine (directory, "custom-build");
+			Assert.AreEqual (0, Directory.Exists (customBuild) ? Directory.GetFiles (customBuild, "*.aar", SearchOption.AllDirectories).Length : 0,
+				"The AAR must not be written to the user's configured build directory.");
+			string defaultBuild = Path.Combine (directory, "build");
+			Assert.AreEqual (0, Directory.Exists (defaultBuild) ? Directory.GetFiles (defaultBuild, "*.aar", SearchOption.AllDirectories).Length : 0,
+				"The AAR must not be split into Gradle's default build directory.");
+			Assert.IsTrue (Directory.GetFiles (Path.Combine (directory, "obj"), "*.aar", SearchOption.AllDirectories).Length > 0,
+				"The AAR must be written under the SDK-selected output directory.");
+			var aars = Directory.GetFiles (Path.Combine (directory, proj.OutputPath), "module-*-release.aar");
+			Assert.AreEqual (2, aars.Length, "Both standalone projects must export an AAR with a distinct name.");
+			builder.BuildLogFile = "incremental.log";
+			Assert.IsTrue (builder.Build (proj));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "An unchanged catalog must not run Gradle.");
+			catalog.TextContent = () => """
+				[plugins]
+				android-library = { id = "com.android.library", version = "9.5.1" }
+				# Updated catalog
+				""";
+			proj.Touch ("gradle/libs.versions.toml");
+			builder.BuildLogFile = "catalog-changed.log";
+			Assert.IsTrue (builder.Build (proj));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_BuildAndroidGradleProjects"), "A changed catalog must run Gradle.");
+			Assert.IsTrue (builder.Clean (proj), "Clean must not configure the boilerplate-free Gradle project.");
+			Assert.IsTrue (builder.Build (proj), "Building after Clean must recreate the synthetic root.");
+			var dotnet = new DotNetCLI (Path.Combine (directory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Pack (parameters: ["Configuration=Debug"]));
+			string nupkgPath = Path.Combine (directory, proj.OutputPath, $"{proj.ProjectName}.1.0.0.nupkg");
+			using var nupkg = ZipHelper.OpenZip (nupkgPath);
+			Assert.IsNotNull (nupkg);
+			foreach (string aar in aars) {
+				nupkg.AssertContainsEntry (nupkgPath, $"lib/{XABuildConfig.LatestDotNetTargetFramework}-android{XABuildConfig.AndroidDefaultTargetDotnetApiLevel}/{Path.GetFileName (aar)}");
+			}
+		}
+
 		[TestInitialize]
 		public void GradleTestSetUp ()
 		{
@@ -459,8 +562,8 @@ $@"<Project>
 			using var builder = CreateDllBuilder ();
 			builder.ThrowOnBuildFailure = false;
 			Assert.IsFalse (builder.Build (proj), "Build should have failed.");
-			StringAssertEx.Contains ("error XAGRDL1000", builder.LastBuildOutput);
-			StringAssertEx.Contains ($"Executable 'gradlew' not found in project directory '{invalidProjectPath}{Path.DirectorySeparatorChar}'. Please ensure the path to your Gradle project folder is correct", builder.LastBuildOutput);
+			StringAssertEx.Contains ("error XA0116", builder.LastBuildOutput);
+			StringAssertEx.Contains (Path.Combine (invalidProjectPath, "build.gradle.kts"), builder.LastBuildOutput);
 		}
 
 		[TestMethod]
@@ -489,7 +592,7 @@ $@"<Project>
 			using var builder = CreateDllBuilder ();
 			builder.ThrowOnBuildFailure = false;
 			Assert.IsFalse (builder.Build (proj), "Build should have failed.");
-			StringAssertEx.Contains ("error MSB3073", builder.LastBuildOutput);
+			StringAssertEx.Contains ("error XAGRDL1001", builder.LastBuildOutput);
 			StringAssertEx.Contains ($"'{invalidModuleName}' not found in root project '{TestName}'", builder.LastBuildOutput);
 		}
 

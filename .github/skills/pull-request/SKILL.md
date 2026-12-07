@@ -23,7 +23,7 @@ PRs are squash-merged, so the PR title and description become the commit message
 Creating a PR from an unpushed branch fails with `422 ... field: head, code: invalid`; push first, then create.
 
 - Follow `.github/PULL_REQUEST_TEMPLATE.md`: keep its HTML comment and don't add checklists.
-- Never amend or rewrite pushed history; maintainers squash. For stacked PRs, use the `gh-stack` skill.
+- Never amend a commit. Do not rewrite pushed history without the user's explicit approval. For an approved rewrite, use `--force-with-lease`; for stacked PRs, use the `gh-stack` skill and update affected descendants as needed. Maintainers squash PRs.
 - Open with the app's PR tool, or `gh pr create --title "..." --body-file <file>`. Update the description when the change evolves.
 
 ## Format

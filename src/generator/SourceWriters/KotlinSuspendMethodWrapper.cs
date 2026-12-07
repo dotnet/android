@@ -23,14 +23,20 @@ namespace generator.SourceWriters
 			!type.ContainsName (method.AdjustedName + "Async") &&
 			KotlinCoroutinesHelper.IsSupported (opt);
 
-		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null)
+		// `staticOwner` exposes a static Kotlin extension function as a C# extension method that calls `staticOwner.Method`.
+		public KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, string staticOwner = null)
+			: this (method, opt, selfType, staticOwner, null)
+		{
+		}
+
+		internal KotlinSuspendMethodWrapper (Method method, CodeGenerationOptions opt, string selfType, string staticOwner, string targetMethodName, string visibility = null)
 		{
 			opt.UsesKotlinCoroutines = true;
 
 			Name = method.AdjustedName + "Async";
-			IsStatic = method.IsStatic || selfType != null;
+			IsStatic = method.IsStatic || selfType != null || staticOwner != null;
 
-			SetVisibility (method.Visibility);
+			SetVisibility (visibility ?? method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
 			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
@@ -41,28 +47,24 @@ namespace generator.SourceWriters
 				parameters.Add (p);
 
 			// The generated names must not collide with Kotlin parameter names.
-			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
-			string GetFreeName (string name)
-			{
-				while (!names.Add (name))
-					name = "_" + name;
-				return name;
-			}
-			var self = GetFreeName ("self");
-			var token = GetFreeName ("cancellationToken");
-			var continuation = GetFreeName ("__continuation");
-			var value = GetFreeName ("__value");
+			var names = GetNameAllocator (parameters, opt);
+			var self = names ("self");
+			var token = names ("cancellationToken");
+			var continuation = names ("__continuation");
+			var value = names ("__value");
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			this.AddMethodParameters (parameters, opt);
+			if (staticOwner != null)
+				Parameters [0].IsExtension = true;
 			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
 			var args = parameters.GetCall (opt);
 			if (args.Length > 0)
 				args += ", ";
 			args += continuation;
-			var target = selfType != null ? $"{self}.{method.AdjustedName}" : method.AdjustedName;
+			var target = selfType != null ? $"{self}.{method.AdjustedName}" : staticOwner != null ? $"{staticOwner}.{targetMethodName ?? method.AdjustedName}" : method.AdjustedName;
 			var invoke = $"{continuation} => {target} ({args})";
 
 			var result = GetResult (method.KotlinSuspendReturnType, value, opt);
@@ -83,9 +85,21 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
 		}
 
-		// Maps the Kotlin result type (e.g. `kotlin/Int?`) to a C# type, and an expression that converts `value` to it.
+		// Returns a function that gives names that do not collide with the parameter names, or with each other.
+		internal static Func<string, string> GetNameAllocator (IEnumerable<Parameter> parameters, CodeGenerationOptions opt)
+		{
+			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
+			return name => {
+				while (!names.Add (name))
+					name = "_" + name;
+				return name;
+			};
+		}
+
+		// Maps a Kotlin type (e.g. `kotlin/Int?`) to a C# type. `Convert` converts the `Java.Lang.Object` named `value`
+		// to the C# type, and `ToJava` converts the C# value named `value` back to a `Java.Lang.Object`.
 		// Returns a null type for `kotlin/Unit`, which becomes a non-generic `Task`.
-		static (string Type, string Convert) GetResult (string kotlinType, string value, CodeGenerationOptions opt)
+		internal static (string Type, string Convert, string ToJava) GetResult (string kotlinType, string value, CodeGenerationOptions opt, bool unitAsType = false)
 		{
 			var nullable = kotlinType.EndsWith ("?", StringComparison.Ordinal);
 			var name = nullable ? kotlinType.Substring (0, kotlinType.Length - 1) : kotlinType;
@@ -104,22 +118,29 @@ namespace generator.SourceWriters
 			};
 			if (primitive.type != null)
 				return (nullable ? primitive.type + "?" : primitive.type,
-					$"{JavaCast ($"global::Java.Lang.{primitive.box}", value)}{deref}.{primitive.getter} ()");
+					$"{JavaCast ($"global::Java.Lang.{primitive.box}", value)}{deref}.{primitive.getter} ()",
+					nullable ? $"{value}.HasValue ? new global::Java.Lang.{primitive.box} ({value}.Value) : null" : $"new global::Java.Lang.{primitive.box} ({value})");
 
-			if (name == "kotlin/Unit" && !nullable)
-				return (null, null);
+			if (name == "kotlin/Unit" && !nullable) {
+				if (!unitAsType)
+					return (null, null, null);
+				var type = KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit");
+				return (type, JavaCast (type, value), value);
+			}
 
 			var reference_nullable = nullable ? opt.NullableOperator : "";
 			if (name == "kotlin/String")
-				return ("string" + reference_nullable, $"{value}{deref}.ToString ()" + (nullable ? "" : opt.NullForgivingOperator));
+				return ("string" + reference_nullable, $"{value}{deref}.ToString ()" + (nullable ? "" : opt.NullForgivingOperator), $"(global::Java.Lang.Object{opt.NullableOperator}) {value}");
 
 			// Inline classes are boxed in this position; generic, invalid or non-public types are not generated.
 			if (opt.SymbolTable.Lookup (name.Replace ('/', '.')) is GenBase { IsValid: true, IsGeneric: false, RawVisibility: "public" } gen && gen is not ClassGen { IsKotlinInlineClass: true }) {
 				var type = opt.GetOutputName (gen.FullName);
-				return (type + reference_nullable, JavaCast (type, value) + (nullable ? "" : opt.NullForgivingOperator));
+				// Interfaces and `Throwable` subclasses do not inherit `Java.Lang.Object`.
+				return (type + reference_nullable, JavaCast (type, value) + (nullable ? "" : opt.NullForgivingOperator),
+					gen is InterfaceGen || gen.IsThrowable () ? JavaCast ("global::Java.Lang.Object", value) + (nullable ? "" : opt.NullForgivingOperator) : value);
 			}
 
-			return ("global::Java.Lang.Object" + reference_nullable, value);
+			return ("global::Java.Lang.Object" + reference_nullable, value, value);
 		}
 
 		static string JavaCast (string type, string value) => $"global::Android.Runtime.Extensions.JavaCast<{type}> ({value})";

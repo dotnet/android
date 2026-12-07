@@ -201,9 +201,9 @@ namespace generatortests
 		}
 
 		// The test output has no file headers, so add what generated files start with.
-		static void AssertCompiles (string output)
+		internal static void AssertCompiles (string output, string ns = "Com.Example")
 		{
-			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Com.Example {\n" + output + "\n}";
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace " + ns + " {\n" + output + "\n}";
 			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
 			Assert.IsFalse (hasErrors, errors);
 		}
@@ -243,6 +243,13 @@ namespace generatortests
 				"<class abstract='false' deprecated='not deprecated' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />" +
 				"<interface deprecated='not deprecated' name='CharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;' />" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='Integer' static='false' visibility='public' jni-signature='Ljava/lang/Integer;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='StringBuilder' static='false' visibility='public' jni-signature='Ljava/lang/StringBuilder;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Long' static='false' visibility='public' jni-signature='Ljava/lang/Long;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Boolean' static='false' visibility='public' jni-signature='Ljava/lang/Boolean;' />" +
+				"</package><package name='kotlin.jvm.functions' jni-name='kotlin/jvm/functions'>" +
+				"<interface deprecated='not deprecated' name='Function0' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function0;'><typeParameters><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function1' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function1;'><typeParameters><typeParameter name='P1' /><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function2' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function2;'><typeParameters><typeParameter name='P1' /><typeParameter name='P2' /><typeParameter name='R' /></typeParameters></interface>" +
 				"</package><package name='java.util' jni-name='java/util'>" +
 				"<interface deprecated='not deprecated' name='List' static='false' visibility='public' jni-signature='Ljava/util/List;'>" +
 				"<typeParameters><typeParameter name='E' /></typeParameters>" +
@@ -276,9 +283,9 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false)
 		{
-			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods };
+			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
 			var sb = new System.Text.StringBuilder ();
 			var writer = new StringWriter (sb);
 			var generator = new JavaInteropCodeGenerator (writer, options);

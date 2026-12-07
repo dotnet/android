@@ -43,6 +43,10 @@ ms.date: 04/11/2024
 
 + [JAVAC0000](javac0000.md): Generic Java compiler error
 
+## XAGRDLxxxx: Gradle
+
++ [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
+
 ## XA0xxx: Environment issue or missing tooling
 
 + [XA0000](xa0000.md): Unhandled exception or error in an MSBuild task.

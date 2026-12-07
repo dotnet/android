@@ -1,4 +1,5 @@
 ﻿using Microsoft.Build.Framework;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -62,7 +63,14 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 				tasks [i] = TTask.Run (() => ExtractFile (sourceFile.ItemSpec, relativeDestDir, destFolder, enc, filesToExtract));
 			}
 
-			TTask.WaitAll (tasks);
+			try {
+				TTask.WaitAll (tasks);
+			} catch (AggregateException e) {
+				// Log an error instead of crashing, so `ContinueOnError` callers see `MSBuildLastTaskResult=false`.
+				foreach (var inner in e.Flatten ().InnerExceptions) {
+					Log.LogErrorFromException (inner);
+				}
+			}
 
 			return !Log.HasLoggedErrors;
 		}

@@ -15,14 +15,14 @@ on:
         description: Script to run (leave blank for random)
         options:
         - ""
-        - "00-todo-fixme-hack"
+        - "00-missing-xa-message-docs"
         - "01-nullable-reference-types"
         - "02-null-forgiving-operator"
         - "03-region-directives"
         - "04-missing-xml-docs"
         - "05-general-mistakes"
         - "06-completely-dead-code"
-        - "07-stale-xamarin-references"
+        - "07-multithreaded-task-migration"
         - "08-string-literal-error-messages"
         required: false
         type: choice
@@ -92,24 +92,39 @@ steps:
     mkdir -p /tmp/gh-aw/agent
     SCRIPT_DIR=".github/workflows/nightly-fix-finder"
     if [ -n "$INPUT_SCRIPT" ]; then
-      SCRIPT_PATH="$SCRIPT_DIR/${INPUT_SCRIPT}.sh"
-      if [ ! -f "$SCRIPT_PATH" ]; then
-        echo "❌ Requested script not found: $SCRIPT_PATH" >&2
+      SCRIPT_PATHS="$SCRIPT_DIR/${INPUT_SCRIPT}.sh"
+      if [ ! -f "$SCRIPT_PATHS" ]; then
+        echo "❌ Requested script not found: $SCRIPT_PATHS" >&2
         exit 1
       fi
     else
-      SCRIPT_PATH=$(find "$SCRIPT_DIR" -maxdepth 1 -name '*.sh' -type f | shuf -n 1)
-      if [ -z "$SCRIPT_PATH" ]; then
+      SCRIPT_PATHS=$(find "$SCRIPT_DIR" -maxdepth 1 -name '*.sh' -type f | shuf)
+      if [ -z "$SCRIPT_PATHS" ]; then
         echo "❌ No scripts found in $SCRIPT_DIR — nothing to run." >&2
         exit 1
       fi
     fi
-    SCRIPT_NAME=$(basename "$SCRIPT_PATH" .sh)
-    {
-      echo "## Selected Script: $SCRIPT_NAME"
-      echo ""
-      bash -o pipefail "$SCRIPT_PATH"
-    } > /tmp/gh-aw/agent/scan-results.md
+    # A script exits 78 when it finds no candidates. For a random run, try the
+    # next script. If all scripts exit 78, keep the last output so the agent
+    # records a noop. Any other nonzero exit code fails this step.
+    for SCRIPT_PATH in $SCRIPT_PATHS; do
+      SCRIPT_NAME=$(basename "$SCRIPT_PATH" .sh)
+      STATUS=0
+      {
+        echo "## Selected Script: $SCRIPT_NAME"
+        echo ""
+        bash -o pipefail "$SCRIPT_PATH"
+      } > /tmp/gh-aw/agent/scan-results.md || STATUS=$?
+      if [ "$STATUS" -eq 78 ]; then
+        echo "⏭️ Script $SCRIPT_NAME found no candidates"
+        continue
+      fi
+      if [ "$STATUS" -ne 0 ]; then
+        echo "❌ Script $SCRIPT_NAME failed with exit code $STATUS" >&2
+        exit "$STATUS"
+      fi
+      break
+    done
     echo "✅ Script $SCRIPT_NAME complete → /tmp/gh-aw/agent/scan-results.md"
 description: Nightly scan that implements one random code improvement and opens a PR
 model: gpt-6.1-sol
@@ -220,6 +235,12 @@ severity, and control flow, scores at least 8 for safety and 8 for scope. Treat
 the required resource, checked-in resource accessor, source call site, and XA
 message documentation as one cohesive fix.
 
+For `07-multithreaded-task-migration`, a change that migrates exactly one task
+from the scan data, keeps its parameters, outputs, messages, and `.targets`
+usage the same, and builds with no task analyzer errors, scores at least 6 for
+safety. Score below 6 if the task calls a helper in another assembly that you
+could not confirm is thread-safe.
+
 If the proposal scores below either bar, call `noop` with a message that includes the score breakdown and why you declined. Do not modify files.
 
 ## Phase 4: Implement and Validate
@@ -230,9 +251,10 @@ Implement the fix yourself:
 2. Follow all repository instructions and existing style. Never modify generated files, non-English localization files, or unrelated code. The only generated-file exception is a checked-in `Resources.Designer.cs` accessor required by `08-string-literal-error-messages`; change only the accessor for the new English resource.
 3. Add or update a focused test when behavior changes or a regression test is practical.
 4. Choose validation based on the files changed:
-   - For prose or link-only changes confined to `README.md` and/or `Documentation/**/*.md`, skip toolchain preparation because no compiled output is affected. Run `git diff --check` and verify every changed URL with `curl -fsSIL --max-redirs 5`.
+   - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check` and verify every changed URL with `curl -fsSIL --max-redirs 5`.
    - For `03-region-directives`, remove only matching `#region` / `#endregion` lines; never replace their labels with comments. Skip toolchain preparation and compilation only if the complete diff consists of those removed lines. Run `git diff --check` and inspect `git diff --unified=0` against the original files to verify every other source line is unchanged and no unmatched directive remains. These paired directives affect editor folding, not executable code. If anything else changes, revert those changes before validating or call `noop`.
-   - For every other change, bootstrap the repository toolchain with `AndroidSdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-sdk" AndroidNdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-ndk" ./build.sh Prepare`. Setting these MSBuild properties directly keeps preparation out of the hosted runner's read-only preinstalled Android SDK; `ANDROID_HOME` does not control the repository's preparation path. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling.
+   - For every other change, bootstrap the repository toolchain with `AndroidSdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-sdk" AndroidNdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-ndk" ./build.sh Prepare`. Setting these MSBuild properties directly keeps preparation out of the hosted runner's read-only preinstalled Android SDK; `ANDROID_HOME` does not control the repository's preparation path. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling. This applies to every category, including `02-null-forgiving-operator` and `04-missing-xml-docs`: running `Prepare` and `./dotnet-local.sh` in this checkout is allowed and expected. Do not decline a fix because you think the build would change the environment.
+   - A failure is caused by your fix only if the same command passes on the unchanged code. Before you decline, run the failing command again with your changes stashed (`git stash push --include-untracked`, run, `git stash pop`). If it fails the same way without your changes, the failure comes from the environment. Examples: a multi-target project that fails with `CS2001` because a `PublicAPI/<tfm>/PublicAPI.*.txt` file for a target framework is missing, or a test that depends on the JDK or Android SDK of the runner. In that case, build only the target frameworks that work (for example `-p:TargetFramework=netstandard2.0`), run only the tests that cover your change, and list the environment failures in the PR `Validation` section.
    A PR requires successful applicable validation. If the fix cannot be validated in this environment, revert only your own changes and call `noop`.
 5. Review `git diff` for accidental or unrelated edits.
 6. Commit the final changes with a concise message ending in:
@@ -285,7 +307,8 @@ The fix-finder is intentionally easy to extend:
 2. Add the script name (without `.sh`) to the `workflow_dispatch` → `script` → `options` list at the top of this file so it appears in the GitHub Actions UI dropdown
 3. Print a `GUIDANCE` heredoc first (what to look for / how to implement / what NOT to change)
 4. Print `## Scan Data` followed by your grep/find output
-5. Run `gh aw compile` to regenerate `nightly-fix-finder.lock.yml`
+5. If the script finds no candidates, print `None found` and `exit 78`. The nightly run then tries a different script, so empty categories do not cause noop runs. Any other nonzero exit code fails the run.
+6. Run `gh aw compile` to regenerate `nightly-fix-finder.lock.yml`
 
 The nightly `shuf` picks up the new script automatically; updating the dropdown is only needed for manual dispatch.
 
@@ -297,5 +320,5 @@ You **MUST** end by calling exactly one safe output tool:
 - **`noop`**: When no actionable improvement was found, or the proposal scored below the gate
 
 ```json
-{"noop": {"message": "Script 00-todo-fixme-hack: candidate scored 18/30 (actionability=8, safety=4, scope=6) — safety below threshold, declined."}}
+{"noop": {"message": "Script 05-general-mistakes: candidate scored 18/30 (actionability=8, safety=4, scope=6) — safety below threshold, declined."}}
 ```
