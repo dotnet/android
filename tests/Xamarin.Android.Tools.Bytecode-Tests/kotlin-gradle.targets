@@ -10,42 +10,15 @@
       .class files as resources (Bytecode-Tests and generator-Tests). Each
       project writes to its own obj/ directory so parallel solution builds
       don't race over the same Gradle output directory.
+
+      Every top-level class in the xat.bytecode.tests package is embedded with
+      LogicalName="$(TestKotlinGradleResourcePrefix)<ClassName>.class", so a new
+      Kotlin fixture does not need new lines here or in the importing projects.
+      Classes in sub-packages must be embedded explicitly by the importing project.
   -->
 
   <ItemGroup>
     <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)kotlin-gradle\src\**\*.kt;$(MSBuildThisFileDirectory)kotlin-gradle\*.gradle.kts" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Widgets.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyColor.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyAlpha.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyDp.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Nullability.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AmbiguousOverloads.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DefaultArguments.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendFunctions.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendCallback.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKt.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKtExtensions.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\CompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorNameCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorParameterCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorTypeNameCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyMiddle.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InlineCompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\NamespaceCompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InstanceAndCompanionBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InstanceAndCompanionDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionMiddle.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\a\Widget.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\b\Widget.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionTypes.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionCallback.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataPoint.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataUnit.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataDeconstruct.class" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -53,6 +26,9 @@
     <_TestKotlinGradleOutputDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\classes'))</_TestKotlinGradleOutputDir>
     <_TestKotlinGradleBuildDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\build'))</_TestKotlinGradleBuildDir>
     <_TestKotlinGradleProjectCacheDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\project-cache'))</_TestKotlinGradleProjectCacheDir>
+    <_TestKotlinGradleStampFile>$(IntermediateOutputPath)kotlin-gradle\classes.stamp</_TestKotlinGradleStampFile>
+    <_TestKotlinGradleSourceList>$(IntermediateOutputPath)kotlin-gradle\sources.txt</_TestKotlinGradleSourceList>
+    <PrepareResourcesDependsOn>_AddKotlinGradleEmbeddedResources;$(PrepareResourcesDependsOn)</PrepareResourcesDependsOn>
     <!--
         This target is imported by two projects (Xamarin.Android.Tools.Bytecode-Tests
         and generator-Tests) that build in parallel during the solution build. Gradle is
@@ -68,12 +44,26 @@
     <_KotlinGradleUserHome Condition=" '$(_KotlinGradleUserHome)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\.gradle'))</_KotlinGradleUserHome>
   </PropertyGroup>
 
+  <!-- Rerun Gradle when a .kt file is added or deleted, not only when one changes. -->
+  <Target Name="_WriteKotlinGradleSourceList">
+    <WriteLinesToFile File="$(_TestKotlinGradleSourceList)" Lines="@(TestKotlinGradleSource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
   <Target Name="BuildKotlinGradleProject"
-        BeforeTargets="BeforeCompile"
-        Inputs="@(TestKotlinGradleSource)"
-        Outputs="@(TestKotlinGradleOutput)">
+        DependsOnTargets="_WriteKotlinGradleSourceList"
+        Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
+        Outputs="$(_TestKotlinGradleStampFile)">
     <Exec Command="&quot;$(GradleWPath)&quot; $(GradleArgs) --project-cache-dir &quot;$(_TestKotlinGradleProjectCacheDir)&quot; -p &quot;$(_KotlinGradleProjectDir)&quot; -PkotlinBuildDir=&quot;$(_TestKotlinGradleBuildDir)&quot; -PkotlinClassesDir=&quot;$(_TestKotlinGradleOutputDir)&quot; classes"
           EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome);GRADLE_USER_HOME=$(_KotlinGradleUserHome)" />
+    <Touch Files="$(_TestKotlinGradleStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <!-- The .class files exist only after Gradle runs, so collect them in a target, before resource names are assigned. -->
+  <Target Name="_AddKotlinGradleEmbeddedResources" DependsOnTargets="BuildKotlinGradleProject">
+    <ItemGroup>
+      <_TestKotlinGradleClass Include="$(_TestKotlinGradleOutputDir)\xat\bytecode\tests\*.class" />
+      <EmbeddedResource Include="@(_TestKotlinGradleClass)" LogicalName="$(TestKotlinGradleResourcePrefix)%(Filename)%(Extension)" />
+    </ItemGroup>
   </Target>
 
 </Project>
