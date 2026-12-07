@@ -11,7 +11,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests.Tasks {
 
 	[TestClass]
-	[DoNotParallelize]
 	public class AndroidNdkToolsTests : BaseTest {
 
 		List<BuildErrorEventArgs> errors;

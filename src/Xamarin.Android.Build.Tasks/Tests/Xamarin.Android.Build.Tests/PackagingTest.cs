@@ -769,7 +769,6 @@ string.Join ("\n", packages.Select (x => metaDataTemplate.Replace ("%", x.Id))) 
 		}
 
 		[TestMethod]
-		[DoNotParallelize]
 		public void ExportAttributeBuildDoesNotPackageLegacyHelper ()
 		{
 			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;

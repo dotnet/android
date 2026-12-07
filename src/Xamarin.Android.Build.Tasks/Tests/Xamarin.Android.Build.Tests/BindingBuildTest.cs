@@ -298,7 +298,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[DynamicData (nameof (Get_ClassParseOptions))]
-		[DoNotParallelize]
 		public void BuildLibraryZipBindingLibraryWithAarOfJar (string classParser, AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
