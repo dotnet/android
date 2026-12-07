@@ -94,7 +94,8 @@ declaring interface, including when several superinterfaces are inherited. The
 global field rules also keep otherwise unused Java-only interfaces that declare
 public static fields, which can reduce shrinking. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
-classes and their members, plus View constructors used by
+classes and their members, the Kotlin `Result$Failure` wrapper and exception
+field used by generated suspend bindings, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
 keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
