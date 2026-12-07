@@ -403,6 +403,7 @@ namespace MonoDroid.Generation
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
+				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,
 				PropertyNameOverride = elem.XGetAttribute ("propertyName"),
 				Return = elem.XGetAttribute ("return"),
 				ReturnNotNull = elem.XGetAttribute ("return-not-null") == "true",
