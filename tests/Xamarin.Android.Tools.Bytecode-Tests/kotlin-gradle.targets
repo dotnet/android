@@ -1,79 +1,87 @@
 <Project>
 
   <!--
-      Shared MSBuild target for compiling the real Kotlin/Gradle fixture in
-      tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle/ using the Gradle
-      executable configured by GradleWPath. Gradle downloads Kotlin on first run,
-      so the resulting .class files do not need to be committed to source control.
-
-      This file is imported by any test project that embeds the resulting
-      .class files as resources (Bytecode-Tests and generator-Tests). Each
-      project writes to its own obj/ directory so parallel solution builds
-      don't race over the same Gradle output directory.
+      Both test projects reference gradle-kotlin and embed the same class files.
+      The solution's tools composite compiles the fixture first. Direct test
+      builds compile it through gradle-kotlin without Android SDK dependencies.
   -->
 
-  <ItemGroup>
-    <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)kotlin-gradle\src\**\*.kt;$(MSBuildThisFileDirectory)kotlin-gradle\*.gradle.kts" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Widgets.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyColor.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyAlpha.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyDp.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Nullability.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AmbiguousOverloads.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DefaultArguments.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendFunctions.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\SuspendCallback.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKt.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\ExtensionsKtExtensions.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\CompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorNameCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorParameterCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AccessorTypeNameCollision.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyMiddle.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractPropertyDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InlineCompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\NamespaceCompanionHost.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InstanceAndCompanionBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\InstanceAndCompanionDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionBase.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionMiddle.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AbstractMethodCompanionDerived.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\a\Widget.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\b\Widget.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionTypes.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\FunctionCallback.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataPoint.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataUnit.class" />
-    <TestKotlinGradleOutput Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\DataDeconstruct.class" />
-  </ItemGroup>
-
   <PropertyGroup>
-    <_KotlinGradleProjectDir>$(MSBuildThisFileDirectory)kotlin-gradle</_KotlinGradleProjectDir>
-    <_TestKotlinGradleOutputDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\classes'))</_TestKotlinGradleOutputDir>
-    <_TestKotlinGradleBuildDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\build'))</_TestKotlinGradleBuildDir>
-    <_TestKotlinGradleProjectCacheDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\project-cache'))</_TestKotlinGradleProjectCacheDir>
-    <!--
-        This target is imported by two projects (Xamarin.Android.Tools.Bytecode-Tests
-        and generator-Tests) that build in parallel during the solution build. Gradle is
-        launched in no-daemon mode, which still forks a short-lived "single-use daemon"
-        to honour the build's JVM settings. When both invocations share the default Gradle
-        user home (~/.gradle) they race over the same daemon registry and loopback ports,
-        which manifests as "Timeout waiting to connect to the Gradle daemon" on slower CI
-        agents. Point GRADLE_USER_HOME at each project's own obj/ directory so the two
-        daemons are fully isolated. The Gradle build and project-cache directories also
-        contain mutable state, so keep those in the importing project's obj/ directory.
-        This also ensures all generated state is removed by Clean.
-    -->
-    <_KotlinGradleUserHome Condition=" '$(_KotlinGradleUserHome)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)kotlin-gradle\.gradle'))</_KotlinGradleUserHome>
+    <_TestKotlinGradleOutputDir>$(MSBuildThisFileDirectory)kotlin-gradle\build\classes\</_TestKotlinGradleOutputDir>
   </PropertyGroup>
 
-  <Target Name="BuildKotlinGradleProject"
-        BeforeTargets="BeforeCompile"
-        Inputs="@(TestKotlinGradleSource)"
-        Outputs="@(TestKotlinGradleOutput)">
-    <Exec YieldDuringToolExecution="true" Command="&quot;$(GradleWPath)&quot; $(GradleArgs) --project-cache-dir &quot;$(_TestKotlinGradleProjectCacheDir)&quot; -p &quot;$(_KotlinGradleProjectDir)&quot; -PkotlinBuildDir=&quot;$(_TestKotlinGradleBuildDir)&quot; -PkotlinClassesDir=&quot;$(_TestKotlinGradleOutputDir)&quot; classes"
-          EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome);GRADLE_USER_HOME=$(_KotlinGradleUserHome)" />
+  <ItemGroup>
+    <TestKotlinGradleSource Include="$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)kotlin-gradle\src\**\*.kt;$(MSBuildThisFileDirectory)kotlin-gradle\*.gradle.kts;$(MSBuildThisFileDirectory)kotlin-gradle\gradle.properties" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\Widgets.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyColor.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyAlpha.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyDp.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\Nullability.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AmbiguousOverloads.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DefaultArguments.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\SuspendFunctions.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\SuspendCallback.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ExtensionsKt.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ExtensionsKtExtensions.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionHost.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorNameCollision.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorParameterCollision.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorTypeNameCollision.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractPropertyBase.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractPropertyMiddle.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractPropertyDerived.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InlineCompanionHost.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\NamespaceCompanionHost.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InstanceAndCompanionBase.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InstanceAndCompanionDerived.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractMethodCompanionBase.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractMethodCompanionMiddle.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractMethodCompanionDerived.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\a\Widget.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\b\Widget.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\FunctionTypes.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\FunctionCallback.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DataPoint.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DataUnit.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DataDeconstruct.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ColorCallback.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DefaultArgumentsKt.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DefaultArgumentsInterface.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\DefaultArgumentsChild.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ExtensionTarget.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionHost$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorNameCollision$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorParameterCollision$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AccessorTypeNameCollision$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractPropertyMiddle$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InlineCompanionHost$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\NamespaceCompanionHost$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InstanceAndCompanionBase$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\InstanceAndCompanionDerived$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractMethodCompanionBase$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractMethodCompanionDerived$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractPropertyDerived$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\NamedCompanionHost.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\NamedCompanionHost$Factory.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionBase.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionBase$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionDerived.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionDerived$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionInterface.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\CompanionInterface$Companion.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\Singleton.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\RegularRunner.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\SuspendRunner.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AbstractRunner.class" />
+    <TestKotlinGradleOutput Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\FunctionTypesKt.class" />
+  </ItemGroup>
+
+  <!-- Kotlin can leave unchanged classes untouched after an incremental compile. -->
+  <Target Name="_TouchKotlinGradleOutputs"
+      AfterTargets="_BuildGradleProjects;BuildKotlinGradleProject"
+      Inputs="@(TestKotlinGradleSource)"
+      Outputs="@(TestKotlinGradleOutput)">
+    <Touch Files="@(TestKotlinGradleOutput)" />
   </Target>
 
 </Project>

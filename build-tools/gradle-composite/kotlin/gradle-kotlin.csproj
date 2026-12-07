@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <Import Project="..\..\..\Configuration.props" />
+  <Import Project="..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
+
+  <!-- The solution's tools composite normally produces these files first. -->
+  <Target Name="BuildKotlinGradleProject"
+      BeforeTargets="Build"
+      Inputs="@(TestKotlinGradleSource)"
+      Outputs="@(TestKotlinGradleOutput)">
+    <Exec
+        Command="&quot;$(GradleWPath)&quot; $(GradleArgs) :kotlin-inline-class-fixtures:classes"
+        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
+        WorkingDirectory="$(MSBuildThisFileDirectory).."
+        YieldDuringToolExecution="true"
+    />
+  </Target>
+
+  <Target Name="_CleanKotlinGradleProject" BeforeTargets="Clean">
+    <RemoveDir Directories="$(MSBuildThisFileDirectory)..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle\build" />
+  </Target>
+</Project>

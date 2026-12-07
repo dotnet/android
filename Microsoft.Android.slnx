@@ -8,6 +8,10 @@
     <Project Path="build-tools/api-merge/api-merge.csproj" />
     <Project Path="build-tools/api-xml-adjuster/api-xml-adjuster.csproj" />
     <Project Path="build-tools/create-android-api/create-android-api.csproj" />
+    <Project Path="build-tools/gradle-composite/kotlin/gradle-kotlin.csproj">
+      <!-- Order Gradle calls here without adding Android SDK dependencies to standalone tooling tests. -->
+      <BuildDependency Project="build-tools/gradle-composite/tools/gradle-tools.csproj" />
+    </Project>
     <Project Path="build-tools/gradle-composite/runtime/gradle-runtime.csproj" />
     <Project Path="build-tools/gradle-composite/tools/gradle-tools.csproj" />
     <Project Path="build-tools/jnienv-gen/jnienv-gen.csproj" />
