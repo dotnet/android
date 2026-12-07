@@ -1,3 +1,11 @@
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.ModuleDependency
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.attributes.Category
+
 /**
  * This is a generated file used by the .NET for Android build process to override the build output directory of a Gradle project.
  * See:
@@ -50,6 +58,93 @@ gradle.projectsLoaded {
 					else file("$buildDir/projects/${path.trimStart(':').replace(':', '/')}")
 				layout.buildDirectory.set(directory)
 			}
+		}
+	}
+}
+
+// Custom init scripts keep the original assemble task. Only the SDK script selects
+// netAndroidBuild, after the user's plugins and configurations are available.
+gradle.beforeProject {
+	val properties = gradle.startParameter.projectProperties
+	val requested = properties["netAndroidAssembleTask"] ?: return@beforeProject
+	val taskPath = if (requested.startsWith(":")) requested else ":$requested"
+	val modulePath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
+	val target = this
+	if (target.path != modulePath) return@beforeProject
+	val configuration = taskPath.substringAfterLast(':').removePrefix("assemble")
+	val variant = configuration.replaceFirstChar { it.lowercaseChar() }
+	val apiModules = mutableSetOf<String>()
+	// Capture declarations before AGP adds defaults such as Kotlin's standard library.
+	afterEvaluate {
+		apiModules.addAll(target.configurations.filter {
+			it.name == "api" || it.name == "${variant}Api" ||
+				(it.name.endsWith("Api") && variant.startsWith(it.name.removeSuffix("Api"), ignoreCase = true))
+		}.flatMap { it.dependencies }.filterIsInstance<ModuleDependency>()
+			.filter {
+				val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
+				category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM && it !is ProjectDependency
+			}.map { "${it.group}:${it.name}" })
+	}
+	plugins.withId("com.android.library") {
+		afterEvaluate {
+			val resolve = properties["netAndroidResolveDependencies"] != "false"
+			val sourceDirectory = target.file("src")
+			val hasSources = sourceDirectory.exists() && sourceDirectory.walkTopDown().any { it.isFile }
+			val runtime = target.configurations.getByName("${variant}RuntimeClasspath")
+			val hasProjectDependencies = runtime.allDependencies.any { it is ProjectDependency }
+			val assemble = !resolve || hasSources || hasProjectDependencies
+			val artifacts = runtime.incoming.artifactView { lenient(false) }.artifacts
+			val content = if (!resolve) target.providers.provider { """{"schemaVersion":1,"outputs":[]}""" }
+			else artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
+				val libraries = resolved.filter { it.file.extension == "jar" || it.file.extension == "aar" }
+				fun key(id: ModuleComponentIdentifier) = "${id.group}:${id.module}"
+				val artifactModules = libraries.mapNotNull { (it.id.componentIdentifier as? ModuleComponentIdentifier)?.let(::key) }.toSet()
+				val bound = mutableSetOf<String>()
+				for (dependency in root.dependencies.filterIsInstance<ResolvedDependencyResult>()) {
+					val selector = dependency.requested as? ModuleComponentSelector ?: continue
+					if (dependency.isConstraint || "${selector.group}:${selector.module}" !in apiModules) continue
+					val component = dependency.selected
+					val id = component.id as? ModuleComponentIdentifier ?: continue
+					bound.add(key(id))
+					// A metadata-only KMP component can forward to one platform module,
+					// but ordinary transitive dependencies must remain unbound.
+					if (key(id) !in artifactModules) {
+						val children = component.dependencies.filterIsInstance<ResolvedDependencyResult>().filter { !it.isConstraint }
+						if (children.size == 1) {
+							val redirected = children.single().selected.id as? ModuleComponentIdentifier
+							if (redirected != null && redirected.group == id.group &&
+								redirected.module in setOf("${id.module}-android", "${id.module}-jvm")) {
+								bound.add(key(redirected))
+							}
+						}
+					}
+				}
+				val dependencies = libraries.sortedBy { it.file.absolutePath }.mapNotNull { artifact ->
+					val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
+					if (id == null) null else mapOf(
+						"path" to artifact.file.absolutePath,
+						"kind" to artifact.file.extension,
+						"origin" to "dependency",
+						"bind" to (key(id) in bound),
+						"javaArtifact" to "${id.group}:${id.module}:${id.version}"
+					)
+				}
+				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble, "outputs" to dependencies))
+			}
+			val manifest = target.file(properties.getValue("netAndroidDependencyManifest"))
+			target.tasks.register("netAndroidBuild") {
+				if (assemble) {
+					dependsOn("assemble$configuration")
+				}
+				if (resolve) inputs.files(artifacts.artifactFiles)
+				inputs.property("dependencyManifest", content)
+				outputs.file(manifest)
+				doLast {
+					manifest.parentFile.mkdirs()
+					manifest.writeText(content.get())
+				}
+			}
+			gradle.startParameter.setTaskNames(listOf(if (modulePath == ":") ":netAndroidBuild" else "$modulePath:netAndroidBuild"))
 		}
 	}
 }

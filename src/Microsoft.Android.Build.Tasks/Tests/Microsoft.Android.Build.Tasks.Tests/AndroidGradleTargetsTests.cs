@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Xml.Linq;
 using System.Collections.Generic;
 using Microsoft.Android.Tasks;
@@ -15,6 +16,255 @@ namespace Xamarin.Android.Build.Tests;
 [DoNotParallelize]
 public class AndroidGradleTargetsTests : BaseTest
 {
+	[TestMethod]
+	[DataRow ("library", "1.0", false, false, "")]
+	[DataRow ("library", "1.0", true, true, "XAGRDL1004")]
+	[DataRow ("library", "1.1", true, true, "XAGRDL1004")]
+	[DataRow ("library", "1.0", false, true, "")]
+	[DataRow ("reference", "1.0", true, true, "XAGRDL1004")]
+	[DataRow ("package", "1.0", false, true, "XAGRDL1004")]
+	[DataRow ("library", "0.9", true, false, "XAGRDL1003")]
+	[DataRow ("maven", "1.1", false, false, "")]
+	[DataRow ("maven", "0.9", false, false, "XAGRDL1003")]
+	[DataRow ("unpacked", "1.1", false, true, "")]
+	public void ResolveGradleDependencies (string existingKind, string existingVersion, bool existingBind, bool bind, string diagnostic)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			string jar = Path.Combine (directory, "dependency.jar");
+			string existingJar = Path.Combine (directory, "existing.jar");
+			File.WriteAllText (jar, "");
+			File.WriteAllText (existingJar, "");
+			string results = Path.Combine (directory, ResolveAndroidGradleOutputs.ResultsFileName);
+			File.WriteAllText (results, JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind, javaArtifact = "example:dependency:1.0" } },
+			}));
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", directory);
+			// Dependency-only consumers must still resolve dependencies.
+			project.SetMetadata ("CreateAndroidLibrary", "false");
+			bool isLibrary = existingKind is "library" or "unpacked";
+			var existing = new TaskItem (isLibrary ? existingJar : existingKind == "maven" ? "example:dependency" : "Example.Binding");
+			existing.SetMetadata ("JavaArtifact", $"example:dependency:{existingVersion}");
+			existing.SetMetadata ("Version", existingVersion);
+			existing.SetMetadata ("Bind", existingBind ? "true" : "false");
+			existing.SetMetadata ("Pack", existingKind == "unpacked" ? "false" : "true");
+			var engine = new MockBuildEngine (Console.Out, [], [], []);
+			var task = new ResolveAndroidGradleOutputs {
+				BuildEngine = engine,
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [project],
+				ExistingAndroidLibraries = isLibrary ? [existing] : [],
+				AndroidMavenLibraries = existingKind == "maven" ? [existing] : [],
+				References = existingKind == "reference" ? [existing] : [],
+				PackageReferences = existingKind == "package" ? [existing] : [],
+				PackTargetsPath = Path.Combine (directory, "Example.Binding.targets"),
+				PackDirectory = "buildTransitive/net12.0-android",
+			};
+			Assert.AreEqual (diagnostic != "XAGRDL1003", task.RunTask ());
+			Assert.AreEqual (diagnostic == "XAGRDL1003" ? 1 : 0, engine.Errors.Count);
+			Assert.AreEqual (diagnostic == "XAGRDL1004" ? 1 : 0, engine.Warnings.Count);
+			if (engine.Errors.Count != 0) {
+				Assert.AreEqual (diagnostic, engine.Errors.Single ().Code);
+			}
+			if (engine.Warnings.Count != 0) {
+				Assert.AreEqual (diagnostic, engine.Warnings.Single ().Code);
+			}
+			bool promoted = isLibrary && !existingBind && bind && diagnostic.Length == 0;
+			var libraries = task.AndroidLibraries;
+			Assert.IsNotNull (libraries);
+			Assert.AreEqual (promoted ? 1 : 0, libraries.Length);
+			if (promoted) {
+				Assert.AreEqual (existingJar, libraries.Single ().ItemSpec);
+				Assert.AreEqual ("true", libraries.Single ().GetMetadata ("Bind"));
+				Assert.AreEqual (existing.GetMetadata ("Pack"), libraries.Single ().GetMetadata ("Pack"));
+				Assert.AreEqual (existing, task.RemovedAndroidLibraries?.Single ());
+			}
+			if (diagnostic != "XAGRDL1003") {
+				var packageFiles = task.PackageFiles;
+				Assert.IsNotNull (packageFiles);
+				Assert.HasCount (2, packageFiles);
+				Assert.IsTrue (packageFiles.All (p => p.GetMetadata ("PackagePath").StartsWith ("buildTransitive/net12.0-android/", StringComparison.Ordinal)));
+				string script = File.ReadAllText (packageFiles.Single (p => p.ItemSpec.EndsWith (".kts", StringComparison.Ordinal)).ItemSpec);
+				if (existingKind is "maven" or "unpacked" or "reference") {
+					Assert.Contains ($"implementation(\"example:dependency:{existingVersion}\")", script);
+				} else {
+					Assert.DoesNotContain ("example:dependency:", script, "A packaged Java payload must not be restored a second time.");
+				}
+				Assert.DoesNotContain (directory, script);
+				var packedTargets = XDocument.Load (packageFiles.Single (p => p.ItemSpec.EndsWith (".targets", StringComparison.Ordinal)).ItemSpec);
+				var packedProject = packedTargets.Descendants ("AndroidGradleProject").First ();
+				Assert.AreEqual ("false", (string) packedProject.Attribute ("CreateAndroidLibrary"));
+				Assert.AreEqual ("true", (string) packedProject.Attribute ("ResolveDependencies"));
+				if (packedTargets.Descendants ("_AndroidGradleProvidedArtifact").SingleOrDefault () is XElement supplied) {
+					var reference = new TaskItem ((string) supplied.Attribute ("Include") ?? "");
+					reference.SetMetadata ("JavaArtifact", (string) supplied.Attribute ("JavaArtifact") ?? "");
+					reference.SetMetadata ("NuGetPackageId", (string) supplied.Attribute ("NuGetPackageId") ?? "");
+					reference.SetMetadata ("_AndroidGradleBindingOnly", (string) supplied.Element ("_AndroidGradleBindingOnly") ?? "");
+					var consumer = new ResolveAndroidGradleOutputs {
+						BuildEngine = engine, TaskEnvironment = task.TaskEnvironment, Projects = [project], References = [reference],
+					};
+					Assert.IsTrue (consumer.RunTask ());
+					Assert.HasCount (existingKind is "unpacked" or "reference" ? 1 : 0, consumer.AndroidLibraries ?? [],
+						"Restore Java only when the package did not include its payload.");
+				}
+			}
+
+			task.ValidateOnly = true;
+			int messages = engine.Messages.Count;
+			Assert.IsTrue (task.RunTask ());
+			Assert.IsNull (task.AndroidLibraries);
+			Assert.IsNull (task.PackageFiles);
+			Assert.AreEqual (messages, engine.Messages.Count);
+			File.Delete (jar);
+			Assert.IsTrue (task.RunTask ());
+			Assert.IsFalse (File.Exists (results));
+			Assert.AreEqual (messages, engine.Messages.Count);
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public void SharedGradleDependenciesPreserveBindingIdentityInPackages (bool reverse)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			string jar = Path.Combine (directory, "dependency.jar");
+			File.WriteAllText (jar, "");
+			var projects = new List<ITaskItem> ();
+			foreach (bool bind in new [] { false, true }) {
+				string output = Path.Combine (directory, bind ? "api" : "implementation");
+				Directory.CreateDirectory (output);
+				File.WriteAllText (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), JsonSerializer.Serialize (new {
+					schemaVersion = 1,
+					outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind, javaArtifact = bind ? "example:dependency:1.0" : "example:dependency:1.1" } },
+				}));
+				var project = new TaskItem (Path.Combine (output, "build.gradle.kts"));
+				project.SetMetadata ("OutputPath", output);
+				project.SetMetadata ("CreateAndroidLibrary", "false");
+				projects.Add (project);
+			}
+			if (reverse) {
+				projects.Reverse ();
+			}
+			var engine = new MockBuildEngine (Console.Out, [], [], []);
+			var task = new ResolveAndroidGradleOutputs {
+				BuildEngine = engine,
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = projects.ToArray (),
+				PackTargetsPath = Path.Combine (directory, "Example.Binding.targets"),
+				PackageId = "Example.Binding",
+			};
+			Assert.IsTrue (task.RunTask ());
+			var libraries = task.AndroidLibraries;
+			Assert.IsNotNull (libraries);
+			Assert.HasCount (1, libraries);
+			Assert.AreEqual ("true", libraries.Single ().GetMetadata ("Bind"));
+			Assert.AreEqual ("false", libraries.Single ().GetMetadata ("Pack"));
+			Assert.AreEqual ("example:dependency", libraries.Single ().GetMetadata ("JavaArtifact"));
+			Assert.AreEqual ("1.1", libraries.Single ().GetMetadata ("JavaVersion"));
+			Assert.IsEmpty (engine.Warnings);
+			var packageFiles = task.PackageFiles;
+			Assert.IsNotNull (packageFiles);
+			var targets = XDocument.Load (packageFiles.Single (p => p.ItemSpec.EndsWith (".targets", StringComparison.Ordinal)).ItemSpec);
+			var artifact = targets.Descendants ("_AndroidGradleProvidedArtifact").Single ();
+			var reference = new TaskItem ((string) artifact.Attribute ("Include") ?? "");
+			reference.SetMetadata ("JavaArtifact", (string) artifact.Attribute ("JavaArtifact") ?? "");
+			reference.SetMetadata ("NuGetPackageId", (string) artifact.Attribute ("NuGetPackageId") ?? "");
+			reference.SetMetadata ("_AndroidGradleBindingOnly", (string) artifact.Element ("_AndroidGradleBindingOnly") ?? "");
+			Assert.AreEqual ("Example.Binding", reference.GetMetadata ("NuGetPackageId"));
+
+			// A repeated resolution must not interpret its own output as another binding.
+			task.ExistingAndroidLibraries = libraries;
+			Assert.IsTrue (task.RunTask ());
+			Assert.HasCount (1, task.AndroidLibraries ?? []);
+			Assert.HasCount (1, task.RemovedAndroidLibraries ?? []);
+			Assert.IsEmpty (engine.Warnings);
+
+			// An app's api dependency reuses the binding advertised by the package.
+			task.ExistingAndroidLibraries = [];
+			task.References = [reference];
+			task.PackTargetsPath = null;
+			Assert.IsTrue (task.RunTask ());
+			Assert.HasCount (1, task.AndroidLibraries ?? []);
+			Assert.AreEqual ("false", task.AndroidLibraries?.Single ().GetMetadata ("Bind"));
+			Assert.AreEqual ("XAGRDL1004", engine.Warnings.Single ().Code);
+
+			var nugetLibrary = new TaskItem (jar);
+			nugetLibrary.SetMetadata ("JavaArtifact", "example:dependency:1.1");
+			nugetLibrary.SetMetadata ("NuGetPackageId", "Existing.Binding");
+			nugetLibrary.SetMetadata ("Pack", "false");
+			task.ExistingAndroidLibraries = [nugetLibrary];
+			Assert.IsTrue (task.RunTask ());
+			Assert.IsEmpty (task.AndroidLibraries ?? [], "An existing NuGet Java payload takes priority over a binding-only package marker.");
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void MergeAndValidateGradleDependencyManifest ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			string output = Path.Combine (directory, "outputs");
+			Directory.CreateDirectory (output);
+			string aar = Path.Combine (output, "library.aar");
+			string jar = Path.Combine (directory, "dependency.jar");
+			File.WriteAllText (aar, "");
+			File.WriteAllText (jar, "");
+			var environment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
+			string manifest = Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName);
+			string results = Path.Combine (directory, ResolveAndroidGradleOutputs.ResultsFileName);
+			File.WriteAllText (manifest, JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind = true, javaArtifact = "example:dependency:1.0" } },
+			}));
+			ResolveAndroidGradleOutputs.Write (results, directory, environment);
+			using (var document = JsonDocument.Parse (File.ReadAllText (results))) {
+				var outputs = document.RootElement.GetProperty ("outputs").EnumerateArray ().ToArray ();
+				Assert.AreEqual (2, outputs.Length);
+				Assert.AreEqual ("project", outputs [0].GetProperty ("origin").GetString ());
+				Assert.AreEqual ("dependency", outputs [1].GetProperty ("origin").GetString ());
+			}
+			var manifestContent = System.Text.Json.Nodes.JsonNode.Parse (File.ReadAllText (manifest)) ??
+				throw new InvalidDataException ("Missing dependency manifest.");
+			manifestContent ["includeProjectOutputs"] = false;
+			File.WriteAllText (manifest, manifestContent.ToJsonString ());
+			ResolveAndroidGradleOutputs.Write (results, directory, environment);
+			using (var document = JsonDocument.Parse (File.ReadAllText (results))) {
+				Assert.AreEqual (jar, document.RootElement.GetProperty ("outputs").EnumerateArray ().Single ().GetProperty ("path").GetString (),
+					"Source-less restore must not reuse a stale project AAR.");
+			}
+			File.Delete (jar);
+			Assert.ThrowsExactly<InvalidDataException> (() => ResolveAndroidGradleOutputs.Write (results, directory, environment));
+			File.WriteAllText (manifest, "{}");
+			Assert.ThrowsExactly<InvalidDataException> (() => ResolveAndroidGradleOutputs.Write (results, directory, environment));
+			File.Delete (manifest);
+			ResolveAndroidGradleOutputs.Write (results, directory, environment);
+			ResolveAndroidGradleOutputs.WriteFiles (results, [aar], environment);
+			// Old schemaVersion 1 entries did not have origin, bind, or javaArtifact.
+			File.WriteAllText (results, JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { path = aar, kind = "aar" } },
+			}));
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", directory);
+			project.SetMetadata ("CreateAndroidLibrary", "true");
+			var task = new ResolveAndroidGradleOutputs { BuildEngine = new MockBuildEngine (Console.Out), TaskEnvironment = environment, Projects = [project] };
+			Assert.IsTrue (task.RunTask ());
+			Assert.AreEqual (aar, task.AndroidLibraries?.Single ().ItemSpec);
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
 	[TestMethod]
 	[DataRow ("", false)]
 	[DataRow ("feature$HOME", false)]
@@ -98,6 +348,7 @@ public class AndroidGradleTargetsTests : BaseTest
 				new XElement ("Import", new XAttribute ("Project", targets)),
 				new XElement ("PropertyGroup", new XElement ("_AGPInitScriptTemplate", initTemplate)),
 				new XElement ("Target", new XAttribute ("Name", "_SetupMSBuildAllProjects")),
+				new XElement ("Target", new XAttribute ("Name", "_MavenRestore")),
 				// Mirrors AndroidPrepareForBuild, which resolves the SDK/JDK only during Build.
 				new XElement ("Target", new XAttribute ("Name", "AndroidPrepareForBuild"),
 					new XElement ("PropertyGroup",
