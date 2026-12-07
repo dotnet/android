@@ -10,12 +10,15 @@ properties that determine build ordering.
 
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
-  <!-- Run PreBuildEvent before Android targets read AndroidManifest.xml, so a pre-build event can create it (XA1018) -->
+  <!-- Run PreBuildEvent after cleanup, but before Android targets read AndroidManifest.xml (XA1018). -->
   <PropertyGroup>
     <_AndroidBuildDependsOn>
-      _CreateOutDirForPreBuildEvent;
-      BuildOnlySettings;
       _SetupMSBuildAllProjects;
+      _CreatePropertiesCache;
+      _CleanIntermediateIfNeeded;
+      BeforeBuild;
+      BuildOnlySettings;
+      PrepareForBuild;
       PreBuildEvent;
       _ValidateLinkMode;
       _CheckNonIdealConfigurations;
@@ -23,8 +26,6 @@ properties that determine build ordering.
       AndroidPrepareForBuild;
       _BuildAndroidGradleProjects;
       _CategorizeAndroidLibraries;
-      _CreatePropertiesCache;
-      _CleanIntermediateIfNeeded;
       _CheckProjectItems;
       _CheckForContent;
       _CheckForObsoleteFrameworkAssemblies;
