@@ -404,11 +404,6 @@ namespace Android.Runtime {
 
 		delegate Delegate GetCallbackHandler ();
 
-		// [Export] callback delegates are created dynamically via DynamicCallbackCodeGenerator and are not
-		// cached in static fields (unlike non-[Export] connector delegates). Without rooting them here,
-		// CoreCLR's GC can collect them between JNI registration and first invocation, causing a crash.
-		static readonly Lock prevent_delegate_gc_lock = new Lock ();
-		static readonly List<Delegate> prevent_delegate_gc = new List<Delegate> ();
 		static List<JniNativeMethodRegistration> sharedRegistrations = new List<JniNativeMethodRegistration> ();
 
 		static bool FastRegisterNativeMembers (JniType nativeClass, Type type, ReadOnlySpan<char> methods)
@@ -545,9 +540,6 @@ namespace Android.Runtime {
 								?? throw new InvalidOperationException (FormattableString.Invariant ($"Specified managed method '{mname.ToString ()}' does not have [Export] attribute. Signature: {signature.ToString ()}"));
 
 							callback = exportAttribute.CreateDynamicCallback (minfo);
-							lock (prevent_delegate_gc_lock) {
-								prevent_delegate_gc.Add (callback);
-							}
 							needToRegisterNatives = true;
 						} else {
 							Type callbackDeclaringType = type;
@@ -573,7 +565,12 @@ namespace Android.Runtime {
 				}
 
 				if (needToRegisterNatives) {
-					JniEnvironment.Types.RegisterNatives (nativeClass.PeerReference, natives, nativesIndex);
+					// CoreCLR does not root delegates passed to native code. A connector's static
+					// `cb_*` cache is not enough: two threads can race on `cb_* ??= new …`, and the
+					// losing delegate is then referenced only by JNI. `JniType` keeps the array alive.
+					if (nativesIndex != natives.Length)
+						Array.Resize (ref natives, nativesIndex);
+					nativeClass.RegisterNativeMethods (natives);
 				}
 			} catch (Exception e) {
 				JniEnvironment.Runtime.RaisePendingException (e);

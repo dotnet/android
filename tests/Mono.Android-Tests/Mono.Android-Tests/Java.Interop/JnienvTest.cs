@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -42,6 +43,38 @@ namespace Java.InteropTests
 				value.Value = expected;
 				Assert.AreEqual (expected, value.Value);
 			}
+		}
+
+		// https://github.com/dotnet/android/issues/13894
+		[Test]
+		public void RegisteredConnectorDelegateSurvivesCacheRace ()
+		{
+			if (!AppContext.TryGetSwitch ("Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime", out bool isCoreClr) || !isCoreClr ||
+					Microsoft.Android.Runtime.RuntimeFeature.TrimmableTypeMap)
+				Assert.Ignore ("This test exercises dynamic native method registration on CoreCLR.");
+
+			var invoker = Type.GetType ("Java.Lang.IRunnableInvoker, Mono.Android", throwOnError: true)
+				?? throw new InvalidOperationException ("Java.Lang.IRunnableInvoker not found");
+			var cache = invoker.GetField ("cb_run_Run_V", BindingFlags.NonPublic | BindingFlags.Static)
+				?? throw new InvalidOperationException ("IRunnableInvoker.cb_run_Run_V not found");
+
+			// Simulate the thread that loses `cb_run_Run_V ??= new …`: after the first class
+			// registers, a second class stores a different delegate in the cache.
+			cache.SetValue (null, null);
+			using var first = new RaceRunnableFirst ();
+			cache.SetValue (null, null);
+			using var second = new RaceRunnableSecond ();
+
+			for (int i = 0; i < 2; i++) {
+				GC.Collect ();
+				GC.WaitForPendingFinalizers ();
+			}
+
+			// Without the fix, this aborts with "A callback was made on a garbage collected delegate".
+			using var klass = first.Class;
+			var run = JNIEnv.GetMethodID (klass.Handle, "run", "()V");
+			JNIEnv.CallVoidMethod (first.Handle, run);
+			Assert.IsTrue (first.Ran);
 		}
 
 		[DllImport ("reuse-threads")]
@@ -651,6 +684,18 @@ namespace Java.InteropTests
 		public void Run ()
 		{
 			Console.WriteLine ("MyCb.Run! JNIEnv.Handle={0}", JNIEnv.Handle.ToString ("x"));
+		}
+	}
+
+	class RaceRunnableFirst : Java.Lang.Object, Java.Lang.IRunnable {
+		public bool Ran;
+
+		public void Run () => Ran = true;
+	}
+
+	class RaceRunnableSecond : Java.Lang.Object, Java.Lang.IRunnable {
+		public void Run ()
+		{
 		}
 	}
 
