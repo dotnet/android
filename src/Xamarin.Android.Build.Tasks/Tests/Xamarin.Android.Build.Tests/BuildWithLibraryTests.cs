@@ -545,6 +545,25 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void BuildWithNativeLibraryUnknownAbiInAar ()
+		{
+			var proj = new XamarinAndroidLibraryProject () {
+				OtherBuildItems = {
+					new AndroidItem.AndroidNativeLibrary ("libs\\linux\\libtest.so") {
+						BinaryContent = () => new byte[10],
+					},
+				}
+			};
+
+			using (var builder = CreateDllBuilder ()) {
+				builder.ThrowOnBuildFailure = false;
+				Assert.IsFalse (builder.Build (proj), "Build should have failed.");
+				Assert.IsTrue (StringAssertEx.ContainsText (builder.LastBuildOutput, $"error XA4301: Cannot determine ABI of native library 'libs{Path.DirectorySeparatorChar}linux{Path.DirectorySeparatorChar}libtest.so'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project."),
+					"error about libtest.so should have been raised");
+			}
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void BuildWithExternalJavaLibrary ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
