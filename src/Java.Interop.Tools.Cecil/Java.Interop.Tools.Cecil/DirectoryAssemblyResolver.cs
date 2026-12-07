@@ -223,7 +223,10 @@ namespace Java.Interop.Tools.Cecil {
 					symbolStream = getStream (symbolPath);
 				}
 			}
-			options.ReadSymbols = symbolStream != null;
+			if (symbolStream == null) {
+				options.SymbolReaderProvider ??= new DefaultSymbolReaderProvider (throwIfNoSymbol: false);
+			}
+			options.ReadSymbols = true;
 			options.SymbolStream = symbolStream;
 		}
 
