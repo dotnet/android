@@ -45,11 +45,12 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 				// Then we find exact parameter type matches.
 				// If there are more matches (e.g. a synthetic bridge method), prefer the non-synthetic
 				// method that has the most specific return type.
-				var candidate = candidates
-					.Where (c => method.IsImplementing (c, cls.GenericInheritanceMapping ?? throw new InvalidOperationException ($"missing {nameof(cls.GenericInheritanceMapping)}!")))
-					.OrderBy (c => c.ExtendedSynthetic)
-					.ThenByDescending (c => GetClassDepth (c.ResolvedReturnType))
-					.FirstOrDefault ();
+				JavaMethod? candidate = null;
+				foreach (var match in candidates.Where (c => method.IsImplementing (c, cls.GenericInheritanceMapping ?? throw new InvalidOperationException ($"missing {nameof(cls.GenericInheritanceMapping)}!")))) {
+					if (candidate == null || (candidate.ExtendedSynthetic && !match.ExtendedSynthetic) ||
+							(candidate.ExtendedSynthetic == match.ExtendedSynthetic && IsMoreSpecific (match.ResolvedReturnType, candidate.ResolvedReturnType)))
+						candidate = match;
+				}
 				if (candidate != null) {
 					method.BaseMethod = new JavaMethodReference (candidate);
 					
@@ -62,12 +63,31 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 			}
 		}
 
-		static int GetClassDepth (JavaTypeReference? type)
+		static bool IsMoreSpecific (JavaTypeReference? type, JavaTypeReference? other)
 		{
-			int depth = 0;
-			for (var t = type; t?.ReferencedType is JavaClass k; t = k.ResolvedExtends)
-				depth++;
-			return depth;
+			if (type?.ArrayPart != null || other?.ArrayPart != null ||
+					type?.ReferencedType is not JavaType derived || other?.ReferencedType is not JavaType target || derived == target)
+				return false;
+			if (derived is JavaInterface && target.FullName == "java.lang.Object")
+				return true;
+
+			var visited = new HashSet<JavaType> ();
+			var pending = new Stack<JavaType> ();
+			pending.Push (derived);
+			while (pending.Count > 0) {
+				var current = pending.Pop ();
+				if (!visited.Add (current))
+					continue;
+				if (current == target)
+					return true;
+				if (current is JavaClass { ResolvedExtends.ReferencedType: JavaType baseType })
+					pending.Push (baseType);
+				foreach (var implemented in current.Implements) {
+					if (implemented.ResolvedName?.ReferencedType is JavaType interfaceType)
+						pending.Push (interfaceType);
+				}
+			}
+			return false;
 		}
 	}
 }

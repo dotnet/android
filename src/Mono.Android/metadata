@@ -426,6 +426,8 @@
   <!-- Keep the existing managed return type for API compatibility. -->
   <remove-node api-since="11" path="/api/package[@name='android.animation']/class[@name='AnimatorSet']/method[@name='setDuration']" />
   <remove-node api-since="11" path="/api/package[@name='android.animation']/class[@name='ValueAnimator']/method[@name='setDuration']" />
+  <!-- Keep frozen API profiles unchanged. -->
+  <remove-node api-since="11" api-until="37.1" path="/api/package[@name='android.animation']/class[@name='ValueAnimator']/method[@name='getInterpolator']" />
 
   <!-- removed to workaround generator issue regarding non-generic type overriding generic type (FIXME: remove them) -->
   <remove-node api-since="11" path="/api/package[@name='android.widget']/class[@name='AdapterViewAnimator']/method[@name='getAdapter']" />

@@ -155,6 +155,7 @@ namespace generatortests
 				<api>
 				  <package name='java.lang' jni-name='java/lang'>
 				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Throwable' static='false' visibility='public' jni-signature='Ljava/lang/Throwable;' />
 				  </package>
 				  <package name='example' jni-name='example'>
 				    <interface abstract='true' deprecated='not deprecated' final='false' name='Closeable' static='false' visibility='public' jni-signature='Lexample/Closeable;' />
@@ -162,11 +163,15 @@ namespace generatortests
 				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
 				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
 				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getFailure' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
 				    </class>
 				    <class abstract='false' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
 				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
 				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
 				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='example.Closeable' jni-return='Lexample/Closeable;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getFailure' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
 				    </class>
 				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Loader' static='false' visibility='public' jni-signature='Lexample/Loader;'>
 				      <method abstract='true' deprecated='not deprecated' final='false' name='load' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
@@ -190,6 +195,105 @@ namespace generatortests
 			// `new` can not hide an abstract method: override it with the base return type, and keep the Java signature.
 			Assert.Contains ("[Register (\"load\", \"()Lexample/Closeable;\", \"GetLoadHandler\")]", output);
 			Assert.Contains ("public override Java.Lang.Object Load ()", output);
+
+			var compatible = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Copy() -> Example.Base!",
+				"virtual Example.Base.Parent.get -> Example.Base!",
+				"virtual Example.Base.Open() -> Java.Lang.Object!",
+				"virtual Example.Base.Items() -> Java.Lang.Object!",
+				"virtual Example.Base.Failure.get -> Java.Lang.Object!",
+			]).Output;
+			Assert.Contains ("public override Example.Base Copy ()", compatible);
+			Assert.Contains ("public override Example.Base Parent {", compatible);
+			Assert.Contains ("public override Java.Lang.Object Open ()", compatible);
+			Assert.Contains ("public virtual Java.Lang.Throwable ItemsTyped ()", compatible);
+			Assert.Contains ("public virtual Java.Lang.Throwable FailureTyped {", compatible);
+			Assert.Contains ("GetObject<Example.ICloseable> (__rm.Handle", compatible);
+			KotlinInlineClassEndToEndTests.AssertCompiles (compatible + """
+
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				public class ExistingSubclass : Example.Derived {
+					public ExistingSubclass () : base (IntPtr.Zero, JniHandleOwnership.DoNotTransfer) {}
+					public override Example.Base Copy () => null;
+					public override Example.Base Parent => null;
+					public override Java.Lang.Object Open () => null;
+					public override Java.Lang.Object Items () => null;
+					public override Java.Lang.Object Failure => null;
+				}
+				""", "Example");
+
+			var newType = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"virtual Example.Base.Copy() -> Example.Base!",
+			]).Output;
+			Assert.Contains ("public override Example.Derived Copy ()", newType);
+
+			var shippedOverride = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Copy() -> Example.Base!",
+				"override Example.Derived.Copy() -> Example.Derived!",
+			]).Output;
+			Assert.Contains ("public override Example.Derived Copy ()", shippedOverride);
+
+			var inheritedCollision = xml.Replace (
+				"<method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object'",
+				"<method abstract='false' deprecated='not deprecated' final='false' name='itemsTyped' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />\n" +
+				"<method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object'");
+			var error = Assert.ThrowsExactly<InvalidOperationException> (() => KotlinInlineClassEndToEndTests.GenerateCSharp (inheritedCollision, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Items() -> Java.Lang.Object!",
+			]));
+			Assert.Contains ("ItemsTyped already exists", error.Message);
+		}
+
+		[TestMethodAttribute]
+		public void CovariantReturn_AbstractAndInherited ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Throwable' static='false' visibility='public' jni-signature='Ljava/lang/Throwable;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Result' static='false' visibility='public' jni-signature='Lexample/Result;' />
+				    <class abstract='false' deprecated='not deprecated' extends='example.Middle' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lexample/Leaf;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Loader' final='false' name='Middle' static='false' visibility='public' jni-signature='Lexample/Middle;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Loader' static='false' visibility='public' jni-signature='Lexample/Loader;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='load' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.ErrorBase' final='false' name='ErrorDerived' static='false' visibility='public' jni-signature='Lexample/ErrorDerived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='failure' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='ErrorBase' static='false' visibility='public' jni-signature='Lexample/ErrorBase;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='failure' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var (output, gens) = KotlinInlineClassEndToEndTests.GenerateCSharp (xml);
+			var derived = gens.Single (g => g.Name == "Derived");
+			var copy = derived.Methods.Single (m => m.Name == "Copy");
+			Assert.IsTrue (copy.IsOverride);
+			Assert.Contains ("public override abstract Example.Derived Copy ()", output);
+			Assert.Contains ("public new virtual Java.Lang.Throwable Failure ()", output);
+			Assert.Contains ("GetObject<Example.IResult> (__rm.Handle", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + "\ndelegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);", "Example");
 		}
 
 		[TestMethodAttribute]

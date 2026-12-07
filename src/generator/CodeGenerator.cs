@@ -89,6 +89,8 @@ namespace Xamarin.Android.Binder
 				UseUnmanagedCallersOnlyCallbacks = options.UseUnmanagedCallersOnlyCallbacks,
 			};
 			var resolverCache       = opt.TypeCache;
+			if (options.CompatibilityApiFile != null)
+				opt.CompatibilityApi = new ShippedApi (File.ReadLines (options.CompatibilityApiFile));
 
 			// Load reference libraries
 

@@ -20,6 +20,7 @@ namespace MonoDroid.Generation
 		public bool GenerateAsyncWrapper { get; set; }
 		public bool GenerateDispatchingSetter { get; set; }
 		public bool IsAbstract { get; set; }
+		public bool IsAbstractOverride { get; set; }
 		public bool IsCompatVirtualMethod { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsInterfaceDefaultMethod { get; set; }
@@ -155,6 +156,7 @@ namespace MonoDroid.Generation
 			clone.GenerateAsyncWrapper = GenerateAsyncWrapper;
 			clone.GenerateDispatchingSetter = GenerateDispatchingSetter;
 			clone.IsAbstract = IsAbstract;
+			clone.IsAbstractOverride = IsAbstractOverride;
 			clone.IsFinal = IsFinal;
 			clone.IsInterfaceDefaultMethod = IsInterfaceDefaultMethod;
 			clone.OverriddenInterfaceMethod = OverriddenInterfaceMethod;

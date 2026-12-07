@@ -105,10 +105,16 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster.Tests
 			string xml = $"""
 				<api>
 				  <package name='XXX'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='IBase' static='false' visibility='public' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='IDerived' static='false' visibility='public'>
+				      <implements name='XXX.IBase' name-generic-aware='XXX.IBase' />
+				    </interface>
 				    {Class ("Base", "java.lang.Object", Method ("XXX.Base"))}
 				    {Class ("Mid", "XXX.Base", Method ("XXX.Base", synthetic: true), Method ("XXX.Mid"))}
 				    {Class ("Derived", "XXX.Mid", Method ("XXX.Derived"))}
 				    {Class ("Same", "XXX.Derived", Method ("XXX.Derived"))}
+				    {Class ("InterfaceMid", "java.lang.Object", Method ("XXX.IBase"), Method ("XXX.IDerived"))}
+				    {Class ("InterfaceLeaf", "XXX.InterfaceMid", Method ("XXX.IDerived"))}
 				  </package>
 				</api>
 				""";
@@ -122,6 +128,8 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster.Tests
 			JavaClass Find (string name) => (JavaClass) xapi.AllPackages.First (_ => _.Name == "XXX").AllTypes.First (_ => _.Name == name);
 			var derived = Find ("Derived").Members.OfType<JavaMethod> ().Single ();
 			Assert.AreEqual ("XXX.Mid", derived.BaseMethod?.Method?.Return, "Base method must be the non-synthetic method with the most specific return type.");
+			var interfaceLeaf = Find ("InterfaceLeaf").Members.OfType<JavaMethod> ().Single ();
+			Assert.AreEqual ("XXX.IDerived", interfaceLeaf.BaseMethod?.Method?.Return);
 
 			var sw = new StringWriter ();
 			using (var xw = XmlWriter.Create (sw))

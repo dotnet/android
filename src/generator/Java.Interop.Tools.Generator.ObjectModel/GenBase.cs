@@ -318,8 +318,17 @@ namespace MonoDroid.Generation
 		{
 		}
 
+		bool method_overrides_fixed;
+
 		public void FixupMethodOverrides (CodeGenerationOptions opt)
 		{
+			if (method_overrides_fixed)
+				return;
+			method_overrides_fixed = true;
+			GetBaseGen (opt)?.FixupMethodOverrides (opt);
+
+			PreserveShippedReturnTypes (opt);
+
 			// Process regular methods (non-static, non-interface default methods)
 			foreach (var m in Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod)) {
 				bool MatchesSignature (Method mm) =>
@@ -336,8 +345,7 @@ namespace MonoDroid.Generation
 				for (var bt = GetBaseGen (opt); bt != null; bt = bt.GetBaseGen (opt)) {
 					var bm = bt.Methods.FirstOrDefault (Matches);
 					if (bm == null) {
-						// Abstract declarations are always emitted with `new`, so do not link them.
-						var hidden = m.IsAbstract ? null : bt.Methods.FirstOrDefault (MatchesSignature);
+						var hidden = bt.Methods.FirstOrDefault (mm => MatchesSignature (mm) && (!m.IsAbstract || mm.IsAbstract));
 						if (hidden != null && IsCovariantReturn (m, hidden, opt))
 							bm = hidden;
 						else if (hidden != null && hidden.IsAbstract && CanReturnBaseType (m, hidden)) {
@@ -362,6 +370,7 @@ namespace MonoDroid.Generation
 					}
 
 					m.IsOverride = true;
+					m.IsAbstractOverride = m.IsAbstract && bm.IsAbstract;
 					if (opt.FixObsoleteOverrides) {
 						// If method overrides a deprecated method, it also needs to be marked as deprecated
 						if (bm.Deprecated.HasValue () && !m.Deprecated.HasValue ())
@@ -509,6 +518,72 @@ namespace MonoDroid.Generation
 
 			foreach (var nt in NestedTypes)
 				nt.FixupMethodOverrides (opt);
+		}
+
+		void PreserveShippedReturnTypes (CodeGenerationOptions opt)
+		{
+			var api = opt.CompatibilityApi;
+			if (api == null || this is not ClassGen || !api.ContainsType (this))
+				return;
+
+			foreach (var method in Methods.Where (m => !m.IsStatic && !api.ContainsMethod (this, m))) {
+				for (var baseType = GetBaseGen (opt); baseType != null; baseType = baseType.GetBaseGen (opt)) {
+					var baseMethod = baseType.Methods.FirstOrDefault (m =>
+						m.AdjustedName == method.AdjustedName && m.Visibility == method.Visibility &&
+						ParameterList.Equals (m.Parameters, method.Parameters) && api.ContainsVirtualMethod (baseType, m));
+					if (baseMethod == null)
+						continue;
+					if (method.RetVal.FullName != baseMethod.RetVal.FullName) {
+						if (IsCovariantReturn (method, baseMethod, opt) || CanReturnBaseType (method, baseMethod))
+							method.RetVal.SetManagedType (baseMethod.RetVal.FullName);
+						else {
+							var name = method.Name + "Typed";
+							var adjustedName = method.IsReturnCharSequence ? name + "Formatted" : name;
+							if (HasCompatibilityNameCollision (name, adjustedName, method, null, opt))
+								throw new InvalidOperationException ($"Cannot preserve {FullName}.{method.AdjustedName}: {name} already exists.");
+							method.Name = name;
+						}
+					}
+					break;
+				}
+			}
+
+			foreach (var property in Properties.Where (p => p.Getter != null && p.Setter == null &&
+					!p.Getter.IsStatic && !api.ContainsProperty (this, p))) {
+				for (var baseType = GetBaseGen (opt); baseType != null; baseType = baseType.GetBaseGen (opt)) {
+					var baseProperty = baseType.Properties.FirstOrDefault (p =>
+						p.Getter != null && p.AdjustedName == property.AdjustedName &&
+						p.Getter.Visibility == property.Getter.Visibility && api.ContainsVirtualProperty (baseType, p));
+					if (baseProperty == null)
+						continue;
+					if (property.Getter.RetVal.FullName != baseProperty.Getter.RetVal.FullName) {
+						if (IsCovariantReturn (property.Getter, baseProperty.Getter, opt) || CanReturnBaseType (property.Getter, baseProperty.Getter)) {
+							property.Getter.RetVal.SetManagedType (baseProperty.Getter.RetVal.FullName);
+						} else {
+							var name = property.Name + "Typed";
+							var adjustedName = property.AdjustedName == property.Name ? name : name + "Formatted";
+							if (HasCompatibilityNameCollision (name, adjustedName, null, property, opt))
+								throw new InvalidOperationException ($"Cannot preserve {FullName}.{property.AdjustedName}: {name} already exists.");
+							prop_hash.Remove (property.Name);
+							property.Name = name;
+							prop_hash.Add (name, property);
+						}
+					}
+					break;
+				}
+			}
+		}
+
+		bool HasCompatibilityNameCollision (string name, string adjustedName, Method method, Property property, CodeGenerationOptions opt)
+		{
+			bool Matches (string candidate) => candidate == name || candidate == adjustedName;
+			for (var type = this; type != null; type = type.GetBaseGen (opt)) {
+				if (type.Methods.Any (m => m != method && (Matches (m.Name) || Matches (m.AdjustedName))) ||
+						type.Properties.Any (p => p != property && (Matches (p.Name) || Matches (p.AdjustedName))) ||
+						type.Fields.Any (f => Matches (f.Name)) || type.NestedTypes.Any (t => Matches (t.Name)))
+					return true;
+			}
+			return false;
 		}
 
 		internal void FixupInterfaceMethodNullability (CodeGenerationOptions opt)
@@ -914,8 +989,8 @@ namespace MonoDroid.Generation
 
 			if (!(derived is ClassGen))
 				return false;
-			for (var c = derived.GetBaseGen (opt); c != null; c = c.GetBaseGen (opt)) {
-				if (c == target)
+			for (var c = derived; c is ClassGen { InheritsObject: true }; c = c.GetBaseGen (opt)) {
+				if (c.GetBaseGen (opt) == target)
 					return true;
 			}
 			return false;
@@ -923,7 +998,7 @@ namespace MonoDroid.Generation
 
 		// Returns true when `method` can return its Java object as the class type that `baseMethod` returns.
 		static bool CanReturnBaseType (Method method, Method baseMethod) =>
-			(method.RetVal.Symbol is ClassGen || method.RetVal.Symbol is InterfaceGen) &&
+			method.RetVal.Symbol is InterfaceGen &&
 			!baseMethod.RetVal.IsArray &&
 			baseMethod.RetVal.FullName == "Java.Lang.Object";
 
