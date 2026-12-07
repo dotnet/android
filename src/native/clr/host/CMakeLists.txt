@@ -92,7 +92,6 @@ macro(lib_target_options TARGET_NAME)
     ${TARGET_NAME}
     PRIVATE
     ${XA_DEFAULT_SYMBOL_VISIBILITY}
-    ${XA_COMMON_CXX_LINKER_ARGS}
     ${XA_CXX_DSO_LINKER_ARGS}
   )
 

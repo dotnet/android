@@ -9,7 +9,7 @@
   </Target>
 
   <Target Name="_BuildRuntimes" BeforeTargets="Build"
-          DependsOnTargets="_PrepareCommonProperties;_ConfigureAndBuildTestJniLibrary;_ConfigureRuntimes;_BuildAndroidRuntimes;_CopyToPackDirs">
+          DependsOnTargets="_PrepareCommonProperties;_ConfigureRuntimes;_BuildTestJniLibrary;_BuildAndroidRuntimes;_CopyToPackDirs">
   </Target>
 
   <Target Name="_ConfigureRuntimesInputs">
@@ -46,7 +46,8 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_ConfigureTestJniLibraryInputsAndOutputs">
+  <Target Name="_ConfigureTestJniLibraryInputsAndOutputs"
+          Condition=" '$(CMakeRuntimeFlavor)' != 'NativeAOT' ">
     <ItemGroup>
       <_TestJniLibraryAbi Include="@(AndroidSupportedTargetJitAbi)" />
       <_TestJniLibraryAbi Remove="armeabi-v7a" />
@@ -54,45 +55,34 @@
     </ItemGroup>
 
     <ItemGroup>
-      <_TestJniLibraryInput Include="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);CMakeLists.txt" />
       <_TestJniLibraryInput Include="common\test-jni-library\CMakeLists.txt" />
-      <_TestJniLibraryInput Include="common\test-jni-library\stub.cc" />
       <_TestJniLibraryInput Include="CMakePresets.json" />
 
       <_TestJniLibraryOutput Include="@(_TestJniLibraryAbi->'$(FlavorIntermediateOutputPath)%(AndroidRID)-test-jni-library\CMakeCache.txt')" />
-      <_TestJniLibraryOutput Include="@(_TestJniLibraryAbi->'$(TestOutputDirectory)%(AndroidRID)\libtest-jni-library.so')" />
 
-      <_TestJniLibraryOutputDirToCreate Include="$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library" />
+      <_TestJniLibraryOutputDirToCreate Include="@(_TestJniLibraryAbi->'$(FlavorIntermediateOutputPath)%(AndroidRID)-test-jni-library')" />
+
+      <_TestJniLibraryBuildOutput Include="@(_TestJniLibraryAbi->'$(TestOutputDirectory)%(AndroidRID)\libtest-jni-library.so')" />
     </ItemGroup>
   </Target>
 
-  <Target Name="_ConfigureAndBuildTestJniLibrary"
-          Condition="'$(CMakeRuntimeFlavor)' != 'NativeAOT' "
+  <!-- The test JNI library is configured by _ConfigureRuntimes, in the same parallel batch as the runtimes. -->
+  <Target Name="_BuildTestJniLibrary"
+          Condition=" '$(CMakeRuntimeFlavor)' != 'NativeAOT' "
           DependsOnTargets="_PrepareCommonProperties;_ConfigureTestJniLibraryInputsAndOutputs"
-          Inputs="@(_TestJniLibraryInput)"
-          Outputs="@(_TestJniLibraryOutput)">
-    <ItemGroup>
-      <_ConfigureTestJniLibraryCommands Include="@(_TestJniLibraryAbi)">
-        <Command>$(CmakePath)</Command>
-        <Arguments>-Werror=dev -Werror=deprecated -DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" --preset default-release-%(_TestJniLibraryAbi.Identity) -DBUILD_TEST_JNI_LIBRARY=ON "$(MSBuildThisFileDirectory.TrimEnd('\'))"</Arguments>
-        <WorkingDirectory>$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library</WorkingDirectory>
-      </_ConfigureTestJniLibraryCommands>
-    </ItemGroup>
-
-    <MakeDir Directories="@(_TestJniLibraryOutputDirToCreate)" />
-    <RunParallelCmds Commands="@(_ConfigureTestJniLibraryCommands)" />
-
+          Inputs="@(_TestJniLibraryOutput);common\test-jni-library\stub.cc"
+          Outputs="@(_TestJniLibraryBuildOutput)">
     <Exec
         Command="$(NinjaPath) -v"
         WorkingDirectory="$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library" />
 
-    <Touch Files="@(_TestJniLibraryOutput)" />
+    <Touch Files="@(_TestJniLibraryBuildOutput)" />
   </Target>
 
   <Target Name="_ConfigureRuntimes"
-          DependsOnTargets="_ConfigureRuntimesInputs"
-          Inputs="@(_ConfigureRuntimesInputs)"
-          Outputs="@(_ConfigureRuntimesOutputs)">
+          DependsOnTargets="_ConfigureRuntimesInputs;_ConfigureTestJniLibraryInputsAndOutputs"
+          Inputs="@(_ConfigureRuntimesInputs);@(_TestJniLibraryInput)"
+          Outputs="@(_ConfigureRuntimesOutputs);@(_TestJniLibraryOutput)">
     <PropertyGroup>
       <_PresetPrefix Condition=" '$(CMakeRuntimeFlavor)' == 'NativeAOT' ">nativeaot-</_PresetPrefix>
       <_PresetPrefix Condition=" '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">coreclr-</_PresetPrefix>
@@ -115,11 +105,17 @@
         <Arguments>--preset $(_PresetPrefix)default-release-%(AndroidSupportedTargetJitAbi.Identity) $(_CmakeAndroidFlags)</Arguments>
         <WorkingDirectory>$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Release</WorkingDirectory>
       </_ConfigureRuntimeCommands>
+
+      <_ConfigureRuntimeCommands Include="@(_TestJniLibraryAbi)">
+        <Command>$(CmakePath)</Command>
+        <Arguments>-Werror=dev -Werror=deprecated -DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" --preset default-release-%(_TestJniLibraryAbi.Identity) -DBUILD_TEST_JNI_LIBRARY=ON "$(MSBuildThisFileDirectory.TrimEnd('\'))"</Arguments>
+        <WorkingDirectory>$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library</WorkingDirectory>
+      </_ConfigureRuntimeCommands>
     </ItemGroup>
 
-    <MakeDir Directories="@(_OutputDirsToCreate)"/>
+    <MakeDir Directories="@(_OutputDirsToCreate);@(_TestJniLibraryOutputDirToCreate)"/>
     <RunParallelCmds Commands="@(_ConfigureRuntimeCommands)" />
-    <Touch Files="@(_ConfigureRuntimesOutputs)" />
+    <Touch Files="@(_ConfigureRuntimesOutputs);@(_TestJniLibraryOutput)" />
   </Target>
 
   <Target Name="_FindRuntimeSources">

@@ -1273,6 +1273,69 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 		}
 
 		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinSuspendFunctionsAsTasks ()
+		{
+			// kotlinx-coroutines-android has a real Kotlin `suspend` API: `suspend fun awaitFrame(): Long`.
+			var library = new BuildItem ("AndroidMavenLibrary", "org.jetbrains.kotlinx:kotlinx-coroutines-android");
+			library.Metadata.Add ("Version", "1.10.2");
+			library.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { library },
+				PackageReferences = {
+					new Package { Id = "Xamarin.KotlinX.Coroutines.Core.Jvm", Version = "1.10.2.3" },
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+				},
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+
+			var code = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Kotlinx.Coroutines.Android.HandlerDispatcherKt.cs")));
+			Assert.Contains ("public static global::System.Threading.Tasks.Task<long> AwaitFrameAsync (global::System.Threading.CancellationToken cancellationToken = default)", code);
+
+			// The binding references kotlinx.coroutines, so cancellation uses a `Job`.
+			var helper = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "__KotlinCoroutines__.cs")));
+			Assert.Contains ("JobKt.Job (null)", helper);
+		}
+
+		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinFunctionTypesAsDelegates ()
+		{
+			// DataStore has `suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences`.
+			var library = new BuildItem ("AndroidMavenLibrary", "androidx.datastore:datastore-preferences-core");
+			library.Metadata.Add ("Version", "1.0.0");
+			library.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { library },
+				PackageReferences = {
+					new Package { Id = "Xamarin.AndroidX.DataStore.Core", Version = "1.0.0.2" },
+					new Package { Id = "Xamarin.KotlinX.Coroutines.Core.Jvm", Version = "1.10.2.3" },
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+				},
+				// The jar contains generated protobuf classes that do not bind.
+				MetadataXml = """<metadata><remove-node path="/api/package[starts-with(@name, 'androidx.datastore.preferences') and @name != 'androidx.datastore.preferences.core']" /></metadata>""",
+				Sources = {
+					new BuildItem.Source ("Usage.cs") {
+						TextContent = () => """
+							static class Usage
+							{
+								static global::System.Threading.Tasks.Task<Androidx.Datastore.Preferences.Core.Preferences> Clear (AndroidX.DataStore.Core.IDataStore store) =>
+									Androidx.Datastore.Preferences.Core.PreferencesKt.EditAsync (store, preferences => preferences.Clear ());
+							}
+							""",
+					},
+				},
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+		}
+
+		[TestMethod]
 		[DoNotParallelize] // All tests download androidx.core:core into the same Maven cache
 		public void AndroidMavenLibrary_FailsDueToUnverifiedDependency ()
 		{
@@ -1404,6 +1467,114 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 			var code = File.ReadAllText (cs_file);
 			Assert.Contains ("public CorruptionException (string message) :", code);
 			Assert.Contains ("(Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V", code);
+		}
+
+		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinExtensionMethods ()
+		{
+			// androidx.datastore:datastore-core-jvm has `suspend fun <T> StorageConnection<T>.readData(): T` in `StorageConnectionKt`.
+			var datastore = new BuildItem ("AndroidMavenLibrary", "androidx.datastore:datastore-core-jvm");
+			datastore.Metadata.Add ("Version", "1.2.1");
+			datastore.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { datastore },
+				PackageReferences = {
+					new Package { Id = "Xamarin.AndroidX.Annotation.Jvm", Version = "1.10.0.1" },
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+					new Package { Id = "Xamarin.KotlinX.Coroutines.Core", Version = "1.11.0.1" },
+				},
+				Sources = {
+					new BuildItem.Source ("Usage.cs") {
+						TextContent = () => """
+							using Androidx.Datastore.Core;
+
+							static class Usage
+							{
+								static Java.Lang.Object Read (IStorageConnection connection, Kotlin.Coroutines.IContinuation continuation) =>
+									connection.ReadData (continuation);
+
+								static System.Threading.Tasks.Task<Java.Lang.Object> ReadAsync (IStorageConnection connection) =>
+									connection.ReadDataAsync ();
+							}
+							""",
+					},
+				},
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+
+			var cs_file = b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Datastore.Core.StorageConnectionKt.cs"));
+			Assert.IsTrue (File.Exists (cs_file));
+			Assert.Contains ("public static partial class StorageConnectionKtExtensions", File.ReadAllText (cs_file));
+		}
+
+		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinCompanionMembers ()
+		{
+			// okio has `Timeout.Companion.minTimeout ()`.
+			var okio = new BuildItem ("AndroidMavenLibrary", "com.squareup.okio:okio-jvm");
+			okio.Metadata.Add ("Version", "3.18.2");
+			okio.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+
+			// Most of okio does not bind without more Metadata.xml fixes, so keep only `Timeout`.
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { okio },
+				PackageReferences = {
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+				},
+				MetadataXml = """
+					<metadata>
+					  <remove-node path="/api/package[@name!='okio']" />
+					  <remove-node path="/api/package[@name='okio']/*[@name!='Timeout' and @name!='Timeout.Companion']" />
+					</metadata>
+					""",
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+
+			var timeout = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Okio.Timeout.cs")));
+			Assert.Contains ("public static long MinTimeout (long aNanos, long bNanos)", timeout);
+		}
+
+		[TestMethod]
+		[DoNotParallelize] // Shares the Maven cache with the other AndroidMavenLibrary tests
+		public void KotlinDataClassDeconstruct ()
+		{
+			// androidx.paging:paging-common-jvm has `data class LoadStates (val refresh: LoadState, val prepend: LoadState, val append: LoadState)`
+			// and the generic `data class PagingSource.LoadResult.Page<Key, Value> (val data: List<Value>, val prevKey: Key?, ...)`.
+			var paging = new BuildItem ("AndroidMavenLibrary", "androidx.paging:paging-common-jvm");
+			paging.Metadata.Add ("Version", "3.3.6");
+			paging.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
+
+			var proj = new XamarinAndroidBindingProject {
+				Jars = { paging },
+				PackageReferences = {
+					new Package { Id = "Xamarin.AndroidX.Annotation.Jvm", Version = "1.10.0.1" },
+					new Package { Id = "Xamarin.AndroidX.Arch.Core.Common", Version = "2.2.0.21" },
+					new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.0.1" },
+					new Package { Id = "Xamarin.KotlinX.Coroutines.Core", Version = "1.11.0.1" },
+				},
+				// Remove types that do not compile in a raw binding; they are not data classes.
+				MetadataXml = """
+					<metadata>
+						<remove-node path="/api/package[@name='androidx.paging']/*[@name='PagedList' or @name='ContiguousPagedList' or @name='ItemSnapshotList' or @name='PagingSourceFactory' or @name='InvalidatingPagingSourceFactory' or starts-with(@name, 'PagingSource.LoadParams.')]" />
+					</metadata>
+					""",
+			};
+
+			using var b = CreateDllBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+
+			var code = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Paging.LoadStates.cs")));
+			Assert.Contains ("public void Deconstruct (out global::Androidx.Paging.LoadState refresh, out global::Androidx.Paging.LoadState prepend, out global::Androidx.Paging.LoadState append)", code);
+
+			code = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Paging.PagingSource.cs")));
+			Assert.Contains ("public void Deconstruct (out global::System.Collections.IList data, out global::Java.Lang.Object prevKey, out global::Java.Lang.Object nextKey, out int itemsBefore, out int itemsAfter)", code);
 		}
 	}
 }

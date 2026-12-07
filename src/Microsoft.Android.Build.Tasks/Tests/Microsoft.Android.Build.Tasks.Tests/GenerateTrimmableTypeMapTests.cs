@@ -401,8 +401,7 @@ namespace Xamarin.Android.Build.Tests {
 			string [] expectedRegistrations = hasNativeConstructor
 				? (hasCallback ? ["nctor_0", "n_onCallback"] : ["nctor_0"])
 				: (hasCallback ? ["n_onCallback"] : []);
-			CollectionAssert.AreEquivalent (expectedRegistrations,
-				proxy.NativeRegistrations.Select (registration => registration.JniMethodName).ToArray ());
+			Assert.AreSequenceEqual (expectedRegistrations, proxy.NativeRegistrations.Select (registration => registration.JniMethodName).ToArray (), SequenceOrder.InAnyOrder);
 			Assert.IsNotNull (proxy.ActivationCtor, "Managed peer creation must retain its activation constructor.");
 
 			using var stream = new MemoryStream ();
@@ -436,6 +435,79 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (task.Execute (), "Task should succeed with empty assembly list.");
 			Assert.IsEmpty (task.GeneratedAssemblies);
 			Assert.IsEmpty (task.GeneratedJavaFiles);
+		}
+
+		[TestMethod]
+		[DataRow ("java", "java/../java", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_DotSegments")]
+		[DataRow ("java", "java/", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_OutputSeparator")]
+		[DataRow ("java/", "java", DisplayName = "Execute_EquivalentJavaDirectoriesAreRejected_InputSeparator")]
+		public void Execute_EquivalentJavaDirectoriesAreRejected (string inputDirectory, string outputDirectory)
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			var javaDirectory = Path.Combine (directory, "java");
+			Directory.CreateDirectory (javaDirectory);
+			var inputFile = Path.Combine (javaDirectory, "Input.java");
+			File.WriteAllText (inputFile, "input");
+			var errors = new List<BuildErrorEventArgs> ();
+			var task = CreateTask ([], "typemap", outputDirectory, errors: errors);
+			task.TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
+			task.JavaSourceInputDirectory = inputDirectory;
+			task.CleanJavaSourceOutputDirectory = true;
+
+			Assert.IsFalse (task.Execute (), "Equivalent input and output directories must be rejected before cleanup.");
+			Assert.IsTrue (errors.Any (error => error.Code == "XA4254"));
+			Assert.IsTrue (File.Exists (inputFile), "Cleanup must not delete input Java sources.");
+		}
+
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
+		public void Execute_DeletesOnlyStaleJavaSources (bool cleanOutput)
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var assembly = CreateRegisteredPeerAssembly (directory);
+			var generatedPath = Path.Combine (directory, "java", "com", "example", "Peer.java");
+			var stalePath = Path.Combine (directory, "java", "old", "Stale.java");
+			Directory.CreateDirectory (Path.GetDirectoryName (generatedPath));
+			Directory.CreateDirectory (Path.GetDirectoryName (stalePath));
+			File.WriteAllText (generatedPath, "old generated content");
+			File.WriteAllText (stalePath, "stale");
+			var task = CreateTask ([new TaskItem (assembly)], "typemap", "java");
+			task.TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
+			task.GenerateTypeMapAssemblies = false;
+			task.CleanJavaSourceOutputDirectory = cleanOutput;
+
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual (1, task.GeneratedJavaFiles.Length);
+			Assert.IsTrue (File.Exists (generatedPath), "A regenerated Java source must not be deleted as stale.");
+			Assert.IsFalse (File.Exists (stalePath));
+			var deleted = task.DeletedJavaFiles.Single ();
+			Assert.AreEqual (stalePath, deleted.ItemSpec);
+			Assert.AreEqual (Path.Combine ("old", "Stale.java"), deleted.GetMetadata ("RelativePath"));
+		}
+
+		[TestMethod]
+		public void Execute_EquivalentAssemblyPathsAreRecognized ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			CreateRegisteredPeerAssembly (directory);
+			var messages = new List<BuildMessageEventArgs> ();
+			var task = CreateTask ([
+				new TaskItem ("Fixture.dll"),
+				new TaskItem (Path.Combine (".", "Fixture.dll")),
+			], "typemap", "java", messages: messages);
+			task.TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
+			task.ResolvedFrameworkAssemblies = [new TaskItem (Path.Combine (".", ".", "Fixture.dll"))];
+
+			Assert.IsTrue (task.Execute ());
+			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("Scanned 1 assemblies", StringComparison.Ordinal) == true));
+			using var typeMap = Mono.Cecil.AssemblyDefinition.ReadAssembly (Path.Combine (directory, "typemap", "_Fixture.TypeMap.dll"));
+			var peer = typeMap.CustomAttributes.Single (attribute =>
+				attribute.AttributeType.Name == "TypeMapAttribute`1" &&
+				(string) attribute.ConstructorArguments [0].Value == "com/example/Peer");
+			Assert.AreEqual (3, peer.ConstructorArguments.Count, "The equivalent framework path must identify the peer as a framework type.");
 		}
 
 		[TestMethod]
@@ -474,8 +546,7 @@ namespace Xamarin.Android.Build.Tests {
 				first.RuntimeProviderJavaName = "mono.MonoRuntimeProvider";
 
 				Assert.IsTrue (first.Execute ());
-				CollectionAssert.AreEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec).ToArray (),
-					File.ReadAllLines (Path.Combine (directory, first.GeneratedAssembliesListFile)));
+				Assert.AreSequenceEqual (first.GeneratedAssemblies.Select (item => item.ItemSpec).ToArray (), File.ReadAllLines (Path.Combine (directory, first.GeneratedAssembliesListFile)));
 				Assert.IsTrue (first.GeneratedAssemblies.All (item => !Path.IsPathRooted (item.ItemSpec)));
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.AcwMapOutputFile)));
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.ApplicationRegistrationOutputFile)));
@@ -543,7 +614,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var typeNames = GenerateTrimmableTypeMap.LoadCustomViewTypeNames (mapFile);
 
-			CollectionAssert.AreEquivalent (new [] { "Example.View", "Other.View" }, typeNames.ToArray ());
+			Assert.AreSequenceEqual (new [] { "Example.View", "Other.View" }, typeNames.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -800,8 +871,8 @@ namespace Xamarin.Android.Build.Tests {
 
 			var generatedAssemblies = task.GeneratedAssemblies.Select (i => i.ItemSpec).ToArray ();
 			var listedAssemblies = File.ReadAllLines (listFile);
-			CollectionAssert.AreEqual (generatedAssemblies, listedAssemblies);
-			CollectionAssert.DoesNotContain (listedAssemblies, staleAssembly);
+			Assert.AreSequenceEqual (generatedAssemblies, listedAssemblies);
+			Assert.DoesNotContain (staleAssembly, listedAssemblies);
 		}
 
 		[TestMethod]
@@ -823,21 +894,21 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (task.Execute (), "Task should succeed.");
 
 			var generatedJavaFiles = task.GeneratedJavaFiles.Select (i => i.ItemSpec).ToArray ();
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "android/runtime/JavaProxyThrowable.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager_FakeSSLSession.java"));
-			CollectionAssert.Contains (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_AlwaysAcceptingHostnameVerifier.java"));
-			CollectionAssert.DoesNotContain (
-				generatedJavaFiles,
-				Path.Combine (javaDir, "android/app/Activity.java"));
+			Assert.Contains (
+				Path.Combine (javaDir, "android/runtime/JavaProxyThrowable.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_TrustManager_FakeSSLSession.java"),
+				generatedJavaFiles);
+			Assert.Contains (
+				Path.Combine (javaDir, "xamarin/android/net/ServerCertificateCustomValidator_AlwaysAcceptingHostnameVerifier.java"),
+				generatedJavaFiles);
+			Assert.DoesNotContain (
+				Path.Combine (javaDir, "android/app/Activity.java"),
+				generatedJavaFiles);
 		}
 
 		[TestMethod]
@@ -917,6 +988,28 @@ namespace Xamarin.Android.Build.Tests {
 				TargetFrameworkVersion = tfv,
 				TypeMapFingerprintsFile = Path.Combine (outputDir, "typemap-fingerprints.txt"),
 			};
+		}
+
+		static string CreateRegisteredPeerAssembly (string directory)
+		{
+			var path = Path.Combine (directory, "Fixture.dll");
+			using var assembly = Mono.Cecil.AssemblyDefinition.CreateAssembly (
+				new Mono.Cecil.AssemblyNameDefinition ("Fixture", new Version (1, 0)),
+				"Fixture", Mono.Cecil.ModuleKind.Dll);
+			var module = assembly.MainModule;
+			var interop = new Mono.Cecil.AssemblyNameReference ("Java.Interop", new Version (1, 0));
+			module.AssemblyReferences.Add (interop);
+			var attributeType = new Mono.Cecil.TypeReference ("Java.Interop", "JniTypeSignatureAttribute", module, interop);
+			var constructor = new Mono.Cecil.MethodReference (".ctor", module.TypeSystem.Void, attributeType) { HasThis = true };
+			constructor.Parameters.Add (new Mono.Cecil.ParameterDefinition (module.TypeSystem.String));
+			var attribute = new Mono.Cecil.CustomAttribute (constructor);
+			attribute.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, "com/example/Peer"));
+			var peer = new Mono.Cecil.TypeDefinition ("Example", "Peer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+			peer.CustomAttributes.Add (attribute);
+			module.Types.Add (peer);
+			assembly.Write (path);
+			return path;
 		}
 
 		static ITaskItem? FindMonoAndroidDll ()

@@ -8,12 +8,10 @@ set(XA_RUNTIME_BASE_SOURCES
   util.cc
 )
 
-list(APPEND POTENTIAL_LOCAL_COMPILER_ARGS
+set(RUNTIME_BASE_CXX_ARGS
   -ffunction-sections
   -fdata-sections
 )
-
-xa_check_c_args(RUNTIME_BASE_CXX_ARGS "${POTENTIAL_LOCAL_COMPILER_ARGS}")
 
 add_library(
   ${LIB_NAME}

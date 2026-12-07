@@ -79,6 +79,9 @@ namespace Xamarin.ProjectTools
 			SetProperty (KnownProperties.ImplicitUsings, "enable");
 			SetProperty ("XamarinAndroidSupportSkipVerifyVersions", "True");
 			SetProperty ("_FastDeploymentDiagnosticLogging", "True");
+			var adbTarget = Environment.GetEnvironmentVariable ("ADB_TARGET");
+			if (!string.IsNullOrEmpty (adbTarget))
+				SetProperty ("AdbTarget", adbTarget);
 			SupportedOSPlatformVersion = "24.0";
 
 			AndroidManifest = default_android_manifest;

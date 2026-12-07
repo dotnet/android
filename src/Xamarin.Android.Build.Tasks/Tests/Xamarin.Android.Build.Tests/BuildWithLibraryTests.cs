@@ -616,6 +616,63 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
+		// https://github.com/dotnet/android/issues/6158
+		[TestMethod]
+		public void AppendRuntimeIdentifierToOutputPathFalse ()
+		{
+			var path = Path.Combine ("temp", TestName);
+			var lib = new XamarinAndroidLibraryProject {
+				ProjectName = "Library1",
+			};
+			lib.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			lib.SetProperty ("AppendRuntimeIdentifierToOutputPath", "false");
+
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "App1",
+			};
+			app.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			app.SetProperty ("AppendRuntimeIdentifierToOutputPath", "false");
+			app.AddReference (lib);
+
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (libBuilder.Build (lib), $"{lib.ProjectName} build should have succeeded.");
+			Assert.IsTrue (appBuilder.Build (app), $"{app.ProjectName} build should have succeeded.");
+		}
+
+		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		public void AppendRuntimeIdentifierToOutputPathOnCommandLine (bool appendRuntimeIdentifier)
+		{
+			var path = Path.Combine ("temp", TestName);
+			var lib = new XamarinAndroidLibraryProject {
+				ProjectName = "Library1",
+			};
+			lib.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			lib.SetProperty ("AppendRuntimeIdentifierToOutputPath", (!appendRuntimeIdentifier).ToString ());
+			// Let the SDK compute paths so the command-line value controls the RID subdirectory.
+			lib.OutputPath = "";
+			lib.IntermediateOutputPath = "";
+
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "App1",
+			};
+			app.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			app.AddReference (lib);
+			app.OutputPath = "";
+			app.IntermediateOutputPath = "";
+
+			var parameters = new [] { $"AppendRuntimeIdentifierToOutputPath={appendRuntimeIdentifier}" };
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName), cleanupAfterSuccessfulBuild: false, cleanupOnDispose: false);
+			Assert.IsTrue (libBuilder.Build (lib, parameters: parameters),
+				$"{lib.ProjectName} build should have succeeded.");
+
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (appBuilder.Build (app, parameters: parameters),
+				$"{app.ProjectName} build should have succeeded.");
+		}
+
 		[TestMethod]
 		[DataRow (AndroidRuntime.CoreCLR)]
 		[DataRow (AndroidRuntime.NativeAOT)]

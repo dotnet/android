@@ -5,7 +5,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 
 namespace Java.Interop
@@ -112,7 +111,7 @@ namespace Java.Interop
 			ArgumentNullException.ThrowIfNull (value);
 			if (value is IList<T> list)
 				return list;
-			return value.ToList ();
+			return new List<T> (value);
 		}
 
 		internal IList<T> ToTargetType (Type? targetType, bool dispose)
@@ -457,9 +456,18 @@ namespace Java.Interop
 
 		internal static T[] ToArray (IEnumerable<T> value)
 		{
+			ArgumentNullException.ThrowIfNull (value, "source");
 			if (value is T [] array)
 				return array;
-			return value.ToArray ();
+			if (value is ICollection<T> collection) {
+				int count = collection.Count;
+				if (count == 0)
+					return [];
+				var result = new T [count];
+				collection.CopyTo (result, 0);
+				return result;
+			}
+			return new List<T> (value).ToArray ();
 		}
 	}
 }

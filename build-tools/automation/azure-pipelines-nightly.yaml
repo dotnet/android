@@ -24,6 +24,8 @@ resources:
 parameters:
 - name: ApiScanSourceBranch
   default: 'refs/heads/main'
+- name: CodeQLSourceBranch
+  default: 'refs/heads/main'
 
 # Global variables
 variables:
@@ -66,6 +68,93 @@ stages:
         includeBuildResults: true
         use1ESTemplate: false
 
+# CodeQL has to trace a build to analyze C#, C++ and Java, and its language detection drops these
+# languages on macOS. The macOS job above therefore only gets the interpreted languages, so trace
+# the Linux build here. Tracing makes the build much slower, which is why this is not in the CI pipeline.
+- stage: linux_codeql
+  displayName: CodeQL
+  dependsOn: []
+  # Gate on the branch ourselves. CodeQL only warns when it runs on another branch, and the default
+  # branch check of the 1ES templates is always true for GitHub repositories: the lookup of the
+  # default branch fails with a 404 and falls back to the branch being built.
+  # See https://dev.azure.com/mseng/1ES/_workitems/edit/2479329
+  condition: eq(variables['Build.SourceBranch'], '${{ parameters.CodeQLSourceBranch }}')
+  jobs:
+  - job: linux_codeql_build
+    displayName: Linux > CodeQL
+    pool:
+      name: MAUI-1ESPT
+      demands: ImageOverride -equals $(LinuxPoolImage1ESPT)
+    timeoutInMinutes: 360
+    workspace:
+      clean: all
+    variables:
+    - name: CC
+      value: gcc-10
+    - name: CXX
+      value: g++-10
+    # ccache can skip the compiler, and then CodeQL does not see the compile.
+    - name: CCACHE_DISABLE
+      value: 1
+    - name: Codeql.Language
+      value: csharp,cpp,java
+    # The NDK's limits.h ends with `#include_next <limits.h>`. With clang nothing comes after the sysroot,
+    # so that does nothing. The CodeQL C++ extractor also searches the host's /usr/include, last. On this
+    # agent that finds glibc's limits.h, which fails with: cannot open source file "bits/libc-header-start.h".
+    # Nearly every native source file is then missing from the database. Only the extractor searches the
+    # directory below (after the sysroot, before /usr/include), so it finds the empty limits.h there instead.
+    - name: CODEQL_EXTRACTOR_CPP_OPTION_FRONTEND_OPTIONS
+      value: -I$(Agent.TempDirectory)/codeql-empty-limits
+    steps:
+    - checkout: self
+      submodules: recursive
+
+    - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
+      parameters:
+        useAgentJdkPath: false
+        jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+
+    - template: /build-tools/automation/yaml-templates/use-dot-net.yaml
+      parameters:
+        remove_dotnet: true
+
+    - task: NuGetAuthenticate@1
+      displayName: authenticate with azure artifacts
+      inputs:
+        forceReinstallCredentialProvider: true
+
+    - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
+      parameters:
+        xaSourcePath: $(System.DefaultWorkingDirectory)
+
+    - template: /build-tools/automation/yaml-templates/cache-android-archives.yaml
+      parameters:
+        xaSourcePath: $(System.DefaultWorkingDirectory)
+
+    - script: |
+        mkdir -p "$(Agent.TempDirectory)/codeql-empty-limits"
+        touch "$(Agent.TempDirectory)/codeql-empty-limits/limits.h"
+      displayName: create empty limits.h for the CodeQL C++ extractor
+
+    # CodeQL scans each language at most every 72 hours. On the other nights the Init task does
+    # nothing, and this is just a regular Linux build.
+    - task: CodeQL3000Init@0
+      displayName: CodeQL 3000 Init
+
+    - script: make jenkins CONFIGURATION=$(XA.Build.Configuration)
+      displayName: make jenkins
+      retryCountOnTaskFailure: 1
+
+    - task: CodeQL3000Finalize@0
+      displayName: CodeQL 3000 Finalize
+      condition: succeededOrFailed()
+
+    - template: /build-tools/automation/yaml-templates/upload-results.yaml
+      parameters:
+        artifactName: Build Results - Nightly Linux CodeQL
+        includeBuildResults: true
+        use1ESTemplate: false
+
 - stage: test_apk
   displayName: Test APKs
   dependsOn: mac_build
@@ -78,17 +167,33 @@ stages:
     timeoutInMinutes: 180
     strategy:
       matrix:
-        Android21-x86:
-          avdApiLevel: 21
-          avdAbi: x86
-          avdType: default
-        Android23-x86_64:
-          avdApiLevel: 23
+        Android34-x86_64:
+          avdApiLevel: 34
           avdAbi: x86_64
-          avdType: default
-        Android24-x86:
+          avdType: google_apis
+        Android35-x86_64:
+          avdApiLevel: 35
+          avdAbi: x86_64
+          avdType: google_apis
+        Android36-x86_64:
+          avdApiLevel: 36
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37-x86_64:
+          avdApiLevel: '37.0'
+          avdAbi: x86_64
+          avdType: google_apis
+        Android37_1-x86_64:
+          avdApiLevel: '37.1'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
+        Android37_2-x86_64:
+          avdApiLevel: '37.2'
+          avdAbi: x86_64
+          avdType: google_apis_ps16k
+        Android24-x86_64:
           avdApiLevel: 24
-          avdAbi: x86
+          avdAbi: x86_64
           avdType: default
         Android26-x86_64:
           avdApiLevel: 26
@@ -132,7 +237,9 @@ stages:
         avdApiLevel: $(avdApiLevel)
         avdAbi: $(avdAbi)
         avdType: $(avdType)
-        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME)
+        emulatorMSBuildArgs: -p:JavaSdkDirectory=$(JAVA_HOME) -p:TestAvdExtraBootArgs="-no-window -no-boot-anim -gpu swiftshader -cores 2"
+        launchTimeoutMin: 30
+        taskTimeoutInMinutes: 40
 
     - template: /build-tools/automation/yaml-templates/apk-instrumentation.yaml
       parameters:
@@ -157,6 +264,8 @@ stages:
       emulatorMSBuildArgs: -p:TestAvdExtraBootArgs=-writable-system
       jobName: SystemApplicationTests
       jobTimeout: 120
+      jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+      useAgentJdkPath: false
       use1ESTemplate: false
       testSteps:
       - template: run-mstest-tests.yaml
@@ -290,17 +399,33 @@ stages:
       value: VS
     - name: ApiScanSoftwareVersion
       value: 17.10
+    # Nothing is built in this job, so the CodeQL tasks injected by default can only
+    # produce failed C#, C++ and Java databases. Limit them to the interpreted languages.
+    - name: Codeql.LanguageDetectorFilter
+      value: interpreted
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment.yaml
       parameters:
         installApkDiff: false
 
-    ### Copy .dll, .exe, .pdb files for APIScan
+    - pwsh: |
+        $previousVersion = (& "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/dotnet/dotnet.exe" msbuild "$(System.DefaultWorkingDirectory)/eng/Versions.props" -nologo -getProperty:AndroidNetPreviousVersion | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # An empty or malformed value would make the exclusion below drop every pack from the scan.
+        if ($previousVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+          Write-Host "##vso[task.logissue type=error]Unexpected AndroidNetPreviousVersion: '$previousVersion'"
+          exit 1
+        }
+        Write-Host "##vso[task.setvariable variable=AndroidNetPreviousVersion]$previousVersion"
+      displayName: Read previous .NET for Android pack version
+
+    ### Copy .dll, .exe, .pdb files for APIScan, excluding the previous-major workload.
     - task: CopyFiles@2
       displayName: Collect Files for APIScan
       inputs:
         Contents: |
           $(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\**\?(*.dll|*.exe|*.pdb)
+          !$(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\$(AndroidNetPreviousVersion)\**
         TargetFolder: $(Agent.TempDirectory)\T
         OverWrite: true
         flattenFolders: true

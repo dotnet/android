@@ -69,11 +69,11 @@ public class DesignTimeResourceTargetsTests : BaseTest
 		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
 		string [] pipeline = File.ReadAllLines (output);
 		bool isDesignTimeBuild = string.Equals (designTimeBuild, "true", StringComparison.OrdinalIgnoreCase);
-		CollectionAssert.Contains (pipeline, "ResourceBuild=" + (isDesignTimeBuild ? "" : "true"));
-		CollectionAssert.Contains (pipeline, "JavaValidation=" + (isDesignTimeBuild ? "" : "true"));
+		Assert.Contains ("ResourceBuild=" + (isDesignTimeBuild ? "" : "true"), pipeline);
+		Assert.Contains ("JavaValidation=" + (isDesignTimeBuild ? "" : "true"), pipeline);
 		Assert.AreEqual (!isDesignTimeBuild, pipeline.Any (line => line.Trim () == "_CompileResources"),
 			"Only normal builds should compile resources with aapt2.");
-		CollectionAssert.Contains (pipeline, "LibraryImports=true");
+		Assert.Contains ("LibraryImports=true", pipeline);
 	}
 
 	static XElement LoadTarget (string file, string name)

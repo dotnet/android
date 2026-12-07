@@ -23,21 +23,26 @@ GUIDANCE
 echo ""
 echo "## Scan Data"
 echo "### \`#region\` directives in shipped code (sample)"
-grep -rnP '^\s*#region\b' \
+REGIONS=$(grep -rnP '^\s*#region\b' \
     --include='*.cs' \
     --exclude-dir=obj --exclude-dir=bin \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='*.g.cs' \
-    src/ 2>/dev/null \
-  | shuf | head -20 \
-  || echo "None found"
+    src/ 2>/dev/null)
+STATUS=$?
+if [ "$STATUS" -gt 1 ]; then
+    echo "Region scan failed (grep exit code $STATUS)" >&2
+    exit "$STATUS"
+fi
+if [ -z "$REGIONS" ]; then
+    echo "None found"
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
+fi
+printf '%s\n' "$REGIONS" | shuf -n 20
 
 echo ""
 echo "### Per-file region counts (top offenders)"
-grep -rlP '^\s*#region\b' \
-    --include='*.cs' \
-    --exclude-dir=obj --exclude-dir=bin \
-    --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='*.g.cs' \
-    src/ 2>/dev/null \
+printf '%s\n' "$REGIONS" | cut -d: -f1 | sort -u \
   | while read -r f; do
         c=$(grep -cP '^\s*#region\b' "$f" 2>/dev/null || echo 0)
         echo "  $c  $f"

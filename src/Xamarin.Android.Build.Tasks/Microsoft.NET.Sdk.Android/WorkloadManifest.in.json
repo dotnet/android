@@ -6,14 +6,14 @@
       "packs": [
         "Microsoft.Android.Sdk.net12",
         "Microsoft.Android.Sdk.net11",
-        "Microsoft.Android.Ref.37",
-        "Microsoft.Android.Runtime.37.android",
-        "Microsoft.Android.Runtime.CoreCLR.37.android-arm",
-        "Microsoft.Android.Runtime.CoreCLR.37.android-arm64",
-        "Microsoft.Android.Runtime.CoreCLR.37.android-x64",
-        "Microsoft.Android.Runtime.NativeAOT.37.android-arm",
-        "Microsoft.Android.Runtime.NativeAOT.37.android-arm64",
-        "Microsoft.Android.Runtime.NativeAOT.37.android-x64",
+        "Microsoft.Android.Ref.@ANDROID_LATEST_STABLE_API_LEVEL@",
+        "Microsoft.Android.Runtime.@ANDROID_LATEST_STABLE_API_LEVEL@.android",
+        "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm",
+        "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm64",
+        "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-x64",
+        "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm",
+        "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm64",
+        "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-x64",
         "Microsoft.Android.Templates"
       ],
       "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64" ],
@@ -50,51 +50,35 @@
         "linux-arm64": "Microsoft.Android.Sdk.Linux"
       }
     },
-    "Microsoft.Android.Ref.37.2": {
+    "Microsoft.Android.Ref.@ANDROID_LATEST_STABLE_API_LEVEL@": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Runtime.37.2.android": {
+    "Microsoft.Android.Runtime.@ANDROID_LATEST_STABLE_API_LEVEL@.android": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Ref.37.1": {
+    "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Runtime.37.1.android": {
+    "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm64": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Ref.37": {
+    "Microsoft.Android.Runtime.CoreCLR.@ANDROID_LATEST_STABLE_API_LEVEL@.android-x64": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Runtime.37.android": {
+    "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Runtime.CoreCLR.37.android-arm": {
+    "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-arm64": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },
-    "Microsoft.Android.Runtime.CoreCLR.37.android-arm64": {
-      "kind": "framework",
-      "version": "@WORKLOAD_VERSION@"
-    },
-    "Microsoft.Android.Runtime.CoreCLR.37.android-x64": {
-      "kind": "framework",
-      "version": "@WORKLOAD_VERSION@"
-    },
-    "Microsoft.Android.Runtime.NativeAOT.37.android-arm": {
-      "kind": "framework",
-      "version": "@WORKLOAD_VERSION@"
-    },
-    "Microsoft.Android.Runtime.NativeAOT.37.android-arm64": {
-      "kind": "framework",
-      "version": "@WORKLOAD_VERSION@"
-    },
-    "Microsoft.Android.Runtime.NativeAOT.37.android-x64": {
+    "Microsoft.Android.Runtime.NativeAOT.@ANDROID_LATEST_STABLE_API_LEVEL@.android-x64": {
       "kind": "framework",
       "version": "@WORKLOAD_VERSION@"
     },

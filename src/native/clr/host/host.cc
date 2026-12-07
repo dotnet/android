@@ -407,6 +407,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 	init.maxGrefCount                                   = static_cast<int>(AndroidSystem::get_max_gref_count ());
 	init.initializeGCBridge                            = &GCBridge::initialize_callback;
 	init.registerThreadDetach                           = &RuntimeEnvironment::register_thread_detach;
+	init.gcBridgeProcessingActive                      = GCBridge::get_processing_active_flag ();
 
 	init.grefLoader                                     = env->NewGlobalRef (loader);
 	init.grefIGCUserPeer                                = RuntimeUtil::get_class_from_runtime_field (env, runtimeClass, "mono_android_IGCUserPeer"sv, true);

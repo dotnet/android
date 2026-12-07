@@ -74,9 +74,6 @@ safe-outputs:
   create-pull-request:
     allowed-base-branches:
     - main
-    allowed-files:
-    - Configuration.props
-    - src/androidsdk/androidsdk.targets
     auto-close-issue: false
     draft: false
     fallback-as-issue: false
@@ -177,6 +174,9 @@ steps:
       # Keep SDK and package state in this run's writable agent-runtime mount.
       export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
       export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
+      export NUGET_HTTP_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-http-cache"
+      export NUGET_PLUGINS_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-plugins-cache"
+      export NUGET_SCRATCH="$SKILL_RUNNER_TEMP/nuget-scratch"
       export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
       export TEMP="$TMPDIR"
       export TMP="$TMPDIR"
@@ -184,7 +184,8 @@ steps:
       export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
       export AndroidSdkDirectory="$AndroidToolchainDirectory/sdk"
       export AndroidNdkDirectory="$AndroidToolchainDirectory/ndk"
-      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$TMPDIR" \
+      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$NUGET_HTTP_CACHE_PATH" \
+        "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH" "$TMPDIR" \
         "$AndroidToolchainCacheDirectory" "$AndroidSdkDirectory" "$AndroidNdkDirectory"
 
       # Skill-specific prerequisite bootstrap. The emulator binary needs
@@ -192,6 +193,10 @@ steps:
       # evaluate. Add an `elif` here for future skills that need their own
       # bootstrap step, rather than special-casing it in the prompt.
       if [ "$SKILL_NAME" = "update-androidsdk-packages" ]; then
+        # Keep MSBuild's normal paths, including the shared BootstrapTasks output.
+        mkdir -p "$GITHUB_WORKSPACE"/bin/{BuildDebug,Debug} \
+          "$GITHUB_WORKSPACE"/build-tools/{Xamarin.Android.Tools.BootstrapTasks,xa-prep-tasks}/obj \
+          "$GITHUB_WORKSPACE"/src/{Microsoft.Android.Build.BaseTasks,androidsdk,openjdk}/{bin,obj}
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
@@ -211,6 +216,9 @@ engine:
     SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
     DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
     NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
+    NUGET_HTTP_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-http-cache
+    NUGET_PLUGINS_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-plugins-cache
+    NUGET_SCRATCH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-scratch
     # Detection runs on a different runner without the bootstrap directories.
     TMPDIR: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
     TEMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
@@ -275,6 +283,11 @@ runs that one.
   `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj`,
   which `androidsdk.csproj` requires to evaluate at all) has already been run for you by that same
   step, keyed off the selected skill name.
+- **Disposable build state**: The bootstrap step provisions `$SKILL_RUNNER_TEMP` for .NET CLI
+  state, NuGet packages and caches, temporary files (including file-based helper builds),
+  and Android toolchain downloads and extraction. Use the nonsecret path settings already
+  supplied by `engine.env` and the bootstrap-provisioned `bin` and `obj` directories in
+  this run's checkout for the skill's commands. Do not use shared runner caches or change `HOME`.
 
 ## Mission
 
@@ -421,6 +434,4 @@ You **MUST** end by calling `create_issue` exactly once (the tracking report), a
 4. If the skill needs a prerequisite build/bootstrap step (like `update-androidsdk-packages` needs
    `Xamarin.Android.Tools.BootstrapTasks.csproj` built first), add an `elif` branch to the `Select
    skill and bootstrap prerequisites` step's shell script.
-5. If the skill touches files outside `Configuration.props`/`src/androidsdk/androidsdk.targets`,
-   update `safe-outputs.create-pull-request.allowed-files` to include them.
-6. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.
+5. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.

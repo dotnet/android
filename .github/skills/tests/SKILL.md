@@ -14,7 +14,7 @@ Consult `references/test-catalog.md` for the full mapping of test areas → asse
 
 ## Test categories
 
-- **Standalone** — `dotnet test <project>.csproj`. No local SDK needed.
+- **Standalone** — `dotnet test --project <project>.csproj` (`global.json` selects MTP; the positional form fails). No local SDK needed.
 - **Full-build** — requires the local SDK at `bin/Debug/dotnet/dotnet` (or Release). Use `./dotnet-local.sh` (macOS/Linux) or `dotnet-local.cmd` (Windows); see `local-build` if the wrapper selects the wrong configuration.
 
 Check for the local SDK in the configuration needed by the tests:
@@ -44,13 +44,14 @@ Classify the user's request:
 | `src/Mono.Android/Xamarin.Android.Net/` | On-device: networking tests in `Mono.Android.NET-Tests.csproj`. Host: `CheckClientHandlerTypeTests`, `LinkerTests` |
 | `src/Mono.Android/Android.*/**` | On-device: corresponding namespace tests in `Mono.Android.NET-Tests.csproj` |
 | `src/Xamarin.Android.Build.Tasks/Tasks/` | Host: task tests in `Xamarin.Android.Build.Tests.dll` (filter by task name) |
-| `src/Microsoft.Android.Build.Tasks/Tasks/` | Standalone: `Microsoft.Android.Build.Tasks.Tests.csproj` |
+| `src/Microsoft.Android.Build.Tasks/Tasks/` | Standalone: `Microsoft.Android.Build.Tasks.Tests.csproj` (except `BannedPInvokeTests`, which needs the built SDK) |
 | `src/Xamarin.Android.Build.Tasks/Utilities/` | Host: `Xamarin.Android.Build.Tests.dll` — grep for test classes referencing the utility |
 | `src/Xamarin.Android.Build.Tasks/**/*.targets` | Host: `Xamarin.Android.Build.Tests.dll`. Device: `MSBuildDeviceIntegration.dll` |
 | `src/Microsoft.Android.Sdk.TrimmableTypeMap/` | On-device: `Mono.Android.NET-Tests.csproj`, `TrimmingTests.dll`. Host: `GenerateTrimmableTypeMapTests`, `TrimmableTypeMapIncrementalTests`, `TrimmableTypeMapManifestAliasTests`, `TrimmableTypeMapRidCallbackTests`, `ExtractTypeMapKeysFromNativeAotObjectTests`, `TrimmableTypeMapBuildTests` |
 | `src/Java.Interop/` | On-device: core JNI tests in `tests/Mono.Android-Tests/Java.Interop-Tests/`, run with `Mono.Android.NET-Tests.csproj` |
 | `src/Java.Interop.Tools.*/`, `src/generator/`, `src/class-parse/` | Standalone tooling tests under `tests/` |
 | `src/native/` | On-device runtime tests in `Mono.Android.NET-Tests.csproj` |
+| New or changed `DllImport`/`LibraryImport` in a shipped assembly | `BannedPInvokeTests` in `Microsoft.Android.Build.Tasks.Tests.csproj`; needs the built SDK |
 
 Present results as: **Must run** → **Should run** → **Consider running**, with exact commands.
 
@@ -74,8 +75,8 @@ The `${TFM}` placeholder = `DotNetStableTargetFramework` from `Directory.Build.p
 
 ### Standalone
 ```bash
-dotnet test <project>.csproj -v minimal
-dotnet test <project>.csproj -v minimal --filter "Name~TestName"
+dotnet test --project <project>.csproj -v minimal
+dotnet test --project <project>.csproj -v minimal --filter "Name~TestName"
 ```
 In a worktree with no commits on its branch, SourceLink fails with `Repository has no commit`; add `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false` locally. Omit `--no-restore` from test commands in new worktrees and scratch projects (NETSDK1004).
 
@@ -113,7 +114,7 @@ Build and install the APK first, then run `dotnet test` from the test project di
 Results are `.trx` files under `bin/TestDebug/TestResults/`. Repeat any `-c` and `-p:` arguments on both the build/install and `dotnet test --no-build` commands. With several devices attached, add `-p:Device=<serial>` to both.
 
 ### Java.Interop tests
-Tooling tests are standalone (`dotnet test` on `.csproj`). Core JNI interop tests
+Tooling tests are standalone (`dotnet test --project <project>.csproj`). Core JNI interop tests
 live in `tests/Mono.Android-Tests/Java.Interop-Tests/` and run on Android as part
 of `Mono.Android.NET-Tests.csproj`, using the on-device commands above.
 

@@ -38,6 +38,15 @@
     <_InstallLatestPlatformOnly Condition=" '$(AndroidSdkPlatforms.ToLower())' == 'latest' ">true</_InstallLatestPlatformOnly>
     <_RequestedApiLevels>;$(AndroidSdkPlatforms.Replace(',', ';'));</_RequestedApiLevels>
 
+    <!--
+      CI sets these to false on agents that do not need the packages:
+        * AndroidSdkInstallEmulator: emulator and API 29 system image.
+        * AndroidSdkInstallBuildDependencies: m2repository, docs, and sources,
+          which only the product build uses.
+    -->
+    <AndroidSdkInstallEmulator Condition=" '$(AndroidSdkInstallEmulator)' == '' ">true</AndroidSdkInstallEmulator>
+    <AndroidSdkInstallBuildDependencies Condition=" '$(AndroidSdkInstallBuildDependencies)' == '' ">true</AndroidSdkInstallBuildDependencies>
+
     <_NdkHostTag Condition=" '$(HostOS)' == 'Linux'   ">linux</_NdkHostTag>
     <_NdkHostTag Condition=" '$(HostOS)' == 'Darwin'  ">darwin</_NdkHostTag>
     <_NdkHostTag Condition=" '$(HostOS)' == 'Windows' ">windows</_NdkHostTag>
@@ -165,7 +174,9 @@
       <Destination>$(AndroidSdkFullPath)\cmake\$(AndroidCmakeVersionPath)</Destination>
       <StripComponents>0</StripComponents>
     </_AndroidSdkPackage>
+  </ItemGroup>
 
+  <ItemGroup Condition=" '$(AndroidSdkInstallEmulator)' == 'true' ">
     <!--
       emulator: per-HostOS (and per-arch on Darwin); emits a synthetic package.xml
       afterwards. Shared metadata (path / desc / revision) is the same across the
@@ -229,7 +240,9 @@
       <Hash>$(XASystemImageHashWindows)</Hash>
       <Destination>$(AndroidSdkFullPath)\system-images\android-29\default\x86_64</Destination>
     </_AndroidSdkPackage>
+  </ItemGroup>
 
+  <ItemGroup Condition=" '$(AndroidSdkInstallBuildDependencies)' == 'true' ">
     <!-- SDK build dependencies (host-agnostic). -->
     <_AndroidSdkPackage Include="android_m2repository_r47.zip">
       <Hash>$(XAAndroidM2RepositoryHash)</Hash>
@@ -251,6 +264,9 @@
       <Hash>$(XAAndroidSourcesHash37_2)</Hash>
       <Destination>$(AndroidSdkFullPath)\sources\android-37.2</Destination>
     </_AndroidSdkPackage>
+  </ItemGroup>
+
+  <ItemGroup>
 
     <!--
       Android NDK: single per-host zip. The zip contains an `android-ndk-r<ver>/`
@@ -285,6 +301,28 @@
         <Destination>$(AndroidSdkFullPath)\platforms\android-%(_PlatformPackage.ApiLevel)</Destination>
       </_AndroidSdkPackage>
     </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidReusePlatformTools" BeforeTargets="_DownloadAndroidSdkPackages">
+    <PropertyGroup>
+      <_AndroidPlatformToolsDirectory>$(AndroidSdkFullPath)\platform-tools</_AndroidPlatformToolsDirectory>
+      <_AndroidPlatformToolsRevision Condition=" Exists('$(_AndroidPlatformToolsDirectory)\source.properties') ">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_AndroidPlatformToolsDirectory)\source.properties')), '(?m)^Pkg\.Revision\s*=\s*([^\r\n]+)').Groups[1].Value.Trim())</_AndroidPlatformToolsRevision>
+      <_AndroidAdb>$(_AndroidPlatformToolsDirectory)\adb</_AndroidAdb>
+      <_AndroidAdb Condition=" '$(HostOS)' == 'Windows' ">$(_AndroidPlatformToolsDirectory)\adb.exe</_AndroidAdb>
+      <_AndroidPlatformToolsComplete
+          Condition=" Exists('$(_AndroidAdb)') and ('$(HostOS)' != 'Windows' or (Exists('$(_AndroidPlatformToolsDirectory)\AdbWinApi.dll') and Exists('$(_AndroidPlatformToolsDirectory)\AdbWinUsbApi.dll'))) ">true</_AndroidPlatformToolsComplete>
+      <_AndroidReplacePlatformTools Condition=" '$(_AndroidPlatformToolsRevision)' != '$(XAPlatformToolsVersion)' or '$(_AndroidPlatformToolsComplete)' != 'true' ">true</_AndroidReplacePlatformTools>
+    </PropertyGroup>
+    <ItemGroup Condition=" '$(_AndroidPlatformToolsRevision)' == '$(XAPlatformToolsVersion)' and '$(_AndroidPlatformToolsComplete)' == 'true' ">
+      <_AndroidSdkPackage Remove="@(_AndroidSdkPackage)" Condition=" '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' " />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ExtractAndroidSdkPackagesInputs">
+    <Delete
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '%(_AndroidSdkPackage.Destination)' == '$(_AndroidPlatformToolsDirectory)' "
+        Files="%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)"
+    />
   </Target>
 
   <!--
@@ -322,22 +360,62 @@
 
     The extraction stamp includes the archive identity and hash so packages
     that share a destination cannot be confused across versions or host
-    architectures.
+    architectures. Only packages without a current stamp are extracted. Each
+    one is extracted by `_ExtractAndroidSdkPackage` in a separate project
+    instance, so packages extract in parallel.
   -->
   <Target Name="_ExtractAndroidSdkPackages"
-      DependsOnTargets="_DownloadAndroidSdkPackages"
-      Inputs="$(AndroidToolchainCacheDirectory)\%(_AndroidSdkPackage.Identity)"
-      Outputs="%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)">
+      DependsOnTargets="_DownloadAndroidSdkPackages;_ExtractAndroidSdkPackagesInputs">
+    <ItemGroup>
+      <_AndroidSdkPackageToExtract Remove="@(_AndroidSdkPackageToExtract)" />
+      <_AndroidSdkPackageToExtract Include="@(_AndroidSdkPackage)"
+          Condition=" !Exists('%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)') ">
+        <AdditionalProperties>_ExtractPackage=%(_AndroidSdkPackage.Identity);_ExtractHash=%(_AndroidSdkPackage.Hash);_ExtractDestination=%(_AndroidSdkPackage.Destination);_ExtractStripComponents=%(_AndroidSdkPackage.StripComponents);_AndroidReplacePlatformTools=$(_AndroidReplacePlatformTools);_AndroidPlatformToolsDirectory=$(_AndroidPlatformToolsDirectory);_AndroidAdb=$(_AndroidAdb)</AdditionalProperties>
+      </_AndroidSdkPackageToExtract>
+    </ItemGroup>
+    <MSBuild Projects="@(_AndroidSdkPackageToExtract->'$(MSBuildProjectFullPath)')"
+        Targets="_ExtractAndroidSdkPackage"
+        BuildInParallel="true" />
+  </Target>
+
+  <!-- Extracts one package. `_ExtractAndroidSdkPackages` calls it once per package, in parallel. -->
+  <Target Name="_ExtractAndroidSdkPackage">
     <PropertyGroup>
-      <_StripComponents>%(_AndroidSdkPackage.StripComponents)</_StripComponents>
+      <_StripComponents>$(_ExtractStripComponents)</_StripComponents>
       <_StripComponents Condition=" '$(_StripComponents)' == '' ">1</_StripComponents>
-      <_ZipPath>$([System.IO.Path]::Combine('$(AndroidToolchainCacheDirectory)', '%(_AndroidSdkPackage.Identity)'))</_ZipPath>
-      <_StagingDir>%(_AndroidSdkPackage.Destination).staging</_StagingDir>
-      <_DestDir>%(_AndroidSdkPackage.Destination)</_DestDir>
+      <_ZipPath>$([System.IO.Path]::Combine('$(AndroidToolchainCacheDirectory)', '$(_ExtractPackage)'))</_ZipPath>
+      <_StagingDir>$(_ExtractDestination).staging</_StagingDir>
+      <_DestDir>$(_ExtractDestination)</_DestDir>
       <_NoSubdirectory Condition=" '$(_StripComponents)' == '1' ">false</_NoSubdirectory>
       <_NoSubdirectory Condition=" '$(_StripComponents)' == '0' ">true</_NoSubdirectory>
       <_ExtractFailed>false</_ExtractFailed>
     </PropertyGroup>
+    <Exec
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(_ExtractDestination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') "
+        Command="lsof -t &quot;$(_AndroidAdb)&quot;"
+        EchoOff="true"
+        IgnoreExitCode="true"
+        StandardOutputImportance="low"
+        StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_AndroidLsofExitCode" />
+    </Exec>
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(_ExtractDestination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' == '0' "
+        Text="Cannot replace platform-tools in '$(_AndroidPlatformToolsDirectory)' because '$(_AndroidAdb)' is in use. Coordinate before stopping the process that uses it, then build again."
+    />
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(_ExtractDestination)' == '$(_AndroidPlatformToolsDirectory)' and '$(HostOS)' != 'Windows' and Exists('$(_AndroidAdb)') and '$(_AndroidLsofExitCode)' != '1' "
+        Text="Cannot check whether '$(_AndroidAdb)' is in use because lsof exited with code $(_AndroidLsofExitCode). Install lsof or replace platform-tools manually."
+    />
+    <Delete
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(_ExtractDestination)' == '$(_AndroidPlatformToolsDirectory)' and ('$(HostOS)' == 'Windows' or '$(_AndroidLsofExitCode)' == '1') "
+        Files="$(_AndroidAdb)"
+        TreatErrorsAsWarnings="true"
+    />
+    <Error
+        Condition=" '$(_AndroidReplacePlatformTools)' == 'true' and '$(_ExtractDestination)' == '$(_AndroidPlatformToolsDirectory)' and Exists('$(_AndroidAdb)') "
+        Text="Cannot remove '$(_AndroidAdb)' to replace platform-tools. Close any process using it, then build again."
+    />
     <RemoveDir Directories="$(_DestDir);$(_StagingDir)" />
     <MakeDir Directories="$(_DestDir)" />
     <!-- Windows: managed ZIP extraction via UnzipDirectoryChildren BootstrapTask. -->
@@ -348,7 +426,7 @@
         NoSubdirectory="$(_NoSubdirectory)"
         ContinueOnError="WarnAndContinue"
     />
-    <PropertyGroup Condition=" '$(HostOS)' == 'Windows' and '$(MSBuildLastTaskResult)' == 'false' ">
+    <PropertyGroup Condition=" '$(HostOS)' == 'Windows' and ('$(MSBuildLastTaskResult)' == 'false' or !Exists('$(_DestDir)\source.properties')) ">
       <_ExtractFailed>true</_ExtractFailed>
     </PropertyGroup>
     <!--
@@ -368,23 +446,23 @@
       <_ExtractFailed>true</_ExtractFailed>
     </PropertyGroup>
     <!-- The pipeline retries this build step; discard only a corrupt ZIP so the retry downloads it again. -->
-    <GetFileHash Condition=" '$(_ExtractFailed)' == 'true' and '%(_AndroidSdkPackage.Hash)' != '' "
+    <GetFileHash Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' "
         Files="$(_ZipPath)"
         Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_ExtractActualSha256" />
     </GetFileHash>
     <Message
-        Condition=" '$(_ExtractFailed)' == 'true' and '%(_AndroidSdkPackage.Hash)' != '' and '$(_ExtractActualSha256)' != '%(_AndroidSdkPackage.Hash)' "
+        Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' and '$(_ExtractActualSha256)' != '$(_ExtractHash)' "
         Importance="high"
-        Text="Corrupt cached archive '%(_AndroidSdkPackage.Identity)' (SHA-256 $(_ExtractActualSha256)); removing it for the next attempt."
+        Text="Corrupt cached archive '$(_ExtractPackage)' (SHA-256 $(_ExtractActualSha256)); removing it for the next attempt."
     />
     <Delete
-        Condition=" '$(_ExtractFailed)' == 'true' and '%(_AndroidSdkPackage.Hash)' != '' and '$(_ExtractActualSha256)' != '%(_AndroidSdkPackage.Hash)' "
-        Files="$(_ZipPath);$(_ZipPath).%(_AndroidSdkPackage.Hash).stamp"
+        Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' and '$(_ExtractActualSha256)' != '$(_ExtractHash)' "
+        Files="$(_ZipPath);$(_ZipPath).$(_ExtractHash).stamp"
     />
     <Error
         Condition=" '$(_ExtractFailed)' == 'true' "
-        Text="Extraction failed for '%(_AndroidSdkPackage.Identity)' (expected SHA-256: %(_AndroidSdkPackage.Hash); actual: $(_ExtractActualSha256)). See the extraction error above."
+        Text="Extraction failed for '$(_ExtractPackage)' (expected SHA-256: $(_ExtractHash); actual: $(_ExtractActualSha256)). See the extraction error above."
     />
     <ItemGroup Condition=" '$(HostOS)' != 'Windows' And '$(_StripComponents)' == '1' And Exists('$(_StagingDir)') ">
       <_StagedTopDir Remove="@(_StagedTopDir)" />
@@ -406,11 +484,11 @@
     <RemoveDir Condition=" '$(HostOS)' != 'Windows' " Directories="$(_StagingDir)" />
     <Error
         Condition=" !Exists('$(_DestDir)\source.properties') "
-        Text="Expected Android SDK package '%(_AndroidSdkPackage.Identity)' to extract source.properties under '$(_DestDir)'."
+        Text="Expected Android SDK package '$(_ExtractPackage)' to extract source.properties under '$(_DestDir)'."
     />
-    <!-- Unzip preserves archive mtimes, so refresh the sentinel used by MSBuild Outputs. -->
+    <!-- Unzip preserves archive mtimes, so refresh source.properties and write the extraction stamp. -->
     <Touch Files="$(_DestDir)\source.properties" />
-    <Touch Files="$(_DestDir)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)" AlwaysCreate="true" />
+    <Touch Files="$(_DestDir)\.extracted-$(_ExtractPackage)-$(_ExtractHash)" AlwaysCreate="true" />
   </Target>
 
   <!--

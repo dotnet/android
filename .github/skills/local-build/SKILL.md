@@ -17,12 +17,14 @@ make prepare CONFIGURATION=Debug && make leeroy CONFIGURATION=Debug   # = make j
 
 On Windows, run `build.cmd`.
 
-- `make prepare` and `build.cmd` initialize `external/android-api-docs`. If bypassing preparation, initialize it with `git submodule update --init -- external/android-api-docs` before building.
+- `make prepare` and `build.cmd` initialize `external/android-api-docs`. If bypassing preparation, initialize it with `git submodule update --init --depth 1 -- external/android-api-docs` before building.
+- `.gitmodules` makes new API documentation clones shallow, including in CI. Prepare also sets the depth when fetching a pinned commit that is not the remote branch tip.
 - Don't use `make all`. It skips `BuildExtraApiLevels`, so `ConfigureLocalWorkload` fails.
 - Pass extra flags via `MSBUILD_ARGS='...'`. Overriding `MSBUILD_FLAGS` drops `-p:Configuration`.
 - On failure, read `bin/Build<cfg>/msbuild-*.binlog` (for example `binlogtool search bin/Build<cfg>/msbuild-*.binlog "error"`; see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.
 - `dotnet-local.sh` runs `bin/Release` whenever it exists, regardless of `CONFIGURATION`. To select another configuration, call `bin/<cfg>/dotnet/dotnet` directly with `PATH="$PWD/bin/<cfg>/dotnet:$PATH"` and the same workload roots the wrapper sets: `DOTNETSDK_WORKLOAD_MANIFEST_ROOTS="$PWD/bin/<cfg>/lib/sdk-manifests" DOTNETSDK_WORKLOAD_PACK_ROOTS="$PWD/bin/<cfg>/lib"`.
 - An existing `bin/<cfg>/dotnet` only means `make prepare` ran, not that the SDK was built.
+- If preparation stops because `adb` from the shared platform-tools is in use, ask the user before you stop ADB; other sessions use it.
 
 ## Rebuild only what changed
 
@@ -43,8 +45,7 @@ On Windows, run `build.cmd`.
 
 ## Parallel sessions on one host
 
-- Build the full SDK only when the change requires it (see the validation table in the `tests` skill).
-- Run at most one or two full builds at once; cap others with `MSBUILD_ARGS='-m:4'`.
-- Queue heavy builds and device runs; don't invent lease protocols between sessions.
+- Prefer per-project rebuilds or an existing SDK; build the full SDK only when the change requires it (see `tests`). Run at most two at once, capping others with `MSBUILD_ARGS='-m:4'`.
+- Start a build once and wait on its process or log; don't poll `df`/`ps` in sleep loops or broadcast disk/admission rules to other sessions.
 - Never kill processes you didn't start. Before parallel provisioning or `Clean`/`Rebuild`, verify resolved SDK/JDK/NDK, archive-cache, and `XAPackagesDir` paths; a private `HOME` alone doesn't isolate them. Use owned paths or coordinate one provisioner. `java-runtime` Clean can delete a shared JDK.
 - Before fanning out, check that no existing PR, branch, or session already covers the work.
