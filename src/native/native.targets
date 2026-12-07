@@ -9,7 +9,7 @@
   </Target>
 
   <Target Name="_BuildRuntimes" BeforeTargets="Build"
-          DependsOnTargets="_PrepareCommonProperties;_ConfigureRuntimes;_BuildAndroidRuntimes;_CopyToPackDirs">
+          DependsOnTargets="_PrepareCommonProperties;_ConfigureRuntimes;_BuildAndroidRuntimes;_TouchAndroidRuntimeOutputs;_TouchTestJniLibraryOutputs;_CopyToPackDirs">
   </Target>
 
   <Target Name="_ConfigureRuntimesInputs">
@@ -176,7 +176,21 @@
     </ItemGroup>
 
     <RunParallelCmds Commands="@(_BuildRuntimeCommands)" />
-    <Touch Files="@(_BuildAndroidRuntimesOutputs);@(_TestJniLibraryBuildOutput)" />
+  </Target>
+
+  <Target Name="_TouchAndroidRuntimeOutputs"
+          DependsOnTargets="_BuildAndroidRuntimesInputs"
+          Inputs="@(_BuildAndroidRuntimesInputs)"
+          Outputs="@(_BuildAndroidRuntimesOutputs)">
+    <Touch Files="@(_BuildAndroidRuntimesOutputs)" />
+  </Target>
+
+  <Target Name="_TouchTestJniLibraryOutputs"
+          Condition=" '$(CMakeRuntimeFlavor)' != 'NativeAOT' "
+          DependsOnTargets="_ConfigureTestJniLibraryInputsAndOutputs"
+          Inputs="@(_TestJniLibraryBuildInput)"
+          Outputs="@(_TestJniLibraryBuildOutput)">
+    <Touch Files="@(_TestJniLibraryBuildOutput)" />
   </Target>
 
   <Target Name="_CleanRuntimes"
