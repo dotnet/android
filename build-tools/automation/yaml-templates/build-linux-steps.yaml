@@ -41,7 +41,11 @@ steps:
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
 
-- script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+- template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+  parameters:
+    xaSourcePath: ${{ parameters.xaSourcePath }}
+
+- script: dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: build solution
   retryCountOnTaskFailure: 1
