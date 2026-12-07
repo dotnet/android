@@ -73,7 +73,7 @@
   <Target Name="_ClassParse"
       BeforeTargets="_AdjustApiXml"
       DependsOnTargets="_DefineApiFiles"
-      Inputs="@(ApiFileDefinition->'%(ParameterDescription)')"
+      Inputs="@(ApiFileDefinition->'%(ParameterDescription)');@(_PlatformPackage->'$(AndroidSdkDirectory)\platforms\android-%(ApiLevel)\.extracted-%(Identity).zip-%(Hash)')"
       Outputs="@(ApiFileDefinition->'%(ClassParseXml)')">
       
     <PropertyGroup>
