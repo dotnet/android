@@ -17,16 +17,17 @@
 //   dotnet run fetch_repo_package.cs -- --path "system-images;android-29;default;" --archives --manifest https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml
 //
 // Notes:
-// - Google's channelRef in repository2-3.xml is NOT a reliable stable/preview
-//   signal by itself (some legitimately-stable packages carry a non-zero
-//   channel id, and freshly-promoted stable packages can briefly still show
-//   old channel numbers). This tool instead flags a package as
-//   "preview-looking" when its <revision><preview> element is set (nonzero)
-//   or its path/display-name contains an obvious marker (rc, alpha, beta,
-//   canary, preview) matched on word boundaries so e.g. "sources" isn't
-//   mistaken for "rc". It prints the channel id alongside the revision so a
-//   human/agent can make the final call. Pass --all to see every match,
-//   preview-looking or not.
+// - Modern Google manifests define <channel id="..."> elements (typically
+//   channel-0 = stable, channel-1 = beta, channel-2 = dev, channel-3 = canary).
+//   This tool prints both the channel id and its manifest name alongside the
+//   revision so the caller can pick the newest channel-0 (stable) release and
+//   skip non-zero channels. It also flags a package as "preview-looking" when
+//   its <revision><preview> element is set (nonzero), its
+//   <type-details><codename> is non-empty, its <uses-license> ref contains
+//   "preview", or its path/display-name contains an obvious marker (rc, alpha,
+//   beta, canary, dev, preview) matched on word boundaries so e.g. "sources"
+//   isn't mistaken for "rc". Pass --all to see every match, preview-looking or
+//   not.
 // - Only reads data. It does not download archives or compute SHA-256; use
 //   sha256_of_url.cs for that once you've picked the exact archive URL
 //   (Google's manifests only publish SHA-1).
@@ -37,7 +38,7 @@ using System.Xml.Linq;
 const string DefaultManifest = "https://dl.google.com/android/repository/repository2-3.xml";
 // Word-boundary matches so e.g. "sources;android-35" (contains "rc" inside
 // "Sources") isn't mistaken for a release-candidate marker.
-var previewMarkers = new Regex(@"\b(rc\d*|alpha\d*|beta\d*|canary|preview)\b", RegexOptions.IgnoreCase);
+var previewMarkers = new Regex(@"\b(rc\d*|alpha\d*|beta\d*|canary|dev\d*|preview)\b", RegexOptions.IgnoreCase);
 
 string? path = null;
 string manifest = DefaultManifest;
@@ -72,6 +73,14 @@ try {
 	return 1;
 }
 
+var channels = new Dictionary<string, string>(StringComparer.Ordinal);
+foreach (var ch in doc.Descendants().Where(e => e.Name.LocalName == "channel")) {
+	var id = (string?)ch.Attribute("id");
+	var name = ch.Value.Trim();
+	if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+		channels [id] = name;
+}
+
 var matches = new List<PackageMatch>();
 foreach (var pkg in doc.Descendants().Where(e => e.Name.LocalName is "remotePackage" or "localPackage" or "doc")) {
 	bool legacyDoc = pkg.Name.LocalName == "doc";
@@ -87,12 +96,19 @@ foreach (var pkg in doc.Descendants().Where(e => e.Name.LocalName is "remotePack
 		?? (legacyDoc ? "Android SDK Documentation" : "");
 	// <channelRef> is a direct child of <remotePackage>/<localPackage>, not of <type-details>.
 	var channelRef = pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "channelRef")?.Attribute("ref")?.Value ?? "";
-	bool preview = hasPreviewRevision || previewMarkers.IsMatch($"{pkgPath} {displayName}");
+	var channelDisplay = !string.IsNullOrEmpty(channelRef) && channels.TryGetValue(channelRef, out var channelName)
+		? $"{channelRef} ({channelName})"
+		: channelRef;
+	bool hasCodename = !string.IsNullOrWhiteSpace(pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "type-details")
+		?.Elements().FirstOrDefault(e => e.Name.LocalName == "codename")?.Value);
+	var licenseRef = pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "uses-license")?.Attribute("ref")?.Value ?? "";
+	bool hasPreviewLicense = licenseRef.Contains("preview", StringComparison.OrdinalIgnoreCase);
+	bool preview = hasPreviewRevision || hasCodename || hasPreviewLicense || previewMarkers.IsMatch($"{pkgPath} {displayName}");
 	if (preview && !showAll)
 		continue;
 
 	var archives = showArchives ? CollectArchives(pkg, manifest) : new List<ArchiveInfo>();
-	matches.Add(new PackageMatch(pkgPath, revisionText, revisionKey, displayName, channelRef, preview, ParsePlatformKey(pkgPath), archives));
+	matches.Add(new PackageMatch(pkgPath, revisionText, revisionKey, displayName, channelDisplay, preview, ParsePlatformKey(pkgPath), archives));
 }
 
 if (matches.Count == 0) {
