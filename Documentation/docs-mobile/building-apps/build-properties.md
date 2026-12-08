@@ -2105,21 +2105,9 @@ Java project structure.
 
 ## MonoSymbolArchive
 
-> [!NOTE]
-> This was a legacy MSBuild property from Xamarin.Android. Not available in .NET 6+.
-
-A boolean property that controls
-whether `.mSYM` artifacts are created for later use with
-`mono-symbolicate`, to extract &ldquo;real&rdquo; filename and line
-number information from Release stack traces.
-
-This is True by default for &ldquo;Release&rdquo; apps which have
-debugging symbols enabled:
-[`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk) is True,
-[`$(DebugSymbols)`](#debugsymbols)
- is True, and
-[`$(Optimize)`](/visualstudio/msbuild/common-msbuild-project-properties)
-is True.
+Removed in .NET 6. This legacy Xamarin.Android property controlled
+whether `.mSYM` artifacts were created for use with `mono-symbolicate`
+to extract source file and line information from Release stack traces.
 
 ## PublishReadyToRun
 
