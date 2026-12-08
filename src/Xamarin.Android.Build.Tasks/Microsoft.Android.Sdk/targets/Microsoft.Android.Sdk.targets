@@ -21,4 +21,15 @@
       Condition=" '$(DesignTimeBuild)' != 'true' "/>
   <Import Project="Microsoft.Android.Sdk.$(_AndroidRuntime).targets" Condition=" '$(_AndroidRuntime)' != '' " />
 
+  <Target Name="_AndroidSetMicrosoftAndroidPackageReferenceMetadataForPublish"
+      BeforeTargets="_ComputePackageReferencePublish"
+      Condition=" '$(TargetPlatformIdentifier)' == 'android' ">
+    <ItemGroup>
+      <PackageReference Condition=" '%(PackageReference.Identity)' == 'Microsoft.Android' ">
+        <PrivateAssets Condition=" '%(PackageReference.PrivateAssets)' == '' ">all</PrivateAssets>
+        <Publish Condition=" '%(PackageReference.Publish)' == '' ">true</Publish>
+      </PackageReference>
+    </ItemGroup>
+  </Target>
+
 </Project>
