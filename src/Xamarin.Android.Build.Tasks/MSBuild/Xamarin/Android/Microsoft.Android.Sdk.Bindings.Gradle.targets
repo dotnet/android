@@ -147,6 +147,14 @@ in the project directory is an AndroidGradleProject by default.
           Condition=" '%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' == '$(_AndroidGradleMSBuildProjectDirectory)'
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts') " />
+      <!-- MSBuild-style file extensions can also be Gradle assets under src/. -->
+      <_GradleInputs
+          Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*.props;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*.targets"
+          Exclude="$(_AndroidGradleInputExcludes);%(AndroidGradleProject.OutputPath)**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/.*/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/build/**"
+          Condition=" '%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' == '$(_AndroidGradleMSBuildProjectDirectory)'
+                  And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
+                  And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts') " />
       <!-- Other Gradle projects: all files of the Gradle build, for example res/ and assets/ files. -->
       <_GradleInputs Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)/**/*"
           Exclude="$(_AndroidGradleInputExcludes);$(BaseIntermediateOutputPath)**;$(BaseOutputPath)**;$(IntermediateOutputPath)**;$(OutputPath)**;%(AndroidGradleProject.OutputPath)**;

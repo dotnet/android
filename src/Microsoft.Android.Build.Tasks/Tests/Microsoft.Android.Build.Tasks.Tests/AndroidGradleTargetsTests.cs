@@ -204,17 +204,21 @@ public class AndroidGradleTargetsTests : BaseTest
 		string explicitLibrary = Path.Combine (directory, "src", "vendor", "arm64-v8a", "libvendor.so");
 		string libraryOutsideGradleSources = Path.Combine (directory, "libs", "arm64-v8a", "libapp.so");
 		string customSourceSetResource = Path.Combine (directory, "native-res", "values", "strings.xml");
+		string gradleAsset = Path.Combine (directory, "src", "main", "assets", "defaults.props");
 		string dotnetResource = Path.Combine (directory, "Resources", "values", "strings.xml");
 		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a"));
 		Directory.CreateDirectory (Path.Combine (directory, "src", "vendor", "arm64-v8a"));
 		Directory.CreateDirectory (Path.Combine (directory, "libs", "arm64-v8a"));
 		Directory.CreateDirectory (Path.Combine (directory, "native-res", "values"));
+		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "assets"));
 		Directory.CreateDirectory (Path.Combine (directory, "Resources", "values"));
 		File.WriteAllBytes (defaultLibrary, []);
 		File.WriteAllBytes (explicitLibrary, []);
 		File.WriteAllBytes (libraryOutsideGradleSources, []);
 		File.WriteAllText (customSourceSetResource, "<resources />");
+		File.WriteAllText (gradleAsset, "Gradle asset");
 		File.WriteAllText (dotnetResource, "<resources />");
+		File.WriteAllText (Path.Combine (directory, "Directory.Build.props"), "<Project />");
 		File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), "");
 
 		string repository = NativeAotBootstrapTestTools.FindRepositoryRoot ();
@@ -263,7 +267,9 @@ public class AndroidGradleTargetsTests : BaseTest
 			.Select (item => item.GetProperty ("Identity").GetString ()?.Replace ('\\', '/'))
 			.ToArray ();
 		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/native-res/values/strings.xml", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/src/main/assets/defaults.props", StringComparison.Ordinal) == true), result.Output);
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Resources/values/strings.xml", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Directory.Build.props", StringComparison.Ordinal) == true), result.Output);
 	}
 
 	[TestMethod]
