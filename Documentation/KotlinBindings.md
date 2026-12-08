@@ -29,6 +29,7 @@ features add new members next to them.
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
+| [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
@@ -39,9 +40,9 @@ new members.
 
 Some features add internal helper classes to the binding assembly:
 `__KotlinCoroutines` (for `suspend` functions and flows) and
-`__KotlinFunctions` (for function types), and `__KotlinFunInterfaces` (for
-`fun interface` parameters). They are not public API, and
-`Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
+`__KotlinFunctions` (for function types), and `__FunctionalInterfaces` (for
+`fun interface` and Java functional interface parameters). They are not public
+API, and `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
 rules for them.
 
 ## Basic Kotlin support
@@ -1570,41 +1571,18 @@ The overloads are next to the existing interface overloads:
 ```csharp
 public string Map (global::System.Func<int, string, string> transform)
 {
-	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) new global::__KotlinFunInterfaces.Interface0 (transform));
+	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) global::__FunctionalInterfaces.Interface2.From (transform));
 }
 
 public void Retain (global::System.Action<int> consumer)
 {
-	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) new global::__KotlinFunInterfaces.Interface1 (consumer));
+	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) global::__FunctionalInterfaces.Interface3.From (consumer));
 }
 ```
 
-The internal `__KotlinFunInterfaces` class has one adapter for each
-`fun interface` that the binding uses:
-
-```csharp
-static class __KotlinFunInterfaces
-{
-	internal sealed class Interface0 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultTransform
-	{
-		readonly global::System.Func<int, string, string> invoke;
-		public Interface0 (global::System.Func<int, string, string> invoke) => this.invoke = invoke;
-		string global::Net.Dot.Android.Test.Kotlin.IResultTransform.Transform (int value, string text)
-		{
-			return this.invoke (value, text);
-		}
-	}
-	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultConsumer
-	{
-		readonly global::System.Action<int> invoke;
-		public Interface1 (global::System.Action<int> invoke) => this.invoke = invoke;
-		void global::Net.Dot.Android.Test.Kotlin.IResultConsumer.Accept (int value)
-		{
-			this.invoke (value);
-		}
-	}
-}
-```
+The internal `__FunctionalInterfaces` class has one adapter for each
+functional interface that the binding uses. See
+[Java functional interfaces](#java-functional-interfaces) for an example.
 
 An interface method gets an extension method instead. For
 `interface SamCaller { fun run(action: SamAction) }`, the generator writes:
@@ -1613,7 +1591,7 @@ An interface method gets an extension method instead. For
 public static partial class ISamCallerExtensions {
 	public static void Run (this Xat.Bytecode.Tests.ISamCaller self, global::System.Action<int> action)
 	{
-		self.Run ((Xat.Bytecode.Tests.ISamAction) new global::__KotlinFunInterfaces.Interface1 (action));
+		self.Run ((Xat.Bytecode.Tests.ISamAction) global::__FunctionalInterfaces.Interface1.From (action));
 	}
 }
 ```
@@ -1624,21 +1602,204 @@ A `void` return becomes `Action<>`; other return types become `Func<>`. The
 delegate uses the bound method's parameter and return types. The original
 interface overload remains available.
 
-The generator reads `kotlin-fun-interface="true"` from `api.xml` and writes an
-internal adapter that implements the bound interface. No new `Mono.Android`
-API or ProGuard rules are needed.
+`class-parse` writes `functional-interface="true"` to `api.xml` for a
+`fun interface`. The generator writes an internal adapter that implements the
+bound interface. No new `Mono.Android` API or ProGuard rules are needed.
+
+An ordinary Kotlin `interface` gets no delegate overload, because Kotlin does
+not accept a lambda for it either.
 
 ### Limitations
 
-Only Kotlin `fun interface` types are supported, not ordinary Kotlin or Java
-SAM interfaces. The Kotlin flag provides an explicit opt-in. Nullable parameters
-get no delegate overload, to avoid ambiguity for `null`. Overloads that would
-have the same C# signature are skipped.
+Nullable parameters get no delegate overload, to avoid ambiguity for `null`.
+Overloads that would have the same C# signature are skipped.
 
-Generic interfaces, inherited interfaces, interfaces with properties, suspend
-methods, and methods with more than 16 parameters keep the interface overload
-only. The interface must be present in the binding's API XML. A referenced
-binding assembly does not preserve the Kotlin `fun interface` flag.
+Inherited interfaces, interfaces with properties, `*Listener` interfaces,
+generic and `suspend` methods, and methods with more than 16 parameters keep
+the interface overload only.
+
+## Java functional interfaces
+
+A Java functional interface (also known as a single abstract method, or SAM,
+interface) has one abstract method. Java code can pass a lambda for it. Methods
+that take a non-null functional interface parameter get an overload that takes
+a C# delegate. The overloads work the same as for a
+[`fun interface`](#fun-interface):
+
+<table>
+<tr><th>Java library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```java
+public final class FunctionalInterfaces {
+    public interface IntTransform {
+        int apply(int value);
+    }
+
+    public void addListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void removeListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void send(@NonNull String message) { /* ... */ }
+    public int transform(@NonNull IntTransform transform, int value) {
+        return transform.apply(value);
+    }
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var callbacks = new FunctionalInterfaces ();
+
+Action<Java.Lang.Object> listener = message =>
+	Console.WriteLine (message);
+callbacks.AddListener (listener);
+callbacks.Send ("added");         // prints "added"
+callbacks.RemoveListener (listener);
+callbacks.Send ("removed");       // prints nothing
+
+int six = callbacks.Transform (value => value * 2, 3);
+```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written class:
+
+```csharp
+class Transform : Java.Lang.Object, FunctionalInterfaces.IIntTransform {
+	public int Apply (int value) => value * 2;
+}
+int six = callbacks.Transform (new Transform (), 3);
+```
+
+The interface can be in the binding, or in a referenced binding assembly, for
+example `java.util.function.Consumer`, `java.lang.Runnable`, and
+`java.util.concurrent.Callable` in `Mono.Android.dll`. For example, a binding
+of `androidx.core:core` gets these `androidx.core.os.HandlerCompat` methods:
+
+```csharp
+public static bool PostDelayed (global::Android.OS.Handler handler, global::System.Action r, global::Java.Lang.Object token, long delayMillis)
+public static global::Android.OS.Handler CreateAsync (global::Android.OS.Looper looper, global::System.Func<global::Android.OS.Message, bool> @callback)
+```
+
+### Generated code
+
+This is the generator output for the `FunctionalInterfaces` class above. The
+overloads are next to the existing interface overloads:
+
+```csharp
+public void AddListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.AddListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public void RemoveListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.RemoveListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public int Transform (global::System.Func<int, int> transform, int value)
+{
+	return this.Transform ((global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform) global::__FunctionalInterfaces.Interface1.From (transform), value);
+}
+```
+
+The internal `__FunctionalInterfaces` class has one adapter for each functional
+interface that the binding uses:
+
+```csharp
+static class __FunctionalInterfaces
+{
+	internal sealed class Interface0 : global::Java.Lang.Object, global::Java.Util.Functions.IConsumer
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> ();
+		readonly global::System.Action<global::Java.Lang.Object> invoke;
+		Interface0 (global::System.Action<global::Java.Lang.Object> invoke) => this.invoke = invoke;
+		public static Interface0 From (global::System.Action<global::Java.Lang.Object> invoke)
+		{
+			var adapter = instances.GetValue (invoke, d => new Interface0 (d));
+			if (!adapter.PeerReference.IsValid)
+				instances.AddOrUpdate (invoke, adapter = new Interface0 (invoke));
+			return adapter;
+		}
+		void global::Java.Util.Functions.IConsumer.Accept (global::Java.Lang.Object t)
+		{
+			this.invoke (t);
+		}
+	}
+	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> ();
+		readonly global::System.Func<int, int> invoke;
+		Interface1 (global::System.Func<int, int> invoke) => this.invoke = invoke;
+		public static Interface1 From (global::System.Func<int, int> invoke)
+		{
+			var adapter = instances.GetValue (invoke, d => new Interface1 (d));
+			if (!adapter.PeerReference.IsValid)
+				instances.AddOrUpdate (invoke, adapter = new Interface1 (invoke));
+			return adapter;
+		}
+		int global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform.Apply (int p0)
+		{
+			return this.invoke (p0);
+		}
+	}
+	...
+}
+```
+
+`From` gives the same Java object for the same delegate instance. Thus
+`RemoveListener (listener)` removes the object that `AddListener (listener)`
+added. Two different lambdas, even with the same code, give two different Java
+objects.
+
+### Rules
+
+`class-parse` writes `functional-interface="true"` to `api.xml` for a Java
+interface that has:
+
+  * No base interfaces, and is not `sealed`.
+  * Exactly one abstract method. `default` and `static` methods, and the
+    `equals`, `hashCode`, and `toString` methods of `java.lang.Object`, do not
+    count.
+
+The `@FunctionalInterface` annotation is optional, as in Java. Many Android and
+AndroidX callback interfaces, for example `androidx.core.util.Consumer`, do not
+have it.
+
+For an interface in a referenced binding assembly, the generator does the same
+check on the bound C# interface. The abstract method must not be bound as a C#
+property.
+
+A generic interface is supported. Its type parameters bind as
+`Java.Lang.Object`, the same as in the bound interface method. For example,
+`Consumer<String>` gets `Action<Java.Lang.Object>`, not `Action<string>`.
+
+To remove the delegate overloads for an interface in the binding, set the
+attribute to `false` in `Metadata.xml`:
+
+```xml
+<attr path="/api/package[@name='com.example']/interface[@name='Callback']" name="functional-interface">false</attr>
+```
+
+### Limitations
+
+The parameter must be non-null, for example with `@NonNull`. Many Java
+parameters do not have a nullability annotation. They keep the interface
+overload only, because `Foo (null)` would otherwise become ambiguous.
+
+`*Listener` interfaces get no delegate overloads. A `setOnXListener` method
+already gets a C# event.
+
+`Mono.Android.dll` does not get delegate overloads for its own methods.
+
+A Kotlin interface in a referenced binding assembly is checked like a Java
+interface, because the assembly does not keep the Kotlin `fun interface` flag.
+
+The other limitations of [`fun interface`](#fun-interface) also apply.
 
 ## `Flow<T>`
 

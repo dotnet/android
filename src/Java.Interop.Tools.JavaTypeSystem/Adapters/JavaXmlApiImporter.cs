@@ -323,13 +323,13 @@ namespace Java.Interop.Tools.JavaTypeSystem
 			return parameter;
 		}
 
-		// Keep every class-parse "kotlin-*" attribute so the generator can read it after adjustment.
-		internal static bool IsKotlinAttribute (string name) => name.StartsWith ("kotlin-", StringComparison.Ordinal);
+		// Keep every class-parse "kotlin-*" and "functional-interface" attribute so the generator can read it after adjustment.
+		internal static bool IsClassParseAttribute (string name) => name.StartsWith ("kotlin-", StringComparison.Ordinal) || name == "functional-interface";
 
 		static void CopyKotlinAttributes (XElement element, Dictionary<string, string> bag)
 		{
 			foreach (var attribute in element.Attributes ())
-				if (attribute.Name.Namespace == XNamespace.None && IsKotlinAttribute (attribute.Name.LocalName) && attribute.Value.HasValue ())
+				if (attribute.Name.Namespace == XNamespace.None && IsClassParseAttribute (attribute.Name.LocalName) && attribute.Value.HasValue ())
 					bag [attribute.Name.LocalName] = attribute.Value;
 		}
 
