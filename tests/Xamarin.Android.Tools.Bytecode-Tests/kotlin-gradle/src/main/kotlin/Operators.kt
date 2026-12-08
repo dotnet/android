@@ -20,3 +20,31 @@ class OperatorVector(val x: Int) {
 
 // An extension operator is a static method of another class, so it stays a method.
 operator fun OperatorVector.times(other: OperatorVector) = OperatorVector(x * other.x)
+
+class AnnotatedOperatorVector {
+    private val items = IntArray(4)
+
+    @Deprecated("Use add.", level = DeprecationLevel.ERROR)
+    @ExperimentalWidgetApi
+    operator fun plus(other: AnnotatedOperatorVector) = other
+
+    @ExperimentalWidgetApi
+    operator fun minus(other: AnnotatedOperatorVector) = other
+
+    @Deprecated("Use element.", level = DeprecationLevel.ERROR)
+    @ExperimentalWidgetApi
+    operator fun get(index: Int) = items[index]
+
+    @Deprecated("Use update.", level = DeprecationLevel.ERROR)
+    @ExperimentalLayoutApi
+    operator fun set(index: Int, value: Int) { items[index] = value }
+}
+
+class SetterExperimentalIndexVector {
+    private val items = IntArray(4)
+
+    operator fun get(index: Int) = items[index]
+
+    @ExperimentalLayoutApi
+    operator fun set(index: Int, value: Int) { items[index] = value }
+}
