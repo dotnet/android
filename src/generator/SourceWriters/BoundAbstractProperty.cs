@@ -14,6 +14,7 @@ namespace generator.SourceWriters
 		readonly MethodCallback getter_callback;
 		readonly MethodCallback setter_callback;
 		readonly bool suppress_obsolete_warning;
+		List<string> disabled_warnings;
 
 		public BoundAbstractProperty (GenBase gen, Property property, CodeGenerationOptions opt)
 		{
@@ -46,6 +47,13 @@ namespace generator.SourceWriters
 			if (property.Getter.IsReturnEnumified)
 				GetterAttributes.Add (new GeneratedEnumAttr (true));
 
+			if (property.IsWholePropertyDeprecated)
+				SourceWriterExtensions.AddObsoleteIfError (Attributes, property.Getter, opt);
+			else {
+				SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
+				SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+			}
+
 			SourceWriterExtensions.AddSupportedOSPlatform (GetterAttributes, property.Getter, opt);
 			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
 			SourceWriterExtensions.AddExperimental (Attributes, property);
@@ -66,6 +74,13 @@ namespace generator.SourceWriters
 				SetterAttributes.Add (new RegisterAttr (property.Setter.JavaName, property.Setter.JniSignature, UnmanagedCallbackSupport.GetPropertyConnectorNameFull (gen, property, property.Setter, opt), additionalProperties: property.Setter.AdditionalAttributeString ()));
 			}
 
+			var hasObsoleteAttr = Attributes.OfType<ObsoleteAttr> ().Any () ||
+				GetterAttributes.OfType<ObsoleteAttr> ().Any () ||
+				SetterAttributes.OfType<ObsoleteAttr> ().Any ();
+			if (IsOverride && string.IsNullOrEmpty (ExplicitInterfaceImplementation) && hasObsoleteAttr &&
+					!SourceWriterExtensions.WillBasePropertyEmitObsolete (gen, property, opt))
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0809");
+
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (gen, opt) && SourceWriterExtensions.ReferencesObsoleteType (property, opt);
 		}
 
@@ -75,7 +90,8 @@ namespace generator.SourceWriters
 			getter_callback?.Write (writer);
 			setter_callback?.Write (writer);
 
-			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () =>
+				SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer)));
 		}
 	}
 }

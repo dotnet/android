@@ -88,7 +88,7 @@ namespace generator.SourceWriters
 			}
 
 			SourceWriterExtensions.AddObsoleteIfError (Attributes, components.FirstOrDefault (c => c.IsDeprecatedError), opt);
-			SourceWriterExtensions.AddExperimental (Attributes, components.FirstOrDefault (c => c.ExperimentalId != null));
+			SourceWriterExtensions.AddExperimental (Attributes, components);
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (klass, opt) && components.Any (c =>
 				SourceWriterExtensions.WillEmitObsolete (c.Deprecated, opt, deprecatedSince: c.DeprecatedSince) ||

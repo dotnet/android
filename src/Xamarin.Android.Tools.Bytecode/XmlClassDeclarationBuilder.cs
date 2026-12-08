@@ -168,13 +168,20 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			if (OptInMarkers == null || OptInMarkers.Count == 0)
 				yield break;
-			var marker = FindAnnotation (attributes, annotationsHolder, a => a.Type.Length > 2 && OptInMarkers.ContainsKey (a.Type.Substring (1, a.Type.Length - 2)));
-			if (marker == null)
-				yield break;
-			var name = marker.Type.Substring (1, marker.Type.Length - 2);
-			yield return new XAttribute ("kotlin-opt-in", BinaryNameToJavaClassName (name));
-			if (OptInMarkers [name].Length > 0)
-				yield return new XAttribute ("kotlin-opt-in-message", OptInMarkers [name]);
+			var annotations = EnumerateDeclarationAnnotations (attributes)
+				.Concat (annotationsHolder == null ? Enumerable.Empty<Annotation> () : EnumerateDeclarationAnnotations (annotationsHolder.Attributes))
+				.Where (a => a.Type.Length > 2 && OptInMarkers.ContainsKey (a.Type.Substring (1, a.Type.Length - 2)))
+				.Select (a => a.Type.Substring (1, a.Type.Length - 2))
+				.Distinct (StringComparer.Ordinal)
+				.OrderBy (name => name, StringComparer.Ordinal)
+				.ToArray ();
+			for (int i = 0; i < annotations.Length; i++) {
+				var name = annotations [i];
+				var suffix = i == 0 ? string.Empty : $"-{i + 1}";
+				yield return new XAttribute ($"kotlin-opt-in{suffix}", BinaryNameToJavaClassName (name));
+				if (OptInMarkers [name].Length > 0)
+					yield return new XAttribute ($"kotlin-opt-in-message{suffix}", OptInMarkers [name]);
+			}
 		}
 
 		static Annotation? FindAnnotation (AttributeCollection attributes, MethodInfo? annotationsHolder, Func<Annotation, bool> predicate)

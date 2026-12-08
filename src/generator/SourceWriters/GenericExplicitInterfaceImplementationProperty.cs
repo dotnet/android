@@ -10,7 +10,7 @@ namespace generator.SourceWriters
 {
 	public class GenericExplicitInterfaceImplementationProperty : PropertyWriter
 	{
-		public GenericExplicitInterfaceImplementationProperty (Property property, GenericSymbol gen, string adapter, Dictionary<string, string> mappings, CodeGenerationOptions opt)
+		public GenericExplicitInterfaceImplementationProperty (Property property, GenericSymbol gen, Property implementation, string adapter, Dictionary<string, string> mappings, CodeGenerationOptions opt)
 		{
 			Name = property.AdjustedName;
 
@@ -28,7 +28,7 @@ namespace generator.SourceWriters
 					GetterAttributes.Add (new CustomAttr (property.Getter.GenericArguments.ToGeneratedAttributeString ()));
 
 				SourceWriterExtensions.AddSupportedOSPlatform (GetterAttributes, property.Getter, opt);
-				SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
+				SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, implementation?.Getter?.IsDeprecatedError == true ? implementation.Getter : property.Getter, opt);
 
 				GetterAttributes.Add (new RegisterAttr (property.Getter.JavaName, property.Getter.JniSignature, UnmanagedCallbackSupport.GetConnectorName (gen.Gen, property.Getter, opt) + ":" + property.Getter.GetAdapterName (opt, adapter), additionalProperties: property.Getter.AdditionalAttributeString ()));
 
@@ -44,7 +44,7 @@ namespace generator.SourceWriters
 					SetterAttributes.Add (new CustomAttr (property.Setter.GenericArguments.ToGeneratedAttributeString ()));
 
 				SourceWriterExtensions.AddSupportedOSPlatform (SetterAttributes, property.Setter, opt);
-				SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+				SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, implementation?.Setter?.IsDeprecatedError == true ? implementation.Setter : property.Setter, opt);
 
 				SetterAttributes.Add (new RegisterAttr (property.Setter.JavaName, property.Setter.JniSignature, UnmanagedCallbackSupport.GetConnectorName (gen.Gen, property.Setter, opt) + ":" + property.Setter.GetAdapterName (opt, adapter), additionalProperties: property.Setter.AdditionalAttributeString ()));
 

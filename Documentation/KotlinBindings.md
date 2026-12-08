@@ -969,6 +969,9 @@ Kotlin library:
 @Target (AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
 annotation class ExperimentalSumApi
 
+@RequiresOptIn (message = "The other API is experimental.")
+annotation class ExperimentalOtherApi
+
 @Deprecated ("Use sum.")
 fun warningSum (a: Int, b: Int): Int = a + b
 
@@ -980,6 +983,10 @@ fun hiddenSum (a: Int, b: Int): Int = a + b
 
 @ExperimentalSumApi
 fun experimentalSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+@ExperimentalOtherApi
+fun experimentalBoth () { }
 
 @ExperimentalSumApi
 val experimentalAnswer: Int
@@ -995,6 +1002,7 @@ Kotlin and C# callers side by side:
 | `hiddenSum (1, 2) // error: unresolved` | `Annotations.HiddenSum (1, 2); // error CS0117: not bound` |
 | `experimentalSum (1, 2) // error: opt-in required` | `Annotations.ExperimentalSum (1, 2); // error ExperimentalSumApi` |
 | `@OptIn (ExperimentalSumApi::class)` | `#pragma warning disable ExperimentalSumApi` or `<NoWarn>$(NoWarn);ExperimentalSumApi</NoWarn>` |
+| `@OptIn (ExperimentalSumApi::class, ExperimentalOtherApi::class)` | `#pragma warning disable ExperimentalOtherApi_AND_ExperimentalSumApi` |
 
 The generated C# binding (method bodies removed):
 
@@ -1063,11 +1071,14 @@ use an API that has the marker. The generator adds
 [`[Experimental]`](https://learn.microsoft.com/dotnet/api/system.diagnostics.codeanalysis.experimentalattribute)
 to these types and members (see the example above).
 
-  * The diagnostic ID is the simple name of the marker class. It is the name
-    that Kotlin developers know, and it is a legal C# identifier.
-  * `Message` is the `message` of `@RequiresOptIn`, if it has one.
+  * For one marker, the diagnostic ID is the simple name of its annotation
+    class, which Kotlin developers know and is a legal C# identifier.
+  * If an API has multiple markers, their simple names are sorted and joined
+    with `_AND_` to form one diagnostic ID. The `Message` lists each marker's
+    message. For example, `ExperimentalSumApi` and `ExperimentalOtherApi`
+    become `ExperimentalOtherApi_AND_ExperimentalSumApi`.
   * C# code that uses the API gets an error with the ID. To opt in, add the ID
-    to `<NoWarn/>`, or use `#pragma warning disable ExperimentalCoroutinesApi`.
+    to `<NoWarn/>` or use `#pragma warning disable <ID>`.
   * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
     that the binding uses, so that the binding itself compiles.
 

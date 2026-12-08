@@ -285,8 +285,9 @@ namespace MonoDroid.Generation
 					support.DeprecatedComment = "This class is obsoleted in this android platform";
 			}
 
-			support.ExperimentalId = GetExperimentalId (elem);
-			support.ExperimentalMessage = elem.XGetAttribute ("kotlin-opt-in-message");
+			var experimental = GetExperimentalInfo (elem);
+			support.ExperimentalId = experimental.Id;
+			support.ExperimentalMessage = experimental.Message;
 
 			if (support.Visibility == "protected")
 				support.Visibility = "protected internal";
@@ -462,17 +463,34 @@ namespace MonoDroid.Generation
 		{
 			var level = elem.XGetAttribute ("kotlin-deprecated-level");
 			method.IsDeprecatedError = level == "ERROR" || level == "HIDDEN";
-			method.ExperimentalId = GetExperimentalId (elem);
-			method.ExperimentalMessage = elem.XGetAttribute ("kotlin-opt-in-message");
+			var experimental = GetExperimentalInfo (elem);
+			method.ExperimentalId = experimental.Id;
+			method.ExperimentalMessage = experimental.Message;
 		}
 
-		// The diagnostic ID is the simple name of the opt-in marker, for example `ExperimentalCoroutinesApi`.
-		static string GetExperimentalId (XElement elem)
+		// A single marker keeps its simple name. Multiple markers use a sorted composite ID.
+		static (string Id, string Message) GetExperimentalInfo (XElement elem)
 		{
-			var marker = elem.XGetAttribute ("kotlin-opt-in");
-			if (string.IsNullOrEmpty (marker))
-				return null;
-			return marker.Substring (marker.LastIndexOfAny (new [] { '.', '$' }) + 1);
+			var markers = elem.Attributes ()
+				.Where (a => a.Name.LocalName == "kotlin-opt-in" ||
+					(a.Name.LocalName.StartsWith ("kotlin-opt-in-", StringComparison.Ordinal) &&
+					 int.TryParse (a.Name.LocalName.Substring ("kotlin-opt-in-".Length), out _)))
+				.OrderBy (a => a.Value, StringComparer.Ordinal)
+				.Select (a => {
+					var suffix = a.Name.LocalName == "kotlin-opt-in" ? string.Empty : a.Name.LocalName.Substring ("kotlin-opt-in".Length);
+					var message = elem.XGetAttribute ("kotlin-opt-in-message" + suffix);
+					var id = a.Value.Substring (a.Value.LastIndexOfAny (new [] { '.', '$' }) + 1);
+					return (Id: id, Message: message);
+				})
+				.ToArray ();
+			if (markers.Length == 0)
+				return (null, null);
+
+			var ids = markers.Select (m => m.Id).Distinct (StringComparer.Ordinal).OrderBy (id => id, StringComparer.Ordinal);
+			var messages = markers.Where (m => !string.IsNullOrEmpty (m.Message))
+				.Select (m => markers.Length == 1 ? m.Message : $"{m.Id}: {m.Message}")
+				.Distinct (StringComparer.Ordinal);
+			return (string.Join ("_AND_", ids), string.Join ("; ", messages));
 		}
 
 		static void SetKotlinDefaultArguments (MethodBase method, XElement elem)

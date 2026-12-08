@@ -12,12 +12,14 @@ namespace generator.SourceWriters
 	public class GenericExplicitInterfaceImplementationMethod : MethodWriter
 	{
 		readonly Method method;
+		readonly Method implementation;
 		readonly CodeGenerationOptions opt;
 		readonly GenericSymbol gen;
 
-		public GenericExplicitInterfaceImplementationMethod (Method method, GenericSymbol gen, CodeGenerationOptions opt)
+		public GenericExplicitInterfaceImplementationMethod (Method method, GenericSymbol gen, Method implementation, CodeGenerationOptions opt)
 		{
 			this.method = method;
+			this.implementation = implementation;
 			this.opt = opt;
 			this.gen = gen;
 
@@ -29,7 +31,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// This method is explicitly implemented as a member of an instantiated {gen.FullName}");
 
 			SourceWriterExtensions.AddMethodCustomAttributes (Attributes, method);
-			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, implementation?.IsDeprecatedError == true ? implementation : method, opt);
 			this.AddMethodParameters (method.Parameters, opt);
 		}
 

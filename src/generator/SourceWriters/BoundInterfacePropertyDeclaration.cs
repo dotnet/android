@@ -28,6 +28,13 @@ namespace generator.SourceWriters
 			if (string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "reabstract", StringComparison.OrdinalIgnoreCase))
 				IsAbstract = true;
 
+			if (property.IsWholePropertyDeprecated)
+				SourceWriterExtensions.AddObsoleteIfError (Attributes, property.Getter, opt);
+			else {
+				SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
+				SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+			}
+
 			if (property.Getter != null) {
 				HasGet = true;
 

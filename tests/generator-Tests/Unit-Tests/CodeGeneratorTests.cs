@@ -2247,7 +2247,7 @@ namespace generatortests
 		[TestMethodAttribute]
 		public void ListenerEventUsesConnectorForSameListener ()
 		{
-			// 'addEventListener' checks the listener type; 'addOtherListener' checks that the shortest overload is used.
+			// 'addEventListener' checks the listener type; 'addOtherListener' checks that the paired one-argument remover is used.
 			var gens = ParseApiDefinition ("""
 				<api>
 				  <package name='java.lang'>
@@ -2271,12 +2271,25 @@ namespace generatortests
 				        <parameter name='listener' type='com.example.FirstListener' />
 				        <parameter name='handler' type='android.os.Handler' />
 				      </method>
-				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalListenerApi' kotlin-opt-in-message='Listener registration is experimental.'>
 				        <parameter name='listener' type='com.example.FirstListener' />
 				        <parameter name='handler' type='android.os.Handler' />
 				      </method>
-				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalListenerApi' kotlin-opt-in-message='Listener registration is experimental.'>
 				        <parameter name='listener' type='com.example.FirstListener' />
+				      </method>
+				      <method name='removeOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='listener' type='com.example.FirstListener' />
+				        <parameter name='handler' type='android.os.Handler' />
+				      </method>
+				      <method name='removeOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Use removeNewListener' kotlin-deprecated-level='ERROR'>
+				        <parameter name='listener' type='com.example.FirstListener' />
+				      </method>
+				      <method name='addWarningListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='listener' type='com.example.SecondListener' />
+				      </method>
+				      <method name='removeWarningListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Deprecated warning remover'>
+				        <parameter name='listener' type='com.example.SecondListener' />
 				      </method>
 				    </class>
 				  </package>
@@ -2287,6 +2300,14 @@ namespace generatortests
 
 			Assert.Contains ($"__CreateIFirstListenerImplementor,{nl}AddEventListener_Event_With_Handler_Helper,{nl}", source);
 			Assert.Contains ($"__CreateIFirstListenerImplementor,{nl}AddOtherListener,{nl}", source);
+			var eventRegionStart = source.IndexOf ("#region \"Event implementation for Com.Example.IFirstListener\"", StringComparison.Ordinal);
+			var eventStart = eventRegionStart < 0 ? -1 : source.IndexOf ("public event", eventRegionStart, StringComparison.Ordinal);
+			Assert.IsTrue (eventStart >= 0, "Generated listener event was not found.");
+			var eventSnippetStart = Math.Max (0, eventStart - 400);
+			var eventSnippet = source.Substring (eventSnippetStart, Math.Min (source.Length - eventSnippetStart, eventStart - eventSnippetStart + 100));
+			Assert.Contains ("[global::System.Obsolete (@\"Use removeNewListener\", error: true)]", eventSnippet);
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental (\"ExperimentalListenerApi\", Message = @\"Listener registration is experimental.\")]", eventSnippet);
+			Assert.Contains ("#pragma warning disable 0618", source);
 		}
 
 		[TestMethodAttribute]
@@ -2306,12 +2327,14 @@ namespace generatortests
 				      <method name='accept' return='void' visibility='public' abstract='true' static='false' deprecated='not deprecated'>
 				        <parameter name='value' type='T' not-null='{{(notNull ? "true" : "false")}}' />
 				      </method>
+				      <method name='getValue' return='T' visibility='public' abstract='true' static='false' deprecated='not deprecated' />
 				    </interface>
 				    <class name='StringSink' extends='java.lang.Object' visibility='public' deprecated='not deprecated'>
 				      <implements name='com.example.Sink' name-generic-aware='com.example.Sink&lt;java.lang.String&gt;' />
-				      <method name='accept' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='accept' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Use concrete accept' kotlin-deprecated-level='ERROR'>
 				        <parameter name='value' type='java.lang.String' />
 				      </method>
+				      <method name='getValue' return='java.lang.String' visibility='public' abstract='false' static='false' final='false' deprecated='Use concrete getter' kotlin-deprecated-level='ERROR' />
 				    </class>
 				  </package>
 				</api>
@@ -2320,6 +2343,8 @@ namespace generatortests
 
 			Assert.Contains ("Accept (value?.ToString ()", source);
 			Assert.AreEqual (notNull, source.Contains ("value?.ToString () ?? throw new global::Java.Lang.NullPointerException ()"));
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (source, @"\[global::System\.Obsolete \(@""Use concrete accept"", error: true\)\]").Count);
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (source, @"\[global::System\.Obsolete \(@""Use concrete getter"", error: true\)\]").Count);
 		}
 
 		[TestMethodAttribute]

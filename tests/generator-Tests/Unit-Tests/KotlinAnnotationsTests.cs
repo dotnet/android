@@ -11,15 +11,29 @@ namespace generatortests
 		[TestMethodAttribute]
 		public void DeprecatedAndOptInAnnotations ()
 		{
-			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DeprecatedMembers.class", "ExperimentalWidget.class", "ExperimentalWidgetApi.class");
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"DeprecatedMembers.class", "DeprecatedAbstractMembers.class", "WarningDeprecatedAbstractMembers.class",
+				"ErrorDeprecatedAbstractOverride.class", "MixedDeprecatedAbstractMembers.class", "DeprecatedInterfaceMembers.class",
+				"ExperimentalWidget.class", "ExperimentalWidgetApi.class", "ExperimentalLayoutApi.class");
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (apiXml).Output;
 
 			Assert.Contains ("[global::System.Obsolete (@\"Use newWarning\")]", output);
 			Assert.Contains ("[global::System.Obsolete (@\"Use newError\", error: true)]", output);
 			Assert.Contains ("[global::System.Obsolete (@\"Use newProperty\", error: true)]", output);
+			Assert.Contains ("[global::System.Obsolete (@\"Use newAbstractProperty\", error: true)]", output);
+			Assert.Contains ("[global::System.Obsolete (@\"Use newInterfaceProperty\", error: true)]", output);
+			Assert.Contains ("#pragma warning disable 0809", output);
+			Assert.DoesNotContain ("[global::System.Obsolete (@\"A warning getter\")]", output);
 			Assert.DoesNotContain ("DeprecatedHidden", output);
-			// The ExperimentalWidget class, experimental () and experimentalProperty.
-			Assert.AreEqual (3, System.Text.RegularExpressions.Regex.Matches (output, @"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalWidgetApi"", Message = @""This API is experimental\.""\)\]").Count);
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental (\"ExperimentalLayoutApi_AND_ExperimentalWidgetApi\", Message = @\"ExperimentalLayoutApi: The layout API is experimental.; ExperimentalWidgetApi: This API is experimental.\")]", output);
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (output, @"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalLayoutApi_AND_ExperimentalWidgetApi"", Message = @""ExperimentalLayoutApi: The layout API is experimental\.; ExperimentalWidgetApi: This API is experimental\.""\)\]").Count);
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (output, @"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalWidgetApi"", Message = @""This API is experimental\.""\)\]").Count);
+
+			// The end-to-end harness omits shared callback delegates generated in a real binding.
+			var source = "#pragma warning disable ExperimentalLayoutApi, ExperimentalWidgetApi, ExperimentalLayoutApi_AND_ExperimentalWidgetApi, CS8618\n" +
+				"internal delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);\n" +
+				"internal delegate void _JniMarshal_PPI_V (IntPtr jnienv, IntPtr native__this, int p0);\n" + output;
+			KotlinInlineClassEndToEndTests.AssertCompiles (source, "Xat.Bytecode.Tests");
 		}
 	}
 }

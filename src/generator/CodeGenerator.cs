@@ -248,6 +248,11 @@ namespace Xamarin.Android.Binder
 				foreach (var id in ids)
 					if (!string.IsNullOrEmpty (id))
 						gen_info.ExperimentalIds.Add (id);
+				foreach (var property in gen.Properties) {
+					var id = SourceWriterExtensions.GetExperimentalId (property.Getter, property.Setter);
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+				}
 			}
 
 			if (mapping_file != null)
