@@ -30,12 +30,6 @@ namespace Android.Runtime {
 
 	public static partial class JNIEnv {
 
-#pragma warning disable CS0649 // Runtime-populated members retained for generated callers; fixture startup is not executed.
-		internal static IntPtr mid_Class_getName;
-		
-		internal  static  bool  PropagateExceptions;
-#pragma warning restore CS0649
-
 		public static IntPtr Handle {
 			get;
 			set;
@@ -77,10 +71,6 @@ namespace Android.Runtime {
 			throw new NotImplementedException ();
 		}
 
-
-#pragma warning disable CS0649 // Runtime-populated member retained for generated callers; fixture startup is not executed.
-		internal static Func<IntPtr, IntPtr> IdentityHash;
-#pragma warning restore CS0649
 
 		public static IntPtr AllocObject (string jniClassName)
 		{
