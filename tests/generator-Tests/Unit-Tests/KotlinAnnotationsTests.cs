@@ -35,5 +35,27 @@ namespace generatortests
 				"internal delegate void _JniMarshal_PPI_V (IntPtr jnienv, IntPtr native__this, int p0);\n" + output;
 			KotlinInlineClassEndToEndTests.AssertCompiles (source, "Xat.Bytecode.Tests");
 		}
+
+		[TestMethodAttribute]
+		public void JavaOptInFields ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='JavaOptIn' static='false' visibility='public' jni-signature='Lcom/example/JavaOptIn;'>
+				      <field deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalJavaApi' final='true' name='EXPERIMENTAL_CONSTANT' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				      <field deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalJavaApi' final='false' name='experimentalField' jni-signature='Ljava/lang/String;' static='true' transient='false' type='java.lang.String' visibility='public' volatile='false' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.MatchesRegex (@"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+public const int ExperimentalConstant", output);
+			Assert.MatchesRegex (@"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+public static string\?? ExperimentalField", output);
+		}
 	}
 }

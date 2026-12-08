@@ -608,6 +608,9 @@ namespace generator.SourceWriters
 			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) }
 				.Concat (methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage))));
 
+		public static void AddExperimental (List<AttributeWriter> attributes, Field field) =>
+			AddExperimental (attributes, new [] { (field.ExperimentalId, field.ExperimentalMessage) });
+
 		// Ordinary properties use one diagnostic for both accessors; indexers can scope it per accessor.
 		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
 			AddExperimental (attributes, property.Getter, property.Setter);

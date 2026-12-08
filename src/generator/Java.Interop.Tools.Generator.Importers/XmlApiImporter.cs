@@ -243,6 +243,10 @@ namespace MonoDroid.Generation
 
 			field.SetterParameter.Name = "value";
 
+			var experimental = GetExperimentalInfo (elem);
+			field.ExperimentalId = experimental.Id;
+			field.ExperimentalMessage = experimental.Message;
+
 			if (elem.XGetAttribute ("enumType") != null) {
 				field.IsEnumified = true;
 				field.TypeName = elem.XGetAttribute ("enumType");
