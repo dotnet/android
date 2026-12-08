@@ -81,3 +81,49 @@ public class JavaConvertBenchmarks
 	[Benchmark (OperationsPerInvoke = Count)]
 	public void PrimitiveIntArrayCopy () => JNIEnv.CopyArray (primitiveIntArray, destination);
 }
+
+[MemoryDiagnoser]
+[WarmupCount (20)]
+[IterationCount (20)]
+public class FloatArray100Benchmarks
+{
+	const int Count = 100;
+
+	readonly float [] destination = new float [Count];
+	IntPtr boxedArray, primitiveArray;
+
+	[GlobalSetup]
+	public void Setup ()
+	{
+		var values = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
+		boxedArray = ToGlobal (JNIEnv.NewObjectArray (values));
+		primitiveArray = ToGlobal (JNIEnv.NewArray (values));
+		if (JNIEnv.GetClassNameFromInstance (boxedArray) != "[Ljava/lang/Float;")
+			throw new InvalidOperationException ("Expected java.lang.Float[].");
+		BoxedFloatArray ();
+		if (destination [99] != 99.5f)
+			throw new InvalidOperationException ("Unexpected array contents.");
+	}
+
+	[GlobalCleanup]
+	public void Cleanup ()
+	{
+		JNIEnv.DeleteGlobalRef (boxedArray);
+		JNIEnv.DeleteGlobalRef (primitiveArray);
+	}
+
+	static IntPtr ToGlobal (IntPtr local)
+	{
+		var global = JNIEnv.NewGlobalRef (local);
+		JNIEnv.DeleteLocalRef (local);
+		return global;
+	}
+
+	// java.lang.Float[100] -> float[100], whole array per operation.
+	[Benchmark (Baseline = true)]
+	public void BoxedFloatArray () => JNIEnv.CopyObjectArray (boxedArray, destination);
+
+	// Reference: primitive float[100] -> float[100].
+	[Benchmark]
+	public void PrimitiveFloatArray () => JNIEnv.CopyArray (primitiveArray, destination);
+}
