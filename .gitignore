@@ -31,5 +31,6 @@ Novell
 /omnisharp.json
 src/native/CMakePresets.json
 dotnet-install.ps1
+/.sarif
 *.gdn.sarif
 BenchmarkDotNet.Artifacts/

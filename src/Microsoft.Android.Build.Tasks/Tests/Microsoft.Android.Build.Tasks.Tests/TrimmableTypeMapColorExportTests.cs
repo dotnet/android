@@ -9,18 +9,18 @@ using Microsoft.Android.Sdk.TrimmableTypeMap;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class TrimmableTypeMapColorExportTests
 {
-	[TestCase (0, false)]
-	[TestCase (0, true)]
-	[TestCase (1, false)]
-	[TestCase (3, false)]
+	[TestMethod]
+	[DataRow (0, false)]
+	[DataRow (0, true)]
+	[DataRow (1, false)]
+	[DataRow (3, false)]
 	public void ExportedColorSignaturesUseJavaInt (int arrayDepth, bool isStatic)
 	{
 		var peer = ScanExport (arrayDepth, isStatic: isStatic);
@@ -34,13 +34,14 @@ public class TrimmableTypeMapColorExportTests
 		new JcwJavaSourceGenerator ().Generate (peer, writer);
 		string javaType = "int" + string.Concat (Enumerable.Repeat ("[]", arrayDepth));
 		string staticKeyword = isStatic ? "static " : "";
-		StringAssert.Contains ($"public {staticKeyword}{javaType} EchoColor ({javaType} p0)", writer.ToString ());
-		StringAssert.Contains ($"public {staticKeyword}native {javaType} {method.NativeCallbackName} ({javaType} p0);", writer.ToString ());
+		Assert.Contains ($"public {staticKeyword}{javaType} EchoColor ({javaType} p0)", writer.ToString ());
+		Assert.Contains ($"public {staticKeyword}native {javaType} {method.NativeCallbackName} ({javaType} p0);", writer.ToString ());
 	}
 
-	[TestCase (0)]
-	[TestCase (1)]
-	[TestCase (3)]
+	[TestMethod]
+	[DataRow (0)]
+	[DataRow (1)]
+	[DataRow (3)]
 	public void ExportedColorConstructorsUseJavaInt (int arrayDepth)
 	{
 		var peer = ScanExport (arrayDepth, methodName: ".ctor");
@@ -50,17 +51,19 @@ public class TrimmableTypeMapColorExportTests
 		Assert.IsTrue (constructor.HasMatchingManagedCtor);
 	}
 
-	[TestCase (0)]
-	[TestCase (3)]
+	[TestMethod]
+	[DataRow (0)]
+	[DataRow (3)]
 	public void ColorFromAnotherAssemblyIsRejected (int arrayDepth)
 	{
 		Assert.IsEmpty (ScanExport (arrayDepth, frameworkAssemblyName: "Lookalike").MarshalMethods);
 	}
 
-	[TestCase ("EchoColor", "Mono.Android", false, true)]
-	[TestCase (".ctor", "Mono.Android", false, true)]
-	[TestCase ("EchoColor", "Lookalike", true, false)]
-	[TestCase (".ctor", "Lookalike", true, false)]
+	[TestMethod]
+	[DataRow ("EchoColor", "Mono.Android", false, true)]
+	[DataRow (".ctor", "Mono.Android", false, true)]
+	[DataRow ("EchoColor", "Lookalike", true, false)]
+	[DataRow (".ctor", "Lookalike", true, false)]
 	public void ColorConversionRequiresFrameworkColorIdentity (string methodName, string frameworkAssemblyName, bool colorIsEnum, bool expectColorConversion)
 	{
 		var peer = ScanExport (0, methodName: methodName, frameworkAssemblyName: frameworkAssemblyName, colorIsEnum: colorIsEnum);

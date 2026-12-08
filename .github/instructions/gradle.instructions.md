@@ -37,8 +37,8 @@ rootProject.name = '<project>'
 ```
 
 Adjust the `../..` depth to reach the repo root from that project; it is not
-always two levels (e.g. `external/Java.Interop/tools/java-source-utils` uses
-four).
+always two levels (e.g. `tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle`
+uses three).
 
 Kotlin DSL (`settings.gradle.kts`) applies the same two Groovy files, but passes
 the receiver as `to = this`:
@@ -65,6 +65,19 @@ rootProject.name = "<project>"
 ```
 
 `build.gradle` files must not declare their own `repositories { ... }`.
+
+## Transitive dependency versions
+
+To raise a transitive dependency that no direct dependency bump can update,
+add it to **`eng/gradle/dependency-constraints.gradle`** and apply that file
+from the project's `settings.gradle`:
+
+```groovy
+apply from: "${rootDir}/../../eng/gradle/dependency-constraints.gradle"
+```
+
+It also covers plugin dependencies, such as those of the Android Gradle Plugin.
+Dependabot does not read this file, so update its versions manually.
 
 ## CI vs local
 

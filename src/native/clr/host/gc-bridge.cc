@@ -2,6 +2,7 @@
 #include <semaphore.h>
 
 #include <host/gc-bridge.hh>
+#include <runtime-base/runtime-environment.hh>
 #include <shared/helpers.hh>
 
 using namespace xamarin::android;
@@ -52,6 +53,8 @@ void GCBridge::mark_cross_references (MarkCrossReferencesArgs *args) noexcept
 	abort_unless (args->Components != nullptr || args->ComponentCount == 0, "Components must not be null if ComponentCount is greater than 0");
 	abort_unless (args->CrossReferences != nullptr || args->CrossReferenceCount == 0, "CrossReferences must not be null if CrossReferenceCount is greater than 0");
 
+	// The GC resumes the world after this callback, making the value visible to the managed consumers.
+	__atomic_store_n (&processing_active, 1u, __ATOMIC_RELAXED);
 	publish_shared_args (args);
 }
 
@@ -67,6 +70,9 @@ void GCBridge::bridge_processing () noexcept
 
 auto GCBridge::bridge_processing_thread_entry ([[maybe_unused]] void *arg) noexcept -> void*
 {
+	// ART uses the attachment name for both the Java peer and the native thread.
+	char thread_name[] = ".NET GC Bridge";
+	RuntimeEnvironment::get_jnienv (thread_name);
 	bridge_processing ();
 	return nullptr;
 }

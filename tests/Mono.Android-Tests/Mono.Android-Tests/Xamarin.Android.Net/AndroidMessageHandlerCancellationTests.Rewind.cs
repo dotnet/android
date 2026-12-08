@@ -13,13 +13,13 @@ using System.Threading.Tasks;
 
 using Xamarin.Android.Net;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.NetTests
 {
 	public partial class AndroidMessageHandlerCancellationTests
 	{
-		[Test]
+		[TestMethod]
 		public async Task HttpContentStreamIsRewoundAfterCancellation ()
 		{
 			const int requestContentLength = 1_000_000;
@@ -81,7 +81,7 @@ namespace Xamarin.Android.NetTests
 				await WaitForTask (retryTasks, requestTimeoutMilliseconds, "The retry request and server handler did not finish.").ConfigureAwait (false);
 
 				using var retryResponse = await retryResponseTask.ConfigureAwait (false);
-				Assert.True (retryResponse.IsSuccessStatusCode, "Second request should succeed with reused content");
+				Assert.IsTrue (retryResponse.IsSuccessStatusCode, "Second request should succeed with reused content");
 				Assert.AreEqual (2, contentStream.CopyCount, "The retry should perform a second, ungated content copy.");
 
 				var streamAfterRetry = await content.ReadAsStreamAsync ();
@@ -120,8 +120,8 @@ namespace Xamarin.Android.NetTests
 
 					var buffer = new byte [4096];
 					int bytesRead = await context.Request.InputStream.ReadAsync (buffer, 0, buffer.Length).ConfigureAwait (false);
-					Assert.Greater (bytesRead, 0, "The first request ended before the server received its body prefix.");
-					Assert.Less (bytesRead, context.Request.ContentLength64, "The first server read unexpectedly consumed the complete request body.");
+					Assert.IsGreaterThan (0, bytesRead, "The first request ended before the server received its body prefix.");
+					Assert.IsLessThan (context.Request.ContentLength64, bytesRead, "The first server read unexpectedly consumed the complete request body.");
 					for (int i = 0; i < bytesRead; i++) {
 						if (buffer [i] != requestBody [i])
 							Assert.Fail ($"The first request body differed at offset {i}.");
@@ -146,7 +146,7 @@ namespace Xamarin.Android.NetTests
 				while (totalBytesRead < requestBody.Length) {
 					int bytesToRead = Math.Min (buffer.Length, requestBody.Length - totalBytesRead);
 					int bytesRead = await context.Request.InputStream.ReadAsync (buffer, 0, bytesToRead).ConfigureAwait (false);
-					Assert.Greater (bytesRead, 0, "The retry request ended before the complete body was received.");
+					Assert.IsGreaterThan (0, bytesRead, "The retry request ended before the complete body was received.");
 					for (int i = 0; i < bytesRead; i++) {
 						if (buffer [i] != requestBody [totalBytesRead + i])
 							Assert.Fail ($"The retry request body differed at offset {totalBytesRead + i}.");
@@ -173,7 +173,7 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public async Task ControlledSeekableStreamGatesOnlyFirstCopy ()
 		{
 			const int copyTimeoutMilliseconds = 10_000;
@@ -195,7 +195,7 @@ namespace Xamarin.Android.NetTests
 				Assert.AreEqual (8, stream.FirstWriteLength, "The first destination write should use the requested copy buffer size.");
 				Assert.AreEqual (8, stream.Position, "The controlled stream should advance only by the bytes written before its gate.");
 				Assert.AreEqual (1, firstDestination.FlushCount, "The first destination write should be flushed before the progress gate is signaled.");
-				CollectionAssert.AreEqual (new byte [] { 0, 1, 2, 3, 4, 5, 6, 7 }, firstDestination.ToArray (),
+				Assert.AreSequenceEqual (new byte [] { 0, 1, 2, 3, 4, 5, 6, 7 }, firstDestination.ToArray (),
 					"The flushed destination should expose the complete first write.");
 
 				cancellationTokenSource.Cancel ();
@@ -210,7 +210,7 @@ namespace Xamarin.Android.NetTests
 				await stream.CopyToAsync (retryDestination, 8, CancellationToken.None).ConfigureAwait (false);
 
 				Assert.AreEqual (2, stream.CopyCount, "The retry should perform a second content copy.");
-				CollectionAssert.AreEqual (content, retryDestination.ToArray (), "The ungated retry should copy the complete stream.");
+				Assert.AreSequenceEqual (content, retryDestination.ToArray (), "The ungated retry should copy the complete stream.");
 			} finally {
 				cancellationTokenSource.Cancel ();
 				stream.ReleaseFirstCopy ();
@@ -222,7 +222,7 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public async Task HttpListenerAbortCompletesPendingRequestBodyRead ()
 		{
 			const int contentLength = 1024;
@@ -260,10 +260,10 @@ namespace Xamarin.Android.NetTests
 						totalBytesRead,
 						receivedPrefix.Length - totalBytesRead
 					).ConfigureAwait (false);
-					Assert.Greater (bytesRead, 0, "The partial request ended before the body prefix was received.");
+					Assert.IsGreaterThan (0, bytesRead, "The partial request ended before the body prefix was received.");
 					totalBytesRead += bytesRead;
 				}
-				CollectionAssert.AreEqual (bodyPrefix, receivedPrefix, "The listener received an unexpected request body prefix.");
+				Assert.AreSequenceEqual (bodyPrefix, receivedPrefix, "The listener received an unexpected request body prefix.");
 
 				var pendingReadBuffer = new byte [1];
 				pendingReadTask = context.Request.InputStream.ReadAsync (pendingReadBuffer, 0, pendingReadBuffer.Length);

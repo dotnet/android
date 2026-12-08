@@ -1,10 +1,10 @@
 ---
-applyTo: "external/Java.Interop/**"
+applyTo: "src/Java.Interop*/**,src/Xamarin.Android.Tools.AnnotationSupport/**,src/Xamarin.Android.Tools.ApiXmlAdjuster/**,src/Xamarin.Android.Tools.Bytecode/**,src/Xamarin.SourceWriter/**,src/generator/**,src/class-parse/**,src/java-source-utils/**,build-tools/java-interop-jnienv-gen/**,tests/Java.Interop*/**,tests/generator-Tests/**,tests/Xamarin.Android.Tools.Bytecode-Tests/**"
 ---
 
 # Java.Interop conventions
 
-Additional context for code under `external/Java.Interop/`. This complements the top-level `.github/copilot-instructions.md` — the Mono formatting rules, nullable-reference-type rules, and CI/investigation practices there apply here too.
+Additional context for Java.Interop libraries, tools, and tests. This complements the top-level `.github/copilot-instructions.md` — the Mono formatting rules, nullable-reference-type rules, and CI/investigation practices there apply here too.
 
 ## Project overview
 
@@ -44,12 +44,12 @@ generation reads legacy connector metadata without executing those connectors.
 See the [JNI interop guide](../../Documentation/guides/internals/JavaJNI_Interop.md)
 and [exception-handling guide](../../Documentation/project-docs/exception-handling.md).
 
-## Repository layout (within `external/Java.Interop/`)
+## Repository layout
 
 ### Core libraries (`src/`)
 - **`Java.Interop/`** — main JNI binding library, core types and runtime.
 
-### Code generation tools (`tools/`)
+### Code generation tools (`src/`)
 - **`generator/`** — primary tool for generating C# bindings from Java API descriptions.
 - **`class-parse/`** — parses Java `.class` files and generates API descriptions.
 - **`java-source-utils/`** — utilities for processing Java source code.
@@ -72,6 +72,7 @@ and [exception-handling guide](../../Documentation/project-docs/exception-handli
 ### Memory management
 - **Local references** — cleaned up at JNI frame boundaries, but explicit cleanup prevents local-reference-table exhaustion in loops.
 - **Owned global references** — must be explicitly freed via `JniObjectReference.Dispose (ref reference)`.
+- **Borrowed peer references (`GC.KeepAlive`)** — `JniObjectReference` and `JniArgumentValue` don't root their `IJavaPeerable` owner. Keep every borrowed owner alive past JNI calls (and strongly retain owners in multi-call native wrappers until disposal); see the [JNI Peer Lifetimes checklist](../skills/code-review/references/interop-rules.md#jni-peer-lifetimes-gckeepalive-review-checklist).
 - Use `using` for disposable managed peers and `try`/`finally` for JNI reference cleanup.
 
 ### Threading
@@ -96,9 +97,8 @@ and [exception-handling guide](../../Documentation/project-docs/exception-handli
   the implementation provides. Preserve explicitly deferred ownership work.
 - Keep changes small and minimize indentation churn using normal formatting.
   Update canonical templates and generated outputs together when they change.
-- Preserve existing base-branch tests. Add new tests for demonstrated bugs fixed
-  by the change, not annotation-only matrices; do not restore explicitly deferred
-  coverage or invoke invalid pointers to manufacture a failing baseline.
+- Preserve existing base-branch tests; add new ones only per the top-level
+  testing rule, never to manufacture a failing baseline.
 - Attribute validation to the exact source and mode tested. Compilation, metadata
   checks, runtime tests and combined-stack results are different evidence.
 
@@ -109,22 +109,23 @@ Use the top-level build and test workflow for Android runtime integration;
 prerequisites are documented in the top-level `.github/copilot-instructions.md`.
 
 Standalone host tooling builds and tooling tests do not require a locally built
-Android SDK. The standalone tooling and test target framework is .NET 10 via
-`external/Java.Interop/Directory.Build.props`, independently of the Android
-product's target framework. Follow the Java.Interop
-[README](../../external/Java.Interop/README.md#building) and
-[build configuration](../../external/Java.Interop/Documentation/BuildConfiguration.md)
-for preparation and JDK tool-path settings (`JAVA_HOME`, `JdksRoot`,
-`JavaSdkDirectory`, `JavaCPath`, and `JarPath`).
+Android SDK. Standalone host tools and tooling tests target
+`$(DotNetStableTargetFramework)` in the root `Directory.Build.props` (some shared
+libraries target `netstandard2.0`), independently of the Android product's
+`$(DotNetTargetFramework)`. Follow the Java.Interop
+[README](../../Documentation/Java.Interop/README.md#building) and
+[build configuration](../../Documentation/Java.Interop/BuildConfiguration.md)
+for shared build configuration and JDK tool-path settings
+(`JavaSdkDirectory`, `JavaCPath`, and `JarPath`).
 
 Core JNI tests and Java fixtures live in
 `tests/Mono.Android-Tests/Java.Interop-Tests/` and run on Android with
 `Mono.Android.NET-Tests.csproj`. Tooling tests remain under
-`external/Java.Interop/tests/`; there is no standalone core host-JVM harness.
+`tests/`; there is no standalone core host-JVM harness.
 
 ## Reference material
 
 - [JNI Specification](https://docs.oracle.com/javase/8/docs/technotes/guides/jni/spec/jniTOC.html)
 - [Android JNI Performance Guide](https://developer.android.com/training/articles/perf-jni)
-- `external/Java.Interop/Documentation/Architecture.md`
-- `external/Java.Interop/Documentation/BuildConfiguration.md`
+- `Documentation/Java.Interop/Architecture.md`
+- `Documentation/Java.Interop/BuildConfiguration.md`

@@ -232,22 +232,23 @@ bundletool build-bundle --modules=base.zip --output=foo.aab --config=BundleConfi
 
 ## Native Libraries
 
-It appears that app bundles use `android:extractNativeLibs="false"` by
-default, so that native libraries remain in the APK, but stored
-uncompressed.
+By default, `bundletool` stores native libraries uncompressed and sets
+`android:extractNativeLibs="false"` in APKs for Android 6.0 and later.
+For older Android versions, it compresses the libraries and enables extraction.
 
-They take it even further, in that the current default behavior
-(`extractNativeLibs="true"`) cannot be enabled, and is only enabled on
-older API levels:
+To compress native libraries and enable extraction on Android 6.0 and later,
+set `optimizations.uncompress_native_libraries.enabled` to `false` in a
+custom bundle configuration file. See
+[`$(AndroidBundleConfigurationFile)`](../docs-mobile/building-apps/build-properties.md#androidbundleconfigurationfile)
+for an example. This provides the native library compression behavior of
+Gradle's `useLegacyPackaging=true` for APKs generated from a bundle.
 
-    // Only the split APKs targeting devices below Android M should be compressed. Instant apps
-    // always support uncompressed native libraries (even on Android L), because they are not always
-    // executed by the Android platform.
-
-A developer's `extractNativeLibs` setting in `AndroidManifest.xml` is
-basically ignored. To make matters worse, on some devices the value
-will be set and others not. This means we cannot rely on a known value
-at build time.
+The `extractNativeLibs` attribute in the source `AndroidManifest.xml` does
+not control this bundle optimization. However, setting it to `false` also
+causes .NET for Android to add `.so` to the uncompressed file extensions,
+which prevents the configuration above from compressing native libraries.
+Ensure the merged manifest does not set it to `false` when using this
+configuration. `bundletool` sets the attribute in each generated APK.
 
 See [bundletool's source code][nativelibs] for details.
 
@@ -268,6 +269,14 @@ Bundles with what is configured in the existing MSBuild properties.
 [app_signing]: https://developer.android.com/studio/publish/app-signing
 
 ## Deployment
+
+APK set installation and Fast Deployment of managed files are tracked
+separately. An unchanged install skips both operations. With Fast Deployment
+enabled, managed-only updates do not reinstall an unchanged APK set.
+Changes to packaged resources or native libraries still install the updated
+APK set. Removing the app from the device, or changing the deployment
+configuration, device, user, or selected `AndroidInstallModules`, invalidates
+the recorded installation.
 
 ### Create a device-specific APK Set
 

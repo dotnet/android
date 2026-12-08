@@ -8,18 +8,88 @@ using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Framework;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
+	[TestClass]
+	[DoNotParallelize]
 	public class BuildOrderTests : BaseTest
 	{	
-		[Test]
-		public void APFBDependsOn ([Values (false, true)] bool isAppProject)
+		[TestMethod]
+		public void PreBuildEventCanGenerateAndroidManifest ()
+		{
+			var preBuildTargets = new Import (() => "PreBuildEvent.targets") {
+				TextContent = () => """
+<Project>
+  <Target Name="RecordBeforeBuild" BeforeTargets="BeforeBuild">
+    <WriteLinesToFile File="$(ProjectDir)before-build.marker" Lines="BeforeBuild ran" Overwrite="true" />
+  </Target>
+  <Target Name="RecordBeforePrepareForBuild" BeforeTargets="PrepareForBuild">
+    <WriteLinesToFile File="$(ProjectDir)prepare-for-build.marker" Lines="PrepareForBuild ran" Overwrite="true" />
+  </Target>
+  <Target Name="GenerateAndroidManifest">
+    <Error Condition="!Exists('$(ProjectDir)before-build.marker')" Text="BeforeBuild must run before PreBuildEvent." />
+    <Error Condition="!Exists('$(ProjectDir)prepare-for-build.marker')" Text="PrepareForBuild must run before PreBuildEvent." />
+    <Copy SourceFiles="$(ProjectDir)Properties\AndroidManifest.xml" DestinationFiles="$(ProjectDir)GeneratedAndroidManifest.xml" />
+  </Target>
+</Project>
+""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				Imports = { preBuildTargets },
+			};
+			proj.SetProperty ("AndroidManifest", "GeneratedAndroidManifest.xml");
+			proj.SetProperty ("PreBuildEvent", MsBuildTargetCommand ("GenerateAndroidManifest"));
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "Build should succeed when PreBuildEvent creates the configured manifest.");
+			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, "GeneratedAndroidManifest.xml")), "PreBuildEvent should create the configured manifest.");
+
+			File.WriteAllText (Path.Combine (Root, builder.ProjectDirectory, "GeneratedAndroidManifest.xml"), "<manifest");
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			Assert.IsTrue (builder.Build (proj), "PreBuildEvent should replace a stale manifest before validation, even when cleanup runs.");
+		}
+
+		[TestMethod]
+		public void PreBuildEventGeneratedSourceSurvivesIntermediateCleanup ()
+		{
+			var preBuildTargets = new Import (() => "PreBuildEvent.targets") {
+				TextContent = () => """
+<Project>
+  <Target Name="GeneratePreBuildSource">
+    <MakeDir Directories="$(IntermediateOutputPath)android" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)android\PreBuildGenerated.cs" Lines="public class PreBuildGenerated { }" Overwrite="true" />
+  </Target>
+  <Target Name="IncludePreBuildSource" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)android\PreBuildGenerated.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
+""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				Imports = { preBuildTargets },
+			};
+			proj.SetProperty ("PreBuildEvent", MsBuildTargetCommand ("GeneratePreBuildSource"));
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "First build should succeed.");
+
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			Assert.IsTrue (builder.Build (proj), "Build should succeed when an incremental property change triggers intermediate cleanup.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CleanIntermediateIfNeeded"), "The property change should trigger intermediate cleanup.");
+			Assert.IsTrue (File.Exists (builder.Output.GetIntermediaryPath (Path.Combine ("android", "PreBuildGenerated.cs"))), "PreBuildEvent should regenerate its source after cleanup.");
+		}
+
+		[TestMethod]
+		[CombinatorialData]
+		public void APFBDependsOn ([CombinatorialValues (false, true)] bool isAppProject)
 		{
 			var setupTargets = new Import (() => "SetupBuild.targets") {
 				TextContent = () =>@"
@@ -53,7 +123,7 @@ namespace Xamarin.Android.Build.Tests
 			StringAssertEx.Contains ("Running target: 'MyPrepareTarget'", builder.LastBuildOutput);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ComputeRunArgumentsIncludesDebuggerPortForwarding ()
 		{
 			var setupTargets = new Import (() => "SetupRun.targets") {
@@ -112,9 +182,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (builder.LastBuildOutput.ContainsText ("--forward-port"), "A debugger client should connect without adb forwarding.");
 		}
 
-		[TestCase ("selected-serial", "true", false)]
-		[TestCase ("selected-serial", "", true)]
-		[TestCase ("", "", false)]
+		[TestMethod]
+		[DataRow ("selected-serial", "true", false)]
+		[DataRow ("selected-serial", "", true)]
+		[DataRow ("", "", false)]
 		public void DeviceBootIsLimitedToOuterBuilds (string device, string innerBuild, bool bootExpected)
 		{
 			var application = XDocument.Load (Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Microsoft.Android.Sdk", "targets", "Microsoft.Android.Sdk.Application.targets"));
@@ -145,35 +216,10 @@ namespace Xamarin.Android.Build.Tests
 			var instance = new ProjectInstance (root, globalProperties: null, toolsVersion: null, collection);
 			Assert.IsTrue (instance.Build ("Build", []));
 			string [] expected = bootExpected ? ["Boot=" + device, "ABI=-s resolved-serial"] : ["ABI=-s selected-serial"];
-			CollectionAssert.AreEqual (expected, instance.GetItems ("DeviceBootTrace").Select (item => item.EvaluatedInclude),
-				"Only outer builds with Device should check it, once, before the ABI query.");
+			Assert.AreSequenceEqual (expected, instance.GetItems ("DeviceBootTrace").Select (item => item.EvaluatedInclude).ToArray (), "Only outer builds with Device should check it, once, before the ABI query.");
 		}
 
-		[Test]
-		public void RunWithLoggingEnablesManagedTimingLogger ()
-		{
-			var setupTargets = new Import (() => "SetupRunWithLogging.targets") {
-				TextContent = () => """
-<Project>
-  <Target Name="ReportRunWithLoggingProperties" DependsOnTargets="_PrepareRunWithLogging">
-    <Message Text="RuntimeLogProperty=$(_AndroidRuntimeLogProperty)" Importance="high" />
-    <Message Text="RuntimeLog=$(_AndroidRuntimeLog)" Importance="high" />
-  </Target>
-</Project>
-"""
-			};
-			var proj = new XamarinAndroidApplicationProject {
-				Imports = { setupTargets },
-			};
-			proj.SetRuntime (AndroidRuntime.CoreCLR);
-
-			using var builder = CreateApkBuilder ();
-			builder.Target = "ReportRunWithLoggingProperties";
-			builder.Verbosity = LoggerVerbosity.Detailed;
-			Assert.IsTrue (builder.Build (proj), "ReportRunWithLoggingProperties should succeed.");
-			StringAssertEx.Contains ("RuntimeLogProperty=debug.dotnet.log", builder.LastBuildOutput);
-			StringAssertEx.Contains ("RuntimeLog=default,assembly,timing", builder.LastBuildOutput);
-		}
-
+		static string MsBuildTargetCommand (string target) =>
+			$"dotnet msbuild \"$(MSBuildProjectFullPath)\" -target:{target} -nologo -v:q";
 	}
 }

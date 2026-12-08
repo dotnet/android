@@ -25,10 +25,12 @@ namespace Xamarin.Android.Tasks
 
 		public string? AndroidConversionFlagFile { get; set; }
 
+		public ITaskItem [] ResourceCaseMap { get; set; } = [];
+
 		Dictionary<string,string>? _resource_name_case_map;
 		Dictionary<string, HashSet<string>>? customViewMap;
 
-		Dictionary<string, string> resource_name_case_map => _resource_name_case_map ??= MonoAndroidHelper.LoadResourceCaseMap (BuildEngine4, ProjectSpecificTaskObjectKey);
+		Dictionary<string, string> resource_name_case_map => _resource_name_case_map ??= MonoAndroidHelper.ItemGroupToCaseMap (ResourceCaseMap);
 
 		public override bool RunTask ()
 		{
@@ -89,7 +91,7 @@ namespace Xamarin.Android.Tasks
 					continue;
 				}
 				Log.LogDebugMessage ("  Processing: {0}   {1} > {2}", file, srcmodifiedDate, lastUpdate);
-				Files.SetWriteable (file);
+				Files.SetWriteable (TaskEnvironment.Fallback.GetAbsolutePath (file));
 				bool success = AndroidResource.UpdateXmlResource (resdir, file,
 					resourcedirectories, (level, message) => {
 						switch (level) {
@@ -121,7 +123,7 @@ namespace Xamarin.Android.Tasks
 				// doesn't support those type of BOM (it really wants the document to start
 				// with "<?"). Since there is no way to plug into the file saving mechanism in X.S
 				// we strip those here and point the designer to use resources from obj/
-				Files.CleanBOM (file);
+				Files.CleanBOM (TaskEnvironment.Fallback.GetAbsolutePath (file));
 			}
 		}
 	}

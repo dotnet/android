@@ -25,11 +25,13 @@ namespace Xamarin.Android.Tasks {
 
 		public ITaskItem []? ResourceDirectories { get; set; }
 
+		public ITaskItem [] ResourceCaseMap { get; set; } = [];
+
 		[Output]
 		public ITaskItem []? Processed { get; set; }
 
 		Dictionary<string, string>? _resource_name_case_map;
-		Dictionary<string, string> resource_name_case_map => _resource_name_case_map ??= MonoAndroidHelper.LoadResourceCaseMap (BuildEngine4, ProjectSpecificTaskObjectKey);
+		Dictionary<string, string> resource_name_case_map => _resource_name_case_map ??= MonoAndroidHelper.ItemGroupToCaseMap (ResourceCaseMap);
 
 		public override bool RunTask ()
 		{
@@ -163,13 +165,23 @@ namespace Xamarin.Android.Tasks {
 			}
 			if (logMessage == null)
 				return false;
-			var matchingKey = acwMap.FirstOrDefault (x => String.Equals (x.Key, name, StringComparison.OrdinalIgnoreCase));
-			if (matchingKey.Key != null) {
+			if (caseInsensitiveAcwMapSource != acwMap) {
+				caseInsensitiveAcwMapSource = acwMap;
+				caseInsensitiveAcwMap = new Dictionary<string, string> (StringComparer.OrdinalIgnoreCase);
+				foreach (var key in acwMap.Keys) {
+					if (!caseInsensitiveAcwMap.ContainsKey (key))
+						caseInsensitiveAcwMap.Add (key, key);
+				}
+			}
+			if (caseInsensitiveAcwMap != null && caseInsensitiveAcwMap.TryGetValue (name, out var matchingKey)) {
 				// we have elements with slightly different casing.
 				// lets issue a error.
-				logMessage (TraceLevel.Error, string.Format (Properties.Resources.XA1002, name, matchingKey.Key));
+				logMessage (TraceLevel.Error, string.Format (Properties.Resources.XA1002, name, matchingKey));
 			}
 			return false;
 		}
+
+		Dictionary<string, string>? caseInsensitiveAcwMapSource;
+		Dictionary<string, string>? caseInsensitiveAcwMap;
 	}
 }

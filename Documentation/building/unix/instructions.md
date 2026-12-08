@@ -22,9 +22,11 @@ can also be used by setting the `$(MSBUILD)` make variable to `xbuild`.
         # -or-
         make prepare MSBUILD=msbuild
 
-    This will ensure that the build dependencies are installed, perform
-    `git submodule update`, download NuGet dependencies, and other
-    "preparatory" and pre-build tasks that need to be performed.
+    This will ensure that the build dependencies are installed, initialize
+    the `external/android-api-docs` submodule, download NuGet dependencies,
+    and perform other "preparatory" and pre-build tasks that need to be
+    performed. The submodule uses a shallow clone because the build only needs
+    its checked-out files.
 
  7. Build the project:
 
@@ -68,7 +70,7 @@ Create a new project with `./dotnet-local.sh new android`:
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0-android</TargetFramework>
+    <TargetFramework>net12.0-android</TargetFramework>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 </Project>
@@ -105,7 +107,7 @@ Several `.nupkg` files will be output in `./bin/Build$(Configuration)/nuget-unsi
 
 The `dotnet/android` repo contains several unit tests:
 
-  * NUnit-based unit tests, for stand-alone assemblies and utilities.
+  * MSTest-based unit tests, for stand-alone assemblies and utilities.
 
   * `.apk`/instrumentation-based unit tests, which need to execute on an
     Android device.
@@ -114,48 +116,40 @@ All unit tests can be executed via the `make run-all-tests` target:
 
 	$ make run-all-tests
 
-All NUnit-based tests can be executed via the `make run-nunit-tests` target:
-
-	$ make run-nunit-tests
-
 All `.apk`-based (on-device) unit tests are run with `dotnet test`; see
 [Running On-Device Tests](#running-on-device-tests) below.
 
 
-## Running Individual NUnit Tests
+## Running Host Tests
 
-Individual NUnit-based tests can be executed by overriding the `$(NUNIT_TESTS)`
-make variable:
+Host test projects are MSTest apps on Microsoft.Testing.Platform; the
+repository `global.json` selects it for `dotnet test`. Run a built test
+assembly with `dotnet-local.sh`:
 
-	$ make run-nunit-tests NUNIT_TESTS=bin/TestDebug/Xamarin.Android.Build.Tests.dll
+	$ ./dotnet-local.sh test --test-modules bin/TestRelease/net11.0/Xamarin.Android.Build.Tests.dll
 
-## Listing Nunit Tests
+List the tests with `--list-tests`, and select tests with `--filter`:
 
-In order to get a list of the tests you can use the `list-nunit-tests` make target
+	$ ./dotnet-local.sh test --test-modules bin/TestRelease/net11.0/Xamarin.Android.Build.Tests.dll \
+	    --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile"
 
-    make list-nunit-tests
+Standalone test projects can also be run with `dotnet test --project`:
 
-or via the `ListNUnitTests` target
+	$ dotnet test --project tests/generator-Tests/generator-Tests.csproj
 
-    msbuild Microsoft.Android.slnx /t:ListNUnitTests
-
-This will produce a list of the tests in all of the test assemblies.
-
-## Running Specific Nunit Tests
-
-You can run then a single (or a group) of tests using the `$(TEST)` make variable
-or msbuild property.
-
-    make run-nunit-tests TEST=Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile
-
-or via
-
-    msbuild Microsoft.Android.slnx /t:RunNunitTests /p:TEST=Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile
+`generator-Tests` and `Xamarin.Android.Tools.Bytecode-Tests` share Kotlin class
+files built by `build-tools/gradle-composite/kotlin/gradle-kotlin.csproj`. Their
+project references build these files before embedding them in the test assemblies,
+including when building either test project directly. The full solution compiles
+the fixtures in the tools composite first, so the test projects do not start
+another Gradle client. A solution filter that omits `gradle-kotlin` builds the
+fixtures separately with isolated Gradle state. Standalone product builds do not
+compile the fixtures.
 
 ## Running On-Device Tests
 
 The on-device test apps are ordinary `dotnet test` projects that run their
-NUnit tests inside an Android instrumentation. Install the app, then run the
+MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
     $ ./dotnet-local.sh build -t:Install -c Release \
@@ -169,6 +163,12 @@ The same pattern works for
 
 Results are written as `.trx` files into the `--results-directory` directory.
 
+Individual results stream as tests finish; use `--output Detailed` to display
+them. If instrumentation is interrupted, the adapter also prints observed
+outcomes, partial counts, and unfinished tests without needing a TRX file.
+Unfinished tests are context, not proven crash causes, and partial counts do
+not establish that every intended test ran. Normal TRX reporting is unchanged.
+
 ### Running Specific On-Device Tests
 
 `dotnet test` filtering options apply, for example:
@@ -178,7 +178,7 @@ Results are written as `.trx` files into the `--results-directory` directory.
 
 ### Running On-Device Tests with Include/Exclude
 
-If an on-device test uses the NUnit `[Category]` custom attribute, then those
+If an on-device test uses the MSTest `[TestCategory]` attribute, then those
 tests can be explicitly included or excluded from execution by setting the
 `$(IncludeCategories)` or `$(ExcludeCategories)` MSBuild properties when
 building the test app. These flow to the on-device instrumentation through

@@ -32,4 +32,12 @@ This file is imported *after* the Microsoft.NET.Sdk/Sdk.targets.
   <Import Project="Microsoft.Android.Sdk.Tooling.targets" />
   <Import Project="Microsoft.Android.Sdk.HotReload.targets" Condition=" '$(AndroidApplication)' == 'true' " />
   <Import Project="Microsoft.Android.Sdk.NativeAOT.After.targets" Condition=" '$(_AndroidRuntime)' == 'NativeAOT' " />
+
+  <Target Name="_AndroidKeepEmbeddedSymbols"
+      BeforeTargets="PrepareForILLink"
+      Condition=" '$(AndroidApplication)' == 'true' and '$(Optimize)' == 'true' and '$(DebugType)' == 'embedded' and '$(TrimmerRemoveSymbols)' == '' ">
+    <PropertyGroup>
+      <TrimmerRemoveSymbols>false</TrimmerRemoveSymbols>
+    </PropertyGroup>
+  </Target>
 </Project>

@@ -9,15 +9,17 @@
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CA1305</NoWarn>
     <Nullable>annotations</Nullable>
+    <!-- Xamarin.Android.Build.Tasks exposes its internal DynamicallyAccessedMemberTypes polyfill to these tests,
+         which conflicts with the MSTest.SourceGeneration output; use reflection-based discovery instead. -->
+    <UseMSTestSourceGeneration>false</UseMSTestSourceGeneration>
   </PropertyGroup>
 
   <Import Project="..\..\..\..\Configuration.props" />
   <Import Project="..\..\..\Microsoft.Android.Build.BaseTasks\MSBuildReferences.projitems" />
-  <Import Project="..\..\..\..\build-tools\scripts\NUnitReferences.projitems" />
+  <Import Project="..\..\..\..\build-tools\scripts\MSTestReferences.projitems" />
 
   <ItemGroup>
     <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" />
-    <PackageReference Include="Polly" Version="$(PollyVersion)" />
     <PackageReference Include="SharpZipLib" Version="$(SharpZipLibVersion)" />
   </ItemGroup>
 
@@ -25,7 +27,6 @@
     <ProjectReference Include="..\Xamarin.ProjectTools\Xamarin.ProjectTools.csproj" />
     <ProjectReference Include="..\..\Xamarin.Android.Build.Tasks.csproj" />
     <ProjectReference Include="..\..\..\Xamarin.Android.Build.Debugging.Tasks\Xamarin.Android.Build.Debugging.Tasks.csproj" />
-    <ProjectReference Include="..\..\..\Xamarin.Installer.AndroidSDK\Xamarin.Installer.AndroidSDK.csproj" />
     <ProjectReference Include="..\..\..\Xamarin.Installer.Build.Tasks\Xamarin.Installer.Build.Tasks.csproj" />
     <ProjectReference Include="..\..\..\Xamarin.Android.Tools.AndroidSdk\Xamarin.Android.Tools.AndroidSdk.csproj" />
     <ProjectReference Include="..\..\..\AndroidBuildConfig\AndroidBuildConfig.csproj" />
@@ -36,8 +37,7 @@
     <Compile Remove="Expected\**" />
     <Compile Include="..\..\..\Microsoft.Android.Build.Tasks\Tests\Microsoft.Android.Build.Tasks.Tests\NativeToolTestHelper.cs" Link="Utilities\NativeToolTestHelper.cs" />
     <Compile Include="..\..\..\Microsoft.Android.Build.Tasks\Tests\Microsoft.Android.Build.Tasks.Tests\NativeToolTestHelperTests.cs" Link="NativeToolTestHelperTests.cs" />
-    <Compile Include="..\..\..\..\.github\skills\read-assembly-store\src\AssemblyStore\*.cs" />
-    <Compile Include="..\..\..\..\.github\skills\read-assembly-store\src\AssemblyStore\V1\*.cs" />
+    <Compile Include="..\..\..\..\tests\Utilities\AssemblyStore\**\*.cs" />
     <Content Include="Expected\GenerateDesignerFileExpected.cs">
       <Link>..\Expected\GenerateDesignerFileExpected.cs</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -48,10 +48,6 @@
     </Content>
     <Content Include="Expected\GenerateDesignerFileWithLibraryReferenceExpected.cs">
       <Link>..\Expected\GenerateDesignerFileWithLibraryReferenceExpected.cs</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="Expected\CheckPackageManagerAssemblyOrder.java">
-      <Link>..\Expected\CheckPackageManagerAssemblyOrder.java</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

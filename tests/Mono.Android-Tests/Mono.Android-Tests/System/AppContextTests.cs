@@ -1,15 +1,15 @@
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace SystemTests
 {
-	[TestFixture]
-	[Category ("RuntimeConfig")] //TODO: https://github.com/dotnet/android/issues/10069
+	[TestClass]
+	[TestCategory ("RuntimeConfig")]
 	public class AppContextTests
 	{
-		static readonly object [] GetDataSource = new object [] {
+		public static readonly object [][] GetDataSource = {
 			new object [] {
 				/* name */     "test_bool",
 				/* expected */ "true",
@@ -24,14 +24,14 @@ namespace SystemTests
 			},
 		};
 
-		[Test]
-		[TestCaseSource (nameof (GetDataSource))]
+		[TestMethod]
+		[DynamicData (nameof (GetDataSource))]
 		public void GetData (string name, string expected)
 		{
 			Assert.AreEqual (expected, AppContext.GetData (name));
 		}
 
-		static readonly object [] TestPrivateSwitchesSource = new object [] {
+		public static readonly object [][] TestPrivateSwitchesSource = {
 			new object [] {
 				/* className */    "System.LocalAppContextSwitches, System.Private.CoreLib",
 				/* propertyName */ "ForceInterpretedInvoke",
@@ -48,26 +48,24 @@ namespace SystemTests
 			},
 		};
 
-		[Test]
-		[Category ("NativeAOTIgnore")] // These switches only exist in Mono & CoreCLR BCL assemblies
+		[TestMethod]
+		[TestCategory ("NativeAOTIgnore")] // These switches only exist in Mono & CoreCLR BCL assemblies
 		[DynamicDependency (DynamicallyAccessedMemberTypes.All, "System.LocalAppContextSwitches", "System.Private.CoreLib")]
 		[DynamicDependency (DynamicallyAccessedMemberTypes.All, "System.Diagnostics.Metrics.Meter", "System.Diagnostics.DiagnosticSource")]
-		[TestCaseSource (nameof (TestPrivateSwitchesSource))]
+		[DynamicData (nameof (TestPrivateSwitchesSource))]
 		public void TestPrivateSwitches (
-				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.All)]
 				string className,
 				string propertyName,
 				object expected)
 		{
-			var type = Type.GetType (className, throwOnError: true);
-			var members = type.GetMember (propertyName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-			Assert.AreEqual (1, members.Length);
-			if (members [0] is PropertyInfo property) {
+			const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+			var type = PrivateSwitchHelpers.GetSwitchType (className);
+			if (type.GetProperty (propertyName, flags) is PropertyInfo property) {
 				Assert.AreEqual (expected, property.GetValue (null));
-			} else if (members [0] is FieldInfo field) {
+			} else if (type.GetField (propertyName, flags) is FieldInfo field) {
 				Assert.AreEqual (expected, field.GetValue (null));
 			} else {
-				Assert.Fail($"Unknown member type: {members [0]}");
+				Assert.Fail ($"Unknown member: {className}.{propertyName}");
 			}
 		}
 
@@ -76,7 +74,7 @@ namespace SystemTests
 		// `AppContext.GetBaseDirectoryCore()` fallback returns something useless on Android:
 		// the empty string on CoreCLR (assemblies are embedded, so `Assembly.Location` is empty)
 		// and `/system/bin/` on NativeAOT (that is where `app_process64` lives).
-		[Test]
+		[TestMethod]
 		public void BaseDirectoryIsFilesDir ()
 		{
 			var filesDir = Android.App.Application.Context.FilesDir;
@@ -90,5 +88,21 @@ namespace SystemTests
 			string expected = filesDir.AbsolutePath.TrimEnd ('/') + "/";
 			Assert.AreEqual (expected, AppContext.BaseDirectory);
 		}
+	}
+
+	file static class PrivateSwitchHelpers
+	{
+		[return: DynamicallyAccessedMembers (
+			DynamicallyAccessedMemberTypes.PublicProperties |
+			DynamicallyAccessedMemberTypes.NonPublicProperties |
+			DynamicallyAccessedMemberTypes.PublicFields |
+			DynamicallyAccessedMemberTypes.NonPublicFields)]
+		internal static Type GetSwitchType (string className) => className switch {
+			"System.LocalAppContextSwitches, System.Private.CoreLib" =>
+				Type.GetType ("System.LocalAppContextSwitches, System.Private.CoreLib", throwOnError: true),
+			"System.Diagnostics.Metrics.Meter, System.Diagnostics.DiagnosticSource" =>
+				Type.GetType ("System.Diagnostics.Metrics.Meter, System.Diagnostics.DiagnosticSource", throwOnError: true),
+			_ => throw new ArgumentOutOfRangeException (nameof (className), className, "Unexpected private switch type."),
+		};
 	}
 }

@@ -28,7 +28,6 @@ ensure_variable_set(CMAKE_ANDROID_NDK)
 ensure_variable_set(CMAKE_BUILD_TYPE)
 ensure_variable_set(OUTPUT_PATH)
 ensure_variable_set(XA_BUILD_CONFIGURATION)
-ensure_variable_set(XA_LIB_TOP_DIR)
 ensure_variable_set(RUNTIME_FLAVOR)
 ensure_variable_set(XA_TEST_OUTPUT_DIR)
 
@@ -76,25 +75,8 @@ if(XA_NO_STRIP OR DEBUG_BUILD)
   set(STRIP_DEBUG_DEFAULT OFF)
 endif()
 
-option(ENABLE_CLANG_ASAN "Enable the clang AddressSanitizer support" OFF)
-option(ENABLE_CLANG_UBSAN "Enable the clang UndefinedBehaviorSanitizer support" OFF)
-
-if(ENABLE_CLANG_ASAN AND ENABLE_CLANG_UBSAN)
-  message(FATAL_ERROR "Both ASAN and UBSAN builds cannot be enabled at the same time")
-endif()
-
-if(ENABLE_CLANG_ASAN OR ENABLE_CLANG_UBSAN)
-  if(BUILD_TEST_JNI_LIBRARY)
-    message(FATAL_ERROR "ASAN/UBSAN builds aren't supported by the test JNI library target")
-  endif()
-
-  set(STRIP_DEBUG_DEFAULT OFF)
-  set(ANALYZERS_ENABLED ON)
-else()
-  if(NOT XA_NO_STRIP)
-    set(STRIP_DEBUG_DEFAULT ON)
-  endif()
-  set(ANALYZERS_ENABLED OFF)
+if(NOT XA_NO_STRIP)
+  set(STRIP_DEBUG_DEFAULT ON)
 endif()
 
 option(COMPILER_DIAG_COLOR "Show compiler diagnostics/errors in color" ON)
@@ -103,16 +85,10 @@ option(DISABLE_DEBUG "Disable the built-in debugging code" OFF)
 option(USE_CCACHE "Use ccache, if found, to speed up recompilation" ON)
 option(DONT_INLINE "Do not inline any functions which are usually inlined, to get better stack traces" ${DONT_INLINE_DEFAULT})
 
-if(ENABLE_CLANG_ASAN)
-  set(STATIC_LIB_NAME_SUFFIX "-asan")
-elseif(ENABLE_CLANG_UBSAN)
-  set(STATIC_LIB_NAME_SUFFIX "-ubsan")
-endif()
-
 if(DEBUG_BUILD)
-  set(STATIC_LIB_NAME_SUFFIX "${STATIC_LIB_NAME_SUFFIX}-debug")
+  set(STATIC_LIB_NAME_SUFFIX "-debug")
 else()
-  set(STATIC_LIB_NAME_SUFFIX "${STATIC_LIB_NAME_SUFFIX}-release")
+  set(STATIC_LIB_NAME_SUFFIX "-release")
 endif()
 
 if(USE_CCACHE)
@@ -129,23 +105,11 @@ if(USE_CCACHE)
 endif()
 
 if(ANDROID_STL STREQUAL none)
-  set(USES_LIBSTDCPP False)
   # Clang otherwise adds libunwind even when the C++ standard library is disabled.
   add_link_options(--unwindlib=none)
-else()
-  set(USES_LIBSTDCPP True)
 endif()
 
 set(SHARED_LIB_NAME xa::shared)
-
-#
-# Needed modules
-#
-# include(CheckIncludeFile)
-# include(CheckCXXSymbolExists)
-include(CheckCXXCompilerFlag)
-include(CheckCCompilerFlag)
-include(CheckLinkerFlag)
 
 #
 # General config
@@ -176,16 +140,12 @@ endif()
 
 if(ANDROID_ABI MATCHES "^arm64-v8a")
   set(NET_RUNTIME_DIR "${RUNTIME_DIR_ARM64}")
-  set(TOOLCHAIN_TRIPLE "${NDK_ABI_arm64-v8a_TRIPLE}")
 elseif(ANDROID_ABI MATCHES "^armeabi-v7a")
   set(NET_RUNTIME_DIR "${RUNTIME_DIR_ARM}")
-  set(TOOLCHAIN_TRIPLE "${NDK_ABI_armeabi-v7a_TRIPLE}")
 elseif(ANDROID_ABI MATCHES "^x86_64")
   set(NET_RUNTIME_DIR "${RUNTIME_DIR_X86_64}")
-  set(TOOLCHAIN_TRIPLE "${NDK_ABI_x86_64_TRIPLE}")
 elseif(ANDROID_ABI MATCHES "^x86")
   set(NET_RUNTIME_DIR "${RUNTIME_DIR_X86}")
-  set(TOOLCHAIN_TRIPLE "${NDK_ABI_x86_TRIPLE}")
 else()
   message(FATAL "${ANDROID_ABI} is not supported for .NET 6+ builds")
 endif()
@@ -203,7 +163,7 @@ if(IS_CLR_RUNTIME)
     set(CLR_REPO_ROOT_PATH "${LOCAL_CORECLR_PATH}/../..")
     set(RUNTIME_INCLUDE_DIR "${CLR_REPO_ROOT_PATH}/src/native/corehost;${CLR_REPO_ROOT_PATH}/src/coreclr/hosts/inc")
   else()
-    set(RUNTIME_INCLUDE_DIR ${REPO_ROOT_DIR}/src-ThirdParty/dotnet/runtime)
+    set(RUNTIME_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/clr/include/runtime)
   endif()
 endif()
 
@@ -282,115 +242,10 @@ if(NOT BUILD_TEST_JNI_LIBRARY)
 endif()
 
 #
-# Compiler argument macros
-#
-macro(_compiler_has_arg _lang _arg)
-  string(REGEX REPLACE "-|,|=" "_" _arg_name ${_arg})
-  string(TOUPPER "${_lang}" _lang_upper)
-
-  cmake_language(CALL check_${_lang}_compiler_flag "${_arg}" HAS_${_arg_name}_${_lang_upper})
-  if(HAS_${_arg_name}_${_lang_upper})
-    set(COMPILER_ARG_FOUND True)
-  else()
-    set(COMPILER_ARG_FOUND False)
-  endif()
-endmacro()
-
-macro(cxx_compiler_has_arg _arg)
-  _compiler_has_arg(cxx ${_arg})
-endmacro()
-
-macro(c_compiler_has_arg _arg)
-  _compiler_has_arg(c ${_arg})
-endmacro()
-
-macro(_linker_has_arg _lang _arg)
-  string(REGEX REPLACE "-|,|=" "_" _arg_name ${_arg})
-  string(TOUPPER "${_lang}" _lang_upper)
-
-  check_linker_flag(${_lang} "${_arg}" HAS_${_arg_name}_LINKER_${_lang_upper})
-  if(HAS_${_arg_name}_LINKER_${_lang_upper})
-    set(LINKER_ARG_FOUND True)
-  else()
-    set(LINKER_ARG_FOUND False)
-  endif()
-endmacro()
-
-macro(cxx_linker_has_arg _arg)
-  _linker_has_arg(CXX ${_arg})
-endmacro()
-
-macro(c_linker_has_arg _arg)
-  _linker_has_arg(C ${_arg})
-endmacro()
-
-macro(xa_check_c_args VARNAME _CHECK_ARGS)
-  set(_CHECKED_ARGS "")
-
-  foreach(arg ${_CHECK_ARGS})
-    c_compiler_has_arg(${arg})
-    if(COMPILER_ARG_FOUND)
-      list(APPEND _CHECKED_ARGS "${arg}")
-    endif()
-  endforeach()
-
-  set(${VARNAME} "${_CHECKED_ARGS}")
-endmacro()
-
-macro(xa_check_cxx_args VARNAME _CHECK_ARGS)
-  set(_CHECKED_ARGS "")
-
-  foreach(arg ${_CHECK_ARGS})
-    cxx_compiler_has_arg(${arg})
-    if(COMPILER_ARG_FOUND)
-      list(APPEND _CHECKED_ARGS "${arg}")
-    endif()
-  endforeach()
-
-  set(${VARNAME} "${_CHECKED_ARGS}")
-endmacro()
-
-macro(xa_check_c_linker_args VARNAME _CHECK_ARGS)
-  set(_CHECKED_ARGS "")
-
-  foreach(arg ${_CHECK_ARGS})
-    c_linker_has_arg(${arg})
-    if(LINKER_ARG_FOUND)
-      list(APPEND _CHECKED_ARGS "${arg}")
-    endif()
-  endforeach()
-
-  set(${VARNAME} "${_CHECKED_ARGS}")
-endmacro()
-
-macro(xa_check_cxx_linker_args VARNAME _CHECK_ARGS)
-  set(_CHECKED_ARGS "")
-
-  foreach(arg ${_CHECK_ARGS})
-    cxx_linker_has_arg(${arg})
-    if(LINKER_ARG_FOUND)
-      list(APPEND _CHECKED_ARGS "${arg}")
-    endif()
-  endforeach()
-
-  set(${VARNAME} "${_CHECKED_ARGS}")
-endmacro()
-
-set(CLANG_CHECK_SOURCES "")
-macro(add_clang_check_sources SOURCES)
-  foreach(_source ${SOURCES})
-    cmake_path(IS_RELATIVE _source _relative_path)
-    if(${_relative_path})
-      list(APPEND _LOCAL_CLANG_CHECK_SOURCES_ ${CMAKE_CURRENT_SOURCE_DIR}/${_source})
-    else()
-      list(APPEND _LOCAL_CLANG_CHECK_SOURCES_ ${_source})
-    endif()
-  endforeach()
-  set(CLANG_CHECK_SOURCES "${_LOCAL_CLANG_CHECK_SOURCES_};${CLANG_CHECK_SOURCES}" PARENT_SCOPE)
-endmacro()
-
-#
 # Compiler args
+#
+# These flags are not probed with `check_*_flag`: each probe is a slow
+# `try_compile`. The NDK is pinned, so test new flags with its clang first.
 #
 set(CMAKE_CXX_VISIBILITY_PRESET "hidden")
 set(CMAKE_C_VISIBILITY_PRESET "hidden")
@@ -399,34 +254,34 @@ set(CMAKE_C_VISIBILITY_PRESET "hidden")
 # Common flags are used when building all external
 # and our own code
 #
-set(POTENTIAL_COMMON_COMPILER_ARGS
+set(COMMON_C_ARGS
   -fstack-protector-strong
   -fstrict-return
+  -ftrivial-auto-var-init=zero
   -fno-strict-aliasing
   -fno-function-sections
   -fno-data-sections
-  -fno-dwarf-exceptions
   -fno-asynchronous-unwind-tables
-  -funswitch-loops
-  -Wa,-noexecstack
   -fPIC
   -O2
 )
 
-set(POTENTIAL_COMMON_CXX_COMPILER_ARGS
-  ${POTENTIAL_COMMON_COMPILER_ARGS}
-  -fno-cxx-exceptions
-)
+if(NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+  # Clang does not support -fstack-clash-protection on 32-bit ARM.
+  list(APPEND COMMON_C_ARGS
+    -fstack-clash-protection
+  )
+endif()
 
 if(NOT BUILD_TEST_JNI_LIBRARY)
- list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+ list(APPEND COMMON_C_ARGS
    -g
  )
 endif()
 
-set(POTENTIAL_COMMON_LINKER_ARGS
+set(COMMON_LINKER_ARGS
   -fstack-protector-strong
-  LINKER:-fstrict-return
+  LINKER:--fatal-warnings
   LINKER:-z,now
   LINKER:-z,relro
   LINKER:-z,noexecstack
@@ -439,7 +294,7 @@ set(POTENTIAL_COMMON_LINKER_ARGS
 # assisted by the hardware.
 if((CMAKE_ANDROID_ARCH_ABI STREQUAL "x86") OR (CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64"))
   # -fcf-protection=full: Enable control flow protection to counter Return Oriented Programming (ROP) and Jump Oriented Programming (JOP) attacks on many x86 architectures
-  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+  list(APPEND COMMON_C_ARGS
     -fcf-protection=full
   )
 endif()
@@ -447,115 +302,84 @@ endif()
 if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
   # -mbranch-protection=standard: Enable branch protection to counter Return Oriented Programming (ROP) and Jump Oriented Programming (JOP) attacks on AArch64
   # In clang -mbranch-protection=standard is equivalent to -mbranch-protection=bti+pac-ret and invokes the AArch64 Branch Target Identification (BTI) and Pointer Authentication using key A (pac-ret)
-  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+  list(APPEND COMMON_C_ARGS
     -mbranch-protection=standard
   )
 endif()
 
 if(COMPILER_DIAG_COLOR)
-  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+  list(APPEND COMMON_C_ARGS
     -fdiagnostics-color=always
     -fcolor-diagnostics
   )
 endif()
 
 if(STRIP_DEBUG)
-  list(APPEND POTENTIAL_COMMON_LINKER_ARGS LINKER:-S)
+  list(APPEND COMMON_LINKER_ARGS LINKER:-S)
 else()
   # When not stripping symbols, we likely want to have precise stack traces, so
   # we won't omit frame pointers
-  list(APPEND POTENTIAL_COMMON_COMPILER_ARGS
+  list(APPEND COMMON_C_ARGS
     -fno-omit-frame-pointer
     -fno-limit-debug-info
   )
 endif()
 
+set(COMMON_CXX_ARGS
+  ${COMMON_C_ARGS}
+  -fno-cxx-exceptions
+)
+
 #
 # Flags to use only when building our code
 #
-set(POTENTIAL_XA_COMMON_COMPILER_ARGS
+set(XA_COMMON_CXX_ARGS
   -Wall
+  -Wcast-align
+  -Wcast-qual
+  -Wcomma
+  -Wconditional-uninitialized
   -Wconversion
   -Wdeprecated
-  -Wduplicated-branches
-  -Wduplicated-cond
-  -Werror=format-security
-  -Werror=return-type
+  -Wdeprecated-copy
+  -Werror
   -Wextra
-  -Wformat-security
+  -Wextra-semi
   -Wformat=2
-  -Wno-format-nonliteral
-  -Wno-vla-cxx-extension
   -Wimplicit-fallthrough
   -Wmisleading-indentation
+  -Wmissing-declarations
+  -Wmove
+  -Wnon-virtual-dtor
   -Wnull-dereference
+  -Wold-style-cast
+  -Woverloaded-virtual
+  -Wpedantic
   -Wpointer-arith
+  -Wrange-loop-analysis
+  -Wredundant-decls
   -Wshadow
   -Wsign-compare
-  -Wtrampolines
+  -Wstring-conversion
+  -Wsuggest-override
+  -Wundef
   -Wuninitialized
+  -Wunreachable-code
+  -Wunreachable-code-return
+  -Wzero-as-null-pointer-constant
   -fstrict-flex-arrays=3
 )
 
-set(POTENTIAL_XA_CXX_COMPILER_ARGS
-  ${POTENTIAL_XA_COMMON_COMPILER_ARGS}
-)
-
-if (ENABLE_CLANG_ASAN OR ENABLE_CLANG_UBSAN)
-  list(APPEND POTENTIAL_XA_COMMON_COMPILER_ARGS
-    -fno-omit-frame-pointer
-    -fno-optimize-sibling-calls
-  )
-endif()
-
-set(POTENTIAL_XA_DSO_LINKER_ARGS
+set(XA_CXX_DSO_LINKER_ARGS
   -fpic
-  -fstack-clash-protection
 )
-
-unset(SANITIZER_FLAGS)
-if (ENABLE_CLANG_ASAN)
-  set(SANITIZER_FLAGS -fsanitize=address)
-  set(CHECKED_BUILD_INFIX "-checked+asan")
-elseif(ENABLE_CLANG_UBSAN)
-  set(SANITIZER_FLAGS -fsanitize=undefined)
-  set(CHECKED_BUILD_INFIX "-checked+ubsan")
-endif()
-
-if(SANITIZER_FLAGS)
-  message(STATUS)
-  message(STATUS "Got sanitizer: ${SANITIZER_FLAGS}")
-  message(STATUS)
-
-  list(APPEND POTENTIAL_XA_COMMON_COMPILER_ARGS ${SANITIZER_FLAGS})
-  list(APPEND POTENTIAL_XA_COMMON_LINKER_ARGS ${SANITIZER_FLAGS})
-  list(APPEND CMAKE_REQUIRED_LINK_OPTIONS ${SANITIZER_FLAGS})
-endif()
-
-message(STATUS)
-message(STATUS "Checking support for common compiler and linker args")
-message(STATUS)
-xa_check_cxx_args(COMMON_CXX_ARGS "${POTENTIAL_COMMON_CXX_COMPILER_ARGS}")
-xa_check_c_args(COMMON_C_ARGS "${POTENTIAL_COMMON_COMPILER_ARGS}")
-xa_check_cxx_linker_args(COMMON_CXX_LINKER_ARGS "${POTENTIAL_COMMON_LINKER_ARGS}")
-xa_check_c_linker_args(COMMON_C_LINKER_ARGS "${POTENTIAL_COMMON_LINKER_ARGS}")
-
-message(STATUS)
-message(STATUS "Checking support for XA common compiler and linker args")
-message(STATUS)
-xa_check_cxx_args(XA_COMMON_CXX_ARGS "${POTENTIAL_XA_CXX_COMPILER_ARGS}")
-xa_check_c_args(XA_COMMON_C_ARGS "${POTENTIAL_XA_COMMON_COMPILER_ARGS}")
-xa_check_cxx_linker_args(XA_COMMON_CXX_LINKER_ARGS "${POTENTIAL_XA_COMMON_LINKER_ARGS}")
-xa_check_c_linker_args(XA_COMMON_C_LINKER_ARGS "${POTENTIAL_XA_COMMON_LINKER_ARGS}")
-xa_check_c_linker_args(XA_C_DSO_LINKER_ARGS "${POTENTIAL_XA_DSO_LINKER_ARGS}")
-xa_check_cxx_linker_args(XA_CXX_DSO_LINKER_ARGS "${POTENTIAL_XA_DSO_LINKER_ARGS}")
 
 if(NOT BUILD_TEST_JNI_LIBRARY)
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${COMMON_CXX_ARGS}>")
   add_compile_options("$<$<COMPILE_LANGUAGE:C>:${COMMON_C_ARGS}>")
 
-  add_link_options("$<$<COMPILE_LANGUAGE:CXX>:${COMMON_CXX_LINKER_ARGS}>")
-  add_link_options("$<$<COMPILE_LANGUAGE:C>:${COMMON_C_LINKER_ARGS}>")
+  add_link_options("$<$<COMPILE_LANGUAGE:CXX>:${COMMON_LINKER_ARGS}>")
+  add_link_options("$<$<COMPILE_LANGUAGE:C>:${COMMON_LINKER_ARGS}>")
 endif()
 
 #

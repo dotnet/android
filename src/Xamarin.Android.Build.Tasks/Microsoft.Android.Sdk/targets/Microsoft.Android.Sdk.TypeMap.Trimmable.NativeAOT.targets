@@ -23,14 +23,15 @@
       <_TrimmableTypeMapFrameworkIlcAssemblyNames Include="@(ReferencePath->'_%(Filename).TypeMap')"
           Condition=" '%(ReferencePath.FrameworkAssembly)' == 'true' " />
       <!-- Runtime-only assemblies (e.g. the NativeAOT runtime host Microsoft.Android.Runtime.NativeAOT)
-           come from the runtime pack and have no @(ReferencePath) counterpart, so their per-assembly
-           typemap DLLs are not caught by the rules above. Every runtime-pack managed assembly is a
+           come from the runtime pack or the Microsoft.Android NuGets and have no @(ReferencePath) counterpart,
+           so their per-assembly typemap DLLs are not caught by the rules above. Every such managed assembly is a
            framework/runtime assembly: classify its typemap DLL as framework so it stays an IlcReference
            (ILC reads its conditional TypeMap attributes) but is removed from the unmanaged-entrypoint
            roots, matching Mono.Android/Java.Interop. Their JCW native methods register via the runtime
            registerNatives path. -->
       <_TrimmableTypeMapFrameworkIlcAssemblyNames Include="@(RuntimePackAsset->'_%(Filename).TypeMap')"
           Condition=" '%(RuntimePackAsset.Extension)' == '.dll' and '%(RuntimePackAsset.AssetType)' == 'runtime' " />
+      <_TrimmableTypeMapFrameworkIlcAssemblyNames Include="@(_AndroidPackageRuntimeAsset->'_%(Filename).TypeMap')" />
       <!-- The root assembly (_Microsoft.Android.TypeMaps) only contains TypeMapLoader.Initialize()
             and assembly-level attributes — no types that need vtable generation.
             Framework per-assembly typemap DLLs must remain IlcReference inputs so ILC can read
@@ -51,8 +52,8 @@
     spawns the inner per-RID ILC build. The inner build consumes the typemap assembly list
     (via _AddTrimmableTypeMapAssembliesToIlc -> _ReadGeneratedTrimmableTypeMapAssemblies)
     but cannot generate it: _GenerateTrimmableTypeMap is gated to the outer build (it requires
-    '$(_OuterIntermediateOutputPath)' == ''). _GenerateTrimmableTypeMap's own AfterTargets="CoreCompile"
-    trigger does not fire when compilation is up-to-date - e.g. the IDE's separate "Compile" then
+    '$(_OuterIntermediateOutputPath)' == ''). _GenerateTrimmableTypeMap's own AfterTargets="Compile"
+    trigger is not sufficient on its own - e.g. the IDE's separate "Compile" then
     "SignAndroidPackage" invocations (BuildingInsideVisualStudio=true) - leaving the file ungenerated
     and the inner build failing with "Trimmable typemap assembly list ... was not found".
     This mirrors the CoreCLR _AddTrimmableTypeMapToLinker target, which forces generation before the

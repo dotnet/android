@@ -80,7 +80,7 @@ variables:
 - name: NetCoreInternalPoolName
   value: NetCore1ESPool-Internal
 - name: WindowsPoolImageNetCoreInternal
-  value: windows.vs2022.amd64
+  value: windows.vs2026.amd64
 - name: LinuxPoolImageNetCoreInternal
   value: build.ubuntu.2204.amd64
 # Skip tests when explicitly requested; otherwise run full test matrix.
@@ -168,6 +168,7 @@ extends:
         displayName: Windows > Build & Smoke Test
         pool:
           name: $(NetCoreInternalPoolName)
+          # The build runs a .NET TaskHost test that requires MSBuild 18.7 or later.
           image: $(WindowsPoolImageNetCoreInternal)
           os: windows
         timeoutInMinutes: 240
@@ -216,7 +217,6 @@ extends:
           parameters:
             buildResultArtifactName: Build Results - Linux
             xaSourcePath: $(System.DefaultWorkingDirectory)/android
-            nugetArtifactName: $(LinuxNuGetArtifactName)
             use1ESTemplate: true
 
     # Package Tests Stage
@@ -255,11 +255,11 @@ extends:
             artifactName: $(TestAssembliesArtifactName)
             downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-        - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux BuildTest
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            dotNetTestExtraArgs: --filter "Name = BuildTest"
+            testFilter: ClassName=Xamarin.Android.Build.Tests.BuildTest$(BuildTestFilterSuffix)
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -289,23 +289,23 @@ extends:
             artifactName: $(TestAssembliesArtifactName)
             downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-        - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux PackagingTest
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            dotNetTestExtraArgs: --filter "Name = PackagingTest"
+            testFilter: ClassName=Xamarin.Android.Build.Tests.PackagingTest$(BuildTestFilterSuffix)
 
-        - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux XASdkTests
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            dotNetTestExtraArgs: --filter "Name = XASdkTests & Name != XamarinLegacySdk"
+            testFilter: ClassName=Xamarin.Android.Build.Tests.XASdkTests$(BuildTestFilterSuffix)
 
-        - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testRunTitle: Xamarin.Android.Build.Tests - Linux AndroidDependenciesTests
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            dotNetTestExtraArgs: --filter "Name = AndroidDependenciesTests"
+            testFilter: ClassName=Xamarin.Android.Build.Tests.AndroidDependenciesTests$(BuildTestFilterSuffix)
 
         - task: ShellScript@2
           displayName: Test dotnet-local.sh
@@ -336,6 +336,10 @@ extends:
           ne(variables['Build.Reason'], 'PullRequest'),
           ne(variables['Build.Reason'], 'Schedule')
         )
+      variables:
+      # Keep signing and MSI creation (Workloads.proj runs VS MSBuild.exe) out of MSBuild multithreaded mode.
+      - name: MSBUILDENABLEMULTITHREADED
+        value: '0'
       jobs:
       - template: /eng/common/templates-official/jobs/jobs.yml@self
         parameters:
@@ -370,12 +374,6 @@ extends:
                 artifactName: $(NuGetArtifactName)
                 downloadPath: $(Build.StagingDirectory)\unsigned\mac-win
 
-            - task: DownloadPipelineArtifact@2
-              displayName: Download unsigned Linux packages
-              inputs:
-                artifactName: $(LinuxNuGetArtifactName)
-                downloadPath: $(Build.StagingDirectory)\unsigned\linux
-
             - task: UseDotNet@2
               displayName: Install .NET 8 SDK for SwixBuild
               inputs:
@@ -384,7 +382,7 @@ extends:
             - task: UseDotNet@2
               displayName: Install .NET SDK for Arcade signing
               inputs:
-                version: $(DotNetSdkVersion).x
+                version: $(DotNetSdkVersion)
                 includePreviewVersions: true
 
             - pwsh: |
@@ -658,7 +656,7 @@ extends:
       jobs:
       - job: mac_msbuild_tests
         strategy:
-          parallel: 10
+          parallel: 9
         displayName: macOS > Tests > MSBuild
         # dnceng/internal has no AcesShared pool, so use hosted macOS images
         pool:
@@ -670,7 +668,6 @@ extends:
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
-            installTestSlicer: true
             remove_dotnet: true
             use1ESTemplate: true
 
@@ -685,13 +682,13 @@ extends:
             artifactName: $(TestAssembliesArtifactName)
             downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-        - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ''
+            testFilter: $(BuildTestFilter)
             testRunTitle: Xamarin.Android.Build.Tests - macOS
-            retryFailedTests: false
             xaSourcePath: $(System.DefaultWorkingDirectory)
+            sliceTests: true
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -705,7 +702,7 @@ extends:
 
       - job: win_msbuild_tests
         strategy:
-          parallel: 8
+          parallel: 10
         displayName: Windows > Tests > MSBuild
         pool:
           name: $(NetCoreInternalPoolName)
@@ -723,7 +720,6 @@ extends:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
             useAgentJdkPath: false
-            installTestSlicer: true
             use1ESTemplate: true
 
         # AndroidGradleProjectTests run the Gradle wrapper, which downloads the
@@ -737,13 +733,13 @@ extends:
             artifactName: $(TestAssembliesArtifactName)
             downloadPath: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)
 
-        - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
-            testFilter: ''
+            testFilter: $(BuildTestFilter)
             testRunTitle: Xamarin.Android.Build.Tests - Windows
-            retryFailedTests: false
             xaSourcePath: $(System.DefaultWorkingDirectory)
+            sliceTests: true
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -763,7 +759,7 @@ extends:
       jobs:
       - job: mac_dotnetdevice_tests
         strategy:
-          parallel: 12
+          parallel: ${{ variables.MSBuildEmulatorTestAgentCount }}
         displayName: "macOS > Tests > MSBuild+Emulator"
         # Emulator jobs need the hosted image that can boot Android emulators
         pool:
@@ -779,7 +775,6 @@ extends:
           parameters:
             jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
             useAgentJdkPath: true
-            installTestSlicer: true
             installApkDiff: false
             remove_dotnet: true
             use1ESTemplate: true
@@ -793,17 +788,19 @@ extends:
         - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
           parameters:
             project: Microsoft.Android.slnx
-            arguments: -t:PrepareJavaInterop -c $(XA.Build.Configuration) --no-restore
-            displayName: prepare java.interop $(XA.Build.Configuration)
+            arguments: -t:PrepareOpenJDK -c $(XA.Build.Configuration) --no-restore
+            displayName: prepare OpenJDK $(XA.Build.Configuration)
             continueOnError: false
 
         - template: /build-tools/automation/yaml-templates/start-stop-emulator.yaml@self
 
-        - template: /build-tools/automation/yaml-templates/run-sliced-nunit-tests.yaml@self
+        - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
-            testFilter: $(ExcludedNightlyNUnitCategories)
+            testFilter: $(ExcludedNightlyTestCategories)
             testRunTitle: MSBuildDeviceIntegration On Device - macOS
+            sliceTests: true
+            retryFailedTests: 1
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -861,7 +858,6 @@ extends:
             xaSourcePath: $(Build.SourcesDirectory)/android
             androidSdkPlatforms: $(DefaultTestSdkPlatforms)
             dotnetVersion: $(DotNetSdkVersion)
-            dotnetQuality: $(DotNetSdkQuality)
             jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
             useAgentJdkPath: true
             use1ESTemplate: true

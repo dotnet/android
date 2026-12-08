@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>11.0.0</Version>
+    <TargetFramework>$(DotNetStableTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <Import Project="..\..\Configuration.props" />
+  <Import Project="..\..\build-tools\scripts\MSTestReferences.projitems" />
+
+  <PropertyGroup>
+    <OutputPath>$(TestOutputDirectory)$(DotNetStableTargetFramework)\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\TestData\api-24.xml.in" Link="TestData\api-24.xml.in" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\Xamarin.Android.Tools.ApiXmlAdjuster\Xamarin.Android.Tools.ApiXmlAdjuster.csproj" />
+  </ItemGroup>
+</Project>

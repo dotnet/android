@@ -5,22 +5,24 @@ using System.Collections.Generic;
 using System.Diagnostics.Tracing;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using Android.Runtime;
 using Java.Interop;
 using Microsoft.Android.Runtime;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.RuntimeTests {
 
-	[TestFixture]
-	[Category ("ReferenceTracing")]
-	[NonParallelizable]
+	[TestClass]
+	[TestCategory ("ReferenceTracing")]
+	[DoNotParallelize]
 	public class ManagedObjectReferenceManagerTests {
-		[TestCase (0x10, EventLevel.Verbose, true, false)]
-		[TestCase (0x20, EventLevel.Verbose, false, true)]
-		[TestCase (0x30, EventLevel.Informational, false, false)]
-		[TestCase (0x40, EventLevel.Verbose, false, false)]
+		[TestMethod]
+		[DataRow (0x10L, EventLevel.Verbose, true, false)]
+		[DataRow (0x20L, EventLevel.Verbose, false, true)]
+		[DataRow (0x30L, EventLevel.Informational, false, false)]
+		[DataRow (0x40L, EventLevel.Verbose, false, false)]
 		public void ReferenceLifecycleAndEvents (long keyword, EventLevel level, bool globalEvents, bool localEvents)
 		{
 			using var peer = new Java.Lang.String ("reference lifecycle");
@@ -66,7 +68,7 @@ namespace Xamarin.Android.RuntimeTests {
 
 			int [] expectedIds = [11, 13, 15, 16, 14, 12];
 			expectedIds = expectedIds.Where (id => id is 15 or 16 ? localEvents : globalEvents).ToArray ();
-			CollectionAssert.AreEqual (expectedIds, events.Select (e => e.Id));
+			Assert.AreSequenceEqual (expectedIds, events.Select (e => e.Id).ToArray ());
 			string [] globalNames = ["sourceHandle", "handle", "sourceType", "referenceType", "globalCount", "weakCount", "managedThreadId", "bridgeOperation"];
 			string [] localNames = ["sourceHandle", "handle", "localCount", "managedThreadId", "bridgeOperation"];
 			int threadId = Environment.CurrentManagedThreadId;
@@ -80,8 +82,8 @@ namespace Xamarin.Android.RuntimeTests {
 					12 => [Handle (globalHandle), 0ul, 2, 0, 0, 0, threadId, 0],
 					_ => throw new InvalidOperationException ($"Unexpected reference event {captured.Id}."),
 				};
-				CollectionAssert.AreEqual (captured.Id is 15 or 16 ? localNames : globalNames, captured.Names);
-				CollectionAssert.AreEqual (payload, captured.Payload);
+				Assert.AreSequenceEqual (captured.Id is 15 or 16 ? localNames : globalNames, captured.Names);
+				Assert.AreSequenceEqual (payload, captured.Payload);
 			}
 			// Exercise the collected-reference wire contract without relying on a nondeterministic Java GC outcome.
 			RuntimeEventSource.WeakGlobalReferenceCollected (weakHandle);
@@ -91,13 +93,13 @@ namespace Xamarin.Android.RuntimeTests {
 			if (globalEvents) {
 				Assert.AreEqual (EventLevel.Verbose, collectedEvents [0].Level);
 				Assert.AreEqual (0x10, (long)collectedEvents [0].Keywords & 0x0FFFFFFFFFFF);
-				CollectionAssert.AreEqual (new [] { "handle" }, collectedEvents [0].Names);
-				Assert.IsInstanceOf<ulong> (collectedEvents [0].Payload [0]);
-				CollectionAssert.AreEqual (new object [] { Handle (weakHandle) }, collectedEvents [0].Payload);
+				Assert.AreSequenceEqual (new [] { "handle" }, collectedEvents [0].Names);
+				Assert.IsInstanceOfType<ulong> (collectedEvents [0].Payload [0]);
+				Assert.AreSequenceEqual (new object [] { Handle (weakHandle) }, collectedEvents [0].Payload);
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void InitializesGrefLimitsFromHost ()
 		{
 			int previousThreshold = JNIEnvInit.gref_gc_threshold;
@@ -115,7 +117,7 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReleasedLocalReferenceRemainsUsableUntilDeleted ()
 		{
 			using var peer = new Java.Lang.String ("transferred reference");
@@ -129,8 +131,8 @@ namespace Xamarin.Android.RuntimeTests {
 			local = new JniObjectReference (handle, JniObjectReferenceType.Local);
 			manager.CreatedLocalReference (local, ref count);
 			try {
-				CollectionAssert.AreEqual (new [] { 15, 17, 15 },
-					listener.GetEvents ().Where (e => e.ThreadId == Environment.CurrentManagedThreadId).Select (e => e.Id),
+				Assert.AreSequenceEqual (new [] { 15, 17, 15 },
+					listener.GetEvents ().Where (e => e.ThreadId == Environment.CurrentManagedThreadId).Select (e => e.Id).ToArray (),
 					"Releasing ownership must not report JNI deletion.");
 				Assert.IsTrue (JniEnvironment.Types.IsSameObject (peer.PeerReference, local),
 					"The transferred JNI handle must still refer to the original object.");
@@ -142,8 +144,9 @@ namespace Xamarin.Android.RuntimeTests {
 			Assert.AreEqual (16, listener.GetEvents ().Last (e => e.ThreadId == Environment.CurrentManagedThreadId).Id);
 		}
 
-		[TestCase (false)]
-		[TestCase (true)]
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
 		[MethodImpl (MethodImplOptions.NoInlining)]
 		public void NativeAotStacksRequireExplicitOptIn (bool collectStacks)
 		{
@@ -161,9 +164,9 @@ namespace Xamarin.Android.RuntimeTests {
 			RuntimeEventSource.WeakGlobalReferenceCollected (referenceHandle);
 			var events = listener.GetEvents ().Where (e => e.ThreadId == Environment.CurrentManagedThreadId).ToArray ();
 			bool expectStacks = collectStacks && Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime;
-			CollectionAssert.AreEqual (expectStacks ? new [] { 11, 21, 12, 21, 20, 21 } : new [] { 11, 12, 20 }, events.Select (e => e.Id));
+			Assert.AreSequenceEqual (expectStacks ? new [] { 11, 21, 12, 21, 20, 21 } : new [] { 11, 12, 20 }, events.Select (e => e.Id).ToArray ());
 			foreach (var captured in events.Where (e => e.Id == 21)) {
-				CollectionAssert.AreEqual (new [] { "referenceEventId", "handle", "managedThreadId", "stackTrace" }, captured.Names);
+				Assert.AreSequenceEqual (new [] { "referenceEventId", "handle", "managedThreadId", "stackTrace" }, captured.Names);
 				Assert.AreEqual (4, captured.Payload.Length);
 				int index = Array.IndexOf (events, captured);
 				Assert.AreEqual (events [index - 1].Id, captured.Payload [0],
@@ -171,14 +174,14 @@ namespace Xamarin.Android.RuntimeTests {
 				Assert.AreEqual (handle, captured.Payload [1]);
 				Assert.AreEqual (Environment.CurrentManagedThreadId, captured.Payload [2]);
 				var stack = captured.Payload [3] as string ?? throw new InvalidOperationException ("The stack payload should be a string.");
-				StringAssert.Contains (nameof (NativeAotStacksRequireExplicitOptIn), stack,
+				Assert.Contains (nameof (NativeAotStacksRequireExplicitOptIn), stack,
 					$"Reference event {captured.Payload [0]} must retain the caller even when runtime wrappers are inlined.");
-				StringAssert.DoesNotContain ("RuntimeEventSource.GetReferenceStackTrace", stack,
+				Assert.IsFalse ((stack).Contains ("RuntimeEventSource.GetReferenceStackTrace", global::System.StringComparison.Ordinal),
 					"The stack capture helper itself should be omitted.");
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void DisabledTracingDoesNotAllocateDuringReferenceOperations ()
 		{
 			using var peer = new Java.Lang.String ("disabled tracing");
@@ -188,6 +191,12 @@ namespace Xamarin.Android.RuntimeTests {
 			for (int i = 0; i < 100; i++) {
 				ExerciseReferences ();
 			}
+			// CoreCLR and NativeAOT share a GC whose GetAllocatedBytesForCurrentThread subtracts
+			// the unused tail of the thread's allocation context. A concurrent background GC can
+			// void that context without accounting for the tail, inflating the counter even though
+			// this thread allocated nothing. A blocking GC retires the context first.
+			// See https://github.com/dotnet/android/issues/13726
+			GC.Collect (GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
 			long before = GC.GetAllocatedBytesForCurrentThread ();
 			for (int i = 0; i < 1000; i++) {
 				ExerciseReferences ();
@@ -213,6 +222,7 @@ namespace Xamarin.Android.RuntimeTests {
 		static ulong Handle (IntPtr handle) => unchecked((ulong)(nuint)handle);
 
 		internal sealed class ReferenceListener : EventListener {
+			readonly Lock eventsLock = new ();
 			readonly List<(int Id, int ThreadId, object?[] Payload, string [] Names, EventLevel Level, EventKeywords Keywords)> events = [];
 
 			public ReferenceListener (EventKeywords keyword, EventLevel level = EventLevel.Verbose)
@@ -227,7 +237,7 @@ namespace Xamarin.Android.RuntimeTests {
 
 			public (int Id, int ThreadId, object?[] Payload, string [] Names, EventLevel Level, EventKeywords Keywords) [] GetEvents ()
 			{
-				lock (events) {
+				lock (eventsLock) {
 					return events.ToArray ();
 				}
 			}
@@ -237,7 +247,7 @@ namespace Xamarin.Android.RuntimeTests {
 				if (eventData.EventId != 0 && (eventData.EventId < 11 || eventData.EventId > 21)) {
 					return;
 				}
-				lock (events) {
+				lock (eventsLock) {
 					events.Add ((eventData.EventId, Environment.CurrentManagedThreadId,
 						eventData.Payload?.ToArray () ?? [], eventData.PayloadNames?.ToArray () ?? [],
 						eventData.Level, eventData.Keywords));

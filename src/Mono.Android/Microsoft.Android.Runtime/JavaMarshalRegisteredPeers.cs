@@ -70,8 +70,7 @@ static class JavaMarshalRegisteredPeers
 		CollectPeers ();
 
 		var r = value.PeerReference;
-		if (!r.IsValid)
-			throw new ObjectDisposedException (value.GetType ().FullName);
+		ObjectDisposedException.ThrowIf (!r.IsValid, value);
 
 		if (r.Type != JniObjectReferenceType.Global) {
 			value.SetPeerReference (r.NewGlobalRef ());
@@ -91,8 +90,10 @@ static class JavaMarshalRegisteredPeers
 					RegisteredInstances [key] = peers;
 					return;
 				}
-				if (result == PeerReconciliationResult.Keep)
+				if (result == PeerReconciliationResult.Keep) {
+					GC.KeepAlive (value);
 					return;
+				}
 			}
 
 			peers.Add (new ReferenceTrackingHandle (value));
@@ -116,7 +117,9 @@ static class JavaMarshalRegisteredPeers
 		replacement = default;
 		if (registered.Target is not IJavaPeerable target)
 			return PeerReconciliationResult.NoMatch;
-		if (!JniEnvironment.Types.IsSameObject (target.PeerReference, value.PeerReference))
+		bool same = JniEnvironment.Types.IsSameObject (target.PeerReference, value.PeerReference);
+		GC.KeepAlive (target);
+		if (!same)
 			return PeerReconciliationResult.NoMatch;
 
 		// JNIEnv.NewObject/JNIEnv.CreateInstance() compatibility.
@@ -166,11 +169,41 @@ static class JavaMarshalRegisteredPeers
 		if (!reference.IsValid)
 			return null;
 
+		// The bridge thread holds BridgeLock while preparing, and waiting for preparation there would never
+		// return. This happens when a bridge JNI call throws and the Java exception is converted; throwing
+		// lets bridge processing fail fast instead.
+		if (Monitor.IsEntered (JavaMarshalGCBridge.BridgeLock))
+			throw new InvalidOperationException ("Peers cannot be looked up while holding the GC bridge lock.");
+
 		int key = JniEnvironment.References.GetIdentityHashCode (reference);
 
 		lock (s_instancesLock) {
 			if (!RegisteredInstances.TryGetValue (key, out RegisteredPeerBucket peers))
 				return null;
+
+			// During bridge processing, acquire the peer without waiting instead of reading the WeakReference,
+			// which would wait for the bridge to finish. The bridge needs BridgeLock to finish, so Target must
+			// not be read while holding it.
+			lock (JavaMarshalGCBridge.BridgeLock) {
+				while (JavaMarshalGCBridge.IsBridgeProcessingActive && !JavaMarshalGCBridge.PreparationDone)
+					Monitor.Wait (JavaMarshalGCBridge.BridgeLock);
+				// A GC can start after this check but before Target reads its WeakReference, making that read wait for
+				// bridge processing. We leave this small race for now; if it matters, read via GetTargetUnsafe and
+				// recheck the bridge pending flag. Obtaining the Target ref on the C# side would keep the object alive,
+				// we would still need to wait for bridge preparation and make sure the Java peer is kept alive as well.
+				if (JavaMarshalGCBridge.IsBridgeProcessingActive && JavaMarshalGCBridge.PreparationDone) {
+					int i = peers.Count - 1;
+					for (; i >= 0; i--) {
+						// A strong reference could not be created; use the regular path.
+						if (!peers [i].TryAcquirePeer (reference, out IJavaPeerable? acquired))
+							break;
+						if (acquired != null)
+							return acquired;
+					}
+					if (i < 0)
+						return null;
+				}
+			}
 
 			for (int i = peers.Count - 1; i >= 0; i--) {
 				if (peers [i].Target is IJavaPeerable peer
@@ -191,8 +224,7 @@ static class JavaMarshalRegisteredPeers
 		// Remove any collected contexts before modifying RegisteredInstances
 		CollectPeers ();
 
-		if (value == null)
-			throw new ArgumentNullException (nameof (value));
+		ArgumentNullException.ThrowIfNull (value);
 
 		lock (s_instancesLock) {
 			int key = value.JniIdentityHashCode;
@@ -352,6 +384,15 @@ static class JavaMarshalRegisteredPeers
 
 		public IJavaPeerable? Target
 			=> _weakReference.TryGetTarget (out var target) ? target : null;
+
+		/// <summary>
+		/// During bridge processing, returns the peer for <paramref name="reference"/> without waiting and keeps
+		/// it alive for the rest of the round.
+		/// </summary>
+		/// <returns><c>false</c> if the global reference could not be created.</returns>
+		public bool TryAcquirePeer (JniObjectReference reference, out IJavaPeerable? peer)
+			// SAFETY: this owner retains the registered context; the caller passes a live JNI reference.
+			=> unsafe(JavaMarshalGCBridge.TryAcquirePeer (_context, reference, out peer));
 
 		// SAFETY: this only tests the stored context address; no context memory is accessed.
 		public bool IsValid => unsafe(_context != null);

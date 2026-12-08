@@ -83,12 +83,13 @@
   </Target>
 
   <PropertyGroup>
+    <_GenerateProguardAfterTargets Condition=" '$(_GenerateProguardAfterTargets)' == '' and '$(PublishTrimmed)' != 'true' ">ComputeFilesToPublish</_GenerateProguardAfterTargets>
     <_GenerateProguardAfterTargets Condition=" '$(_GenerateProguardAfterTargets)' == '' ">ILLink</_GenerateProguardAfterTargets>
   </PropertyGroup>
 
   <Target Name="_AndroidSetTrimmableProguardConfiguration"
-      BeforeTargets="ILLink"
-      Condition=" '$(PublishTrimmed)' == 'true' and '$(AndroidLinkTool)' != '' ">
+      BeforeTargets="$(_GenerateProguardAfterTargets)"
+      Condition=" '$(AndroidLinkTool)' != '' ">
     <PropertyGroup>
       <_ProguardProjectConfiguration Condition=" '$(_ProguardProjectConfiguration)' == '' ">$([System.IO.Path]::Combine('$(IntermediateOutputPath)', 'proguard', 'proguard_project_references.cfg'))</_ProguardProjectConfiguration>
     </PropertyGroup>
@@ -153,18 +154,19 @@
 
   <Target Name="_PrepareLinkedAssembliesForProguard"
       AfterTargets="$(_GenerateProguardAfterTargets)"
-      Condition=" '$(PublishTrimmed)' == 'true' and '$(_ProguardProjectConfiguration)' != '' ">
+      Condition=" '$(_ProguardProjectConfiguration)' != '' ">
     <ItemGroup>
       <_LinkedAssemblyForProguard Include="@(ResolvedFileToPublish)" Condition=" '%(Extension)' == '.dll' " />
     </ItemGroup>
   </Target>
 
-  <!-- Generate the R8 rules in the inner RID build before the outer R8 invocation.
+  <!-- Untrimmed builds also need rules for Java members referenced only from managed code.
+       Generate the R8 rules in the inner RID build before the outer R8 invocation.
        The outer build scans the final assemblies only for remapping metadata. -->
   <Target Name="_GenerateProguardConfiguration"
       AfterTargets="_PrepareLinkedAssembliesForProguard"
       DependsOnTargets="_AndroidInvalidateProguardConfigurationStamp"
-      Condition=" '$(PublishTrimmed)' == 'true' and '$(_ProguardProjectConfiguration)' != '' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' and ('$(AndroidLinkTool)' != 'r8' or '$(_AndroidEnableTypemapR8Trimming)' == 'false' or '$(RunILLink)' == 'false') "
+      Condition=" '$(_ProguardProjectConfiguration)' != '' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' and ('$(PublishTrimmed)' != 'true' or '$(AndroidLinkTool)' != 'r8' or '$(_AndroidEnableTypemapR8Trimming)' == 'false' or '$(RunILLink)' == 'false') "
       Inputs="@(_LinkedAssemblyForProguard);$(_AndroidBuildPropertiesCache)"
       Outputs="$(_ProguardProjectConfiguration).stamp">
     <GenerateProguardConfiguration
@@ -229,7 +231,7 @@
     </ItemGroup>
     <Delete
         Files="$(_PostTrimTrimmableTypeMapJavaStamp)"
-        Condition="Exists('$(_PostTrimTrimmableTypeMapJavaStamp)') and (!Exists('$(_PostTrimTypeMapJavaOutputDirectory)') or !Exists('$(_PostTrimTypeMapJavaFilesList)') or '@(_MissingPostTrimJavaFile->Count())' != '0' or '@(_UnexpectedPostTrimJavaFile->Count())' != '0' or !Exists('$(IntermediateOutputPath)acw-map.txt') or !Exists('$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java'))" />
+        Condition="Exists('$(_PostTrimTrimmableTypeMapJavaStamp)') and (!Exists('$(_PostTrimTypeMapJavaOutputDirectory)') or !Exists('$(_PostTrimTypeMapJavaFilesList)') or '@(_MissingPostTrimJavaFile->Count())' != '0' or '@(_UnexpectedPostTrimJavaFile->Count())' != '0' or !Exists('$(IntermediateOutputPath)acw-map.txt') or !Exists('$(IntermediateOutputPath)java-interfaces.txt') or !Exists('$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java'))" />
     <ItemGroup>
       <_ExpectedPostTrimJavaFile Remove="@(_ExpectedPostTrimJavaFile)" />
       <_ActualPostTrimJavaFile Remove="@(_ActualPostTrimJavaFile)" />
@@ -257,6 +259,7 @@
         GenerateTypeMapAssemblies="false"
         CleanJavaSourceOutputDirectory="false"
         AcwMapOutputFile="$(IntermediateOutputPath)acw-map.txt"
+        JavaInterfacesOutputFile="$(IntermediateOutputPath)java-interfaces.txt"
         ApplicationRegistrationOutputFile="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java">
       <Output TaskParameter="GeneratedJavaFiles" ItemName="_PostTrimGeneratedJavaFiles" />
       <Output TaskParameter="DeletedJavaFiles" ItemName="_PostTrimDeletedJavaFiles" />
@@ -281,6 +284,7 @@
       <FileWrites Include="@(_PostTrimGeneratedJavaFiles)" />
       <FileWrites Include="$(_PostTrimTypeMapJavaFilesList)" />
       <FileWrites Include="$(IntermediateOutputPath)acw-map.txt" />
+      <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" />
       <FileWrites Include="$(_PostTrimTrimmableTypeMapJavaStamp)" />
       <_PostTrimTrimmableTypeMapInputAssemblies Remove="@(_PostTrimTrimmableTypeMapInputAssemblies)" />

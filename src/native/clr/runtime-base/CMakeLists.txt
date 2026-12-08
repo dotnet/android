@@ -7,14 +7,11 @@ set(XA_RUNTIME_BASE_SOURCES
   cpu-arch-detect.cc
   util.cc
 )
-add_clang_check_sources("${XA_RUNTIME_BASE_SOURCES}")
 
-list(APPEND POTENTIAL_LOCAL_COMPILER_ARGS
+set(RUNTIME_BASE_CXX_ARGS
   -ffunction-sections
   -fdata-sections
 )
-
-xa_check_c_args(RUNTIME_BASE_CXX_ARGS "${POTENTIAL_LOCAL_COMPILER_ARGS}")
 
 add_library(
   ${LIB_NAME}

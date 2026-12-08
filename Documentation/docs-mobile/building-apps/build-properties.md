@@ -266,6 +266,35 @@ including the list of file extensions to leave uncompressed.
 This property is only relevant if
 [`$(AndroidPackageFormat)`](#androidpackageformat) is set to `aab`.
 
+To compress native libraries in APKs generated from an app bundle, set this
+property to a JSON configuration file:
+
+```xml
+<PropertyGroup>
+  <AndroidBundleConfigurationFile>BundleConfig.json</AndroidBundleConfigurationFile>
+</PropertyGroup>
+```
+
+In `BundleConfig.json`, disable the native library uncompression optimization:
+
+```json
+{
+  "optimizations": {
+    "uncompress_native_libraries": {
+      "enabled": false
+    }
+  }
+}
+```
+
+This makes `bundletool` compress native libraries and set
+`android:extractNativeLibs="true"` in the generated APKs, so Android extracts
+the libraries at installation. Do not include `.so` in
+`$(AndroidStoreUncompressedFileExtensions)` or set
+`android:extractNativeLibs="false"` in the merged manifest when using this
+configuration. The latter setting automatically adds `.so` to the uncompressed
+file extensions.
+
 [bundle-config-format]: https://developer.android.com/studio/build/building-cmdline#bundleconfig
 
 ## AndroidBundleToolExtraArgs
@@ -300,6 +329,24 @@ Possible values include:
 
 The default and only supported value is `XAJavaInterop1`, including for
 the NativeAOT runtime.
+
+## AndroidConsoleApplication
+
+A boolean property that controls whether an application project runs as
+a console application. A console application keeps `OutputType=Exe`, and
+`dotnet run` invokes its entry point (`Main` or top-level statements)
+through an instrumentation, forwarding the console output, arguments,
+and exit code. The [`Run` target](build-targets.md#run) starts the application
+without passing arguments to `Main`, streaming output, or returning its exit code.
+
+By default, a C# project with `OutputType=Exe` is a console application
+when it has no `AndroidManifest.xml` and does not set `$(ApplicationId)`,
+`$(AndroidManifest)`, `$(EnableMSTestRunner)`, or
+`$(AndroidUseInstrumentation)`. Set `AndroidConsoleApplication` to `true`
+to run a project with an explicit `$(ApplicationId)` as a console
+application, or to `false` to disable the detection.
+
+Added in .NET 12.
 
 ## AndroidCreatePackagePerAbi
 
@@ -402,7 +449,8 @@ A boolean property that determines whether [Fast Deployment](build-process.md#Fa
 is enabled. Fast Deployment installs assemblies outside of the application
 package, which can reduce deployment and rebuild times.
 
-The default value is `True` for Debug builds and `False` for Release builds.
+The default value is `True` when `$(Optimize)` is not `true`, and `False`
+when `$(Optimize)` is `true`.
 Setting this property is equivalent to setting the inverse value of
 [`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk). If both properties
 are set, `$(EmbedAssembliesIntoApk)` takes precedence.
@@ -628,6 +676,37 @@ The default value is `false`.
 
 The default value is `true`. When set to `false`, disables the generation of `Resource.designer.cs`.
 
+## AndroidGradleDaemon
+
+Controls whether `AndroidGradleProject` builds use the Gradle daemon. Defaults
+to `true`, or `false` when `ContinuousIntegrationBuild` is `true`. Set this
+property explicitly to override that default.
+
+## AndroidGradleVersion
+
+Identifies the Gradle distribution bundled with the SDK's Gradle Wrapper
+(currently `9.6.0`). Setting this property does not rewrite a wrapper's
+`gradle-wrapper.properties`. Use a project-local wrapper to select a different
+distribution.
+
+## AndroidGradlePluginVersion
+
+Sets the Android Gradle Plugin version used by the SDK-generated root for a
+single `AndroidGradleProject` build file. Defaults to `9.5.1`. Existing projects
+with their own settings and plugin declarations keep those versions.
+
+## AndroidGradleKotlinVersion
+
+Sets the Kotlin version used by the SDK-generated Gradle root. Defaults to
+`2.4.21`. The root loads this version for AGP's built-in Kotlin support.
+
+## AndroidGradleRepositoryUrl
+
+Sets the Maven repository used for plugins and dependencies in an
+SDK-generated Gradle root. When unset, `RUNNINGONCI=true` selects the anonymous
+`dotnet-public-maven` feed; otherwise the standard public repositories are
+used. This property does not replace repositories in user-owned settings.
+
 ## AndroidHttpClientHandlerType
 
 > [!NOTE]
@@ -641,6 +720,12 @@ from being preloaded at application startup.  By default, all such libraries
 will be loaded by the runtime early during application startup in order to
 assure their proper initialization. However, in some cases it might not be the
 desired behavior and this property allows you to effectively disable it.
+
+When JNI preloading is disabled, each exempted library's `JNI_OnLoad` function
+runs synchronously on the thread that first loads the library. Libraries whose
+`JNI_OnLoad` implementation requires the main thread (for example, because it
+expects a prepared main-thread `Looper` or `ALooper`) must be preloaded on the
+main thread instead of relying on on-demand worker-thread loading.
 
 Some framework libraries which must be loaded at application startup will not
 be affected by this property.
@@ -794,8 +879,10 @@ The Android activity to launch.
 Specifies which type of
 [linking](/xamarin/android/deploy-test/linker) should be
 performed on assemblies contained within the Android package. Only
-used in Android Application projects. The default value is
-*SdkOnly*. Valid values are:
+used in Android Application projects. NativeAOT builds default to *Full*.
+Otherwise, the default is *SdkOnly* when `$(PublishTrimmed)` is `true`,
+and *None* when it is not. `$(PublishTrimmed)` defaults to `true` when
+`$(Optimize)` is `true`. Valid values are:
 
 - **None**: No linking will be attempted.
 
@@ -855,47 +942,26 @@ used for Java code. The default value is an empty string, or
 
 ## AndroidLintEnabled
 
-A bool property that allows the developer to
-run the android `lint` tool as part of the packaging process.
-
-When `$(AndroidLintEnabled)`=True, the following properties are used:
-
-- [`$(AndroidLintEnabledIssues)`](#androidlintenabledissues):
-- [`$(AndroidLintDisabledIssues)`](#androidlintdisabledissues):
-- [`$(AndroidLintCheckIssues)`](#androidlintcheckissues):
-
-The following build actions may also be used:
-
-- [`@(AndroidLintConfig)`](build-items.md#androidlintconfig):
-
-See [Lint Help](https://developer.android.com/studio/write/lint) for more details on
-the android `lint` tooling.
+This property was removed in .NET 12 and has no effect.
+Setting it to `True` emits warning [XA0108](../messages/xa0108.md).
 
 ## AndroidLintEnabledIssues
 
-A string property that is a comma-separated list of lint issues to enable.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidLintDisabledIssues
 
-A string property that is a comma-separated list of lint issues to disable.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidLintCheckIssues
 
-A string property that is a comma-separated list of lint issues to check.
-
-Only used when [`$(AndroidLintEnabled)`](#androidlintenabled)=True.
-
-Note: only these issues will be checked.
+This property was removed in .NET 12 and has no effect.
 
 ## AndroidManagedSymbols
 
 A boolean property that controls
 whether sequence points are generated so that file name and line
-number information can be extracted from `Release` stack traces.
+number information can be extracted from optimized-build stack traces.
 
 ## AndroidManifest
 
@@ -938,33 +1004,15 @@ If you want detailed output from the tool you can add the following to the
 
 ## AndroidManifestType
 
-An enum-style property with valid values of `Xamarin` or `GoogleV2`.
-This controls which repository is used by the
-[`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
-target to determine which Android packages and package versions are
-available and can be installed.
-
-`Xamarin` is the **Approved List (Recommended)** repository within the
-[Visual Studio SDK Manager](/xamarin/android/get-started/installation/android-sdk?tabs=windows#repository-selection).
-
-`GoogleV2` is the **Full List (Unsupported)** repository within the
-[Visual Studio SDK Manager](/xamarin/android/get-started/installation/android-sdk?tabs=windows#repository-selection).
-
-If `$(AndroidManifestType)` is not set, then `Xamarin` is used.
+This property was removed in .NET 12 and has no effect.
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target now uses the Android CLI to install Android SDK packages.
 
 ## AndroidManifestSource
 
-A string property that specifies an absolute URI or an existing local file path
-for the repository manifest used by the
-[`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
-target. When this property is not set, the default repository manifest selected
-by `$(AndroidManifestType)` is used.
-
-For example:
-
-```xml
-<AndroidManifestSource>https://example.com/AndroidManifestFeed.xml</AndroidManifestSource>
-```
+This property was removed in .NET 12 and has no effect.
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target now uses the Android CLI to install Android SDK packages.
 
 ## AndroidManifestPlaceholders
 
@@ -1017,13 +1065,14 @@ command line:
 dotnet build -p:AndroidNdkDirectory=/path/to/android-ndk
 ```
 
-If this property is not set, .NET for Android locates the NDK from the
-configured Android development environment.
+If this property is not set, .NET for Android looks for a compatible NDK
+under the selected [Android SDK](#androidsdkdirectory), such as in
+`ndk/<version>`, before checking other configured locations.
 
 In .NET 11 and later, NativeAOT builds require an installed Android NDK.
 The final native link uses the NDK's `ld.lld`, `llvm-objcopy`, CRT objects,
 sysroot libraries, and compiler runtime. CoreCLR builds do not require an NDK
-unless native library stripping or a checked build is enabled.
+unless native library stripping is enabled.
 
 ## AndroidPackageFormat
 
@@ -1050,17 +1099,17 @@ the newer [`AndroidPackageFormats`](build-properties.md#androidpackageformats).
 A semi-colon delimited property with valid values of `apk` and `aab`.
 Indicates if you want to package the Android application as
 an [APK file][apk] or [Android App Bundle][bundle]. App Bundles
-are a new format for `Release` builds that are intended for
+are a new format for optimized builds that are intended for
 submission on Google Play.
 
-When building a Release build you might want to generate both
+When building an optimized build you might want to generate both
 and `aab` and an `apk` for distribution to various stores.
 
 Setting `AndroidPackageFormats` to `aab;apk` will result in both
 being generated. Setting `AndroidPackageFormats` to either `aab`
 or `apk` will generate only one file.
 
-The default value is `aab;apk` for `Release` builds only.
+The default value is `aab;apk` when `$(Optimize)` is `true`.
 Using `apk` for debugging is faster, but `aab` is also supported
 with fast deployment if needed (for example, when testing asset packs).
 
@@ -1146,7 +1195,7 @@ An enum-style property that specifies how `r8` obfuscates Java names when
 
 | Value | Behavior |
 |---|---|
-| `private-members` | Preserves Java class and interface names and public or protected member names. Private and package-private members can be obfuscated, and R8 optimization is enabled. |
+| `private-members` | Preserves the Java class and interface names and the public or protected member names of Java types that managed code references (Java peer types in the managed assemblies, for example types with `[Register]`). R8 can obfuscate all other Java names, and R8 optimization is enabled. |
 | `disabled` | Disables obfuscation, preserves all Java names, and uses the non-optimizing Android R8 defaults. |
 | `runtime-remapping` | Keeps managed assemblies unchanged and translates JNI type/member lookups using a separate read-only binary data library. Available for trimmed CoreCLR and NativeAOT applications. |
 
@@ -1186,17 +1235,29 @@ The build validates the full ELF and remapping payload. The native host checks
 the payload envelope and passes bounded data to the managed lookup. The
 uncompressed payload remains mapped without copying by default.
 
-Runtime-generated JNI names may require explicit remapping or keep rules.
+Class-name strings passed to APIs such as `Java.Lang.Class.ForName` and
+`Android.Runtime.JNIEnv.FindClass(string)` are not translated by runtime
+remapping. Classes accessed by their original names through these APIs may
+need explicit R8 rules in a
+[`ProguardConfiguration`](build-items.md#proguardconfiguration) file. For
+example, `-keepnames class com.example.Foo` preserves the name of a class
+that is otherwise retained, while classes or members used only through
+reflection may also need rules that prevent shrinking. Other JNI names
+constructed at runtime may likewise require explicit remapping or keep rules.
 Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.
 
-When managed-trimmed CoreCLR builds use retained typemap rules, all Java
-names are preserved regardless of this setting, but R8 optimization remains
-enabled. This path uses the optimizing Android defaults together with
-`-dontobfuscate` and `--no-minification`; disabling renaming does not disable
-optimization. The `runtime-remapping` mode uses its own renameable retention
-policy instead of this no-minification path.
+Managed-trimmed CoreCLR builds with retained typemap rules respect this
+setting. With `private-members`, the retained JNI type and member names,
+including types in member signatures, are preserved. Public static interface
+fields are also preserved for older precompiled bindings that access inherited
+fields through a child interface; other Java names can change. With `disabled`,
+all Java names are preserved. Both modes use the optimizing Android defaults
+on this path. The opt-in NativeAOT retained-key path still disables renaming
+and uses the non-optimizing defaults.
+The `runtime-remapping` mode uses a separate retention policy that also
+allows bound Java names to change.
 
 ## AndroidResgenExtraArgs
 
@@ -1237,6 +1298,25 @@ the default value may be overridden within your project file to
 choose an alternate build-tools version, if (for example) the
 latest aapt is crashing out while a previous aapt version is known
 to work.
+
+## AndroidSdkDirectory
+
+The `$(AndroidSdkDirectory)` property specifies the root directory of the
+Android SDK to use for the build. Set it in the project file or on the command
+line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:AndroidSdkDirectory=/path/to/android-sdk
+```
+
+If this property is not set, .NET for Android looks for an installed SDK.
+`ANDROID_HOME` is a discovery fallback, and the deprecated `ANDROID_SDK_ROOT`
+environment variable is also recognized for compatibility. If you have multiple
+SDK installations and need to select a specific one, set
+`$(AndroidSdkDirectory)` explicitly.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination for Android SDK components.
 
 ## AndroidSigningKeyAlias
 
@@ -1696,6 +1776,12 @@ Application is debuggable. Possible values include:
 - **PdbOnly**: "PDB" symbols are generated. The
   Application package is not debuggable.
 
+- **Embedded**: Portable PDB symbols are embedded in the compiled assembly.
+  In CoreCLR Release builds, these symbols can provide file names and line
+  numbers in managed stack traces. Set `DebugType` for each project whose
+  symbols you need. The trimmer removes the symbols if
+  `$(TrimmerRemoveSymbols)` is `true`. Embedding symbols increases assembly size.
+
 If `DebugType` is not set or is the empty string, then the
 `DebugSymbols` property controls whether or not the Application is
 debuggable.
@@ -1918,6 +2004,22 @@ Customize the value by changing:
 Specifies command-line options
 to pass to **java** when building the `.dex` file.
 
+## JavaSdkDirectory
+
+The `$(JavaSdkDirectory)` property specifies the root directory of the Java
+Development Kit (JDK) to use for the build, not its `bin` subdirectory. Set it
+in the project file or on the command line to select a specific installation:
+
+```dotnetcli
+dotnet build -p:JavaSdkDirectory=/path/to/jdk
+```
+
+If this property is not set, .NET for Android looks for an installed JDK.
+`JAVA_HOME` is one of the locations it checks.
+
+The [`InstallAndroidDependencies`](build-targets.md#installandroiddependencies)
+target also uses this property as the destination when it installs a JDK.
+
 ## JarsignerTimestampAuthorityCertificateAlias
 
 This
@@ -2013,21 +2115,9 @@ Java project structure.
 
 ## MonoSymbolArchive
 
-> [!NOTE]
-> This was a legacy MSBuild property from Xamarin.Android. Not available in .NET 6+.
-
-A boolean property that controls
-whether `.mSYM` artifacts are created for later use with
-`mono-symbolicate`, to extract &ldquo;real&rdquo; filename and line
-number information from Release stack traces.
-
-This is True by default for &ldquo;Release&rdquo; apps which have
-debugging symbols enabled:
-[`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk) is True,
-[`$(DebugSymbols)`](#debugsymbols)
- is True, and
-[`$(Optimize)`](/visualstudio/msbuild/common-msbuild-project-properties)
-is True.
+Removed in .NET 6. This legacy Xamarin.Android property controlled
+whether `.mSYM` artifacts were created for use with `mono-symbolicate`
+to extract source file and line information from Release stack traces.
 
 ## PublishReadyToRun
 
@@ -2038,9 +2128,8 @@ application startup time while retaining JIT compatibility, but
 increases application and download size.
 
 For Android applications that use CoreCLR, this property defaults to
-`true` in `Release` configuration and is not enabled by default in
-`Debug` configuration. ReadyToRun does not apply when using Mono or
-NativeAOT.
+`true` when `$(Optimize)` is `true`, or when publishing without debug
+symbols. ReadyToRun does not apply when using Mono or NativeAOT.
 
 ReadyToRun requires trimming. If `$(PublishTrimmed)` is not `true`,
 .NET for Android disables `PublishReadyToRun` and
@@ -2140,6 +2229,9 @@ When `$(WaitForExit)` is not `false` (the default), `dotnet run` will:
 When `$(WaitForExit)` is `false`, `dotnet run` will simply launch the
 application and return immediately without waiting for the application to exit
 or streaming any output.
+
+For console applications, `$(WaitForExit)` must not be `false` when using `dotnet run`.
+The [`Run` target](build-targets.md#run) starts them without waiting.
 
 This property also controls whether `adb shell am instrument` is passed `-w`
 when the application is launched through its

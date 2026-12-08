@@ -1,0 +1,57 @@
+<Project>
+
+  <!-- Both test projects embed the shared fixture classes after gradle-kotlin builds them. -->
+  <PropertyGroup>
+    <_TestKotlinGradleProjectDir>$(MSBuildThisFileDirectory)kotlin-gradle</_TestKotlinGradleProjectDir>
+    <_TestKotlinGradleOutputDir>$(_TestKotlinGradleProjectDir)\build\classes\</_TestKotlinGradleOutputDir>
+    <_TestKotlinGradleStateDir>$(_TestKotlinGradleProjectDir)\build\msbuild</_TestKotlinGradleStateDir>
+    <_TestKotlinGradleStampFile>$(_TestKotlinGradleStateDir)\classes.stamp</_TestKotlinGradleStampFile>
+    <_TestKotlinGradleSourceList>$(_TestKotlinGradleStateDir)\sources.txt</_TestKotlinGradleSourceList>
+    <_TestKotlinGradleClassList>$(_TestKotlinGradleStateDir)\classes.txt</_TestKotlinGradleClassList>
+    <PrepareResourcesDependsOn>_AddKotlinGradleEmbeddedResources;$(PrepareResourcesDependsOn)</PrepareResourcesDependsOn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TestKotlinGradleSource Include="$(MSBuildThisFileFullPath);$(_TestKotlinGradleProjectDir)\src\**\*.kt;$(_TestKotlinGradleProjectDir)\*.gradle.kts;$(_TestKotlinGradleProjectDir)\gradle.properties" />
+    <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)..\..\eng\gradle\*.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release" />
+    <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\settings.gradle;$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\gradle.properties;$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" />
+  </ItemGroup>
+
+  <!-- Track source membership and missing classes as well as file timestamps. -->
+  <Target Name="_PrepareKotlinGradleProject">
+    <WriteLinesToFile
+        File="$(_TestKotlinGradleSourceList)"
+        Lines="JDK=$(JavaSdkDirectory);Gradle=$(GradleWPath);GradleArgs=$(GradleArgs);@(TestKotlinGradleSource->'%(FullPath)')"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true" />
+    <ReadLinesFromFile File="$(_TestKotlinGradleClassList)">
+      <Output TaskParameter="Lines" ItemName="_TestKotlinGradleExpectedClass" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_TestKotlinGradleMissingClass Include="@(_TestKotlinGradleExpectedClass)" Condition=" !Exists('%(Identity)') " />
+    </ItemGroup>
+    <Delete Files="$(_TestKotlinGradleStampFile)" Condition=" '@(_TestKotlinGradleMissingClass->Count())' != '0' " />
+  </Target>
+
+  <Target Name="_RecordKotlinGradleOutputs"
+      AfterTargets="_BuildGradleProjects;BuildKotlinGradleProject"
+      Condition=" '$(_TestKotlinGradleEnabled)' == 'true' "
+      Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
+      Outputs="$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)">
+    <ItemGroup>
+      <_TestKotlinGradleBuiltClass Include="$(_TestKotlinGradleOutputDir)**\*.class" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TestKotlinGradleClassList)" Lines="@(_TestKotlinGradleBuiltClass->'%(FullPath)')" Overwrite="true" />
+    <Touch Files="$(_TestKotlinGradleStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="_AddKotlinGradleEmbeddedResources"
+      DependsOnTargets="ResolveProjectReferences"
+      Condition=" '$(TestKotlinGradleResourcePrefix)' != '' ">
+    <ItemGroup>
+      <_TestKotlinGradleClass Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\*.class" />
+      <EmbeddedResource Include="@(_TestKotlinGradleClass)" LogicalName="$(TestKotlinGradleResourcePrefix)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

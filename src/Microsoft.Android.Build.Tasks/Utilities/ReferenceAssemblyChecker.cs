@@ -13,13 +13,13 @@ namespace Microsoft.Android.Tasks;
 /// <summary>
 /// Minimal reference-assembly detection for <see cref="CompressAssemblies"/>. This mirrors
 /// <c>MonoAndroidHelper.LogIfReferenceAssembly</c> in Xamarin.Android.Build.Tasks, but is
-/// duplicated here to keep this net11.0 assembly self-contained.
+/// duplicated here to keep this net12.0 assembly self-contained.
 /// </summary>
 static class ReferenceAssemblyChecker
 {
-	public static bool LogIfReferenceAssembly (ITaskItem assembly, TaskLoggingHelper log)
+	public static bool LogIfReferenceAssembly (ITaskItem assembly, TaskLoggingHelper log, TaskEnvironment taskEnvironment)
 	{
-		if (IsReferenceAssembly (assembly.ItemSpec, log)) {
+		if (IsReferenceAssembly (taskEnvironment.GetAbsolutePath (assembly.ItemSpec), log)) {
 			log.LogCodedWarning ("XA0107", assembly.ItemSpec, 0, Properties.Resources.XA0107, assembly.ItemSpec);
 			return true;
 		}
@@ -27,7 +27,7 @@ static class ReferenceAssemblyChecker
 		return false;
 	}
 
-	static bool IsReferenceAssembly (string assembly, TaskLoggingHelper log)
+	static bool IsReferenceAssembly (AbsolutePath assembly, TaskLoggingHelper log)
 	{
 		using var stream = File.OpenRead (assembly);
 		using var pe = new PEReader (stream);

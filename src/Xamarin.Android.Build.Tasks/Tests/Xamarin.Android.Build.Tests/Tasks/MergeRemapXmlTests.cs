@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -7,18 +8,19 @@ using System.Xml.Linq;
 
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Xamarin.Android.Tasks;
 
 namespace Xamarin.Android.Build.Tests.Tasks
 {
-	[TestFixture]
+	[TestClass]
 	public class MergeRemapXmlTests : BaseTest
 	{
-		[TestCase ("mismatched-root")]
-		[TestCase ("unfinished-child")]
-		[TestCase ("trailing-root")]
+		[TestMethod]
+		[DataRow ("mismatched-root")]
+		[DataRow ("unfinished-child")]
+		[DataRow ("trailing-root")]
 		public void MalformedInputContributesNoLeadingNodes (string kind)
 		{
 			string prefix = """
@@ -28,7 +30,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				"mismatched-root" => prefix + "</broken>",
 				"unfinished-child" => prefix + "<replace-method",
 				"trailing-root" => prefix + "</replacements><extra />",
-				_ => throw new AssertionException ("Unknown fixture kind."),
+				_ => throw new AssertFailedException ("Unknown fixture kind."),
 			};
 			var warnings = new List<BuildWarningEventArgs> ();
 			XElement root = Merge (warnings,
@@ -38,14 +40,12 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""");
 
 			var replacements = root.Elements ("replace-type").ToArray ();
-			CollectionAssert.AreEqual (new [] { "before", "example/Peer" },
-				replacements.Select (node => (string?) node.Attribute ("from")).ToArray ());
-			CollectionAssert.AreEqual (new [] { "a", "generated/Peer" },
-				replacements.Select (node => (string?) node.Attribute ("to")).ToArray ());
+			Assert.AreSequenceEqual (new [] { "before", "example/Peer" }, replacements.Select (node => (string?) node.Attribute ("from")).ToArray ());
+			Assert.AreSequenceEqual (new [] { "a", "generated/Peer" }, replacements.Select (node => (string?) node.Attribute ("to")).ToArray ());
 			Assert.AreEqual ("XA4318", warnings.Single ().Code);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ValidInputsPreserveNodeOrderAndAttributes ()
 		{
 			var warnings = new List<BuildWarningEventArgs> ();
@@ -60,8 +60,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""");
 			var nodes = root.Elements ().ToArray ();
 
-			CollectionAssert.AreEqual (new [] { "replace-type", "replace-method", "replace-field", "reverse-type" },
-				nodes.Select (node => node.Name.LocalName).ToArray ());
+			Assert.AreSequenceEqual (new [] { "replace-type", "replace-method", "replace-field", "reverse-type" }, nodes.Select (node => node.Name.LocalName).ToArray ());
 			Assert.AreEqual ("(Ljava/lang/String;)V", (string?) nodes [1].Attribute ("source-method-signature"));
 			Assert.AreEqual ("false", (string?) nodes [1].Attribute ("target-method-instance-to-static"));
 			Assert.AreEqual ("<one> & \"two\"", (string?) nodes [1].Attribute ("note"));
@@ -69,7 +68,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			Assert.IsEmpty (warnings);
 		}
 
-		[Test]
+		[TestMethod]
 		public void ValidInputPreservesInheritedNamespacesAndNestedContent ()
 		{
 			var warnings = new List<BuildWarningEventArgs> ();
@@ -99,12 +98,12 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			}
 			string output = Path.Combine (directory, "merged.xml");
 			var task = new MergeRemapXml {
-				BuildEngine = new MockBuildEngine (TestContext.Out, new List<BuildErrorEventArgs> (), warnings),
+				BuildEngine = new MockBuildEngine (Console.Out, new List<BuildErrorEventArgs> (), warnings),
 				InputRemapXmlFiles = items.ToArray (),
 				OutputFile = new TaskItem (output),
 			};
 			Assert.IsTrue (task.Execute ());
-			return XDocument.Load (output).Root ?? throw new AssertionException ("Merged XML has no root.");
+			return XDocument.Load (output).Root ?? throw new AssertFailedException ("Merged XML has no root.");
 		}
 	}
 }

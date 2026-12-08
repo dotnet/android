@@ -8,8 +8,7 @@ using System.Xml.Linq;
 using ELFSharp.ELF;
 using ELFSharp.ELF.Sections;
 using Microsoft.Android.Tasks;
-using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
 using Xamarin.ProjectTools;
@@ -19,8 +18,8 @@ namespace Xamarin.Android.Build.Tests
 	/// <summary>
 	/// Build tests for NativeAOT and native runtime packaging.
 	/// </summary>
-	[TestFixture]
-	[Category ("Node-2")]
+	[TestClass]
+	[TestCategory ("Node-2")]
 	public class NativeAotBuildTests : BaseTest
 	{
 		static readonly string [] ArmEhabiPersonalitySymbols = [
@@ -35,9 +34,10 @@ namespace Xamarin.Android.Build.Tests
 			"libunwind.a", // Android NDK archive, unrelated to the removed bundled libunwind.
 		];
 
-		[TestCase ("armeabi-v7a")]
-		[TestCase ("arm64-v8a")]
-		[TestCase ("x86_64")]
+		[TestMethod]
+		[DataRow ("armeabi-v7a")]
+		[DataRow ("arm64-v8a")]
+		[DataRow ("x86_64")]
 		public void BuildCoreClrWithPrebuiltRuntime (string abi)
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -47,18 +47,19 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetRuntimeIdentifiers ([abi]);
 			using var builder = CreateApkBuilder ();
 			string missingNdk = Path.Combine (Root, "missing-ndk-for-prebuilt-coreclr");
-			DirectoryAssert.DoesNotExist (missingNdk);
+			Assert.IsFalse (Directory.Exists (missingNdk));
 			Assert.IsTrue (builder.Build (proj, parameters: ["AndroidNdkDirectory=" + missingNdk]),
 				$"CoreCLR app build should succeed for {abi} without the Android NDK.");
 			string packagePath = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, proj.PackageName + "-Signed.apk");
-			FileAssert.Exists (packagePath, "An NDK-free CoreCLR build must produce a signed package.");
+			Assert.IsTrue (File.Exists (packagePath), "An NDK-free CoreCLR build must produce a signed package.");
 			using var package = ZipHelper.OpenZip (packagePath);
 			package.AssertContainsEntry (packagePath, $"lib/{abi}/libbinary_blobs.so");
 		}
 
-		[TestCase ("armeabi-v7a")]
-		[TestCase ("arm64-v8a")]
-		[TestCase ("x86_64")]
+		[TestMethod]
+		[DataRow ("armeabi-v7a")]
+		[DataRow ("arm64-v8a")]
+		[DataRow ("x86_64")]
 		public void BuildNativeAotWithoutCPlusPlusArchives (string abi)
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -76,14 +77,14 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsNotEmpty (responseFiles, "Native linker response files should be generated.");
 			foreach (string responseFile in responseFiles) {
 				string response = File.ReadAllText (responseFile);
-				StringAssert.Contains ("libnaot-android.release-static-release.a", response, responseFile);
-				StringAssert.Contains ("nativeaot-bootstrap.o", response, responseFile);
-				StringAssert.Contains ("--undefined=NativeAOT_InitializeEnvironment", response, responseFile);
-				StringAssert.Contains ("-init=NativeAOT_InitializeEnvironment", response, responseFile);
-				StringAssert.DoesNotContain ("jni_init_funcs.", response, responseFile);
-				StringAssert.DoesNotContain ("environment.", response, responseFile);
+				Assert.Contains ("libnaot-android.release-static-release.a", response, responseFile);
+				Assert.Contains ("nativeaot-bootstrap.o", response, responseFile);
+				Assert.Contains ("--undefined=NativeAOT_InitializeEnvironment", response, responseFile);
+				Assert.Contains ("-init=NativeAOT_InitializeEnvironment", response, responseFile);
+				Assert.DoesNotContain ("jni_init_funcs.", response, responseFile);
+				Assert.DoesNotContain ("environment.", response, responseFile);
 				foreach (string archiveName in CPlusPlusArchiveNames) {
-					StringAssert.DoesNotContain (archiveName, response, responseFile);
+					Assert.DoesNotContain (archiveName, response, responseFile);
 				}
 			}
 			if (abi == "armeabi-v7a") {
@@ -93,36 +94,116 @@ namespace Xamarin.Android.Build.Tests
 			string llvmNm = Path.Combine (GetNdkToolchainDirectory (), "bin", TestEnvironment.IsWindows ? "llvm-nm.exe" : "llvm-nm");
 			var (exitCode, standardOutput, standardError) = RunProcessWithExitCode (llvmNm, $"--undefined-only \"{nativeObject}\"");
 			Assert.AreEqual (0, exitCode, $"llvm-nm failed:{Environment.NewLine}{standardError}");
-			CollectionAssert.Contains (standardOutput.Split ('\n').Select (line => line.Trim ()), "U AndroidCryptoNative_InitLibraryOnLoad",
+			Assert.Contains ("U AndroidCryptoNative_InitLibraryOnLoad", standardOutput.Split ('\n').Select (line => line.Trim ()).ToArray (),
 				"The managed JNI_OnLoad must retain a direct crypto initializer reference even without application crypto calls.");
 			string applicationLibrary = Directory.GetFiles (
 				Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath), $"lib{proj.ProjectName}.so", SearchOption.AllDirectories).Single ();
 			string dynamic = NativeToolTestHelper.Run ("llvm-readelf", "--dynamic", applicationLibrary);
-			StringAssert.Contains ("(INIT)", dynamic, "The fixed environment hook must survive as DT_INIT.");
-			StringAssert.Contains ("(INIT_ARRAY)", dynamic, "NativeAOT's initialization array must remain intact.");
-			StringAssert.DoesNotContain ("libbinary_blobs.so", dynamic, "NativeAOT data must not introduce a dynamic library dependency.");
-			StringAssert.DoesNotContain ("libnaot-android", dynamic, "The NativeAOT host must be linked statically.");
+			Assert.Contains ("(INIT)", dynamic, "The fixed environment hook must survive as DT_INIT.");
+			Assert.Contains ("(INIT_ARRAY)", dynamic, "NativeAOT's initialization array must remain intact.");
+			Assert.DoesNotContain ("libbinary_blobs.so", dynamic, "NativeAOT data must not introduce a dynamic library dependency.");
+			Assert.DoesNotContain ("libnaot-android", dynamic, "The NativeAOT host must be linked statically.");
 			using var elf = NativeToolTestHelper.ReadElf (applicationLibrary);
 			var exports = elf.RootElement [0].GetProperty ("DynamicSymbols").EnumerateArray ()
 				.Select (entry => entry.GetProperty ("Symbol").GetProperty ("Name").GetProperty ("Name").GetString ()).ToArray ();
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_bootstrap");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_bootstrap_size");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_remapping_data");
-			CollectionAssert.DoesNotContain (exports, "dotnet_android_nativeaot_remapping_data_size");
-			CollectionAssert.DoesNotContain (exports, "NativeAOT_InitializeEnvironment");
+			Assert.DoesNotContain ("dotnet_android_nativeaot_bootstrap", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_bootstrap_size", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_remapping_data", exports);
+			Assert.DoesNotContain ("dotnet_android_nativeaot_remapping_data_size", exports);
+			Assert.DoesNotContain ("NativeAOT_InitializeEnvironment", exports);
 			string definitions = NativeToolTestHelper.Run ("llvm-nm", "--demangle", "--defined-only",
 				Path.ChangeExtension (applicationLibrary, ".dbg.so"));
-			StringAssert.Contains ("BinaryBlobLoader::read_uncompressed(", definitions);
-			StringAssert.DoesNotContain ("BinaryBlobLoader::decode(", definitions,
+			Assert.Contains ("BinaryBlobLoader::read_uncompressed(", definitions);
+			Assert.DoesNotContain ("BinaryBlobLoader::decode(", definitions,
 				"The NativeAOT host must not retain the CoreCLR blob decompression path.");
-			StringAssert.DoesNotContain ("BinaryBlobLoader::load(", definitions);
-			StringAssert.DoesNotContain ("BinaryBlobLoader::load_optional(", definitions);
-			StringAssert.DoesNotContain ("OSBridge::", definitions);
-			StringAssert.DoesNotContain ("RuntimeEnvironment::", definitions,
-				"NativeAOT startup must use the supplied JNI environment without retaining a native JavaVM cache.");
+			Assert.DoesNotContain ("BinaryBlobLoader::load(", definitions);
+			Assert.DoesNotContain ("BinaryBlobLoader::load_optional(", definitions);
+			Assert.DoesNotContain ("OSBridge::", definitions);
 		}
 
-		[Test]
+		[TestMethod]
+		public void PublishNativeAotAppBundleIncludesDebugSymbolsCustomConfiguration ()
+		{
+			var proj = new XamarinAndroidApplicationProject (releaseConfigurationName: "Store") {
+				IsRelease = true,
+				ProjectName = "テスト\u2002Me",
+				RootNamespace = "Test.Me",
+			};
+			proj.SetRuntime (AndroidRuntime.NativeAOT);
+			string [] abis = ["arm64-v8a", "x86_64"];
+			proj.SetRuntimeIdentifiers (abis);
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.SetProperty ("DebugSymbols", "false");
+			// Keep separate native symbols in this unoptimized configuration.
+			proj.AndroidEnableFastDeployment = false;
+
+			using var builder = CreateDllBuilder ();
+			builder.Save (proj);
+			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Publish (parameters: new [] { $"Configuration={proj.Configuration}" }), "NativeAOT AAB publish should succeed.");
+			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, "publish", $"{proj.PackageName}-Signed.aab");
+			Assert.IsTrue (File.Exists (bundle));
+			string extractedDirectory = Path.Combine (Root, builder.ProjectDirectory, "nativeaot-debug-symbols");
+			Directory.CreateDirectory (extractedDirectory);
+			using var archive = ZipHelper.OpenZip (bundle);
+			foreach (string abi in abis) {
+				string libraryEntryName = $"base/lib/{abi}/lib{proj.ProjectName}.so";
+				string symbolsEntryName = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/lib{proj.ProjectName}.so.dbg";
+				string library = Path.Combine (extractedDirectory, $"{abi}.so");
+				string symbols = Path.Combine (extractedDirectory, $"{abi}.dbg.so");
+				ExtractEntry (libraryEntryName, library);
+				ExtractEntry (symbolsEntryName, symbols);
+				Assert.AreEqual (GetBuildId (library), GetBuildId (symbols),
+					$"NativeAOT debug symbols for {abi} must match the bundled application library.");
+			}
+
+			void ExtractEntry (string entryName, string path)
+			{
+				var entry = archive.GetEntry (entryName);
+				Assert.IsNotNull (entry, $"The bundle must contain '{entryName}'.");
+				using var source = entry.Open ();
+				using var destination = File.Create (path);
+				source.CopyTo (destination);
+			}
+
+			static string GetBuildId (string path)
+			{
+				string output = NativeToolTestHelper.Run ("llvm-readelf", "--notes", path);
+				string buildIdLine = output.Split ('\n').Single (line => line.Contains ("Build ID:", StringComparison.Ordinal));
+				return buildIdLine.Substring (buildIdLine.IndexOf ("Build ID:", StringComparison.Ordinal) + "Build ID:".Length).Trim ();
+			}
+		}
+
+		[TestMethod]
+		public void NativeAotAppBundleOmitsStaleDebugSymbolsWhenIncludingDebugSymbols ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.NativeAOT);
+			const string abi = "arm64-v8a";
+			proj.SetRuntimeIdentifiers ([abi]);
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.SetProperty ("DebugSymbols", "false");
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "First NativeAOT AAB build should succeed.");
+			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			string symbolsEntryName = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/lib{proj.ProjectName}.so.dbg";
+			Assert.IsTrue (File.Exists (bundle));
+			using (var archive = ZipHelper.OpenZip (bundle))
+				Assert.IsNotNull (archive.GetEntry (symbolsEntryName), "The stripped build must include separate debug symbols.");
+
+			// $(AndroidIncludeDebugSymbols) is computed; this keeps Optimize=true so NativeAOT stays selected.
+			proj.SetProperty ("DebugSymbols", "true");
+			proj.SetProperty ("DebugType", "");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Second NativeAOT AAB build should succeed.");
+			using (var archive = ZipHelper.OpenZip (bundle))
+				Assert.IsNull (archive.GetEntry (symbolsEntryName), "Stale separate debug symbols must not be packaged once the library is unstripped.");
+		}
+
+		[TestMethod]
+		[DoNotParallelize]
 		public void BootstrapUpdatesForCommandLineFlavorChanges ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -188,7 +269,7 @@ namespace Xamarin.Android.Build.Tests
 
 			string sourceFile = Path.Combine (intermediate, "android", "src", "net", "dot", "jni", "nativeaot", "JavaInteropRuntime.java");
 			string environmentObject = Path.Combine (intermediate, "android-arm64", "native", "data", "nativeaot-bootstrap.o");
-			FileAssert.DoesNotExist (legacySource, "Upgrading an existing intermediate directory must remove obsolete Java environment data.");
+			Assert.IsFalse (File.Exists (legacySource), "Upgrading an existing intermediate directory must remove obsolete Java environment data.");
 			Assert.IsFalse (DexUtils.ContainsClass ("Lnet/dot/jni/nativeaot/NativeAotEnvironmentVars;",
 				Path.Combine (intermediate, "android", "bin", "classes.dex"), AndroidSdkPath),
 				"The obsolete environment class must not remain in the application's DEX.");
@@ -202,19 +283,18 @@ namespace Xamarin.Android.Build.Tests
 				Path.GetFullPath (Path.Combine (intermediate, "..", "project.assets.json")),
 			];
 			var inputTimestamps = inputs.Select (File.GetLastWriteTimeUtc).ToArray ();
-			StringAssert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapOriginal\", context);", File.ReadAllText (sourceFile));
+			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapOriginal\", context);", File.ReadAllText (sourceFile));
 			string nativeObject = Path.Combine (intermediate, "android-arm64", "native", "BootstrapOriginal.o");
 			DateTime nativeObjectTimestamp = File.GetLastWriteTimeUtc (nativeObject);
 			DateTime bootstrapSourceTimestamp = File.GetLastWriteTimeUtc (sourceFile);
-			Assert.Less (File.GetLastWriteTimeUtc (inputs [3]), File.GetLastWriteTimeUtc (environmentObject),
+			Assert.IsLessThan (File.GetLastWriteTimeUtc (environmentObject), File.GetLastWriteTimeUtc (inputs [3]),
 				"The alternate environment file must predate the bootstrap outputs.");
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: [
 				"AssemblyName=BootstrapOriginal", "_BootstrapEnvironmentFlavor=second", "DefineConstants=BOOTSTRAP_SECOND",
 			]));
-			Assert.Greater (File.GetLastWriteTimeUtc (nativeObject), nativeObjectTimestamp, "The managed build flavor must recompile.");
-			CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc),
-				"Selecting a pre-existing environment file must not change the other bootstrap inputs.");
+			Assert.IsGreaterThan (nativeObjectTimestamp, File.GetLastWriteTimeUtc (nativeObject), "The managed build flavor must recompile.");
+			Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "Selecting a pre-existing environment file must not change the other bootstrap inputs.");
 			Assert.AreEqual ("second", EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate) ["BOOTSTRAP_TEST"]);
 			Assert.AreEqual ("5678", EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate, systemProperties: true) ["debug.dotnet.max_grefc"]);
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapObject");
@@ -229,8 +309,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (expectedValue, EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate) ["BOOTSTRAP_TEST"]);
 				string expectedProperty = expectedValue == "first" ? "1234" : "5678";
 				Assert.AreEqual (expectedProperty, EnvironmentHelper.ReadNativeAotEnvironmentVariables (intermediate, systemProperties: true) ["debug.dotnet.max_grefc"]);
-				CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc),
-					"Reordering pre-existing files must update override precedence without changing their timestamps.");
+				Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "Reordering pre-existing files must update override precedence without changing their timestamps.");
 				builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapObject");
 				builder.Output.AssertTargetIsSkipped ("_AndroidGenerateNativeAotBootstrapSources", defaultIfNotUsed: true);
 				Assert.AreEqual (bootstrapSourceTimestamp, File.GetLastWriteTimeUtc (sourceFile), "Environment order must not regenerate Java.");
@@ -239,10 +318,9 @@ namespace Xamarin.Android.Build.Tests
 			}
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: renamedParameters, saveProject: false));
-			StringAssert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapRenamed\", context);", File.ReadAllText (sourceFile));
+			Assert.Contains ("NativeLibraryHelper.loadLibrary(\"BootstrapRenamed\", context);", File.ReadAllText (sourceFile));
 			builder.Output.AssertTargetIsNotSkipped ("_AndroidGenerateNativeAotBootstrapSources");
-			CollectionAssert.AreEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc),
-				"The manifest, environment and project must stay unchanged during the command-line AssemblyName change.");
+			Assert.AreSequenceEqual (inputTimestamps, inputs.Select (File.GetLastWriteTimeUtc).ToArray (), "The manifest, environment and project must stay unchanged during the command-line AssemblyName change.");
 
 			string packagePath = Path.Combine (projectDirectory, proj.OutputPath, proj.PackageName + "-Signed.apk");
 			using (var package = ZipHelper.OpenZip (packagePath)) {
@@ -252,7 +330,7 @@ namespace Xamarin.Android.Build.Tests
 			}
 
 			string fingerprint = Path.Combine (intermediate, "nativeaot-bootstrap.inputs");
-			FileAssert.Exists (fingerprint);
+			Assert.IsTrue (File.Exists (fingerprint));
 			DateTime fingerprintTimestamp = File.GetLastWriteTimeUtc (fingerprint);
 			DateTime sourceTimestamp = File.GetLastWriteTimeUtc (sourceFile);
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: renamedParameters, saveProject: false));
@@ -265,7 +343,7 @@ namespace Xamarin.Android.Build.Tests
 				string sourceManifest = Path.Combine (projectDirectory, "Properties", "AndroidManifest.xml");
 				string packageName = (string)XDocument.Load (sourceManifest).Root?.Attribute ("package");
 				Assert.AreEqual (proj.PackageName, packageName);
-				TestContext.Out.WriteLine ($"Installing fixture package '{packageName}' from '{sourceManifest}' to '{deviceTarget}'.");
+				Console.Out.WriteLine ($"Installing fixture package '{packageName}' from '{sourceManifest}' to '{deviceTarget}'.");
 				string [] deviceParameters = [.. renamedParameters, "AdbTarget=" + deviceTarget];
 				Assert.IsTrue (builder.Install (proj, doNotCleanupOnUpdate: true, parameters: deviceParameters, saveProject: false));
 				try {
@@ -276,7 +354,7 @@ namespace Xamarin.Android.Build.Tests
 						startupLog = RunAdbCommand ("logcat -d -s BootstrapFlavor:I");
 						return startupLog.Contains ("second:first", StringComparison.Ordinal);
 					}, intervalInMS: 250);
-					StringAssert.Contains ("second:first", startupLog,
+					Assert.Contains ("second:first", startupLog,
 						"The renamed app and secondary-process provider must read the selected bootstrap environment.");
 				} finally {
 					Assert.IsTrue (builder.RunTarget (proj, "Uninstall", doNotCleanupOnUpdate: true, parameters: deviceParameters, saveProject: false));
@@ -284,10 +362,10 @@ namespace Xamarin.Android.Build.Tests
 			}
 
 			Assert.IsTrue (builder.RunTarget (proj, "Clean", doNotCleanupOnUpdate: true, parameters: renamedParameters, saveProject: false));
-			FileAssert.DoesNotExist (fingerprint);
+			Assert.IsFalse (File.Exists (fingerprint));
 		}
 
-		[Test]
+		[TestMethod]
 		public void RestoreNativeAot_AndroidArmRuntimePack ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -304,19 +382,19 @@ namespace Xamarin.Android.Build.Tests
 
 			var intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
 			var assets = File.ReadAllText (Path.Combine (intermediate, "..", "project.assets.json"));
-			StringAssert.Contains (
+			Assert.Contains (
 				"\"Microsoft.NETCore.App.Runtime.NativeAOT.android-arm\"",
 				assets,
 				"Restore should select the android-arm NativeAOT runtime pack."
 			);
-			StringAssert.DoesNotContain (
+			Assert.DoesNotContain (
 				"\"Microsoft.NETCore.App.Runtime.NativeAOT.linux-bionic-arm\"",
 				assets,
 				"Restore should not fall back to the linux-bionic-arm NativeAOT runtime pack."
 			);
 		}
 
-		[Test]
+		[TestMethod]
 		public void RestoreNativeAot_UsesSdkRuntimePackVersion ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -354,7 +432,7 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void BuildNativeAot_WithoutNdk ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -370,13 +448,12 @@ namespace Xamarin.Android.Build.Tests
 			StringAssertEx.Contains ("error XA5104:", builder.LastBuildOutput, "A missing NDK should produce XA5104.");
 		}
 
-		[TestCase ("apk", false, "")]
-		[TestCase ("aab", true, "")]
-		[TestCase ("apk", false, "asan")]
-		[TestCase ("aab", true, "ubsan")]
-		public void BuildCoreClrWithNativeLibraryStripping (string packageFormat, bool isRelease, string checkedBuild)
+		[TestMethod]
+		[DataRow ("apk", false)]
+		[DataRow ("aab", true)]
+		public void BuildCoreClrWithNativeLibraryStripping (string packageFormat, bool isRelease)
 		{
-			string fixture = GetInstalledRuntimePackFile ("libnet-android.debug.so");
+			string fixture = GetInstalledNativeRuntimeFile ("libnet-android.debug.so");
 			byte [] original = File.ReadAllBytes (fixture);
 			byte [] wrapper = Encoding.UTF8.GetBytes ("#!/system/bin/sh\nexec \"$@\"\n");
 			const string nativeLibrary = "native/arm64-v8a/libstrip-input.so";
@@ -397,7 +474,6 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetProperty ("AndroidPackageFormat", packageFormat);
 			proj.SetProperty ("AndroidStripNativeLibraries", "true");
 			proj.SetProperty ("AndroidIncludeWrapSh", "true");
-			proj.SetProperty ("_AndroidCheckedBuild", checkedBuild);
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), $"The {proj.Configuration} {packageFormat} build should strip native libraries using the NDK.");
@@ -406,59 +482,41 @@ namespace Xamarin.Android.Build.Tests
 			string archivePath = $"{(packageFormat == "aab" ? "base/" : "")}lib/arm64-v8a/libstrip-input.so";
 			byte [] stripped = ZipHelper.ReadFileFromZip (package, archivePath);
 			Assert.IsNotNull (stripped, "The stripped native input should be packaged.");
-			Assert.Less (stripped.Length, original.Length, "The packaged native library should be smaller after stripping.");
-			CollectionAssert.AreEqual (wrapper, ZipHelper.ReadFileFromZip (package, $"{(packageFormat == "aab" ? "base/" : "")}lib/arm64-v8a/wrap.sh"),
-				"Linked wrapper scripts must be packaged unchanged.");
-			string sanitizerArchivePath = "";
-			string sanitizerRuntimePath = "";
-			if (checkedBuild != "") {
-				var ndk = AndroidNdkTools.Create (AndroidNdkPath, new TaskLoggingHelper (new MockBuildEngine (TestContext.Out), TestName)) ??
-					throw new InvalidOperationException ("The configured NDK must be available.");
-				string runtimeDirectory = ndk.GetClangDeviceLibraryPath () ??
-					throw new InvalidOperationException ("Clang runtime libraries must be available.");
-				string sanitizerLibrary = $"libclang_rt.{(checkedBuild == "asan" ? "asan" : "ubsan_standalone")}-aarch64-android.so";
-				sanitizerArchivePath = Path.Combine (packageFormat == "aab" ? "base" : "", "lib", "arm64-v8a", sanitizerLibrary)
-					.Replace (Path.DirectorySeparatorChar, '/');
-				sanitizerRuntimePath = Path.Combine (runtimeDirectory, sanitizerLibrary);
-				Assert.IsNotNull (ZipHelper.ReadFileFromZip (package, sanitizerArchivePath), "Checked builds must package the official NDK sanitizer runtime.");
-			}
+			Assert.IsLessThan (original.Length, stripped.Length, "The packaged native library should be smaller after stripping.");
+			Assert.AreSequenceEqual (wrapper, ZipHelper.ReadFileFromZip (package, $"{(packageFormat == "aab" ? "base/" : "")}lib/arm64-v8a/wrap.sh"), "Linked wrapper scripts must be packaged unchanged.");
 			using (var stream = new MemoryStream (stripped)) {
 				using IELF elf = ELFReader.Load (stream, shouldOwnStream: false);
 				Assert.AreEqual (FileType.SharedObject, elf.Type);
 				Assert.AreEqual (Machine.AArch64, elf.Machine);
 				Assert.IsFalse (elf.Sections.Any (section => section.Type == SectionType.SymbolTable || section.Name == ".debug_info"));
 				var symbols = (ISymbolTable)elf.GetSection (".dynsym");
-				CollectionAssert.Contains (symbols.Entries.Select (symbol => symbol.Name), "JNI_OnLoad", "Stripping must preserve dynamic exports.");
+				Assert.Contains ("JNI_OnLoad", symbols.Entries.Select (symbol => symbol.Name).ToArray (), "Stripping must preserve dynamic exports.");
 			}
 			string intermediateDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
 			string strippedLibrary = Path.Combine (intermediateDirectory, "android-arm64", "stripped", "libstrip-input.so");
-			FileAssert.Exists (strippedLibrary);
+			Assert.IsTrue (File.Exists (strippedLibrary));
 
 			builder.BuildLogFile = "stripping-disabled.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: [
 				"AndroidStripNativeLibraries=false",
-				"_SkipNdkResolution=" + (checkedBuild == "" ? "true" : "false"),
-			]), "Disabling stripping should only retain the NDK requirement for checked builds.");
-			CollectionAssert.AreEqual (original, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping off must repackage the original.");
-			if (checkedBuild != "") {
-				CollectionAssert.AreEqual (File.ReadAllBytes (sanitizerRuntimePath), ZipHelper.ReadFileFromZip (package, sanitizerArchivePath),
-					"Checked builds must package the resolved runtime unchanged when stripping is disabled.");
-			}
+				"_SkipNdkResolution=true",
+			]), "Disabling stripping should not require the NDK.");
+			Assert.AreSequenceEqual (original, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping off must repackage the original.");
 
 			builder.BuildLogFile = "stripping-enabled.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: [
 				"AndroidStripNativeLibraries=true",
 				"_SkipNdkResolution=false",
 			]), "Re-enabling stripping should use the NDK on an incremental build.");
-			CollectionAssert.AreEqual (stripped, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping on must repackage the stripped copy.");
-			CollectionAssert.AreEqual (original, File.ReadAllBytes (Path.Combine (Root, builder.ProjectDirectory, nativeLibrary)), "Stripping must not modify project inputs.");
-			CollectionAssert.AreEqual (original, File.ReadAllBytes (fixture), "Stripping must not modify the installed runtime pack.");
+			Assert.AreSequenceEqual (stripped, ZipHelper.ReadFileFromZip (package, archivePath), "Toggling stripping on must repackage the stripped copy.");
+			Assert.AreSequenceEqual (original, File.ReadAllBytes (Path.Combine (Root, builder.ProjectDirectory, nativeLibrary)), "Stripping must not modify project inputs.");
+			Assert.AreSequenceEqual (original, File.ReadAllBytes (fixture), "Stripping must not modify the installed native runtime.");
 
 			Assert.IsTrue (builder.Clean (proj), "Clean should remove intermediate stripped libraries.");
-			FileAssert.DoesNotExist (strippedLibrary);
+			Assert.IsFalse (File.Exists (strippedLibrary));
 		}
 
-		[Test]
+		[TestMethod]
 		public void BuildCoreClrWithNativeLibraryStripping_FailsForInvalidLibrary ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
@@ -486,116 +544,63 @@ namespace Xamarin.Android.Build.Tests
 			return Path.Combine (AndroidNdkPath, "toolchains", "llvm", "prebuilt", hostTag);
 		}
 
-		static string GetInstalledRuntimePackFile (string fileName)
+		static string GetInstalledNativeRuntimeFile (string fileName)
 		{
-			Version apiLevel = XABuildConfig.AndroidLatestStableApiLevel;
-			string apiLevelName = apiLevel.Minor == 0 ? $"{apiLevel.Major}" : $"{apiLevel.Major}.{apiLevel.Minor}";
-			string installedRuntimePack = Path.Combine (TestEnvironment.DotNetPreviewPacksDirectory, $"Microsoft.Android.Runtime.CoreCLR.{apiLevelName}.android-arm64");
-			return Directory.GetFiles (installedRuntimePack, fileName, SearchOption.AllDirectories).Single ();
+			string file = Path.Combine (TestEnvironment.DotNetPreviewAndroidSdkDirectory, "native", "CoreCLR", "android-arm64", fileName);
+			Assert.IsTrue (File.Exists (file), $"{file} should exist.");
+			return file;
 		}
 
 		void AssertArmEhabiSymbolsPromoted (ProjectBuilder builder, XamarinAndroidApplicationProject proj)
 		{
 			string nativeDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "android-arm", "native");
 			string runtimeArchive = Path.Combine (nativeDirectory, "libRuntime.WorkstationGC.arm-ehabi.a");
-			FileAssert.Exists (runtimeArchive);
+			Assert.IsTrue (File.Exists (runtimeArchive));
 
 			string [] linkerResponseFiles = Directory.GetFiles (nativeDirectory, "ld.*.rsp");
 			Assert.AreEqual (1, linkerResponseFiles.Length, "One native linker response file should be generated.");
 			string linkerResponse = File.ReadAllText (linkerResponseFiles [0]);
-			StringAssert.Contains ("libRuntime.WorkstationGC.arm-ehabi.a", linkerResponse);
+			Assert.Contains ("libRuntime.WorkstationGC.arm-ehabi.a", linkerResponse);
 			foreach (string archiveName in CPlusPlusArchiveNames) {
-				StringAssert.DoesNotContain (archiveName, linkerResponse);
+				Assert.DoesNotContain (archiveName, linkerResponse);
 			}
 
 			string llvmNm = Path.Combine (GetNdkToolchainDirectory (), "bin", TestEnvironment.IsWindows ? "llvm-nm.exe" : "llvm-nm");
 			var (exitCode, standardOutput, standardError) = RunProcessWithExitCode (llvmNm, $"--defined-only \"{runtimeArchive}\"");
 			Assert.AreEqual (0, exitCode, $"llvm-nm failed:{Environment.NewLine}{standardError}");
 			foreach (string symbol in ArmEhabiPersonalitySymbols) {
-				StringAssert.Contains ($" W {symbol}", standardOutput, $"{symbol} should be a weak global symbol.");
+				Assert.Contains ($" W {symbol}", standardOutput, $"{symbol} should be a weak global symbol.");
 			}
 		}
 
-		[TestCase (AndroidRuntime.NativeAOT, "android-arm")]
-		[TestCase (AndroidRuntime.NativeAOT, "android-arm64")]
-		[TestCase (AndroidRuntime.NativeAOT, "android-x64")]
-		[TestCase (AndroidRuntime.CoreCLR, "android-arm")]
-		[TestCase (AndroidRuntime.CoreCLR, "android-arm64")]
-		[TestCase (AndroidRuntime.CoreCLR, "android-x64")]
-		public void RuntimePackDoesNotContainCPlusPlusArchives (AndroidRuntime runtime, string rid)
+		[TestMethod]
+		[DataRow (AndroidRuntime.NativeAOT, "android-arm")]
+		[DataRow (AndroidRuntime.NativeAOT, "android-arm64")]
+		[DataRow (AndroidRuntime.NativeAOT, "android-x64")]
+		[DataRow (AndroidRuntime.CoreCLR, "android-arm")]
+		[DataRow (AndroidRuntime.CoreCLR, "android-arm64")]
+		[DataRow (AndroidRuntime.CoreCLR, "android-x64")]
+		public void SdkPackageDoesNotContainCPlusPlusArchives (AndroidRuntime runtime, string rid)
 		{
-			string outputDirectory = Path.Combine (Root, TestName);
-			if (Directory.Exists (outputDirectory)) {
-				Directory.Delete (outputDirectory, recursive: true);
-			}
-			Directory.CreateDirectory (outputDirectory);
-			Version apiLevel = XABuildConfig.AndroidLatestStableApiLevel;
-			string apiLevelName = apiLevel.Minor == 0 ? $"{apiLevel.Major}" : $"{apiLevel.Major}.{apiLevel.Minor}";
-			string installedRuntimePack = Path.Combine (
-				TestEnvironment.DotNetPreviewPacksDirectory,
-				$"Microsoft.Android.Runtime.NativeAOT.{apiLevelName}.{rid}"
-			);
-			string runtimeAssembly = Directory.GetFiles (
-				installedRuntimePack,
-				"Microsoft.Android.Runtime.NativeAOT.dll",
-				SearchOption.AllDirectories
-			).Single ();
-			string managedOutputRoot = Path.Combine (outputDirectory, "xbuild-frameworks", "Microsoft.Android");
-			string managedOutputDirectory = Path.Combine (managedOutputRoot, apiLevelName);
-			Directory.CreateDirectory (managedOutputDirectory);
-			File.Copy (runtimeAssembly, Path.Combine (managedOutputDirectory, Path.GetFileName (runtimeAssembly)));
-			// The pack target requires a PDB, but its contents are unrelated to native asset composition.
-			File.Create (Path.Combine (managedOutputDirectory, "Microsoft.Android.Runtime.NativeAOT.pdb")).Dispose ();
-
-			string nativeOutputRoot = Path.Combine (outputDirectory, "runtime-output");
-			if (runtime == AndroidRuntime.NativeAOT) {
-				// CI test jobs have installed packs, but not the native build's output tree.
-				string nativeOutputDirectory = Path.Combine (nativeOutputRoot, "nativeaot", rid);
-				Directory.CreateDirectory (nativeOutputDirectory);
-				foreach (string configuration in new [] { "debug", "release" }) {
-					string archiveName = $"libnaot-android.{configuration}-static-{configuration}.a";
-					string archive = Directory.GetFiles (installedRuntimePack, archiveName, SearchOption.AllDirectories).Single ();
-					File.Copy (archive, Path.Combine (nativeOutputDirectory, archiveName));
-				}
-			}
-
-			string runtimePackProject = Path.Combine (XABuildPaths.TopDirectory, "build-tools", "create-packs", "Microsoft.Android.Runtime.proj");
-			var dotnet = new DotNetCLI (runtimePackProject) {
-				ProjectDirectory = outputDirectory,
-				BuildLogFile = Path.Combine (outputDirectory, "build.log"),
-				ProcessLogFile = Path.Combine (outputDirectory, "process.log"),
-			};
-			Assert.IsTrue (
-				dotnet.Pack (parameters: [
-					$"Configuration={XABuildPaths.Configuration}",
-					$"AndroidApiLevel={apiLevelName}",
-					$"AndroidRuntime={runtime}",
-					$"AndroidRID={rid}",
-					$"_MonoAndroidNETOutputRoot={managedOutputRoot}{Path.DirectorySeparatorChar}",
-					$"NativeRuntimeOutputRootDir={nativeOutputRoot}{Path.DirectorySeparatorChar}",
-					$"BaseIntermediateOutputPath={Path.Combine (outputDirectory, "obj")}{Path.DirectorySeparatorChar}",
-					$"PackageOutputPath={outputDirectory}",
-				]),
-				$"Packing the {runtime} runtime pack should succeed. See {dotnet.ProcessLogFile}."
-			);
-
-			string packagePath = Directory.GetFiles (outputDirectory, "*.nupkg")
-				.Single (path => !path.EndsWith (".symbols.nupkg", StringComparison.OrdinalIgnoreCase));
-			using var package = ZipHelper.OpenZip (packagePath);
+			string nativeDirectory = Path.Combine (TestEnvironment.DotNetPreviewAndroidSdkDirectory, "native");
+			string [] files = Directory.GetFiles (Path.Combine (nativeDirectory, runtime.ToString (), rid))
+				.Concat (Directory.GetFiles (Path.Combine (nativeDirectory, rid)))
+				.Select (Path.GetFileName)
+				.ToArray ();
 			foreach (string archiveName in CPlusPlusArchiveNames) {
-				string archivePath = $"runtimes/{rid}/native/{archiveName}";
-				package.AssertDoesNotContainEntry (packagePath, archivePath);
+				Assert.DoesNotContain (archiveName, files);
 			}
 			if (runtime == AndroidRuntime.NativeAOT) {
 				foreach (string configuration in new [] { "debug", "release" }) {
-					package.AssertContainsEntry (packagePath, $"runtimes/{rid}/native/libnaot-android.{configuration}-static-{configuration}.a");
-					package.AssertDoesNotContainEntry (packagePath, $"runtimes/{rid}/native/libnaot-android.{configuration}.so");
+					Assert.Contains ($"libnaot-android.{configuration}-static-{configuration}.a", files);
+					Assert.DoesNotContain ($"libnaot-android.{configuration}.so", files);
 				}
 			}
 		}
 
-		[TestCase (AndroidRuntime.NativeAOT)]
-		[TestCase (AndroidRuntime.CoreCLR)]
+		[TestMethod]
+		[DataRow (AndroidRuntime.NativeAOT)]
+		[DataRow (AndroidRuntime.CoreCLR)]
 		public void CopyRuntimePackRemovesStaleNativeLibraries (AndroidRuntime runtime)
 		{
 			string outputDirectory = Path.Combine (Root, TestName);
@@ -623,7 +628,6 @@ namespace Xamarin.Android.Build.Tests
 			string [] obsoleteSharedLibraries = runtime == AndroidRuntime.NativeAOT ? [
 				"libnaot-android.debug.so",
 				"libnaot-android.release.so",
-				"libnaot-android-checked+asan.debug.so",
 			] : [];
 			string [] retainedLibraries = runtime == AndroidRuntime.NativeAOT ? [
 				"libnaot-android.debug-static-debug.a",
@@ -668,19 +672,19 @@ namespace Xamarin.Android.Build.Tests
 
 			foreach (var directory in runtimeDirectories) {
 				foreach (string archiveName in CPlusPlusArchiveNames) {
-					FileAssert.DoesNotExist (Path.Combine (directory.Native, archiveName));
+					Assert.IsFalse (File.Exists (Path.Combine (directory.Native, archiveName)));
 				}
 				foreach (string libraryName in obsoleteSharedLibraries) {
-					FileAssert.DoesNotExist (Path.Combine (directory.Output, libraryName));
-					FileAssert.DoesNotExist (Path.Combine (directory.Native, libraryName));
+					Assert.IsFalse (File.Exists (Path.Combine (directory.Output, libraryName)));
+					Assert.IsFalse (File.Exists (Path.Combine (directory.Native, libraryName)));
 				}
 				foreach (string libraryName in retainedLibraries) {
-					FileAssert.Exists (Path.Combine (directory.Output, libraryName));
-					FileAssert.Exists (Path.Combine (directory.Native, libraryName));
+					Assert.IsTrue (File.Exists (Path.Combine (directory.Output, libraryName)));
+					Assert.IsTrue (File.Exists (Path.Combine (directory.Native, libraryName)));
 					Assert.AreEqual ($"{directory.Rid}/{libraryName}", File.ReadAllText (Path.Combine (directory.Native, libraryName)));
 				}
-				FileAssert.Exists (Path.Combine (directory.Native, "libc.so"));
-				FileAssert.Exists (Path.Combine (directory.Native, $"libclang_rt.builtins-{directory.ClangArch}-android.a"));
+				Assert.IsTrue (File.Exists (Path.Combine (directory.Native, "libc.so")));
+				Assert.IsTrue (File.Exists (Path.Combine (directory.Native, $"libclang_rt.builtins-{directory.ClangArch}-android.a")));
 			}
 		}
 

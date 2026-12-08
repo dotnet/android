@@ -301,14 +301,8 @@ This simplification means you can use **AndroidLibrary** everywhere.
 
 ## AndroidLintConfig
 
-The Build action 'AndroidLintConfig' should be used in conjunction with the
-[`$(AndroidLintEnabled)`](/xamarin/android/deploy-test/building-apps/build-properties#androidlintenabled)
-property. Files with this build action will be merged together and passed to the
-android `lint` tooling. They should be XML files containing information on
-tests to enable and disable.
-
-See the [lint documentation](https://developer.android.com/studio/write/lint)
-for more details.
+This build action was removed in .NET 12 and has no effect.
+See [`$(AndroidLintEnabled)`](build-properties.md#androidlintenabled).
 
 ## AndroidManifestOverlay
 
@@ -413,6 +407,12 @@ by the runtime early during application startup in order to assure their
 proper initialization. However, in some cases it might not be the desired
 behavior and this item group allows exclusion of libraries from this process
 on an individual basis.
+
+When an exempted JNI library is later loaded on demand, its `JNI_OnLoad`
+function runs synchronously on the thread that triggered the load. Libraries
+whose `JNI_OnLoad` implementation requires the main thread (for example,
+because it expects a prepared main-thread `Looper` or `ALooper`) must remain
+preloaded at startup and should not be added to this item group.
 
 Some framework libraries which must be loaded at application startup will not
 be affected if included in this item group.
@@ -652,14 +652,10 @@ Files with a *LinkDescription* build action are used to
 
 ## ProguardConfiguration
 
-Files with a *ProguardConfiguration* build action contain options which
-are used to control `proguard` behavior. For more information about
-this build action, see
-[ProGuard](/xamarin/android/deploy-test/release-prep/proguard).
-
-These files are ignored unless the
-[`$(EnableProguard)`](/xamarin/android/deploy-test/building-apps/build-properties#enableproguard)
-MSBuild property is `True`.
+Files with a *ProguardConfiguration* build action contain ProGuard-format
+rules, such as keep rules for Java classes or members. R8 reads these files
+when it is selected as the Java shrinker. See
+[`$(AndroidLinkTool)`](build-properties.md#androidlinktool).
 
 ## RuntimeEnvironmentVariable
 

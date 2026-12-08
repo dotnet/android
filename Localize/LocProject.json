@@ -5,6 +5,12 @@
       "LocItems": [
         {
           "CopyOption": "LangIDOnName",
+          "SourceFile": ".\\src\\Java.Interop.Localization\\Resources.resx",
+          "OutputPath": ".\\src\\Java.Interop.Localization",
+          "LclFile": "Localize\\loc\\{Lang}\\src\\Java.Interop.Localization\\Resources.resx.lcl"
+        },
+        {
+          "CopyOption": "LangIDOnName",
           "SourceFile": ".\\src\\Xamarin.Android.Build.Tasks\\Properties\\Resources.resx",
           "OutputPath": ".\\src\\Xamarin.Android.Build.Tasks\\Properties\\"
         },
@@ -19,18 +25,6 @@
           "SourceFile": ".\\src\\Xamarin.Android.Tools.AndroidSdk\\Properties\\Resources.resx",
           "OutputPath": ".\\src\\Xamarin.Android.Tools.AndroidSdk\\Properties\\",
           "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Android.Tools.AndroidSdk\\Properties\\Resources.resx.lcl"
-        },
-        {
-          "CopyOption": "LangIDOnName",
-          "SourceFile": ".\\src\\Xamarin.Installer.Common\\Properties\\Resources.resx",
-          "OutputPath": ".\\src\\Xamarin.Installer.Common\\Properties\\",
-          "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Installer.Common\\Properties\\Resources.resx.lcl"
-        },
-        {
-          "CopyOption": "LangIDOnName",
-          "SourceFile": ".\\src\\Xamarin.Installer.AndroidSDK\\Properties\\Resources.resx",
-          "OutputPath": ".\\src\\Xamarin.Installer.AndroidSDK\\Properties\\",
-          "LclFile": "Localize\\loc\\{Lang}\\Xamarin.Installer.AndroidSDK\\Properties\\Resources.resx.lcl"
         },
         {
           "CopyOption": "LangIDOnName",

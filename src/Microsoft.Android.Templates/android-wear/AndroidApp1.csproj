@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0-android</TargetFramework>
+    <TargetFramework>net12.0-android</TargetFramework>
     <SupportedOSPlatformVersion>SUPPORTED_OS_PLATFORM_VERSION</SupportedOSPlatformVersion>
     <RootNamespace Condition="'$(name)' != '$(name{-VALUE-FORMS-}safe_namespace)'">AndroidApp1</RootNamespace>
     <OutputType>Exe</OutputType>
@@ -16,6 +16,11 @@
     -->
     <TrimMode>full</TrimMode>
   </PropertyGroup>
+  <!--#if (Framework != "net11.0-android") -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Android" Version="MICROSOFT_ANDROID_PACKAGE_VERSION" />
+  </ItemGroup>
+  <!--#endif -->
   <ItemGroup>
     <PackageReference Include="Xamarin.AndroidX.Wear" Version="1.3.0.10" />
   </ItemGroup>

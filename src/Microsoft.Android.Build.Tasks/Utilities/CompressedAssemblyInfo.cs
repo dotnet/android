@@ -18,13 +18,18 @@ namespace Microsoft.Android.Tasks
 			DescriptorIndex = descriptorIndex;
 		}
 
-		public static string GetKey (string projectFullPath)
+		public static string GetKey (string projectFullPath, string intermediateOutputPath, TaskEnvironment taskEnvironment)
 		{
 			ArgumentNullException.ThrowIfNull (projectFullPath);
 			if (projectFullPath.IsNullOrEmpty ())
 				throw new ArgumentException ("must be a non-empty string", nameof (projectFullPath));
+			ArgumentNullException.ThrowIfNull (intermediateOutputPath);
+			if (intermediateOutputPath.IsNullOrEmpty ())
+				throw new ArgumentException ("must be a non-empty string", nameof (intermediateOutputPath));
 
-			return $"{CompressedAssembliesInfoKey}:{projectFullPath}";
+			string project = Path.GetFullPath (taskEnvironment.GetAbsolutePath (projectFullPath).Value);
+			string intermediate = Path.TrimEndingDirectorySeparator (Path.GetFullPath (taskEnvironment.GetAbsolutePath (intermediateOutputPath).Value));
+			return $"{CompressedAssembliesInfoKey}:{project}:{intermediate}";
 		}
 
 		public static string GetDictionaryKey (ITaskItem assembly)

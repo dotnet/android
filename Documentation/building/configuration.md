@@ -32,8 +32,8 @@ and will override any default values specified in `Configuration.props`.
 Overridable MSBuild properties include:
 
   * `$(AndroidApiLevel)`: The Android API level to bind in `src/Mono.Android`.
-    This is an integer value, e.g. `15` for
-    [API-15 (Android 4.0.3)](http://developer.android.com/about/versions/android-4.0.3.html).
+    This can include a minor version, e.g. `37.2`, or be an integer, e.g. `15`
+    for [API-15 (Android 4.0.3)](http://developer.android.com/about/versions/android-4.0.3.html).
 
   * `$(AndroidFrameworkVersion)`: The Xamarin.Android `$(TargetFrameworkVersion)`
     version which corresponds to `$(AndroidApiLevel)`. This is *usually* the
@@ -41,7 +41,8 @@ Overridable MSBuild properties include:
 
   * `$(AndroidLatestStableApiLevel)`: The highest/latest Android API level that
     has a stable API. The `src/Xamarin.Android.Build.Tasks` build uses this
-    value to reference files built within `src/Mono.Android`.
+    value to reference files built within `src/Mono.Android`. Omit `.0` for a
+    major API level, for example `37`.
 
     This should be consistent with `$(AndroidLatestStableFrameworkVersion)` and
     `$(AndroidLatestStablePlatformId)`.
@@ -85,6 +86,15 @@ Overridable MSBuild properties include:
     Android NDK and SDK files. This value defaults to
     `$(HOME)\android-archives`.
 
+  * `$(AndroidSdkInstallBuildDependencies)`: Install the Android SDK packages
+    that only the product build uses: the `docs`, `extras/android/m2repository`,
+    and `sources` directories. Defaults to `true`. CI test agents set it to
+    `false`, because they use a pre-built SDK.
+
+  * `$(AndroidSdkInstallEmulator)`: Install the Android `emulator` and the
+    system images that the emulator tests use. Defaults to `true`. CI build
+    agents and CI test agents that do not boot an emulator set it to `false`.
+
   * `$(AndroidToolchainDirectory)`: The directory to install the downloaded
     Android NDK and SDK files. This value defaults to
     `$(HOME)\android-toolchain`.
@@ -93,9 +103,11 @@ Overridable MSBuild properties include:
     check when building Mono.Android if set to `True`. The check is performed
     by default.
 
-  * `$(JavaInteropSourceDirectory)`: The Java.Interop source directory to
-    build and reference projects from. By default, this is
-    `external/Java.Interop` directory, maintained by `git submodule update`.
+  * `$(RunAnalyzersDuringBuild)`: Roslyn analyzers do not run in local
+    command-line builds of Mono.Android, which makes rebuilds faster. CI
+    runs them, including when `DisableApiCompatibilityCheck` is set.
+    Set to `true` to run them locally, for example before you push changes
+    to Mono.Android.
 
   * `$(JavaSdkDirectory)`: The JDK directory.  `$(JavaSdkDirectory)\bin\java`,
     `$(JavaSdkDirectory)\bin\javac`, and `$(JavaSdkDirectory)\bin\jar` must

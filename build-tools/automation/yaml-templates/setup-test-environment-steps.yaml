@@ -8,11 +8,13 @@ parameters:
   useAgentJdkPath: true
   remove_dotnet: false
   dotnetVersion: $(DotNetSdkVersion)
-  dotnetQuality: $(DotNetSdkQuality)
-  installTestSlicer: false
   installApkDiff: true
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
   use1ESTemplate: true
+  # Set to false for jobs that never boot an emulator; skips the emulator and system image archives
+  installEmulator: true
+  # Set to false on persistent agents (e.g. AcesShared) that keep $HOME/android-archives between runs
+  useAndroidArchivesCache: true
 
 steps:
 - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
@@ -20,11 +22,10 @@ steps:
     jdkMajorVersion: ${{ parameters.jdkMajorVersion }}
     useAgentJdkPath: ${{ parameters.useAgentJdkPath }}
 
-# Install latest .NET
+# Install the pinned .NET SDK
 - template: /build-tools/automation/yaml-templates/use-dot-net.yaml
   parameters:
     version: ${{ parameters.dotnetVersion }}
-    quality: ${{ parameters.dotnetQuality }}
     remove_dotnet: ${{ parameters.remove_dotnet }}
 
 - task: DotNetCoreCLI@2
@@ -34,25 +35,12 @@ steps:
     custom: build-server
     arguments: shutdown
 
-# Install p7zip on Linux/macOS for public agents
-- ${{ if ne(parameters.use1ESTemplate, true) }}:
-  - bash: |
-      set -e
-      sudo apt-get update
-      sudo apt-get install -y p7zip-full
-    displayName: Install p7zip on Linux
-    condition: and(succeeded(), eq(variables['agent.os'], 'Linux'))
-
-  - bash: |
-      set -e
-      brew install p7zip
-    displayName: Install p7zip on macOS
-    condition: and(succeeded(), eq(variables['agent.os'], 'Darwin'))
-
 - template: /build-tools/automation/yaml-templates/cache-android-archives.yaml
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
     condition: and(succeeded(), eq(variables['agent.os'], 'Darwin'))
+    useCache: ${{ parameters.useAndroidArchivesCache }}
+    scope: test-emulator-${{ parameters.installEmulator }}
 
 - pwsh: |
     & "${{ parameters.xaSourcePath }}/eng/install-dotnet.ps1" -configuration ${{ parameters.configuration }}
@@ -90,6 +78,9 @@ steps:
     retryCountOnTaskFailure: 2
     env:
       AndroidSdkPlatforms: ${{ parameters.androidSdkPlatforms }}
+      # Test agents use a pre-built SDK, so they do not need the docs, m2repository, and sources archives
+      AndroidSdkInstallBuildDependencies: false
+      AndroidSdkInstallEmulator: ${{ parameters.installEmulator }}
 
 # Download and install .NET nupkgs
 - task: DownloadPipelineArtifact@2
@@ -97,11 +88,6 @@ steps:
     artifactName: $(NuGetArtifactName)
     downloadPath: ${{ parameters.xaSourcePath }}/bin/Build${{ parameters.configuration }}/nuget-unsigned
 
-- task: DownloadPipelineArtifact@2
-  inputs:
-    artifactName: $(LinuxNuGetArtifactName)
-    downloadPath: ${{ parameters.xaSourcePath }}/bin/Build${{ parameters.configuration }}/nuget-unsigned
-  condition: and(succeeded(), eq(variables['agent.os'], 'Linux'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
@@ -117,9 +103,3 @@ steps:
     parameters:
       toolName: apkdiff
       version: $(ApkDiffToolVersion)
-
-- ${{ if eq(parameters.installTestSlicer, true) }}:
-  - template: /build-tools/automation/yaml-templates/install-dotnet-tool.yaml
-    parameters:
-      toolName: dotnet-test-slicer
-      version: $(TestSlicerToolVersion)

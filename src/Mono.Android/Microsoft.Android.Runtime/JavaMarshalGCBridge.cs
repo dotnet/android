@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -29,12 +30,159 @@ namespace Microsoft.Android.Runtime;
 /// </remarks>
 static class JavaMarshalGCBridge
 {
-	static readonly object initializeLock = new ();
+	static readonly Lock initializeLock = new ();
 	static bool initialized;
 	static int bridgeProcessingGeneration;
 	static readonly Lazy<JavaMarshalGCBridgeJni> jni = new (CreateJni);
 
+	// Protects preparedArgs, the managed flag reset and peer reference transitions during bridge processing.
+	// The bridge needs this lock to finish, so WeakReference.Target, which waits for the bridge, must not be read
+	// while holding it.
+	internal static readonly object BridgeLock = new ();
+	// Graph of the current round, published once preparation is done and cleared when the round finishes.
+	static MarkCrossReferencesArgs* preparedArgs;
+	// Components without peers already visited by RetainReachableComponents in the current round. Components with
+	// peers are marked by their promoted references instead.
+	static readonly HashSet<nuint> visitedEmptyComponents = new ();
+	// Native flag set by the GC bridge callback while the world is stopped.
+	static int* processingActive;
+
+	// SAFETY: only the pointer value is compared.
+	internal static bool PreparationDone => unsafe(preparedArgs != null);
+
 	internal static int BridgeProcessingGeneration => Volatile.Read (ref bridgeProcessingGeneration);
+
+	// Reset to false only while holding BridgeLock, so a holder of the lock that sees it true keeps seeing it
+	// true. It can become true at any time, whenever a .NET GC starts bridge processing, even while the lock is held.
+	internal static bool IsBridgeProcessingActive {
+		get {
+			unsafe {
+				// SAFETY: the native host owns the flag for the process lifetime.
+				int* flag = processingActive;
+				return flag != null && Volatile.Read (ref *flag) != 0;
+			}
+		}
+	}
+
+	// Lets PeekPeer return a peer during bridge processing without waiting for the bridge to finish.
+	//
+	// Before triggering the Java GC, the bridge replaces the global references of the peers it processes with
+	// weak global references, so Java can collect the objects that are no longer used. After the Java GC, a
+	// cleared weak reference means the peer is reported as collected. Since Java is using this object, we keep
+	// it alive by turning its weak reference back into a global one. The Java GC then cannot collect it, and the
+	// bridge sees it as alive. Peers whose reference is still global are not at risk and are returned as is.
+	//
+	// The returned peer makes the peers it references in C# reachable again. Their weak references would be
+	// replaced and deleted by the bridge cleanup while another thread may still be using them, so we turn the
+	// weak references of all peers reachable in the bridge graph into global ones as well. These peers survive
+	// anyway, since the bridge links them in Java to the peer we keep alive, so this only does earlier the
+	// promotion that the cleanup would do.
+	//
+	// Returns false only if the global reference could not be created, so the caller falls back to the regular,
+	// waiting path. Returns true with peer set when the context contains a live peer for reference; otherwise
+	// returns true with peer null so the caller can check the next context.
+	//
+	// The caller must hold the registered peers lock and BridgeLock during active bridge processing, after
+	// preparation has completed.
+	// The context must be registered and reference must be a live JNI reference of any kind.
+	internal static unsafe bool TryAcquirePeer (HandleContext* context, JniObjectReference reference, out IJavaPeerable? peer)
+	{
+		peer = null;
+		Debug.Assert (Monitor.IsEntered (BridgeLock));
+		Debug.Assert (IsBridgeProcessingActive && PreparationDone);
+
+		unsafe {
+			// SAFETY: the context is not freed while the caller holds the registered peers lock; collected handles are removed
+			// before release, and BridgeLock excludes the bridge's reference transitions.
+			IJavaPeerable? target = HandleContext.GetTargetUnsafe (context);
+			if (target == null)
+				return true;
+			JniObjectReference current = context->PeerReference;
+			if (!current.IsValid || !JniEnvironment.Types.IsSameObject (reference, current))
+				return true;
+
+			if (current.Type == JniObjectReferenceType.WeakGlobal) {
+				// Promoting only this peer is not enough: through it, managed code can reach other peers pending
+				// bridge collection and use their weak references, which the bridge deletes when it finishes.
+				RetainReachableComponents (context->ComponentIndex);
+				// The weak reference is left in place if it was cleared.
+				if (context->PeerReference.Type != JniObjectReferenceType.Global)
+					return false;
+			} else if (current.Type != JniObjectReferenceType.Global) {
+				throw new InvalidOperationException ("Expected a global or weak global reference during GC bridge processing.");
+			}
+			peer = target;
+			return true;
+		}
+	}
+
+	// Replaces the weak global reference of context with a global one. Leaves the weak reference in place if it
+	// was cleared, so the cleanup reports the peer as collected.
+	static void TryPromoteWeakReference (HandleContext* context)
+	{
+		unsafe {
+			// SAFETY: the caller holds BridgeLock during bridge processing, so the context is registered and its
+			// reference is not changed by the bridge.
+			JniObjectReference weak = context->PeerReference;
+			Debug.Assert (weak.Type == JniObjectReferenceType.WeakGlobal);
+			ManagedObjectReferenceManager.BeginGCBridgeReferenceOperation (GCBridgeReferenceOperation.WeakToGlobal);
+			try {
+				JniObjectReference strong = weak.NewGlobalRef ();
+				if (!strong.IsValid)
+					return;
+				context->SetPeerReference (strong);
+				JniObjectReference.Dispose (ref weak);
+			} finally {
+				ManagedObjectReferenceManager.EndGCBridgeReferenceOperation ();
+			}
+		}
+	}
+
+	// Promotes the peers of the component. Returns false if a peer is already global: promotion only happens in
+	// RetainReachableComponents, under BridgeLock, so the component was already handled with everything it reaches.
+	// In such a component the members that are still weak were cleared, so retrying them before finding the global
+	// member changes nothing.
+	static bool TryPromoteComponent (StronglyConnectedComponent component)
+	{
+		unsafe {
+			// SAFETY: the caller holds BridgeLock after preparation, so the component's contexts stay registered.
+			for (nuint j = 0; j < component.Count; j++) {
+				var member = GetContext (component, j);
+				JniObjectReferenceType type = member->PeerReference.Type;
+				if (type == JniObjectReferenceType.Global)
+					return false;
+				if (type == JniObjectReferenceType.WeakGlobal)
+					TryPromoteWeakReference (member);
+			}
+			return true;
+		}
+	}
+
+	// Promotes the peers of the component and of every component reachable from it, visiting each component at
+	// most once per round.
+	static void RetainReachableComponents (nuint start)
+	{
+		unsafe {
+			// SAFETY: the caller holds BridgeLock after preparation, so preparedArgs and its arrays stay valid
+			// and preparation already validated the component indices of every cross-reference.
+			MarkCrossReferencesArgs* args = preparedArgs;
+			var pending = new Stack<nuint> ();
+			pending.Push (start);
+			while (pending.TryPop (out nuint index)) {
+				StronglyConnectedComponent component = args->Components [index];
+				if (component.Count == 0) {
+					if (!visitedEmptyComponents.Add (index))
+						continue;
+				} else if (!TryPromoteComponent (component)) {
+					continue;
+				}
+				for (nuint i = 0; i < args->CrossReferenceCount; i++) {
+					if (args->CrossReferences [i].SourceGroupIndex == index)
+						pending.Push (args->CrossReferences [i].DestinationGroupIndex);
+				}
+			}
+		}
+	}
 
 	static JavaMarshalGCBridgeJni BridgeJni
 		=> jni.Value;
@@ -67,11 +215,14 @@ static class JavaMarshalGCBridge
 				// SAFETY: the host retains the initializer and ProcessBridge for the process lifetime; the lock and guard prevent duplicate initialization.
 				var initializeGCBridge = args.initializeGCBridge;
 				ArgumentNullException.ThrowIfNull (initializeGCBridge);
+				if (args.gcBridgeProcessingActive == IntPtr.Zero)
+					throw new InvalidOperationException ("The native GC bridge processing flag was not provided.");
 
 				if (RuntimeFeature.EventSourceSupport) {
 					RuntimeEventSource.Initialize ();
 				}
 
+				processingActive = (int*) args.gcBridgeProcessingActive;
 				var mark_cross_references_ftn = initializeGCBridge (&ProcessBridge);
 				if (mark_cross_references_ftn == null)
 					throw new InvalidOperationException ("The native GC bridge initializer did not return a bridge callback.");
@@ -95,7 +246,15 @@ static class JavaMarshalGCBridge
 				bool gcBridgeEventEnabled = RuntimeFeature.EventSourceSupport && RuntimeEventSource.GCBridgeStart ();
 				HandleContext.EnsureAllContextsAreOurs (args);
 				Process (args);
-				ReadOnlySpan<GCHandle> handlesToFree = ProcessCollectedContexts (args);
+				ReadOnlySpan<GCHandle> handlesToFree;
+				lock (BridgeLock) {
+					handlesToFree = ProcessCollectedContexts (args);
+					preparedArgs = null;
+					visitedEmptyComponents.Clear ();
+					// From here on peer references are no longer switched to weak ones or reported dead in this round, so lookups
+					// return to the regular path, which waits only until FinishCrossReferenceProcessing.
+					Volatile.Write (ref *processingActive, 0);
+				}
 
 				JavaMarshal.FinishCrossReferenceProcessing (args, handlesToFree);
 
@@ -136,7 +295,7 @@ static class JavaMarshalGCBridge
 					return;
 				}
 
-				GCHandle handle = HandleContext.GetAssociatedGCHandle (context);
+				GCHandle handle = HandleContext.TakeAssociatedGCHandle (context);
 
 				// Note: modifying the RegisteredInstances dictionary while processing the collected contexts
 				// is tricky and can lead to deadlocks, so we remember which contexts were collected and we will free
@@ -159,9 +318,16 @@ static class JavaMarshalGCBridge
 			if (RuntimeFeature.GCBridgeLogging) {
 				LogArguments (args);
 			}
-			PrepareForJavaCollection (args);
+			lock (BridgeLock) {
+				PrepareForJavaCollection (args);
+				preparedArgs = args;
+				Monitor.PulseAll (BridgeLock);
+			}
+			// Lookups may acquire peers while Java collects; they promote the peer and the peers reachable from it.
 			BridgeJni.TriggerJavaGC ();
-			CleanupAfterJavaCollection (args);
+			lock (BridgeLock) {
+				CleanupAfterJavaCollection (args);
+			}
 			if (RuntimeFeature.GCBridgeLogging) {
 				LogSummary (args);
 			}
@@ -188,7 +354,9 @@ static class JavaMarshalGCBridge
 			for (nuint i = 0; i < args->ComponentCount; i++) {
 				StronglyConnectedComponent component = args->Components [i];
 				for (nuint j = 0; j < component.Count; j++) {
-					TakeWeakGlobalReference (GetContext (component, j));
+					var context = GetContext (component, j);
+					context->ComponentIndex = i;
+					TakeWeakGlobalReference (context);
 				}
 			}
 		}
@@ -339,8 +507,10 @@ static class JavaMarshalGCBridge
 	static void TakeGlobalReference (HandleContext* context)
 	{
 		unsafe {
-			// SAFETY: the registered context owns weak; promotion supplies global or the collected/null result before weak is released, and unexpected JNI failure terminates.
+			// SAFETY: the registered context owns its reference; a weak reference is promoted or found collected before it is released.
 			JniObjectReference weak = context->PeerReference;
+			if (weak.Type == JniObjectReferenceType.Global)
+				return;
 			if (weak.Type != JniObjectReferenceType.WeakGlobal)
 				throw new InvalidOperationException ("Expected a weak global reference after Java GC bridge processing.");
 
@@ -421,18 +591,18 @@ static class JavaMarshalGCBridge
 
 			Logger.Log (
 				LogLevel.Info,
-				"monodroid-gc",
+				"DOTNET-gc",
 				$"cross references callback invoked with {args->ComponentCount} sccs and {args->CrossReferenceCount} xrefs.");
 
 			for (nuint i = 0; i < args->ComponentCount; i++) {
 				StronglyConnectedComponent component = args->Components [i];
-				Logger.Log (LogLevel.Info, "monodroid-gc", $"group {i} with {component.Count} objects");
+				Logger.Log (LogLevel.Info, "DOTNET-gc", $"group {i} with {component.Count} objects");
 				for (nuint j = 0; j < component.Count; j++) {
 					JniObjectReference reference = GetContext (component, j)->PeerReference;
 					string? className = reference.IsValid ? JniEnvironment.Types.GetJniTypeNameFromInstance (reference) : null;
 					Logger.Log (
 						LogLevel.Info,
-						"monodroid-gc",
+						"DOTNET-gc",
 						string.Create (
 							CultureInfo.InvariantCulture,
 							$"gref 0x{unchecked((nuint)reference.Handle):x} [{className ?? "unknown class"}]"));
@@ -443,7 +613,7 @@ static class JavaMarshalGCBridge
 				ComponentCrossReference crossReference = args->CrossReferences [i];
 				Logger.Log (
 					LogLevel.Info,
-					"monodroid-gc",
+					"DOTNET-gc",
 					$"xref [{i}] {crossReference.SourceGroupIndex} -> {crossReference.DestinationGroupIndex}");
 			}
 		}
@@ -466,7 +636,7 @@ static class JavaMarshalGCBridge
 						alive++;
 				}
 			}
-			Logger.Log (LogLevel.Info, "monodroid-gc", $"GC cleanup summary: {total} objects tested - resurrecting {alive}.");
+			Logger.Log (LogLevel.Info, "DOTNET-gc", $"GC cleanup summary: {total} objects tested - resurrecting {alive}.");
 		}
 	}
 
@@ -536,7 +706,7 @@ static class JavaMarshalGCBridge
 				} catch (Exception e) when (e is JavaException || e is InvalidOperationException) {
 					Logger.Log (
 						LogLevel.Warn,
-						"monodroid-gc",
+						"DOTNET-gc",
 						$"Failed to reserve JNI local reference capacity for {temporaryPeerCount} temporary peers: {e.Message}");
 				}
 			}

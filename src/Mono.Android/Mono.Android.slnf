@@ -5,8 +5,8 @@
       "build-tools\\api-merge\\api-merge.csproj",
       "build-tools\\api-xml-adjuster\\api-xml-adjuster.csproj",
       "build-tools\\jnienv-gen\\jnienv-gen.csproj",
-      "external\\Java.Interop\\src\\Java.Interop.NamingCustomAttributes\\Java.Interop.NamingCustomAttributes.shproj",
-      "external\\Java.Interop\\tools\\generator\\generator.csproj",
+      "build-tools\\mono-android-docs\\mono-android-docs.csproj",
+      "src\\generator\\generator.csproj",
       "src\\Mono.Android\\Mono.Android.csproj",
       "src\\java-runtime\\java-runtime.csproj"
     ]

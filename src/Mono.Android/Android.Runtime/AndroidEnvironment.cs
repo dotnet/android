@@ -25,7 +25,9 @@ namespace Android.Runtime {
 
 		static IX509TrustManager? sslTrustManager;
 		static KeyStore? certStore;
-		static object lock_ = new object ();
+		static readonly Lock lock_ = new ();
+		static readonly ConditionalWeakTable<Exception, object> exceptionsRequiringJniPropagation = new ();
+		static readonly object exceptionRequiringJniPropagation = new ();
 
 		static void SetupTrustManager ()
 		{
@@ -76,12 +78,17 @@ namespace Android.Runtime {
 
 		public static event EventHandler<RaiseThrowableEventArgs>? UnhandledExceptionRaiser;
 
+		internal static void MarkExceptionForJniPropagation (Exception exception)
+			=> exceptionsRequiringJniPropagation.AddOrUpdate (exception, exceptionRequiringJniPropagation);
+
+		internal static bool RequiresJniPropagation (Exception exception)
+			=> exceptionsRequiringJniPropagation.TryGetValue (exception, out _);
+
 		public static void RaiseThrowable (Java.Lang.Throwable throwable)
 		{
 			unsafe {
 				// SAFETY: the managed Throwable owns its live JNI throwable reference and existing KeepAlive retains it through the throw operation.
-				if (throwable == null)
-					throw new ArgumentNullException ("throwable");
+				ArgumentNullException.ThrowIfNull (throwable);
 				JNIEnv.Throw (throwable.Handle);
 				GC.KeepAlive (throwable);
 			}
@@ -203,7 +210,9 @@ namespace Android.Runtime {
 		// DO NOT REMOVE
 		static HttpMessageHandler GetHttpMessageHandler ()
 		{
+#pragma warning disable CS0618 // Preserve the legacy HttpClient default handler factory for System.Net.Http.
 			return new Xamarin.Android.Net.AndroidMessageHandler ();
+#pragma warning restore CS0618
 		}
 	}
 }

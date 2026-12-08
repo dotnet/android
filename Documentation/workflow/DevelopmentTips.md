@@ -10,14 +10,14 @@ Use the CoreCLR diagnostics and runtime guidance in the
 # Run MSBuild-Based On-Device Unit Tests
 
 The [`tests/MSBuildDeviceIntegration`](tests/MSBuildDeviceIntegration)
-directory contains NUnit-based unit tests which need to run against an attached
+directory contains MSTest-based unit tests which need to run against an attached
 Android device (hardware or emulator).  There are *lots* of tests in here, and
 running them all can take a significant amount of time.
 
-If you need to run only *one* `[Test]` method, you can use
+If you need to run only *one* `[TestMethod]` method, you can use
 [`dotnet test --filter`](https://docs.microsoft.com/dotnet/core/testing/selective-unit-tests?pivots=mstest):
 
-    ./dotnet-local.sh test bin/TestDebug/MSBuildDeviceIntegration/net6.0/MSBuildDeviceIntegration.dll --filter "Name~TypeAndMemberRemapping"
+    ./dotnet-local.sh test --test-modules bin/TestDebug/MSBuildDeviceIntegration/net6.0/MSBuildDeviceIntegration.dll --filter "Name~TypeAndMemberRemapping"
 
 # Update directory
 
@@ -88,38 +88,8 @@ that, run the `xa-lldb` script as described in README.md.
 
 ## Adding debug symbols for `libmonosgen-2.0.so`
 
-First, you'll need to get a version of `libmonosgen-2.0.so` that includes debug
-symbols.  You can either use a custom local build or download the debug version
-of `libmonosgen-2.0.so` for a published .NET for Android version:
-
- 1. Go to <https://github.com/dotnet/android/tags> and click on the
-    .NET for Android version you are debugging.
-
- 2. Find the **OSS core** section at the bottom of the release information and
-    click the link to the open-source build.
-
- 3. Navigate to **Azure Artifacts** in the left sidebar and download the
-    `xamarin-android/xamarin-android/bin/Release/bundle*.7z` file.  For the
-    `d16-2` branch and earlier, the file extension will be `.zip` instead of
-    `.7z`.
-
- 4. Extract the `libmonosgen-2.0.d.so` files from the bundle.  For example, if
-    you have `brew` installed, run:
-
-        $ brew install p7zip
-        $ 7z x -r bundle*.7z libmonosgen-2.0.d.so
-
-    On Windows, Visual Studio includes the `7z.exe` executable when the **Mobile
-    development with .NET** workload is installed, so you can use that:
-
-        "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\Common7\IDE\Extensions\Xamarin.VisualStudio\7-Zip\7z.exe" x -r bundle*.7z libmonosgen-2.0.d.so
-
-    For `d16-2` and earlier, use `unzip` instead:
-
-        $ unzip bundle*.zip '**libmonosgen-2.0.d.so'
-
-    (On Windows, the Git Bash command prompt includes the `unzip` command, so
-    that's one way to complete this step.)
+First, obtain a version of `libmonosgen-2.0.so` that includes debug symbols,
+such as from a custom local build.
 
 Next, there are a few options to get LLDB to see the debug symbols.
 
@@ -482,30 +452,6 @@ automatically picked up by the .NET SDK.
 
 ## Enabling Runtime Logging
 
-### The easy way
-
-A quick way to enable Mono logging is to use the `RunWithLogging`
-target:
-
-```bash
-$ dotnet build -t:RunWithLogging
-```
-
-If successful, messages printed to the screen will show location
-of the logcat file with the logged messages.
-
-Verbosity of logging can be increased by setting the `$(RunLogVerbose)`
-property to `true`. The target configures `debug.dotnet.log`.
-
-By default, the target will wait for a 1000ms before it dumps the
-logcat buffer to file.  This is to give the Android logging daemon
-time to actually put all the messages logged by the application in
-the logcat buffer.  This value can be overridden by setting the
-`$(RunLogDelayInMS)` MSBuild property to a number of milliseconds that
-the target should wait before creating the log file.
-
-### The manual way
-
 Set `debug.dotnet.log` to a comma-separated list of runtime categories:
 
 ```bash
@@ -516,6 +462,28 @@ Use `all` to enable every category:
 
 ```bash
 $ adb shell setprop debug.dotnet.log all
+```
+
+Then launch the app with `dotnet run`, which restarts the app (so the
+new value takes effect) and streams the app's logcat output until it
+exits or you press Ctrl+C:
+
+```bash
+$ dotnet run
+```
+
+`dotnet run` hides the `DOTNET-assembly` logcat tag by default, so
+messages from the `assembly` category are not shown. To include them,
+override the logcat filter:
+
+```bash
+$ dotnet run -p:_AndroidRunLogcatArgs=DOTNET-assembly:V
+```
+
+Alternatively, capture the complete device log in a separate terminal:
+
+```bash
+$ adb logcat > logcat.txt
 ```
 
 To unset `debug.dotnet.log`, run:
@@ -556,7 +524,7 @@ download the incorrect manifest pack.
 
 Note that this will not provision the `maui-ios`, `maui-maccatalyst`,
 or `maui-windows` parts of .NET MAUI. Simply specify a single
-`<TargetFramework>net11.0-android</TargetFramework>` in MAUI projects
+`<TargetFramework>net12.0-android</TargetFramework>` in MAUI projects
 to build them.
 
 [maui-feed]: https://dev.azure.com/dnceng/public/_packaging?_a=feed&feed=dotnet6%40Local

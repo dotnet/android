@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -9,16 +10,26 @@ namespace Xamarin.Android.Tasks
 	internal class AssemblyIdentityMap
 	{
 		List<string> map = new List<string> ();
+		Dictionary<string, int> indexes = new Dictionary<string, int> (StringComparer.Ordinal);
 
 		public void Load (string mapFile)
 		{
 			map.Clear ();
+			indexes.Clear ();
 			if (mapFile.IsNullOrWhiteSpace () || !File.Exists (mapFile))
 				return;
-			foreach (var s in File.ReadLines (mapFile)) {
-				if (!map.Contains (s))
-					map.Add (s);
+			foreach (var s in File.ReadLines (mapFile))
+				Add (s);
+		}
+
+		int Add (string assemblyIdentity)
+		{
+			if (!indexes.TryGetValue (assemblyIdentity, out int index)) {
+				index = map.Count;
+				indexes.Add (assemblyIdentity, index);
+				map.Add (assemblyIdentity);
 			}
+			return index;
 		}
 
 		/// <summary>
@@ -28,11 +39,7 @@ namespace Xamarin.Android.Tasks
 		/// <param name="assemblyIdentity">The file name including extension.</param>
 		public string GetLibraryImportDirectoryNameForAssembly (string assemblyIdentity)
 		{
-			if (map.Contains (assemblyIdentity)) {
-				return map.IndexOf (assemblyIdentity).ToString ();
-			}
-			map.Add (assemblyIdentity);
-			return map.IndexOf (assemblyIdentity).ToString ();
+			return Add (assemblyIdentity).ToString (CultureInfo.InvariantCulture);
 		}
 
 		/// <summary>

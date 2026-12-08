@@ -3,7 +3,6 @@
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.Adb" TaskFactory="TaskHostFactory" Runtime="NET" />
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.CheckAdbTarget" TaskFactory="TaskHostFactory" Runtime="NET" />
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.CreateAndroidEmulator" TaskFactory="TaskHostFactory" Runtime="NET" />
-  <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.RunAndroidEmulatorCheckBootTimes" TaskFactory="TaskHostFactory" Runtime="NET" />
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.StartAndroidEmulator" TaskFactory="TaskHostFactory" Runtime="NET" />
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.KillProcess" TaskFactory="TaskHostFactory" Runtime="NET" />
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.WaitForAndroidEmulator" TaskFactory="TaskHostFactory" Runtime="NET" />
@@ -17,6 +16,8 @@
     <TestAvdForceCreation Condition=" '$(TestAvdForceCreation)' == '' ">true</TestAvdForceCreation>
     <TestAvdShowWindow Condition=" '$(TestAvdShowWindow)' == '' and '$(RunningOnCI)' == 'true' ">false</TestAvdShowWindow>
     <TestAvdExtraBootArgs Condition=" '$(TestAvdShowWindow)' == 'false' ">-no-window -no-boot-anim -gpu swiftshader $(TestAvdExtraBootArgs)</TestAvdExtraBootArgs>
+    <!-- Suppress consent dialogs on unattended agents, including windowed emulators. -->
+    <_AndroidEmulatorCIArgs Condition=" '$(RunningOnCI)' == 'true' ">-crash-report-mode never -no-metrics</_AndroidEmulatorCIArgs>
     <TestDeviceName Condition=" '$(TestDeviceName)' == '' ">pixel_4</TestDeviceName>
     <SdkManagerImageName Condition=" '$(SdkManagerImageName)' == '' ">system-images;android-$(TestAvdApiLevel);$(TestAvdType);$(TestAvdAbi)</SdkManagerImageName>
     <TestAvdName>XamarinAndroidTestRunner$(TestAvdApiLevel)-$(TestAvdAbi)</TestAvdName>
@@ -56,7 +57,7 @@
         Condition=" '$(_ValidAdbTarget)' != 'True' "
         AndroidSdkDirectory="$(AndroidSdkDirectory)"
         AvdManagerHome="$(AvdManagerHome)"
-        Arguments="$(TestAvdExtraBootArgs)"
+        Arguments="$(TestAvdExtraBootArgs) $(_AndroidEmulatorCIArgs)"
         ImageName="$(TestAvdName)"
         LogcatFile="$(_LogcatFilenameBase)-start-emu.txt"
         Port="$(_AdbEmulatorPort)"
@@ -112,7 +113,8 @@
   </Target>
 
   <Target Name="ReleaseAndroidTarget">
-    <PropertyGroup>
+    <!-- CI agents are not shared, so also stop an emulator and ADB server from an earlier step. -->
+    <PropertyGroup Condition=" '$(RunningOnCI)' == 'true' ">
       <_EmuTarget Condition=" '$(_EmuTarget)' == '' ">-s emulator-$(_AdbEmulatorPort)</_EmuTarget>
     </PropertyGroup>
     <Xamarin.Android.Tools.BootstrapTasks.Adb
@@ -129,6 +131,7 @@
         ProcessId="$(_EmuPid)"
     />
     <Xamarin.Android.Tools.BootstrapTasks.Adb
+        Condition=" '$(RunningOnCI)' == 'true' "
         Arguments="kill-server"
         ContinueOnError="ErrorAndContinue"
         ToolExe="$(AdbToolExe)"
@@ -149,16 +152,6 @@
         ContinueOnError="WarnAndContinue"
         IgnoreStandardErrorWarningFormat="true"
         Command="kill -KILL $(_EmuPid)"
-    />
-  </Target>
-
-  <Target Name="CheckBootTimes"
-      DependsOnTargets="AcquireAndroidTarget;ReleaseAndroidTarget">
-    <RunAndroidEmulatorCheckBootTimes
-        AndroidSdkDirectory="$(AndroidSdkDirectory)"
-        AvdManagerHome="$(AvdManagerHome)"
-        DeviceName="$(TestAvdName)"
-        CheckBootTimesPath="$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\check-boot-times.exe"
     />
   </Target>
 

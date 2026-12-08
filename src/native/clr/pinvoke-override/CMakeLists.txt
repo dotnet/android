@@ -4,14 +4,11 @@ set(LIB_ALIAS_PRECOMPILED xa::pinvoke-override-precompiled)
 set(XA_PINVOKE_OVERRIDE_PRECOMPILED_SOURCES
   precompiled.cc
 )
-add_clang_check_sources("${XA_PINVOKE_OVERRIDE_PRECOMPILED_SOURCES}")
 
-list(APPEND POTENTIAL_LOCAL_COMPILER_ARGS
+set(PINVOKE_OVERRIDE_CXX_ARGS
   -ffunction-sections
   -fdata-sections
 )
-
-xa_check_c_args(PINVOKE_OVERRIDE_CXX_ARGS "${POTENTIAL_LOCAL_COMPILER_ARGS}")
 
 macro(create_library _libname _alias _sources)
   add_library(

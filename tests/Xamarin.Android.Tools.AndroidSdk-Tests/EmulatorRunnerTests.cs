@@ -7,16 +7,17 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Tools.Tests;
 
-[TestFixture]
+[TestClass]
 public class EmulatorRunnerTests
 {
-	[Test]
+	[TestMethod]
 	public void ParseListAvdsOutput_MultipleAvds ()
 	{
 		var output = "Pixel_7_API_35\nMAUI_Emulator\nNexus_5X\n";
@@ -29,14 +30,14 @@ public class EmulatorRunnerTests
 		Assert.AreEqual ("Nexus_5X", avds [2]);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ParseListAvdsOutput_EmptyOutput ()
 	{
 		var avds = EmulatorRunner.ParseListAvdsOutput ("");
 		Assert.AreEqual (0, avds.Count);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ParseListAvdsOutput_WindowsNewlines ()
 	{
 		var output = "Pixel_7_API_35\r\nMAUI_Emulator\r\n";
@@ -48,7 +49,7 @@ public class EmulatorRunnerTests
 		Assert.AreEqual ("MAUI_Emulator", avds [1]);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ParseListAvdsOutput_BlankLines ()
 	{
 		var output = "\nPixel_7_API_35\n\n\nMAUI_Emulator\n\n";
@@ -58,24 +59,84 @@ public class EmulatorRunnerTests
 		Assert.AreEqual (2, avds.Count);
 	}
 
-	[TestCase (null)]
-	[TestCase ("")]
-	[TestCase ("   ")]
+	[TestMethod]
+	[DataRow (null)]
+	[DataRow ("")]
+	[DataRow ("   ")]
 	public void Constructor_ThrowsOnInvalidPath (string path)
 	{
-		Assert.Throws<ArgumentException> (() => new EmulatorRunner (path));
+		Assert.ThrowsExactly<ArgumentException> (() => new EmulatorRunner (path));
 	}
 
-	[TestCase (null)]
-	[TestCase ("")]
-	[TestCase ("   ")]
+	[TestMethod]
+	[DataRow (null)]
+	[DataRow ("")]
+	[DataRow ("   ")]
 	public void LaunchEmulator_ThrowsOnInvalidAvdName (string avdName)
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
-		Assert.Throws<ArgumentException> (() => runner.LaunchEmulator (avdName));
+		Assert.ThrowsExactly<ArgumentException> (() => runner.LaunchEmulator (avdName));
 	}
 
-	[Test]
+	[TestMethod]
+	public async Task CommandsCopySuppliedProcessEnvironment ()
+	{
+		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
+		var directory = Directory.CreateDirectory (Path.Combine (tempDir, "working directory")).FullName;
+		var marker = Path.Combine (directory, "environment.txt");
+		WriteEnvironmentProbe (emuPath, "environment.txt");
+		try {
+			var startInfo = new ProcessStartInfo { WorkingDirectory = directory };
+			startInfo.EnvironmentVariables.Clear ();
+			if (Environment.GetEnvironmentVariable ("SystemRoot") is string systemRoot)
+				startInfo.EnvironmentVariables ["SystemRoot"] = systemRoot;
+			startInfo.EnvironmentVariables ["EMULATOR_TEST_VALUE"] = "original";
+			var runner = EmulatorRunner.CreateWithProcessEnvironment (emuPath, startInfo);
+			startInfo.WorkingDirectory = Path.GetTempPath ();
+			startInfo.EnvironmentVariables ["EMULATOR_TEST_VALUE"] = "changed";
+
+			Assert.AreSequenceEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
+			Assert.AreSequenceEqual (new [] { "original", "" }, File.ReadAllLines (marker));
+			File.Delete (marker);
+
+			using var process = runner.LaunchEmulator ("TestAVD");
+			Assert.IsTrue (process.WaitForExit (5000), "The fake emulator should exit promptly.");
+			Assert.AreEqual (0, process.ExitCode);
+			Assert.AreSequenceEqual (new [] { "original", "" }, File.ReadAllLines (marker));
+		} finally {
+			DeleteDirectoryWithRetry (tempDir);
+		}
+	}
+
+	[TestMethod]
+	public async Task ConstructorPreservesInheritedEnvironmentAndWorkingDirectory ()
+	{
+		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
+		var markerName = $"emulator-environment-{Guid.NewGuid ():N}.txt";
+		var marker = Path.Combine (Directory.GetCurrentDirectory (), markerName);
+		WriteEnvironmentProbe (emuPath, markerName);
+		try {
+			var runner = new EmulatorRunner (emuPath, new Dictionary<string, string> {
+				["EMULATOR_TEST_VALUE"] = "override",
+			});
+			var inheritedValue = Environment.GetEnvironmentVariable (OS.IsWindows ? "USERNAME" : "HOME") ?? "";
+			var expected = new [] { "override", inheritedValue };
+
+			Assert.AreSequenceEqual (new [] { "TestAVD" }, (await runner.ListAvdNamesAsync ()).ToArray ());
+			Assert.AreSequenceEqual (expected, File.ReadAllLines (marker));
+			File.Delete (marker);
+
+			using var process = runner.LaunchEmulator ("TestAVD");
+			Assert.IsTrue (process.WaitForExit (5000), "The fake emulator should exit promptly.");
+			Assert.AreEqual (0, process.ExitCode);
+			Assert.AreSequenceEqual (expected, File.ReadAllLines (marker));
+		} finally {
+			File.Delete (marker);
+			DeleteDirectoryWithRetry (tempDir);
+		}
+	}
+
+	[TestMethod]
 	public async Task AlreadyOnlineDevice_PassesThrough ()
 	{
 		var devices = new List<AdbDeviceInfo> {
@@ -97,7 +158,7 @@ public class EmulatorRunnerTests
 		Assert.IsNull (result.ErrorMessage);
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task AvdAlreadyRunning_WaitsForFullBoot ()
 	{
 		var devices = new List<AdbDeviceInfo> {
@@ -122,7 +183,7 @@ public class EmulatorRunnerTests
 		Assert.AreEqual ("emulator-5554", result.Serial);
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task BootEmulator_AppearsAfterPolling ()
 	{
 		var devices = new List<AdbDeviceInfo> ();
@@ -133,9 +194,9 @@ public class EmulatorRunnerTests
 		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
 		var launchedPath = Path.Combine (tempDir, "launched");
 		if (OS.IsWindows) {
-			File.WriteAllText (emuPath, $"@echo off\r\necho launched > \"{launchedPath}\"\r\nexit /b 0\r\n");
+			File.WriteAllText (emuPath, $"@echo off\r\necho %* > \"{launchedPath}\"\r\nexit /b 0\r\n");
 		} else {
-			File.WriteAllText (emuPath, $"#!/bin/sh\necho launched > \"{launchedPath}\"\n");
+			File.WriteAllText (emuPath, $"#!/bin/sh\necho \"$@\" > \"{launchedPath}\"\n");
 		}
 
 		int pollCount = 0;
@@ -156,6 +217,8 @@ public class EmulatorRunnerTests
 			var options = new EmulatorBootOptions {
 				BootTimeout = TimeSpan.FromSeconds (10),
 				PollInterval = TimeSpan.FromMilliseconds (50),
+				ColdBoot = true,
+				AdditionalArgs = new List<string> { "-gpu", "auto", "-no-audio" },
 			};
 
 			var result = await runner.BootEmulatorAsync ("Pixel_7_API_35", mockAdb, options);
@@ -163,12 +226,17 @@ public class EmulatorRunnerTests
 			Assert.IsTrue (result.Success);
 			Assert.AreEqual ("emulator-5554", result.Serial);
 			Assert.IsTrue (pollCount >= 2);
+			Assert.IsTrue (await WaitForFileAsync (launchedPath, TimeSpan.FromSeconds (5)), "The fake emulator should log its arguments.");
+			var logged = File.ReadAllText (launchedPath);
+			Assert.Contains ("-avd Pixel_7_API_35", logged);
+			Assert.Contains ("-no-snapshot-load", logged);
+			Assert.Contains ("-gpu auto -no-audio", logged);
 		} finally {
 			DeleteDirectoryWithRetry (tempDir);
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task LaunchFailure_ReturnsError ()
 	{
 		var devices = new List<AdbDeviceInfo> ();
@@ -184,7 +252,7 @@ public class EmulatorRunnerTests
 		Assert.AreEqual (EmulatorBootErrorKind.LaunchFailed, result.ErrorKind);
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task BootTimeout_BootCompletedNeverReaches1 ()
 	{
 		var devices = new List<AdbDeviceInfo> {
@@ -209,32 +277,33 @@ public class EmulatorRunnerTests
 		var result = await runner.BootEmulatorAsync ("Pixel_7_API_35", mockAdb, options);
 
 		Assert.IsFalse (result.Success);
-		Assert.That (result.ErrorMessage, Does.Contain ("Timed out"));
+		Assert.IsNotNull (result.ErrorMessage);
+		Assert.Contains ("Timed out", result.ErrorMessage);
 	}
 
-	[Test]
-	public void BootEmulatorAsync_InvalidBootTimeout_Throws ()
+	[TestMethod]
+	public async Task BootEmulatorAsync_InvalidBootTimeout_Throws ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
 		var mockAdb = new MockAdbRunner (new List<AdbDeviceInfo> ());
 		var options = new EmulatorBootOptions { BootTimeout = TimeSpan.Zero };
 
-		Assert.ThrowsAsync<ArgumentOutOfRangeException> (() =>
+		await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException> (() =>
 			runner.BootEmulatorAsync ("test", mockAdb, options));
 	}
 
-	[Test]
-	public void BootEmulatorAsync_InvalidPollInterval_Throws ()
+	[TestMethod]
+	public async Task BootEmulatorAsync_InvalidPollInterval_Throws ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
 		var mockAdb = new MockAdbRunner (new List<AdbDeviceInfo> ());
 		var options = new EmulatorBootOptions { PollInterval = TimeSpan.FromMilliseconds (-1) };
 
-		Assert.ThrowsAsync<ArgumentOutOfRangeException> (() =>
+		await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException> (() =>
 			runner.BootEmulatorAsync ("test", mockAdb, options));
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task MultipleEmulators_FindsCorrectAvd ()
 	{
 		var devices = new List<AdbDeviceInfo> {
@@ -271,7 +340,7 @@ public class EmulatorRunnerTests
 		Assert.AreEqual ("emulator-5556", result.Serial, "Should find the correct AVD among multiple emulators");
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task AlreadyOnlinePhysicalDevice_PassesThrough ()
 	{
 		// Physical devices have non-emulator serials (e.g., USB serial numbers).
@@ -295,144 +364,63 @@ public class EmulatorRunnerTests
 		Assert.IsNull (result.ErrorMessage);
 	}
 
-	[Test]
-	public async Task AdditionalArgs_PassedToLaunchEmulator ()
-	{
-		// Verify that AdditionalArgs from EmulatorBootOptions are forwarded
-		// to the emulator process. We use a fake emulator script that logs
-		// its arguments so we can inspect them after the boot times out.
-		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
-		var argsLogPath = Path.Combine (tempDir, "args.log");
-
-		// Rewrite the fake emulator to log its arguments
-		if (OS.IsWindows) {
-			File.WriteAllText (emuPath, $"@echo off\r\necho %* > \"{argsLogPath}\"\r\nexit /b 0\r\n");
-		} else {
-			File.WriteAllText (emuPath, $"#!/bin/sh\necho \"$@\" > \"{argsLogPath}\"\nexit 0\n");
-		}
-
-		try {
-			var devices = new List<AdbDeviceInfo> ();
-			var mockAdb = new MockAdbRunner (devices);
-
-			var runner = new EmulatorRunner (emuPath);
-			var options = new EmulatorBootOptions {
-				BootTimeout = TimeSpan.FromMilliseconds (500),
-				PollInterval = TimeSpan.FromMilliseconds (50),
-				AdditionalArgs = new List<string> { "-gpu", "auto", "-no-audio" },
-			};
-
-			// Boot will time out (no device appears), but the emulator process
-			// should have been launched with the additional args.
-			var result = await runner.BootEmulatorAsync ("Test_AVD", mockAdb, options);
-
-			Assert.IsFalse (result.Success, "Boot should time out");
-
-			Assert.IsTrue (await WaitForFileAsync (argsLogPath, TimeSpan.FromSeconds (5)), "The fake emulator should log its arguments");
-			var logged = File.ReadAllText (argsLogPath);
-			Assert.That (logged, Does.Contain ("-gpu"), "Should contain -gpu arg");
-			Assert.That (logged, Does.Contain ("auto"), "Should contain auto value");
-			Assert.That (logged, Does.Contain ("-no-audio"), "Should contain -no-audio arg");
-			Assert.That (logged, Does.Contain ("-avd"), "Should contain -avd flag");
-			Assert.That (logged, Does.Contain ("Test_AVD"), "Should contain AVD name");
-		} finally {
-			DeleteDirectoryWithRetry (tempDir);
-		}
-	}
-
-	[Test]
+	[TestMethod]
 	public async Task CancellationToken_AbortsBoot ()
 	{
-		// Verify that cancelling the token during the polling phase causes
-		// BootEmulatorAsync to return promptly rather than blocking for the
-		// full BootTimeout duration.
 		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
 
 		try {
 			var devices = new List<AdbDeviceInfo> ();
 			var mockAdb = new MockAdbRunner (devices);
+			var pollingStarted = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
+			int deviceQueries = 0;
+			mockAdb.OnListDevices = () => {
+				if (Interlocked.Increment (ref deviceQueries) == 2)
+					pollingStarted.TrySetResult (true);
+			};
 
 			var runner = new EmulatorRunner (emuPath);
 			var options = new EmulatorBootOptions {
-				BootTimeout = TimeSpan.FromSeconds (30),
+				BootTimeout = TimeSpan.FromMinutes (5),
 				PollInterval = TimeSpan.FromMilliseconds (50),
 			};
 
 			using var cts = new CancellationTokenSource ();
-			cts.CancelAfter (TimeSpan.FromMilliseconds (300));
-
-			var sw = Stopwatch.StartNew ();
+			var boot = runner.BootEmulatorAsync ("Nonexistent_AVD", mockAdb, options, cts.Token);
 			try {
-				await runner.BootEmulatorAsync ("Nonexistent_AVD", mockAdb, options, cts.Token);
-				Assert.Fail ("Should have thrown OperationCanceledException");
-			} catch (OperationCanceledException) {
-				sw.Stop ();
-				// Should abort well before the 30s BootTimeout
-				Assert.That (sw.Elapsed.TotalSeconds, Is.LessThan (5),
-					"Cancellation should abort within a few seconds, not wait for full timeout");
+				await pollingStarted.Task.WaitAsync (TimeSpan.FromSeconds (30));
+				cts.Cancel ();
+				await Assert.ThrowsAsync<OperationCanceledException> (async () => await boot.WaitAsync (TimeSpan.FromSeconds (30)));
+			} finally {
+				cts.Cancel ();
 			}
 		} finally {
 			DeleteDirectoryWithRetry (tempDir);
 		}
 	}
 
-	[Test]
-	public async Task ColdBoot_PassesNoSnapshotLoad ()
-	{
-		// Verify that ColdBoot = true causes -no-snapshot-load to be passed.
-		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
-		var argsLogPath = Path.Combine (tempDir, "args.log");
-
-		if (OS.IsWindows) {
-			File.WriteAllText (emuPath, $"@echo off\r\necho %* > \"{argsLogPath}\"\r\nexit /b 0\r\n");
-		} else {
-			File.WriteAllText (emuPath, $"#!/bin/sh\necho \"$@\" > \"{argsLogPath}\"\nexit 0\n");
-		}
-
-		try {
-			var devices = new List<AdbDeviceInfo> ();
-			var mockAdb = new MockAdbRunner (devices);
-
-			var runner = new EmulatorRunner (emuPath);
-			var options = new EmulatorBootOptions {
-				BootTimeout = TimeSpan.FromMilliseconds (500),
-				PollInterval = TimeSpan.FromMilliseconds (50),
-				ColdBoot = true,
-			};
-
-			var result = await runner.BootEmulatorAsync ("Test_AVD", mockAdb, options);
-
-			Assert.IsFalse (result.Success, "Boot should time out");
-			Assert.IsTrue (await WaitForFileAsync (argsLogPath, TimeSpan.FromSeconds (5)), "The fake emulator should log its arguments");
-			var logged = File.ReadAllText (argsLogPath);
-			Assert.That (logged, Does.Contain ("-no-snapshot-load"), "ColdBoot should pass -no-snapshot-load");
-		} finally {
-			DeleteDirectoryWithRetry (tempDir);
-		}
-	}
-
-	[Test]
-	public void BootEmulatorAsync_NullAdbRunner_Throws ()
+	[TestMethod]
+	public async Task BootEmulatorAsync_NullAdbRunner_Throws ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
 
-		Assert.ThrowsAsync<ArgumentNullException> (() =>
+		await Assert.ThrowsExactlyAsync<ArgumentNullException> (() =>
 			runner.BootEmulatorAsync ("test", null!));
 	}
 
-	[Test]
-	public void BootEmulatorAsync_EmptyDeviceName_Throws ()
+	[TestMethod]
+	public async Task BootEmulatorAsync_EmptyDeviceName_Throws ()
 	{
 		var runner = new EmulatorRunner ("/fake/emulator");
 		var mockAdb = new MockAdbRunner (new List<AdbDeviceInfo> ());
 
-		Assert.ThrowsAsync<ArgumentException> (() =>
+		await Assert.ThrowsExactlyAsync<ArgumentException> (() =>
 			runner.BootEmulatorAsync ("", mockAdb));
 	}
 
-	[Test]
-	[Platform ("Linux,MacOsX")]
-	public void LaunchEmulator_SurvivesSigint ()
+	[TestMethod]
+	[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
+	public async Task LaunchEmulator_SurvivesSigint ()
 	{
 		var (tempDir, emuPath) = CreateFakeEmulatorSdk (keepRunning: true);
 		Process? process = null;
@@ -440,6 +428,9 @@ public class EmulatorRunnerTests
 			var runner = new EmulatorRunner (emuPath);
 			process = runner.LaunchEmulator ("TestAVD");
 
+			// Process.Start can return before the launcher shell installs its SIGINT trap.
+			Assert.IsTrue (await WaitForFileAsync (emuPath + ".ready", TimeSpan.FromSeconds (5)),
+				"The fake emulator should reach its entry point before SIGINT is sent");
 			Assert.IsFalse (process.HasExited, "Process should be running after launch");
 
 			// Send SIGINT to the emulator process
@@ -449,10 +440,7 @@ public class EmulatorRunnerTests
 			Assert.IsTrue (kill.WaitForExit (5000), "kill command should exit promptly");
 			Assert.AreEqual (0, kill.ExitCode, "kill -INT should succeed");
 
-			// Give the signal a moment to be delivered
-			Thread.Sleep (500);
-
-			Assert.IsFalse (process.HasExited, "Emulator process should survive SIGINT");
+			Assert.IsFalse (process.WaitForExit (500), "Emulator process should survive SIGINT");
 		} finally {
 			try { process?.Kill (); process?.WaitForExit (5000); } catch { }
 			process?.Dispose ();
@@ -460,7 +448,7 @@ public class EmulatorRunnerTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task InvalidEmulatorBinary_ReturnsLaunchFailed ()
 	{
 		var (tempDir, emuPath) = CreateFakeEmulatorSdk ();
@@ -486,14 +474,15 @@ public class EmulatorRunnerTests
 
 			Assert.IsFalse (result.Success);
 			Assert.AreEqual (EmulatorBootErrorKind.LaunchFailed, result.ErrorKind);
-			Assert.That (result.ErrorMessage, Does.Contain ("exited with code"));
+			Assert.IsNotNull (result.ErrorMessage);
+			Assert.Contains ("exited with code", result.ErrorMessage);
 		} finally {
 			Directory.Delete (tempDir, true);
 		}
 	}
 
-	[Test]
-	[Platform ("Linux,MacOsX")]
+	[TestMethod]
+	[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 	public void ShellQuote_EscapesSingleQuotes ()
 	{
 		var tempDir = Path.Combine (Path.GetTempPath (), $"emu-quote-test-{Path.GetRandomFileName ()}");
@@ -523,6 +512,19 @@ public class EmulatorRunnerTests
 
 	// --- Helpers ---
 
+	static void WriteEnvironmentProbe (string emulatorPath, string marker)
+	{
+		File.WriteAllText (emulatorPath, OS.IsWindows ? $"""
+			@echo off
+			(echo %EMULATOR_TEST_VALUE%&echo.%USERNAME%) > "{marker}"
+			echo TestAVD
+			""" : $"""
+			#!/bin/sh
+			printf '%s\n' "$EMULATOR_TEST_VALUE" "$HOME" > "{marker}"
+			echo TestAVD
+			""");
+	}
+
 	static (string tempDir, string emulatorPath) CreateFakeEmulatorSdk (bool keepRunning = false)
 	{
 		var tempDir = Path.Combine (Path.GetTempPath (), $"emu-boot-test-{Path.GetRandomFileName ()}");
@@ -535,7 +537,7 @@ public class EmulatorRunnerTests
 			var command = keepRunning ? "ping -n 60 127.0.0.1 >nul" : "exit /b 0";
 			File.WriteAllText (emuPath, $"@echo off\r\n{command}\r\n");
 		} else {
-			var command = keepRunning ? "sleep 60" : "exit 0";
+			var command = keepRunning ? "echo ready > \"$0.ready\"\nexec sleep 60" : "exit 0";
 			File.WriteAllText (emuPath, $"#!/bin/sh\n{command}\n");
 			var psi = ProcessUtils.CreateProcessStartInfo ("chmod", "+x", emuPath);
 			using var chmod = new Process { StartInfo = psi };

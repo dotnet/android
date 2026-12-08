@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>11.0.0</Version>
+    <!-- This opts in the test host, not the consumer compilations created by Compiler.cs. -->
+    <TargetFramework>$(DotNetStableTargetFramework)</TargetFramework>
+    <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <Import Project="..\..\Configuration.props" />
+  <Import Project="..\..\build-tools\scripts\MSTestReferences.projitems" />
+  <Import Project="..\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
+
+  <PropertyGroup>
+    <OutputPath>$(TestOutputDirectory)$(DotNetStableTargetFramework)\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" ReferenceOutputAssembly="False" />
+    <ProjectReference Include="..\..\src\Java.Interop\Java.Interop.csproj" />
+    <ProjectReference Include="..\..\src\generator\generator.csproj" />
+    <ProjectReference Include="..\..\src\Java.Interop.Tools.JavaCallableWrappers\Java.Interop.Tools.JavaCallableWrappers.csproj" />
+    <ProjectReference Include="..\..\src\Xamarin.Android.Tools.Bytecode\Xamarin.Android.Tools.Bytecode.csproj" />
+  </ItemGroup>
+
+  <!-- Reuse the shared Kotlin .class files from the kotlin-gradle fixture so we can exercise the
+       full class-parse -> XmlApiImporter -> generator pipeline against actual
+       Kotlin @JvmInline value classes (dotnet/java-interop#1431, Phase 2).
+       kotlin-gradle.targets embeds the top-level classes; sub-package classes are listed here. -->
+  <PropertyGroup>
+    <TestKotlinGradleResourcePrefix>generatortests.kotlin-gradle.</TestKotlinGradleResourcePrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\a\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetA.class" />
+    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\b\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetB.class" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="expected\**\*" />
+    <Compile Remove="TestInputs\**\*" />
+    <Compile Remove="expected.xaji\**\*" />
+    <Compile Remove="Tests-Core\**\*" />
+    <Compile Remove="SupportFiles\**\*" />
+    <Compile Include="SupportFiles\RegisterAttribute.cs" />
+    <Compile Include="..\..\src\Java.Interop.Tools.JavaCallableWrappers\Java.Interop.Tools.JavaCallableWrappers\Crc64Helper.cs" Link="Crc64Helper.cs" />
+    <None Include="expected\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="TestInputs\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="expected.xaji\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="SupportFiles\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Unit-Tests\CodeGeneratorExpectedResults\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Unit-Tests\EnumGeneratorExpectedResults\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="EnumGeneratorExpectedResults\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

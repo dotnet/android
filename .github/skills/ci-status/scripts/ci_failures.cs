@@ -1,7 +1,11 @@
 #!/usr/bin/env dotnet
+#:property TargetFramework=net11.0
+#:property EnableSourceLink=false
+#:property EnableSourceControlManagerQueries=false
 // Evidence-based failure analysis for one dnceng-public `dotnet-android` build.
 // This tool is read-only: it never retries Azure stages or mutates GitHub issues.
 //
+// Needs a .NET 11 SDK and `az login`.
 // Live:
 //   dotnet run ci_failures.cs -- --build-id N [--pr N] [--repo dotnet/android] [--format markdown|json]
 
@@ -17,6 +21,7 @@ using System.Text.RegularExpressions;
 const string ORG = "https://dev.azure.com/dnceng-public";
 const string PROJECT = "public";
 const string RES = "499b84ac-1321-427f-aa17-267ca6975798";
+var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
 
 string? buildId = null;
 string? pr = null;
@@ -47,7 +52,7 @@ if (format != "markdown" && format != "json") {
 	return 1;
 }
 
-if (string.IsNullOrEmpty (buildId)) {
+if (string.IsNullOrEmpty (buildId) || !buildId.All (char.IsAsciiDigit)) {
 	Console.Error.WriteLine ("usage: dotnet run ci_failures.cs -- --build-id N [--pr N] [--repo dotnet/android] [--format markdown|json]");
 	return 1;
 }
@@ -866,7 +871,12 @@ bool TouchesRuntime (List<string> files)
 	=> files.Any (file =>
 		file.StartsWith ("src/native/", StringComparison.Ordinal) ||
 		file.StartsWith ("src/Mono.Android/", StringComparison.Ordinal) ||
-		file.StartsWith ("external/Java.Interop/src/", StringComparison.Ordinal) ||
+		file.StartsWith ("src/Java.Interop", StringComparison.Ordinal) ||
+		file.StartsWith ("src/Xamarin.Android.Tools.AnnotationSupport/", StringComparison.Ordinal) ||
+		file.StartsWith ("src/Xamarin.Android.Tools.ApiXmlAdjuster/", StringComparison.Ordinal) ||
+		file.StartsWith ("src/Xamarin.Android.Tools.Bytecode/", StringComparison.Ordinal) ||
+		file.StartsWith ("src/Xamarin.SourceWriter/", StringComparison.Ordinal) ||
+		file.StartsWith ("src/utils/", StringComparison.Ordinal) ||
 		file.StartsWith ("src/monodroid/", StringComparison.Ordinal));
 
 string ExtractChangedPath (string message, List<string> files)
@@ -987,7 +997,7 @@ string [] Lines (string value)
 
 JsonNode? AzJson (string url)
 {
-	var (code, stdout, stderr) = Run ("az", "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
 	if (code != 0) {
 		Console.Error.WriteLine ($"az error {url}\n{Trunc (stderr, 500)}");
 		fetchErrors.Add ($"Azure request failed: {url}");
@@ -1021,7 +1031,7 @@ JsonArray AzPagedArray (string baseUrl)
 
 string AzText (string url)
 {
-	var (code, stdout, stderr) = Run ("az", "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
 	if (code != 0) {
 		Console.Error.WriteLine ($"az log error {url}\n{Trunc (stderr, 300)}");
 		return "";
@@ -1042,27 +1052,24 @@ static (int code, string stdout, string stderr) Run (string file, params string 
 		RedirectStandardOutput = true,
 		RedirectStandardError = true,
 		UseShellExecute = false,
+		InheritedHandles = [],
 	};
-	foreach (var arg in cliArgs)
-		psi.ArgumentList.Add (arg);
-	using var process = Process.Start (psi);
-	if (process is null)
-		return (-1, "", $"failed to start {file}");
-	var stdoutTask = process.StandardOutput.ReadToEndAsync ();
-	var stderrTask = process.StandardError.ReadToEndAsync ();
-	using var timeout = new CancellationTokenSource (TimeSpan.FromMinutes (5));
-	try {
-		process.WaitForExitAsync (timeout.Token).GetAwaiter ().GetResult ();
-	} catch (OperationCanceledException) {
-		if (!process.HasExited)
-			process.Kill (entireProcessTree: true);
-		Task.WhenAll (stdoutTask, stderrTask).GetAwaiter ().GetResult ();
-		return (-1, stdoutTask.Result, $"{stderrTask.Result}\n{file} timed out after 5 minutes.");
+	if (OperatingSystem.IsWindows () || OperatingSystem.IsLinux ())
+		psi.KillOnParentExit = true;
+	if (file.EndsWith (".cmd")) {
+		// Quote the args so cmd.exe does not treat & in URLs as an operator.
+		psi.FileName = "cmd.exe";
+		psi.Arguments = $"/d /c {file} " + string.Join (" ", cliArgs.Select (arg => $"\"{arg}\""));
+	} else {
+		foreach (var arg in cliArgs)
+			psi.ArgumentList.Add (arg);
 	}
-	Task.WhenAll (stdoutTask, stderrTask).GetAwaiter ().GetResult ();
-	string stdout = stdoutTask.Result;
-	string stderr = stderrTask.Result;
-	return (process.ExitCode, stdout, stderr);
+	try {
+		var result = Process.RunAndCaptureText (psi, TimeSpan.FromMinutes (5));
+		return (result.ExitStatus.ExitCode, result.StandardOutput, result.StandardError);
+	} catch (TimeoutException) {
+		return (-1, "", $"{file} timed out after 5 minutes.");
+	}
 }
 
 static JsonArray GetArray (JsonNode? root, string key)

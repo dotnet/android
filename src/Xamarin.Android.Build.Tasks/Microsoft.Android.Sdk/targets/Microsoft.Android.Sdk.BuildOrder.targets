@@ -10,17 +10,22 @@ properties that determine build ordering.
 
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
+  <!-- Run PreBuildEvent after cleanup, but before Android targets read AndroidManifest.xml (XA1018). -->
   <PropertyGroup>
     <_AndroidBuildDependsOn>
+      _SetupMSBuildAllProjects;
+      _CreatePropertiesCache;
+      _CleanIntermediateIfNeeded;
+      BeforeBuild;
+      BuildOnlySettings;
+      PrepareForBuild;
+      PreBuildEvent;
       _ValidateLinkMode;
       _CheckNonIdealConfigurations;
-      _SetupMSBuildAllProjects;
       _SetupDesignTimeBuildForBuild;
       AndroidPrepareForBuild;
       _BuildAndroidGradleProjects;
       _CategorizeAndroidLibraries;
-      _CreatePropertiesCache;
-      _CleanIntermediateIfNeeded;
       _CheckProjectItems;
       _CheckForContent;
       _CheckForObsoleteFrameworkAssemblies;
@@ -86,7 +91,6 @@ properties that determine build ordering.
       _PrepareAssemblies;
       _ResolveSatellitePaths;
       _CheckApkPerAbiFlag;
-      _LintChecks;
       _IncludeNativeSystemLibraries;
       _AndroidGenerateCoreClrBootstrap;
       _CheckGoogleSdkRequirements;
@@ -152,10 +156,14 @@ properties that determine build ordering.
 
   <PropertyGroup>
     <CoreResolveReferencesDependsOn>
+      _SetupMSBuildAllProjects;
       _CreatePropertiesCache;
+      _CleanIntermediateIfNeeded;
       _SeparateAppExtensionReferences;
       $(ResolveReferencesDependsOn);
       _AddAndroidCustomMetaData;
+      _BuildAndroidGradleProjects;
+      _CategorizeAndroidLibraries;
       _ResolveAars;
     </CoreResolveReferencesDependsOn>
     <ResolveReferencesDependsOn>
@@ -231,7 +239,6 @@ properties that determine build ordering.
       _ExtractAar;
     </_ResolveLibraryProjectsDependsOn>
     <_CompileBindingJavaDependsOnTargets>
-      _AdjustJavacVersionArguments;
       _GetLibraryImports;
       _DetermineBindingJavaLibrariesToCompile;
       _GetJavaPlatformJar;

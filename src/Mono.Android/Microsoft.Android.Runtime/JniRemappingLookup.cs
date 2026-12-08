@@ -137,10 +137,12 @@ static class JniRemappingLookup
 		public uint                              fields;
 	}
 
+	[ExtendedLayout (ExtendedLayoutKind.CStruct)]
 	readonly struct NativeBinaryBlobPayload
 	{
-		public readonly IntPtr data;
-		public readonly uint size;
+		// SAFETY: Descriptor fields copy scalar values; reading the native body retains Initialize's caller contract.
+		public safe readonly IntPtr data;
+		public safe readonly uint size;
 
 		public bool IsValid () => data != IntPtr.Zero && size >= HeaderSize && size <= 256 * 1024 * 1024;
 	}
@@ -148,6 +150,8 @@ static class JniRemappingLookup
 	static byte* table;
 	static uint size;
 	static readonly ConcurrentDictionary<string, string> reverseTypes = new (StringComparer.Ordinal);
+	static readonly ConcurrentDictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> reverseTypesBySpan =
+		reverseTypes.GetAlternateLookup<ReadOnlySpan<char>> ();
 
 	static NativeJniRemappingHeader Header => new (Data);
 
@@ -295,7 +299,7 @@ static class JniRemappingLookup
 
 		if (useReplacementTypes && Logger.LogAssembly) {
 			var message = $"Remapping type `{jniSimpleReference}` to one of {{ `{replacements [0]}`, `{replacements [1]}` }}";
-			Logger.Log (LogLevel.Debug, "monodroid-assembly", message);
+			Logger.Log (LogLevel.Debug, "DOTNET-assembly", message);
 		}
 
 		return replacements;
@@ -333,8 +337,24 @@ static class JniRemappingLookup
 			if (!RuntimeFeature.JniRemapping || jniSimpleReference is null || table == null || jniSimpleReference.Length == 0)
 				return null;
 
-			string replacement = reverseTypes.GetOrAdd (jniSimpleReference, static source => LookupReverseType (source));
-			return string.Equals (replacement, jniSimpleReference, StringComparison.Ordinal) ? null : replacement;
+			return GetReverseType (jniSimpleReference.AsSpan ());
+		}
+	}
+
+	internal static string? GetReverseType (scoped ReadOnlySpan<char> jniSimpleReference)
+	{
+		unsafe {
+			// SAFETY: the cache factory reads the retained native table and copies any matched string to managed storage; the input is a bounded managed span.
+			if (!RuntimeFeature.JniRemapping || table == null || jniSimpleReference.IsEmpty)
+				return null;
+
+			if (reverseTypesBySpan.TryGetValue (jniSimpleReference, out var replacement)) {
+				return replacement.AsSpan ().SequenceEqual (jniSimpleReference) ? null : replacement;
+			}
+
+			string name = jniSimpleReference.ToString ();
+			replacement = reverseTypes.GetOrAdd (name, static source => LookupReverseType (source));
+			return replacement.AsSpan ().SequenceEqual (jniSimpleReference) ? null : replacement;
 		}
 	}
 
@@ -458,7 +478,7 @@ static class JniRemappingLookup
 				var message = $"Remapping method `{sourceType}.{jniMethodName}{jniMethodSignature}` to " +
 					$"`{targetType}.{targetName}{effectiveTargetSignature}`; " +
 					$"param-count: {paramCount}; instance-to-static? {isStatic}";
-				Logger.Log (LogLevel.Debug, "monodroid-assembly", message);
+				Logger.Log (LogLevel.Debug, "DOTNET-assembly", message);
 			}
 
 			return ret;
@@ -498,7 +518,7 @@ static class JniRemappingLookup
 			if (Logger.LogAssembly) {
 				var message = $"Remapping field `{jniSourceType}.{jniFieldName}:{jniFieldSignature}` to " +
 					$"`{targetType}.{targetName}:{targetSignature}`";
-				Logger.Log (LogLevel.Debug, "monodroid-assembly", message);
+				Logger.Log (LogLevel.Debug, "DOTNET-assembly", message);
 			}
 
 			return new JniRuntime.ReplacementFieldInfo {
