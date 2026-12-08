@@ -14,26 +14,17 @@ namespace Java.Interop {
 		const DynamicallyAccessedMemberTypes Constructors = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
 		const JniObjectReferenceOptions DisposeSource = JniObjectReferenceOptions.CopyAndDispose & ~JniObjectReferenceOptions.Copy;
 
-		// This object-returning table serves non-generic and nullable conversions; FromJniHandle<T> bypasses it for non-nullable primitives.
 		static Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>> JniHandleConverters = new Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>>() {
-			{ typeof (bool), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (bool),
-				static r => unsafe (JniBoxedValue.TryGetBooleanValue (r, out bool v)) ? v : null)) },
-			{ typeof (byte), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (byte),
-				static r => unsafe (JniBoxedValue.TryGetByteValue (r, out byte v)) ? v : null)) },
-			{ typeof (sbyte), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (sbyte),
-				static r => unsafe (JniBoxedValue.TryGetSByteValue (r, out sbyte v)) ? v : null)) },
-			{ typeof (char), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (char),
-				static r => unsafe (JniBoxedValue.TryGetCharValue (r, out char v)) ? v : null)) },
-			{ typeof (short), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (short),
-				static r => unsafe (JniBoxedValue.TryGetShortValue (r, out short v)) ? v : null)) },
-			{ typeof (int), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (int),
-				static r => unsafe (JniBoxedValue.TryGetIntValue (r, out int v)) ? v : null)) },
-			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (long),
-				static r => unsafe (JniBoxedValue.TryGetLongValue (r, out long v)) ? v : null)) },
-			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (float),
-				static r => unsafe (JniBoxedValue.TryGetFloatValue (r, out float v)) ? v : null)) },
-			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (double),
-				static r => unsafe (JniBoxedValue.TryGetDoubleValue (r, out double v)) ? v : null)) },
+			// SAFETY: converters receive a live handle together with its owned transfer.
+			{ typeof (bool), (handle, transfer) => unsafe (FromBoxedPrimitive<bool> (handle, transfer)) },
+			{ typeof (byte), (handle, transfer) => unsafe (FromBoxedPrimitive<byte> (handle, transfer)) },
+			{ typeof (sbyte), (handle, transfer) => unsafe (FromBoxedPrimitive<sbyte> (handle, transfer)) },
+			{ typeof (char), (handle, transfer) => unsafe (FromBoxedPrimitive<char> (handle, transfer)) },
+			{ typeof (short), (handle, transfer) => unsafe (FromBoxedPrimitive<short> (handle, transfer)) },
+			{ typeof (int), (handle, transfer) => unsafe (FromBoxedPrimitive<int> (handle, transfer)) },
+			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive<long> (handle, transfer)) },
+			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive<float> (handle, transfer)) },
+			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive<double> (handle, transfer)) },
 			{ typeof (string), (handle, transfer) => {
 				using (var value = new Java.Lang.String (handle, transfer | JniHandleOwnership.DoNotRegister))
 					return value.ToString ();
@@ -41,15 +32,29 @@ namespace Java.Interop {
 		};
 
 		/// <safety>
-		/// <paramref name="handle"/> must be a live current-thread JNI object reference. Own the indicated
-		/// transfer; it is consumed on success, fallback, and failure.
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed.
 		/// </safety>
-		static unsafe object? FromBoxedPrimitive (IntPtr handle, JniHandleOwnership transfer, Type target, Func<JniObjectReference, object?> tryGetValue)
+		static unsafe object? FromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer)
 		{
-			object? value;
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to the fallback.
+			if (unsafe (TryFromBoxedPrimitive (handle, transfer, out T? value)))
+				return value;
+
+			// Not the matching Java type (e.g. java.lang.Integer read as bool): convert through the peer's IConvertible.
+			return Convert.ChangeType (Java.Lang.Object.GetObject (handle, transfer), typeof (T), CultureInfo.InvariantCulture);
+		}
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread. Own the indicated
+		/// <paramref name="transfer"/>; it is consumed when this returns <see langword="true"/> or throws, and kept otherwise.
+		/// </safety>
+		static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
+		{
+			bool read;
 			try {
-				// Borrow the reference; ownership stays with transfer.
-				value = tryGetValue (new JniObjectReference (handle));
+				// SAFETY: the caller keeps handle live; the read only borrows it.
+				read = unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
 			} catch {
 				// SAFETY: the caller's transfer contract covers handle.
 				unsafe {
@@ -57,18 +62,13 @@ namespace Java.Interop {
 				}
 				throw;
 			}
-
-			if (value != null) {
+			if (read) {
 				// SAFETY: the caller's transfer contract covers handle.
 				unsafe {
 					JNIEnv.DeleteRef (handle, transfer);
 				}
-				return value;
 			}
-
-			// The Java type does not match (e.g. java.lang.Integer read as bool); convert through the peer's IConvertible.
-			var peer = Java.Lang.Object.GetObject (handle, transfer);
-			return Convert.ChangeType (peer, target, CultureInfo.InvariantCulture);
+			return read;
 		}
 
 		static Func<IntPtr, JniHandleOwnership, object?>? GetJniHandleConverter (Type? target)
@@ -107,80 +107,13 @@ namespace Java.Interop {
 			return null;
 		}
 
-		// Lambdas capturing locals live in helpers so GetJniHandleConverter doesn't allocate a closure on every call.
+		// Capturing lambdas live in helpers; captured locals would make GetJniHandleConverter allocate a closure on every call.
 		static Func<IntPtr, JniHandleOwnership, object?> GetNullableConverter (Func<IntPtr, JniHandleOwnership, object?> converter)
 			=> (h, t) => h == IntPtr.Zero ? null : converter (h, t);
 
 		static Func<IntPtr, JniHandleOwnership, object?> GetArrayConverter (Type? elementType)
 			// SAFETY: conversion supplies h's live array reference and t's owned transfer.
-			=> (h, t) => unsafe(JNIEnv.GetArray (h, t, elementType));
-
-		/// <safety>
-		/// <paramref name="handle"/> must be a live current-thread JNI object reference. Own the indicated
-		/// transfer; it is consumed when this returns <see langword="true"/> or throws, and retained otherwise.
-		/// </safety>
-		static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, out T? value)
-		{
-			bool found;
-			try {
-				// SAFETY: the caller keeps handle live; it is borrowed for the read.
-				found = unsafe (TryGetBoxedPrimitive (new JniObjectReference (handle), out value));
-			} catch {
-				// SAFETY: the caller's transfer contract covers handle.
-				unsafe {
-					JNIEnv.DeleteRef (handle, transfer);
-				}
-				throw;
-			}
-			if (found) {
-				// SAFETY: the caller's transfer contract covers handle.
-				unsafe {
-					JNIEnv.DeleteRef (handle, transfer);
-				}
-			}
-			return found;
-		}
-
-		/// <safety>
-		/// <paramref name="reference"/> must be a live current-thread JNI object reference; it is borrowed.
-		/// </safety>
-		// The typeof checks are folded per value-type T, and (T)(object) is not boxed after specialization.
-		static unsafe bool TryGetBoxedPrimitive<T> (JniObjectReference reference, out T? value)
-		{
-			bool found;
-			if (typeof (T) == typeof (bool)) {
-				found = unsafe (JniBoxedValue.TryGetBooleanValue (reference, out bool v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (byte)) {
-				found = unsafe (JniBoxedValue.TryGetByteValue (reference, out byte v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (sbyte)) {
-				found = unsafe (JniBoxedValue.TryGetSByteValue (reference, out sbyte v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (char)) {
-				found = unsafe (JniBoxedValue.TryGetCharValue (reference, out char v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (short)) {
-				found = unsafe (JniBoxedValue.TryGetShortValue (reference, out short v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (int)) {
-				found = unsafe (JniBoxedValue.TryGetIntValue (reference, out int v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (long)) {
-				found = unsafe (JniBoxedValue.TryGetLongValue (reference, out long v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (float)) {
-				found = unsafe (JniBoxedValue.TryGetFloatValue (reference, out float v));
-				value = (T) (object) v;
-			} else if (typeof (T) == typeof (double)) {
-				found = unsafe (JniBoxedValue.TryGetDoubleValue (reference, out double v));
-				value = (T) (object) v;
-			} else {
-				value = default;
-				return false;
-			}
-			return found;
-		}
+			=> (h, t) => unsafe (JNIEnv.GetArray (h, t, elementType));
 
 		static Func<IntPtr, JniHandleOwnership, object?>? GetGenericCollectionConverter (Type target)
 		{
@@ -378,8 +311,9 @@ namespace Java.Interop {
 				return default (T);
 			}
 
-			// Boxed primitives are immutable, so reading the value directly matches converting an interned peer.
-			// SAFETY: the caller's contract keeps handle live and grants its transfer, which is retained on false.
+			// A java.lang box gives the same primitive whether or not it has an interned peer, so read it
+			// directly: no peer lookup, peer, global reference, or managed box.
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to the paths below.
 			if (typeof (T).IsPrimitive && unsafe (TryFromBoxedPrimitive (handle, transfer, out T? primitive))) {
 				set = true;
 				return primitive;

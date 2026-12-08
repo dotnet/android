@@ -300,7 +300,6 @@
     <Compile Include="Java.Interop\IAndroidCallableWrapper.cs" />
     <Compile Include="Java.Interop\IJavaObjectEx.cs" />
     <Compile Include="Java.Interop\JavaConvert.cs" />
-    <Compile Include="Java.Interop\JniBoxedValue.cs" />
     <Compile Include="Java.Interop\JavaInterfaceDefaultMethodAttribute.cs" />
     <Compile Include="Java.Interop\JavaLibraryReferenceAttribute.cs" />
     <Compile Include="Java.Interop\JavaLocationException.cs" />
@@ -308,6 +307,7 @@
     <Compile Include="Java.Interop\JavaPeerCallbackFormatAttribute.cs" />
     <Compile Include="Java.Interop\JavaPeerProxy.cs" />
     <Compile Include="Java.Interop\JavaTypeParametersAttribute.cs" />
+    <Compile Include="Java.Interop\JniBoxedValue.cs" />
     <Compile Include="Java.Interop\JniMarshalTyped.cs" />
     <Compile Include="Java.Interop\Runtime.cs" />
     <Compile Include="Java.Interop\SafeArrayFactory.cs" />
