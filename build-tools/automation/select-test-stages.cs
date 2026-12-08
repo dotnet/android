@@ -16,7 +16,8 @@
 // This is a trial; to roll it back, remove the call in azure-pipelines-public.yaml
 // and set `selectTestsFromOutputs: false` for the mac build.
 //
-//   git diff --name-only -z HEAD^1 HEAD |//   dotnet run build-tools/automation/select-test-stages.cs hash bin Release TestRelease > base.txt
+//   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs
+//   dotnet run build-tools/automation/select-test-stages.cs hash bin Release TestRelease > base.txt
 //   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs outputs base.txt head.txt
 
 using System.Text;
@@ -262,7 +263,8 @@ string[] testTimeSources = [
 	"src/workloads/",
 ];
 
-string[] hashExcludedExtensions = [".binlog", ".log"];
+// PDBs change whenever source lines move; they do not affect test behavior.
+string[] hashExcludedExtensions = [".binlog", ".log", ".pdb"];
 // Workload install records are rewritten with a timestamp by every build.
 string[] hashExcludedDirectories = ["/metadata/workloads/"];
 
@@ -303,15 +305,56 @@ int Hash (string root, string[] dirs)
 		.Where (f => !hashExcludedExtensions.Contains (Path.GetExtension (f), StringComparer.OrdinalIgnoreCase))
 		.Where (f => !hashExcludedDirectories.Any (d => f.Replace ('\\', '/').Contains (d, StringComparison.OrdinalIgnoreCase)))
 		.AsParallel ()
-		.Select (f => {
-			using var stream = File.OpenRead (f);
-			return $"{Convert.ToHexStringLower (System.Security.Cryptography.SHA256.HashData (stream))}\t{Path.GetRelativePath (root, f).Replace ('\\', '/')}";
-		})
+		.Select (f => $"{HashFile (f)}\t{Path.GetRelativePath (root, f).Replace ('\\', '/')}")
 		.OrderBy (l => l [65..], StringComparer.Ordinal)
 		.ToList ();
 	foreach (var line in lines)
 		Console.WriteLine (line);
 	return 0;
+}
+
+// Managed assemblies are hashed without the fields that a deterministic build derives
+// from the PDB (debug directory, MVID, timestamp, checksum, strong-name signature), so
+// changes that only move source lines, such as comments, do not count as changes.
+string HashFile (string path)
+{
+	var bytes = File.ReadAllBytes (path);
+	var ext = Path.GetExtension (path);
+	if (ext.Equals (".dll", StringComparison.OrdinalIgnoreCase) || ext.Equals (".exe", StringComparison.OrdinalIgnoreCase))
+		ClearPdbDerivedFields (bytes);
+	return Convert.ToHexStringLower (System.Security.Cryptography.SHA256.HashData (bytes));
+}
+
+void ClearPdbDerivedFields (byte[] bytes)
+{
+	try {
+		using var pe = new System.Reflection.PortableExecutable.PEReader (new MemoryStream (bytes, writable: false));
+		var headers = pe.PEHeaders;
+		if (!pe.HasMetadata || headers.PEHeader is not {} peHeader || headers.CorHeader is not {} corHeader)
+			return;
+		var ranges = new List<(int Start, int Length)> {
+			(headers.CoffHeaderStartOffset + 4, 4), // TimeDateStamp
+			(headers.PEHeaderStartOffset + 64, 4),  // CheckSum
+		};
+		if (headers.TryGetDirectoryOffset (corHeader.StrongNameSignatureDirectory, out var signature))
+			ranges.Add ((signature, corHeader.StrongNameSignatureDirectory.Size));
+		if (headers.TryGetDirectoryOffset (peHeader.DebugTableDirectory, out var debugTable)) {
+			ranges.Add ((debugTable, peHeader.DebugTableDirectory.Size));
+			foreach (var entry in pe.ReadDebugDirectory ())
+				ranges.Add ((entry.DataPointer, entry.DataSize));
+		}
+		var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader (pe);
+		var mvid = metadata.GetModuleDefinition ().Mvid;
+		if (!mvid.IsNil) {
+			int index = System.Reflection.Metadata.Ecma335.MetadataTokens.GetHeapOffset (mvid);
+			ranges.Add ((headers.MetadataStartOffset + System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetHeapMetadataOffset (metadata, System.Reflection.Metadata.Ecma335.HeapIndex.Guid) + (index - 1) * 16, 16));
+		}
+		foreach (var (start, length) in ranges)
+			if (start >= 0 && length > 0 && start + length <= bytes.Length)
+				Array.Clear (bytes, start, length);
+	} catch (BadImageFormatException) {
+		// Not a managed assembly; hash it as is.
+	}
 }
 
 List<string> DiffOutputs (string baseHashes, string headHashes)
