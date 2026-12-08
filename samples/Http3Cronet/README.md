@@ -88,7 +88,7 @@ Not verified:
 | `AutomaticDecompression` | ⚠️ always on | Cronet always decodes gzip/deflate (and Brotli when `EnableBrotli`) and hides `Content-Encoding`. |
 | `AllowAutoRedirect`, `MaxAutomaticRedirections`, method rewrite | ✅ | Implemented in managed code by starting a new `UrlRequest`, so cookies and `Authorization` are recomputed per origin. A surfaced 3xx has an empty body, because Cronet cannot read redirect bodies. |
 | `UseCookies` / `CookieContainer` | ✅ | Managed; Cronet's own cookie store is not used. |
-| `Proxy` / `UseProxy` | ❌ with Cronet 119 | The proxy API only exists in newer Cronet, which can't be restored from the repository feeds (see below). |
+| `Proxy` / `UseProxy` | ❌ not implemented (Cronet 119 API) | Not a general Cronet limitation: newer Cronet has a public proxy API, but the 119 API bindings compiled against here (for both providers) don't include it, and newer bindings can't be restored from the repository feeds (see below). Proxy behavior was not tested with either provider. |
 | `Credentials`, `PreAuthenticate`, NTLM/Negotiate | ❌ | Not exposed by Cronet's public API. Basic/Bearer via headers works. |
 | `ClientCertificates` | ❌ | No client-certificate API in public Cronet. |
 | `SslProtocols`, `CipherSuitesPolicy`, `CheckCertificateRevocationList` | ❌ | Chromium controls TLS; QUIC always uses TLS 1.3. |
