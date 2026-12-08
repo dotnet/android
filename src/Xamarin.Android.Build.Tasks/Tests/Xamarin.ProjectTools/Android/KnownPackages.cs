@@ -4,14 +4,16 @@ namespace Xamarin.ProjectTools
 {
 	public static class KnownPackages
 	{
-		/// <summary>
-		/// The workload sets $(MicrosoftAndroidPackageVersion) only for the current .NET version.
-		/// </summary>
-		public static Package MicrosoftAndroid = new Package {
+		static readonly Lazy<Package> microsoftAndroid = new (() => new Package {
 			Id = "Microsoft.Android",
-			Version = "$(MicrosoftAndroidPackageVersion)",
-			Condition = "'$(MicrosoftAndroidPackageVersion)' != ''",
-		};
+			Version = TestEnvironment.MicrosoftAndroidPackageVersion,
+			Condition = "'$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0'))",
+		});
+
+		/// <summary>
+		/// References the built Microsoft.Android library pack for net12.0+ Android projects.
+		/// </summary>
+		public static Package MicrosoftAndroid => microsoftAndroid.Value;
 		public static Package XamarinAndroidXWear = new Package {
 			Id = "Xamarin.AndroidX.Wear",
 			Version = "1.2.0.5"

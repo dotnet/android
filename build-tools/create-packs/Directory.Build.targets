@@ -57,87 +57,45 @@
 
   <Target Name="CreateAllPacks"
       DependsOnTargets="DeleteExtractedWorkloadPacks;_SetGlobalProperties;GetXAVersionInfo;_CleanNuGetDirectory;_CreateItemGroups;_CreateLibraryPacks">
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.NET.Sdk.Android.binlog&quot; &quot;$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.Android.proj&quot;" />
     <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.Android.Templates.binlog&quot; &quot;$(XamarinAndroidSourcePath)src\Microsoft.Android.Templates\Microsoft.Android.Templates.csproj&quot;" />
     <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_GlobalProperties, ' ') -p:IsPacking=true &quot;$(_BinlogPrefix)Xamarin.Android.Tools.AndroidSdk.binlog&quot; &quot;$(XamarinAndroidSourcePath)src\Xamarin.Android.Tools.AndroidSdk\Xamarin.Android.Tools.AndroidSdk.csproj&quot;" />
-    <ReplaceFileContents
-        SourceFile="vs-workload.in.props"
-        DestinationFile="$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\vs-workload.props"
-        Replacements="@PACK_VERSION_LONG@=$(AndroidPackVersionLong);@PACK_VERSION_SHORT@=$(AndroidMSIVersion);@WORKLOAD_VERSION@=$(AndroidMSIVersion);@VSMAN_VERSION@=$(DotNetTargetFramework)"
-    />
   </Target>
 
   <Target Name="ExtractWorkloadPacks"
-      DependsOnTargets="DeleteExtractedWorkloadPacks;_GetDefaultPackageVersion">
+      DependsOnTargets="DeleteExtractedWorkloadPacks;PatchDotNetSdk;InstallBundledAndroidWorkload">
     <ItemGroup>
-      <_WLManifest Include="$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\Microsoft.NET.Sdk.Android.Manifest-*.nupkg" />
+      <_LibraryPack Include="$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\Microsoft.Android*.nupkg"
+          Exclude="$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\*.symbols.nupkg;$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\Microsoft.Android.Templates.*.nupkg" />
+      <_TemplatesPack Include="$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\Microsoft.Android.Templates.*.nupkg" />
     </ItemGroup>
-    <PropertyGroup>
-      <_SdkManifestsFolder>$(DotNetPreviewPath)sdk-manifests\$(DotNetSdkManifestsFolder)\</_SdkManifestsFolder>
-    </PropertyGroup>
-    <Unzip
-        SourceFiles="@(_WLManifest)"
-        DestinationFolder="$(_SdkManifestsFolder)temp"
+    <Error Condition=" '@(_LibraryPack->Count())' == '0' " Text="No Microsoft.Android library packs were found in '$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned'." />
+    <Error Condition=" '@(_TemplatesPack->Count())' != '1' " Text="Expected exactly one Microsoft.Android.Templates package in '$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned', found @(_TemplatesPack->Count())." />
+    <Copy
+        SourceFiles="@(_LibraryPack)"
+        DestinationFiles="@(_LibraryPack->'$(DotNetPreviewPath)library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')"
     />
-    <!-- The .nupkg contains the files under /data/, so we need to move them -->
-    <ItemGroup>
-      <_WLExtractedFiles Include="$(_SdkManifestsFolder)temp\LICENSE.TXT" />
-      <_WLExtractedFiles Include="$(_SdkManifestsFolder)temp\data\*" />
-      <_WLExtractedLocalizationFiles Include="$(_SdkManifestsFolder)temp\data\localize\*" />
-    </ItemGroup>
-    <Move SourceFiles="@(_WLExtractedFiles)" DestinationFolder="$(_SdkManifestsFolder)microsoft.net.sdk.android\$(AndroidPackVersionLong)\" />
-    <MakeDir Directories="$(_SdkManifestsFolder)microsoft.net.sdk.android\$(AndroidPackVersionLong)\localize\" />
-    <Move SourceFiles="@(_WLExtractedLocalizationFiles)" DestinationFolder="$(_SdkManifestsFolder)microsoft.net.sdk.android\$(AndroidPackVersionLong)\localize\" />
-    <RemoveDir Directories="$(_SdkManifestsFolder)temp\" />
-    <!--
-      Reset timestamps to "now" on the local agent. The zip entries inside
-      Microsoft.NET.Sdk.Android.Manifest-*.nupkg carry the pack agent's local
-      clock, which on the dnceng-public ACES_VM_SharedPool_Tahoe macOS pool
-      can be ~5 hours ahead of the test agent. If we leave the extracted
-      mtimes as-is, $(MSBuildAllProjects) imports WorkloadManifest.targets
-      with a future mtime and every Android incremental target re-runs on
-      subsequent builds, breaking "target should be skipped" assertions.
-    -->
-    <ItemGroup>
-      <_WLExtractedDestFiles Include="$(_SdkManifestsFolder)microsoft.net.sdk.android\$(AndroidPackVersionLong)\**\*" />
-    </ItemGroup>
-    <Touch Files="@(_WLExtractedDestFiles)" />
-
-    <!-- Parse NuGet.config -->
-    <XmlPeek
-        XmlInputPath="$(XamarinAndroidSourcePath)NuGet.config"
-        Query="/configuration/packageSources/add/@value">
-      <Output TaskParameter="Result" ItemName="_NuGetSources" />
-    </XmlPeek>
-
-    <!-- dotnet workload install android -->
     <PropertyGroup>
-      <_TempDirectory>$(IntermediateOutputPath).xa-workload-temp-$([System.IO.Path]::GetRandomFileName())</_TempDirectory>
+      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
     </PropertyGroup>
-    <ItemGroup>
-      <_NuGetSources Include="$(OutputPath.TrimEnd('\'))" />
-      <_InstallArguments Include="android" />
-      <_InstallArguments Include="--skip-manifest-update" />
-      <_InstallArguments Include="--skip-sign-check" />
-      <_InstallArguments Include="--verbosity diag" />
-      <_InstallArguments Include="--source &quot;%(_NuGetSources.Identity)&quot;" />
-      <_InstallArguments Include="--temp-dir &quot;$(_TempDirectory)&quot;" />
-    </ItemGroup>
-    <MakeDir Directories="$(_TempDirectory);$(BuildOutputDirectory)lib\sdk-manifests" />
+    <MakeDir Directories="$(_DotNetCliHome)" />
     <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; workload install @(_InstallArguments, ' ')"
-        WorkingDirectory="$(_TempDirectory)"
+        Command="&quot;$(DotNetPreviewTool)&quot; new uninstall Microsoft.Android.Templates"
+        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
+        IgnoreExitCode="true"
+        IgnoreStandardErrorWarningFormat="true"
+        StandardOutputImportance="low"
+        StandardErrorImportance="low"
     />
-    <RemoveDir Directories="$(_TempDirectory)" />
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;@(_TemplatesPack)&quot; --force"
+        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
+    />
   </Target>
 
   <Target Name="DeleteExtractedWorkloadPacks" >
     <ItemGroup>
-      <_PackFoldersToDelete Include="$(DotNetPreviewPath)metadata" />
-      <_PackFoldersToDelete Include="$(DotNetPreviewPath)sdk-manifests\$(DotNetSdkManifestsFolder)\workloadsets" />
-      <_PackFoldersToDelete Include="$(DotNetPreviewPath)sdk-manifests\$(DotNetSdkManifestsFolder)\microsoft.net.sdk.android" />
       <_PackFoldersToDelete Include="$(DotNetPreviewPath)library-packs" />
-      <_PackFoldersToDelete Include="$(DotNetPreviewPath)template-packs" />
+      <_PackFoldersToDelete Include="$(BuildOutputDirectory)lib\sdk-manifests" />
     </ItemGroup>
     <!-- Local builds reuse the same package version, so remove the extracted copies NuGet would otherwise reuse. -->
     <PropertyGroup>

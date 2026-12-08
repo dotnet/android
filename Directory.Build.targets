@@ -35,7 +35,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)src\utils\NullableAttributes.cs" Visible="false" />
   </ItemGroup>
 
-  <!-- The android workload sets $(MicrosoftAndroidPackageVersion) for the current .NET version -->
+  <!-- Reference the built Microsoft.Android library pack for net12.0+ Android projects in this repo -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0')) and '$(MicrosoftAndroidPackageVersion)' == '' and Exists('$([MSBuild]::EnsureTrailingSlash(&quot;$(NetCoreRoot)&quot;))library-packs') ">
+    <MicrosoftAndroidPackageVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.String]::Join(';', $([System.IO.Directory]::GetFiles('$([MSBuild]::EnsureTrailingSlash(&quot;$(NetCoreRoot)&quot;))library-packs', 'microsoft.android.*.nupkg')))), '(?&lt;=[/\\]microsoft\.android\.)\d[^;]*?(?=\.nupkg(?:;|$))').Value)</MicrosoftAndroidPackageVersion>
+  </PropertyGroup>
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(MicrosoftAndroidPackageVersion)' != '' and '@(PackageReference->WithMetadataValue('Identity', 'Microsoft.Android'))' == '' ">
     <PackageReference Include="Microsoft.Android" Version="$(MicrosoftAndroidPackageVersion)" />
   </ItemGroup>

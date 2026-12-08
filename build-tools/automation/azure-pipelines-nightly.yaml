@@ -408,27 +408,30 @@ stages:
       parameters:
         installApkDiff: false
 
+    ### Extract .dll, .exe, .pdb files from the .NET 12 library packs for APIScan.
     - pwsh: |
-        $previousVersion = (& "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/dotnet/dotnet.exe" msbuild "$(System.DefaultWorkingDirectory)/eng/Versions.props" -nologo -getProperty:AndroidNetPreviousVersion | Out-String).Trim()
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        # An empty or malformed value would make the exclusion below drop every pack from the scan.
-        if ($previousVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
-          Write-Host "##vso[task.logissue type=error]Unexpected AndroidNetPreviousVersion: '$previousVersion'"
-          exit 1
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $libraryPacks = "$(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\library-packs"
+        $targetFolder = "$(Agent.TempDirectory)\T"
+        New-Item -ItemType Directory -Force -Path $targetFolder | Out-Null
+        $packs = @(Get-ChildItem -Path $libraryPacks -Filter "microsoft.android*.nupkg" -File)
+        if ($packs.Count -eq 0) {
+          throw "No Microsoft.Android library packs were found in '$libraryPacks'."
         }
-        Write-Host "##vso[task.setvariable variable=AndroidNetPreviousVersion]$previousVersion"
-      displayName: Read previous .NET for Android pack version
-
-    ### Copy .dll, .exe, .pdb files for APIScan, excluding the previous-major workload.
-    - task: CopyFiles@2
+        foreach ($pack in $packs) {
+          $zip = [IO.Compression.ZipFile]::OpenRead($pack.FullName)
+          try {
+            foreach ($entry in $zip.Entries) {
+              if ($entry.Name -and ($entry.Name.EndsWith(".dll") -or $entry.Name.EndsWith(".exe") -or $entry.Name.EndsWith(".pdb"))) {
+                $dest = Join-Path $targetFolder $entry.Name
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+        }
       displayName: Collect Files for APIScan
-      inputs:
-        Contents: |
-          $(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\**\?(*.dll|*.exe|*.pdb)
-          !$(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\packs\Microsoft.Android*\$(AndroidNetPreviousVersion)\**
-        TargetFolder: $(Agent.TempDirectory)\T
-        OverWrite: true
-        flattenFolders: true
 
     - pwsh: Get-ChildItem -Path "$(Agent.TempDirectory)\T" -Recurse
       displayName: List Files for APIScan

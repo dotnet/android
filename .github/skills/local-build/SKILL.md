@@ -22,7 +22,7 @@ On Windows, run `build.cmd`.
 - Don't use `make all`. It skips `BuildExtraApiLevels`, so `ConfigureLocalWorkload` fails.
 - Pass extra flags via `MSBUILD_ARGS='...'`. Overriding `MSBUILD_FLAGS` drops `-p:Configuration`.
 - On failure, read `bin/Build<cfg>/msbuild-*.binlog` (for example `binlogtool search bin/Build<cfg>/msbuild-*.binlog "error"`; see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.
-- `dotnet-local.sh` runs `bin/Release` whenever it exists, regardless of `CONFIGURATION`. To select another configuration, call `bin/<cfg>/dotnet/dotnet` directly with `PATH="$PWD/bin/<cfg>/dotnet:$PATH"` and the same workload roots the wrapper sets: `DOTNETSDK_WORKLOAD_MANIFEST_ROOTS="$PWD/bin/<cfg>/lib/sdk-manifests" DOTNETSDK_WORKLOAD_PACK_ROOTS="$PWD/bin/<cfg>/lib"`.
+- `dotnet-local.sh` runs `bin/Release` whenever it exists, regardless of `CONFIGURATION`. To select another configuration, call `bin/<cfg>/dotnet/dotnet` directly with `PATH="$PWD/bin/<cfg>/dotnet:$PATH"`.
 - An existing `bin/<cfg>/dotnet` only means `make prepare` ran, not that the SDK was built.
 - If preparation stops because `adb` from the shared platform-tools is in use, ask the user before you stop ADB; other sessions use it.
 

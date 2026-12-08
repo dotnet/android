@@ -3,7 +3,7 @@
   <Target Name="_CreateLocalTemplatesItems">
     <ItemGroup>
       <_TemplatesInputs Include="$(XamarinAndroidSourcePath)src\Microsoft.Android.Templates\**" />
-      <_TemplatesOutputs Include="$(BuildOutputDirectory)lib\template-packs\microsoft.android.templates.$(AndroidPackVersion).nupkg" />
+      <_TemplatesOutputs Include="$(BuildOutputDirectory)lib\template-packs\Microsoft.Android.Templates.$(AndroidPackVersion).nupkg" />
     </ItemGroup>
   </Target>
   <Target Name="PackLocalTemplates"
@@ -16,87 +16,85 @@
       <_PackProps Include="-p:IncludeSymbols=False" />
       <_PackProps Include="-p:OutputPath=$(BuildOutputDirectory)lib\template-packs" />
       <_PackProps Include="-p:TemplatePackVersion=$(AndroidPackVersion)" />
-      <_PackProps Include="-p:PackageId=microsoft.android.templates" />
     </ItemGroup>
     <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_PackProps, ' ') &quot;$(XamarinAndroidSourcePath)src\Microsoft.Android.Templates\Microsoft.Android.Templates.csproj&quot;" />
   </Target>
 
-  <UsingTask TaskName="GetAndroidWorkloadExtends" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <JsonFilePath ParameterType="System.String" Required="true" />
-      <ExtendsElement Output="true" ParameterType="System.String" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System" />
-      <Using Namespace="System.IO" />
-      <Using Namespace="System.Text.RegularExpressions" />
-      <Code Type="Fragment" Language="cs">
-        <![CDATA[
-        var jsonContent = File.ReadAllText(JsonFilePath);
-        var match = Regex.Match(jsonContent, "\"extends\"\\s*:\\s*\\[(?<items>[^\\]]+)\\]");
-        if (match.Success)
-            ExtendsElement = match.Groups["items"].Value.Trim();
-        if (string.IsNullOrEmpty(ExtendsElement))
-            Log.LogError($"Failed to find extends element in workload json '{JsonFilePath}'");
-        ]]>
-      </Code>
-    </Task>
-  </UsingTask>
-
-  <Target Name="_DetermineLocalSdkFeatureBand">
+  <Target Name="InstallLocalTemplates"
+      DependsOnTargets="PackLocalTemplates">
     <PropertyGroup>
-      <_LocalSdkFeatureBandPrefix>$([System.Text.RegularExpressions.Regex]::Match($(NETCoreSdkVersion), `^\d+\.\d+\.\d`))</_LocalSdkFeatureBandPrefix>
-      <_LocalSdkFeatureBand Condition=" '$(_LocalSdkFeatureBandPrefix)' != '' ">$(_LocalSdkFeatureBandPrefix)00</_LocalSdkFeatureBand>
-      <_LocalSdkPrerelease>$([System.Text.RegularExpressions.Regex]::Match($(NETCoreSdkVersion), `(?&lt;=-)[^+]+`))</_LocalSdkPrerelease>
-      <_LocalSdkPrereleaseFeatureBand>$([System.Text.RegularExpressions.Regex]::Match($(_LocalSdkPrerelease), `^[^.]+(\.[^.]+)?`))</_LocalSdkPrereleaseFeatureBand>
-      <_LocalSdkFeatureBand Condition=" '$(_LocalSdkFeatureBandPrefix)' != '' and '$(_LocalSdkPrerelease)' != '' and !$(_LocalSdkPrerelease.Contains('dev')) and !$(_LocalSdkPrerelease.Contains('ci')) and !$(_LocalSdkPrerelease.Contains('rtm')) ">$(_LocalSdkFeatureBand)-$(_LocalSdkPrereleaseFeatureBand)</_LocalSdkFeatureBand>
+      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
     </PropertyGroup>
-
-    <Error Condition=" '$(_LocalSdkFeatureBand)' == '' " Text="Failed to determine the SDK feature band from NETCoreSdkVersion '$(NETCoreSdkVersion)'." />
-  </Target>
-
-  <Target Name="InstallManifestAndDependencies"
-      DependsOnTargets="_GetDefaultPackageVersion;_DetermineLocalSdkFeatureBand">
-    <PropertyGroup>
-      <!-- Use the installed SDK version because stabilized SDK builds can retain a prerelease package version. -->
-      <_LocalSdkManifestsFolder>$(BuildOutputDirectory)lib\sdk-manifests\$(_LocalSdkFeatureBand)\</_LocalSdkManifestsFolder>
-      <_LocalAndroidManifestFolder>$(_LocalSdkManifestsFolder)microsoft.net.sdk.android\$(AndroidPackVersionLong)\</_LocalAndroidManifestFolder>
-      <_EmptyWorkloadDir>$(_LocalSdkManifestsFolder)android.deps.workload\0.0.1\</_EmptyWorkloadDir>
-    </PropertyGroup>
-
-    <MakeDir Directories="$(_LocalAndroidManifestFolder)" />
-    <MSBuild
-        Projects="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.Android.proj"
-        Properties="WorkloadManifestJsonPath=$(_LocalAndroidManifestFolder)WorkloadManifest.json;WorkloadManifestTargetsPath=$(_LocalAndroidManifestFolder)WorkloadManifest.targets;WorkloadVersion=$(AndroidPackVersion);_AndroidSkipWorkloadDependencies=true"
-        Targets="_GenerateXAWorkloadContent"
-    />
-
-    <GetAndroidWorkloadExtends JsonFilePath="$(_LocalAndroidManifestFolder)WorkloadManifest.json">
-      <Output TaskParameter="ExtendsElement" PropertyName="AndroidWorkloadExtendsElement" />
-    </GetAndroidWorkloadExtends>
-
-    <PropertyGroup>
-      <_EmptyWorkloadJsonContent>
-<![CDATA[
-{"version": "0.0.1", "workloads": { "android-deps": { "packs": [ "Microsoft.Android.Sdk.net11" ], "extends" : [ $(AndroidWorkloadExtendsElement) ] } } }
-]]>
-      </_EmptyWorkloadJsonContent>
-    </PropertyGroup>
-
-    <!-- Install the previous Android SDK and runtime tooling. -->
-    <Error Condition=" '$(AndroidWorkloadExtendsElement)' == '' " Text="Failed to find extends element in workload json" />
-    <MakeDir Directories="$(_EmptyWorkloadDir)" />
-    <WriteLinesToFile
-        File="$(_EmptyWorkloadDir)WorkloadManifest.json"
-        Lines="$(_EmptyWorkloadJsonContent)"
-        Overwrite="true"
+    <MakeDir Directories="$(_DotNetCliHome)" />
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; new uninstall Microsoft.Android.Templates"
+        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
+        IgnoreExitCode="true"
+        IgnoreStandardErrorWarningFormat="true"
+        StandardOutputImportance="low"
+        StandardErrorImportance="low"
     />
     <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; workload install android-deps --configfile &quot;$(XamarinAndroidSourcePath)NuGet.config&quot; --skip-manifest-update --skip-sign-check --verbosity diag"
-        EnvironmentVariables="DOTNETSDK_WORKLOAD_MANIFEST_ROOTS=$(BuildOutputDirectory)lib\sdk-manifests"
-        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;$(BuildOutputDirectory)lib\template-packs\Microsoft.Android.Templates.$(AndroidPackVersion).nupkg&quot; --force"
+        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
     />
-    <RemoveDir Directories="$(_EmptyWorkloadDir)" />
+  </Target>
+
+  <Target Name="PatchDotNetSdk">
+    <PropertyGroup>
+      <_DotNetSdkTargetsDir>$(DotNetPreviewPath)sdk\$(NETCoreSdkVersion)\Sdks\Microsoft.NET.Sdk\targets\</_DotNetSdkTargetsDir>
+      <_PlatformPackagesTargetsSource>$(XamarinAndroidSourcePath)eng\dotnet-sdk\Microsoft.NET.Sdk.PlatformPackages.targets</_PlatformPackagesTargetsSource>
+      <_PlatformPackagesPatch>$(XamarinAndroidSourcePath)eng\dotnet-sdk\Microsoft.NET.Sdk.PlatformPackages.patch</_PlatformPackagesPatch>
+      <_GitCeilingDir>$(DotNetPreviewPath.TrimEnd('\/'))</_GitCeilingDir>
+      <!-- Prefix with PathSeparator on Unix so Git resolves symlinks when checking ceiling directories -->
+      <_GitCeilingDir Condition=" '$(HostOS)' != 'Windows' ">$(PathSeparator)$(_GitCeilingDir)</_GitCeilingDir>
+    </PropertyGroup>
+    <Error Condition=" !Exists('$(_DotNetSdkTargetsDir)Microsoft.NET.TargetFrameworkInference.targets') "
+        Text="Could not locate Microsoft.NET.Sdk targets in '$(_DotNetSdkTargetsDir)'." />
+    <Copy
+        SourceFiles="$(_PlatformPackagesTargetsSource)"
+        DestinationFiles="$(_DotNetSdkTargetsDir)Microsoft.NET.Sdk.PlatformPackages.targets"
+        SkipUnchangedFiles="true"
+    />
+    <Exec
+        Command="git apply --ignore-whitespace --reverse --check &quot;$(_PlatformPackagesPatch)&quot;"
+        WorkingDirectory="$(_DotNetSdkTargetsDir)"
+        EnvironmentVariables="GIT_CEILING_DIRECTORIES=$(_GitCeilingDir)"
+        IgnoreExitCode="true"
+        IgnoreStandardErrorWarningFormat="true"
+        StandardOutputImportance="low"
+        StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_PatchAlreadyAppliedExitCode" />
+    </Exec>
+    <Exec
+        Condition=" '$(_PatchAlreadyAppliedExitCode)' != '0' "
+        Command="git apply --ignore-whitespace &quot;$(_PlatformPackagesPatch)&quot;"
+        WorkingDirectory="$(_DotNetSdkTargetsDir)"
+        EnvironmentVariables="GIT_CEILING_DIRECTORIES=$(_GitCeilingDir)"
+    />
+    <Error
+        Condition=" !$([System.IO.File]::ReadAllText('$(_DotNetSdkTargetsDir)Microsoft.NET.TargetFrameworkInference.targets').Contains('Microsoft.NET.Sdk.PlatformPackages.targets')) "
+        Text="Failed to patch '$(_DotNetSdkTargetsDir)Microsoft.NET.TargetFrameworkInference.targets'." />
+  </Target>
+
+  <Target Name="InstallBundledAndroidWorkload">
+    <PropertyGroup>
+      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
+    </PropertyGroup>
+    <MakeDir Directories="$(_DotNetCliHome)" />
+    <!-- Install the bundled .NET 11 android workload so previous-TFM and EOL tests keep working.
+         wasi-experimental-net11 pulls in microsoft-net-runtime-mono-tooling-net11 (MonoTargets.Sdk.net11),
+         which the bundled 11.0.100-rc.1 android manifest does not extend by versioned name under .NET 12. -->
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; workload install android wasi-experimental-net11 --configfile &quot;$(XamarinAndroidSourcePath)NuGet.config&quot; --skip-manifest-update --skip-sign-check --verbosity minimal"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
+    />
+    <!-- Remove the bundled .NET 11 template pack so dotnet new uses the templates installed from this build. -->
+    <ItemGroup>
+      <_BundledAndroidTemplatePack Include="$(DotNetPreviewPath)template-packs\microsoft.android.templates.*.nupkg" />
+    </ItemGroup>
+    <Delete Files="@(_BundledAndroidTemplatePack)" />
   </Target>
 
   <Target Name="_SetLocalLibraryPackArguments">
@@ -121,13 +119,12 @@
   </Target>
 
   <PropertyGroup>
-    <!-- Install before parallel SDK evaluations read workload manifests and packs. -->
-    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;InstallManifestAndDependencies;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
+    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;PatchDotNetSdk;InstallBundledAndroidWorkload;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
   </PropertyGroup>
 
   <Target Name="_AndroidConfigureLocalWorkload">
     <ItemGroup>
-      <_AndroidLocalWorkloadTargets Include="PackLocalLibraryPacks;PackLocalTemplates" />
+      <_AndroidLocalWorkloadTargets Include="PackLocalLibraryPacks;InstallLocalTemplates" />
       <_AndroidLocalWorkloadProjects Include="$(MSBuildProjectFullPath)"
           AdditionalProperties="_AndroidLocalWorkloadTarget=%(_AndroidLocalWorkloadTargets.Identity)" />
     </ItemGroup>
