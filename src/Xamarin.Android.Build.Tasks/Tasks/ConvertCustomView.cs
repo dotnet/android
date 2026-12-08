@@ -5,6 +5,7 @@
 using System;
 using System.Diagnostics;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -176,7 +177,7 @@ namespace Xamarin.Android.Tasks {
 			if (caseInsensitiveAcwMap != null && caseInsensitiveAcwMap.TryGetValue (name, out var matchingKey)) {
 				// we have elements with slightly different casing.
 				// lets issue a error.
-				logMessage (TraceLevel.Error, string.Format (Properties.Resources.XA1002, name, matchingKey));
+				logMessage (TraceLevel.Error, string.Format (CultureInfo.CurrentCulture, Properties.Resources.XA1002, name, matchingKey));
 			}
 			return false;
 		}
