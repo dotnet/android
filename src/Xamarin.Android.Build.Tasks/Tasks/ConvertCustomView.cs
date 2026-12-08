@@ -165,13 +165,23 @@ namespace Xamarin.Android.Tasks {
 			}
 			if (logMessage == null)
 				return false;
-			var matchingKey = acwMap.FirstOrDefault (x => string.Equals (x.Key, name, StringComparison.OrdinalIgnoreCase));
-			if (matchingKey.Key != null) {
+			if (caseInsensitiveAcwMapSource != acwMap) {
+				caseInsensitiveAcwMapSource = acwMap;
+				caseInsensitiveAcwMap = new Dictionary<string, string> (StringComparer.OrdinalIgnoreCase);
+				foreach (var key in acwMap.Keys) {
+					if (!caseInsensitiveAcwMap.ContainsKey (key))
+						caseInsensitiveAcwMap.Add (key, key);
+				}
+			}
+			if (caseInsensitiveAcwMap != null && caseInsensitiveAcwMap.TryGetValue (name, out var matchingKey)) {
 				// we have elements with slightly different casing.
 				// lets issue a error.
-				logMessage (TraceLevel.Error, string.Format (Properties.Resources.XA1002, name, matchingKey.Key));
+				logMessage (TraceLevel.Error, string.Format (Properties.Resources.XA1002, name, matchingKey));
 			}
 			return false;
 		}
+
+		Dictionary<string, string>? caseInsensitiveAcwMapSource;
+		Dictionary<string, string>? caseInsensitiveAcwMap;
 	}
 }

@@ -117,11 +117,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public ReadOnlyDictionary<string, List<ClassFile>> GetPackages ()
 		{
-			return new ReadOnlyDictionary<string, List<ClassFile>> (classFiles
-				.Select (x => x.PackageName)
-				.Distinct ()
-				.ToDictionary (x => x,
-					x => classFiles.Where (p => p.PackageName == x).ToList ()));
+			var packages = new Dictionary<string, List<ClassFile>> ();
+			foreach (var c in classFiles) {
+				if (!packages.TryGetValue (c.PackageName, out var list))
+					packages.Add (c.PackageName, list = new List<ClassFile> ());
+				list.Add (c);
+			}
+			return new ReadOnlyDictionary<string, List<ClassFile>> (packages);
 		}
 
 		// Returns the `package-info.class` for the given package, if any.
