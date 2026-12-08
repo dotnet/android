@@ -36,11 +36,6 @@ namespace Android.Runtime {
 		internal  static  bool  PropagateExceptions;
 #pragma warning restore CS0649
 
-		static JniNativeInterfaceInvoker Env {
-			get;
-			set;
-		}
-
 		public static IntPtr Handle {
 			get;
 			set;
@@ -162,11 +157,6 @@ namespace Android.Runtime {
 		}
 
 		public static IntPtr CreateInstance (Type type, string signature, params JValue[] constructorParameters)
-		{
-			throw new NotImplementedException ();
-		}
-
-		static unsafe JniNativeInterfaceInvoker CreateNativeInterface ()
 		{
 			throw new NotImplementedException ();
 		}
@@ -550,8 +540,5 @@ namespace Android.Runtime {
 					throw new NotImplementedException ();
 			}
 		} 
-	}
-
-	partial class JniNativeInterfaceInvoker {
 	}
 }
