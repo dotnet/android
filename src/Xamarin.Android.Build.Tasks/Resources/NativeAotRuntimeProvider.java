@@ -28,11 +28,16 @@ public class NativeAotRuntimeProvider
             ApplicationRegistration.Context = context;
         }
 
-        ClassLoader loader = context.getClassLoader ();
+        // The runtime is not initialized yet, so overrides in a .NET Application subclass cannot run.
+        // Call the base Context instead. See https://github.com/dotnet/android/issues/9334
+        android.content.Context baseContext = context instanceof android.app.Application
+            ? ((android.app.Application) context).getBaseContext()
+            : context;
+        ClassLoader loader = baseContext.getClassLoader ();
         Locale locale = Locale.getDefault ();
         String language = locale.getLanguage () + "-" + locale.getCountry ();
-        String filesDir = context.getFilesDir().getAbsolutePath();
-        String cacheDir = context.getCacheDir().getAbsolutePath();
+        String filesDir = baseContext.getFilesDir().getAbsolutePath();
+        String cacheDir = baseContext.getCacheDir().getAbsolutePath();
         int localDateTimeOffset;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             localDateTimeOffset = OffsetDateTime.now().getOffset().getTotalSeconds();
@@ -42,7 +47,7 @@ public class NativeAotRuntimeProvider
         }
 
         // Initialize .NET runtime
-        JavaInteropRuntime.loadLibrary(context);
+        JavaInteropRuntime.loadLibrary(baseContext);
         JavaInteropRuntime.init(loader, language, filesDir, cacheDir, localDateTimeOffset);
         // NOTE: only required for custom applications
         ApplicationRegistration.registerApplications();
