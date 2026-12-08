@@ -236,13 +236,15 @@ namespace Java.Interop.Tools.Cecil {
 		{
 			public static readonly EmbeddedSymbolReaderProvider Instance = new EmbeddedSymbolReaderProvider ();
 
+			static readonly EmbeddedPortablePdbReaderProvider embedded = new EmbeddedPortablePdbReaderProvider ();
+
 			public ISymbolReader? GetSymbolReader (ModuleDefinition module, string fileName)
 			{
 				if (!module.HasDebugHeader)
 					return null;
 				foreach (var entry in module.GetDebugHeader ().Entries) {
 					if (entry.Directory.Type == ImageDebugType.EmbeddedPortablePdb)
-						return new EmbeddedPortablePdbReaderProvider ().GetSymbolReader (module, fileName);
+						return embedded.GetSymbolReader (module, fileName);
 				}
 				return null;
 			}
