@@ -10,7 +10,7 @@ namespace Java.Interop {
 	/// They return <see langword="false"/> for a null reference or an incompatible Java type, so callers
 	/// can fall back to another conversion. Pending Java exceptions are thrown, not reported as <see langword="false"/>.
 	/// </remarks>
-	public static class JniBoxedValue {
+	internal static class JniBoxedValue {
 		static JniType? numberType;
 		static JniType? booleanType;
 		static JniType? characterType;

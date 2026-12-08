@@ -300,6 +300,7 @@
     <Compile Include="Java.Interop\IAndroidCallableWrapper.cs" />
     <Compile Include="Java.Interop\IJavaObjectEx.cs" />
     <Compile Include="Java.Interop\JavaConvert.cs" />
+    <Compile Include="Java.Interop\JniBoxedValue.cs" />
     <Compile Include="Java.Interop\JavaInterfaceDefaultMethodAttribute.cs" />
     <Compile Include="Java.Interop\JavaLibraryReferenceAttribute.cs" />
     <Compile Include="Java.Interop\JavaLocationException.cs" />

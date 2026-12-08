@@ -14,6 +14,7 @@ namespace Java.Interop {
 		const DynamicallyAccessedMemberTypes Constructors = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
 		const JniObjectReferenceOptions DisposeSource = JniObjectReferenceOptions.CopyAndDispose & ~JniObjectReferenceOptions.Copy;
 
+		// This object-returning table serves non-generic and nullable conversions; FromJniHandle<T> bypasses it for non-nullable primitives.
 		static Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>> JniHandleConverters = new Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>>() {
 			{ typeof (bool), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (bool),
 				static r => unsafe (JniBoxedValue.TryGetBooleanValue (r, out bool v)) ? v : null)) },

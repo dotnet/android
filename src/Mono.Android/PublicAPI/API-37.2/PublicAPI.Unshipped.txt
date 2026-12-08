@@ -1,13 +1,4 @@
 #nullable enable
-Android.Animation.ValueAnimator.GetAnimatedBooleanValue() -> bool
-Android.Animation.ValueAnimator.GetAnimatedByteValue() -> byte
-Android.Animation.ValueAnimator.GetAnimatedCharValue() -> char
-Android.Animation.ValueAnimator.GetAnimatedDoubleValue() -> double
-Android.Animation.ValueAnimator.GetAnimatedFloatValue() -> float
-Android.Animation.ValueAnimator.GetAnimatedIntValue() -> int
-Android.Animation.ValueAnimator.GetAnimatedLongValue() -> long
-Android.Animation.ValueAnimator.GetAnimatedSByteValue() -> sbyte
-Android.Animation.ValueAnimator.GetAnimatedShortValue() -> short
 *REMOVED*virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> Android.Locations.GnssNavigationStatus
 virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> void
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.ExcludeUsages.get -> Android.Media.AudioUsageKind

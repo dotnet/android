@@ -22,8 +22,3 @@ Filter benchmarks by passing BenchmarkDotNet's `--filter` argument:
 
 The instrumentation result reports the on-device artifacts directory. Results
 are also streamed through logcat by `dotnet run`.
-
-`AnimatedValueBenchmarks` compares the existing boxed value, peerless unboxing,
-and `AnimatedFraction`. Each measured read uses a fresh Java boxed value prepared
-outside the measurement. The fraction is equivalent to the value only for the
-benchmark's `OfFloat(0f, 1f)` animator.
