@@ -303,9 +303,12 @@ Each run:
 4. Regardless of whether anything changed, report the outcome on the tracking issue described below.
    This includes genuine no-op runs, and it includes surfacing anything the skill's own rules say must
    always be reported even when nothing else changed (see the skill table below for known examples).
-5. If anything fails (network error, validation failure, ambiguous data, a rule in the skill you
-   cannot satisfy confidently), stop, do not open a broken PR, and report the failure on the tracking
-   issue instead.
+5. If a run-blocking failure occurs (network error, validation failure, a hard rule in the skill
+   you cannot satisfy, or an unresolvable conflict on a change you are trying to make), stop, do
+   not open a broken PR, and report the failure on the tracking issue instead. Routine skips
+   defined by the skill (such as ignoring a non-stable upstream channel or keeping an unchanged
+   pin for one package family while updating others) are not run failures — note them in the PR
+   and tracking issue and continue with all qualifying updates.
 
 ## Known Skills
 
@@ -314,7 +317,7 @@ Consult this table for skill-specific context that supplements (never overrides)
 
 | Skill | SKILL.md | Notes for this workflow |
 |---|---|---|
-| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
+| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; require `channel-0` (`stable`) in manifests that publish channel metadata and skip non-zero channels (`beta`/`dev`/`canary`) without blocking other updates; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
 
 ## Phase 1: Follow the Selected Skill
 
@@ -326,8 +329,8 @@ those as non-negotiable regardless of how the task otherwise seems to be going.
 ## Phase 2: Validate
 
 Follow the skill's own validation steps in full before committing anything. If validation cannot pass
-(build failure, ambiguous data, network failure, or any other blocker), do not commit or open a PR —
-go straight to Phase 4 and report the failure instead.
+(build failure, network failure, or a blocker affecting the changes being made), do not commit or
+open a PR — go straight to Phase 4 and report the failure instead.
 
 ## Phase 3: Commit and Open the PR (only if changes were made and validated)
 
