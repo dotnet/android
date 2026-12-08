@@ -8,6 +8,14 @@ namespace Microsoft.Android.TrimmingTests;
 [TestCategory ("UsesDevice")]
 public class BindingTrimmingTests : TrimmingTestBase
 {
+	[TestMethod]
+	[CombinatorialData]
+	public void ArrayConversionsDoNotKeepLinq ([TrimmingConfigurations (TrimmingConfiguration.CoreClrFullTrimming, TrimmingConfiguration.NativeAot)] TrimmingConfiguration configuration)
+	{
+		var app = BuildAndRun ("Cases/ArrayConversionsWithoutLinq.cs", configuration);
+		AssertTrimmingExpectations (app);
+	}
+
 	// The app launches, builds without warnings, and only the bindings it uses survive trimming.
 	[TestMethod]
 	[CombinatorialData]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -7,7 +8,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class R8Tests
 	{
 		[TestMethod]
@@ -58,17 +58,15 @@ namespace Xamarin.Android.Build.Tests
 		public void WritePrivateMemberObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "private-members");
+			R8.WriteObfuscationRules (writer, "private-members", new SortedDictionary<string, bool> {
+				["android.view.View$OnClickListener"] = true,
+				["androidx.example.Bound"] = false,
+			});
 
 			var expected = """
-				-keep,allowshrinking,allowoptimization class **
-				-keepclassmembers,allowshrinking,allowoptimization class ** {
-				   public protected *;
-				}
-				-keep,allowoptimization interface ** {
-				   public protected *;
-				}
-				-keep,allowshrinking class * implements **
+				-keep,allowoptimization,includedescriptorclasses interface android.view.View$OnClickListener { public protected *; }
+				-keep,allowshrinking,allowobfuscation class * implements android.view.View$OnClickListener
+				-keep,allowshrinking,allowoptimization,includedescriptorclasses class androidx.example.Bound { public protected *; }
 
 				""";
 			Assert.AreEqual (expected.ReplaceLineEndings (System.Environment.NewLine), writer.ToString ());
@@ -78,7 +76,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteDisabledObfuscationRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "disabled");
+			R8.WriteObfuscationRules (writer, "disabled", new Dictionary<string, bool> ());
 
 			Assert.AreEqual ("-dontobfuscate" + System.Environment.NewLine, writer.ToString ());
 		}
@@ -87,7 +85,7 @@ namespace Xamarin.Android.Build.Tests
 		public void WriteRuntimeRemappingRules ()
 		{
 			using var writer = new StringWriter ();
-			R8.WriteObfuscationRules (writer, "runtime-remapping");
+			R8.WriteObfuscationRules (writer, "runtime-remapping", new Dictionary<string, bool> ());
 
 			var rules = writer.ToString ();
 			Assert.DoesNotContain ("-dontobfuscate", rules);
@@ -143,15 +141,18 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		[DataRow (false)]
-		[DataRow (true)]
-		public void RetainedTypeMapRulesDoNotRootAllAcwsOrObfuscatePrivateMembers (bool scopedMembers)
+		[DataRow (false, "private-members")]
+		[DataRow (true, "private-members")]
+		[DataRow (true, "disabled")]
+		public void RetainedTypeMapRulesRespectObfuscationMode (bool scopedMembers, string obfuscationMode)
 		{
 			var directory = Path.Combine (Path.GetTempPath (), "R8TypeMap_" + System.Guid.NewGuid ().ToString ("N"));
 			Directory.CreateDirectory (directory);
 			try {
 				var map = Path.Combine (directory, "acw-map.txt");
 				File.WriteAllText (map, "Unused.Type;unused.Wrapper\n");
+				var interfaces = Path.Combine (directory, "java-interfaces.txt");
+				File.WriteAllText (interfaces, "unused.Interface\n");
 				var source = Path.Combine (directory, "UserSource.java");
 				File.WriteAllText (source, "package example;\npublic class UserSource {}");
 				var task = new R8ResponseTestTask {
@@ -159,8 +160,9 @@ namespace Xamarin.Android.Build.Tests
 					UseTypeMapProguardConfiguration = true,
 					UseScopedTypeMapMembers = scopedMembers,
 					EnableShrinking = true,
-					ObfuscationMode = "private-members",
+					ObfuscationMode = obfuscationMode,
 					AcwMapFile = map,
+					JavaInterfacesFile = interfaces,
 					JavaSourceFiles = [new TaskItem (source)],
 					JavaPlatformJarPath = Path.Combine (directory, "android.jar"),
 					ProguardGeneratedApplicationConfiguration = Path.Combine (directory, "primary.cfg"),
@@ -168,13 +170,14 @@ namespace Xamarin.Android.Build.Tests
 					ResponseFile = Path.Combine (directory, "r8.rsp"),
 				};
 				var response = task.WriteResponse ();
-				Assert.Contains ("--no-minification", response);
+				Assert.AreEqual (!scopedMembers, response.Contains ("--no-minification"));
 				Assert.DoesNotContain ("--no-tree-shaking", response);
 				var primary = File.ReadAllText (task.ProguardGeneratedApplicationConfiguration);
 				Assert.DoesNotContain ("unused.Wrapper", primary);
 				Assert.Contains ("-keep class example.UserSource { *; }", primary);
 				var common = File.ReadAllText (task.ProguardCommonXamarinConfiguration);
-				Assert.Contains ("-dontobfuscate", common);
+				Assert.AreEqual (!scopedMembers || obfuscationMode == "disabled", common.Contains ("-dontobfuscate"));
+				Assert.DoesNotContain ("unused.Interface", common);
 				Assert.DoesNotContain ("-keep,allowshrinking,allowoptimization class **", common);
 				Assert.DoesNotContain ("-keep class mono.android.**", common);
 				Assert.DoesNotContain ("net.dot.jni.ManagedPeer", common);
@@ -185,7 +188,9 @@ namespace Xamarin.Android.Build.Tests
 					Assert.DoesNotContain ("-keepclassmembers class * {", common);
 					Assert.Contains ("-keep class mono.android.Runtime { *; }", common);
 					Assert.Contains ("-keep interface mono.android.IGCUserPeer { *; }", common);
-					Assert.Contains ("-keep,allowshrinking class * implements **", common);
+					Assert.Contains ("-keep class kotlin.Result$Failure {", common);
+					Assert.Contains ("java.lang.Throwable exception;", common);
+					Assert.DoesNotContain ("implements", common);
 				} else {
 					Assert.Contains ("-keepclassmembers class * {", common);
 				}

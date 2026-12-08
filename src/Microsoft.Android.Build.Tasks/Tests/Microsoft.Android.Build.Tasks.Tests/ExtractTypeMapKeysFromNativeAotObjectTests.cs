@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
@@ -15,6 +16,46 @@ namespace Xamarin.Android.Build.Tests;
 public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 {
 	const string JavaGroup = "_ZTV29Mono_Android_Java_Lang_Object";
+
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public void RelativeObjectAndOutputPathsUseTaskDirectory (bool failWrite)
+	{
+		var fixture = CreateFixture ();
+		var (task, errors) = fixture.CreateTask ();
+		var directory = Path.GetDirectoryName (fixture.ObjectFile)
+			?? throw new InvalidOperationException ("Missing fixture directory.");
+		task.TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
+		task.NativeObjectFiles = [new TaskItem (Path.GetFileName (fixture.ObjectFile))];
+		task.OutputFile = Path.Combine ("output", "keys.txt");
+		task.FailAfterPartialWrite = failWrite;
+
+		Assert.AreEqual (!failWrite, task.Execute ());
+		Assert.AreEqual (failWrite ? 1 : 0, errors.Count);
+		if (!failWrite) {
+			Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.OutputFile));
+		}
+		Assert.IsEmpty (Directory.GetFiles (fixture.OutputDirectory, "*.tmp"));
+	}
+
+	[TestMethod]
+	public void ConcurrentLlvmToolsUseProjectEnvironments ()
+	{
+		if (OperatingSystem.IsWindows ()) {
+			Assert.Inconclusive ("The fake LLVM tools are shell scripts.");
+			return;
+		}
+
+		var first = CreateProcessFixture ("first", "one");
+		var second = CreateProcessFixture ("second", "two");
+		var executions = Task.WhenAll (Task.Run (first.Task.Execute), Task.Run (second.Task.Execute));
+
+		Assert.IsTrue (executions.Wait (TimeSpan.FromSeconds (10)), "The LLVM tasks did not finish.");
+		Assert.AreSequenceEqual (new [] { true, true }, executions.Result);
+		AssertProcessResult (first, "one");
+		AssertProcessResult (second, "two");
+	}
 
 	[TestMethod]
 	[DataRow ("Mono_Android_Android_Runtime_JavaDictionary")]
@@ -99,7 +140,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	[TestMethod]
-	public async Task ObjdumpStreamsOutputBeforeProcessExit ()
+	public void ObjdumpStreamsOutputBeforeProcessExit ()
 	{
 		if (OperatingSystem.IsWindows ()) {
 			Assert.Inconclusive ("The fake llvm-objdump is a shell script.");
@@ -135,12 +176,9 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 			LlvmReadObjPath = Path.Combine (directory, "llvm-readobj"),
 		};
 		using var stdout = new SignalingWriter (signalFile);
-		var method = typeof (ExtractTypeMapKeysFromNativeAotObject).GetMethod ("RunObjdumpAsync", BindingFlags.Instance | BindingFlags.NonPublic)
-			?? throw new InvalidOperationException ("RunObjdumpAsync not found.");
-		if (method.Invoke (task, [stdout, new [] { "--syms", "map.o" }]) is not Task run) {
-			throw new InvalidOperationException ("RunObjdumpAsync did not return a task.");
-		}
-		await run;
+		var method = typeof (ExtractTypeMapKeysFromNativeAotObject).GetMethod ("RunObjdump", BindingFlags.Instance | BindingFlags.NonPublic)
+			?? throw new InvalidOperationException ("RunObjdump not found.");
+		method.Invoke (task, [stdout, new [] { "--syms", "map.o" }]);
 		Assert.AreEqual ("symbol output\n", stdout.ToString ());
 	}
 
@@ -154,6 +192,72 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	Fixture CreateFixture () => new (Path.Combine (Root, "temp", TestName));
+
+	(Fixture Fixture, ExtractTypeMapKeysFromNativeAotObject Task, List<BuildErrorEventArgs> Errors, string Directory) CreateProcessFixture (
+		string name, string value)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, name);
+		var fixture = new Fixture (directory);
+		File.WriteAllText (Path.Combine (directory, "metadata.json"),
+			fixture.Metadata.Replace ("\"Index\":1,", "\"Index\":1,\"Flags\":{\"Value\":0},", StringComparison.Ordinal));
+		File.WriteAllText (Path.Combine (directory, "relocations.txt"), fixture.Relocations);
+		using var metadata = JsonDocument.Parse (fixture.Metadata);
+		var symbols = metadata.RootElement [0].GetProperty ("Symbols");
+		File.WriteAllText (Path.Combine (directory, "symbols.txt"), SymbolLine (0) + "\n" + SymbolLine (1) + "\n");
+		File.Delete (Path.Combine (directory, "readobj-environment"));
+		File.Delete (Path.Combine (directory, "objdump-environment"));
+
+		WriteTool ("llvm-readobj", """
+			#!/bin/sh
+			printf '%s\n%s\n' "$PWD" "$TASK_VALUE" > readobj-environment
+			/bin/cat metadata.json
+			""");
+		WriteTool ("llvm-objdump", """
+			#!/bin/sh
+			printf '%s\n%s\n' "$PWD" "$TASK_VALUE" >> objdump-environment
+			case "$1" in
+				--syms) /bin/cat symbols.txt ;;
+				--reloc) /bin/cat relocations.txt ;;
+				*) exit 1 ;;
+			esac
+			""");
+
+		var errors = new List<BuildErrorEventArgs> ();
+		var task = new ExtractTypeMapKeysFromNativeAotObject {
+			BuildEngine = new MockBuildEngine (Console.Out, errors),
+			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> { ["TASK_VALUE"] = value }),
+			NativeObjectFiles = [new TaskItem ("map.o")],
+			LlvmReadObjPath = Path.Combine (directory, "llvm-readobj"),
+			OutputFile = Path.Combine ("output", "keys.txt"),
+		};
+		return (fixture, task, errors, directory);
+
+		string SymbolLine (int index)
+		{
+			var symbol = symbols [index].GetProperty ("Symbol");
+			return $"{symbol.GetProperty ("Value").GetInt64 ():x16} g O .rodata {symbol.GetProperty ("Size").GetInt64 ():x16} {symbol.GetProperty ("Name").GetProperty ("Name").GetString ()}";
+		}
+
+		void WriteTool (string tool, string script)
+		{
+			string path = Path.Combine (directory, tool);
+			File.WriteAllText (path, script);
+			if (OperatingSystem.IsWindows ()) {
+				throw new PlatformNotSupportedException ("The fake LLVM tools are shell scripts.");
+			}
+			File.SetUnixFileMode (path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+		}
+	}
+
+	static void AssertProcessResult (
+		(Fixture Fixture, ExtractTypeMapKeysFromNativeAotObject Task, List<BuildErrorEventArgs> Errors, string Directory) fixture, string value)
+	{
+		Assert.IsEmpty (fixture.Errors);
+		Assert.AreEqual ("test/Live\n", File.ReadAllText (fixture.Fixture.OutputFile));
+		Assert.AreSequenceEqual (new [] { fixture.Directory, value }, File.ReadAllLines (Path.Combine (fixture.Directory, "readobj-environment")));
+		Assert.AreSequenceEqual (new [] { fixture.Directory, value, fixture.Directory, value },
+			File.ReadAllLines (Path.Combine (fixture.Directory, "objdump-environment")));
+	}
 
 	static void AssertCodedError (IList<BuildErrorEventArgs> errors, string file, string? reason = null)
 	{
@@ -239,10 +343,9 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 		public bool FailAfterPartialWrite { get; set; }
 		public string? PartialOutputFile { get; private set; }
 
-		protected override Task<string> ReadObjectMetadataAsync (string objectFile) => Task.FromResult (Metadata);
+		protected override string ReadObjectMetadata (string objectFile) => Metadata;
 
-		protected override Task<string> ReadObjectRelocationsAsync (string objectFile, string section, long start, long end) =>
-			Task.FromResult (Relocations);
+		protected override string ReadObjectRelocations (string objectFile, string section, long start, long end) => Relocations;
 
 		protected override void WriteOutputFile (string outputFile, IReadOnlyCollection<string> keys)
 		{
@@ -254,4 +357,5 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 			base.WriteOutputFile (outputFile, keys);
 		}
 	}
+
 }

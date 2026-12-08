@@ -63,10 +63,12 @@ public class CollectNativeFilesForArchive : AndroidTask
 	public ITaskItem [] StrippedLibraries { get; set; } = [];
 
 	readonly List<ITaskItem> strippedLibraries = new ();
+	readonly HashSet<string> archivePaths = new (StringComparer.Ordinal);
 
 	public override bool RunTask ()
 	{
 		strippedLibraries.Clear ();
+		archivePaths.Clear ();
 		StrippedLibraries = [];
 		if (StripNativeLibraries && !File.Exists (StripToolPath)) {
 			Log.LogCodedError ("XA5105", Properties.Resources.XA5105, "llvm-strip", string.Join (";", SupportedAbis), StripToolPath ?? "");
@@ -278,7 +280,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 			return;
 		}
 		var item = (filePath: path, archivePath: MakeArchiveLibPath (abi, fileName));
-		if (files.Any (x => x.archivePath == item.archivePath)) {
+		if (archivePaths.Contains (item.archivePath)) {
 			Log.LogCodedWarning ("XA4301", path, 0, Properties.Resources.XA4301, item.archivePath);
 			return;
 		}
@@ -287,6 +289,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 		if (strippedPath != null) {
 			item.filePath = strippedPath;
 			files.Add (item);
+			archivePaths.Add (item.archivePath);
 		}
 	}
 

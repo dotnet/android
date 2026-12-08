@@ -4,11 +4,14 @@ parameters:
   macTestAgentsUseCleanImages: 
   usePublicSetupTemplate: false
   use1ESTemplate: true
+  dependsOn: mac_build
+  condition: succeeded()
 
 stages:
 - stage: smoke_tests
   displayName: Package Tests
-  dependsOn: mac_build
+  dependsOn: ${{ parameters.dependsOn }}
+  condition: ${{ parameters.condition }}
   jobs:
 # Check - "Xamarin.Android (Package Tests macOS > Tests > APKs .NET)"
   # NOTE: AcesShared pool cannot boot Android emulators, so APK test jobs must use hosted images

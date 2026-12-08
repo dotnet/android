@@ -442,7 +442,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.DoesNotContain ("first(...)", originalRules);
 				memberRules = Directory.GetFiles (intermediate, "proguard_typemap_members.cfg", SearchOption.AllDirectories).Single ();
 				originalMemberRules = File.ReadAllText (memberRules);
-				Assert.Contains ("-keepclassmembers class example.Peer { public protected *; native <methods>; }", originalMemberRules);
+				Assert.Contains ("-keepclassmembers,includedescriptorclasses class example.Peer { public protected *; native <methods>; }", originalMemberRules);
 			}
 
 			proj.MainActivity = proj.MainActivity.Replace ("peer.First ()", "peer.First () + 1");

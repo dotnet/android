@@ -1,5 +1,40 @@
-This guide describes the current retained-typemap R8 pipeline, followed by
-historical notes from the original D8 and R8 integration.
+# Recommended Release settings
+
+For .NET for Android and the Android target of .NET MAUI, start with the
+project template's `Release` settings. Leave optimization overrides unset
+unless you have a specific size or startup goal, or need to meet a store
+requirement. For Google Play, publish a signed Android App Bundle (`.aab`)
+and check the [Google Play code optimization requirements][play-optimization].
+Those requirements depend on the size of your app's DEX code, and enabling
+R8 alone does not guarantee that your app meets them.
+
+## D8 and R8 do different jobs
+
+- **D8** compiles Java bytecode into Android DEX bytecode. It replaces `dx`
+  and is the default when you leave [`AndroidDexTool`][dex-tool] unset.
+- **R8** shrinks Java bytecode and produces DEX in the same step, so a separate
+  D8 pass is not needed. R8 replaces standalone ProGuard for this purpose.
+  `Release` alone does not turn on R8. Some configurations, such as trimmable
+  NativeAOT, enable it automatically.
+
+If you want to reduce Java code size, set [`AndroidLinkTool`][link-tool] to
+`r8` for Android `Release` builds. R8 does not trim managed .NET assemblies.
+It reads ProGuard-format rules: add any needed keep rules in a file with the
+[`ProguardConfiguration`][proguard-configuration] build action. Test the
+resulting `Release` build, especially code that accesses Java classes or
+members by name through reflection or JNI.
+
+If startup time is the goal, measure it separately. Compiling more managed
+code ahead of time can improve startup but increase app size. The relevant
+settings depend on the runtime; see [ReadyToRun][ready-to-run] for CoreCLR
+or [Mono AOT][mono-aot] for apps using Mono.
+
+[play-optimization]: https://learn.microsoft.com/dotnet/maui/android/deployment/publish-google-play#google-play-code-optimization-requirements
+[dex-tool]: ../docs-mobile/building-apps/build-properties.md#androiddextool
+[link-tool]: ../docs-mobile/building-apps/build-properties.md#androidlinktool
+[proguard-configuration]: ../docs-mobile/building-apps/build-items.md#proguardconfiguration
+[ready-to-run]: ../docs-mobile/building-apps/build-properties.md#publishreadytorun
+[mono-aot]: ../docs-mobile/building-apps/build-properties.md#runaotcompilation
 
 # Retained typemap type roots
 
@@ -51,28 +86,51 @@ union of keys files and writes deterministic type-root rules to
 Each retained key emits both alternatives because the key format does not
 encode whether the Java type is a class or interface. The root generator
 never emits member rules or global R8 options.
+
+On CoreCLR, the root generator also writes these rules for each key:
+
+```text
+-if interface example.Outer$Inner
+-keep,allowshrinking,allowobfuscation class * implements example.Outer$Inner
+```
+
+Managed interface proxy selection calls `Class.getInterfaces ()`, which R8
+cannot see, so implementers of bound interfaces keep their interface edges.
+R8 also matches `implements` against superclasses; `-if interface` limits the
+rule to keys that are interfaces. The rule matches indirect implementers too.
+It only has an effect on interfaces in the app's Java code (AndroidX, Kotlin,
+and so on), because R8 never removes library interfaces such as `android.*`.
+Proxy selection compares interface names, so implementers can be renamed.
 CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
 ```text
--keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }
--keepclassmembers class android.app.Activity { public protected *; native <methods>; }
--keepclassmembers interface android.app.Activity { public protected *; native <methods>; }
--keepclassmembers class example.Outer$Inner { public protected *; native <methods>; }
--keepclassmembers interface example.Outer$Inner { public protected *; native <methods>; }
+-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }
+-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }
+-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }
+-keepclassmembers,includedescriptorclasses class android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses class example.Outer$Inner { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface example.Outer$Inner { public protected *; native <methods>; }
 ```
 
 This preserves JNI-facing methods, constructors, and fields without also
 preserving every member of Java-only dependencies. Bindings use only public
 and protected Java members, and Java callable wrappers call managed code
 through `native` methods, so private and package-private members are not
-kept by name. The first rule keeps private `[Export]` methods of Java
-callable wrappers. Fields generated for a non-public `[ExportField]` are not
-kept. R8's member matching includes inherited accessible methods and
-superclass fields. The separate
+kept by name. The first two rules preserve public static interface fields and
+their descriptor types so older precompiled bindings can look up inherited
+fields through a child interface. They keep each declaring interface and its
+field available, but allow its name to change. The Java callable wrapper rule
+keeps private `[Export]` methods. Fields generated for a non-public
+`[ExportField]` are not kept. R8's member matching includes inherited
+accessible methods and superclass fields. Runtime field lookup reads from the
+declaring interface, including when several superinterfaces are inherited. The
+global field rules also keep otherwise unused Java-only interfaces that declare
+public static fields, which can reduce shrinking. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
-classes and their members, reflection-visible interface implementation
-relationships used for managed proxy selection, plus View constructors used by
+classes and their members, the Kotlin `Result$Failure` wrapper and exception
+field used by generated suspend bindings, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
 keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
@@ -99,12 +157,19 @@ NativeAOT also requires that NDK for its normal application link;
 Leaving the override unset or `false` skips typemap object inspection and
 keeps all ACW classes, but does not remove the NativeAOT NDK requirement.
 
-This pipeline disables all obfuscation, including private-member
-obfuscation, with both `-dontobfuscate` and R8's `--no-minification` option.
-CoreCLR uses `proguard-android-optimize.txt` so optimization remains enabled
-independently of obfuscation. Its JNI class/member keep rules still protect
-the names and signatures required by managed code. NativeAOT retains its
-existing non-optimizing defaults.
+CoreCLR respects `AndroidR8ObfuscationMode`. With the default `private-members`,
+R8 can rename Java types and members outside the retained JNI rules. The
+`includedescriptorclasses` modifier also preserves names of types in kept
+member signatures, including types that have no retained managed binding.
+Synthetic `mono/internal/` keys for interface static-member companions
+produce rules for the real Java interface.
+`disabled` writes `-dontobfuscate`. CoreCLR uses
+`proguard-android-optimize.txt` in both modes, so disabling obfuscation does
+not disable optimization.
+
+The opt-in NativeAOT retained-key pipeline still disables obfuscation with
+`-dontobfuscate` and `--no-minification`. Its type-only policy does not yet
+protect JNI descriptor types. It retains its non-optimizing defaults.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 
@@ -119,6 +184,25 @@ keep rules for Java classes and members accessed from managed bindings.
 CoreCLR generates `proguard/proguard_project_references.cfg` from the
 untrimmed publish assemblies in each inner RID build before R8 runs.
 Disabling managed trimming does not disable Java shrinking or optimization.
+
+When this pipeline is not used and `AndroidR8ObfuscationMode` is
+`private-members` (the default), the `R8` task writes keep rules into
+`proguard/proguard_xamarin.cfg` only for the Java peer types that the
+typemap scanner found in the managed assemblies: the names in `acw-map.txt`,
+with the interfaces listed in `java-interfaces.txt`:
+
+```
+-keep,allowshrinking,allowoptimization,includedescriptorclasses class example.Bound { public protected *; }
+-keep,allowoptimization,includedescriptorclasses interface example.IBound { public protected *; }
+-keep,allowshrinking,allowobfuscation class * implements example.IBound
+```
+
+Managed code finds these types and their members by name and JNI signature, so the types in the signatures of their members also keep their names. R8 can rename
+all other Java types, for example library-internal AndroidX and Kotlin
+classes. Classes that implement a registered interface are not optimized,
+because managed interface proxy selection uses `Class.getInterfaces()`.
+Their names can change, because proxy selection matches interface names
+only.
 
 # Runtime JNI remapping
 

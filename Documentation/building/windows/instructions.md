@@ -25,17 +25,30 @@ be available within the Command-Line environment.
     This will ensure that the build dependencies are installed, initialize
     the `external/android-api-docs` submodule, download NuGet dependencies,
     and perform other "preparatory" and pre-build tasks that need to be
-    performed.
+    performed. The submodule uses a shallow clone because the build only needs
+    its checked-out files.
 
  6. Build the project:
 
         dotnet-local.cmd build Microsoft.Android.slnx
 
- 7. Configure local `android` workload:
+ 7. Build `Mono.Android.dll` for the additional API levels:
+
+        dotnet-local.cmd build Microsoft.Android.slnx -t:BuildExtraApiLevels
+
+ 8. Configure local `android` workload:
 
         dotnet-local.cmd build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload
 
+`build.cmd` runs steps 5 to 8 in a Developer Command Prompt environment.
+It is the Windows equivalent of [`make jenkins`](../unix/instructions.md).
+
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
+
+`ConfigureLocalWorkload` installs prerequisite workloads, then packs the
+library packs and templates in parallel. It skips `WorkloadDependencies.json`,
+which describes JDK and Android SDK requirements for external tools.
+`PackDotNet` still includes this file in the workload manifest package.
 
 Once an initial build succeeds, for incremental builds, you can simply do:
 
@@ -105,6 +118,7 @@ Once `dotnet msbuild Microsoft.Android.slnx -t:Prepare` is complete,
     dotnet-local.cmd build Microsoft.Android.slnx -t:BuildDotNet,PackDotNet
 
 Several `.nupkg` files will be output in `.\bin\Build$(Configuration)\nuget-unsigned`.
+`build.cmd Pack` runs the `PackDotNet` target after a build.
 
 ## Building Unit Tests
 
@@ -116,9 +130,6 @@ be built with e.g.:
 Note that the `Debug` in `bin\Debug` must match the Configuration
 which was built.  If dotnet/android was built with `-c Release`, then
 this should be `bin\Release`, not `bin\Debug`.
-
-*NOTE*: There is currently no equivalent to [`make
-jenkins`](../unix/instructions.md) on Windows.
 
 *Troubleshooting*: Ensure you check your .NET version (`dotnet --version`)
 and path for the proper version of `dotnet`.

@@ -13,8 +13,6 @@
   [Obsolete] -->
   <attr path="/api/package[@name='android.view.accessibility']/class[@name='AccessibilityEvent']/method[@name='getAction']" name="propertyName"></attr>
   <attr path="/api/package[@name='android.view.accessibility']/class[@name='AccessibilityEvent']/method[@name='setAction']" name="propertyName"></attr>
-  <attr path="/api/package[@name='android.view']/class[@name='View']/method[@name='getAccessibilityAction']" name="propertyName"></attr>
-  <attr path="/api/package[@name='android.view']/class[@name='View']/method[@name='setAccessibilityAction']" name="propertyName"></attr>
 
   <!-- FIXME: hack to workaround api-merge bug that brings two identical methods (it doesn't care generic type params) -->
   <remove-node path="/api/package[@name='android.animation']/interface[@name='TypeEvaluator']/method[@name='evaluate' and @merge.SourceFile]" />
@@ -101,7 +99,6 @@
   <attr api-since="10" path="/api/package[@name='android.nfc.tech']/class[@name='BasicTagTechnology']" name="visibility">public</attr>
   <attr api-since="11" path="/api/package[@name='android.renderscript']/class[@name='BaseObj']" name="visibility">public</attr>
   <attr path="/api/package[@name='android.text']/class[@name='SpannableStringInternal']" name="visibility">public</attr>
-  <attr path="/api/package[@name='android.webkit']/class[@name='CallbackProxy']" name="visibility">public</attr>
   <attr path="/api/package[@name='android.webkit']/class[@name='WebSyncManager']" name="visibility">public</attr>
   <attr path="/api/package[@name='java.lang']/class[@name='AbstractStringBuilder']" name="visibility">public</attr>
 
@@ -235,7 +232,6 @@
   <attr path="/api/package[@name='android.text']/class[@name='SpannableStringBuilder']/method[@name='insert']" name="managedReturn">Android.Text.IEditable</attr>
   <attr path="/api/package[@name='android.text']/class[@name='SpannableStringBuilder']/method[@name='replace']" name="managedReturn">Android.Text.IEditable</attr>
   <attr path="/api/package[@name='android.text']/class[@name='SpannableStringInternal']/method[@name='getSpans']" name="return">java.lang.Object[]</attr>
-  <attr path="/api/package[@name='android.text']/class[@name='SpannableStringInternal']/method[@name='getSpans']/parameter[@name='p2']" name="type">java.lang.Class</attr>
   <attr path="/api/package[@name='android.text']/class[@name='TextUtils']/method[@name='join']/parameter[@type='java.lang.Iterable']" name="type">java.lang.Iterable&lt;java.lang.Object&gt;</attr>
   <attr path="/api/package[@name='android.text']/interface[@name='Editable']/method[@name='append']" name="managedReturn">Java.Lang.IAppendable</attr>
   <attr path="/api/package[@name='android.text']/interface[@name='GetChars']" name="managedName">IGetChars</attr>
@@ -378,7 +374,6 @@
 	<attr path="/api/package[@name='android.graphics']/class[@name='Paint']/method[@name='setColor' and parameter[1][@type='int']]/parameter[position()=1]" name="type">Android.Graphics.Color</attr>
 	<attr api-since="11" path="/api/package[@name='android.graphics.drawable']/class[@name='ColorDrawable']/method[@name='getColor']" name="return">Android.Graphics.Color</attr>
 	<attr api-since="11" path="/api/package[@name='android.graphics.drawable']/class[@name='ColorDrawable']/method[@name='setColor']/parameter[position()=1 and @type='int']" name="type">Android.Graphics.Color</attr>
-	<attr api-since="21" path="/api/package[@name='android.graphics']/class[@name='Paint']/method[@name='setShadowColor']/parameter[@name='shadowColor' and @type='int']" name="type">Android.Graphics.Color</attr>
 	<attr api-since="21" path="/api/package[@name='android.graphics']/class[@name='RadialGradient']/constructor/parameter[@name='centerColor' and @type='int']" name="type">Android.Graphics.Color</attr>
 	<attr api-since="21" path="/api/package[@name='android.graphics']/class[@name='RadialGradient']/constructor/parameter[@name='edgeColor' and @type='int']" name="type">Android.Graphics.Color</attr>
 	<attr path="/api/package[@name='android.text.style']/class[@name='QuoteSpan']/method[@name='getColor']" name="return">Android.Graphics.Color</attr>
@@ -425,7 +420,6 @@
 	<attr path="/api/package[@name='android.graphics.drawable']/class[@name='Drawable']/method[@name='setCallback']" name="generateDispatchingSetter">true</attr>
 	<attr api-since="10" path="/api/package[@name='android.nfc.tech']/class[@name='IsoDep']/method[@name='setTimeout']" name="generateDispatchingSetter">true</attr>
 	<attr path="/api/package[@name='android.os']/class[@name='Bundle']/method[@name='setClassLoader']" name="generateDispatchingSetter">true</attr>
-	<attr path="/api/package[@name='android.webkit']/class[@name='CallbackProxy']/method[@name='setWebChromeClient']" name="generateDispatchingSetter">true</attr>
 	<attr path="/api/package[@name='android.widget']/class[@name='FrameLayout']/method[@name='setMeasureAllChildren']" name="generateDispatchingSetter">true</attr>
 	<attr path="/api/package[@name='android.widget']/class[@name='GridView']/method[@name='setNumColumns']" name="generateDispatchingSetter">true</attr>
 
@@ -1098,10 +1092,7 @@
   <!-- This is likely FIXME - CharSequence as a property name breaks compilation, so we need to rename it -->
   <attr api-since="21" path="/api/package[@name='android.view.textservice']/class[@name='TextInfo']/method[@name='getCharSequence']" name="managedName">GetCharacterSequence</attr>
 
-  <!-- API-19 only had Notification.Builder.setExtras(), so the setter wasn't part of a property. Keep it separate. -->
-  <attr api-since="19" path="/api/package[@name='android.view.textservice']/class[@name='Notification.Builder']/method[@name='setExtras']" name="propertyName" />
-
-  <!-- Similarly, API-18 only had android.graphics.Bitmap.isPremultiplied(); Don't merge with the API-19+ Bitmap.setPremultiplied() method. -->
+  <!-- API-18 only had android.graphics.Bitmap.isPremultiplied(); Don't merge with the API-19+ Bitmap.setPremultiplied() method. -->
   <attr api-since="19" path="/api/package[@name='android.graphics']/class[@name='Bitmap']/method[@name='setPremultiplied']" name="propertyName" />
 
   <!-- API-R adds a Connection.getVideoState() method, but we can't "merge" getVideoState() & setVideoState() into a single property w/o breaking API compat -->
@@ -1477,8 +1468,6 @@
        When there's more than one method on the Interface (API-30+), the attribute needs to go on the Method instead. -->
   <attr api-until="30" path="/api/package[@name='android.media']/interface[@name='MediaCas.EventListener']" name="argsType">MediaCasEventArgs</attr>
   <attr api-since="30" path="/api/package[@name='android.media']/interface[@name='MediaCas.EventListener']/method[@name='onEvent']" name="argsType">MediaCasEventArgs</attr>
-  
-  <attr path="/api/package[@name='android.media']/interface[@name='MediaCas.EventListener']/method[@name='onEvent']/parameter[@name='MediaCas']" name="managedName">mediaCas</attr>
 
   <!-- Until API Level 26, android.graphics.Color was static. In API Level 26,
   it became instantiable and got instance members.
@@ -1506,7 +1495,6 @@
 
   <!-- API Level 28 -->
   <attr path="/api/package[@name='android.app.slice']" name="managedName">Android.App.Slices</attr>
-  <attr path="/api/package[@name='android.view.textclassifier.logging']" name="managedName">Android.Views.TextClassifiers.Logging</attr>
   <!-- okay you are NOT documented. Wasn't Google going to kill nonpublic classes? -->
   <remove-node path="/api/package[@name='android.text']/class[@name='PrecomputedText']" />
   <attr path="/api/package[@name='android.provider']/class[@name='Telephony.CarrierId']/field[@name='CARRIER_ID']" name="managedName">CarrierIdField</attr>
@@ -1621,8 +1609,6 @@
   <!-- We need to remove abstract method close from CameraOfflineSession since it is already defined on base abstract class CameraCaptureSession -->
   <remove-node api-since="30" path="/api/package[@name='android.hardware.camera2']/class[@name='CameraOfflineSession']/method[@name='close' and count(parameter)=0]" />
 
-  <!-- Namespace android.view.inline should be renamed to Android.Views.Inline -->
-  <attr api-since="30" path="/api/package[@name='android.view.inline']" name="managedName">Android.Views.Inline</attr>
 
   <!-- Correct namespace capitalizations -->
   <attr api-since="30" path="/api/package[@name='android.service.quickaccesswallet']" name="managedName">Android.Service.QuickAccessWallet</attr>
@@ -1649,8 +1635,6 @@
   <attr api-since="30" path="/api/package/class[not(@merge.SourceFile)]" name="unnest">true</attr>
 
   <!-- Need these for each platform prior to 30 -->
-  <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-10.xml.in')]" name="unnest">true</attr>
-  <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-10.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-15.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-15.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-16.xml.in')]" name="unnest">true</attr>
@@ -1665,13 +1649,11 @@
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-20.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-21.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-21.xml.in')]" name="unnest">true</attr>
-  <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-22.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-22.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-23.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-23.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-24.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-24.xml.in')]" name="unnest">true</attr>
-  <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-25.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-25.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-26.xml.in')]" name="unnest">true</attr>
   <attr api-since="30" path="/api/package/class[contains(@merge.SourceFile,'api-26.xml.in')]" name="unnest">true</attr>
@@ -1973,8 +1955,7 @@
   <attr api-since="35" path="/api/package[@name='android.util']/class[@name='Config']/field[@name='DEBUG']" name="value"></attr>
   <attr api-since="35" path="/api/package[@name='android.util']/class[@name='Config']/field[@name='RELEASE']" name="value"></attr>
 	
-  <!-- Enumify the new constructor, but we cannot change the existing constructor, normal enum method can't disambiguate. -->	
-  <attr api-since="35" path="/api/package[@name='android.hardware.camera2.params']/class[@name='SessionConfiguration']/constructor[@name='SessionConfiguration' and count(parameter)=2 and parameter[1][@type='int'] and parameter[2][@type='java.util.List&lt;android.hardware.camera2.params.OutputConfiguration&gt;']]/parameter[0]" name="enumType">Android.Hardware.Camera2.Params.SessionType</attr>
+  <!-- Enumify the new constructors without changing the existing constructors. -->
   <attr api-since="35" path="/api/package[@name='android.service.notification']/class[@name='Condition']/constructor[@name='Condition' and count(parameter)=4 and parameter[1][@type='android.net.Uri'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='int'] and parameter[4][@type='int']]/parameter[4]" name="enumType">Android.Service.Notification.ConditionSource</attr>
   <attr api-since="35" path="/api/package[@name='android.service.notification']/class[@name='Condition']/constructor[@name='Condition' and count(parameter)=8 and parameter[1][@type='android.net.Uri'] and parameter[2][@type='java.lang.String'] and parameter[3][@type='java.lang.String'] and parameter[4][@type='java.lang.String'] and parameter[5][@type='int'] and parameter[6][@type='int'] and parameter[7][@type='int'] and parameter[8][@type='int']]/parameter[7]" name="enumType">Android.Service.Notification.ConditionSource</attr>
 
@@ -2009,15 +1990,15 @@
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='getMirrorMode' and count(parameter)=1 and parameter[1][@type='android.view.Surface']]" name="managedReturn">Android.Hardware.Camera2.Params.MirrorMode</attr>
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='getMirrorMode' and count(parameter)=1 and parameter[1][@type='android.view.Surface']]" name="enumReturn">true</attr>
 
-  <!-- CANARY changes -->
+  <!-- API-36.1 changes -->
 
   <attr
-      api-since="36"
+      api-since="36.1"
       path="/api/package[@name='java.util.stream']/interface[@name='Gatherer']/method[@name='integrator' and count(parameter)=0]"
       name="managedName"
   >GetIntegrator</attr>
   <attr
-      api-since="36"
+      api-since="36.1"
       path="/api/package[@name='java.util.stream']/interface[@name='Gatherer']/method[@name='integrator' and count(parameter)=0]"
       name="propertyName"
   ></attr>
@@ -2062,6 +2043,11 @@
   <attr api-since="37.1" path="/api/package[@name='android.app.appsearch']/class[@name='SetSchemaResponse']/method[@name='describeContents']" name="final">true</attr>
   <attr api-since="37.1" path="/api/package[@name='android.app.appsearch']/class[@name='StorageInfo']/method[@name='describeContents']" name="final">true</attr>
 
+  <!-- API-37 renamed these parameters to callType. Keep the older enum mappings
+       limited to the profiles that use videoState. -->
+  <attr api-since="34" api-until="36.1" path="/api/package[@name='android.telecom']/*[@name='CallControl']/method[@name='answer']/parameter[@name='videoState']" name="enumType">Android.Telecom.CallType</attr>
+  <attr api-since="35" api-until="36.1" path="/api/package[@name='android.telecom']/*[@name='CallControl']/method[@name='requestVideoState']/parameter[@name='videoState']" name="enumType">Android.Telecom.CallType</attr>
+
   <!--
     ***********************************************************************
     THE FOLLOWING LINES MUST BE CREATED FOR ANY NEW PLATFORM THAT IS ADDED.
@@ -2073,27 +2059,16 @@
   
   <!-- This keeps us from creating any Constants classes for interface constants in new DIM-enabled API -->
   <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-30.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="30" path="/api/package/interface[contains(@merge.SourceFile,'api-R.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="31" path="/api/package/interface[contains(@merge.SourceFile,'api-31.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="31" path="/api/package/interface[contains(@merge.SourceFile,'api-S.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="32" path="/api/package/interface[contains(@merge.SourceFile,'api-32.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="32" path="/api/package/interface[contains(@merge.SourceFile,'api-Sv2.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="33" path="/api/package/interface[contains(@merge.SourceFile,'api-33.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="33" path="/api/package/interface[contains(@merge.SourceFile,'api-Tiramisu.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="34" path="/api/package/interface[contains(@merge.SourceFile,'api-34.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="34" path="/api/package/interface[contains(@merge.SourceFile,'api-UpsideDownCake.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="35" path="/api/package/interface[contains(@merge.SourceFile,'api-35.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="35" path="/api/package/interface[contains(@merge.SourceFile,'api-VanillaIceCream.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="35" path="/api/package[contains(@merge.SourceFile,'api-35.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="35" path="/api/package[contains(@merge.SourceFile,'api-VanillaIceCream.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="36" path="/api/package/interface[contains(@merge.SourceFile,'api-36.xml.in')]" name="no-alternatives">true</attr>
-  <attr api-since="36" path="/api/package/interface[contains(@merge.SourceFile,'api-Baklava.xml.in')]" name="no-alternatives">true</attr>
   <attr api-since="36" path="/api/package[contains(@merge.SourceFile,'api-36.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="36" path="/api/package[contains(@merge.SourceFile,'api-Baklava.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="36.1" path="/api/package[contains(@merge.SourceFile,'api-CANARY.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="36.1" path="/api/package[contains(@merge.SourceFile,'api-36.1.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="37" path="/api/package[contains(@merge.SourceFile,'api-CinnamonBun.xml.in')]/interface" name="no-alternatives">true</attr>
-  <attr api-since="37" path="/api/package[contains(@merge.SourceFile,'api-37.0.xml.in')]/interface" name="no-alternatives">true</attr>
+  <!-- The API-37 merge source is named api-37.0.xml.in starting with the 37.2 profile. -->
+  <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.0.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.1" path="/api/package[contains(@merge.SourceFile,'api-37.1.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.2.xml.in')]/interface" name="no-alternatives">true</attr>
 
@@ -2107,24 +2082,14 @@
   <attr api-since="28" path="/api//*[contains(@merge.SourceFile,'api-28.xml.in')]" name="api-since">28</attr>
   <attr api-since="29" path="/api//*[contains(@merge.SourceFile,'api-29.xml.in')]" name="api-since">29</attr>
   <attr api-since="30" path="/api//*[contains(@merge.SourceFile,'api-30.xml.in')]" name="api-since">30</attr>
-  <attr api-since="30" path="/api//*[contains(@merge.SourceFile,'api-R.xml.in')]" name="api-since">30</attr>
   <attr api-since="31" path="/api//*[contains(@merge.SourceFile,'api-31.xml.in')]" name="api-since">31</attr>
-  <attr api-since="31" path="/api//*[contains(@merge.SourceFile,'api-S.xml.in')]" name="api-since">31</attr>
   <attr api-since="32" path="/api//*[contains(@merge.SourceFile,'api-32.xml.in')]" name="api-since">32</attr>
-  <attr api-since="32" path="/api//*[contains(@merge.SourceFile,'api-Sv2.xml.in')]" name="api-since">32</attr>
   <attr api-since="33" path="/api//*[contains(@merge.SourceFile,'api-33.xml.in')]" name="api-since">33</attr>
-  <attr api-since="33" path="/api//*[contains(@merge.SourceFile,'api-Tiramisu.xml.in')]" name="api-since">33</attr>
   <attr api-since="34" path="/api//*[contains(@merge.SourceFile,'api-34.xml.in')]" name="api-since">34</attr>
-  <attr api-since="34" path="/api//*[contains(@merge.SourceFile,'api-UpsideDownCake.xml.in')]" name="api-since">34</attr>
   <attr api-since="35" path="/api//*[contains(@merge.SourceFile,'api-35.xml.in')]" name="api-since">35</attr>
-  <attr api-since="35" path="/api//*[contains(@merge.SourceFile,'api-VanillaIceCream.xml.in')]" name="api-since">35</attr>
   <attr api-since="36" path="/api//*[contains(@merge.SourceFile,'api-36.xml.in')]" name="api-since">36</attr>
-  <attr api-since="36" path="/api//*[contains(@merge.SourceFile,'api-Baklava.xml.in')]" name="api-since">36</attr>
-  <attr api-since="36.1" path="/api//*[contains(@merge.SourceFile,'api-CANARY.xml.in')]" name="api-since">36.1</attr>
   <attr api-since="36.1" path="/api//*[contains(@merge.SourceFile,'api-36.1.xml.in')]" name="api-since">36.1</attr>
-  <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-CinnamonBun.xml.in')]" name="api-since">37.0</attr>
-  <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-37.xml.in')]" name="api-since">37.0</attr>
-  <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-37.0.xml.in')]" name="api-since">37.0</attr>
+  <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-37.xml.in') or contains(@merge.SourceFile,'api-37.0.xml.in')]" name="api-since">37.0</attr>
   <attr api-since="37.1" path="/api//*[contains(@merge.SourceFile,'api-37.1.xml.in')]" name="api-since">37.1</attr>
   <attr api-since="37.2" path="/api//*[contains(@merge.SourceFile,'api-37.2.xml.in')]" name="api-since">37.2</attr>
 
@@ -2144,124 +2109,30 @@
     Note: these MUST follow the above <attr name="api-since" /> declarations, so that @api-since exists.
     -->
 
-  <!-- fields with name starting with `color` or ending with `Color` in packages added in API 37+ -->
-  <attr api-since="37" path="/api/package[@api-since >= 37.0]
+  <!-- A member can be new because its package, type, or the member itself is new.
+       Match these cases together so overlapping rules do not consume each other's int targets. -->
+  <attr api-since="37" path="/api/package
       /*[(local-name()='class' or local-name()='interface')]
-      /field[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color') and @final!='true']"
-    name="type">Android.Graphics.Color</attr>
-  <!-- methods with name ending with `Color` in packages added in API 37+ -->
-  <attr api-since="37" path="/api/package[@api-since >= 37.0]
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@return='int' and substring(@name, string-length(@name) - string-length('Color') + 1)='Color']"
+      /method[(@api-since >= 37.0 or ../@api-since >= 37.0 or ../../@api-since >= 37.0)
+        and @return='int'
+        and (substring(@name, string-length(@name) - string-length('Color') + 1)='Color'
+          or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
     name="return">Android.Graphics.Color</attr>
-  <!-- `set*` method parameters with name starting with `color` or ending with `Color` in packages added in API 37+ -->
-  <attr api-since="37" path="/api/package[@api-since >= 37.0]
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `color` or ending with `Color` in packages added in API 37.2+ -->
-  <attr api-since="37.2" path="/api/package[@api-since >= 37.2]
-      /*[(local-name()='class' or local-name()='interface')]
-      /constructor
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- methods with name ending with `Tint` in packages added in API 37+ -->
-  <attr api-since="37" path="/api/package[@api-since >= 37.0]
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@return='int' and substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint']"
-    name="return">Android.Graphics.Color</attr>
-  <!-- `set*` methods parameters starting with name `tint` or ending with `Tint` in packages added in API 37+ -->
-  <attr api-since="37" path="/api/package[@api-since >= 37.0]
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `tint` or ending with `Tint` in packages added in API 37.2+ -->
-  <attr api-since="37.2" path="/api/package[@api-since >= 37.2]
-      /*[(local-name()='class' or local-name()='interface')]
-      /constructor
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
-    name="type">Android.Graphics.Color</attr>
-
-  <!-- fields with name `color` or ending with `Color` in types added in API 37+ -->
-  <attr api-since="37" path="/api/package
-      /*[@api-since >= 37.0 and (local-name()='class' or local-name()='interface')]
-      /field[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color') and @final!='true']"
-    name="type">Android.Graphics.Color</attr>
-  <!-- methods with name ending with `Color` in types added in API 37+ -->
-  <attr api-since="37" path="/api/package
-      /*[@api-since >= 37.0 and (local-name()='class' or local-name()='interface')]
-      /method[@return='int' and substring(@name, string-length(@name) - string-length('Color') + 1)='Color']"
-    name="return">Android.Graphics.Color</attr>
-  <!-- `set*` method parameters with name `color` or ending with `Color` in types added in API 37+ -->
-  <attr api-since="37" path="/api/package
-      /*[@api-since >= 37.0 and (local-name()='class' or local-name()='interface')]
-      /method[starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `color` or ending with `Color` in packages added in API 37.2+ -->
-  <attr api-since="37.2" path="/api/package
-      /*[@api-since >= 37.2 and (local-name()='class' or local-name()='interface')]
-      /constructor
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- methods with name ending with `Tint` in types added in API 37+ -->
-  <attr api-since="37" path="/api/package
-      /*[@api-since >= 37.0 and (local-name()='class' or local-name()='interface')]
-      /method[@return='int' and substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint']"
-    name="return">Android.Graphics.Color</attr>
-  <!-- `set*` method parameters with name `tint` or ending with `Tint` in types added in API 37+ -->
-  <attr api-since="37" path="/api/package
-      /*[(local-name()='class' or local-name()='interface') and @api-since >= 37.0]
-      /method[starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `color` or ending with `Color` in packages added in API 37.2+ -->
-  <attr api-since="37.2" path="/api/package
-      /*[@api-since >= 37.2 and (local-name()='class' or local-name()='interface')]
-      /constructor
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
-    name="type">Android.Graphics.Color</attr>
-
-  <!-- fields added in API-37+ with name `color` or ending with `Color` -->
   <attr api-since="37" path="/api/package
       /*[(local-name()='class' or local-name()='interface')]
-      /field[@api-since >= 37.0 and @type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color') and @final!='true']"
+      /method[(@api-since >= 37.0 or ../@api-since >= 37.0 or ../../@api-since >= 37.0)
+        and starts-with(@name, 'set')]
+      /parameter[@type='int' and (starts-with(@name, 'color') or starts-with(@name, 'tint')
+        or substring(@name, string-length(@name) - string-length('Color') + 1)='Color'
+        or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
     name="type">Android.Graphics.Color</attr>
-  <!-- methods added in API-37+ with name ending with `Color` -->
-  <attr api-since="37" path="/api/package
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@api-since >= 37.0 and @return='int' and substring(@name, string-length(@name) - string-length('Color') + 1)='Color']"
-    name="return">Android.Graphics.Color</attr>
-  <!-- `set*` methods added in API-37+ with parameters with name `color` or ending with `Color` -->
-  <attr api-since="37" path="/api/package
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@api-since >= 37.0 and starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `color` or ending with `Color` in packages added in API 37.2+ -->
+  <!-- Constructor color parameters were first bound as Color in API-37.2. -->
   <attr api-since="37.2" path="/api/package
       /*[(local-name()='class' or local-name()='interface')]
-      /constructor[@api-since >= 37.2]
-      /parameter[@type='int' and (starts-with(@name, 'color') or substring(@name, string-length(@name) - string-length('Color') + 1)='Color')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- methods added in API-37+ with name ending with `Tint` -->
-  <attr api-since="37" path="/api/package
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@api-since >= 37.0 and @return='int' and substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint']"
-    name="return">Android.Graphics.Color</attr>
-  <!-- `set*` methods added in API-37+ with parameters with name `tint` or ending with `Tint` -->
-  <attr api-since="37" path="/api/package
-      /*[(local-name()='class' or local-name()='interface')]
-      /method[@api-since >= 37.0 and starts-with(@name, 'set')]
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
-    name="type">Android.Graphics.Color</attr>
-  <!-- `constructor` method parameters with name starting with `color` or ending with `Color` in packages added in API 37.2+ -->
-  <attr api-since="37.2" path="/api/package
-      /*[(local-name()='class' or local-name()='interface')]
-      /constructor[@api-since >= 37.2]
-      /parameter[@type='int' and (starts-with(@name, 'tint') or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
+      /constructor[(@api-since >= 37.2 or ../@api-since >= 37.2 or ../../@api-since >= 37.2)]
+      /parameter[@type='int' and (starts-with(@name, 'color') or starts-with(@name, 'tint')
+        or substring(@name, string-length(@name) - string-length('Color') + 1)='Color'
+        or substring(@name, string-length(@name) - string-length('Tint') + 1)='Tint')]"
     name="type">Android.Graphics.Color</attr>
 
 </metadata>

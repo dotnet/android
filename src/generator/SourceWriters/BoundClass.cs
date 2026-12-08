@@ -90,8 +90,13 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.ShouldGenerate (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
+
+				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
+					var unsignedReceivers = AddUnsignedExtensionReceivers (klass, opt, context);
+					sibling_types.Add (new KotlinExtensionsClass (klass, opt, unsignedReceivers));
+				}
 			}
 
 			if (klass.IsAbstract)
@@ -105,10 +110,36 @@ namespace generator.SourceWriters
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
+			KotlinDataClassDeconstruct.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
+			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
+			KotlinOperators.Add (this, klass, opt);
 
 			context.ContextGeneratedMethods.Clear ();
 			context.ContextTypes.Pop ();
+		}
+
+		Dictionary<Method, (Method Method, string Name)> AddUnsignedExtensionReceivers (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
+		{
+			var helpers = new Dictionary<Method, (Method Method, string Name)> ();
+			var index = 0;
+			foreach (var method in klass.Methods.Where (m => m.IsKotlinExtension && m.IsStatic && m.IsValid && m.Visibility == "public" && m.Parameters.Count > 0 && m.KotlinExtensionReceiverType != null)) {
+				string name;
+				do {
+					name = $"__KotlinUnsignedReceiver{index++}";
+				} while (klass.ContainsName (name));
+
+				// Keep the signed binding for existing callers; marshal the unsigned receiver separately.
+				var projected = method.Clone (klass);
+				projected.Parameters.Replace (0, method.Parameters [0].CloneWithType (method.KotlinExtensionReceiverType));
+				projected.Visibility = "internal";
+				if (!projected.Validate (opt, new GenericParameterDefinitionList (), context))
+					throw new InvalidOperationException ($"Unable to generate unsigned receiver for {klass.FullName}.{method.Name}.");
+
+				Methods.Add (new BoundMethod (klass, projected, opt, false) { Name = name });
+				helpers.Add (method, (projected, name));
+			}
+			return helpers;
 		}
 
 		void AddBindingInfrastructure (ClassGen klass, CodeGenerationOptions opt)
@@ -308,6 +339,15 @@ namespace generator.SourceWriters
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+
+			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new KotlinFunctionOverload (method, opt));
 		}
 
 		void AddMethod (GenBase klass, Method method, CodeGenerationOptions opt)
@@ -322,6 +362,15 @@ namespace generator.SourceWriters
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+
+			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinFunctionOverload (method, opt));
 		}
 
 		void AddProperties (ClassGen klass, CodeGenerationOptions opt)
@@ -354,6 +403,14 @@ namespace generator.SourceWriters
 
 			if (property.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && !bound_property.IsOverride)
 				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property, klass));
+
+			AddFlowPropertyWrapper (klass, property, bound_property);
+		}
+
+		void AddFlowPropertyWrapper (ClassGen klass, Property property, PropertyWriter boundProperty)
+		{
+			if (!boundProperty.IsOverride && KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
+				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
 		}
 
 		void AddAbstractPropertyDeclaration (ClassGen klass, Property property, CodeGenerationOptions opt)
@@ -374,6 +431,8 @@ namespace generator.SourceWriters
 
 			if (property.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property, klass));
+
+			AddFlowPropertyWrapper (klass, property, bound_property);
 		}
 
 		void AddNestedTypes (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context, GenerationInfo genInfo)

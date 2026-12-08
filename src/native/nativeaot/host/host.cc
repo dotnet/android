@@ -91,7 +91,7 @@ void NativeAOT_InitializeEnvironment () noexcept
 {
 	AppSystemProperties::initialize (BinaryBlobLoader::read_uncompressed (
 		dotnet_android_nativeaot_bootstrap, dotnet_android_nativeaot_bootstrap_size, "dotnet_android_nativeaot_bootstrap"));
-	for (const auto &variable : AppSystemProperties::environment ()) {
+	for (const AppSystemProperties::Entry variable : AppSystemProperties::environment ()) {
 		if (::setenv (variable.name, variable.value, 1) != 0) {
 			Helpers::abort_applicationf (LOG_DEFAULT, std::source_location::current (),
 				"Unable to set NativeAOT environment variable '%s': %s", variable.name, std::strerror (errno));
@@ -114,7 +114,7 @@ auto NativeAOT_JNI_OnLoad (JavaVM *vm, void*, JnienvInitializeArgs *initArgs) ->
 	jint result = vm->GetEnv (reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
 	abort_unless (result == JNI_OK && env != nullptr, "Unable to get JNI environment for NativeAOT startup");
 	HostCommon::init_logging_categories ();
-	for (AppSystemProperties::Entry const& property : AppSystemProperties::entries ()) {
+	for (const AppSystemProperties::Entry property : AppSystemProperties::entries ()) {
 		HostEnvironment::set_system_property (property.name, property.value);
 	}
 
@@ -147,6 +147,7 @@ extern "C" void NativeAOT_OnInit (JNIEnv *env, jstring language, jstring filesDi
 	initArgs->maxGrefCount = static_cast<int>(AndroidSystem::get_max_gref_count ());
 	initArgs->initializeGCBridge = &GCBridge::initialize_callback;
 	initArgs->registerThreadDetach = &RuntimeEnvironment::register_thread_detach;
+	initArgs->gcBridgeProcessingActive = GCBridge::get_processing_active_flag ();
 	initArgs->grefIGCUserPeer = create_igc_user_peer_global_ref (env);
 	initArgs->jniRemappingData = load_nativeaot_remapping ();
 }

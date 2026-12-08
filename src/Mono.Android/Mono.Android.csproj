@@ -33,7 +33,10 @@
     <OutputPath>$(_MonoAndroidNETDefaultOutDir)</OutputPath>
 
     <!-- Allow PublicApiAnalyzers to be turned off -->
-    <RunAnalyzers Condition=" '$(DisableApiCompatibilityCheck)' == 'True' ">false</RunAnalyzers>
+    <RunAnalyzers Condition=" '$(DisableApiCompatibilityCheck)' == 'True' and '$(RunningOnCI)' != 'true' and '$(RunAnalyzersDuringBuild)' != 'true' ">false</RunAnalyzers>
+    <!-- Analyzers make each local rebuild much slower; CI always runs them. Opt in locally with -p:RunAnalyzersDuringBuild=true -->
+    <RunAnalyzersDuringBuild Condition=" '$(RunningOnCI)' == 'true' ">true</RunAnalyzersDuringBuild>
+    <RunAnalyzersDuringBuild Condition=" '$(RunAnalyzersDuringBuild)' == '' ">false</RunAnalyzersDuringBuild>
 
     <!-- PublicApiAnalyzers warnings should be errors, but building in VS throws incorrect extra warnings -->
     <WarningsAsErrors Condition=" '$(BuildingInsideVisualStudio)' != 'True' ">$(WarningsAsErrors);RS0016,RS0017</WarningsAsErrors>
@@ -45,6 +48,14 @@
     <DocumentationFile>$(OutputPath)Mono.Android.xml</DocumentationFile>
     <NoWarn>$(NoWarn);CS1572;CS1573;CS1574;CS1584;CS1587;CS1591;CS1658;</NoWarn>
   </PropertyGroup>
+
+  <!-- Referenced projects do not depend on the API level. Do not pass these properties, so that
+       parallel builds of extra API levels (BuildExtraApiLevels) share one build of each reference. -->
+  <ItemDefinitionGroup Condition=" '$(_BuildingExtraApiLevel)' == 'true' ">
+    <ProjectReference>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);_BuildingExtraApiLevel;AndroidApiLevel;AndroidPlatformId;AndroidFrameworkVersion;IsUnstableVersion</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
 
   <ItemGroup>
     <AdditionalFiles Include="PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt" />

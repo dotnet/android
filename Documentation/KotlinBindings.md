@@ -1,0 +1,1073 @@
+# Kotlin library bindings
+
+This document is for binding authors and app developers who use bindings of
+Kotlin libraries. It tells how the binding generator changes Kotlin language
+features into C# API.
+
+The Kotlin compiler (kotlinc) writes a `kotlin.Metadata` annotation in each
+`.class` file. The metadata keeps Kotlin information that the JVM bytecode does
+not have, for example nullability, value classes, and the real types of
+`suspend` functions and lambdas. `class-parse` reads this metadata and writes it
+to `api.xml`. Then the generator uses it to make a better C# API.
+
+The features work automatically in a binding project that binds a Kotlin
+`.aar` or `.jar`, for example with `<AndroidLibrary/>`,
+`<AndroidMavenLibrary/>`, or `<AndroidGradleProject/>`. You do not set a
+property to enable them. The existing bound members do not change; most
+features add new members next to them.
+
+| Kotlin feature | C# API | Requires |
+|---|---|---|
+| [`internal` members, unsigned types, names](#basic-kotlin-support) | Hidden members, `uint`/`ulong`/…, Kotlin names | |
+| [Nullability](#nullability) | Nullable reference type annotations | `<Nullable>enable</Nullable>` |
+| [Value classes](#value-classes) | `readonly struct` | |
+| [Default arguments](#default-arguments) | Overloads | |
+| [`suspend` functions](#suspend-functions) | `*Async` methods that return `Task` | `Xamarin.Kotlin.StdLib` |
+| [Data classes](#data-classes) | `Deconstruct` | |
+| [Operator functions](#operator-functions) | C# operators and indexers | |
+| [Extension functions](#extension-functions) | C# extension methods | |
+| [Companion objects](#companion-objects) | Static members on the outer class | |
+| [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
+| [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+
+The "Requires" column shows the bindings that the binding project must
+reference. A Kotlin library that uses these features usually already depends on
+them. If the binding does not reference them, the generator does not add the
+new members.
+
+Some features add internal helper classes to the binding assembly:
+`__KotlinCoroutines` (for `suspend` functions and flows) and
+`__KotlinFunctions` (for function types). They are not public API, and
+`Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
+rules for them.
+
+## Basic Kotlin support
+
+`class-parse` has used Kotlin metadata for many releases (this code came from
+dotnet/java-interop). These fixups apply to all Kotlin bindings.
+
+### `internal` and `private` members are hidden
+
+On the JVM, Kotlin `internal` types and members are `public`. `class-parse`
+marks them as not visible, so they are not bound. Nested types of hidden types,
+`internal` properties, `internal` fields with `@JvmField`, and private synthetic
+constructors are also hidden.
+
+```kotlin
+internal class Example {          // not bound
+    fun pubFun() {}
+    internal fun intFun() {}
+}
+
+class Widget {
+    internal var size: Int = 0    // getSize/setSize are not bound
+}
+```
+
+`internal` types and members stay in `api.xml` (classes with
+`visibility="private"`, interfaces with `visibility=""`, and members with
+`visibility="kotlin-internal"`), so you can bind one with
+`Transforms/Metadata.xml`:
+
+```xml
+<attr path="/api/package[@name='com.example']/class[@name='Example']" name="visibility">public</attr>
+```
+
+### Unsigned types
+
+The JVM has no unsigned types. Kotlin unsigned types are bound as C# unsigned
+types:
+
+| Kotlin | C# |
+|---|---|
+| `UByte`, `UShort`, `UInt`, `ULong` | `byte`, `ushort`, `uint`, `ulong` |
+| `UByteArray`, `UShortArray`, `UIntArray`, `ULongArray` | `byte[]`, `ushort[]`, `uint[]`, `ulong[]` |
+
+```kotlin
+fun next(until: UInt): UInt
+```
+
+```csharp
+public static uint Next (uint until);
+```
+
+### Names
+
+  * Parameter names come from the Kotlin metadata, not `p0`, `p1`, ….
+  * kotlinc adds a hash to the JVM names of functions that use unsigned types
+    or value classes, for example `tint-Rn_QMJI`. The C# name does not have
+    the hash: `Tint`.
+  * If two of these functions get the same C# signature, only the first one is
+    bound, and the build shows warning BG8C02. Use `Metadata.xml` to remove
+    the one you do not want.
+
+    ```
+    warning BG8C02: For type 'Widgets', the Kotlin name-mangled method 'Tint' (originally 'tint-uzYZ1wI') has multiple hash-suffixed siblings that erase to the same C# signature. Only the first will be emitted; remove the duplicate via Metadata.xml to suppress this warning.
+    ```
+
+    [Value classes](#value-classes) prevent most of these collisions, because
+    each value class gets its own C# type.
+
+## Nullability
+
+C# nullable annotations come from the `not-null` and `return-not-null`
+attributes in `api.xml`. kotlinc writes `@org.jetbrains.annotations.NotNull`
+and `@Nullable` annotations, but tools such as R8 often remove them from
+published `.aar` files. Without them, all reference types in the binding were
+"oblivious", and callers got no nullable warnings.
+
+`class-parse` now also gets nullability from the Kotlin metadata. Explicit
+Java annotations are used first.
+
+```kotlin
+class Nullability(val name: String, val nickname: String?) {
+    fun join(text: String, other: String?, count: Int): String = text
+    fun find(text: String): String? = null
+}
+```
+
+With `<Nullable>enable</Nullable>` in the binding project:
+
+```csharp
+public sealed partial class Nullability : Java.Lang.Object {
+	public Nullability (string name, string? nickname);
+	public string Name { get; }
+	public string? Nickname { get; }
+	public string Join (string text, string? other, int count);
+	public string? Find (string text);
+}
+```
+
+The metadata is used for constructor and function parameters, extension
+receivers, return types, property getters and setters, and fields.
+
+These are not marked as non-null:
+
+  * Type parameters such as `T`, because they can be null.
+  * Platform (flexible) types from Java, such as `String!`.
+  * Value classes that are passed as their underlying type, such as
+    `value class Maybe(val value: String?)`.
+  * The backing field of a `lateinit` property, because it is null until set.
+    The property getter and setter are non-null.
+  * Accessors and fields whose JVM name or type does not exactly match the
+    Kotlin property. For example, `fun getX(): String?` next to
+    `@get:JvmName("fetchX") val x: String` keeps its own nullability.
+
+### Ambiguous metadata (XA4268)
+
+`class-parse` finds the Kotlin function for each Java method. If more than one
+Kotlin function matches a Java method, the method gets no Kotlin fixups, and it
+is bound as a usual Java method.
+
+For example, kotlinc emits a synthetic bridge method `put(Ljava/lang/Object;)V`
+for this code, and both `put` functions match it:
+
+```kotlin
+abstract class AmbiguousBase<T> { abstract fun put(value: T) }
+class AmbiguousOverloads : AmbiguousBase<String>() {
+    @PublishedApi internal fun put(count: Int) { }
+    override fun put(value: String) { }
+}
+```
+
+The bridge is synthetic, so there is only a debug message. Synthetic, private,
+and package-private methods are not bound API. For a public or protected
+method that is not synthetic, the build shows warning XA4268:
+
+```
+warning XA4268: The Kotlin metadata for Java method 'com/example/Widget.put(Ljava/lang/Object;)V' matches more than one Kotlin function: put(I)V, put(Ljava/lang/String;)V. The Kotlin fixups for this method are skipped.
+```
+
+See [XA4268](docs-mobile/messages/xa4268.md) for the solution.
+
+## Value classes
+
+A Kotlin `@JvmInline value class` wraps one value. kotlinc erases it to that
+value on the JVM, and mangles the names of functions that use it. The binding
+makes each value class a C# `readonly partial struct`.
+
+For example, a file `Lengths.kt`:
+
+```kotlin
+package example
+
+@JvmInline
+value class Meters(val value: Double) {
+    init { require(value >= 0) { "Meters cannot be negative" } }
+}
+
+@JvmInline
+value class Id(val value: Long)
+
+fun add(a: Meters, b: Meters): Meters = Meters(a.value + b.value)
+fun Meters.doubled(): Meters = Meters(value * 2)
+fun orZero(meters: Meters?): Meters = meters ?: Meters(0.0)
+fun findId(value: Long): Id? = if (value >= 0) Id(value) else null
+```
+
+The top-level functions go into the JVM class `example.LengthsKt` (the "file
+facade"; `@file:JvmName` changes its name):
+
+| Kotlin | JVM method in `LengthsKt` |
+|---|---|
+| `add(a: Meters, b: Meters): Meters` | `add-…(DD)D` |
+| `Meters.doubled(): Meters` | `doubled-…(D)D` |
+| `orZero(meters: Meters?): Meters` | `orZero-…(Lexample/Meters;)D` |
+| `findId(value: Long): Id?` | `findId(J)Lexample/Id;` |
+
+A non-null `Meters` is passed as a `double`. A nullable `Meters?` is passed as
+the *boxed* `Meters` object.
+
+### Generated C# API
+
+```csharp
+namespace Example;
+
+[Register ("example/Id", DoNotGenerateAcw=true)]
+public readonly partial struct Id : IEquatable<Id> {
+	public readonly long Value;
+	public Id (long value) { Value = value; }
+
+	public static implicit operator long (Id value) => value.Value;
+	public static implicit operator Id (long value) => new Id (value);
+	// Equals, ==, GetHashCode, ToString …
+
+	// For values from Java.
+	[EditorBrowsable (EditorBrowsableState.Never)]
+	public static Id FromJniValue (long value) { … }
+
+	// Calls Kotlin's `box-impl`. The caller owns the returned JNI local reference.
+	public static IntPtr ToLocalJniHandle (Id? value) { … }
+	// Calls Kotlin's `unbox-impl` on a boxed value, then releases `handle` as `transfer` specifies.
+	public static Id? FromJniHandle (IntPtr handle, JniHandleOwnership transfer) { … }
+}
+```
+
+Members use the struct, with the Kotlin names (not the mangled JVM names):
+
+```csharp
+public sealed partial class LengthsKt : Java.Lang.Object {
+	[Register ("add-…", "(DD)D", "")]
+	public static Meters Add (Meters a, Meters b);
+
+	[Register ("doubled-…", "(D)D", "")]
+	public static Meters Doubled (Meters obj);
+
+	[Register ("orZero-…", "(Lexample/Meters;)D", "")]
+	public static Meters OrZero (Meters? meters);
+
+	[Register ("findId", "(J)Lexample/Id;", "")]
+	public static Id? FindId (long value);
+}
+```
+
+### Usage
+
+```csharp
+using Example;
+using static Example.LengthsKt;
+
+var sum = Add (new Meters (1.5), new Meters (2)); // 3.5
+var twice = new Meters (2).Doubled ();            // 4, see "Extension functions"
+var zero = OrZero (null);                         // 0
+var id = FindId (-1);                             // null (Id?)
+new Meters (-1);                                  // throws Java.Lang.IllegalArgumentException
+```
+
+The same code in Kotlin:
+
+```kotlin
+val sum = add(Meters(1.5), Meters(2.0))
+val twice = Meters(2.0).doubled()
+val zero = orZero(null)
+val id = findId(-1)
+Meters(-1.0) // throws IllegalArgumentException
+```
+
+### Construction
+
+In Kotlin, `Meters(-1.0)` runs the `init` block. To do the same, the C#
+constructor calls Kotlin's static `constructor-impl` method, but only for value
+classes that have an `init` block. This call does not create a Java object.
+
+| | No `init` block (`Id`) | `init` block (`Meters`) |
+|---|---|---|
+| `new Foo (v)` | Stores `v`. No JNI call. | One JNI call to `constructor-impl`, which can throw. |
+| Conversion from the underlying type | `implicit` | `explicit`, because implicit conversions must not throw |
+| Values from Java | Stores the value. | Stores the value. Kotlin already ran the `init` block. |
+
+`default (Foo)` and array elements do not run the `init` block, as for any C#
+struct.
+
+A Java object is created only where Kotlin also passes the boxed value, for
+example for `Foo?` parameters (one call to `box-impl`).
+
+### R8
+
+The struct helpers call `box-impl`, `unbox-impl`, and `constructor-impl` by
+name. The build keeps these methods only for the value classes that the app
+uses, so you do not need to add R8 rules.
+
+### Limitations
+
+  * A value class in a generic type argument becomes `Java.Lang.Object`. For
+    example, `List<Foo>` becomes `IList<Java.Lang.Object>`. Convert each item,
+    and keep `item` alive until the conversion is done:
+
+    ```csharp
+    var value = Foo.FromJniHandle (item.Handle, JniHandleOwnership.DoNotTransfer);
+    GC.KeepAlive (item);
+    ```
+  * Members that use arrays of value classes are not bound.
+  * Members declared in a value class, and types nested in a value class (for
+    example `Companion`), are not bound.
+  * Value classes backed by a reference type (for example `String`) are not
+    changed to structs.
+  * A value class named `Value` keeps the class binding, because the struct's
+    `Value` field cannot have the type's name.
+  * Kotlin interfaces and open classes with value-class parameters have
+    mangled names, so C# cannot implement or override these members.
+
+## Default arguments
+
+Kotlin parameters can have default values:
+
+```kotlin
+class DefaultArguments (val name: String, val count: Int = 1) {
+    fun greet (greeting: String, times: Int = 2, loud: Boolean = false): String
+}
+```
+
+Before, C# had to give every argument:
+
+```csharp
+var d = new DefaultArguments ("bob", 1);
+d.Greet ("hi", 2, false);
+```
+
+The binding now also has one overload for each trailing parameter with a
+default value:
+
+```csharp
+public string Greet (string greeting, int times, bool loud)  // existing, calls greet
+public string Greet (string greeting, int times)             // new, calls greet$default, mask 0b100
+public string Greet (string greeting)                        // new, calls greet$default, mask 0b110
+
+public DefaultArguments (string name, int count)             // existing
+public DefaultArguments (string name)                        // new, calls the DefaultConstructorMarker constructor
+```
+
+`greeting` and `name` have no default values, so there is no `Greet ()` and no
+`DefaultArguments ()`.
+
+```csharp
+var d = new DefaultArguments ("bob");
+d.Greet ("hi");
+d.Greet ("hi", 5);
+```
+
+### How it works
+
+For each function with default values, kotlinc emits a static helper, for
+example `greet$default`. Its arguments are the receiver, all the parameters,
+and an `int` bit mask. Each bit tells Kotlin to use the default value for that
+parameter. Constructors get a synthetic constructor with a
+`DefaultConstructorMarker` parameter. The generated overloads call these
+helpers (part of the JNI code is removed):
+
+```csharp
+// Kotlin default arguments: calls 'greet$default' to compute the omitted parameters.
+public string Greet (string greeting)
+{
+	var __self = this;
+	var times = default (int);  // ignored: bit 1 is set
+	var loud = default (bool);  // ignored: bit 2 is set
+	const int __mask0 = 6;
+	var __marker = default (global::Java.Lang.Object);
+	const string __id = "greet$default.(Lxat/bytecode/tests/DefaultArguments;Ljava/lang/String;IZILjava/lang/Object;)Ljava/lang/String;";
+	...
+}
+```
+
+Kotlin, not C#, computes the default values at run time. A default such as
+`count: Int = items.size` works, and a new version of the library can change
+its defaults. Instance methods pass `this` to the helper, so Kotlin still calls
+the overriding method of a subclass.
+
+C# optional parameters are not used: they need a compile-time constant, and
+the Kotlin metadata only tells that a parameter has a default value, not the
+value.
+
+### Limitations
+
+The binding keeps only the full-argument API when:
+
+  * The helper with the exact expected signature is not found. This includes
+    helpers that exist only on an interface's `$DefaultImpls` class (older
+    Kotlin).
+  * The defaulted parameter is not at the end. `fun middle (first: Int = 1, second: Int)`
+    gets no `Middle (int second)`.
+  * The function is an extension function or a `suspend` function.
+  * A member with the same C# signature already exists, for example from
+    `@JvmOverloads` or a base class.
+  * The class is not `final` (constructors only).
+  * The constructor is `protected`, or a parameter or return type is a
+    generated enum.
+
+Interface overloads are generated only when default interface methods are
+enabled.
+
+## `suspend` functions
+
+On the JVM, a `suspend` function takes an extra
+`kotlin.coroutines.Continuation` parameter and returns `Object`. The binding
+keeps this method, and adds an `*Async` method that returns a `Task`:
+
+<table>
+<tr><th>Kotlin library</th><th>C# binding (new <code>*Async</code> methods)</th></tr>
+<tr><td>
+
+```kotlin
+class WeatherClient {
+    suspend fun temperature(city: String): Int
+
+    suspend fun forecast(city: String): String?
+
+    suspend fun refresh()
+}
+```
+
+</td><td>
+
+```csharp
+public sealed partial class WeatherClient : Java.Lang.Object {
+    public Task<int> TemperatureAsync (string city,
+        CancellationToken cancellationToken = default);
+
+    public Task<string?> ForecastAsync (string city,
+        CancellationToken cancellationToken = default);
+
+    public Task RefreshAsync (
+        CancellationToken cancellationToken = default);
+}
+```
+
+</td></tr>
+<tr><td>
+
+```kotlin
+val client = WeatherClient()
+val t = client.temperature("Paris")
+val f = client.forecast("Paris")
+client.refresh()
+```
+
+</td><td>
+
+```csharp
+var client = new WeatherClient ();
+int t = await client.TemperatureAsync ("Paris");
+string? f = await client.ForecastAsync ("Paris");
+await client.RefreshAsync (cancellationToken);
+```
+
+</td></tr>
+</table>
+
+The result type comes from the Kotlin metadata, not from the erased `Object`:
+
+| Kotlin result | C# result |
+|---|---|
+| `Unit` | `Task` |
+| `Int`, `Boolean`, `Long`, … | `Task<int>`, `Task<bool>`, `Task<long>`, … |
+| `Int?` | `Task<int?>` |
+| `String` / `String?` | `Task<string>` / `Task<string?>` |
+| A bound class, such as `Preferences` | `Task<Preferences>` |
+| Type parameter, value class, or a type that the binding does not generate | `Task<Java.Lang.Object>` |
+| Java platform type (`String!`) | Nullable, for example `Task<string?>` |
+
+A `suspend` extension function gets a static `*Async` method on its file
+facade, and also an `*Async` extension method (see
+[Extension functions](#extension-functions)). For example, from
+`androidx.datastore:datastore-preferences-core-jvm`:
+
+```kotlin
+suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences
+```
+
+```csharp
+// PreferencesKt
+public static Task<Preferences> EditAsync (IDataStore obj, IFunction2 transform, CancellationToken cancellationToken = default);
+
+// PreferencesKtExtensions
+public static Task<Preferences> EditAsync (this IDataStore obj, IFunction2 transform, CancellationToken cancellationToken = default);
+```
+
+### Generated code
+
+The wrapper calls the bound method through the generated internal
+`__KotlinCoroutines` class:
+
+```csharp
+[Register ("temperature", "(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "")]
+public global::Java.Lang.Object? Temperature (string city, global::Kotlin.Coroutines.IContinuation _completion)
+{
+	// unchanged JNI call
+}
+
+public global::System.Threading.Tasks.Task<int> TemperatureAsync (string city, global::System.Threading.CancellationToken cancellationToken = default)
+{
+	return global::__KotlinCoroutines.InvokeAsync<int> (__continuation => Temperature (city!, __continuation), __value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__value)!.IntValue (), cancellationToken);
+}
+```
+
+### Behavior
+
+  * If the Kotlin function returns `COROUTINE_SUSPENDED`, the `Task` completes
+    when Kotlin calls `resumeWith`. Other return values complete it
+    immediately.
+  * A Kotlin exception becomes the matching managed exception, for example
+    `Java.Lang.IllegalStateException`.
+  * The `CancellationToken` always cancels the `Task`. If the binding also
+    references `kotlinx.coroutines`, the token also cancels the Kotlin `Job`, so
+    cancellable Kotlin code (`delay`, `withContext`, …) stops. Without
+    `kotlinx.coroutines`, the Kotlin work continues after the `Task` is
+    canceled.
+
+### Limitations
+
+No `*Async` method is added for overrides, explicit interface
+implementations, methods that already use `generateAsyncWrapper` in
+`Metadata.xml`, or when a member with the `*Async` name already exists.
+
+## Data classes
+
+A Kotlin data class has `componentN()` functions for its primary constructor
+parameters. The binding adds a `Deconstruct` method, so C# can use tuple
+deconstruction and positional patterns.
+
+<table>
+<thead><tr><th>Kotlin</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```kotlin
+data class Point(val x: Int, val label: String?)
+
+val (x, label) = Point(1, "one")
+```
+
+</td>
+<td>
+
+```csharp
+var point = new Point (1, "one");
+var (x, label) = point;
+
+if (point is (1, "one"))
+    Console.WriteLine ("match");
+```
+
+</td>
+</tr></tbody>
+</table>
+
+The generated method calls the bound `ComponentN()` methods:
+
+```csharp
+// Kotlin data class: returns the values of the 'componentN ()' functions.
+public void Deconstruct (out int x, out string? label)
+{
+    x = this.Component1 ();
+    label = this.Component2 ();
+}
+```
+
+Components with value-class types also work (their `componentN` JVM names are
+mangled).
+
+The method gets the combined platform availability of the class and its
+components. It starts at the latest `api-since` and ends at the earliest
+`removed-since`. If that range is empty, there is no `Deconstruct`.
+
+No `Deconstruct` is generated when a component is missing, not public, or
+returns `void`; when the parameter names are not valid C# identifiers or are
+the same; or when the class already has a member named `Deconstruct`.
+
+## Operator functions
+
+A Kotlin `operator fun` is bound as a normal method. The binding also adds a C#
+operator or indexer that calls the method, so C# can use the same syntax as
+Kotlin.
+
+<table>
+<thead><tr><th>Kotlin</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```kotlin
+class Vec(val x: Int, val y: Int) {
+    operator fun plus(other: Vec) = Vec(x + other.x, y + other.y)
+    operator fun times(factor: Int) = Vec(x * factor, y * factor)
+    operator fun unaryMinus() = Vec(-x, -y)
+    operator fun not() = x == 0 && y == 0
+    operator fun compareTo(other: Vec) =
+        (x * x + y * y).compareTo(other.x * other.x + other.y * other.y)
+
+    private val tags = arrayOfNulls<String>(2)
+    operator fun get(index: Int): String? = tags[index]
+    operator fun set(index: Int, value: String?) { tags[index] = value }
+}
+
+val v = -(Vec(1, 2) + Vec(3, 4)) * 2
+val zero = !Vec(0, 0)
+val less = Vec(1, 0) < Vec(0, 2)
+v[1] = "one"
+val tag = v[1]
+```
+
+</td>
+<td>
+
+```csharp
+var v = -(new Vec (1, 2) + new Vec (3, 4)) * 2;
+var zero = !new Vec (0, 0);
+var less = new Vec (1, 0) < new Vec (0, 2);
+v [1] = "one";
+var tag = v [1];
+
+// The methods are still available:
+var sum = new Vec (1, 2).Plus (new Vec (3, 4));
+var same = v.Get (1);
+```
+
+</td>
+</tr></tbody>
+</table>
+
+The generator adds these members to `Vec`. They call the bound methods
+(`Plus`, `Times`, `CompareTo`, `Get`, `Set`, and so on):
+
+```csharp
+public static bool operator < (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.CompareTo (right) < 0;
+}
+
+// operator >, <= and >= are the same, with a different comparison.
+
+public static bool operator ! (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.Not ();
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator + (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.Plus (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator * (global::Net.Dot.Android.Test.Kotlin.Vec left, int right)
+{
+	return left.Times (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator - (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.UnaryMinus ();
+}
+
+public string this [int index] {
+	get { return this.Get (index); }
+	set { this.Set (index, value); }
+}
+```
+
+| Kotlin | C# |
+|---|---|
+| `plus`, `minus`, `times`, `div`, `rem` with 1 parameter | `+`, `-`, `*`, `/`, `%` |
+| `unaryPlus`, `unaryMinus`, `not` | unary `+`, `-`, `!` |
+| `compareTo` that returns `Int` | `<`, `>`, `<=`, `>=` |
+| `get` with 1 or more parameters | indexer `get` |
+| `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
+
+### Limitations
+
+These operators stay methods only:
+
+- Extension operators, for example `operator fun Vec.plus(other: Vec)`. A C#
+  operator must be declared in one of its operand types.
+- Operators of interfaces and value classes.
+- Overrides, also of Java or interface methods. If the base class has the
+  operator, it calls the virtual method, so the override is used.
+- Operators that have no C# equivalent, for example `contains`, `invoke`,
+  `rangeTo`, `inc`, `dec`, `iterator`, and `plusAssign`.
+- `set` without a matching `get`, or with a return value.
+- An indexer when the class already has a member named `Item`, when a base
+  class has a `get` method, or when an index parameter is named `value`.
+- Operators that use an obsolete type, when the class is not obsolete.
+
+`compareTo` does not add `==` or `!=`, because `Equals` can give a different
+result.
+
+## Extension functions
+
+Kotlin extension functions are bound as static methods on their file facade.
+The binding now also adds C# extension methods, so callers can use the same
+receiver syntax as in Kotlin:
+
+```kotlin
+@file:JvmName("Greeters")
+
+package net.dot.android.test.kotlin
+
+class Greeter(val name: String)
+
+fun Greeter.greet(greeting: String): String =
+    "$greeting, $name"
+
+fun example() {
+    val greeter = Greeter("Kotlin")
+    println(greeter.greet("Hello"))
+}
+```
+
+```csharp
+using System;
+using Net.Dot.Android.Test.Kotlin;
+
+var greeter = new Greeter ("Kotlin");
+Console.WriteLine (greeter.Greet ("Hello"));
+```
+
+The generator keeps the static binding and adds a sibling static class with
+forwarders (simplified here):
+
+```csharp
+public static partial class GreetersExtensions
+{
+    public static string Greet (this Greeter obj, string greeting)
+    {
+        return Greeters.Greet (obj, greeting);
+    }
+}
+```
+
+The original call `Greeters.Greet (greeter, "Hello")` stays valid.
+
+Other rules:
+
+  * The extension class is named `<Facade>Extensions`. If that name is already
+    used, a number is added, for example `ExtensionsKtExtensions2`.
+  * A nullable receiver (`fun Greeter?.nameOrEmpty()`) can be called on a
+    `null` value.
+  * Extension properties (`var Greeter.label: String`) become `GetLabel ()`
+    and `SetLabel (value)` extension methods.
+  * Value-class receivers use the struct: `new Meters (2).Doubled ()`.
+  * Unsigned receivers use the unsigned C# type, for example
+    `uint.MaxValue.DescribeUnsigned ()`. The existing signed static methods
+    stay.
+  * `suspend` extension functions also get `*Async` extension methods.
+  * Generic facade classes and non-public functions get no extension methods.
+
+## Companion objects
+
+Kotlin `companion object` members are instance members of a nested
+`Foo.Companion` class. The JVM gets the instance from the static field
+`Foo.Companion`. In C#, that field has the same name as the nested type, so it
+is not bound (BG8401). The binding now adds static members on the outer class
+that forward to the companion instance:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+class CompanionCounter(val value: Int) {
+    companion object {
+        var created: Int = 0
+        val label: String = "counter"
+        fun create(value: Int): CompanionCounter
+        @JvmStatic fun twice(value: Int): Int
+    }
+}
+
+class NamedCompanionCounter {
+    companion object Factory {
+        fun make(): Int = 42
+    }
+}
+```
+
+</td><td>
+
+```csharp
+var c = CompanionCounter.Create (5);
+CompanionCounter.Created = 0;
+string label = CompanionCounter.Label;
+
+// @JvmStatic: real static method, as before
+int six = CompanionCounter.Twice (3);
+
+// Named companion
+int answer = NamedCompanionCounter.Make ();
+```
+
+</td></tr>
+</table>
+
+The generated code on the outer class (simplified):
+
+```csharp
+public sealed partial class CompanionCounter : Java.Lang.Object {
+	// Reads the static field "Companion"
+	private static CompanionCounter.Companion __Companion {
+		get {
+			const string __id = "Companion.Lnet/dot/android/test/kotlin/CompanionCounter$Companion;";
+			var __v = _members.StaticFields.GetObjectValue (__id);
+			return global::Java.Lang.Object.GetObject<CompanionCounter.Companion> (__v.Handle, JniHandleOwnership.TransferLocalRef);
+		}
+	}
+
+	public static int Created {
+		get { return __Companion.Created; }
+		set { __Companion.Created = value; }
+	}
+
+	public static string Label {
+		get { return __Companion.Label; }
+	}
+
+	public static CompanionCounter Create (int value)
+	{
+		return __Companion.Create (value);
+	}
+
+	// `twice` has @JvmStatic, so the existing JNI static method is kept and not duplicated.
+	[Register ("twice", "(I)I", "")]
+	public static int Twice (int value) { /* JNI static method call */ }
+}
+```
+
+The nested `Foo.Companion` type and the existing members do not change.
+
+### Limitations
+
+  * Only public, non-generic companion methods and properties are forwarded.
+  * A forwarder is not added when it has the same name or signature as a member
+    of the outer class. This includes `@JvmStatic` members.
+  * Companion methods that override a base method (such as `toString ()`) are
+    not forwarded.
+  * A companion with `@RestrictTo` is not forwarded.
+  * `string` overloads of `ICharSequence` members are not forwarded.
+  * Interface companions are not forwarded. `object` declarations do not
+    change; use `Foo.Instance`.
+  * Bindings in other assemblies do not see the forwarders of referenced base
+    classes. A derived class that declares the same name can get a CS0108
+    warning.
+
+## Function types
+
+Kotlin function types such as `(Int, String?) -> String` compile to
+`kotlin.jvm.functions.FunctionN`, and are bound as
+`Kotlin.Jvm.Functions.IFunctionN`. The JVM erases the parameter and return
+types to `Object`. The binding now adds an overload that takes `Action<>` or
+`Func<>`, with the types from the Kotlin metadata:
+
+<table>
+<tr><th>Kotlin library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```kotlin
+class Lambdas {
+    fun run(action: () -> Unit) =
+        action()
+
+    fun map(value: Int,
+            transform: (Int, String?) -> String): String =
+        transform(value, "x")
+
+    fun build(block: StringBuilder.() -> Unit): String =
+        StringBuilder().apply(block).toString()
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var lambdas = new Lambdas ();
+
+lambdas.Run (() => Console.WriteLine ("hi"));
+
+
+var s = lambdas.Map (2, (i, s) => $"{s}{i}");
+// s == "x2"
+
+
+var b = lambdas.Build (sb => sb.Append ("hi"));
+// b == "hi"
+```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written adapter:
+
+```csharp
+class MapFunction : Java.Lang.Object, Kotlin.Jvm.Functions.IFunction2 {
+	public Java.Lang.Object Invoke (Java.Lang.Object p0, Java.Lang.Object p1) =>
+		new Java.Lang.String ($"{p1}{((Java.Lang.Integer) p0).IntValue ()}");
+}
+lambdas.Map (2, new MapFunction ());
+```
+
+### Generated code
+
+The overload is next to the existing `Map (int, IFunction2)` binding:
+
+```csharp
+public string Map (int value, global::System.Func<int, string, string> transform)
+{
+	return this.Map (value, (global::Kotlin.Jvm.Functions.IFunction2) new global::__KotlinFunctions.Function2 ((__p0, __p1) => { var __result = transform (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __p1?.ToString ()); return (global::Java.Lang.Object) __result; }));
+}
+
+public void Run (global::System.Action action)
+{
+	this.Run ((global::Kotlin.Jvm.Functions.IFunction0) new global::__KotlinFunctions.Function0 (() => { action (); return global::__KotlinFunctions.Unit; }));
+}
+```
+
+The internal `__KotlinFunctions` class has one `FunctionN` adapter for each
+arity that the binding uses. The cast to `IFunctionN` prevents an ambiguous
+call when the method also has a `Java.Lang.Object` overload.
+
+### Rules
+
+  * A `Unit` return becomes `Action<>`. Other returns become `Func<>`.
+  * Primitives, `String`, and bound types are converted. Other types stay
+    `Java.Lang.Object`.
+  * A lambda with a receiver (`StringBuilder.() -> Unit`) gets the receiver as
+    the first delegate parameter.
+  * A `suspend` lambda gets a synchronous delegate. For a `suspend` function,
+    the overload is added to the `*Async` method. For example, DataStore's
+    `suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit)`
+    can be called as:
+
+    ```csharp
+    await PreferencesKt.EditAsync (store, preferences => preferences.Clear ());
+    ```
+
+  * An interface instance method gets an extension method.
+
+### Limitations
+
+  * A nullable function type (`(() -> Unit)?`) gets no overload, so a `null`
+    argument is not ambiguous.
+  * The maximum is 16 parameters (`Func<>`), including a receiver. A `suspend`
+    lambda can have 15, because the `Continuation` is one more parameter.
+  * If two Kotlin overloads give the same C# signature (for example
+    `() -> Unit` and `suspend () -> Unit`), no delegate overload is added.
+  * Nested types and `const` aliases in function types become
+    `Java.Lang.Object`.
+  * The overloads do not get a `new` modifier when they hide a base method.
+
+## `Flow<T>`
+
+Kotlin APIs often return `kotlinx.coroutines.flow.Flow<T>`, for example
+`DataStore.data: Flow<Preferences>`. The binding gives an `IFlow`, and before,
+you had to implement `FlowCollector` and `Continuation` to collect it.
+
+For each method or property that returns a non-null `Flow`, `SharedFlow`,
+`StateFlow`, `MutableSharedFlow`, or `MutableStateFlow`, the binding now adds a
+`*AsAsyncEnumerable` method. It returns `IAsyncEnumerable<T>` and takes a
+`CancellationToken`.
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+class Flows {
+    val names: Flow<String> =
+        flowOf("a", "b", "c")
+
+    fun numbers(count: Int): Flow<Int> = flow {
+        for (i in 1..count)
+            emit(i)
+    }
+}
+
+// Kotlin caller
+flows.numbers(100).collect { i ->
+    if (i == 3) cancel()
+}
+```
+
+</td><td>
+
+```csharp
+var flows = new Flows ();
+
+await foreach (var name in flows.NamesAsAsyncEnumerable ())
+    Console.WriteLine (name);
+
+using var cts = new CancellationTokenSource ();
+await foreach (int i in flows.NumbersAsAsyncEnumerable (100, cts.Token)) {
+    if (i == 3)
+        break; // or cts.Cancel ()
+}
+```
+
+</td></tr>
+</table>
+
+### Generated code
+
+```csharp
+public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEnumerable (int count, global::System.Threading.CancellationToken cancellationToken = default)
+{
+    return global::__KotlinCoroutines.AsAsyncEnumerable<int> (Numbers (count), __value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__value).IntValue (), cancellationToken);
+}
+```
+
+Kotlin `vararg` parameters become a usual C# array, so the cancellation token
+stays last:
+
+```csharp
+public global::System.Collections.Generic.IAsyncEnumerable<int> ValuesAsAsyncEnumerable (int[] values, global::System.Threading.CancellationToken cancellationToken = default)
+```
+
+Interface members become extension methods. `DataStore<T>` is generic, so its
+element type is `Java.Lang.Object`:
+
+```csharp
+public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)
+```
+
+### Behavior
+
+  * The element type `T` comes from the Kotlin metadata. When `T` is a type
+    parameter, `Unit`, or an `in` projection, the element type is
+    `Java.Lang.Object`.
+  * Back-pressure: `emit` stays suspended until the consumer asks for the next
+    item, so Kotlin produces one item at a time.
+  * `emit` resumes on the flow's dispatcher, not on the consumer's thread.
+  * `break` (early disposal) stops the flow. The enumeration waits for the
+    flow's `finally` blocks, and reports an exception from them.
+  * When the token is canceled, the enumeration waits for the flow's `finally`
+    blocks, and then throws `OperationCanceledException`.
+  * An exception in the flow becomes the matching managed exception, for
+    example `Java.Lang.IllegalStateException`.
+
+### Limitations
+
+  * Nullable flows (`Flow<T>?`) get no wrapper.
+  * No wrapper is added for overrides, explicit interface implementations, or
+    when a member with the `*AsAsyncEnumerable` name already exists.
+  * Default interface members get no wrapper when default interface methods
+    are disabled.
+  * The wrappers are generated only when the binding can see the
+    `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
+    (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).

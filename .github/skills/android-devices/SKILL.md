@@ -46,7 +46,7 @@ Be aware of how these targets behave:
 - They reuse any attached device unless you pass `-p:RequireNewEmulator=True`.
 - They recreate the AVD every time.
 - They always use port 5570.
-- **`ReleaseAndroidTarget` runs `adb kill-server`**, which disconnects every session on the host. Use `android emulator stop` instead.
+- Locally, `ReleaseAndroidTarget` stops only an emulator started in the same MSBuild invocation; on CI it also runs `adb kill-server`. Use `android emulator stop` for others.
 
 ## Targeting
 
@@ -62,7 +62,7 @@ With more than one device attached, always target one:
 
 - Run one instrumentation per device at a time; two sessions installing the same test APK overwrite each other.
 - Use the default ADB server with distinct emulators, not private ADB ports.
-- Never stop emulators or `adb` you didn't start. On Windows, `BaseTest.AfterAllTests` kills every `adb.exe`.
+- Never stop emulators or `adb` you didn't start.
 - Report your serial in the handoff.
 
 ## Diagnosing

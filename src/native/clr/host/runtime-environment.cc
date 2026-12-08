@@ -107,14 +107,14 @@ void RuntimeEnvironment::initialize (JavaVM *vm) noexcept
 	abort_unless (ret == 0, "Unable to initialize TLS key for JNI thread detachment");
 }
 
-auto RuntimeEnvironment::get_jnienv () noexcept -> JNIEnv*
+auto RuntimeEnvironment::get_jnienv (char *thread_name) noexcept -> JNIEnv*
 {
 	JNIEnv *env = nullptr;
 	jvm->GetEnv (reinterpret_cast<void**> (&env), JNI_VERSION_1_6);
 	if (env == nullptr) {
 		JavaVMAttachArgs args;
 		args.version = JNI_VERSION_1_6;
-		args.name = nullptr;
+		args.name = thread_name;
 		args.group = nullptr;
 		jint status = jvm->AttachCurrentThread (&env, &args);
 		abort_unless (status == JNI_OK && env != nullptr, "Unable to get a valid pointer to JNIEnv");

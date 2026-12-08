@@ -74,9 +74,6 @@ safe-outputs:
   create-pull-request:
     allowed-base-branches:
     - main
-    allowed-files:
-    - Configuration.props
-    - src/androidsdk/androidsdk.targets
     auto-close-issue: false
     draft: false
     fallback-as-issue: false
@@ -177,6 +174,9 @@ steps:
       # Keep SDK and package state in this run's writable agent-runtime mount.
       export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
       export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
+      export NUGET_HTTP_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-http-cache"
+      export NUGET_PLUGINS_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-plugins-cache"
+      export NUGET_SCRATCH="$SKILL_RUNNER_TEMP/nuget-scratch"
       export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
       export TEMP="$TMPDIR"
       export TMP="$TMPDIR"
@@ -184,7 +184,8 @@ steps:
       export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
       export AndroidSdkDirectory="$AndroidToolchainDirectory/sdk"
       export AndroidNdkDirectory="$AndroidToolchainDirectory/ndk"
-      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$TMPDIR" \
+      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$NUGET_HTTP_CACHE_PATH" \
+        "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH" "$TMPDIR" \
         "$AndroidToolchainCacheDirectory" "$AndroidSdkDirectory" "$AndroidNdkDirectory"
 
       # Skill-specific prerequisite bootstrap. The emulator binary needs
@@ -192,11 +193,16 @@ steps:
       # evaluate. Add an `elif` here for future skills that need their own
       # bootstrap step, rather than special-casing it in the prompt.
       if [ "$SKILL_NAME" = "update-androidsdk-packages" ]; then
+        # Keep MSBuild's normal paths, including the shared BootstrapTasks output.
+        mkdir -p "$GITHUB_WORKSPACE"/bin/{BuildDebug,Debug} \
+          "$GITHUB_WORKSPACE"/build-tools/{Xamarin.Android.Tools.BootstrapTasks,xa-prep-tasks}/obj \
+          "$GITHUB_WORKSPACE"/src/{Microsoft.Android.Build.BaseTasks,androidsdk,openjdk}/{bin,obj}
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
+        # Do not leave host-side build servers for the sandboxed agent to reuse.
         DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
-          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
+          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj --disable-build-servers -v:minimal
       fi
 description: Weekly (or on-demand) runner that executes a selectable repository Copilot skill end to end, opens a PR for validated changes, and always reports outcome/errors on a tracking issue
 model: gpt-6.1-sol
@@ -211,6 +217,9 @@ engine:
     SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
     DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
     NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
+    NUGET_HTTP_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-http-cache
+    NUGET_PLUGINS_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-plugins-cache
+    NUGET_SCRATCH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-scratch
     # Detection runs on a different runner without the bootstrap directories.
     TMPDIR: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
     TEMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
@@ -275,6 +284,11 @@ runs that one.
   `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj`,
   which `androidsdk.csproj` requires to evaluate at all) has already been run for you by that same
   step, keyed off the selected skill name.
+- **Disposable build state**: The bootstrap step provisions `$SKILL_RUNNER_TEMP` for .NET CLI
+  state, NuGet packages and caches, temporary files (including file-based helper builds),
+  and Android toolchain downloads and extraction. Use the nonsecret path settings already
+  supplied by `engine.env` and the bootstrap-provisioned `bin` and `obj` directories in
+  this run's checkout for the skill's commands. Do not use shared runner caches or change `HOME`.
 
 ## Mission
 
@@ -289,9 +303,12 @@ Each run:
 4. Regardless of whether anything changed, report the outcome on the tracking issue described below.
    This includes genuine no-op runs, and it includes surfacing anything the skill's own rules say must
    always be reported even when nothing else changed (see the skill table below for known examples).
-5. If anything fails (network error, validation failure, ambiguous data, a rule in the skill you
-   cannot satisfy confidently), stop, do not open a broken PR, and report the failure on the tracking
-   issue instead.
+5. If a run-blocking failure occurs (network error, validation failure, a hard rule in the skill
+   you cannot satisfy, or an unresolvable conflict on a change you are trying to make), stop, do
+   not open a broken PR, and report the failure on the tracking issue instead. Routine skips
+   defined by the skill (such as ignoring a non-stable upstream channel or keeping an unchanged
+   pin for one package family while updating others) are not run failures — note them in the PR
+   and tracking issue and continue with all qualifying updates.
 
 ## Known Skills
 
@@ -300,7 +317,7 @@ Consult this table for skill-specific context that supplements (never overrides)
 
 | Skill | SKILL.md | Notes for this workflow |
 |---|---|---|
-| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
+| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; require `channel-0` (`stable`) in manifests that publish channel metadata and skip non-zero channels (`beta`/`dev`/`canary`) without blocking other updates; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
 
 ## Phase 1: Follow the Selected Skill
 
@@ -312,8 +329,8 @@ those as non-negotiable regardless of how the task otherwise seems to be going.
 ## Phase 2: Validate
 
 Follow the skill's own validation steps in full before committing anything. If validation cannot pass
-(build failure, ambiguous data, network failure, or any other blocker), do not commit or open a PR —
-go straight to Phase 4 and report the failure instead.
+(build failure, network failure, or a blocker affecting the changes being made), do not commit or
+open a PR — go straight to Phase 4 and report the failure instead.
 
 ## Phase 3: Commit and Open the PR (only if changes were made and validated)
 
@@ -421,6 +438,4 @@ You **MUST** end by calling `create_issue` exactly once (the tracking report), a
 4. If the skill needs a prerequisite build/bootstrap step (like `update-androidsdk-packages` needs
    `Xamarin.Android.Tools.BootstrapTasks.csproj` built first), add an `elif` branch to the `Select
    skill and bootstrap prerequisites` step's shell script.
-5. If the skill touches files outside `Configuration.props`/`src/androidsdk/androidsdk.targets`,
-   update `safe-outputs.create-pull-request.allowed-files` to include them.
-6. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.
+5. Run `gh aw compile` to regenerate `skill-runner.lock.yml`.

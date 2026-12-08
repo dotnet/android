@@ -1262,6 +1262,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Cannot determine ABI of native library &apos;{0}&apos;. Move this file to a directory with a valid Android ABI name such as &apos;libs/armeabi-v7a/&apos;, or set the &apos;Abi&apos; item metadata. If this file is not for Android, remove it from the project.
+        /// </summary>
+        public static string XA4301_ABI_Project {
+            get {
+                return ResourceManager.GetString("XA4301_ABI_Project", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Error extracting resources from &quot;{0}&quot;: {1}.
         /// </summary>
         public static string XA4303 {
@@ -1719,11 +1728,20 @@ namespace Xamarin.Android.Tasks.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Executable &apos;gradlew&apos; not found in project directory &apos;{0}&apos;. Please ensure the path to your Gradle project folder is correct, and that it contains Gradle Wrapper scripts..
+        ///   Looks up a localized string similar to No Gradle Wrapper was found for &apos;{0}&apos;. Check the explicit wrapper directory, project-local wrapper, and SDK tools/gradle directory..
         /// </summary>
         public static string XAGRDL1000 {
             get {
                 return ResourceManager.GetString("XAGRDL1000", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle task &apos;{0}&apos; failed with exit code {1}. See the Gradle output for details..
+        /// </summary>
+        public static string XAGRDL1001 {
+            get {
+                return ResourceManager.GetString("XAGRDL1001", resourceCulture);
             }
         }
         

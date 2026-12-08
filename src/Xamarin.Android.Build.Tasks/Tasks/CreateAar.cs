@@ -105,7 +105,7 @@ namespace Xamarin.Android.Tasks
 				foreach (var lib in NativeLibraries) {
 					var abi = AndroidRidAbiHelper.GetNativeLibraryAbi (lib);
 					if (abi.IsNullOrWhiteSpace ()) {
-						Log.LogCodedError ("XA4301", lib.ItemSpec, 0, Properties.Resources.XA4301_ABI, lib.ItemSpec);
+						Log.LogCodedError ("XA4301", lib.ItemSpec, 0, Properties.Resources.XA4301_ABI_Project, lib.ItemSpec);
 						continue;
 					}
 					var archivePath = "jni/" + abi + "/" + Path.GetFileName (lib.ItemSpec);

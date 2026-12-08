@@ -53,6 +53,7 @@ namespace MonoDroid.Generation
 			var result = new List<GenBase> ();
 			var nested = new Dictionary<string, GenBase> ();
 			var by_name = new Dictionary<string, GenBase> ();
+			var packageElementCount = ns.Elements ().Count ();
 
 			foreach (var elem in ns.Elements ()) {
 
@@ -62,11 +63,11 @@ namespace MonoDroid.Generation
 				switch (elem.Name.LocalName) {
 					case "class":
 						if (ShouldBind (elem))
-							gen = CreateClass (ns, elem, options);
+							gen = CreateClass (ns, elem, options, packageElementCount);
 						break;
 					case "interface":
 						if (ShouldBind (elem))
-							gen = CreateInterface (ns, elem, options);
+							gen = CreateInterface (ns, elem, options, packageElementCount);
 						break;
 					default:
 						Report.LogCodedWarning (0, Report.WarningUnexpectedPackageChildNode, elem.Name.ToString ());
@@ -103,9 +104,12 @@ namespace MonoDroid.Generation
 			return result;
 		}
 
-		public static ClassGen CreateClass (XElement pkg, XElement elem, CodeGenerationOptions options)
+		public static ClassGen CreateClass (XElement pkg, XElement elem, CodeGenerationOptions options) =>
+			CreateClass (pkg, elem, options, pkg.Elements ().Count ());
+
+		static ClassGen CreateClass (XElement pkg, XElement elem, CodeGenerationOptions options, int packageElementCount)
 		{
-			var klass = new ClassGen (CreateGenBaseSupport (pkg, elem, options, false)) {
+			var klass = new ClassGen (CreateGenBaseSupport (pkg, elem, options, false, packageElementCount)) {
 				BaseType = elem.XGetAttribute ("extends"),
 				FromXml = true,
 				IsAbstract = elem.XGetAttribute ("abstract") == "true",
@@ -113,6 +117,8 @@ namespace MonoDroid.Generation
 				IsKotlinInlineClass = elem.XGetAttribute ("kotlin-inline-class") == "true",
 				KotlinInlineClassUnderlyingJniType = elem.XGetAttribute ("kotlin-inline-class-underlying-jni-type"),
 				KotlinInlineClassHasInit = elem.XGetAttribute ("kotlin-inline-class-has-init") == "true",
+				IsKotlinCompanion = elem.XGetAttribute ("kotlin-companion") == "true",
+				KotlinDataClassComponents = elem.XGetAttribute ("kotlin-data-class-components") is { Length: > 0 } components ? components.Split (',') : null,
 				PeerConstructorPartialMethod = elem.XGetAttribute ("peerConstructorPartialMethod"),
 				// Only use an explicitly set XML attribute
 				Unnest = elem.XGetAttribute ("unnest") == "true" ? true :
@@ -258,7 +264,10 @@ namespace MonoDroid.Generation
 			return field;
 		}
 
-		public static GenBaseSupport CreateGenBaseSupport (XElement pkg, XElement elem, CodeGenerationOptions opt, bool isInterface)
+		public static GenBaseSupport CreateGenBaseSupport (XElement pkg, XElement elem, CodeGenerationOptions opt, bool isInterface) =>
+			CreateGenBaseSupport (pkg, elem, opt, isInterface, pkg.Elements ().Count ());
+
+		static GenBaseSupport CreateGenBaseSupport (XElement pkg, XElement elem, CodeGenerationOptions opt, bool isInterface, int packageElementCount)
 		{
 			var support = new GenBaseSupport {
 				AnnotatedVisibility = elem.XGetAttribute ("annotated-visibility"),
@@ -325,14 +334,17 @@ namespace MonoDroid.Generation
 				support.FullName = string.Format ("{0}{1}{2}", supportNamespace, supportSimpleName, support.Name);
 			}
 
-			support.IsObfuscated = IsObfuscatedName (pkg.Elements ().Count (), support.JavaSimpleName) && elem.XGetAttribute ("obfuscated") != "false";
+			support.IsObfuscated = IsObfuscatedName (packageElementCount, support.JavaSimpleName) && elem.XGetAttribute ("obfuscated") != "false";
 
 			return support;
 		}
 
-		public static InterfaceGen CreateInterface (XElement pkg, XElement elem, CodeGenerationOptions options)
+		public static InterfaceGen CreateInterface (XElement pkg, XElement elem, CodeGenerationOptions options) =>
+			CreateInterface (pkg, elem, options, pkg.Elements ().Count ());
+
+		static InterfaceGen CreateInterface (XElement pkg, XElement elem, CodeGenerationOptions options, int packageElementCount)
 		{
-			var iface = new InterfaceGen (CreateGenBaseSupport (pkg, elem, options, true)) {
+			var iface = new InterfaceGen (CreateGenBaseSupport (pkg, elem, options, true, packageElementCount)) {
 				ArgsType = elem.XGetAttribute ("argsType"),
 				HasManagedName = elem.Attribute ("managedName") != null,
 				NoAlternatives = elem.XGetAttribute ("no-alternatives") == "true",
@@ -397,6 +409,11 @@ namespace MonoDroid.Generation
 				ManagedOverride = elem.XGetAttribute ("managedOverride"),
 				ManagedReturn = elem.XGetAttribute ("managedReturn"),
 				KotlinInlineClassReturnJniType = elem.Attribute ("kotlin-inline-class-return-jni-type") != null ? elem.XGetAttribute ("kotlin-inline-class-return-jni-type") : null,
+				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
+				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
+				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
+				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
+				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,
 				PropertyNameOverride = elem.XGetAttribute ("propertyName"),
 				Return = elem.XGetAttribute ("return"),
 				ReturnNotNull = elem.XGetAttribute ("return-not-null") == "true",
@@ -469,6 +486,7 @@ namespace MonoDroid.Generation
 			var result = new Parameter (name, enum_type ?? java_type, enum_type ?? managed_type, enum_type != null, java_type, not_null) {
 				JniTypeOverride = elem.XGetAttribute ("managed-jni-type"),
 				KotlinInlineClassJniType = kotlin_inline_jni,
+				KotlinFunctionType = elem.Attribute ("kotlin-function-type")?.Value,
 			};
 			if (elem.Attribute ("sender") != null)
 				result.IsSender = true;

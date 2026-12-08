@@ -43,6 +43,10 @@ ms.date: 04/11/2024
 
 + [JAVAC0000](javac0000.md): Generic Java compiler error
 
+## XAGRDLxxxx: Gradle
+
++ [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
+
 ## XA0xxx: Environment issue or missing tooling
 
 + [XA0000](xa0000.md): Unhandled exception or error in an MSBuild task.
@@ -156,6 +160,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA1049](xa1049.md): The 'AndroidEnableMarshalMethods' MSBuild property is no longer supported.
 + [XA1050](xa1050.md): The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value.
 + [XA1051](xa1051.md): The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT.
++ [XA1052](xa1052.md): The 'Microsoft.Android' NuGet package is required to build 'net12.0-android' projects.
 
 ## XA2xxx: Linker
 

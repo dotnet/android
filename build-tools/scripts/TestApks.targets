@@ -113,7 +113,8 @@
   </Target>
 
   <Target Name="ReleaseAndroidTarget">
-    <PropertyGroup>
+    <!-- CI agents are not shared, so also stop an emulator and ADB server from an earlier step. -->
+    <PropertyGroup Condition=" '$(RunningOnCI)' == 'true' ">
       <_EmuTarget Condition=" '$(_EmuTarget)' == '' ">-s emulator-$(_AdbEmulatorPort)</_EmuTarget>
     </PropertyGroup>
     <Xamarin.Android.Tools.BootstrapTasks.Adb
@@ -130,6 +131,7 @@
         ProcessId="$(_EmuPid)"
     />
     <Xamarin.Android.Tools.BootstrapTasks.Adb
+        Condition=" '$(RunningOnCI)' == 'true' "
         Arguments="kill-server"
         ContinueOnError="ErrorAndContinue"
         ToolExe="$(AdbToolExe)"

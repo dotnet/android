@@ -352,7 +352,6 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		[CombinatorialData]
 		[TestCategory ("XamarinBuildDownload")]
-		[DoNotParallelize]
 		public void Check9PatchFilesAreProcessed ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -1347,7 +1346,6 @@ namespace Lib1 {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildAppWithManagedResourceParserAndLibraries ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;

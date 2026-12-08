@@ -22,7 +22,6 @@ using SR = System.Reflection;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class LinkerTests : BaseTest
 	{
 		void Logger (TraceLevel level, string message) =>
@@ -1087,7 +1086,7 @@ namespace UnnamedProject {
 
 		[TestMethod]
 		[CombinatorialData]
-		public void PreserveIX509TrustManagerSubclasses (bool hasServerCertificateCustomValidationCallback, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
+		public void PreserveIX509TrustManagerSubclasses ([CombinatorialValues ("", "ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) => true", "CheckCertificateRevocationList = true")] string handlerConfiguration, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
 			var proj = new XamarinAndroidApplicationProject { IsRelease = isRelease };
@@ -1096,9 +1095,7 @@ namespace UnnamedProject {
 			proj.MainActivity = proj.DefaultMainActivity.Replace (
 				"base.OnCreate (bundle);",
 				"base.OnCreate (bundle);\n" +
-				(hasServerCertificateCustomValidationCallback
-					? "var handler = new Xamarin.Android.Net.AndroidMessageHandler { ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) => true };\n"
-					: "var handler = new Xamarin.Android.Net.AndroidMessageHandler();\n") +
+				$"var handler = new Xamarin.Android.Net.AndroidMessageHandler {{ {handlerConfiguration} }};\n" +
 				"var client = new System.Net.Http.HttpClient (handler);\n" +
 				"client.GetAsync (\"https://microsoft.com\").GetAwaiter ().GetResult ();");
 
@@ -1112,7 +1109,7 @@ namespace UnnamedProject {
 					var types = new[] { "Javax.Net.Ssl.X509ExtendedTrustManager", "Javax.Net.Ssl.IX509TrustManagerInvoker" };
 					foreach (var typeName in types) {
 						var td = assembly.MainModule.GetType (typeName);
-						if (hasServerCertificateCustomValidationCallback) {
+						if (handlerConfiguration.Length > 0) {
 							Assert.IsNotNull (td, $"{typeName} shouldn't have been linked out");
 						} else {
 							Assert.IsNull (td, $"{typeName} should have been linked out");

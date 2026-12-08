@@ -1,16 +1,10 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <Target Name="_BuildJava"
-      DependsOnTargets="_CompileTestResources"
+      DependsOnTargets="ResolveProjectReferences;_CompileTestResources"
       BeforeTargets="GetCopyToOutputDirectoryItems"
-      Inputs="$(MSBuildThisFile);build.gradle;settings.gradle;$(MSBuildThisFileDirectory)..\..\eng\gradle\dependency-constraints.gradle;@(CompileJava);@(CompileTestJava);@(CompileTestJavaResources)"
+      Inputs="build\libs\java-source-utils.jar"
       Outputs="$(OutputPath)\java-source-utils.jar">
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; -d $(GradleArgs) -PjavaSourceVer=$(JavacSourceVersion) -PjavaTargetVer=$(JavacTargetVersion) jar"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-        IgnoreStandardErrorWarningFormat="true"
-    />
     <Copy
         SourceFiles="build\libs\java-source-utils.jar"
         DestinationFolder="$(OutputPath)"
@@ -73,11 +67,6 @@
 
   <Target Name="_CleanJava" BeforeTargets="Clean">
     <Delete Files="$(OutputPath)java-source-utils.jar" />
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; clean $(GradleArgs)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
   </Target>
 
   <Target Name="_UpdateTestOutputs"
