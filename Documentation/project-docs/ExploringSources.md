@@ -14,7 +14,8 @@ is used within many of the output directories which are created.
       * `$(Configuration)`: These are the redistributable artifacts you're looking for.
           * `bin`: Programs that are intended to be installed into `$(prefix)/bin`,
 	    for Unix-style installable files.
-          * `packs\Microsoft.Android.Sdk.$(HostOS)\$(AndroidPackVersion)\tools`: MSBuild project integrations.
+          * `dotnet/library-packs`: Local Android NuGet packages for app builds.
+          * `lib/sdk-manifests`: Local Android workload manifest.
           * `lib\xamarin.android\xbuild-frameworks\MonoAndroid\v1.0`:
             Xamarin.Android BCL assemblies
           * `lib\xamarin.android\xbuild-frameworks\MonoAndroid\*`: Xamarin.Android

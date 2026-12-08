@@ -39,8 +39,8 @@ from `eng/Versions.props`.
 
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
 
-`ConfigureLocalWorkload` installs prerequisite workloads, then generates pack
-lists and packs templates in parallel. It skips `WorkloadDependencies.json`,
+`ConfigureLocalWorkload` installs prerequisite workloads, then packs the
+library packs and templates in parallel. It skips `WorkloadDependencies.json`,
 which describes JDK and Android SDK requirements for external tools.
 Solution Pack still includes this file in the workload manifest package.
 
@@ -67,9 +67,9 @@ Visual Studio Code instead and build via the command-line.
 
 ## Creating a local .NET for Android Workload
 
-After the solution build, `bin\$(Configuration)\lib\packs` will be
-populated with a local Android "workload" in
-`Microsoft.Android.Sdk.$(HostOS)` matching your operating system.
+The solution build puts the local Android library packages in
+`bin\$(Configuration)\dotnet\library-packs` and the workload manifest in
+`bin\$(Configuration)\lib\sdk-manifests`.
 
 Create a new project with `dotnet-local.cmd new android`:
 

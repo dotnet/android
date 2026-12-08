@@ -493,10 +493,9 @@ be preferred if it is not blank.
 
 ## Installing .NET MAUI
 
-`dotnet build Microsoft.Android.slnx`
-configures the locally built Android workload under:
-
-    bin/$(Configuration)/lib/
+`dotnet build Microsoft.Android.slnx` puts the local Android library packages
+in `bin/$(Configuration)/dotnet/library-packs` and the workload manifest in
+`bin/$(Configuration)/lib/sdk-manifests`.
 
 `dotnet pack Microsoft.Android.slnx` creates distribution packages
 without installing them. CI can also extract packages into the private SDK

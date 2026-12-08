@@ -218,9 +218,6 @@ You should search-and-replace instances of your local directory name with `..\..
 - Add level to `/build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks/CheckApiCompatibility.cs`
   to enable running ApiCompat against the new level. (ex: `{ "v11.0.99", "v11.0" }`)
 - Add level to `DefaultTestSdkPlatforms` in `/build-tools/automation/yaml-templates/variables.yaml`
-- Add `Microsoft.Android.Ref.*` and `Microsoft.Android.Runtime.*.android`
-  packs for a new preview API level to `WorkloadManifest.in.json`. The stable
-  pack names use `AndroidLatestStableApiLevel`.
 - When the stable default changes, update `AndroidSdkPlatformVersion` in
   `Xamarin.Installer.Common.props` and ensure the workload dependency feed
   contains that platform.
@@ -228,8 +225,9 @@ You should search-and-replace instances of your local directory name with `..\..
   level and access a member added in it.
 - Add a non-default API level to `@(AndroidBuildApiLevel)` in
   `Configuration.props`. The stable default is already included.
-  This list drives binding builds, targeting-pack selection, pack creation,
-  local workload setup, and workload dependency installation:
+  This list drives binding builds, the `Microsoft.Android.net*.Ref.*` packages,
+  the `Microsoft.Android` dependency groups, the workload manifest, local
+  workload setup, and workload dependency installation:
     ```xml
     <AndroidBuildApiLevel Include="36.1">
       <PlatformId>CANARY</PlatformId>

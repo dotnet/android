@@ -42,7 +42,9 @@ used as the incremental output.
 
 ## Notes on stable channels and licenses
 
-Emulator updates must come from `channel-0`; a higher development-channel revision is not stable.
+Updates from manifests with channel metadata must come from `channel-0` (`stable`); higher
+revisions on non-zero channels (`channel-1` beta, `channel-2` dev, `channel-3` canary) are
+non-stable and should be skipped without blocking other package updates.
 Command-line-tools updates are incomplete unless bootstrap pins, shipped product versions, and feed
 archives all move together. License acceptance must remain deterministic and offline: preserve
 valid existing fingerprints and atomically add the pinned expected SHA-1 under a cross-process

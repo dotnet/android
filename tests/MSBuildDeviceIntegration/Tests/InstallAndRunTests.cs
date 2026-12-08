@@ -2492,7 +2492,7 @@ namespace UnnamedProject
 				}
 			};
 
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (proj.TargetFramework, apiLevel));
 
 			proj.MainActivity = proj.DefaultMainActivity
 				.Replace ("//${AFTER_ONCREATE}", """
@@ -2539,7 +2539,7 @@ namespace UnnamedProject
 				}
 			};
 			proj.SetRuntime (runtime);
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (targetFramework, apiLevel));
 
 			if (enablePreviewFeatures) {
 				proj.SetProperty ("EnablePreviewFeatures", "true");
@@ -2576,18 +2576,24 @@ namespace UnnamedProject
 			Assert.IsTrue(didLaunch, "Activity should have started.");
 		}
 
-		static Import CreateAndroidTargetingPackAssertion (string apiLevel)
+		static Import CreateAndroidReferencePackageAssertion (string targetFramework, string apiLevel)
 		{
+			// net11.0 uses the Microsoft.Android.Ref.[API] targeting pack; net12.0 uses the Microsoft.Android.net12.0.Ref.[API] NuGet
+			string latest = XABuildConfig.LatestDotNetTargetFramework;
+			string packageId = targetFramework.StartsWith (latest, StringComparison.Ordinal) ?
+				$"Microsoft.Android.{latest}.Ref.{apiLevel}" :
+				$"Microsoft.Android.Ref.{apiLevel}";
 			return new Import (() => "Directory.Build.targets") {
 				TextContent = () => $"""
 <Project>
-	<Target Name="_AssertAndroidTargetingPack" BeforeTargets="ResolveFrameworkReferences">
+	<Target Name="_AssertAndroidReferencePackage" AfterTargets="ResolveAssemblyReferences">
 		<ItemGroup>
-			<_AndroidKnownFrameworkReference Include="@(KnownFrameworkReference)" Condition=" '%(Identity)' == 'Microsoft.Android' " />
+			<_MonoAndroidReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Mono.Android' " />
+			<_ExpectedMonoAndroidReference Include="@(_MonoAndroidReference)" Condition=" $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('{packageId.ToLowerInvariant ()}')) " />
 		</ItemGroup>
 		<Error
-			Condition=" '%(_AndroidKnownFrameworkReference.TargetingPackName)' != 'Microsoft.Android.Ref.{apiLevel}' "
-			Text="Expected Microsoft.Android.Ref.{apiLevel}, but selected '%(_AndroidKnownFrameworkReference.TargetingPackName)'." />
+			Condition=" '@(_ExpectedMonoAndroidReference)' == '' "
+			Text="Expected Mono.Android from {packageId}, but selected '@(_MonoAndroidReference)'." />
 	</Target>
 </Project>
 """
@@ -3052,6 +3058,94 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 				EnableDefaultItems = true,
 			};
 			proj.SetRuntime (runtime);
+			var (logcatOutput, _) = AssertStackTraceContainsLineNumbers (proj);
+
+			Assert.Contains ("FastDev: Found ", logcatOutput, "FastDev assembly discovery should be logged.");
+			Assert.Contains ("Loading assemblies from disk is normal during Fast Deployment.", logcatOutput, "FastDev disk loading should be described as normal.");
+			Assert.DoesNotContain ("not found in FastDev override directory", logcatOutput, "Deferring to CoreCLR's disk loader should not report missing FastDev assemblies.");
+			Assert.DoesNotContain ("Assembly store not registered. Unable to look up assembly", logcatOutput, "A missing assembly store is normal with FastDev.");
+		}
+
+		[TestMethod]
+		public void ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb ()
+		{
+			// In Release, $(DebuggerSupport)=false makes ILLink default to
+			// $(TrimmerRemoveSymbols)=true, which strips the embedded PDB.
+			AndroidRuntime runtime = AndroidRuntime.CoreCLR;
+			if (IgnoreUnsupportedConfiguration (runtime, release: true)) {
+				return;
+			}
+
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
+				ProjectName = nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb),
+				RootNamespace = nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb),
+				IsRelease = true,
+				EnableDefaultItems = true,
+				// With partial trimming, ILLink copies the app assembly and keeps its PDB.
+				TrimModeRelease = TrimMode.Full,
+			};
+			proj.SetRuntime (runtime);
+			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			var directoryBuildTargets = proj.Imports.Single (import => import.Project () == "Directory.Build.targets");
+			var targetsContent = directoryBuildTargets.TextContent ();
+			directoryBuildTargets.TextContent = () => targetsContent.Replace ("</Project>", """
+				<PropertyGroup>
+					<DebugType>embedded</DebugType>
+				</PropertyGroup>
+				</Project>
+				""");
+
+			var library = new XamarinAndroidLibraryProject {
+				ProjectName = $"{nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb)}.Library",
+				RootNamespace = "StackTraceLibrary",
+				IsRelease = true,
+			};
+			library.SetProperty ("DebugType", "embedded");
+			byte [] libraryImports;
+			using (var stream = new MemoryStream ()) {
+				using (new ZipArchive (stream, ZipArchiveMode.Create, leaveOpen: true)) {
+				}
+				libraryImports = stream.ToArray ();
+			}
+			// Legacy library archives are stripped from assemblies after trimming.
+			library.OtherBuildItems.Add (new BuildItem ("EmbeddedResource", "legacy.zip") {
+				BinaryContent = () => libraryImports,
+				MetadataValues = "LogicalName=__AndroidLibraryProjects__.zip",
+			});
+			library.Sources.Add (new BuildItem.Source ("StackTraceThrower.cs") {
+				TextContent = () => """
+					namespace StackTraceLibrary;
+
+					public static class Thrower
+					{
+						[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+						public static void Throw () => throw new System.InvalidOperationException ("Stack trace test");
+					}
+					""",
+			});
+			proj.AddReference (library);
+
+			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library), "Library should build.");
+
+			var (logcatOutput, stackTrace) = AssertStackTraceContainsLineNumbers (proj, """
+				try {
+					StackTraceLibrary.Thrower.Throw ();
+				} catch (InvalidOperationException e) {
+					Console.WriteLine (e.ToString ());
+				}
+				""");
+			Assert.IsTrue (
+				Regex.IsMatch (stackTrace, @"at\s+StackTraceLibrary\.Thrower\.Throw[^\r\n]*\sin\s+[^\r\n]*StackTraceThrower\.cs:line\s+\d+"),
+				$"Expected StackTraceLibrary.Thrower frame to include file/line info. Logcat:\n{logcatOutput}"
+			);
+		}
+
+		(string Logcat, string StackTrace) AssertStackTraceContainsLineNumbers (
+			XamarinAndroidApplicationProject proj,
+			string stackTraceCode = "Console.WriteLine (Environment.StackTrace);"
+		)
+		{
 			proj.SetDefaultTargetDevice ();
 			// Ignore markers from earlier app launches even if logcat clearing leaves buffered output.
 			var markerId = Guid.NewGuid ().ToString ("N");
@@ -3059,10 +3153,10 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			var endMarker = $"#STACKTRACE-END#{markerId}";
 			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", $$"""
 		Console.WriteLine ("{{beginMarker}}");
-		Console.WriteLine (Environment.StackTrace);
+		{{stackTraceCode}}
 		Console.WriteLine ("{{endMarker}}");
 		""");
-			using var builder = CreateApkBuilder ();
+			using var builder = CreateApkBuilder (packageName: proj.PackageName.Substring ("com.xamarin.".Length));
 			Assert.IsTrue (builder.Install (proj), "App should have installed.");
 			RunProjectAndAssert (proj, builder);
 
@@ -3077,21 +3171,20 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			}
 
 			Assert.Contains (beginMarker, logcatOutput, "Stack trace start marker not found in logcat");
-			Assert.Contains ("FastDev: Found ", logcatOutput, "FastDev assembly discovery should be logged.");
-			Assert.Contains ("Loading assemblies from disk is normal during Fast Deployment.", logcatOutput, "FastDev disk loading should be described as normal.");
-			Assert.DoesNotContain ("not found in FastDev override directory", logcatOutput, "Deferring to CoreCLR's disk loader should not report missing FastDev assemblies.");
-			Assert.DoesNotContain ("Assembly store not registered. Unable to look up assembly", logcatOutput, "A missing assembly store is normal with FastDev.");
+			var start = logcatOutput.IndexOf (beginMarker, StringComparison.Ordinal);
+			var end = logcatOutput.IndexOf (endMarker, start, StringComparison.Ordinal);
+			Assert.IsTrue (end > start, "Stack trace end marker should follow the start marker.");
+			var stackTrace = logcatOutput.Substring (start, end - start);
 
-			// Expect a frame in MainActivity.OnCreate to include
-			// "in <path>MainActivity.cs:line <N>" on a single line.
 			var match = Regex.Match (
-				logcatOutput,
-				@"at\s+\S*MainActivity\.OnCreate.*\sin\s+\S+MainActivity\.cs:line\s+\d+"
+				stackTrace,
+				@"at\s+\S*MainActivity\.OnCreate[^\r\n]*\sin\s+[^\r\n]*MainActivity\.cs:line\s+\d+"
 			);
 			Assert.IsTrue (
 				match.Success,
 				$"Expected MainActivity.OnCreate frame to include file/line info. Logcat:\n{logcatOutput}"
 			);
+			return (logcatOutput, stackTrace);
 		}
 
 		[TestMethod]
@@ -3111,6 +3204,8 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			builder.Save (proj);
 
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			// `dotnet run` only finds DeployToDevice from the Microsoft.Android NuGet after restore: https://github.com/dotnet/sdk/issues/57403
+			Assert.IsTrue (dotnet.Restore (), "`dotnet restore` should succeed");
 			Assert.IsTrue (dotnet.Run (noBuild: false, parameters: new [] { "-e", "DOTNET_RUN_FOO=TestValue123", "-e", "DOTNET_RUN_BAR=AnotherValue456" }), "`dotnet run` should succeed");
 
 			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
@@ -3710,6 +3805,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				IsRelease = runtime == AndroidRuntime.NativeAOT,
 			};
 			proj.SetProperty ("OutputType", "Exe");
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.SetRuntime (runtime);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
@@ -3899,6 +3995,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			proj.SetProperty ("OutputType", "Exe");
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.PackageReferences.Add (new Package { Id = "BenchmarkDotNet", Version = "0.15.8" });
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
 				TextContent = () => """

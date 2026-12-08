@@ -504,6 +504,11 @@ In this message, "root element" refers to the root element of an XML file.
 {0} - The native library file path
 {1} - Either the name of the NuGet package or a path to the native library</comment>
   </data>
+  <data name="XA4301_ABI_Project" xml:space="preserve">
+    <value>Cannot determine ABI of native library '{0}'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project.</value>
+    <comment>The following are literal names and should not be translated: ABI, 'libs/armeabi-v7a/', 'Abi'
+{0} - The file path</comment>
+  </data>
   <data name="XA4301_ABI_Ignoring" xml:space="preserve">
     <value>Could not determine ABI of some native libraries. Ignoring those: {0}</value>
     <comment>The abbreviation "ABI" should not be translated.

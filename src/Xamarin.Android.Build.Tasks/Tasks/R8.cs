@@ -166,7 +166,9 @@ namespace Xamarin.Android.Tasks
 
 			if (EnableShrinking) {
 				bool runtimeRemapping = string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase);
-				if (UseTypeMapProguardConfiguration && !runtimeRemapping) {
+				// NativeAOT's type-only policy does not yet protect JNI descriptor types.
+				bool disableTypeMapObfuscation = UseTypeMapProguardConfiguration && !UseScopedTypeMapMembers && !runtimeRemapping;
+				if (disableTypeMapObfuscation) {
 					WriteArg (response, "--no-minification");
 				}
 				// Java name of each managed peer type in the acw-map -> true if it is an interface.
@@ -200,8 +202,8 @@ namespace Xamarin.Android.Tasks
 				}
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
-						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
-						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
+						var obfuscationMode = disableTypeMapObfuscation ? "disabled" : ObfuscationMode;
+						if (!UseTypeMapProguardConfiguration && string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
 							MarkInterfaces (peerTypes);
 						}
 						WriteObfuscationRules (xamcfg, obfuscationMode, peerTypes);

@@ -2,7 +2,7 @@
 name: local-build
 description: >-
   Builds the local dotnet/android SDK and fixes local build problems. Use
-  before full-build or device tests, when `bin/<Configuration>/lib/packs` is
+  before full-build or device tests, when `bin/<Configuration>/dotnet/library-packs` is
   missing or stale, when `./bin/Debug/dotnet/dotnet` or `dotnet-local.sh` builds fail, stall, or run
   out of disk, and when several sessions build on one host.
 ---

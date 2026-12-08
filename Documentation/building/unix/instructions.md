@@ -61,10 +61,9 @@ while another build is using them.
 
 # Creating a local .NET for Android Workload
 
-Once `dotnet build Microsoft.Android.slnx` has completed, your local
-`bin/$(Configuration)/lib/packs` directory will be populated with a
-local Android "workload" in `Microsoft.Android.Sdk.$(HostOS)` matching
-your operating system.
+`dotnet build Microsoft.Android.slnx` puts the local Android library packages in
+`bin/$(Configuration)/dotnet/library-packs` and the workload manifest in
+`bin/$(Configuration)/lib/sdk-manifests`.
 
 Create a new project with `./dotnet-local.sh new android`:
 
@@ -103,8 +102,8 @@ above before packing a Release build.
 Several `.nupkg` files will be output in `./bin/Build$(Configuration)/nuget-unsigned`.
 Packing creates the distribution artifacts; it does not install workloads.
 CI extracts these packages into the private SDK with the
-`ExtractWorkloadPacks` target for testing, separate from source-build packs in
-`bin/$(Configuration)/lib`.
+`ExtractWorkloadPacks` target for testing. A local solution build uses the
+source-build packages and manifest described above.
 
 # Running Unit Tests
 
@@ -136,6 +135,15 @@ This lists the tests in the specified assembly.
 
     ./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll \
         --filter "FullyQualifiedName~Aapt2Tests.Aapt2Compile"
+
+`generator-Tests` and `Xamarin.Android.Tools.Bytecode-Tests` share Kotlin class
+files built by `build-tools/gradle-composite/kotlin/gradle-kotlin.csproj`. Their
+project references build these files before embedding them in the test assemblies,
+including when building either test project directly. The full solution compiles
+the fixtures in the tools composite first, so the test projects do not start
+another Gradle client. A solution filter that omits `gradle-kotlin` builds the
+fixtures separately with isolated Gradle state. Standalone product builds do not
+compile the fixtures.
 
 ## Running On-Device Tests
 

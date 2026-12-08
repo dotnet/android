@@ -201,6 +201,9 @@ namespace Xamarin.Android.Build.Tests
 			foreach (var pair in detection.Environment)
 				startInfo.Environment [pair.Key] = pair.Value;
 			startInfo.Environment.Remove ("WAIT_TEST_ISOLATED");
+			// Worker nodes (-nr:false) can outlive the main process and delete their TMPDIR/MSBuildTemp*
+			// folders on exit, racing Detection.Dispose. Leave temp cleanup to Dispose.
+			startInfo.Environment ["MSBUILDPRESERVETOOLTEMPFILES"] = "1";
 			string binlog = Path.Combine (AppContext.BaseDirectory,
 				$"{testContext.TestDisplayName}.binlog");
 			foreach (var argument in new [] { "msbuild", "detection.proj", "-t:Probe", "-m", "-nr:false", "-v:diag",

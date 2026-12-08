@@ -454,9 +454,10 @@ namespace MonoDroid.Generation
 
 			// We need to check all the implemented interfaces of all the base types.
 			var allIfaces = new List<InterfaceGen> ();
+			var allIfaceNames = new HashSet<string> (StringComparer.Ordinal);
 
 			for (var gen = this; gen != null; gen = gen.BaseGen)
-				gen.GetAllDerivedInterfaces (allIfaces);
+				gen.GetAllDerivedInterfaces (allIfaces, allIfaceNames);
 
 			foreach (var m in checkDimOverrideTargets.Where (m => !m.IsStatic)) {
 				foreach (var bt in allIfaces.Distinct ()) {
@@ -492,8 +493,9 @@ namespace MonoDroid.Generation
 			baseGen?.FixupInterfaceMethodNullability (opt);
 
 			var allIfaces = new List<InterfaceGen> ();
+			var allIfaceNames = new HashSet<string> (StringComparer.Ordinal);
 			for (var g = this; g != null; g = g.GetBaseGen (opt))
-				g.GetAllDerivedInterfaces (allIfaces);
+				g.GetAllDerivedInterfaces (allIfaces, allIfaceNames);
 
 			foreach (var iface in allIfaces)
 				iface.FixupInterfaceMethodNullability (opt);
@@ -702,40 +704,35 @@ namespace MonoDroid.Generation
 		public List<InterfaceGen> GetAllDerivedInterfaces ()
 		{
 			var result = new List<InterfaceGen> ();
-			GetAllDerivedInterfaces (result);
+			GetAllDerivedInterfaces (result, new HashSet<string> (StringComparer.Ordinal));
 			return result;
 		}
 
-		void GetAllDerivedInterfaces (List<InterfaceGen> ifaces)
+		void GetAllDerivedInterfaces (List<InterfaceGen> ifaces, HashSet<string> knownNames)
 		{
 			foreach (var isym in Interfaces) {
 				if (!((isym is GenericSymbol ? (isym as GenericSymbol).Gen : isym) is InterfaceGen iface))
 					continue;
 
-				var found = false;
-
-				foreach (var known in ifaces)
-					if (known.FullName == iface.FullName)
-						found = true;
-
-				if (found)
+				if (!knownNames.Add (iface.FullName))
 					continue;
 
 				ifaces.Add (iface);
-				iface.GetAllDerivedInterfaces (ifaces);
+				iface.GetAllDerivedInterfaces (ifaces, knownNames);
 			}
 		}
 
 		protected internal IEnumerable<InterfaceGen> GetAllImplementedInterfaces ()
 		{
 			var set = new HashSet<InterfaceGen> ();
+			var visited = new HashSet<GenBase> ();
 
 			void visit (ISymbol isym)
 			{
 				if ((isym is GenericSymbol gsym ? gsym.Gen : isym) is InterfaceGen igen)
 					set.Add (igen);
 
-				if (!(isym is GenBase b))
+				if (!(isym is GenBase b) || !visited.Add (b))
 					return;
 
 				foreach (var i in b.Interfaces)

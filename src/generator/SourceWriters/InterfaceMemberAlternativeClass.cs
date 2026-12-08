@@ -89,14 +89,25 @@ namespace generator.SourceWriters
 				AddInlineComment ($"// The following are fields from: {i.JavaName}");
 
 				original_fields = DeprecateFields (i, shouldObsolete);
-				needs_peer_members = AddInterfaceFields (i, i.Fields, seen, opt, context) || needs_peer_members;
+				var useDeclaringType = i.RawVisibility == "public" && (!i.IsConstSugar (opt) || !i.NoAlternatives);
+				var membersField = useDeclaringType ? $"_members_{i.JavaFullNameId}" : "_members";
+				if (AddInterfaceFields (i, i.Fields, seen, opt, context, membersField)) {
+					if (useDeclaringType) {
+						var managedPeerType = i.IsConstSugar (opt)
+							? GetAlternativeTypeName (i, opt)
+							: opt.GetOutputName (i.FullName);
+						Fields.Add (new PeerMembersField (opt, i.RawJniName, managedPeerType, true, membersField));
+					} else {
+						needs_peer_members = true;
+					}
+				}
 				RestoreDeprecatedFields (original_fields);
 			}
 
 			return needs_peer_members;
 		}
 
-		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, string membersField = "_members")
 		{
 			var needs_property = false;
 
@@ -117,13 +128,20 @@ namespace generator.SourceWriters
 
 					var isShadow = GenBase.RequiresNewForJavaObject (f.Name, null, opt);
 					if (f.NeedsProperty)
-						Properties.Add (new BoundFieldAsProperty (iface, f, opt, isShadow));
+						Properties.Add (new BoundFieldAsProperty (iface, f, opt, isShadow, membersField));
 					else
 						Fields.Add (new BoundField (iface, f, opt, isShadow));
 				}
 			}
 
 			return needs_property;
+		}
+
+		static string GetAlternativeTypeName (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			var name = iface.HasManagedName ? iface.Name.Substring (1) + "Consts" : iface.Name.Substring (1);
+			var fullName = iface.FullName.Substring (0, iface.FullName.Length - iface.Name.Length) + name;
+			return opt.GetOutputName (fullName);
 		}
 
 		List<(Field field, bool deprecated, string comment)> DeprecateFields (InterfaceGen iface, bool shouldObsolete)
