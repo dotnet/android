@@ -38,9 +38,8 @@ permissions:
   issues: read
   pull-requests: read
 concurrency:
-  group: gh-aw-${{ github.workflow }}-${{ inputs.script }}
+  group: gh-aw-nightly-fix-finder-${{ inputs.script }}
   cancel-in-progress: false
-  job-discriminator: ${{ inputs.script }}
 # ###############################################################
 # Select a PAT from the pool and override COPILOT_GITHUB_TOKEN.
 # Run agentic jobs in an isolated `copilot-pat-pool` environment.
