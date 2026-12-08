@@ -2042,6 +2042,9 @@
   <attr path="/api/package[@name='java.nio.charset']/class[@name='Charset']" name="noWarn">BG8403</attr>
   <attr path="/api/package[@name='java.security']/class[@name='Security']" name="noWarn">BG8403</attr>
 
+  <!-- ContactsContract.Contacts.Entity implements both BaseSyncColumns (SYNC1..4 = "sync1".."sync4") and DataColumns (SYNC1..4 = "data_sync1".."data_sync4"); Entity.InterfaceConsts retains BaseSyncColumns' constants for API compatibility. -->
+  <attr path="/api/package[@name='android.provider']/class[@name='ContactsContract.Contacts.Entity']" name="noWarn">BG8402</attr>
+
   <!-- Suppress empty event name generation (BG8501) for addListener methods that cannot derive an event name. -->
   <attr path="/api/package[@name='android.accessibilityservice']/class[@name='AccessibilityService.MagnificationController']/method[@name='addListener']" name="eventName"></attr>
   <attr path="/api/package[@name='android.animation']/class[@name='Animator']/method[@name='addListener']" name="eventName"></attr>

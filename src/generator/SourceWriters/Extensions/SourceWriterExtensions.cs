@@ -44,7 +44,14 @@ namespace generator.SourceWriters
 				tw.Fields.Add (new BoundField (type, field, opt, isShadow));
 		}
 
-		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, bool warnOnDuplicate = true)
+		internal static bool IsShadowedInterfaceField (GenBase existingOwner, GenBase currentOwner)
+		{
+			return existingOwner != currentOwner &&
+				currentOwner is InterfaceGen currentIface &&
+				existingOwner.GetAllImplementedInterfaces ().Contains (currentIface);
+		}
+
+		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context, GenBase enclosingType = null)
 		{
 			var needsProperty = false;
 
@@ -54,15 +61,15 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen != null && seen.Contains (f.Name)) {
-					if (warnOnDuplicate)
+				if (seen != null && seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!IsShadowedInterfaceField (existingOwner, gen) && !(enclosingType ?? gen).IsWarningSuppressed ("BG8402"))
 						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, gen.TypeParameters, context)) {
 					if (seen != null)
-						seen.Add (f.Name);
+						seen [f.Name] = gen;
 
 					needsProperty = needsProperty || f.NeedsProperty;
 					AddField (tw, gen, f, opt);

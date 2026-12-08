@@ -1272,6 +1272,60 @@ namespace generatortests
 			Assert.IsFalse (sb.ToString ().Contains ("warning BG8402"), sb.ToString ());
 		}
 
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void WarnBG8402ForUnrelatedParentInterfacesWithCollidingField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='First' static='false' visibility='public' jni-signature='Lcom/example/First;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Second' static='false' visibility='public' jni-signature='Lcom/example/Second;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Combined' static='false' visibility='public' jni-signature='Lcom/example/Combined;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				      <field deprecated='not deprecated' final='true' name='OWN' jni-signature='I' static='true' transient='false' type='int' value='3' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var combined = gens.Single (g => g.Name == "ICombined");
+			var impl = gens.Single (g => g.Name == "Impl");
+
+			var combinedWarnings = new StringBuilder ();
+			var implWarnings = new StringBuilder ();
+
+			try {
+				Report.OutputDelegate = (t, s) => combinedWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (combined);
+				generator.WriteType (combined, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+
+				Report.OutputDelegate = (t, s) => implWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (impl);
+				generator.WriteType (impl, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.Contains ("warning BG8402", combinedWarnings.ToString ());
+			Assert.Contains ("warning BG8402", implWarnings.ToString ());
+		}
+
 
 		[TestMethodAttribute]
 		public void AvoidNREOnInvalidBaseMethod ()

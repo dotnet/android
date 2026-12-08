@@ -79,24 +79,24 @@ namespace generator.SourceWriters
 
 		bool AddFields (InterfaceGen iface, bool shouldObsolete, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 
 			var original_fields = DeprecateFields (iface, shouldObsolete);
-			var needs_peer_members = AddInterfaceFields (iface, iface.Fields, seen, opt, context, warnOnDuplicate: true);
+			var needs_peer_members = AddInterfaceFields (iface, iface, iface.Fields, seen, opt, context);
 			RestoreDeprecatedFields (original_fields);
 
 			foreach (var i in iface.GetAllImplementedInterfaces ().OfType<InterfaceGen> ()) {
 				AddInlineComment ($"// The following are fields from: {i.JavaName}");
 
 				original_fields = DeprecateFields (i, shouldObsolete);
-				needs_peer_members = AddInterfaceFields (i, i.Fields, seen, opt, context, warnOnDuplicate: false) || needs_peer_members;
+				needs_peer_members = AddInterfaceFields (iface, i, i.Fields, seen, opt, context) || needs_peer_members;
 				RestoreDeprecatedFields (original_fields);
 			}
 
 			return needs_peer_members;
 		}
 
-		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, bool warnOnDuplicate)
+		bool AddInterfaceFields (InterfaceGen enclosingIface, InterfaceGen iface, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
 			var needs_property = false;
 
@@ -106,14 +106,14 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen.Contains (f.Name)) {
-					if (warnOnDuplicate)
+				if (seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!SourceWriterExtensions.IsShadowedInterfaceField (existingOwner, iface) && !enclosingIface.IsWarningSuppressed ("BG8402"))
 						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, iface.FullName, f.Name, iface.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, iface.TypeParameters, context)) {
-					seen.Add (f.Name);
+					seen [f.Name] = iface;
 					needs_property = needs_property || f.NeedsProperty;
 
 					var isShadow = GenBase.RequiresNewForJavaObject (f.Name, null, opt);

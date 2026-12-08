@@ -181,7 +181,7 @@ namespace generator.SourceWriters
 			if (!opt.SupportInterfaceConstants && !opt.SupportDefaultInterfaceMethods)
 				return;
 
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 			var fields = iface.GetGeneratableFields (opt).ToList ();
 
 			SourceWriterExtensions.AddFields (this, iface, fields, seen, opt, context);
