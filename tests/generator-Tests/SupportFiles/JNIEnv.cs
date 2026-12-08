@@ -13,7 +13,7 @@ using System.Text;
 
 namespace Android.Runtime {
 
-#pragma warning disable CS0649 // Native initialization layout; this compile-only fixture does not run runtime startup.
+	[StructLayout (LayoutKind.Sequential)]
 	struct JnienvInitializeArgs {
 		public IntPtr          javaVm;
 		public IntPtr          env;
@@ -27,7 +27,6 @@ namespace Android.Runtime {
 		public int             grefGcThreshold;
 		public IntPtr          grefIGCUserPeer;
 	}
-#pragma warning restore CS0649
 
 	public static partial class JNIEnv {
 
@@ -526,7 +525,7 @@ namespace Android.Runtime {
 		delegate int AttachCurrentThreadDelegate (IntPtr javavm, out IntPtr env, IntPtr args);
 		delegate int DetachCurrentThreadDelegate (IntPtr javavm);
 
-#pragma warning disable CS0649 // Preserve native VM and registration layouts; compile-only stubs do not populate their fields.
+		[StructLayout (LayoutKind.Sequential)]
 		struct JNIInvokeInterface {
 			public IntPtr reserved0;
 			public IntPtr reserved1;
@@ -539,6 +538,7 @@ namespace Android.Runtime {
 			public IntPtr AttachCurrentThreadAsDaemon; //jint        (*AttachCurrentThreadAsDaemon)(JavaVM*, JNIEnv**, void*);
 		}
 
+		[StructLayout (LayoutKind.Sequential)]
 		internal struct JNINativeMethod {
 
 			public string Name;
@@ -549,7 +549,6 @@ namespace Android.Runtime {
 			{
 					throw new NotImplementedException ();
 			}
-#pragma warning restore CS0649
 		} 
 	}
 
