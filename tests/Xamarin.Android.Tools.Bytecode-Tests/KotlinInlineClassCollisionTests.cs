@@ -35,12 +35,25 @@ namespace Xamarin.Android.Tools.BytecodeTests
 		{
 			var names = LoadClassFile ("Names.class");
 			var values = LoadClassFile ("ReferenceValues.class");
+			var hiddenGetter = values.Methods.Single (m => m.Name.StartsWith ("getHiddenNames-", StringComparison.Ordinal));
+			var hiddenSetter = values.Methods.Single (m => m.Name.StartsWith ("setHiddenNames-", StringComparison.Ordinal));
+			Assert.IsTrue (hiddenGetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			Assert.IsTrue (hiddenSetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+
 			KotlinFixups.Fixup (new [] { names, values });
 
 			Assert.IsNull (names.KotlinInlineClassUnderlyingJniType);
 			var echo = values.Methods.Single (m => m.Name.StartsWith ("names-", StringComparison.Ordinal));
 			Assert.IsNull (echo.KotlinInlineClassReturnJniType);
 			Assert.IsNull (echo.GetParameters ().Single ().KotlinInlineClassJniType);
+			Assert.IsFalse (hiddenGetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			Assert.IsFalse (hiddenSetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			var nullableGetter = values.Methods.Single (m => m.Name.StartsWith ("getNullableNames-", StringComparison.Ordinal));
+			var nullableSetter = values.Methods.Single (m => m.Name.StartsWith ("setNullableNames-", StringComparison.Ordinal));
+			Assert.IsTrue (nullableGetter.KotlinInlineClassReturnNullable);
+			Assert.IsTrue (nullableSetter.GetParameters ().Single ().KotlinInlineClassNullable);
+			Assert.IsNull (nullableGetter.KotlinInlineClassReturnJniType);
+			Assert.IsNull (nullableSetter.GetParameters ().Single ().KotlinInlineClassJniType);
 		}
 
 		[TestMethod]

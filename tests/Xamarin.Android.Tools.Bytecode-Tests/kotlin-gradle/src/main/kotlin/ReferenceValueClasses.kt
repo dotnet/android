@@ -20,6 +20,9 @@ value class InputStreamId(val value: java.io.InputStream)
 value class Names(val value: List<String>)
 
 class ReferenceValues {
+    internal var hiddenNames: Names = Names(emptyList())
+    var nullableNames: Names? = null
+
     fun echo(value: UserId): UserId = value
     fun nullable(value: UserId?): UserId? = value
     fun maybe(value: MaybeName): MaybeName = value

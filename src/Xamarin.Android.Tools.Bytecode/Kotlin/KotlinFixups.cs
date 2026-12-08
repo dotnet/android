@@ -88,15 +88,11 @@ namespace Xamarin.Android.Tools.Bytecode
 			}
 		}
 
-		// Identifies Kotlin `@JvmInline value class` types in `classes` and stamps
-		// each `ClassFile.KotlinInlineClassUnderlyingJniType` with the JNI descriptor
-		// of its single backing field. Returns a map from the class's *Kotlin metadata*
-		// class-name representation (e.g. `com/example/MyColor;`) to that descriptor,
-		// for use when projecting `KotlinType.ClassName` references on parameters and
-		// return types of OTHER methods. See dotnet/java-interop#1431 (Phase 2).
-		static Dictionary<string, string?> DetectInlineClasses (IList<ClassFile> classes)
+		// Maps Kotlin value-class names (e.g. `com/example/MyColor;`) to backing
+		// descriptors for accessor matching and struct projection.
+		static Dictionary<string, (string Descriptor, bool CanProject)> DetectInlineClasses (IList<ClassFile> classes)
 		{
-			var map = new Dictionary<string, string?> (StringComparer.Ordinal);
+			var map = new Dictionary<string, (string Descriptor, bool CanProject)> (StringComparer.Ordinal);
 			foreach (var c in classes) {
 				var ann = c.Attributes.OfType<RuntimeVisibleAnnotationsAttribute> ().FirstOrDefault ();
 				if (ann is null)
@@ -139,10 +135,10 @@ namespace Xamarin.Android.Tools.Bytecode
 						continue;
 
 					var jvmName = c.ThisClass.Name.Value + ";";
-					if (backing.GetSignature () != null) {
-						map [jvmName] = null;
+					var canProject = backing.GetSignature () == null;
+					map [jvmName] = (backing.Descriptor, canProject);
+					if (!canProject)
 						continue;
-					}
 
 					c.KotlinInlineClassUnderlyingJniType = backing.Descriptor;
 
@@ -150,12 +146,6 @@ namespace Xamarin.Android.Tools.Bytecode
 					// Secondary constructors also compile to `constructor-impl`, with other signatures.
 					var primary = $"({backing.Descriptor}){backing.Descriptor}";
 					c.KotlinInlineClassHasInit = c.Methods.FirstOrDefault (m => m.Name == "constructor-impl" && m.Descriptor == primary)?.Attributes.Get<CodeAttribute> ()?.ByteCode is { Length: > 2 };
-
-					// Kotlin's `KotlinType.ClassName` strings are stored without the
-					// leading `L` but with a trailing `;` (e.g. `com/example/MyColor;`).
-					// We index by that form so callers can look up directly from
-					// `kotlin_p.Type.ClassName` without string surgery.
-					map [jvmName] = backing.Descriptor;
 				} catch (Exception ex) {
 					Log.Warning (0, $"class-parse: warning: Unable to detect inline class on '{c.ThisClass.Name}': {ex}");
 				}
@@ -170,11 +160,11 @@ namespace Xamarin.Android.Tools.Bytecode
 		//
 		// Only stamp erased positions. Boxed positions keep the value class's own
 		// descriptor and use its box-impl/unbox-impl helpers in the generator.
-		static string? GetInlineClassJniType (string? kotlinTypeClassName, string? jvmDescriptor, IDictionary<string, string?> inlineClasses)
+		static string? GetInlineClassJniType (string? kotlinTypeClassName, string? jvmDescriptor, IDictionary<string, (string Descriptor, bool CanProject)> inlineClasses)
 		{
 			if (string.IsNullOrEmpty (kotlinTypeClassName) || jvmDescriptor is null)
 				return null;
-			if (!inlineClasses.TryGetValue (kotlinTypeClassName, out var underlying)) {
+			if (!inlineClasses.TryGetValue (kotlinTypeClassName, out var inlineClass)) {
 				// A possible value class from another library. The generator checks that a
 				// referenced struct exists and its backing type matches this descriptor.
 				if ((IsJvmPrimitiveDescriptor (jvmDescriptor) || jvmDescriptor.StartsWith ("L", StringComparison.Ordinal) && jvmDescriptor != "L" + kotlinTypeClassName) &&
@@ -182,7 +172,7 @@ namespace Xamarin.Android.Tools.Bytecode
 					return "L" + kotlinTypeClassName;
 				return null;
 			}
-			if (jvmDescriptor != underlying)
+			if (!inlineClass.CanProject || jvmDescriptor != inlineClass.Descriptor)
 				return null;
 			return "L" + kotlinTypeClassName;
 		}
@@ -316,7 +306,7 @@ namespace Xamarin.Android.Tools.Bytecode
 				java_parameters [i].KotlinNotNull = IsNotNullReference (kotlin_parameters [i].Type, java_parameters [i].Type.BinaryName);
 		}
 
-		static void FixupFunction (MethodInfo? method, KotlinFunction metadata, KotlinClass? kotlinClass, IDictionary<string, string?> inlineClasses)
+		static void FixupFunction (MethodInfo? method, KotlinFunction metadata, KotlinClass? kotlinClass, IDictionary<string, (string Descriptor, bool CanProject)> inlineClasses)
 		{
 			if (method is null || !method.IsPubliclyVisible)
 				return;
@@ -573,7 +563,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			}
 		}
 
-		static void FixupProperty (MethodInfo? getter, MethodInfo? setter, KotlinProperty metadata, IDictionary<string, string?> inlineClasses)
+		static void FixupProperty (MethodInfo? getter, MethodInfo? setter, KotlinProperty metadata, IDictionary<string, (string Descriptor, bool CanProject)> inlineClasses)
 		{
 			if (getter is null && setter is null)
 				return;
@@ -762,7 +752,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return possible_methods.FirstOrDefault ();
 		}
 
-		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string?> inlineClasses)
+		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, (string Descriptor, bool CanProject)> inlineClasses)
 		{
 			// Private properties do not have getters
 			if (property.IsPrivateVisibility || !property.HasGetterJvmSignature)
@@ -789,7 +779,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return possible_methods.FirstOrDefault ();
 		}
 
-		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string?> inlineClasses)
+		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, (string Descriptor, bool CanProject)> inlineClasses)
 		{
 			// Private properties do not have setters
 			if (property.IsPrivateVisibility || !property.HasSetterJvmSignature)
@@ -835,7 +825,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return true;
 		}
 
-		static bool TypesMatch (TypeInfo javaType, KotlinType kotlinType, KotlinFile? kotlinFile, IDictionary<string, string?>? inlineClasses = null)
+		static bool TypesMatch (TypeInfo javaType, KotlinType kotlinType, KotlinFile? kotlinFile, IDictionary<string, (string Descriptor, bool CanProject)>? inlineClasses = null)
 		{
 			// Generic type
 			if (!string.IsNullOrWhiteSpace (kotlinType.TypeParameterName) && $"T{kotlinType.TypeParameterName};" == javaType.TypeSignature)
@@ -848,7 +838,11 @@ namespace Xamarin.Android.Tools.Bytecode
 			if (javaType.BinaryName == "Ljava/lang/Object;")
 				return true;
 
-			// The JVM erases a @JvmInline value class to its underlying primitive.
+			// Even when a value class cannot be projected, Kotlin accessors use its erased backing type.
+			if (inlineClasses != null && kotlinType.ClassName != null &&
+					inlineClasses.TryGetValue (kotlinType.ClassName, out var inlineClass) && javaType.BinaryName == inlineClass.Descriptor)
+				return true;
+
 			if (inlineClasses != null && GetInlineClassJniType (kotlinType.ClassName, javaType.BinaryName, inlineClasses) != null)
 				return true;
 
