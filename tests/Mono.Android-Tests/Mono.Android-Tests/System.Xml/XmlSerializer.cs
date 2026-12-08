@@ -16,7 +16,7 @@ namespace System.XmlTests {
     public class XmlSerializerTest {
 
         [TestMethod]
-        [RequiresUnreferencedCode ("Tests XML serialization metadata after trimming.")]
+        [UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe XML serialization.")]
         public void TrimmingDefaultValueAttribute ()
         {
             if (System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported) {
