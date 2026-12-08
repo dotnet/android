@@ -87,6 +87,13 @@ stages:
       submodules: false
       persistCredentials: false
 
+    - task: UseDotNet@2
+      displayName: Use .NET SDK $(DotNetSdkVersion)
+      continueOnError: true
+      inputs:
+        version: $(DotNetSdkVersion)
+        includePreviewVersions: true
+
     - bash: |
         set -euo pipefail
         runBuildStages=true
@@ -131,7 +138,7 @@ stages:
               skipTestStages=true
               reason="only the API documentation submodule changed; product builds are required"
             # Trial: path-based selection of test stages; failures fall back to running every stage.
-            elif python3 build-tools/automation/select-test-stages.py < "$diffFile"; then
+            elif dotnet run build-tools/automation/select-test-stages.cs < "$diffFile"; then
               reason="test stages were selected from the changed paths"
             else
               echo "##vso[task.logissue type=warning]Test stage selection failed; running all test stages."

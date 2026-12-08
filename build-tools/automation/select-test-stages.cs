@@ -1,0 +1,264 @@
+#!/usr/bin/env dotnet
+#:property TargetFramework=net11.0
+#:property EnableSourceLink=false
+#:property EnableSourceControlManagerQueries=false
+// Selects the Azure DevOps test stages to run for a pull request.
+//
+// Reads NUL-separated changed paths (`git diff --name-only -z`) from stdin,
+// maps each path to test targets with a static longest-prefix rule table, and
+// emits `RunXxxTests` output variables for the `classify_changes` stage. Paths
+// without a rule select every stage (fail open).
+//
+// This is a trial; to roll it back, remove the call in azure-pipelines-public.yaml.
+//
+//   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs
+
+using System.Text;
+
+const string B = "build_tasks_modern";
+const string H = "msbuild_host";
+const string D = "msbuild_device";
+const string R = "runtime_device";
+const string J = "jcwgen_device";
+
+string[] all = [
+	B, "base_tasks", "android_sdk_tools", "sdk_analysis", "aidl",
+	"generator", "generator_tools", "bytecode", "api_xml_adjuster", "java_type_system",
+	"java_source", "java_callable_wrappers", "source_writer", "maven",
+	H, D, R, J,
+];
+string[] heavy = [H, D, R, J];
+string[] appBuild = [H, D];
+string[] genStack = ["generator", .. heavy]; // generator builds Mono.Android bindings + binding projects
+string[] jcwStack = ["java_callable_wrappers", "generator", B, .. heavy];
+string[] everything = all;
+string[] none = [];
+
+// Longest matching prefix wins. A prefix ending in "/" matches a directory;
+// otherwise it matches an exact path or a file-name prefix.
+(string Prefix, string[] Targets, string Reason)[] rules = [
+	// ---------------- Global build infrastructure -> ALL ----------------
+	("Configuration.props", everything, "global build configuration"),
+	("Configuration.Override.props.in", everything, "global build configuration"),
+	("Directory.Build.props", everything, "global MSBuild import"),
+	("Directory.Build.targets", everything, "global MSBuild import"),
+	("before.Microsoft.Android.sln.targets", everything, "solution-level MSBuild import"),
+	("Makefile", everything, "top-level build driver"),
+	("build.sh", everything, "top-level build driver"),
+	("build.cmd", everything, "top-level build driver"),
+	("dotnet-local.sh", everything, "local SDK test driver"),
+	("dotnet-local.cmd", everything, "local SDK test driver"),
+	("global.json", everything, "SDK/Arcade pin"),
+	("NuGet.config", everything, "package feeds"),
+	("Microsoft.Android.slnx", everything, "solution file"),
+	("Microsoft.Android-Tests.slnx", everything, "solution file"),
+	("Microsoft.Android.Build.Tasks.slnx", everything, "solution file"),
+	("product.snk", everything, "strong-name key"),
+	("msfinal.pub", everything, "strong-name key"),
+	(".gitmodules", everything, "submodule pins"),
+	(".editorconfig", everything, "analyzer/formatting config affects every compile"),
+	(".gitattributes", everything, "line-ending config can affect generated/compared files"),
+	("eng/", everything, "Arcade/dependency versions"),
+	("external/", everything, "external submodules"),
+	("build-tools/automation/", everything, "CI pipeline definitions"),
+	("build-tools/scripts/", everything, "shared MSBuild/build scripts"),
+	("build-tools/xa-prep-tasks/", everything, "prep tasks (also compiled into Xamarin.Android.Build.Tasks)"),
+	("build-tools/Xamarin.Android.Tools.BootstrapTasks/", everything, "bootstrap build tasks used throughout the build (+ base_tasks references it)"),
+	("build-tools/create-packs/", everything, "SDK pack creation / local workload"),
+	("build-tools/installers/", everything, "SDK installer contents (imported by Xamarin.Android.Build.Tasks)"),
+	("build-tools/banned-apis/", everything, "banned API analyzer config"),
+	("build-tools/gradle/", everything, "gradle wrapper used by Java tool builds"),
+	("build-tools/gradle-composite/", heavy, "Gradle composite build for bundletool, manifestmerger, proguard-android, java-source-utils"),
+	("build-tools/mono-android-docs/", heavy, "built by Mono.Android.targets"),
+	("build-tools/debian-metadata/", everything, "packaging metadata"),
+	("build-tools/build-tools-inventory/", everything, "build tooling inventory"),
+
+	// ---------------- Inert ----------------
+	("Documentation/", none, "documentation"),
+	("docs/", none, "documentation"),
+	(".github/", none, "GitHub docs/agents/skills/templates (CI tests run in Azure DevOps)"),
+	(".github/workflows/", none, "GitHub Actions workflows are not Azure DevOps build inputs"),
+	(".vscode/", none, "editor settings"),
+	(".gdn/", none, "compliance tooling config"),
+	(".lgtm.yml", none, "code-scanning config"),
+	(".gitignore", none, "git ignore list"),
+	("Localize/", none, "auto-generated localization files"),
+	("README.md", none, "documentation"),
+	("AGENTS.md", none, "agent guidance"),
+	("CODE-OF-CONDUCT.md", none, "documentation"),
+	("SECURITY.md", none, "documentation"),
+	("LICENSE.TXT", none, "license text"),
+	("THIRD-PARTY-NOTICES.TXT", none, "license notices"),
+	("es-metadata.yml", none, "repo metadata"),
+
+	// ---------------- Java.Interop-family libraries ----------------
+	("src/Xamarin.SourceWriter/", ["source_writer", .. genStack], "SourceWriter -> generator -> Mono.Android/binding builds"),
+	("src/Xamarin.Android.Tools.Bytecode/", ["bytecode", .. genStack], "Bytecode -> class-parse/generator -> Mono.Android/binding builds"),
+	("src/class-parse/", ["bytecode", .. genStack], "class-parse tool -> create-android-api/binding builds"),
+	("src/Xamarin.Android.Tools.ApiXmlAdjuster/", ["api_xml_adjuster", "java_source", .. genStack], "ApiXmlAdjuster -> JavaSource, api-xml-adjuster tool, generator"),
+	("src/Java.Interop.Tools.JavaSource/", ["java_source", .. genStack], "JavaSource -> generator"),
+	("src/Java.Interop.Tools.JavaTypeSystem/", ["java_type_system", .. genStack], "JavaTypeSystem -> generator"),
+	("src/Java.Interop.Tools.Cecil/", ["java_type_system", .. jcwStack], "Cecil -> JavaTypeSystem, JCW, generator, Xamarin.Android.Build.Tasks"),
+	("src/Java.Interop.Tools.Diagnostics/", ["java_type_system", .. jcwStack], "Diagnostics -> Cecil, JCW, generator, Xamarin.Android.Build.Tasks"),
+	("src/Java.Interop.Localization/", everything, "Localization referenced by most Java.Interop tools and Microsoft.Android.Build.Tasks"),
+	("src/Java.Interop.Tools.Generator/", ["generator_tools", .. genStack], "Tools.Generator -> generator"),
+	("src/Xamarin.Android.Tools.AnnotationSupport/", genStack, "AnnotationSupport -> generator"),
+	("src/generator/", genStack, "generator builds Mono.Android and binding projects"),
+	("src/Java.Interop.Tools.JavaCallableWrappers/", jcwStack, "JCW -> generator, Xamarin.Android.Build.Tasks, TrimmableTypeMap (Crc64Helper), Mono.Android"),
+	("src/Java.Interop.Tools.TypeNameMappings/", jcwStack, "TypeNameMappings compiled into JCW and Mono.Android"),
+	("src/Java.Interop.NamingCustomAttributes/", jcwStack, "NamingCustomAttributes projitems imported by JCW, XABT, Mono.Android"),
+	("src/Xamarin.Android.NamingCustomAttributes/", jcwStack, "naming attributes compiled into Mono.Android/XABT"),
+	("src/Java.Interop/", ["generator", "java_callable_wrappers", .. heavy], "Java.Interop core: generator/JCW tests reference it; ships on device"),
+	("src/Java.Interop.Tools.Maven/", ["maven", B, .. appBuild], "Maven -> Microsoft.Android.Build.Tasks / XABT (AndroidMavenLibrary)"),
+	("src/Xamarin.Android.Tools.Aidl/", ["aidl", .. appBuild], "Aidl -> Xamarin.Android.Build.Tasks"),
+
+	// ---------------- Android tooling / build tasks ----------------
+	("src/Xamarin.Android.Tools.AndroidSdk/", ["android_sdk_tools", B, .. heavy], "AndroidSdk -> MABT, XABT, Microsoft.Android.Run, test runners"),
+	("src/Microsoft.Android.Run/", ["android_sdk_tools", .. heavy], "Microsoft.Android.Run: compiled into AndroidSdk-Tests and TestRunner.Core; runs apps"),
+	("src/Microsoft.Android.Build.BaseTasks/", ["base_tasks", B, .. heavy], "BaseTasks -> MABT, XABT, TrimmableTypeMap"),
+	("src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/NativeToolTestHelper", [B, H], "NativeToolTestHelper*.cs also compiled into Xamarin.Android.Build.Tests"),
+	("src/Microsoft.Android.Build.Tasks/Tests/", [B], "Microsoft.Android.Build.Tasks tests"),
+	("src/Microsoft.Android.Build.Tasks/", [B, .. heavy], "Microsoft.Android.Build.Tasks ships in SDK; R8Mapping.cs also compiled into MSBuildDeviceIntegration"),
+	("src/Microsoft.Android.Sdk.TrimmableTypeMap/", [B, .. heavy], "TrimmableTypeMap referenced by MABT and its tests; ships in SDK"),
+	("src/Microsoft.Android.Sdk.Analysis/Tests/", ["sdk_analysis"], "analyzer tests"),
+	("src/Microsoft.Android.Sdk.Analysis/", ["sdk_analysis", .. heavy], "analyzers ship in the SDK and run in every app build"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/", [B, H, D], "test utilities compiled into MABT tests and MSBuildDeviceIntegration"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Resources/R.txt", [B, H], "R.txt embedded in MABT tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Resources/mam.", [B, H], "MAM remapping files also used by MABT tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/App.config", [H, D], "App.config shared with MSBuildDeviceIntegration"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/", [H], "Xamarin.Android.Build.Tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Resources/Base/Image.9.png", [H, D, R], "image also used by Mono.Android.NET-Tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/", [H, D], "Xamarin.ProjectTools / test infra used by host and device MSBuild tests"),
+	("src/Xamarin.Android.Build.Tasks/", [B, .. heavy], "XABT tasks/targets ship in SDK; MABT tests load its targets, Utilities and Resources"),
+	("src/Xamarin.Android.Build.Debugging.Tasks/", [B, .. appBuild], "debugging tasks (AndroidHelper/Resources compiled into MABT)"),
+	("src/Xamarin.Installer.Build.Tasks/", appBuild, "installer tasks referenced by Xamarin.Android.Build.Tests"),
+	("src/AndroidBuildConfig/", heavy, "referenced by XABT and Xamarin.Android.Build.Tests"),
+
+	// ---------------- Runtime / SDK contents ----------------
+	("src/Mono.Android/", heavy, "Mono.Android bindings ship in SDK and run on device"),
+	("src/Microsoft.Android.Runtime.NativeAOT/", heavy, "NativeAOT runtime assembly"),
+	("src/Microsoft.Android.TypeMaps.Ref/", heavy, "typemap reference assembly"),
+	("src/native/", [B, .. heavy], "native runtime; MABT tests compile native sources and locate repo via native.targets"),
+	("src/java-runtime/", [B, .. heavy], "java runtime jar; MABT tests load java-runtime.targets"),
+	("src/r8/", heavy, "d8/r8 tooling used in app builds"),
+	("src/manifestmerger/", heavy, "manifest merger used in app builds"),
+	("src/java-source-utils/", heavy, "Java tool used in Mono.Android and binding builds"),
+	("src/aapt2/", heavy, "aapt2 provisioning"),
+	("src/bundletool/", heavy, "bundletool provisioning"),
+	("src/androidsdk/", [B, .. heavy], "Android SDK/NDK provisioning"),
+	("src/openjdk/", [B, .. heavy], "JDK provisioning"),
+	("src/proguard-android/", heavy, "ProGuard config shipped in SDK"),
+	("src/workloads/", heavy, "workload manifests"),
+	("src/Microsoft.Android.Templates/", heavy, "templates embedded in XABT"),
+	("src/Microsoft.Android.Sdk.ILLink/", heavy, "ILLink steps used in app builds"),
+	("src/Xamarin.AndroidTools/", heavy, "SDK tooling"),
+	("src/mono.pub", heavy, "signing key used in SDK build"),
+	("src/utils/", genStack, "shared sources compiled into generator and XABT"),
+	("src-ThirdParty/", [B, .. heavy], "third-party sources compiled into XABT and MABT"),
+
+	// ---------------- build-tools that generate Mono.Android / Java.Interop ----------------
+	("build-tools/api-xml-adjuster/", heavy, "api-xml-adjuster tool builds Mono.Android API"),
+	("build-tools/create-android-api/", heavy, "creates Mono.Android API description"),
+	("build-tools/api-merge/", heavy, "merges Mono.Android API"),
+	("build-tools/jnienv-gen/", heavy, "generates JNIEnv glue for Mono.Android"),
+	("build-tools/java-interop-jnienv-gen/", ["generator", "java_callable_wrappers", .. heavy], "generates Java.Interop JniEnvironment code"),
+	("build-tools/trim-analyzers/", ["generator", "java_callable_wrappers", .. heavy], "trim analyzers referenced by Java.Interop"),
+	("build-tools/enumification-helpers/", heavy, "Mono.Android enumification data"),
+	("build-tools/android-platform-support/", heavy, "Android platform support data"),
+	("build-tools/manifest-attribute-codegen/", [B, .. heavy], "generates manifest attribute code for Mono.Android/XABT"),
+
+	// ---------------- Test projects ----------------
+	("tests/Microsoft.Android.Build.BaseTasks-Tests/", ["base_tasks"], "test project"),
+	("tests/Xamarin.Android.Tools.AndroidSdk-Tests/", ["android_sdk_tools"], "test project"),
+	("tests/Xamarin.Android.Tools.Aidl-Tests/", ["aidl"], "test project"),
+	("tests/generator-Tests/", ["generator"], "test project"),
+	("tests/Java.Interop.Tools.Generator-Tests/", ["generator_tools"], "test project"),
+	("tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle", ["bytecode", "generator"], "kotlin-gradle.targets imported by generator-Tests"),
+	("tests/Xamarin.Android.Tools.Bytecode-Tests/", ["bytecode"], "test project"),
+	("tests/Xamarin.Android.Tools.ApiXmlAdjuster-Tests/", ["api_xml_adjuster"], "test project"),
+	("tests/Java.Interop.Tools.JavaTypeSystem-Tests/", ["java_type_system"], "test project"),
+	("tests/Java.Interop.Tools.JavaSource-Tests/", ["java_source"], "test project"),
+	("tests/Java.Interop.Tools.JavaCallableWrappers-Tests/", ["java_callable_wrappers"], "test project"),
+	("tests/Xamarin.SourceWriter-Tests/", ["source_writer"], "test project"),
+	("tests/Java.Interop.Tools.Maven-Tests/", ["maven"], "test project"),
+	("tests/TestData/", ["api_xml_adjuster", "java_type_system", "java_source", "generator"], "shared Java API test data"),
+	("tests/MSBuildDeviceIntegration/", [D], "test project"),
+	("tests/Mono.Android-Tests/Java.Interop-Tests/Java.Interop/JniReferenceLeakMeasurement.cs", [R, J], "also compiled into JcwGen-Tests"),
+	("tests/Mono.Android-Tests/Mono.Android-Tests/Xamarin.Android.Net/LocalTestServers.cs", [R, D], "also read by MSBuildDeviceIntegration"),
+	("tests/Mono.Android-Tests/", [R], "Mono.Android.NET-Tests and referenced libraries"),
+	("tests/TestRunner.Core/", [R, J], "instrumentation runner used by device test apps"),
+	("tests/TestRunner.MSTest.Android/", [R, J], "MSTest runner used by Mono.Android.NET-Tests and JcwGen-Tests"),
+	("tests/Mono.Android-Tests.Gradle/", [R], "Gradle project built by Mono.Android.NET-Tests"),
+	("tests/TrimmingTests/", [D], "TrimmingTests run in the MSBuild device tests stage"),
+	("tests/StartupHook/", [R], "referenced by Mono.Android.NET-Tests"),
+	("tests/CodeGen-Binding/", [J], "JcwGen-Tests and its binding libraries"),
+	("tests/CodeBehind/", [H], "CodeBehindTests builds tests/CodeBehind"),
+	("tests/Utilities/", [B, .. heavy], "compiled into XABT, Xamarin.Android.Build.Tests and MSBuildDeviceIntegration"),
+	("tests/api-compatibility/", heavy, "API compat check runs during Mono.Android build"),
+	("tests/Android.Benchmarks/", none, "benchmarks: no catalog target"),
+	("tests/Xamarin.Android.Tools.Benchmarks/", none, "benchmarks: no catalog target"),
+	("tests/msbuild-times-reference/", none, "timing reference data: no catalog target"),
+
+	// ---------------- Misc ----------------
+	("samples/NativeAOT/", [D], "built by MSBuildDeviceIntegration"),
+	("samples/HelloWorld/", [.. appBuild, R], "HelloWorld is built by the package tests stage"),
+	("samples/", appBuild, "sample apps (conservative)"),
+	("tools/workload-dependencies/", [H], "workload dependency generator (conservative)"),
+];
+
+// Test stages gated by this script, and the targets each stage covers.
+// Targets without a stage (e.g. generator, bytecode) run in the build stages.
+(string Variable, string[] Targets, string Description)[] stages = [
+	("RunPackageTests", [R, J, "aidl"], "Package Tests (Mono.Android.NET-Tests, JcwGen-Tests, Aidl-Tests, HelloWorld)"),
+	("RunMSBuildTests", [H], "Linux Tests and MSBuild Tests (Xamarin.Android.Build.Tests)"),
+	("RunMSBuildDeviceTests", [D], "MSBuild Device Tests (MSBuildDeviceIntegration, TrimmingTests)"),
+	("RunToolsTests", ["base_tasks", "android_sdk_tools"], "Android Tools Tests (BaseTasks-Tests, AndroidSdk-Tests)"),
+];
+
+// Inert documentation files deeper in the tree, unless under a directory whose
+// contents may be packaged or consumed as test data.
+string[] inertFileNames = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md"];
+string[] nonInertMarkers = ["tests/", "Resources/", "TestData/", "build-tools/create-packs/", "Templates/"];
+
+var input = Console.In.ReadToEnd ();
+var paths = input.Split (input.Contains ('\0') ? '\0' : '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+var reasons = new Dictionary<string, List<string>> ();
+foreach (var path in paths) {
+	var (prefix, targets, reason) = Classify (path);
+	var why = prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]";
+	foreach (var target in targets) {
+		if (!reasons.TryGetValue (target, out var list))
+			reasons [target] = list = [];
+		if (!list.Contains (why))
+			list.Add (why);
+	}
+}
+
+Console.WriteLine ($"Selected test targets for {paths.Length} changed path(s):");
+foreach (var target in all) {
+	if (!reasons.TryGetValue (target, out var why))
+		continue;
+	why.Sort (StringComparer.Ordinal);
+	Console.WriteLine ($"  {target}: {why [0]}" + (why.Count > 1 ? $" (+{why.Count - 1} more)" : ""));
+}
+foreach (var (variable, targets, description) in stages) {
+	var run = targets.Any (reasons.ContainsKey) ? "true" : "false";
+	Console.WriteLine ($"{variable}={run}: {description}");
+	Console.WriteLine ($"##vso[task.setvariable variable={variable};isOutput=true]{run}");
+}
+
+(string? Prefix, string[] Targets, string Reason) Classify (string path)
+{
+	path = path.Replace ('\\', '/').TrimStart ('/');
+	var fileName = path [(path.LastIndexOf ('/') + 1)..];
+	if (inertFileNames.Contains (fileName) && !nonInertMarkers.Any (m => (path + "/").Contains (m, StringComparison.Ordinal)))
+		return (fileName, none, "documentation file");
+
+	(string? Prefix, string[] Targets, string Reason) best = (null, everything, "unmatched path: fail open");
+	foreach (var rule in rules) {
+		if (path.StartsWith (rule.Prefix, StringComparison.Ordinal) && rule.Prefix.Length > (best.Prefix?.Length ?? -1))
+			best = rule;
+	}
+	return best;
+}
