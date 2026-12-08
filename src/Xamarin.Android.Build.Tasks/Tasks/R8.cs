@@ -292,6 +292,8 @@ namespace Xamarin.Android.Tasks
 				writer.WriteLine ("-keepclassmembernames class * { <fields>; }");
 				// Kotlin value-class structs call these helpers by name over JNI.
 				writer.WriteLine ("-keepclassmembernames class * { *** box?impl(...); *** unbox?impl(...); *** constructor?impl(...); }");
+				// Kotlin value-class members are called by their original names and signatures over JNI.
+				writer.WriteLine ("-keepclassmembernames,includedescriptorclasses class * { static *** *-* (...); }");
 				// Kotlin default-argument overloads call these helpers by name over JNI.
 				writer.WriteLine ("-keepclassmembernames class * { static *** *$default(...); }");
 				return;

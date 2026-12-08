@@ -120,10 +120,18 @@ namespace generator.SourceWriters
 					continue;
 				var bound = CreateDeclaredMember (writer, method, i);
 				// The first JVM parameter is `this`, not a C# property index.
+				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
+					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
 				var getter = method.Parameters.Count == 1 && !method.IsVoid &&
 					((method.Name.Length > 3 && method.Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (method.Name [3])) ||
-					 (method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool"));
-				var propertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) : method.Name;
+					 (isStyleGetter && method.Parameters.Count == 1));
+				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
+					isStyleGetter ? method.Name.Substring (2) : method.Name;
+				var setter = getter && accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => m.Name == "Set" + accessorPropertyName &&
+					m.IsVoid && m.Parameters.Count == 2 &&
+					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
+					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
+				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
 				if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
 				    !members.Any (m => m != method && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
 					var property = new PropertyWriter {
@@ -135,9 +143,6 @@ namespace generator.SourceWriters
 					property.GetterComments.AddRange (bound.Comments);
 					property.GetterAttributes.AddRange (bound.Attributes);
 					property.GetBody.AddRange (bound.Body);
-					var setter = members.FirstOrDefault (m => m.Name == "Set" + propertyName &&
-						m.IsVoid && m.Parameters.Count == 2 &&
-						opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal));
 					if (setter != null) {
 						var parameterName = setter.Parameters [1].Name;
 						BoundMethod boundSetter;

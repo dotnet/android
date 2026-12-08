@@ -6,6 +6,9 @@ value class MemberLength(val value: Double) : MemberCalculator {
     operator fun plus(other: MemberLength): MemberLength = MemberLength(value + other.value)
     fun plus(other: Double): MemberLength = MemberLength(value + other)
     val isZero: Boolean get() = value == 0.0
+    var isReady: Boolean
+        get() = value > 0.0
+        set(value) { require(value == (this.value > 0.0)) }
     val rounded: Int get() = value.toInt()
     var checked: MemberLength
         get() = this
