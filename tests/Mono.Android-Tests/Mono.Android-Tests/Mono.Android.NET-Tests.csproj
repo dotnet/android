@@ -20,8 +20,8 @@
     <WarningsAsErrors>IL2037</WarningsAsErrors>
     <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
          Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
-         MSTest's generated test registry calls those [RequiresUnreferencedCode]/[RequiresDynamicCode] test methods directly, so the analyzers report IL2026 and IL3050 there too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL3050</WarningsNotAsErrors>
+         MSTest's generated test registry calls [RequiresUnreferencedCode] test methods directly, so the analyzer reports IL2026 there too. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026</WarningsNotAsErrors>
     <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
