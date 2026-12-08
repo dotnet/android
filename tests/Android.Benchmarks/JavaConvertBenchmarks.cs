@@ -127,3 +127,69 @@ public class FloatArray100Benchmarks
 	[Benchmark]
 	public void PrimitiveFloatArray () => JNIEnv.CopyArray (primitiveArray, destination);
 }
+
+// Breaks the per-element cost of JNIEnv.CopyObjectArray<float> into stages.
+[MemoryDiagnoser]
+[WarmupCount (20)]
+[IterationCount (20)]
+public class FloatArrayStageBenchmarks
+{
+	const int Count = 100;
+
+	readonly float [] destination = new float [Count];
+	IntPtr boxedArray;
+
+	[GlobalSetup]
+	public void Setup ()
+	{
+		var local = JNIEnv.NewObjectArray (Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ());
+		boxedArray = JNIEnv.NewGlobalRef (local);
+		JNIEnv.DeleteLocalRef (local);
+		if (TryGetFloatValue () != Enumerable.Range (0, Count).Sum (i => i + 0.5f))
+			throw new InvalidOperationException ("Unexpected array contents.");
+	}
+
+	[GlobalCleanup]
+	public void Cleanup () => JNIEnv.DeleteGlobalRef (boxedArray);
+
+	[Benchmark (OperationsPerInvoke = Count)]
+	public void ElementOnly ()
+	{
+		for (int i = 0; i < Count; i++)
+			JNIEnv.DeleteLocalRef (JNIEnv.GetObjectArrayElement (boxedArray, i));
+	}
+
+	[Benchmark (OperationsPerInvoke = Count)]
+	public float TryGetFloatValue ()
+	{
+		float sum = 0;
+		for (int i = 0; i < Count; i++) {
+			var element = JNIEnv.GetObjectArrayElement (boxedArray, i);
+			float value;
+			bool ok;
+			unsafe {
+				ok = Java.Interop.JniBoxedValue.TryGetFloatValue (new Java.Interop.JniObjectReference (element), out value);
+			}
+			if (ok)
+				sum += value;
+			JNIEnv.DeleteLocalRef (element);
+		}
+		return sum;
+	}
+
+	[Benchmark (OperationsPerInvoke = Count)]
+	public int PeekPeer ()
+	{
+		int found = 0;
+		for (int i = 0; i < Count; i++) {
+			var element = JNIEnv.GetObjectArrayElement (boxedArray, i);
+			if (Java.Interop.JniEnvironment.Runtime.ValueManager.PeekPeer (new Java.Interop.JniObjectReference (element)) != null)
+				found++;
+			JNIEnv.DeleteLocalRef (element);
+		}
+		return found;
+	}
+
+	[Benchmark (OperationsPerInvoke = Count)]
+	public void CopyObjectArray () => JNIEnv.CopyObjectArray (boxedArray, destination);
+}
