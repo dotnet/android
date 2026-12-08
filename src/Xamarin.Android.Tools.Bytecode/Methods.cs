@@ -70,6 +70,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public  bool                KotlinExtension { get; set; }
 		internal string?            KotlinExtensionReceiverType { get; set; }
 
+		// The synthetic `get<Name>$annotations` method of the Kotlin property that this accessor belongs to.
+		// Kotlin puts property annotations there, not on the getter and setter.
+		public  MethodInfo?         KotlinAnnotationsHolder { get; set; }
+
+		// Kotlin name of an `operator fun` member, for example `plus` or `get`.
+		public  string?             KotlinOperator { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;

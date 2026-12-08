@@ -24,10 +24,12 @@ features add new members next to them.
 | [Default arguments](#default-arguments) | Overloads | |
 | [`suspend` functions](#suspend-functions) | `*Async` methods that return `Task` | `Xamarin.Kotlin.StdLib` |
 | [Data classes](#data-classes) | `Deconstruct` | |
+| [Operator functions](#operator-functions) | C# operators and indexers | |
 | [Extension functions](#extension-functions) | C# extension methods | |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
 reference. A Kotlin library that uses these features usually already depends on
@@ -593,6 +595,126 @@ No `Deconstruct` is generated when a component is missing, not public, or
 returns `void`; when the parameter names are not valid C# identifiers or are
 the same; or when the class already has a member named `Deconstruct`.
 
+## Operator functions
+
+A Kotlin `operator fun` is bound as a normal method. The binding also adds a C#
+operator or indexer that calls the method, so C# can use the same syntax as
+Kotlin.
+
+<table>
+<thead><tr><th>Kotlin</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```kotlin
+class Vec(val x: Int, val y: Int) {
+    operator fun plus(other: Vec) = Vec(x + other.x, y + other.y)
+    operator fun times(factor: Int) = Vec(x * factor, y * factor)
+    operator fun unaryMinus() = Vec(-x, -y)
+    operator fun not() = x == 0 && y == 0
+    operator fun compareTo(other: Vec) =
+        (x * x + y * y).compareTo(other.x * other.x + other.y * other.y)
+
+    private val tags = arrayOfNulls<String>(2)
+    operator fun get(index: Int): String? = tags[index]
+    operator fun set(index: Int, value: String?) { tags[index] = value }
+}
+
+val v = -(Vec(1, 2) + Vec(3, 4)) * 2
+val zero = !Vec(0, 0)
+val less = Vec(1, 0) < Vec(0, 2)
+v[1] = "one"
+val tag = v[1]
+```
+
+</td>
+<td>
+
+```csharp
+var v = -(new Vec (1, 2) + new Vec (3, 4)) * 2;
+var zero = !new Vec (0, 0);
+var less = new Vec (1, 0) < new Vec (0, 2);
+v [1] = "one";
+var tag = v [1];
+
+// The methods are still available:
+var sum = new Vec (1, 2).Plus (new Vec (3, 4));
+var same = v.Get (1);
+```
+
+</td>
+</tr></tbody>
+</table>
+
+The generator adds these members to `Vec`. They call the bound methods
+(`Plus`, `Times`, `CompareTo`, `Get`, `Set`, and so on):
+
+```csharp
+public static bool operator < (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.CompareTo (right) < 0;
+}
+
+// operator >, <= and >= are the same, with a different comparison.
+
+public static bool operator ! (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.Not ();
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator + (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.Plus (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator * (global::Net.Dot.Android.Test.Kotlin.Vec left, int right)
+{
+	return left.Times (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator - (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.UnaryMinus ();
+}
+
+public string this [int index] {
+	get { return this.Get (index); }
+	set { this.Set (index, value); }
+}
+```
+
+| Kotlin | C# |
+|---|---|
+| `plus`, `minus`, `times`, `div`, `rem` with 1 parameter | `+`, `-`, `*`, `/`, `%` |
+| `unaryPlus`, `unaryMinus`, `not` | unary `+`, `-`, `!` |
+| `compareTo` that returns `Int` | `<`, `>`, `<=`, `>=` |
+| `get` with 1 or more parameters | indexer `get` |
+| `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
+
+Operators and indexers retain deprecation and opt-in diagnostics from their
+Kotlin functions. An indexer's getter and setter keep their own opt-in markers,
+so reading requires only the getter's opt-in and writing requires only the
+setter's opt-in (see [Annotations](#annotations)).
+
+### Limitations
+
+These operators stay methods only:
+
+- Extension operators, for example `operator fun Vec.plus(other: Vec)`. A C#
+  operator must be declared in one of its operand types.
+- Operators of interfaces and value classes.
+- Overrides, also of Java or interface methods. If the base class has the
+  operator, it calls the virtual method, so the override is used.
+- Operators that have no C# equivalent, for example `contains`, `invoke`,
+  `rangeTo`, `inc`, `dec`, `iterator`, and `plusAssign`.
+- `set` without a matching `get`, or with a return value.
+- An indexer when the class already has a member named `Item`, when a base
+  class has a `get` method, or when an index parameter is named `value`.
+- Operators that use an obsolete type, when the class is not obsolete.
+
+`compareTo` does not add `==` or `!=`, because `Equals` can give a different
+result.
+
 ## Extension functions
 
 Kotlin extension functions are bound as static methods on their file facade.
@@ -955,3 +1077,140 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
   * The wrappers are generated only when the binding can see the
     `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
     (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+
+## Annotations
+
+### Example
+
+Kotlin library:
+
+```kotlin
+@RequiresOptIn (message = "The sum API is experimental.")
+@Retention (AnnotationRetention.BINARY)
+@Target (AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+annotation class ExperimentalSumApi
+
+@RequiresOptIn (message = "The other API is experimental.")
+annotation class ExperimentalOtherApi
+
+@Deprecated ("Use sum.")
+fun warningSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.ERROR)
+fun errorSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.HIDDEN)
+fun hiddenSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+fun experimentalSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+@ExperimentalOtherApi
+fun experimentalBoth () { }
+
+@ExperimentalSumApi
+val experimentalAnswer: Int
+    get () = 42
+```
+
+Kotlin and C# callers side by side:
+
+| Kotlin | C# |
+|---|---|
+| `warningSum (1, 2) // warning` | `Annotations.WarningSum (1, 2); // warning CS0618` |
+| `errorSum (1, 2) // error` | `Annotations.ErrorSum (1, 2); // error CS0619` |
+| `hiddenSum (1, 2) // error: unresolved` | `Annotations.HiddenSum (1, 2); // error CS0117: not bound` |
+| `experimentalSum (1, 2) // error: opt-in required` | `Annotations.ExperimentalSum (1, 2); // error ExperimentalSumApi` |
+| `@OptIn (ExperimentalSumApi::class)` | `#pragma warning disable ExperimentalSumApi` or `<NoWarn>$(NoWarn);ExperimentalSumApi</NoWarn>` |
+| `@OptIn (ExperimentalSumApi::class, ExperimentalOtherApi::class)` | `#pragma warning disable ExperimentalOtherApi_AND_ExperimentalSumApi` |
+
+The generated C# binding (method bodies removed):
+
+```csharp
+#pragma warning disable ExperimentalSumApi
+// ...
+public sealed partial class Annotations : global::Java.Lang.Object {
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	public static int ExperimentalAnswer {
+		[Register ("getExperimentalAnswer", "()I", "")]
+		get { ... }
+	}
+
+	[global::System.Obsolete (@"Use sum.", error: true)]
+	[Register ("errorSum", "(II)I", "")]
+	public static int ErrorSum (int a, int b) { ... }
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	[Register ("experimentalSum", "(II)I", "")]
+	public static int ExperimentalSum (int a, int b) { ... }
+
+	[global::System.Obsolete (@"Use sum.")]
+	[Register ("warningSum", "(II)I", "")]
+	public static int WarningSum (int a, int b) { ... }
+}
+```
+
+`#pragma warning disable` cannot disable CS0619. To call an error-level
+member, call it from a member that is `[Obsolete]`:
+
+```csharp
+[Obsolete]
+static int CallErrorSum () => Annotations.ErrorSum (1, 2);
+```
+
+### `@Deprecated`
+
+Kotlin `@Deprecated` has a `level`. The generator maps it like this:
+
+| Kotlin | C# |
+|---|---|
+| `@Deprecated ("Use b()")` (`level = WARNING`) | `[Obsolete ("Use b()")]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.ERROR)` | `[Obsolete ("Use b()", error: true)]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.HIDDEN)` | Not bound |
+
+kotlinc also writes the JVM `Deprecated` attribute, so the warning level
+worked before. `class-parse` now writes the Kotlin message and
+`kotlin-deprecated-level="ERROR"` (or `"HIDDEN"`) to `api.xml`. For a
+property, the annotation is on the synthetic `get<Name>$annotations ()`
+method, and `class-parse` reads it from there.
+
+kotlinc marks `HIDDEN` members as `synthetic` in the bytecode. Kotlin callers
+cannot use them, and the generator does not bind synthetic members. They stay
+unbound, so C# callers cannot use them either.
+
+`error: true` is used on methods, constructors, properties, and overrides.
+Types and the generated `n_*` callbacks keep `[Obsolete]` without
+`error: true`, so that a derived class or a callback still compiles.
+
+### Opt-in markers
+
+A Kotlin opt-in marker is an annotation class that has `@RequiresOptIn`, for
+example `@ExperimentalCoroutinesApi`. Kotlin callers must opt in before they
+use an API that has the marker. The generator adds
+[`[Experimental]`](https://learn.microsoft.com/dotnet/api/system.diagnostics.codeanalysis.experimentalattribute)
+to these types and members (see the example above).
+
+  * For one marker, the diagnostic ID is the simple name of its annotation
+    class, which Kotlin developers know and is a legal C# identifier.
+  * If an API has multiple markers, their simple names are sorted and joined
+    with `_AND_` to form one diagnostic ID. The `Message` lists each marker's
+    message. For example, `ExperimentalSumApi` and `ExperimentalOtherApi`
+    become `ExperimentalOtherApi_AND_ExperimentalSumApi`.
+  * C# code that uses the API gets an error with the ID. To opt in, add the ID
+    to `<NoWarn/>` or use `#pragma warning disable <ID>`.
+  * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
+    that the binding uses, so that the binding itself compiles.
+
+`class-parse` finds the markers in the input `.jar` files and in the
+`--reference` `.jar` files. For example, a binding of a library that uses
+`@ExperimentalCoroutinesApi` must reference `kotlinx-coroutines-core`.
+
+### Limitations
+
+  * Fields are not changed.
+  * Code in the `Additions` folder of the binding project, and other binding
+    projects that use an experimental type, must opt in with `<NoWarn/>`.
+  * Two libraries can have markers with the same simple name. They then share
+    one diagnostic ID.

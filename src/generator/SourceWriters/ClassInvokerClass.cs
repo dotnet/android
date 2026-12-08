@@ -90,8 +90,8 @@ namespace generator.SourceWriters
 				if ((prop.Getter != null && !prop.Getter.IsAbstract) || (prop.Setter != null && !prop.Setter.IsAbstract))
 					continue;
 
-				// BoundAbstractProperty never emits [Obsolete], so omit [Obsolete] on the internal invoker override to avoid CS0809.
-				var bound_property = new BoundProperty (klass, prop, opt, false, true, omitObsolete: true, isObsoleteContext: invokerIsObsolete);
+				// Keep error-level deprecation on the override so it matches the abstract base property.
+				var bound_property = new BoundProperty (klass, prop, opt, false, true, isObsoleteContext: invokerIsObsolete, errorOnlyObsolete: true);
 				Properties.Add (bound_property);
 
 				if (prop.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && !bound_property.IsOverride)

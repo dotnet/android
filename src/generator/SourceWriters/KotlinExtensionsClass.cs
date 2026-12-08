@@ -61,7 +61,8 @@ namespace generator.SourceWriters
 				ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 
 				SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
-				SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+				SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+				SourceWriterExtensions.AddExperimental (Attributes, method);
 				SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
 				this.AddMethodParameters (binding.Parameters, opt);

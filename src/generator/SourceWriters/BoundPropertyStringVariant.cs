@@ -42,6 +42,9 @@ namespace generator.SourceWriters
 				IsShadow = true;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);
+			SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
+			SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, property);
 
 			string arrayConvertMethod = opt.GetStringArrayToCharSequenceArrayMethodName ();
 
