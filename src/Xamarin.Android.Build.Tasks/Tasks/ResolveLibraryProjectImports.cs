@@ -366,8 +366,8 @@ namespace Xamarin.Android.Tasks
 			foreach (var aarFile in AarLibraries ?? []) {
 				if (!File.Exists (aarFile.ItemSpec))
 					continue;
-				string aarIdentityName = Path.GetFileName (aarFile.ItemSpec);
-				aarIdentityName = assemblyMap.GetLibraryImportDirectoryNameForAssembly (aarIdentityName);
+				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
+				string aarIdentityName = assemblyMap.GetLibraryImportDirectoryNameForAssembly (aarFullPath);
 				string outDirForDll = Path.Combine (OutputImportDirectory, aarIdentityName);
 				string importsDir = Path.Combine (outDirForDll, ImportsDirectory);
 				string resDir = Path.Combine (importsDir, "res");
@@ -386,7 +386,6 @@ namespace Xamarin.Android.Tasks
 				string aarHash = Files.HashFile (TaskEnvironment.Fallback.GetAbsolutePath (aarFile.ItemSpec));
 				string stamp = Path.Combine (outdir, aarIdentityName + ".stamp");
 				string? stampHash = File.Exists (stamp) ? File.ReadAllText (stamp) : null;
-				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
 				if (aarHash == stampHash) {
 					Log.LogDebugMessage ("Skipped {0}: extracted files are up to date", aarFile.ItemSpec);
 					if (Directory.Exists (importsDir)) {
@@ -400,7 +399,7 @@ namespace Xamarin.Android.Tasks
 							skipProcessing = "True";
 						}
 						resolvedResourceDirectories.Add (new TaskItem (Path.GetFullPath (resDir), new Dictionary<string, string> {
-							[OriginalFile] = Path.GetFullPath (aarFile.ItemSpec),
+							[OriginalFile] = aarFullPath,
 							[AndroidSkipResourceProcessing] = skipProcessing,
 							[NuGetPackageId] = nuGetPackageId,
 							[NuGetPackageVersion] = nuGetPackageVersion,

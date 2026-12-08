@@ -630,7 +630,8 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (File.Exists (cache), $"{cache} should exist.");
 				var assemblyIdentityMap = builder.Output.GetAssemblyMapCache ();
 				var libraryProjects = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "lp");
-				Assert.IsTrue (File.Exists (Path.Combine (libraryProjects, assemblyIdentityMap.IndexOf ("android-crop-1.0.1.aar").ToString (), "jl", "classes.jar")),
+				var assemblyIdentityIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == "android-crop-1.0.1.aar");
+				Assert.IsTrue (File.Exists (Path.Combine (libraryProjects, assemblyIdentityIndex.ToString (), "jl", "classes.jar")),
 					"classes.jar was not extracted from the aar.");
 				Assert.IsTrue (builder.Build (proj), "Build should have succeeded");
 				Assert.IsTrue (builder.Output.IsTargetSkipped ("_ResolveLibraryProjectImports"),
