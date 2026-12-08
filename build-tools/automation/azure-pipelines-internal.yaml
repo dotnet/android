@@ -709,7 +709,7 @@ extends:
 
       - job: win_msbuild_tests
         strategy:
-          parallel: 7
+          parallel: 10
         displayName: Windows > Tests > MSBuild
         pool:
           name: $(NetCoreInternalPoolName)

@@ -906,6 +906,9 @@ because xbuild doesn't support framework reference assemblies.
 		<_PropertyCacheItems Include="AndroidR8ObfuscationMode=$(AndroidR8ObfuscationMode)" />
 		<_PropertyCacheItems Include="AndroidLinkResources=$(AndroidLinkResources)" />
 		<_PropertyCacheItems Include="AndroidBundleToolExtraArgs=$(AndroidBundleToolExtraArgs)" />
+		<_PropertyCacheItems Include="AndroidBundleConfigurationFile=$(AndroidBundleConfigurationFile)" Condition=" '$(AndroidPackageFormat)' == 'aab' " />
+		<_PropertyCacheItems Include="AndroidBundleConfigurationFileExists=true" Condition=" '$(AndroidPackageFormat)' == 'aab' And Exists('$(AndroidBundleConfigurationFile)') " />
+		<_PropertyCacheItems Include="AndroidBundleConfigurationFileExists=false" Condition=" '$(AndroidPackageFormat)' == 'aab' And !Exists('$(AndroidBundleConfigurationFile)') " />
 		<_PropertyCacheItems Include="AndroidKeyStore=$(AndroidKeyStore)" />
 		<_PropertyCacheItems Include="AndroidPackageFormat=$(AndroidPackageFormat)" />
 		<_PropertyCacheItems Include="EmbedAssembliesIntoApk=$(EmbedAssembliesIntoApk)" />
@@ -1892,6 +1895,10 @@ because xbuild doesn't support framework reference assemblies.
         Condition=" '$(AndroidPackageFormat)' == 'aab' And '$(_AndroidRuntime)' == 'NativeAOT' And '%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)' != '' And Exists('%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)') "
         Include="com.android.tools.build.debugsymbols/%(ResolvedFileToPublish._AndroidNativeAotAbi)/lib$(TargetName).so.dbg:%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)"
     />
+    <_AndroidBundleConfigurationFileInput
+        Include="$(AndroidBundleConfigurationFile)"
+        Condition=" '$(AndroidPackageFormat)' == 'aab' And Exists('$(AndroidBundleConfigurationFile)') "
+    />
   </ItemGroup>
 </Target>
 
@@ -1995,7 +2002,7 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="_BuildApkEmbed"
   DependsOnTargets="_ProcessAssemblyCompressionFailures;_AndroidGenerateBinaryBlobs"
-  Inputs="$(_BuildApkEmbedInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp)"
+  Inputs="$(_BuildApkEmbedInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
   Outputs="$(_BuildApkEmbedOutputs)"
   Condition="'$(EmbedAssembliesIntoApk)' == 'True'">
 
@@ -2140,7 +2147,7 @@ because xbuild doesn't support framework reference assemblies.
 <Target Name="_BuildApkFastDev"
 		Condition=" '$(EmbedAssembliesIntoApk)' != 'True' "
 		DependsOnTargets="_PrepareBuildApk;_AndroidGenerateBinaryBlobs"
-		Inputs="$(_BuildApkFastDevStaticInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp)"
+		Inputs="$(_BuildApkFastDevStaticInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
 		Outputs="$(_BuildApkEmbedOutputs)">
 
   <PropertyGroup Condition=" '$(AndroidPackageFormat)' != 'aab' ">

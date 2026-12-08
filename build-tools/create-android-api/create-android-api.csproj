@@ -32,9 +32,15 @@
     </ItemGroup>
     
     <CreateItem Include="@(_Api)"
-        AdditionalMetadata="ParameterDescription=$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(_Api.Id).params.txt;ClassParseXml=$(_OutputPath)api\api-%(_Api.Id).xml.class-parse;ApiAdjustedXml=$(_OutputPath)api\api-%(_Api.Id).xml.in;MergedXml=$(_OutputPath)api\api-%(_Api.Id).xml">
+        AdditionalMetadata="ParameterDescription=$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(_Api.Id).params.txt;AndroidJar=$(AndroidSdkDirectory)\platforms\android-%(_Api.Id)\android.jar;PlatformSourceProperties=$(AndroidSdkDirectory)\platforms\android-%(_Api.Id)\source.properties;ClassParseXml=$(_OutputPath)api\api-%(_Api.Id).xml.class-parse;ApiAdjustedXml=$(_OutputPath)api\api-%(_Api.Id).xml.in;MergedXml=$(_OutputPath)api\api-%(_Api.Id).xml">
       <Output TaskParameter="Include" ItemName="ApiFileDefinition"/>
     </CreateItem>
+
+    <ItemGroup>
+      <_ClassParseAdditionalInputs
+          Condition=" Exists('$(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\package.xml') "
+          Include="$(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\package.xml" />
+    </ItemGroup>
     
     <!-- We don't generate 'api.xml' files for older API levels we no longer ship -->
     <ItemGroup>
@@ -69,11 +75,12 @@
   </Target>
 
   <!-- Next we need to run class-parse on each platform's 'android.jar' in order
-       to produce the 'api-X.xml.class-parse' files. -->
+       to produce the 'api-X.xml.class-parse' files. Track source.properties because
+       SDK extraction refreshes it even when android.jar retains its archive timestamp. -->
   <Target Name="_ClassParse"
       BeforeTargets="_AdjustApiXml"
       DependsOnTargets="_DefineApiFiles"
-      Inputs="@(ApiFileDefinition->'%(ParameterDescription)');@(_PlatformPackage->'$(AndroidSdkDirectory)\platforms\android-%(ApiLevel)\.extracted-%(Identity).zip-%(Hash)')"
+      Inputs="@(ApiFileDefinition->'%(ParameterDescription)');@(ApiFileDefinition->'%(AndroidJar)');@(ApiFileDefinition->'%(PlatformSourceProperties)');@(_ClassParseAdditionalInputs);@(_PlatformPackage->'$(AndroidSdkDirectory)\platforms\android-%(ApiLevel)\.extracted-%(Identity).zip-%(Hash)')"
       Outputs="@(ApiFileDefinition->'%(ClassParseXml)')">
       
     <PropertyGroup>
@@ -85,7 +92,7 @@
           Condition="Exists('$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(ApiFileDefinition.Id).params.txt')"
           Include="@(ApiFileDefinition)">
         <Command>$(DotNetPreviewTool)</Command>
-        <Arguments>$(ClassParse) $(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\android.jar -platform=%(ApiFileDefinition.Id) -parameter-names=&quot;%(ApiFileDefinition.ParameterDescription)&quot; -o=&quot;%(ApiFileDefinition.ClassParseXml)&quot;</Arguments>
+        <Arguments>&quot;$(ClassParse)&quot; &quot;%(ApiFileDefinition.AndroidJar)&quot; -platform=%(ApiFileDefinition.Id) -parameter-names=&quot;%(ApiFileDefinition.ParameterDescription)&quot; -o=&quot;%(ApiFileDefinition.ClassParseXml)&quot;</Arguments>
       </_ClassParseCommands>
     </ItemGroup>
     

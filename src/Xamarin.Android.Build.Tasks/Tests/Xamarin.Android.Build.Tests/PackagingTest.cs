@@ -928,6 +928,54 @@ namespace UnnamedProject {
 			}
 		}
 
+#nullable enable
+		[TestMethod]
+		public void DeletedBundleConfigurationRebuildsAppBundle ()
+		{
+			const string marker = "**/*.bundleconfig-test";
+			// A missing config also ignores ABI splits, so keep the bootstrap unchanged.
+			var config = new BuildItem.NoActionResource ("BundleConfig.json") {
+				TextContent = () => """
+					{
+					  "compression": { "uncompressedGlob": [ "**/*.bundleconfig-test" ] },
+					  "optimizations": { "splitsConfig": { "splitDimension": [ { "value": "ABI", "negate": true } ] } }
+					}
+					""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+				OtherBuildItems = { config },
+			};
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.SetProperty ("AndroidBundleConfigurationFile", "BundleConfig.json");
+
+			using var builder = CreateApkBuilder ();
+			builder.BuildLogFile = "initial-build.log";
+			Assert.IsTrue (builder.Build (proj), "The initial build should succeed.");
+			string aab = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			Assert.Contains (marker, ReadBundleConfig ());
+
+			config.Deleted = true;
+			builder.BuildLogFile = "deleted-config-build.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "The build after deleting the config should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("_BuildApkEmbed");
+			Assert.DoesNotContain (marker, ReadBundleConfig ());
+
+			builder.BuildLogFile = "unchanged-build.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "The unchanged build should succeed.");
+			builder.Output.AssertTargetIsSkipped ("_BuildApkEmbed");
+
+			string ReadBundleConfig ()
+			{
+				using var zip = ZipHelper.OpenZip (aab);
+				var entry = zip.GetEntry ("BundleConfig.pb");
+				Assert.IsNotNull (entry);
+				using var reader = new StreamReader (entry.Open ());
+				return reader.ReadToEnd ();
+			}
+		}
+#nullable restore
+
 		[TestMethod]
 		[CombinatorialData]
 		public void MissingSatelliteAssemblyInLibrary ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
