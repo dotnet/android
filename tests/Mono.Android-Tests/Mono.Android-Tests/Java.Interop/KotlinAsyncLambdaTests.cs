@@ -71,25 +71,26 @@ namespace Java.InteropTests {
 		public async Task KotlinCancellationDoesNotWaitForTokenCallbacks ()
 		{
 			using var lambdas = new AsyncLambdas ();
-			var registered = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
+			var registered = new TaskCompletionSource<CancellationTokenRegistration> (TaskCreationOptions.RunContinuationsAsynchronously);
 			var callbackStarted = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
 			var operationCompleted = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
 			var operation = lambdas.RunAsync (async token => {
-				using var registration = token.Register (() => {
+				var registration = token.Register (() => {
 					callbackStarted.TrySetResult ();
 					operationCompleted.Task.GetAwaiter ().GetResult ();
 				});
-				registered.TrySetResult ();
+				registered.TrySetResult (registration);
 				await callbackStarted.Task;
 			});
 
-			await registered.Task.WaitAsync (TimeSpan.FromSeconds (30));
+			var callbackRegistration = await registered.Task.WaitAsync (TimeSpan.FromSeconds (30));
 			var cancel = Task.Run (lambdas.CancelCurrent);
 			try {
 				await callbackStarted.Task.WaitAsync (TimeSpan.FromSeconds (30));
 				await Assert.ThrowsAsync<OperationCanceledException> (() => operation.WaitAsync (TimeSpan.FromSeconds (30)));
 			} finally {
 				operationCompleted.TrySetResult ();
+				callbackRegistration.Dispose ();
 			}
 			await cancel.WaitAsync (TimeSpan.FromSeconds (30));
 		}
