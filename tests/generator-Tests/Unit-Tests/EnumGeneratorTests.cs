@@ -108,6 +108,29 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void ExperimentalAttributeSupport ()
+		{
+			var xml = @"<api>
+			  <package name='java.lang' jni-name='java/lang'>
+			    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+			  </package>
+			  <package name='android.app' jni-name='android/app'>
+			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='ActivityManager' static='false' visibility='public' jni-signature='Landroid/app/ActivityManager;'>
+			      <field deprecated='not deprecated' kotlin-opt-in='android.app.ExperimentalApi' final='true' name='RECENT_IGNORE_UNAVAILABLE' jni-signature='Ljava/lang/String;' static='true' transient='false' type='java.lang.String' type-generic-aware='java.lang.String' value='&quot;android.permission.BIND_CHOOSER_TARGET_SERVICE&quot;' visibility='public' volatile='false' />
+			    </class>
+			  </package>
+			</api>";
+
+			var enu = CreateEnum ();
+			var gens = ParseApiDefinition (xml);
+
+			generator.WriteEnumeration (options, enu, gens.ToArray ());
+
+			// An enum member keeps the opt-in marker of the Java field it replaces.
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental(\"ExperimentalApi\")]WithExcluded=1", writer.ToString ().NormalizeLineEndings ());
+		}
+
+		[TestMethodAttribute]
 		public void ObsoleteFieldButNotEnumAttributeSupport ()
 		{
 			var xml = @"<api>

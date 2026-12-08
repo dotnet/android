@@ -1287,6 +1287,12 @@ public sealed partial class PackageOptIn : Java.Lang.Object { ... }
 `@androidx.annotation.RequiresOptIn` has no message, so `[Experimental]` has
 no `Message`.
 
+Copies of a marked member also get `[Experimental]`: an interface constant
+in the `InterfaceConsts` class of an implementing type, the class that holds
+the constants and static methods of a marked interface, and an enum member
+that replaces a marked Java constant. A copied constant also gets the marker
+of its interface, because the implementing type can be in an unmarked package.
+
 ### Limitations
 
   * Markers on Kotlin `const val` and `@JvmField` properties are not read,

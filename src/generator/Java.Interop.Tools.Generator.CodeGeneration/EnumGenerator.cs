@@ -52,6 +52,8 @@ namespace MonoDroid.Generation
 				var managedMember = FindManagedMember (enu.Value, member, gens);
 
 				SourceWriterExtensions.AddSupportedOSPlatform (m.Attributes, member.ApiLevel, opt);
+				if (managedMember != null)
+					SourceWriterExtensions.AddExperimental (m.Attributes, managedMember.Value.Field, managedMember.Value.Cls);
 
 				if (member.DeprecatedSince.HasValue) {
 					// If we've manually marked it as obsolete in map.csv, that takes precedence

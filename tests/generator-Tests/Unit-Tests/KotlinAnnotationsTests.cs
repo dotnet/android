@@ -57,5 +57,32 @@ namespace generatortests
 			Assert.MatchesRegex (@"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+public const int ExperimentalConstant", output);
 			Assert.MatchesRegex (@"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+public static string\?? ExperimentalField", output);
 		}
+
+		[TestMethodAttribute]
+		public void JavaOptInInterfaceConstantsCopiedToUnmarkedType ()
+		{
+			// The marker is on the interface (for example, from its package), not on the field.
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example.exp' jni-name='com/example/exp'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='ExperimentalConstants' static='false' visibility='public' jni-signature='Lcom/example/exp/ExperimentalConstants;' kotlin-opt-in='com.example.ExperimentalJavaApi'>
+				      <field deprecated='not deprecated' final='true' name='LIMIT' jni-signature='I' static='true' transient='false' type='int' value='10' visibility='public' volatile='false' />
+				    </interface>
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='StableImpl' static='false' visibility='public' jni-signature='Lcom/example/StableImpl;'>
+				      <implements name='com.example.exp.ExperimentalConstants' name-generic-aware='com.example.exp.ExperimentalConstants' jni-type='Lcom/example/exp/ExperimentalConstants;' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			// StableImpl.InterfaceConsts.Limit and the ExperimentalConstants alternative class.
+			Assert.MatchesRegex (@"public static class InterfaceConsts \{[^}]*\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+public const int Limit", output);
+			Assert.MatchesRegex (@"\[global::System\.Diagnostics\.CodeAnalysis\.Experimental \(""ExperimentalJavaApi""\)\]\s+(\[[^\]]+\]\s+)*public abstract class ExperimentalConstants :", output);
+		}
 	}
 }
