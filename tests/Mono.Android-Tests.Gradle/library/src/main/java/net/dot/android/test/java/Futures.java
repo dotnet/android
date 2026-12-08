@@ -28,6 +28,16 @@ public class Futures {
         return pending;
     }
 
+    // Does not complete, and cancel throws.
+    public ListenableFuture<Void> failToCancel() {
+        return new TaskFuture<Void>(() -> null) {
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                throw new IllegalStateException("cannot cancel");
+            }
+        };
+    }
+
     public boolean isPendingCancelled() {
         return pending != null && pending.isCancelled();
     }
@@ -47,7 +57,7 @@ public class Futures {
     }
 
     // A small ListenableFuture, so that the library does not need all of Guava.
-    private static final class TaskFuture<V> extends FutureTask<V> implements ListenableFuture<V> {
+    private static class TaskFuture<V> extends FutureTask<V> implements ListenableFuture<V> {
         private final List<Runnable> listeners = new ArrayList<>();
 
         TaskFuture(Callable<V> callable) {

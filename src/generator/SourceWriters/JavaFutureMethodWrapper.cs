@@ -18,13 +18,15 @@ namespace generator.SourceWriters
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!method.Asyncify &&
-			!type.ContainsName (GetName (method, property));
+			!type.ContainsName (GetName (method, property)) &&
+			!type.Fields.Any (f => f.Name == GetName (method, property));
 
 		// True when the interface extensions class has a wrapper for an instance member.
 		// The extensions class is public, so the interface and its declaring types must be public.
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt) =>
-			IsPubliclyVisible (iface) && iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
-			iface.Properties.Any (p => !p.Getter.IsStatic && ShouldGenerate (p.Getter, iface, opt, p));
+			IsPubliclyVisible (iface) && (
+				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
+				iface.Properties.Any (p => !p.Getter.IsStatic && ShouldGenerate (p.Getter, iface, opt, p)));
 
 		internal static bool IsPubliclyVisible (GenBase type)
 		{
@@ -89,7 +91,9 @@ namespace generator.SourceWriters
 				argument = argument.Substring ("? extends ".Length).Trim ();
 
 			// The symbol table finds the element type of an array, and the erased type of a generic type.
-			if (argument.StartsWith ("?", StringComparison.Ordinal) || argument.IndexOfAny (new [] { '<', '[' }) >= 0 || argument == "java.lang.Object")
+			// The wrapper is public, so a type in a type that is not public cannot be its result type.
+			if (argument.StartsWith ("?", StringComparison.Ordinal) || argument.IndexOfAny (new [] { '<', '[' }) >= 0 || argument == "java.lang.Object" ||
+					opt.SymbolTable.Lookup (argument) is GenBase gen && !IsPubliclyVisible (gen))
 				return ("global::Java.Lang.Object" + opt.NullableOperator, value);
 
 			// KotlinSuspendMethodWrapper.GetResult uses Kotlin type names; a nullable Kotlin type matches a Java type.

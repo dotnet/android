@@ -226,12 +226,14 @@ static class __JavaFutures
 			registration.Unregister ();
 		}
 
+		// Cancel the Task first: Java can run other listeners in `cancel`, and they can wait for this Task.
+		// The Task is already canceled, so an exception from `cancel` does not escape to the CancellationTokenSource.
 		void Cancel ()
 		{
+			completion.TrySetCanceled (cancellationToken);
 			try {
 				future?.Cancel (true);
-			} finally {
-				completion.TrySetCanceled (cancellationToken);
+			} catch (Exception) {
 			}
 		}
 	}
@@ -247,9 +249,11 @@ static class __JavaFutures
     run asynchronously, not on the Java thread.
   * A failed future throws `ExecutionException`; the `Task` fails with its
     cause, for example `Java.Lang.IllegalStateException`.
-  * When the `CancellationToken` is canceled, the wrapper calls
-    `future.cancel (true)`, and the `Task` is canceled at once. If the token is
-    already canceled, the Java method is not called.
+  * When the `CancellationToken` is canceled, the `Task` is canceled at once,
+    and then the wrapper calls `future.cancel (true)`. If `cancel` throws, the
+    exception is ignored; it does not escape from
+    `CancellationTokenSource.Cancel ()`. If the token is already canceled, the
+    Java method is not called.
   * When the future is canceled by other code, the `Task` is canceled.
   * An exception from the Java method itself (before it returns the future)
     fails the `Task`; it is not thrown by the `*Async` call.
@@ -264,7 +268,12 @@ static class __JavaFutures
     do not get wrappers.
   * No wrapper is added for overrides, explicit interface implementations,
     methods that already use `generateAsyncWrapper` in `Metadata.xml`, or when
-    a member with the `*Async` name already exists.
+    a member or field with the `*Async` name already exists.
+  * When the result type is nested in a type that is not public, the result
+    is `Java.Lang.Object`.
+  * When a `managedOverride='new'` member hides a future-returning member from
+    another binding assembly, the `*Async` wrapper does not get `new`. The
+    Kotlin `Flow<T>` wrappers have the same limitation.
   * Default interface members get no wrapper when default interface methods
     are disabled.
   * Members of an interface that is not public (or is nested in a type that is

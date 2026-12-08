@@ -128,12 +128,14 @@ namespace generator.SourceWriters
 							registration.Unregister ();
 						}
 
+						// Cancel the Task first: Java can run other listeners in `cancel`, and they can wait for this Task.
+						// The Task is already canceled, so an exception from `cancel` does not escape to the CancellationTokenSource.
 						void Cancel ()
 						{
+							completion.TrySetCanceled (cancellationToken);
 							try {
 								future?.Cancel (true);
-							} finally {
-								completion.TrySetCanceled (cancellationToken);
+							} catch (Exception) {
 							}
 						}
 					}

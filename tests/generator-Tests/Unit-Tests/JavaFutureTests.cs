@@ -108,6 +108,32 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void SkipsWrappersThatDoNotCompile ()
+		{
+			var api = Api.Replace ("</api>", """
+				<package name='example3' jni-name='example3'>
+					<class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='Worker' static='false' visibility='public' jni-signature='Lexample3/Worker;'>
+						<field deprecated='not deprecated' final='true' name='START_ASYNC' jni-signature='I' static='true' transient='false' type='int' type-generic-aware='int' value='1' visibility='public' volatile='false' />
+						<method abstract='false' deprecated='not deprecated' final='true' name='start' native='false' return='com.google.common.util.concurrent.ListenableFuture&lt;java.lang.Void&gt;' jni-return='Lcom/google/common/util/concurrent/ListenableFuture;' static='false' synchronized='false' visibility='public' />
+						<method abstract='false' deprecated='not deprecated' final='true' name='item' native='false' return='com.google.common.util.concurrent.ListenableFuture&lt;example3.Worker.Hidden.Item&gt;' jni-return='Lcom/google/common/util/concurrent/ListenableFuture;' static='false' synchronized='false' visibility='public' />
+					</class>
+					<class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='Worker.Hidden' static='true' visibility='protected' jni-signature='Lexample3/Worker$Hidden;' />
+					<class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='Worker.Hidden.Item' static='true' visibility='public' jni-signature='Lexample3/Worker$Hidden$Item;' />
+				</package>
+				</api>
+				""");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, addReferences: AddFutures).Output;
+
+			// `StartAsync` is already a bound field.
+			Assert.Contains ("StartAsync", output);
+			Assert.DoesNotContain ("Task StartAsync", output);
+
+			// `Worker.Hidden` is protected, so `Worker.Hidden.Item` cannot be the result type of a public method.
+			Assert.Contains ("class Item", output);
+			Assert.Contains ("public global::System.Threading.Tasks.Task<global::Java.Lang.Object> ItemAsync (", output);
+		}
+
+		[TestMethod]
 		public void DoesNotWrapFuturesDeclaredInTheSameBinding ()
 		{
 			var api = Api.Replace ("</api>", """
