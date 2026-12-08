@@ -234,6 +234,8 @@ string[] nonInertMarkers = ["tests/", "Resources/", "TestData/", "build-tools/cr
 	("TestRelease/MSBuildDeviceIntegration/", [D], "MSBuildDeviceIntegration"),
 	("TestRelease/TrimmingTests/", [D], "TrimmingTests"),
 	("TestRelease/net11.0/", [H, "aidl"], "dependency of the host test assemblies"),
+	("TestRelease/net12.0/", [B], "Microsoft.Android.Build.Tasks.Tests (runs in the Windows build)"),
+	("TestRelease/FullMSBuild/", [B], "Microsoft.Android.Build.Tasks.Tests (runs in the Windows build)"),
 	("TestRelease/net11.0/Xamarin.Android.Build.Tests.", [H], "Xamarin.Android.Build.Tests"),
 	("TestRelease/net11.0/Xamarin.Android.Tools.Aidl-Tests.", ["aidl"], "Aidl-Tests"),
 	("TestRelease/Xamarin.Android.Tools.AndroidSdk", ["android_sdk_tools"], "AndroidSdk-Tests"),
