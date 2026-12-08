@@ -40,7 +40,7 @@ namespace generator.SourceWriters
 			var parameters = method.Parameters.Take (method.Parameters.Count - (is_async ? 1 : 0));
 			var signature = method.AdjustedName + (is_async ? "Async" : "") + " (" +
 				string.Join (", ", parameters.Select (p => GetFunction (p, opt)?.DelegateType ?? opt.GetTypeReferenceName (p))) + ")";
-			return signature.Replace ("?", "").Replace ("params ", "");
+			return signature.Replace ("?", "").Replace ("params ", "").Replace ("global::", "");
 		}
 
 		public KotlinFunctionOverload (Method method, CodeGenerationOptions opt, string selfType = null)

@@ -34,7 +34,7 @@ namespace generator.SourceWriters
 			if (!method.IsValid || method.IsGeneric || method.KotlinSuspendReturnType != null || method.Parameters.Count > 16)
 				return null;
 
-			var types = method.Parameters.Select (p => opt.GetTypeReferenceName (p)).ToList ();
+			var types = method.Parameters.Select (p => opt.GetTypeReferenceName (p).Replace ("params ", "")).ToList ();
 			var result = opt.GetTypeReferenceName (method.RetVal);
 			var delegate_type = result == "void"
 				? "global::System.Action" + (types.Count > 0 ? $"<{string.Join (", ", types)}>" : "")
@@ -46,7 +46,7 @@ namespace generator.SourceWriters
 		{
 			using var stream = genInfo.OpenStream (opt.GetFileName ("__KotlinFunInterfaces__"));
 			stream.WriteLine ("// Generated for Kotlin fun interface parameters.");
-			stream.WriteLine ("#nullable disable");
+			stream.WriteLine (opt.SupportNullableReferenceTypes ? "#nullable enable" : "#nullable disable");
 			stream.WriteLine ("static class __KotlinFunInterfaces");
 			stream.WriteLine ("{");
 			using (var writer = new CodeWriter (stream)) {
