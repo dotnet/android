@@ -24,6 +24,11 @@
 
   <PropertyGroup>
     <_AndroidGradleWrapperDirectory>$(GradleHome)</_AndroidGradleWrapperDirectory>
+    <!-- Bindings of the Kotlin test library emit BG8401 (duplicate nested companion type names)
+         and BG8605/BG8606 (synthetic Kotlin '$' helper methods skipped during Java type resolution).
+         Keep them visible as warnings under global MSBuildTreatWarningsAsErrors while preserving
+         WarningsNotAsErrors (which the SDK only copies when MSBuildWarningsNotAsErrors is empty). -->
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);BG8401;BG8605;BG8606</MSBuildWarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

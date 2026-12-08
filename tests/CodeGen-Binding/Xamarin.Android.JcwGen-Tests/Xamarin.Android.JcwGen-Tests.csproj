@@ -25,6 +25,12 @@
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- Binding KotlinUnsignedTypes.jar emits BG8605/BG8606 for synthetic Kotlin '$' members skipped during Java type resolution.
+         Keep them visible as warnings under global MSBuildTreatWarningsAsErrors while preserving WarningsNotAsErrors. -->
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);BG8605;BG8606</MSBuildWarningsNotAsErrors>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- The Android instrumentation builds its runner with telemetry disabled, not through desktop builder hooks. -->
     <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
