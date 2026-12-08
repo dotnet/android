@@ -21,13 +21,15 @@
 //   channel-0 = stable, channel-1 = beta, channel-2 = dev, channel-3 = canary).
 //   This tool prints both the channel id and its manifest name alongside the
 //   revision so the caller can pick the newest channel-0 (stable) release and
-//   skip non-zero channels. It also flags a package as "preview-looking" when
-//   its <revision><preview> element is set (nonzero), its
-//   <type-details><codename> is non-empty, its <uses-license> ref contains
-//   "preview", or its path/display-name contains an obvious marker (rc, alpha,
-//   beta, canary, dev, preview) matched on word boundaries so e.g. "sources"
-//   isn't mistaken for "rc". Pass --all to see every match, preview-looking or
-//   not.
+//   skip non-zero channels. It flags a package as "preview-looking" when it is
+//   on a non-zero channel, its <revision><preview> element is set (nonzero),
+//   its <type-details><codename> is non-empty, its <uses-license> ref contains
+//   "preview", or its path/display-name/channel name contains an obvious
+//   marker (rc, alpha, beta, canary, dev, preview) matched on word boundaries
+//   so e.g. "sources" isn't mistaken for "rc". Pass --all to see every match,
+//   preview-looking or not. If all matching packages are filtered out as
+//   preview-looking, the tool exits 0 with a message instead of treating the
+//   family as missing.
 // - Only reads data. It does not download archives or compute SHA-256; use
 //   sha256_of_url.cs for that once you've picked the exact archive URL
 //   (Google's manifests only publish SHA-1).
@@ -82,6 +84,7 @@ foreach (var ch in doc.Descendants().Where(e => e.Name.LocalName == "channel")) 
 }
 
 var matches = new List<PackageMatch>();
+int skippedPreviewCount = 0;
 foreach (var pkg in doc.Descendants().Where(e => e.Name.LocalName is "remotePackage" or "localPackage" or "doc")) {
 	bool legacyDoc = pkg.Name.LocalName == "doc";
 	var pkgPath = legacyDoc ? "docs" : (string?)pkg.Attribute("path") ?? "";
@@ -96,22 +99,30 @@ foreach (var pkg in doc.Descendants().Where(e => e.Name.LocalName is "remotePack
 		?? (legacyDoc ? "Android SDK Documentation" : "");
 	// <channelRef> is a direct child of <remotePackage>/<localPackage>, not of <type-details>.
 	var channelRef = pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "channelRef")?.Attribute("ref")?.Value ?? "";
-	var channelDisplay = !string.IsNullOrEmpty(channelRef) && channels.TryGetValue(channelRef, out var channelName)
+	string? channelName = null;
+	var channelDisplay = !string.IsNullOrEmpty(channelRef) && channels.TryGetValue(channelRef, out channelName)
 		? $"{channelRef} ({channelName})"
 		: channelRef;
+	bool isNonStableChannel = !string.IsNullOrEmpty(channelRef) && !string.Equals(channelRef, "channel-0", StringComparison.Ordinal);
 	bool hasCodename = !string.IsNullOrWhiteSpace(pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "type-details")
 		?.Elements().FirstOrDefault(e => e.Name.LocalName == "codename")?.Value);
 	var licenseRef = pkg.Elements().FirstOrDefault(e => e.Name.LocalName == "uses-license")?.Attribute("ref")?.Value ?? "";
 	bool hasPreviewLicense = licenseRef.Contains("preview", StringComparison.OrdinalIgnoreCase);
-	bool preview = hasPreviewRevision || hasCodename || hasPreviewLicense || previewMarkers.IsMatch($"{pkgPath} {displayName}");
-	if (preview && !showAll)
+	bool preview = hasPreviewRevision || hasCodename || hasPreviewLicense || isNonStableChannel || previewMarkers.IsMatch($"{pkgPath} {displayName} {channelName}");
+	if (preview && !showAll) {
+		skippedPreviewCount++;
 		continue;
+	}
 
 	var archives = showArchives ? CollectArchives(pkg, manifest) : new List<ArchiveInfo>();
 	matches.Add(new PackageMatch(pkgPath, revisionText, revisionKey, displayName, channelDisplay, preview, ParsePlatformKey(pkgPath), archives));
 }
 
 if (matches.Count == 0) {
+	if (skippedPreviewCount > 0) {
+		Console.WriteLine($"No stable packages matched --path '{path}' in {manifest} ({skippedPreviewCount} preview/non-stable package(s) skipped; pass --all to inspect)");
+		return 0;
+	}
 	Console.Error.WriteLine($"No packages matched --path '{path}' in {manifest}");
 	return 1;
 }
