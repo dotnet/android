@@ -1772,6 +1772,12 @@ Application is debuggable. Possible values include:
 - **PdbOnly**: "PDB" symbols are generated. The
   Application package is not debuggable.
 
+- **Embedded**: Portable PDB symbols are embedded in the compiled assembly.
+  In CoreCLR Release builds, these symbols can provide file names and line
+  numbers in managed stack traces. Set `DebugType` for each project whose
+  symbols you need. The trimmer removes the symbols if
+  `$(TrimmerRemoveSymbols)` is `true`. Embedding symbols increases assembly size.
+
 If `DebugType` is not set or is the empty string, then the
 `DebugSymbols` property controls whether or not the Application is
 debuggable.
