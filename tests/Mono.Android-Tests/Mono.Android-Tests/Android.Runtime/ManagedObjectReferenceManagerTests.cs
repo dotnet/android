@@ -219,7 +219,12 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
-		const int ForcedGCThreshold = 100_000;
+		// The default limit of 51200 and its 90% threshold. The reserve line is 49200 and the last stretch starts at 49600.
+		const int ForcedGCLimit = 51_200;
+		const int ForcedGCThreshold = 46_080;
+
+		static bool ShouldForce (ManagedObjectReferenceManager manager, int count, bool bridgeRoundActive = false) =>
+			manager.ShouldForceCollection (count, ForcedGCThreshold, ForcedGCLimit, bridgeRoundActive);
 
 		[TestMethod]
 		public void ForcedCollectionIsClaimedByOneConcurrentCaller ()
@@ -232,7 +237,7 @@ namespace Xamarin.Android.RuntimeTests {
 			for (int i = 0; i < threads; i++) {
 				workers [i] = new Thread (() => {
 					start.SignalAndWait ();
-					if (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000)) {
+					if (ShouldForce (manager, ForcedGCThreshold)) {
 						Interlocked.Increment (ref claimed);
 					}
 				});
@@ -245,39 +250,61 @@ namespace Xamarin.Android.RuntimeTests {
 		}
 
 		[TestMethod]
-		public void ForcedCollectionWaitsForIntervalAndGrowth ()
+		public void ForcedCollectionRepeatsAtTheReserveLine ()
 		{
 			var manager = new ManagedObjectReferenceManager ();
-			int interval = ManagedObjectReferenceManager.ForcedCollectionIntervalMilliseconds;
-			int growth = ManagedObjectReferenceManager.ForcedCollectionGrowth;
-			Assert.IsFalse (manager.ShouldForceCollection (ForcedGCThreshold - 1, ForcedGCThreshold, now: 5_000));
-			Assert.IsTrue (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000));
-			Assert.IsFalse (manager.ShouldForceCollection (ForcedGCThreshold + growth, ForcedGCThreshold, now: 5_000 + interval - 1));
-			Assert.IsFalse (manager.ShouldForceCollection (ForcedGCThreshold + growth - 1, ForcedGCThreshold, now: 5_000 + interval));
-			Assert.IsTrue (manager.ShouldForceCollection (ForcedGCThreshold + growth, ForcedGCThreshold, now: 5_000 + interval));
+			Assert.IsFalse (ShouldForce (manager, ForcedGCThreshold - 1));
+			Assert.IsTrue (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsFalse (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsFalse (ShouldForce (manager, 49_199));
+			Assert.IsTrue (ShouldForce (manager, 49_200));
+			Assert.IsFalse (ShouldForce (manager, 49_200));
 		}
 
 		[TestMethod]
-		public void ForcedCollectionAfterDipUnderThresholdNeedsOnlyInterval ()
+		public void ForcedCollectionAboveTheLineHalvesTheRoomToTheLastStretch ()
 		{
 			var manager = new ManagedObjectReferenceManager ();
-			int interval = ManagedObjectReferenceManager.ForcedCollectionIntervalMilliseconds;
-			Assert.IsTrue (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000));
-			Assert.IsFalse (manager.ShouldForceCollection (ForcedGCThreshold - 1, ForcedGCThreshold, now: 5_100));
-			Assert.IsFalse (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000 + interval - 1));
-			Assert.IsTrue (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000 + interval));
+			Assert.IsTrue (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsTrue (ShouldForce (manager, 49_200));
+			Assert.IsFalse (ShouldForce (manager, 49_399));
+			Assert.IsTrue (ShouldForce (manager, 49_400));
+			// The count went down to 49300 after that collection, so the next one comes halfway from there to 49600.
+			Assert.IsFalse (ShouldForce (manager, 49_300));
+			Assert.IsFalse (ShouldForce (manager, 49_449));
+			Assert.IsTrue (ShouldForce (manager, 49_450));
 		}
 
 		[TestMethod]
-		public void ForcedCollectionIsUnconditionalNearTheLimit ()
+		public void ForcedCollectionAfterDipUnderThresholdWaitsForTheLine ()
 		{
 			var manager = new ManagedObjectReferenceManager ();
-			long limit = (long) ForcedGCThreshold * 10 / 9;
-			int nearLimit = (int) (limit - limit / 64);
-			Assert.IsTrue (manager.ShouldForceCollection (ForcedGCThreshold, ForcedGCThreshold, now: 5_000));
-			Assert.IsFalse (manager.ShouldForceCollection (nearLimit - 1, ForcedGCThreshold, now: 5_001));
-			Assert.IsTrue (manager.ShouldForceCollection (nearLimit, ForcedGCThreshold, now: 5_001));
-			Assert.IsTrue (manager.ShouldForceCollection (nearLimit, ForcedGCThreshold, now: 5_002));
+			Assert.IsTrue (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsFalse (ShouldForce (manager, 30_000));
+			Assert.IsFalse (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsFalse (ShouldForce (manager, 49_199));
+			Assert.IsTrue (ShouldForce (manager, 49_200));
+		}
+
+		[TestMethod]
+		public void ForcedCollectionWaitsForTheBridgeRoundBelowTheLastStretch ()
+		{
+			var manager = new ManagedObjectReferenceManager ();
+			Assert.IsFalse (ShouldForce (manager, ForcedGCThreshold, bridgeRoundActive: true));
+			Assert.IsTrue (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsFalse (ShouldForce (manager, 49_599, bridgeRoundActive: true));
+			Assert.IsTrue (ShouldForce (manager, 49_599));
+		}
+
+		[TestMethod]
+		public void ForcedCollectionIsUnconditionalInTheLastStretch ()
+		{
+			var manager = new ManagedObjectReferenceManager ();
+			int stretchStart = ForcedGCLimit - ForcedGCLimit / 32;
+			Assert.IsTrue (ShouldForce (manager, stretchStart));
+			Assert.IsTrue (ShouldForce (manager, stretchStart));
+			Assert.IsTrue (ShouldForce (manager, stretchStart, bridgeRoundActive: true));
+			Assert.IsTrue (ShouldForce (manager, stretchStart + 1, bridgeRoundActive: true));
 		}
 
 		static ulong Handle (IntPtr handle) => unchecked((ulong)(nuint)handle);
