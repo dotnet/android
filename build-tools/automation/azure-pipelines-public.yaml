@@ -271,6 +271,11 @@ stages:
     parameters:
       macTestAgentsUseCleanImages: ${{ parameters.macTestAgentsUseCleanImages }}
       use1ESTemplate: false
+      testSelection:
+        RunMonoAndroidTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunMonoAndroidTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunMonoAndroidTests'], 'false')) ]
+        RunJcwGenTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunJcwGenTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunJcwGenTests'], 'false')) ]
+        RunAidlTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunAidlTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunAidlTests'], 'false')) ]
+        RunHelloWorld: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunHelloWorld'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunHelloWorld'], 'false')) ]
       dependsOn:
       - classify_changes
       - mac_build
@@ -492,8 +497,12 @@ stages:
   - classify_changes
   - mac_build
   condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildDeviceTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildDeviceTests'], 'false'))
+  variables:
+    RunMSBuildDeviceIntegrationTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunMSBuildDeviceIntegrationTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunMSBuildDeviceIntegrationTests'], 'false')) ]
+    RunTrimmingTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunTrimmingTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunTrimmingTests'], 'false')) ]
   jobs:
   - job: mac_dotnetdevice_tests
+    condition: and(succeeded(), ne(variables['RunMSBuildDeviceIntegrationTests'], 'false'))
     strategy:
       parallel: ${{ variables.MSBuildEmulatorTestAgentCount }}
     displayName: "macOS > Tests > MSBuild+Emulator"
@@ -549,6 +558,7 @@ stages:
 
   # Purpose-built apps that check what trimming keeps and removes; see tests/TrimmingTests.
   - job: mac_trimming_tests
+    condition: and(succeeded(), ne(variables['RunTrimmingTests'], 'false'))
     displayName: "macOS > Tests > Trimming+Emulator"
     # NOTE: AcesShared pool cannot boot Android emulators, so these jobs must use hosted images
     # One job per configuration: each case builds a Release app, which takes 1-2 minutes on a hosted agent.
@@ -615,6 +625,9 @@ stages:
 # Android Tools Tests Stage
 - template: /build-tools/automation/yaml-templates/stage-xamarin-android-tools-tests.yaml@self
   parameters:
+    testSelection:
+      RunBaseTasksTests: $[ ne(stageDependencies.classify_changes.classify.outputs['detect.RunBaseTasksTests'], 'false') ]
+      RunAndroidSdkTests: $[ ne(stageDependencies.classify_changes.classify.outputs['detect.RunAndroidSdkTests'], 'false') ]
     dependsOn:
     - classify_changes
     condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunToolsTests'], 'false'))

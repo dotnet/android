@@ -108,9 +108,10 @@ steps:
       set -uo pipefail
       state="$(Agent.TempDirectory)/select-tests"
       stages=(RunPackageTests RunMSBuildTests RunMSBuildDeviceTests RunToolsTests)
+      projects=(RunMonoAndroidTests RunJcwGenTests RunAidlTests RunHelloWorld RunMSBuildDeviceIntegrationTests RunTrimmingTests RunBaseTasksTests RunAndroidSdkTests)
       runAll() {
         echo "$1; running all test stages."
-        for s in "${stages[@]}"; do echo "##vso[task.setvariable variable=$s;isOutput=true]true"; done
+        for s in "${stages[@]}" "${projects[@]}"; do echo "##vso[task.setvariable variable=$s;isOutput=true]true"; done
         exit 0
       }
       [[ -s "$state/base-sha" && -s "$state/base-outputs.txt" ]] || runAll "No PR base build outputs (see the base build step)"

@@ -11,7 +11,8 @@
 //
 // The mac build additionally builds the PR base, then the PR incrementally, and
 // uses the `hash` and `outputs` modes to select stages from the build outputs
-// that actually changed. Test stages run only when both selections ask for them.
+// that actually changed. Test projects run only when both selections ask for them.
+// Only explicit false selections skip projects; stage gates also skip empty stages.
 //
 // This is a trial; to roll it back, remove the call in azure-pipelines-public.yaml
 // and set `selectTestsFromOutputs: false` for the mac build.
@@ -25,17 +26,19 @@ using System.Text;
 const string B = "build_tasks_modern";
 const string H = "msbuild_host";
 const string D = "msbuild_device";
+const string T = "trimming";
 const string R = "runtime_device";
 const string J = "jcwgen_device";
+const string W = "hello_world";
 
 string[] all = [
 	B, "base_tasks", "android_sdk_tools", "sdk_analysis", "aidl",
 	"generator", "generator_tools", "bytecode", "api_xml_adjuster", "java_type_system",
 	"java_source", "java_callable_wrappers", "source_writer", "maven",
-	H, D, R, J,
+	H, D, T, R, J, W,
 ];
-string[] heavy = [H, D, R, J];
-string[] appBuild = [H, D];
+string[] heavy = [H, D, T, R, J, W];
+string[] appBuild = [H, D, T, W];
 string[] genStack = ["generator", .. heavy]; // generator builds Mono.Android bindings + binding projects
 string[] jcwStack = ["java_callable_wrappers", "generator", B, .. heavy];
 string[] everything = all;
@@ -129,13 +132,13 @@ string[] none = [];
 	("src/Microsoft.Android.Sdk.TrimmableTypeMap/", [B, .. heavy], "TrimmableTypeMap referenced by MABT and its tests; ships in SDK"),
 	("src/Microsoft.Android.Sdk.Analysis/Tests/", ["sdk_analysis"], "analyzer tests"),
 	("src/Microsoft.Android.Sdk.Analysis/", ["sdk_analysis", .. heavy], "analyzers ship in the SDK and run in every app build"),
-	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/", [B, H, D], "test utilities compiled into MABT tests and MSBuildDeviceIntegration"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/", [B, H, D, T], "test utilities compiled into MABT tests, MSBuildDeviceIntegration and TrimmingTests"),
 	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Resources/R.txt", [B, H], "R.txt embedded in MABT tests"),
 	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Resources/mam.", [B, H], "MAM remapping files also used by MABT tests"),
-	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/App.config", [H, D], "App.config shared with MSBuildDeviceIntegration"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/App.config", [H, D, T], "App.config shared with MSBuildDeviceIntegration and TrimmingTests"),
 	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/", [H], "Xamarin.Android.Build.Tests"),
-	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Resources/Base/Image.9.png", [H, D, R], "image also used by Mono.Android.NET-Tests"),
-	("src/Xamarin.Android.Build.Tasks/Tests/", [H, D], "Xamarin.ProjectTools / test infra used by host and device MSBuild tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Resources/Base/Image.9.png", [H, D, T, R], "image also used by Mono.Android.NET-Tests"),
+	("src/Xamarin.Android.Build.Tasks/Tests/", [H, D, T], "Xamarin.ProjectTools / test infra used by host, device MSBuild and trimming tests"),
 	("src/Xamarin.Android.Build.Tasks/", [B, .. heavy], "XABT tasks/targets ship in SDK; MABT tests load its targets, Utilities and Resources"),
 	("src/Xamarin.Android.Build.Debugging.Tasks/", [B, .. appBuild], "debugging tasks (AndroidHelper/Resources compiled into MABT)"),
 	("src/Xamarin.Installer.Build.Tasks/", appBuild, "installer tasks referenced by Xamarin.Android.Build.Tests"),
@@ -196,7 +199,7 @@ string[] none = [];
 	("tests/TestRunner.Core/", [R, J], "instrumentation runner used by device test apps"),
 	("tests/TestRunner.MSTest.Android/", [R, J], "MSTest runner used by Mono.Android.NET-Tests and JcwGen-Tests"),
 	("tests/Mono.Android-Tests.Gradle/", [R], "Gradle project built by Mono.Android.NET-Tests"),
-	("tests/TrimmingTests/", [D], "TrimmingTests run in the MSBuild device tests stage"),
+	("tests/TrimmingTests/", [T], "TrimmingTests"),
 	("tests/StartupHook/", [R], "referenced by Mono.Android.NET-Tests"),
 	("tests/CodeGen-Binding/", [J], "JcwGen-Tests and its binding libraries"),
 	("tests/CodeBehind/", [H], "CodeBehindTests builds tests/CodeBehind"),
@@ -208,17 +211,29 @@ string[] none = [];
 
 	// ---------------- Misc ----------------
 	("samples/NativeAOT/", [D], "built by MSBuildDeviceIntegration"),
-	("samples/HelloWorld/", [.. appBuild, R], "HelloWorld is built by the package tests stage"),
+	("samples/HelloWorld/", appBuild, "HelloWorld and the MSBuild tests that build samples"),
 	("samples/", appBuild, "sample apps (conservative)"),
 	("tools/workload-dependencies/", [H], "workload dependency generator (conservative)"),
 ];
 
-// Test stages gated by this script, and the targets each stage covers.
-// Targets without a stage (e.g. generator, bytecode) run in the build stages.
+// Independently selected projects in the test stages. Build-stage tests are
+// unchanged (e.g. generator and Microsoft.Android.Build.Tasks.Tests).
+(string Variable, string Target, string Description)[] projects = [
+	("RunMonoAndroidTests", R, "Mono.Android.NET-Tests"),
+	("RunJcwGenTests", J, "Xamarin.Android.JcwGen-Tests"),
+	("RunAidlTests", "aidl", "Xamarin.Android.Tools.Aidl-Tests"),
+	("RunHelloWorld", W, "HelloWorld build smoke test"),
+	("RunMSBuildDeviceIntegrationTests", D, "MSBuildDeviceIntegration"),
+	("RunTrimmingTests", T, "TrimmingTests"),
+	("RunBaseTasksTests", "base_tasks", "Microsoft.Android.Build.BaseTasks-Tests"),
+	("RunAndroidSdkTests", "android_sdk_tools", "Xamarin.Android.Tools.AndroidSdk-Tests"),
+];
+
+// Xamarin.Android.Build.Tests is already alone behind RunMSBuildTests.
 (string Variable, string[] Targets, string Description)[] stages = [
-	("RunPackageTests", [R, J, "aidl"], "Package Tests (Mono.Android.NET-Tests, JcwGen-Tests, Aidl-Tests, HelloWorld)"),
+	("RunPackageTests", [R, J, "aidl", W], "Package Tests (Mono.Android.NET-Tests, JcwGen-Tests, Aidl-Tests, HelloWorld)"),
 	("RunMSBuildTests", [H], "Linux Tests and MSBuild Tests (Xamarin.Android.Build.Tests)"),
-	("RunMSBuildDeviceTests", [D], "MSBuild Device Tests (MSBuildDeviceIntegration, TrimmingTests)"),
+	("RunMSBuildDeviceTests", [D, T], "MSBuild Device Tests (MSBuildDeviceIntegration, TrimmingTests)"),
 	("RunToolsTests", ["base_tasks", "android_sdk_tools"], "Android Tools Tests (BaseTasks-Tests, AndroidSdk-Tests)"),
 ];
 
@@ -232,7 +247,7 @@ string[] nonInertMarkers = ["tests/", "Resources/", "TestData/", "build-tools/cr
 (string Prefix, string[] Targets, string Reason)[] outputRules = [
 	("Release/", heavy, "SDK, workload packs or provisioned .NET used to build test apps"),
 	("TestRelease/MSBuildDeviceIntegration/", [D], "MSBuildDeviceIntegration"),
-	("TestRelease/TrimmingTests/", [D], "TrimmingTests"),
+	("TestRelease/TrimmingTests/", [T], "TrimmingTests"),
 	("TestRelease/net11.0/", [H, "aidl"], "dependency of the host test assemblies"),
 	("TestRelease/net12.0/", [B], "Microsoft.Android.Build.Tasks.Tests (runs in the Windows build)"),
 	("TestRelease/FullMSBuild/", [B], "Microsoft.Android.Build.Tasks.Tests (runs in the Windows build)"),
@@ -400,11 +415,19 @@ int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
 		Console.WriteLine ($"  {target}: {why [0]}" + (why.Count > 1 ? $" (+{why.Count - 1} more)" : ""));
 	}
 	foreach (var (variable, targets, description) in stages) {
-		var run = targets.Any (reasons.ContainsKey) ? "true" : "false";
+		PrintSelection (variable, targets.Any (reasons.ContainsKey), description);
+	}
+	foreach (var (variable, target, description) in projects) {
+		PrintSelection (variable, reasons.ContainsKey (target), description);
+	}
+	return 0;
+
+	void PrintSelection (string variable, bool selected, string description)
+	{
+		var run = selected ? "true" : "false";
 		Console.WriteLine ($"{variable}={run}: {description}");
 		Console.WriteLine ($"##vso[task.setvariable variable={variable};isOutput=true]{run}");
 	}
-	return 0;
 
 	void Add (string[] targets, string why)
 	{
