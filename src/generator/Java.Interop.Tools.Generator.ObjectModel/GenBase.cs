@@ -105,7 +105,7 @@ namespace MonoDroid.Generation
 			foreach (Method m in Methods) {
 				if (m.IsPropertyAccessor) {
 					string prop_name = m.PropertyName;
-					if (m.CanSet || prop_name == string.Empty || Name == prop_name || m.Name == "GetHashCode" || HasNestedType (prop_name) || IsInfrastructural (prop_name))
+					if (m.CanSet || prop_name == string.Empty || Name == prop_name || m.Name == "GetHashCode" || HasNestedType (prop_name) || IsInfrastructural (prop_name) || ConflictsWithInterfaceMember (m))
 						unmatched.Add (m);
 					else if (BaseGen != null && !BaseGen.prop_hash.ContainsKey (prop_name) && BaseGen.Methods.Any (mm => mm.Name == m.Name && ReturnTypeMatches (m, mm) && ParameterList.Equals (mm.Parameters, m.Parameters)))
 						// this is to filter out those method that was *not* a property
@@ -137,7 +137,8 @@ namespace MonoDroid.Generation
 			// Second pass adds setters
 			unmatched = new List<Method> ();
 			foreach (Method m in Methods) {
-				if (!m.CanSet) {
+				// Record components are read-only, so a `setX ()` method stays a method.
+				if (!m.CanSet || IsRecordProperty (m.PropertyName) || IsRecordProperty ("Is" + m.PropertyName)) {
 					unmatched.Add (m);
 					continue;
 				}
@@ -172,6 +173,16 @@ namespace MonoDroid.Generation
 			}
 			Methods = unmatched;
 		}
+
+		// A record accessor must stay a method when an interface has a member with the same name,
+		// for example `x ()` of `record Point (int x) implements HasX`.
+		bool ConflictsWithInterfaceMember (Method m) =>
+			m.IsRecordAccessor && GetAllDerivedInterfaces ().Any (i =>
+				i.Methods.Any (im => !im.IsStatic && (im.JavaName == m.JavaName || im.Name == m.PropertyName)) ||
+				i.Properties.Any (ip => !ip.Getter.IsStatic && ip.Name == m.PropertyName && ip.Getter.JavaName != m.JavaName));
+
+		bool IsRecordProperty (string name) =>
+			prop_hash.TryGetValue (name, out var prop) && prop.Getter.IsRecordAccessor;
 
 		IEnumerable<GenBase> Ancestors ()
 		{

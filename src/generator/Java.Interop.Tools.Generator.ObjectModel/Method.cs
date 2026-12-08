@@ -41,6 +41,8 @@ namespace MonoDroid.Generation
 		public bool IsKotlinExtension { get; set; }
 		internal string KotlinExtensionReceiverType { get; set; }
 		public string PropertyNameOverride { get; set; }
+		// The accessor of a Java record component, for example `x ()` of `record Point (int x)`.
+		public bool IsRecordAccessor { get; set; }
 		public string Return { get; set; }
 		public bool ReturnNotNull { get; set; }
 		public ReturnValue RetVal { get; set; }
@@ -90,11 +92,13 @@ namespace MonoDroid.Generation
 			get {
 				return Parameters.Count == 0 &&
 					!IsVoid && !RetVal.IsArray &&
-					((Name.Length > 4 && Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (Name [3])) ||
+					(IsRecordAccessor || HasGetPrefix ||
 					((Name.Length > 4 && Name.StartsWith ("Has", StringComparison.Ordinal) && char.IsUpper (Name [3]) && RetVal.JavaName == "boolean") ||
 					 (Name.Length > 3 && Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (Name [2]) && RetVal.JavaName == "boolean")));
 			}
 		}
+
+		bool HasGetPrefix => Name.Length > 4 && Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (Name [3]);
 
 		public bool CanSet {
 			get {
@@ -171,6 +175,7 @@ namespace MonoDroid.Generation
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
 			clone.PropertyNameOverride = PropertyNameOverride;
+			clone.IsRecordAccessor = IsRecordAccessor;
 			clone.Return = Return;
 			clone.ReturnNotNull = ReturnNotNull;
 			clone.RetVal = RetVal.Clone (clone);
@@ -258,6 +263,8 @@ namespace MonoDroid.Generation
 				var pn = PropertyNameOverride;
 				if (pn != null)
 					return pn;
+				if (IsRecordAccessor && !HasGetPrefix)
+					return Name;
 				var nameBase = Name;
 				if (CanAdd || CanSet || Name.StartsWith ("Get", StringComparison.Ordinal))
 					nameBase = Name.Substring (3);

@@ -119,6 +119,7 @@ namespace MonoDroid.Generation
 				KotlinInlineClassHasInit = elem.XGetAttribute ("kotlin-inline-class-has-init") == "true",
 				IsKotlinCompanion = elem.XGetAttribute ("kotlin-companion") == "true",
 				KotlinDataClassComponents = elem.XGetAttribute ("kotlin-data-class-components") is { Length: > 0 } components ? components.Split (',') : null,
+				RecordComponents = elem.XGetAttribute ("record-components") is { Length: > 0 } record_components ? record_components.Split (',') : null,
 				PeerConstructorPartialMethod = elem.XGetAttribute ("peerConstructorPartialMethod"),
 				// Only use an explicitly set XML attribute
 				Unnest = elem.XGetAttribute ("unnest") == "true" ? true :
@@ -159,6 +160,11 @@ namespace MonoDroid.Generation
 			if (elem.Attribute ("skipInterfaceMethods")?.Value is string skip)
 				foreach (var m in skip.Split (new char [] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 					klass.SkippedInterfaceMethods.Add (m);
+
+			if (klass.RecordComponents is string [] names)
+				foreach (var m in klass.Methods)
+					if (!m.IsStatic && m.Parameters.Count == 0 && Array.IndexOf (names, m.JavaName) >= 0)
+						m.IsRecordAccessor = true;
 
 			return klass;
 		}

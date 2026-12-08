@@ -7,22 +7,26 @@
   <ItemGroup>
     <TestJarNoParameters Include="java/**/TypeEvaluator.java" />
     <TestJarNoParameters Include="java/**/*NoParameters.java" />
-    <TestJar Include="java\**\*.java" Exclude="@(TestJarNoParameters);java\android\annotation\NonNull.java;" />
+    <!-- Java records need Java 16 or later. -->
+    <TestJarRecords Include="java\**\*Record.java" />
+    <TestJar Include="java\**\*.java" Exclude="@(TestJarNoParameters);@(TestJarRecords);java\android\annotation\NonNull.java;" />
     <TestKotlinJar Include="kotlin\**\*.kt" />
   </ItemGroup>
 
   <ItemGroup>
     <_BuildClassOutputs Include="@(TestJar->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
     <_BuildClassOutputs Include="@(TestJarNoParameters->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
+    <_BuildClassOutputs Include="@(TestJarRecords->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
   </ItemGroup>
 
   <Target Name="BuildClasses"
         BeforeTargets="BeforeCompile"
-        Inputs="@(TestJar);@(TestJarNoParameters)"
+        Inputs="@(TestJar);@(TestJarNoParameters);@(TestJarRecords)"
         Outputs="@(_BuildClassOutputs)">
     <MakeDir Directories="$(IntermediateOutputPath)classes" />
     <Exec Command="&quot;$(JavaCPath)&quot; -parameters $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; java/android/annotation/NonNull.java @(TestJar->'%(Identity)', ' ')" />
     <Exec Command="&quot;$(JavaCPath)&quot; $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarNoParameters->'%(Identity)', ' ')" />
+    <Exec Command="&quot;$(JavaCPath)&quot; -parameters --release 17 -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarRecords->'%(Identity)', ' ')" />
   </Target>
 
   <!-- 

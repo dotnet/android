@@ -27,6 +27,7 @@
   * [Gradle Integration](guides/GradleIntegration.md)
   * [Java and managed interoperability](guides/internals/JavaJNI_Interop.md)
   * [Kotlin library bindings](KotlinBindings.md)
+  * [Java library bindings](JavaBindings.md)
   * [Profiling Startup](guides/profiling.md)
 
 

@@ -93,6 +93,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
 					GetKotlinDataClassAttributes (),
+					GetRecordComponents (),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -119,6 +120,16 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			if (classFile.KotlinDataClassComponents is string [] components)
 				yield return new XAttribute ("kotlin-data-class-components", string.Join (",", components));
+		}
+
+		// Java `record`: the names of the record components, which have accessor methods
+		// with the same names. The generator binds the accessors as properties.
+		XAttribute? GetRecordComponents ()
+		{
+			var record = classFile.Attributes.Get<RecordAttribute> ();
+			if (record == null || record.Components.Count == 0)
+				return null;
+			return new XAttribute ("record-components", string.Join (",", record.Components.Select (c => c.Name)));
 		}
 
 		string GetElementName ()
