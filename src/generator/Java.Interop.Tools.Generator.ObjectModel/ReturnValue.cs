@@ -120,7 +120,7 @@ namespace MonoDroid.Generation {
 			if (cast_to_managed_type)
 				return $"({opt.GetOutputName (managed_type)}{opt.NullableOperator}) {sym.FromNative (opt, var_name, owned, isMarshal)}";
 			if (!string.IsNullOrEmpty (managed_type) && (sym is ClassGen || sym is InterfaceGen)) {
-				return string.Format (CultureInfo.InvariantCulture, "global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", 
+				return string.Format (CultureInfo.InvariantCulture, "global::Java.Lang.Object.GetObject<{0}> ({1}, {2})",
 				                      opt.GetOutputName (managed_type), var_name, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
  			}
 			return sym.FromNative (opt, var_name, owned, isMarshal);
