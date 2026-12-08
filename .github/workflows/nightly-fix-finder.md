@@ -87,7 +87,7 @@ safe-outputs:
   report-missing-tool:
     create-issue: false
   noop:
-    report-as-issue: true
+    report-as-issue: false
   report-incomplete:
     create-issue: false
   report-failure-as-issue: false

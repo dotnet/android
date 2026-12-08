@@ -52,10 +52,16 @@ Keep one `_AndroidSdkPackage` entry and one version-specific hash property per s
 and preserve the full API level in `Destination` (`sources\android-37.0` uses the historical
 `sources\android-37` directory; `sources\android-37.1` uses `sources\android-37.1`).
 
-**4. Stable means Google's stable channel.** Never select an emulator or other tool from a
-development, canary, beta, or preview channel merely because its revision sorts higher. Require
-`channel-0` for emulator updates. If a package's channel metadata and release labeling disagree,
-do not update it unattended; report the ambiguity instead.
+**4. Stable means Google's stable channel.** Never select a package from a beta, dev, canary,
+or preview channel merely because its revision sorts higher. In manifests that publish channel
+metadata (`repository2-3.xml`, `addon2-3.xml`, `sys-img2-3.xml`), require `channel-0` (`stable`)
+and skip individual non-qualifying entries — both non-zero channels (`channel-1` beta, `channel-2`
+dev, `channel-3` canary) and `channel-0` entries with pre-release markers (`<revision><preview>`,
+preview license, `<codename>`, or `alpha`/`beta`/`canary`/`dev`/`preview`/`rc` in the path,
+version, or display name) — then select the newest clean `channel-0` release in that family.
+Non-stable entries are normal upstream releases, not run blockers. Only if a family's newest
+otherwise-qualifying `channel-0` candidate still has contradictory metadata, keep that family's
+current pin, note it in your summary, and continue updating all other qualifying package families.
 
 **5. Command-line tools are a coordinated product dependency.** Do not update only the bootstrap
 pins. A command-line-tools bump must also update
@@ -126,11 +132,14 @@ archive with the existing docs pin, and keep it unchanged when they match. Do no
 new stable release from an absent channel. A no-match result remains an error; check the
 family's manifest mapping rather than skipping the package or treating the scan as complete.
 
-The script sorts matches by revision (newest first) and reports each package's channel. Require
-`channel-0` for emulator updates and reject version/display names containing `alpha`, `beta`,
-`canary`, `dev`, `preview`, or `rc`. For other package families, a non-zero channel or conflicting
-metadata is ambiguous: keep the previous confirmed-stable revision and report it rather than
-guessing.
+The script sorts matches by revision (newest first) and prints each package's channel (with the
+manifest's channel name, when present). For every package family in a manifest that publishes
+channel metadata, require `channel-0` (`stable`), skip entries on non-zero channels (`channel-1`
+beta, `channel-2` dev, `channel-3` canary) and any pre-release-labeled entries (`alpha`, `beta`,
+`canary`, `dev`, `preview`, `rc`, `<codename>`, or preview license), and use the newest clean
+`channel-0` revision instead. If a single package family's newest otherwise-qualifying `channel-0`
+candidate has contradictory metadata, keep its current pin, note it in the summary, and continue
+processing the remaining package families.
 
 Reference `references/package-catalog.md` for the mapping between each `androidsdk.targets` entry,
 its manifest `path`, and its `Configuration.props` properties — it documents the current package
