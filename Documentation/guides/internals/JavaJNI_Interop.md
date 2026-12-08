@@ -137,6 +137,85 @@ Java.Interop resolves the class and method, invokes JNI with the peer's referenc
 
 When JNI returns an object or Java passes one into managed code, [`TrimmableTypeMapTypeManager`](../../../src/Mono.Android/Microsoft.Android.Runtime/TrimmableTypeMapTypeManager.cs) uses the Java name and generated mappings to select a managed target and proxy. [`TrimmableTypeMapValueManager`](../../../src/Mono.Android/Microsoft.Android.Runtime/TrimmableTypeMapValueManager.cs) looks for an existing managed peer or constructs one from the JNI handle. In the reverse direction, the type manager can obtain a JNI type signature for a managed peer type. Do not confuse a bound `Activity` MCW with the `MainActivity` JCW that implements Java-to-managed overrides.
 
+### Peerless boxed primitive returns (prototype)
+
+An `Object` return is normally marshaled through `Java.Lang.Object.GetObject`,
+which can activate a managed peer even when the Java object is a boxed primitive.
+For example, reading `ValueAnimator.AnimatedValue` from a float animator can
+create a `Java.Lang.Float` only to immediately read its primitive value.
+Java.Interop's internal built-in primitive marshalers already perform direct
+JNI unboxing, but are not exposed as a general, checked unboxing API.
+
+The opt-in prototype exposes:
+
+```csharp
+// Java.Interop: borrowed reference; false for null or an incompatible Java type.
+public static class JniBoxedValue {
+    public static unsafe bool TryGetBooleanValue (JniObjectReference reference, out bool value);
+    public static unsafe bool TryGetByteValue (JniObjectReference reference, out byte value);
+    public static unsafe bool TryGetSByteValue (JniObjectReference reference, out sbyte value);
+    public static unsafe bool TryGetCharValue (JniObjectReference reference, out char value);
+    public static unsafe bool TryGetShortValue (JniObjectReference reference, out short value);
+    public static unsafe bool TryGetIntValue (JniObjectReference reference, out int value);
+    public static unsafe bool TryGetLongValue (JniObjectReference reference, out long value);
+    public static unsafe bool TryGetFloatValue (JniObjectReference reference, out float value);
+    public static unsafe bool TryGetDoubleValue (JniObjectReference reference, out double value);
+}
+
+// Android.Animation.ValueAnimator: fetch the default property's value and unbox it.
+public partial class ValueAnimator {
+    public float GetAnimatedFloatValue ();
+    public int GetAnimatedIntValue ();
+}
+```
+
+For example, use `animator.GetAnimatedFloatValue ()` instead of casting
+`animator.AnimatedValue`. For animation progress rather than the interpolated
+property value, use `AnimatedFraction` instead.
+
+Custom bindings can pass the local reference returned by
+`JniPeerMembers.InstanceMethods.InvokeVirtualObjectMethod` directly to
+the matching `JniBoxedValue.TryGet*Value` method and then dispose it.
+Do not first access an existing object-returning binding property: that has
+already marshaled its result. The methods borrow the reference: the caller
+keeps ownership, must keep it live on the current thread, and must retain any
+borrowed peer owner. They return `false` for a null reference or an
+incompatible Java type so the caller can choose a fallback; Java exceptions
+still propagate. `ValueAnimator.GetAnimated*Value ()` throws
+`InvalidCastException` when the value cannot be read.
+
+The helper checks `IsInstanceOf` and invokes cached method IDs on
+`java.lang.Number`, `java.lang.Boolean`, or `java.lang.Character`. Numeric
+conversions follow Java's `Number.*Value()` semantics, including narrowing and
+conversion between numeric wrapper types; `byte` reinterprets Java's signed
+`byteValue()`. Boolean and character conversions require their corresponding
+wrapper class. Successful primitive conversion does not look up, construct,
+register, or finalize a peer for the returned value. Cached class references
+are runtime-tracked JNI global references, not per-value managed Java peers.
+Java-side boxing is unchanged.
+
+`JavaConvert` uses the same methods for primitive element and value
+conversions, so `JavaList<T>`, `JavaDictionary<TKey, TValue>`,
+`JavaCollection<T>`, `SparseArray<E>`, iterator enumerators, and
+`JNIEnv.GetArray`/`CopyObjectArray` no longer construct a temporary
+`Java.Lang.Integer` (or similar) peer and global reference per boxed element.
+The source reference is still released according to its `JniHandleOwnership`,
+including on failure. When the Java element does not match the requested
+primitive (for example a `java.lang.Integer` read as `bool`), `JavaConvert`
+falls back to creating a peer and converting it through `IConvertible`, rather
+than invoking a method ID from an unrelated wrapper class. Numeric wrappers
+read as another numeric type, such as a `java.lang.Long` in a `JavaList<int>`,
+use `Number` narrowing without a peer. The managed result is still boxed when
+the converter returns `object`.
+
+Mapping every boxed `Object` result to a CLR primitive would break
+the existing `Java.Lang.Object` return contract, wrapper type checks, identity,
+and `JavaCast` usage. A raw-handle property would instead expose reference
+ownership to every caller. This prototype keeps that ownership in the binding;
+it adds handwritten entry points rather than expanding generator metadata.
+Similar binding helpers could later cover named animator properties and other
+object-returning APIs; they are not added automatically.
+
 ## Java code calls managed code
 
 ### JCW declarations and per-class registration

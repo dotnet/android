@@ -15,47 +15,60 @@ namespace Java.Interop {
 		const JniObjectReferenceOptions DisposeSource = JniObjectReferenceOptions.CopyAndDispose & ~JniObjectReferenceOptions.Copy;
 
 		static Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>> JniHandleConverters = new Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>>() {
-			{ typeof (bool), (handle, transfer) => {
-				using (var value = new Java.Lang.Boolean (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.BooleanValue ();
-			} },
-			{ typeof (byte), (handle, transfer) => {
-				using (var value = new Java.Lang.Byte (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return (byte) value.ByteValue ();
-			} },
-			{ typeof (sbyte), (handle, transfer) => {
-				using (var value = new Java.Lang.Byte (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.ByteValue ();
-			} },
-			{ typeof (char), (handle, transfer) => {
-				using (var value = new Java.Lang.Character (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.CharValue ();
-			} },
-			{ typeof (short), (handle, transfer) => {
-				using (var value = new Java.Lang.Short (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.ShortValue ();
-			} },
-			{ typeof (int), (handle, transfer) => {
-				using (var value = new Java.Lang.Integer (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.IntValue ();
-			} },
-			{ typeof (long), (handle, transfer) => {
-				using (var value = new Java.Lang.Long (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.LongValue ();
-			} },
-			{ typeof (float), (handle, transfer) => {
-				using (var value = new Java.Lang.Float (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.FloatValue ();
-			} },
-			{ typeof (double), (handle, transfer) => {
-				using (var value = new Java.Lang.Double (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.DoubleValue ();
-			} },
+			{ typeof (bool), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (bool),
+				static r => unsafe (JniBoxedValue.TryGetBooleanValue (r, out bool v)) ? v : null)) },
+			{ typeof (byte), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (byte),
+				static r => unsafe (JniBoxedValue.TryGetByteValue (r, out byte v)) ? v : null)) },
+			{ typeof (sbyte), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (sbyte),
+				static r => unsafe (JniBoxedValue.TryGetSByteValue (r, out sbyte v)) ? v : null)) },
+			{ typeof (char), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (char),
+				static r => unsafe (JniBoxedValue.TryGetCharValue (r, out char v)) ? v : null)) },
+			{ typeof (short), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (short),
+				static r => unsafe (JniBoxedValue.TryGetShortValue (r, out short v)) ? v : null)) },
+			{ typeof (int), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (int),
+				static r => unsafe (JniBoxedValue.TryGetIntValue (r, out int v)) ? v : null)) },
+			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (long),
+				static r => unsafe (JniBoxedValue.TryGetLongValue (r, out long v)) ? v : null)) },
+			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (float),
+				static r => unsafe (JniBoxedValue.TryGetFloatValue (r, out float v)) ? v : null)) },
+			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive (handle, transfer, typeof (double),
+				static r => unsafe (JniBoxedValue.TryGetDoubleValue (r, out double v)) ? v : null)) },
 			{ typeof (string), (handle, transfer) => {
 				using (var value = new Java.Lang.String (handle, transfer | JniHandleOwnership.DoNotRegister))
 					return value.ToString ();
 			} },
 		};
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live current-thread JNI object reference. Own the indicated
+		/// transfer; it is consumed on success, fallback, and failure.
+		/// </safety>
+		static unsafe object? FromBoxedPrimitive (IntPtr handle, JniHandleOwnership transfer, Type target, Func<JniObjectReference, object?> tryGetValue)
+		{
+			object? value;
+			try {
+				// Borrow the reference; ownership stays with transfer.
+				value = tryGetValue (new JniObjectReference (handle));
+			} catch {
+				// SAFETY: the caller's transfer contract covers handle.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				throw;
+			}
+
+			if (value != null) {
+				// SAFETY: the caller's transfer contract covers handle.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				return value;
+			}
+
+			// The Java type does not match (e.g. java.lang.Integer read as bool); convert through the peer's IConvertible.
+			var peer = Java.Lang.Object.GetObject (handle, transfer);
+			return Convert.ChangeType (peer, target, CultureInfo.InvariantCulture);
+		}
 
 		static Func<IntPtr, JniHandleOwnership, object?>? GetJniHandleConverter (Type? target)
 		{

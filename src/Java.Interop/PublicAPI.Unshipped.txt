@@ -1,4 +1,14 @@
 #nullable enable
+Java.Interop.JniBoxedValue
+static unsafe Java.Interop.JniBoxedValue.TryGetBooleanValue(Java.Interop.JniObjectReference reference, out bool value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetByteValue(Java.Interop.JniObjectReference reference, out byte value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetCharValue(Java.Interop.JniObjectReference reference, out char value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetDoubleValue(Java.Interop.JniObjectReference reference, out double value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetFloatValue(Java.Interop.JniObjectReference reference, out float value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetIntValue(Java.Interop.JniObjectReference reference, out int value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetLongValue(Java.Interop.JniObjectReference reference, out long value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetSByteValue(Java.Interop.JniObjectReference reference, out sbyte value) -> bool
+static unsafe Java.Interop.JniBoxedValue.TryGetShortValue(Java.Interop.JniObjectReference reference, out short value) -> bool
 Java.Interop.JniRuntime.CreationOptions.ThreadDetachCallback.get -> delegate* unmanaged<nint, void>
 Java.Interop.JniRuntime.CreationOptions.ThreadDetachCallback.init -> void
 *REMOVED*Java.Interop.JniRuntime.JniRuntime(Java.Interop.JniRuntime.CreationOptions! options) -> void

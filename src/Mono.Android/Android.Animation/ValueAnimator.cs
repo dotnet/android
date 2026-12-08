@@ -6,6 +6,67 @@ namespace Android.Animation
 {
 	public partial class ValueAnimator
 	{
+		/// <summary>Gets the default property's animated Boolean value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="bool"/>.</exception>
+		public bool GetAnimatedBooleanValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out bool v) => unsafe (JniBoxedValue.TryGetBooleanValue (r, out v)));
+
+		/// <summary>Gets the default property's animated Byte value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="byte"/>.</exception>
+		public byte GetAnimatedByteValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out byte v) => unsafe (JniBoxedValue.TryGetByteValue (r, out v)));
+
+		/// <summary>Gets the default property's animated signed byte value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="sbyte"/>.</exception>
+		public sbyte GetAnimatedSByteValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out sbyte v) => unsafe (JniBoxedValue.TryGetSByteValue (r, out v)));
+
+		/// <summary>Gets the default property's animated Char value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="char"/>.</exception>
+		public char GetAnimatedCharValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out char v) => unsafe (JniBoxedValue.TryGetCharValue (r, out v)));
+
+		/// <summary>Gets the default property's animated 16-bit integer value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="short"/>.</exception>
+		public short GetAnimatedShortValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out short v) => unsafe (JniBoxedValue.TryGetShortValue (r, out v)));
+
+		/// <summary>Gets the default property's animated 32-bit integer value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="int"/>.</exception>
+		/// <remarks>Numeric results use java.lang.Number conversions. Use AnimatedFraction when only animation progress is needed.</remarks>
+		public int GetAnimatedIntValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out int v) => unsafe (JniBoxedValue.TryGetIntValue (r, out v)));
+
+		/// <summary>Gets the default property's animated 64-bit integer value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="long"/>.</exception>
+		public long GetAnimatedLongValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out long v) => unsafe (JniBoxedValue.TryGetLongValue (r, out v)));
+
+		/// <summary>Gets the default property's animated single-precision value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="float"/>.</exception>
+		public float GetAnimatedFloatValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out float v) => unsafe (JniBoxedValue.TryGetFloatValue (r, out v)));
+
+		/// <summary>Gets the default property's animated double-precision value without creating a managed Java peer.</summary>
+		/// <exception cref="InvalidCastException">The animated value is null or cannot be read as <see cref="double"/>.</exception>
+		public double GetAnimatedDoubleValue ()
+			=> GetAnimatedValue (static (JniObjectReference r, out double v) => unsafe (JniBoxedValue.TryGetDoubleValue (r, out v)));
+
+		delegate bool TryGetBoxedValue<T> (JniObjectReference reference, out T value);
+
+		T GetAnimatedValue<T> (TryGetBoxedValue<T> tryGetValue)
+		{
+			// SAFETY: the peer-members wrapper retains this and preserves virtual dispatch.
+			var reference = unsafe (_members.InstanceMethods.InvokeVirtualObjectMethod ("getAnimatedValue.()Ljava/lang/Object;", this, null));
+			try {
+				if (tryGetValue (reference, out var value))
+					return value;
+				throw new InvalidCastException ($"The animated value cannot be converted to '{typeof (T)}'.");
+			} finally {
+				JniObjectReference.Dispose (ref reference);
+			}
+		}
+
 		static Delegate? cb_setDuration_SetDuration_J_Landroid_animation_Animator_;
 		
 		[Register ("setDuration", "(J)Landroid/animation/Animator;", "GetSetDuration_JHandler")]
