@@ -302,6 +302,8 @@
         href: messages/xa3007.md
       - name: XA3008
         href: messages/xa3008.md
+      - name: XA3009
+        href: messages/xa3009.md
     - name: "XA4xxx: Code generation"
       items:
       - name: "XA4xxx: Code generation"

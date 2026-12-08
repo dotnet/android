@@ -57,6 +57,26 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void CleanRemovesCoreClrDebugSymbolCache ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "CoreCLR app build should succeed.");
+
+			string symbolDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "native-debug-symbols");
+			string cachedSymbol = Path.Combine (symbolDirectory, "arm64-v8a", "libcoreclr.so.dbg");
+			Directory.CreateDirectory (Path.GetDirectoryName (cachedSymbol) ?? throw new InvalidOperationException ("Missing cache directory."));
+			File.WriteAllText (cachedSymbol, "partial symbol cache");
+
+			Assert.IsTrue (builder.Clean (proj), "Clean should succeed.");
+			Assert.IsFalse (Directory.Exists (symbolDirectory), "Clean should remove the CoreCLR debug symbol cache.");
+		}
+
+		[TestMethod]
 		[DataRow ("armeabi-v7a")]
 		[DataRow ("arm64-v8a")]
 		[DataRow ("x86_64")]
@@ -193,6 +213,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (File.Exists (bundle));
 			using (var archive = ZipHelper.OpenZip (bundle))
 				Assert.IsNotNull (archive.GetEntry (symbolsEntryName), "The stripped build must include separate debug symbols.");
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["AndroidPackageNativeDebugSymbols=false"]),
+				"Disabling bundle symbol packaging should not prevent the build.");
+			using (var archive = ZipHelper.OpenZip (bundle))
+				Assert.IsNull (archive.GetEntry (symbolsEntryName), "Disabling symbol packaging must remove the symbol entry from an existing bundle.");
 
 			// $(AndroidIncludeDebugSymbols) is computed; this keeps Optimize=true so NativeAOT stays selected.
 			proj.SetProperty ("DebugSymbols", "true");
