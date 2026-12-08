@@ -342,11 +342,22 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		// Preserve entry compression because aapt2 stores some files uncompressed.
 		void WriteArchive ()
 		{
 			var output = TaskEnvironment.GetAbsolutePath (OutputFile);
 			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (Path.GetDirectoryName (output.Value)));
+			var temporary = TaskEnvironment.GetAbsolutePath (OutputFile + ".tmp");
+			try {
+				WriteArchive (temporary);
+				Files.CopyIfChanged (temporary, output, TaskEnvironment);
+			} finally {
+				File.Delete (temporary);
+			}
+		}
+
+		// Preserve entry compression because aapt2 stores some files uncompressed.
+		void WriteArchive (AbsolutePath output)
+		{
 			using var source = ZipFile.OpenRead (TaskEnvironment.GetAbsolutePath (ResourcesArchive));
 			using var stream = File.Create (output);
 			using var destination = new ZipArchive (stream, ZipArchiveMode.Create);
@@ -364,6 +375,7 @@ namespace Xamarin.Android.Tasks
 			for (int i = 1; source.GetEntry (keepFileName) is not null; i++)
 				keepFileName = $"{KeepFileEntryPrefix}_{i}.xml";
 			var keepFile = destination.CreateEntry (keepFileName, CompressionLevel.Optimal);
+			keepFile.LastWriteTime = new DateTimeOffset (1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 			using var writer = XmlWriter.Create (keepFile.Open (), new XmlWriterSettings {
 				Encoding = new UTF8Encoding (encoderShouldEmitUTF8Identifier: false),
 				Indent = false,

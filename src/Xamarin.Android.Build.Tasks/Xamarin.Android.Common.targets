@@ -1792,14 +1792,41 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="_AndroidPrepareR8ResourcesCompileToDalvikInputs"
 		Condition=" '$(_AndroidR8ShrinkResources)' == 'true' "
-		DependsOnTargets="_PrepareAssemblies">
+		DependsOnTargets="_AndroidGenerateR8ResourcesInput">
 	<PropertyGroup>
-		<_CompileToDalvikInputs>
-			$(_CompileToDalvikInputs)
-			;$(_PackagedResources)
-			;@(_ResolvedUserAssemblies)
-		</_CompileToDalvikInputs>
+		<_CompileToDalvikInputs>$(_CompileToDalvikInputs);$(_AndroidR8ResourcesInput)</_CompileToDalvikInputs>
 	</PropertyGroup>
+</Target>
+
+<Target Name="_AndroidGenerateR8ResourcesInputInputs"
+		DependsOnTargets="_PrepareAssemblies">
+	<WriteLinesToFile
+			File="$(_AndroidR8ResourcesInput).assemblies"
+			Lines="@(_ResolvedUserAssemblies->Distinct())"
+			Overwrite="true"
+			WriteOnlyWhenDifferent="true"
+	/>
+	<Delete Files="$(_AndroidR8ResourcesInput).stamp" Condition=" !Exists('$(_AndroidR8ResourcesInput)') " />
+	<ItemGroup>
+		<FileWrites Include="$(_AndroidR8ResourcesInput).assemblies" />
+	</ItemGroup>
+</Target>
+
+<!-- The stamp records scans that leave the resource archive unchanged. -->
+<Target Name="_AndroidGenerateR8ResourcesInput"
+		DependsOnTargets="_AndroidGenerateR8ResourcesInputInputs"
+		Inputs="$(_PackagedResources);$(IntermediateOutputPath)R.txt;@(_ResolvedUserAssemblies);$(_AndroidR8ResourcesInput).assemblies"
+		Outputs="$(_AndroidR8ResourcesInput).stamp">
+	<GenerateR8ResourcesInput
+			ResourcesArchive="$(_PackagedResources)"
+			RTxtFile="$(IntermediateOutputPath)R.txt"
+			Assemblies="@(_ResolvedUserAssemblies)"
+			OutputFile="$(_AndroidR8ResourcesInput)"
+	/>
+	<Touch Files="$(_AndroidR8ResourcesInput).stamp" AlwaysCreate="true" />
+	<ItemGroup>
+		<FileWrites Include="$(_AndroidR8ResourcesInput);$(_AndroidR8ResourcesInput).stamp" />
+	</ItemGroup>
 </Target>
 
 <!-- A generation stamp preserves unchanged keep-rule timestamps without rerunning
