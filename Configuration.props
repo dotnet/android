@@ -91,6 +91,7 @@
     <AndroidGradlePluginVersion>9.5.1</AndroidGradlePluginVersion>
     <AndroidGradleKotlinVersion>2.4.21</AndroidGradleKotlinVersion>
     <XamarinKotlinXCoroutinesCorePackageVersion>1.11.0.1</XamarinKotlinXCoroutinesCorePackageVersion>
+    <XamarinGoogleGuavaListenableFuturePackageVersion>1.0.0.32</XamarinGoogleGuavaListenableFuturePackageVersion>
     <GradleWPath Condition=" '$(GradleWPath)' == '' ">$(GradleHome)\gradlew</GradleWPath>
     <GradleArgs Condition=" '$(GradleArgs)' == '' ">--stacktrace --no-daemon</GradleArgs>
     <AndroidSupportedTargetJitAbis Condition=" '$(AndroidSupportedTargetJitAbis)' == '' ">armeabi-v7a:arm64-v8a:x86:x86_64</AndroidSupportedTargetJitAbis>
