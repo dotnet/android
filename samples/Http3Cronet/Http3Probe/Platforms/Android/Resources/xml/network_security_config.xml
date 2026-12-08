@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The disposable test CA (generated at build time into obj/) is trusted only for "localhost".
+  "127.0.0.1" deliberately stays on the system trust store so the probe can observe an
+  untrusted chain and exercise the managed validation callback.
+-->
+<network-security-config>
+	<base-config cleartextTrafficPermitted="false">
+		<trust-anchors>
+			<certificates src="system" />
+		</trust-anchors>
+	</base-config>
+	<domain-config>
+		<domain includeSubdomains="false">localhost</domain>
+		<trust-anchors>
+			<certificates src="@raw/test_ca" />
+			<certificates src="system" />
+		</trust-anchors>
+	</domain-config>
+</network-security-config>

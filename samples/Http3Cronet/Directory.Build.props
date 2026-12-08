@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    This experiment uses the installed .NET Android and MAUI workloads instead of the in-tree SDK,
+    so it intentionally does not import the repository's Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <Http3CronetTargetFramework Condition=" '$(Http3CronetTargetFramework)' == '' ">net11.0-android</Http3CronetTargetFramework>
+    <TargetFramework>$(Http3CronetTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <CronetBindingsVersion>119.6045.31.9</CronetBindingsVersion>
+    <CronetNativeVersion>119.0.6045.31</CronetNativeVersion>
+    <PlayServicesCronetBindingsVersion>118.1.0.7</PlayServicesCronetBindingsVersion>
+  </PropertyGroup>
+  <!-- Each provider flavor of the probe app restores and builds into its own directories. -->
+  <PropertyGroup Condition=" '$(MSBuildProjectName)' == 'Http3Probe' ">
+    <CronetProvider Condition=" '$(CronetProvider)' == '' ">Both</CronetProvider>
+    <BaseIntermediateOutputPath>obj/$(CronetProvider)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(CronetProvider)/</BaseOutputPath>
+    <!-- The SDK only excludes the current flavor's directories from globbing. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

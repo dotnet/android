@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <RootNamespace>Http3Probe</RootNamespace>
+    <ApplicationId>net.dot.android.http3cronet</ApplicationId>
+    <ApplicationTitle>HTTP/3 Cronet probe</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <RuntimeIdentifiers Condition=" '$(RuntimeIdentifiers)' == '' and '$(RuntimeIdentifier)' == '' ">android-arm64</RuntimeIdentifiers>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <MauiVersion Condition=" '$(MauiVersion)' == '' ">11.0.0</MauiVersion>
+    <DefineConstants Condition=" '$(CronetProvider)' == 'Embedded' or '$(CronetProvider)' == 'Both' ">$(DefineConstants);CRONET_EMBEDDED</DefineConstants>
+    <DefineConstants Condition=" '$(CronetProvider)' == 'PlayServices' or '$(CronetProvider)' == 'Both' ">$(DefineConstants);CRONET_PLAY_SERVICES</DefineConstants>
+    <TestCertificatesDirectory>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)test-certificates/</TestCertificatesDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <ProjectReference Include="../Xamarin.Android.Net.Cronet/Xamarin.Android.Net.Cronet.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(CronetProvider)' == 'Embedded' or '$(CronetProvider)' == 'Both' ">
+    <!-- The Embedded and Common packages also bind org.chromium.net.impl.* classes. The Play Services
+         provider loads its own copies of those classes in a separate class loader, but the typemap would
+         still give its objects these managed peers, whose JNI class handles come from the app class
+         loader (CheckJNI abort: "can't call CronetUrlRequestContext.getVersionString() on instance of
+         CronetUrlRequestContext"). Package only their Java/native payload, unbound, so every Cronet
+         object is surfaced through the public API bindings. -->
+    <PackageReference Include="Xamarin.Chromium.CroNet.Embedded" Version="$(CronetBindingsVersion)" ExcludeAssets="compile;runtime" GeneratePathProperty="true" />
+    <PackageReference Include="Xamarin.Chromium.CroNet.Common" Version="$(CronetBindingsVersion)" ExcludeAssets="compile;runtime" GeneratePathProperty="true" />
+    <!-- ExcludeAssets also applies to transitive dependencies; the embedded implementation needs protobuf-javalite at runtime. -->
+    <PackageReference Include="Xamarin.Protobuf.JavaLite" Version="4.31.1.1" />
+    <AndroidLibrary Include="$(PkgXamarin_Chromium_CroNet_Embedded)/lib/net10.0-android36.0/cronet-embedded.aar" Bind="false" />
+    <AndroidLibrary Include="$(PkgXamarin_Chromium_CroNet_Common)/lib/net10.0-android36.0/cronet-common.aar" Bind="false" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(CronetProvider)' == 'PlayServices' or '$(CronetProvider)' == 'Both' ">
+    <PackageReference Include="Xamarin.GooglePlayServices.Cronet" Version="$(PlayServicesCronetBindingsVersion)" />
+  </ItemGroup>
+  <Target Name="_ValidateCronetProvider" BeforeTargets="PrepareForBuild">
+    <Error Condition=" '$(CronetProvider)' != 'Embedded' and '$(CronetProvider)' != 'PlayServices' and '$(CronetProvider)' != 'Both' and '$(CronetProvider)' != 'None' "
+        Text="CronetProvider must be Embedded, PlayServices, Both, or None." />
+  </Target>
+  <!-- Disposable test CA/server certificate: generated per build output, never committed. -->
+  <Target Name="_GenerateTestCertificates" BeforeTargets="_ComputeAndroidResourcePaths"
+      Inputs="$(MSBuildProjectDirectory)/GenerateTestCertificates.sh"
+      Outputs="$(TestCertificatesDirectory)test_ca.pem;$(TestCertificatesDirectory)server-chain.pem">
+    <Exec Command="bash &quot;$(MSBuildProjectDirectory)/GenerateTestCertificates.sh&quot; &quot;$(TestCertificatesDirectory)&quot;" />
+  </Target>
+  <Target Name="_IncludeTestCertificateAuthority" BeforeTargets="_ComputeAndroidResourcePaths" DependsOnTargets="_GenerateTestCertificates">
+    <ItemGroup>
+      <AndroidResource Include="$(TestCertificatesDirectory)test_ca.pem" Link="Platforms/Android/Resources/raw/test_ca.pem" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <!-- libcronet's JNI_OnLoad blocks until org.chromium.net.impl.CronetLibraryLoader has started
+         Cronet's init thread. Preloading it during .NET runtime startup deadlocks the main thread
+         (ANR). Cronet loads its own library when the first engine is built. -->
+    <AndroidNativeLibraryNoJniPreload Include="libcronet.$(CronetNativeVersion).so" />
+  </ItemGroup>
+</Project>

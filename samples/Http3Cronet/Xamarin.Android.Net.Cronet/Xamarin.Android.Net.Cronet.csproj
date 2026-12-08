@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Xamarin.Android.Net</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      Only the Cronet Java API is referenced. The app chooses which native implementation(s)
+      to package: Xamarin.Chromium.CroNet.Embedded, Xamarin.GooglePlayServices.Cronet, or none.
+    -->
+    <PackageReference Include="Xamarin.Chromium.CroNet.Api" Version="$(CronetBindingsVersion)" />
+  </ItemGroup>
+</Project>
