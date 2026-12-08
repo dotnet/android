@@ -60,6 +60,68 @@ namespace generatortests
 			Assert.Contains ("values = this.Values ();", output);
 		}
 
+		[TestMethodAttribute]
+		public void RecordSetters ()
+		{
+			// public interface Toggle { boolean isEnabled (); void setEnabled (boolean value); }
+			// public record Settings (boolean isEnabled) implements Toggle { public void setEnabled (boolean value) { } }
+			// public record Flags (boolean isEnabled) { public int getEnabled () { } public void setEnabled (int value) { } }
+			// public record Slot (String value) { public void setValue (String value) { } }
+			const string xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Record' static='false' visibility='public' jni-signature='Ljava/lang/Record;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Toggle' static='false' visibility='public' jni-signature='Lcom/example/Toggle;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='isEnabled' jni-signature='()Z' bridge='false' native='false' return='boolean' jni-return='Z' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='setEnabled' jni-signature='(Z)V' bridge='false' native='false' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='boolean' jni-type='Z' />
+				      </method>
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Record' extends-generic-aware='java.lang.Record' jni-extends='Ljava/lang/Record;' final='true' name='Settings' static='false' visibility='public' jni-signature='Lcom/example/Settings;' record-components='isEnabled'>
+				      <implements name='com.example.Toggle' name-generic-aware='com.example.Toggle' jni-type='Lcom/example/Toggle;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='isEnabled' jni-signature='()Z' bridge='false' native='false' return='boolean' jni-return='Z' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='setEnabled' jni-signature='(Z)V' bridge='false' native='false' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='boolean' jni-type='Z' />
+				      </method>
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Record' extends-generic-aware='java.lang.Record' jni-extends='Ljava/lang/Record;' final='true' name='Flags' static='false' visibility='public' jni-signature='Lcom/example/Flags;' record-components='isEnabled'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='isEnabled' jni-signature='()Z' bridge='false' native='false' return='boolean' jni-return='Z' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getEnabled' jni-signature='()I' bridge='false' native='false' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='setEnabled' jni-signature='(I)V' bridge='false' native='false' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Record' extends-generic-aware='java.lang.Record' jni-extends='Ljava/lang/Record;' final='true' name='Slot' static='false' visibility='public' jni-signature='Lcom/example/Slot;' record-components='value'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='value' jni-signature='()Ljava/lang/String;' bridge='false' native='false' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='setValue' jni-signature='(Ljava/lang/String;)V' bridge='false' native='false' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='java.lang.String' jni-type='Ljava/lang/String;' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""";
+			var gens = ParseApiDefinition (xml);
+
+			// A component with a getter name pairs with its setter, so `Settings` implements `IToggle.Enabled { get; set; }`.
+			var settings = gens.Single (g => g.Name == "Settings");
+			var enabled = settings.Properties.Single (p => p.Name == "Enabled");
+			Assert.AreEqual ("isEnabled", enabled.Getter.JavaName);
+			Assert.AreEqual ("setEnabled", enabled.Setter?.JavaName);
+
+			// A separate `getEnabled ()`/`setEnabled ()` pair stays writable.
+			var flags = gens.Single (g => g.Name == "Flags");
+			Assert.AreEqual ("setEnabled", flags.Properties.Single (p => p.Name == "Enabled").Setter?.JavaName);
+			Assert.IsNull (flags.Properties.Single (p => p.Name == "IsEnabled").Setter);
+
+			// Record components are read-only.
+			var slot = gens.Single (g => g.Name == "Slot");
+			Assert.IsNull (slot.Properties.Single (p => p.Name == "Value").Setter);
+			Assert.IsTrue (slot.Methods.Any (m => m.JavaName == "setValue"));
+		}
+
 		// Like CodeGenerator, run the api.xml through the JavaTypeSystem adjuster, which must keep `record-components`.
 		static string Adjust (string apiXml)
 		{

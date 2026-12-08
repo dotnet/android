@@ -92,11 +92,15 @@ namespace MonoDroid.Generation
 			get {
 				return Parameters.Count == 0 &&
 					!IsVoid && !RetVal.IsArray &&
-					(IsRecordAccessor || HasGetPrefix ||
-					((Name.Length > 4 && Name.StartsWith ("Has", StringComparison.Ordinal) && char.IsUpper (Name [3]) && RetVal.JavaName == "boolean") ||
-					 (Name.Length > 3 && Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (Name [2]) && RetVal.JavaName == "boolean")));
+					(IsRecordAccessor || HasGetterName);
 			}
 		}
+
+		// `getX ()`, `hasX ()`, or `isX ()`: a property getter even when it is not a record accessor.
+		internal bool HasGetterName =>
+			HasGetPrefix ||
+			(Name.Length > 4 && Name.StartsWith ("Has", StringComparison.Ordinal) && char.IsUpper (Name [3]) && RetVal.JavaName == "boolean") ||
+			(Name.Length > 3 && Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (Name [2]) && RetVal.JavaName == "boolean");
 
 		bool HasGetPrefix => Name.Length > 4 && Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (Name [3]);
 

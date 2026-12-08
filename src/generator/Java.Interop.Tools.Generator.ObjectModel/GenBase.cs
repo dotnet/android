@@ -137,8 +137,7 @@ namespace MonoDroid.Generation
 			// Second pass adds setters
 			unmatched = new List<Method> ();
 			foreach (Method m in Methods) {
-				// Record components are read-only, so a `setX ()` method stays a method.
-				if (!m.CanSet || IsRecordProperty (m.PropertyName) || IsRecordProperty ("Is" + m.PropertyName)) {
+				if (!m.CanSet) {
 					unmatched.Add (m);
 					continue;
 				}
@@ -147,7 +146,8 @@ namespace MonoDroid.Generation
 					unmatched.Add (m); // base setter exists, and it was not a property.
 				else if (prop_hash.TryGetValue (m.PropertyName, out var prop)) {
 					Property baseProp = BaseGen?.Properties.FirstOrDefault (p => p.Name == m.PropertyName);
-					if (prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
+					if (!IsRecordComponent (prop) &&
+							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
 							prop.Getter.IsAbstract == m.IsAbstract && // SearchIterator abstract getIndex() and non-abstract setIndex()
 							prop.Getter.Visibility == m.Visibility &&
 							(baseProp == null || baseProp.Setter != null) &&
@@ -156,7 +156,8 @@ namespace MonoDroid.Generation
 					else
 						unmatched.Add (m);
 				} else if (prop_hash.TryGetValue ("Is" + m.PropertyName, out prop)) {
-					if (prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
+					if (!IsRecordComponent (prop) &&
+							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
 							prop.Getter.Visibility == m.Visibility &&
 							CanMethodBeIsStyleSetter (m) &&
 							prop.Getter.SourceApiLevel <= m.SourceApiLevel) {
@@ -181,8 +182,10 @@ namespace MonoDroid.Generation
 				i.Methods.Any (im => !im.IsStatic && (im.JavaName == m.JavaName || im.Name == m.PropertyName)) ||
 				i.Properties.Any (ip => !ip.Getter.IsStatic && ip.Name == m.PropertyName && ip.Getter.JavaName != m.JavaName));
 
-		bool IsRecordProperty (string name) =>
-			prop_hash.TryGetValue (name, out var prop) && prop.Getter.IsRecordAccessor;
+		// Record components are read-only, so a `setX ()` method stays a method. A component with a getter name,
+		// for example `isEnabled`, pairs with `setEnabled ()` like other getters, for example to implement an interface property.
+		static bool IsRecordComponent (Property prop) =>
+			prop.Getter.IsRecordAccessor && !prop.Getter.HasGetterName;
 
 		IEnumerable<GenBase> Ancestors ()
 		{

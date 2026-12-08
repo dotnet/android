@@ -106,7 +106,10 @@ A record without components gets no `Deconstruct`. No `Deconstruct` is
 generated when a component accessor is missing or not public, when the
 parameter names (C# keywords get a `_` suffix) are not valid or are the same,
 or when the class already has a member named `Deconstruct`. A `setX()` method
-of a record stays a method; record properties have no setter.
+of a record stays a method, so the record property has no setter. A component
+with a getter name, for example `isEnabled` or `getValue`, is the exception: it
+pairs with `setEnabled()` or `setValue()` like other Java getters, for example to
+implement an interface property.
 `Deconstruct` gets the combined platform availability of the class and its
 accessors, like [Kotlin data classes](KotlinBindings.md#data-classes).
 
