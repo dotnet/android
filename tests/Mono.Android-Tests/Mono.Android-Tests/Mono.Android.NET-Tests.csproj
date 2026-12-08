@@ -17,9 +17,9 @@
     <EnableDefaultAndroidAssetItems>false</EnableDefaultAndroidAssetItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
-    <WarningsAsErrors>IL2037</WarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
+         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings.
          MSTest's generated test registry calls [RequiresUnreferencedCode] test methods directly, so the analyzer reports IL2026 there too. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026</WarningsNotAsErrors>
     <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
