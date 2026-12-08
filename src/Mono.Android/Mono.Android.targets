@@ -147,7 +147,6 @@
       <_Api>$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml</_Api>
       <_Dirs>--enumdir=$(IntermediateOutputPath)mcw</_Dirs>
       <_WithJavadocXml Condition=" '$(IncludeAndroidJavadoc)' == 'True' ">"--doc-comment-verbosity=$(AndroidJavadocVerbosity)" "--with-javadoc-xml=$(_AndroidJavadocXml)"</_WithJavadocXml>
-      <_FullIntermediateOutputPath>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)'))</_FullIntermediateOutputPath>
       <_LangFeatures>--lang-features=nullable-reference-types</_LangFeatures>
       <_LangFeatures Condition="$(AndroidApiLevel) &gt;= 30">$(_LangFeatures),default-interface-methods,nested-interface-types,interface-constants</_LangFeatures>
       <_LangFeatures Condition=" $([MSBuild]::VersionGreaterThanOrEquals($(TargetFrameworkVersion), '7.0')) ">$(_LangFeatures),obsoleted-platform-attributes</_LangFeatures>
@@ -161,8 +160,26 @@
         Command="&quot;$(DotNetPreviewTool)&quot; $(Generator) $(_GenFlags) $(_ApiLevel) $(_MinimumApiLevel) $(_Out) $(_Codegen) $(_Fixup) $(_Enums1) $(_Enums2) $(_Versions) $(_Annotations) $(_Assembly) $(_TypeMap) $(_LangFeatures) $(_Dirs) $(_Api) $(_WithJavadocXml)"
         IgnoreStandardErrorWarningFormat="True"
     />
+    <Delete Files="$(_MonoAndroidOtherUnmanagedCallersOnlyCallbacksStamp)" />
+    <Touch Files="$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)" AlwaysCreate="true" />
     <ItemGroup>
-      <Compile Include="$(_FullIntermediateOutputPath)\mcw\**\*.cs" KeepDuplicates="False" />
+      <FileWrites Include="$(_MonoAndroidUnmanagedCallersOnlyCallbacksTrueStamp);$(_MonoAndroidUnmanagedCallersOnlyCallbacksFalseStamp)" />
+    </ItemGroup>
+  </Target>
+  <!--
+    The generated projitems is imported during evaluation only when it already exists. Runs even when
+    _GenerateBinding is skipped so that the source and define order (recorded in the PDB) is identical
+    in clean and incremental builds.
+  -->
+  <Target Name="_AddGeneratedBindingSources"
+      BeforeTargets="CoreCompile"
+      DependsOnTargets="_GenerateBinding">
+    <PropertyGroup>
+      <_GeneratedBindingDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)mcw'))</_GeneratedBindingDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <Compile Remove="$(_GeneratedBindingDir)/**/*.cs" />
+      <Compile Include="$(_GeneratedBindingDir)/**/*.cs" />
     </ItemGroup>
     <XmlPeek
         Namespaces="&lt;Namespace Prefix='msbuild' Uri='http://schemas.microsoft.com/developer/msbuild/2003' /&gt;"
@@ -173,18 +190,15 @@
     <PropertyGroup>
       <_GeneratedDefineConstants>$([System.String]::Copy('$(_GeneratedDefineConstants)').Replace ('%24(DefineConstants);', ''))</_GeneratedDefineConstants>
     </PropertyGroup>
-    <!-- The generated projitems may already have supplied these defines during evaluation. -->
     <ItemGroup>
-      <_AndroidDefineConstant Include="$(DefineConstants);$([MSBuild]::Unescape('$(_GeneratedDefineConstants)'))" />
+      <_AndroidGeneratedDefineConstant Include="$([MSBuild]::Unescape('$(_GeneratedDefineConstants)'))" />
+      <_AndroidDefineConstant Include="$(DefineConstants)" />
+      <_AndroidDefineConstant Remove="@(_AndroidGeneratedDefineConstant)" />
+      <_AndroidDefineConstant Include="@(_AndroidGeneratedDefineConstant)" />
     </ItemGroup>
     <PropertyGroup>
       <DefineConstants>@(_AndroidDefineConstant->DistinctWithCase())</DefineConstants>
     </PropertyGroup>
-    <Delete Files="$(_MonoAndroidOtherUnmanagedCallersOnlyCallbacksStamp)" />
-    <Touch Files="$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)" AlwaysCreate="true" />
-    <ItemGroup>
-      <FileWrites Include="$(_MonoAndroidUnmanagedCallersOnlyCallbacksTrueStamp);$(_MonoAndroidUnmanagedCallersOnlyCallbacksFalseStamp)" />
-    </ItemGroup>
   </Target>
   <!-- Generates 'AndroidApiInfo.xml' file -->
   <Target Name="_GenerateAndroidApiInfo"

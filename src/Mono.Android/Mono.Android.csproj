@@ -422,7 +422,7 @@
 
   <Target Name="_CopyToPackDirs">
     <ItemGroup>
-      <_RefExtras Include="$(OutputPath)*.*" Exclude="$(OutputPath)*.dll" />
+      <_RefExtras Include="$(OutputPath)*.*" Exclude="$(OutputPath)*.dll;$(OutputPath)Microsoft.Android.Runtime.*" />
       <_SourceFiles Include="$(OutputPath)Mono.Android.*" />
       <_SourceFiles Include="$(OutputPath)Java.Interop.*" />
       <_SourceFiles Include="$(OutputPath)System.IO.Hashing.dll" />
