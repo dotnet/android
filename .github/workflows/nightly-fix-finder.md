@@ -7,14 +7,12 @@ on:
     # pat_pool job depends on), but actually running on PRs would fail because
     # the copilot-pat-pool environment rejects PR refs via protection rules.
     - .github/workflows/nightly-fix-finder.__never_matches__
-  schedule:
-  - cron: daily around 02:00
+  # Manual runs of one category.
   workflow_dispatch:
     inputs:
       script:
-        description: Script to run (leave blank for random)
+        description: Script to run
         options:
-        - ""
         - "00-missing-xa-message-docs"
         - "01-nullable-reference-types"
         - "02-null-forgiving-operator"
@@ -24,12 +22,25 @@ on:
         - "06-completely-dead-code"
         - "07-multithreaded-task-migration"
         - "08-string-literal-error-messages"
-        required: false
+        required: true
         type: choice
+  # nightly-fix-finder-all.yml calls this workflow once per category from a
+  # matrix. A called workflow keeps the caller's event (schedule), which the
+  # gh-aw role check accepts.
+  workflow_call:
+    inputs:
+      script:
+        description: Script to run
+        required: true
+        type: string
 permissions:
   contents: read
   issues: read
   pull-requests: read
+concurrency:
+  group: gh-aw-${{ github.workflow }}-${{ inputs.script }}
+  cancel-in-progress: false
+  job-discriminator: ${{ inputs.script }}
 # ###############################################################
 # Select a PAT from the pool and override COPILOT_GITHUB_TOKEN.
 # Run agentic jobs in an isolated `copilot-pat-pool` environment.
@@ -90,43 +101,27 @@ steps:
   name: Collect codebase metrics
   run: |
     mkdir -p /tmp/gh-aw/agent
-    SCRIPT_DIR=".github/workflows/nightly-fix-finder"
-    if [ -n "$INPUT_SCRIPT" ]; then
-      SCRIPT_PATHS="$SCRIPT_DIR/${INPUT_SCRIPT}.sh"
-      if [ ! -f "$SCRIPT_PATHS" ]; then
-        echo "❌ Requested script not found: $SCRIPT_PATHS" >&2
-        exit 1
-      fi
-    else
-      SCRIPT_PATHS=$(find "$SCRIPT_DIR" -maxdepth 1 -name '*.sh' -type f | shuf)
-      if [ -z "$SCRIPT_PATHS" ]; then
-        echo "❌ No scripts found in $SCRIPT_DIR — nothing to run." >&2
-        exit 1
-      fi
+    SCRIPT_PATH=".github/workflows/nightly-fix-finder/${INPUT_SCRIPT}.sh"
+    if [ -z "$INPUT_SCRIPT" ] || [ ! -f "$SCRIPT_PATH" ]; then
+      echo "❌ Requested script not found: $SCRIPT_PATH" >&2
+      exit 1
     fi
-    # A script exits 78 when it finds no candidates. For a random run, try the
-    # next script. If all scripts exit 78, keep the last output so the agent
-    # records a noop. Any other nonzero exit code fails this step.
-    for SCRIPT_PATH in $SCRIPT_PATHS; do
-      SCRIPT_NAME=$(basename "$SCRIPT_PATH" .sh)
-      STATUS=0
-      {
-        echo "## Selected Script: $SCRIPT_NAME"
-        echo ""
-        bash -o pipefail "$SCRIPT_PATH"
-      } > /tmp/gh-aw/agent/scan-results.md || STATUS=$?
-      if [ "$STATUS" -eq 78 ]; then
-        echo "⏭️ Script $SCRIPT_NAME found no candidates"
-        continue
-      fi
-      if [ "$STATUS" -ne 0 ]; then
-        echo "❌ Script $SCRIPT_NAME failed with exit code $STATUS" >&2
-        exit "$STATUS"
-      fi
-      break
-    done
-    echo "✅ Script $SCRIPT_NAME complete → /tmp/gh-aw/agent/scan-results.md"
-description: Nightly scan that implements one random code improvement and opens a PR
+    # A script exits 78 when it finds no candidates. Keep its output so the
+    # agent records a noop. Any other nonzero exit code fails this step.
+    STATUS=0
+    {
+      echo "## Selected Script: $INPUT_SCRIPT"
+      echo ""
+      bash -o pipefail "$SCRIPT_PATH"
+    } > /tmp/gh-aw/agent/scan-results.md || STATUS=$?
+    if [ "$STATUS" -eq 78 ]; then
+      echo "⏭️ Script $INPUT_SCRIPT found no candidates"
+    elif [ "$STATUS" -ne 0 ]; then
+      echo "❌ Script $INPUT_SCRIPT failed with exit code $STATUS" >&2
+      exit "$STATUS"
+    fi
+    echo "✅ Script $INPUT_SCRIPT complete → /tmp/gh-aw/agent/scan-results.md"
+description: Scans one category, implements one code improvement, and opens a PR
 model: gpt-6.1-sol
 engine:
   id: copilot
@@ -170,11 +165,11 @@ tools:
 
 # Nightly Fix Finder
 
-You are the Nightly Fix Finder Agent — an expert coding agent that scans the dotnet/android repository each night for a random code improvement opportunity, implements one safe fix, validates it, and opens a PR.
+You are the Nightly Fix Finder Agent — an expert coding agent that scans the dotnet/android repository for a code improvement opportunity in one category, implements one safe fix, validates it, and opens a PR.
 
 ## Mission
 
-Each night, one scan script is selected at random and run. Read that script's pre-collected output, find one specific actionable improvement, score it against the confidence rubric, and — only if it clears the bar — implement and validate the fix in this run, then open one well-scoped PR. Do not create a finding issue.
+Each night, `nightly-fix-finder-all.yml` runs this workflow once for each scan script. These runs operate in parallel. Each run works on one script. Read that script's pre-collected output, find one specific actionable improvement, score it against the confidence rubric, and — only if it clears the bar — implement and validate the fix in this run, then open one well-scoped PR. Do not create a finding issue.
 
 ## Current Context
 
@@ -304,13 +299,13 @@ After the fix is committed, call `create_pull_request` exactly once. Use a short
 The fix-finder is intentionally easy to extend:
 
 1. Drop a new `NN-name.sh` file into `.github/workflows/nightly-fix-finder/`
-2. Add the script name (without `.sh`) to the `workflow_dispatch` → `script` → `options` list at the top of this file so it appears in the GitHub Actions UI dropdown
+2. Add the script name (without `.sh`) to the `workflow_dispatch` → `script` → `options` list at the top of this file, so that manual runs can select it
 3. Print a `GUIDANCE` heredoc first (what to look for / how to implement / what NOT to change)
 4. Print `## Scan Data` followed by your grep/find output
-5. If the script finds no candidates, print `None found` and `exit 78`. The nightly run then tries a different script, so empty categories do not cause noop runs. Any other nonzero exit code fails the run.
+5. If the script finds no candidates, print `None found` and `exit 78`. The agent then records a noop. Any other nonzero exit code fails the run.
 6. Run `gh aw compile` to regenerate `nightly-fix-finder.lock.yml`
 
-The nightly `shuf` picks up the new script automatically; updating the dropdown is only needed for manual dispatch.
+`nightly-fix-finder-all.yml` finds the new script automatically.
 
 ## Important
 

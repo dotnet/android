@@ -268,9 +268,8 @@ and always report the outcome (including no-ops and errors) on a tracking issue.
 
 This workflow is intentionally skill-agnostic. Today it only runs `update-androidsdk-packages`, but
 it is designed to grow: once more than one skill is registered, an unselected run (scheduled, or
-manual dispatch with the dropdown left blank) picks one at random, the same way `nightly-fix-finder`
-randomly picks a scan script. Explicitly picking a skill from the `workflow_dispatch` dropdown always
-runs that one.
+manual dispatch with the dropdown left blank) picks one at random. Explicitly picking a skill from
+the `workflow_dispatch` dropdown always runs that one.
 
 ## Current Context
 
