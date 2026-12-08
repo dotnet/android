@@ -24,6 +24,7 @@ features add new members next to them.
 | [Default arguments](#default-arguments) | Overloads | |
 | [`suspend` functions](#suspend-functions) | `*Async` methods that return `Task` | `Xamarin.Kotlin.StdLib` |
 | [Data classes](#data-classes) | `Deconstruct` | |
+| [Operator functions](#operator-functions) | C# operators and indexers | |
 | [Extension functions](#extension-functions) | C# extension methods | |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
@@ -593,6 +594,125 @@ components. It starts at the latest `api-since` and ends at the earliest
 No `Deconstruct` is generated when a component is missing, not public, or
 returns `void`; when the parameter names are not valid C# identifiers or are
 the same; or when the class already has a member named `Deconstruct`.
+
+## Operator functions
+
+A Kotlin `operator fun` is bound as a normal method. The binding also adds a C#
+operator or indexer that calls the method, so C# can use the same syntax as
+Kotlin.
+
+<table>
+<thead><tr><th>Kotlin</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```kotlin
+class Vec(val x: Int, val y: Int) {
+    operator fun plus(other: Vec) = Vec(x + other.x, y + other.y)
+    operator fun times(factor: Int) = Vec(x * factor, y * factor)
+    operator fun unaryMinus() = Vec(-x, -y)
+    operator fun not() = x == 0 && y == 0
+    operator fun compareTo(other: Vec) =
+        (x * x + y * y).compareTo(other.x * other.x + other.y * other.y)
+
+    private val tags = arrayOfNulls<String>(2)
+    operator fun get(index: Int): String? = tags[index]
+    operator fun set(index: Int, value: String?) { tags[index] = value }
+}
+
+val v = -(Vec(1, 2) + Vec(3, 4)) * 2
+val zero = !Vec(0, 0)
+val less = Vec(1, 0) < Vec(0, 2)
+v[1] = "one"
+val tag = v[1]
+```
+
+</td>
+<td>
+
+```csharp
+var v = -(new Vec (1, 2) + new Vec (3, 4)) * 2;
+var zero = !new Vec (0, 0);
+var less = new Vec (1, 0) < new Vec (0, 2);
+v [1] = "one";
+var tag = v [1];
+
+// The methods are still available:
+var sum = new Vec (1, 2).Plus (new Vec (3, 4));
+var same = v.Get (1);
+```
+
+</td>
+</tr></tbody>
+</table>
+
+The generator adds these members to `Vec`. They call the bound methods
+(`Plus`, `Times`, `CompareTo`, `Get`, `Set`, and so on):
+
+```csharp
+public static bool operator < (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.CompareTo (right) < 0;
+}
+
+// operator >, <= and >= are the same, with a different comparison.
+
+public static bool operator ! (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.Not ();
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator + (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.Plus (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator * (global::Net.Dot.Android.Test.Kotlin.Vec left, int right)
+{
+	return left.Times (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator - (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.UnaryMinus ();
+}
+
+public string this [int index] {
+	get { return this.Get (index); }
+	set { this.Set (index, value); }
+}
+```
+
+| Kotlin | C# |
+|---|---|
+| `plus`, `minus`, `times`, `div`, `rem` with 1 parameter | `+`, `-`, `*`, `/`, `%` |
+| `unaryPlus`, `unaryMinus`, `not` | unary `+`, `-`, `!` |
+| `compareTo` that returns `Int` | `<`, `>`, `<=`, `>=` |
+| `get` with 1 or more parameters | indexer `get` |
+| `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
+
+Operators and indexers retain deprecation and opt-in diagnostics from their
+Kotlin functions. If an indexer's getter and setter have different opt-in
+markers, the indexer gets a combined diagnostic ID (see [Annotations](#annotations)).
+
+### Limitations
+
+These operators stay methods only:
+
+- Extension operators, for example `operator fun Vec.plus(other: Vec)`. A C#
+  operator must be declared in one of its operand types.
+- Operators of interfaces and value classes.
+- Overrides, also of Java or interface methods. If the base class has the
+  operator, it calls the virtual method, so the override is used.
+- Operators that have no C# equivalent, for example `contains`, `invoke`,
+  `rangeTo`, `inc`, `dec`, `iterator`, and `plusAssign`.
+- `set` without a matching `get`, or with a return value.
+- An indexer when the class already has a member named `Item`, when a base
+  class has a `get` method, or when an index parameter is named `value`.
+- Operators that use an obsolete type, when the class is not obsolete.
+
+`compareTo` does not add `==` or `!=`, because `Equals` can give a different
+result.
 
 ## Extension functions
 

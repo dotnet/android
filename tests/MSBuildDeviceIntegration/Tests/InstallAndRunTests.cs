@@ -2492,7 +2492,7 @@ namespace UnnamedProject
 				}
 			};
 
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (proj.TargetFramework, apiLevel));
 
 			proj.MainActivity = proj.DefaultMainActivity
 				.Replace ("//${AFTER_ONCREATE}", """
@@ -2539,7 +2539,7 @@ namespace UnnamedProject
 				}
 			};
 			proj.SetRuntime (runtime);
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (targetFramework, apiLevel));
 
 			if (enablePreviewFeatures) {
 				proj.SetProperty ("EnablePreviewFeatures", "true");
@@ -2576,18 +2576,24 @@ namespace UnnamedProject
 			Assert.IsTrue(didLaunch, "Activity should have started.");
 		}
 
-		static Import CreateAndroidTargetingPackAssertion (string apiLevel)
+		static Import CreateAndroidReferencePackageAssertion (string targetFramework, string apiLevel)
 		{
+			// net11.0 uses the Microsoft.Android.Ref.[API] targeting pack; net12.0 uses the Microsoft.Android.net12.0.Ref.[API] NuGet
+			string latest = XABuildConfig.LatestDotNetTargetFramework;
+			string packageId = targetFramework.StartsWith (latest, StringComparison.Ordinal) ?
+				$"Microsoft.Android.{latest}.Ref.{apiLevel}" :
+				$"Microsoft.Android.Ref.{apiLevel}";
 			return new Import (() => "Directory.Build.targets") {
 				TextContent = () => $"""
 <Project>
-	<Target Name="_AssertAndroidTargetingPack" BeforeTargets="ResolveFrameworkReferences">
+	<Target Name="_AssertAndroidReferencePackage" AfterTargets="ResolveAssemblyReferences">
 		<ItemGroup>
-			<_AndroidKnownFrameworkReference Include="@(KnownFrameworkReference)" Condition=" '%(Identity)' == 'Microsoft.Android' " />
+			<_MonoAndroidReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Mono.Android' " />
+			<_ExpectedMonoAndroidReference Include="@(_MonoAndroidReference)" Condition=" $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('{packageId.ToLowerInvariant ()}')) " />
 		</ItemGroup>
 		<Error
-			Condition=" '%(_AndroidKnownFrameworkReference.TargetingPackName)' != 'Microsoft.Android.Ref.{apiLevel}' "
-			Text="Expected Microsoft.Android.Ref.{apiLevel}, but selected '%(_AndroidKnownFrameworkReference.TargetingPackName)'." />
+			Condition=" '@(_ExpectedMonoAndroidReference)' == '' "
+			Text="Expected Mono.Android from {packageId}, but selected '@(_MonoAndroidReference)'." />
 	</Target>
 </Project>
 """
@@ -3111,6 +3117,8 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			builder.Save (proj);
 
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			// `dotnet run` only finds DeployToDevice from the Microsoft.Android NuGet after restore: https://github.com/dotnet/sdk/issues/57403
+			Assert.IsTrue (dotnet.Restore (), "`dotnet restore` should succeed");
 			Assert.IsTrue (dotnet.Run (noBuild: false, parameters: new [] { "-e", "DOTNET_RUN_FOO=TestValue123", "-e", "DOTNET_RUN_BAR=AnotherValue456" }), "`dotnet run` should succeed");
 
 			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
@@ -3710,6 +3718,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				IsRelease = runtime == AndroidRuntime.NativeAOT,
 			};
 			proj.SetProperty ("OutputType", "Exe");
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.SetRuntime (runtime);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
@@ -3899,6 +3908,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			proj.SetProperty ("OutputType", "Exe");
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.PackageReferences.Add (new Package { Id = "BenchmarkDotNet", Version = "0.15.8" });
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
 				TextContent = () => """

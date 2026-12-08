@@ -200,8 +200,9 @@ steps:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
+        # Do not leave host-side build servers for the sandboxed agent to reuse.
         DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
-          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
+          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj --disable-build-servers -v:minimal
       fi
 description: Weekly (or on-demand) runner that executes a selectable repository Copilot skill end to end, opens a PR for validated changes, and always reports outcome/errors on a tracking issue
 model: gpt-6.1-sol

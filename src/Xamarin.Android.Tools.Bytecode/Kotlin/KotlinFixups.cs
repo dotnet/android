@@ -401,6 +401,12 @@ namespace Xamarin.Android.Tools.Bytecode
 			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
 				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
 
+			// Only member operators: an extension operator (`operator fun Foo.plus`) is a static
+			// method of another class, so it cannot be a C# operator of `Foo`.
+			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsOperator) && !metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
+					metadata.ReceiverType is null && start == 0 && !method.AccessFlags.HasFlag (MethodAccessFlags.Static))
+				method.KotlinOperator = metadata.Name;
+
 			// Recover the unmangled Kotlin source-level name when the Kotlin
 			// compiler mangled the JVM name for inline-class binary compat
 			// (e.g. JVM name `tint-Rn_QMJI`, Kotlin name `tint`). The generator

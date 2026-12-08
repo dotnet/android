@@ -74,6 +74,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// Kotlin puts property annotations there, not on the getter and setter.
 		public  MethodInfo?         KotlinAnnotationsHolder { get; set; }
 
+		// Kotlin name of an `operator fun` member, for example `plus` or `get`.
+		public  string?             KotlinOperator { get; set; }
+
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
 			ConstantPool    = constantPool;

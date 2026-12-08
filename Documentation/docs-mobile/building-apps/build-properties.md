@@ -266,6 +266,35 @@ including the list of file extensions to leave uncompressed.
 This property is only relevant if
 [`$(AndroidPackageFormat)`](#androidpackageformat) is set to `aab`.
 
+To compress native libraries in APKs generated from an app bundle, set this
+property to a JSON configuration file:
+
+```xml
+<PropertyGroup>
+  <AndroidBundleConfigurationFile>BundleConfig.json</AndroidBundleConfigurationFile>
+</PropertyGroup>
+```
+
+In `BundleConfig.json`, disable the native library uncompression optimization:
+
+```json
+{
+  "optimizations": {
+    "uncompress_native_libraries": {
+      "enabled": false
+    }
+  }
+}
+```
+
+This makes `bundletool` compress native libraries and set
+`android:extractNativeLibs="true"` in the generated APKs, so Android extracts
+the libraries at installation. Do not include `.so` in
+`$(AndroidStoreUncompressedFileExtensions)` or set
+`android:extractNativeLibs="false"` in the merged manifest when using this
+configuration. The latter setting automatically adds `.so` to the uncompressed
+file extensions.
+
 [bundle-config-format]: https://developer.android.com/studio/build/building-cmdline#bundleconfig
 
 ## AndroidBundleToolExtraArgs
@@ -2076,21 +2105,9 @@ Java project structure.
 
 ## MonoSymbolArchive
 
-> [!NOTE]
-> This was a legacy MSBuild property from Xamarin.Android. Not available in .NET 6+.
-
-A boolean property that controls
-whether `.mSYM` artifacts are created for later use with
-`mono-symbolicate`, to extract &ldquo;real&rdquo; filename and line
-number information from Release stack traces.
-
-This is True by default for &ldquo;Release&rdquo; apps which have
-debugging symbols enabled:
-[`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk) is True,
-[`$(DebugSymbols)`](#debugsymbols)
- is True, and
-[`$(Optimize)`](/visualstudio/msbuild/common-msbuild-project-properties)
-is True.
+Removed in .NET 6. This legacy Xamarin.Android property controlled
+whether `.mSYM` artifacts were created for use with `mono-symbolicate`
+to extract source file and line information from Release stack traces.
 
 ## PublishReadyToRun
 
