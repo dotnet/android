@@ -297,6 +297,35 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void CovariantReturn_AbstractPropertyWithInterfaceReturn ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Result' static='false' visibility='public' jni-signature='Lexample/Result;' />
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml).Output;
+
+			Assert.Contains ("public override Java.Lang.Object Value {", output);
+			Assert.Contains ("GetObject<Example.IResult> (__rm.Handle", output);
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Example {\n" + output + "\ndelegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);\n}";
+			Compiler.CompileSources ([source], out var hasErrors, out var compilerOutput, out _, allowWarnings: true);
+			Assert.IsFalse (hasErrors, compilerOutput);
+		}
+
+		[TestMethodAttribute]
 		public void ManagedOverrideMethod_Virtual ()
 		{
 			var xml = @"<api>

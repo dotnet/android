@@ -327,6 +327,7 @@ namespace MonoDroid.Generation
 			method_overrides_fixed = true;
 			GetBaseGen (opt)?.FixupMethodOverrides (opt);
 
+			FixupAbstractPropertyReturnTypes (opt);
 			PreserveShippedReturnTypes (opt);
 
 			// Process regular methods (non-static, non-interface default methods)
@@ -569,6 +570,30 @@ namespace MonoDroid.Generation
 							prop_hash.Add (name, property);
 						}
 					}
+					break;
+				}
+			}
+		}
+
+		void FixupAbstractPropertyReturnTypes (CodeGenerationOptions opt)
+		{
+			if (this is not ClassGen)
+				return;
+
+			foreach (var property in Properties) {
+				if (property.Getter == null || property.Setter != null || property.Getter.IsStatic)
+					continue;
+
+				for (var baseType = GetBaseGen (opt); baseType != null; baseType = baseType.GetBaseGen (opt)) {
+					var baseProperty = baseType.Properties.FirstOrDefault (p =>
+						p.Getter != null && p.Setter == null &&
+						p.AdjustedName == property.AdjustedName &&
+						p.Getter.Visibility == property.Getter.Visibility);
+					if (baseProperty == null)
+						continue;
+
+					if (baseProperty.Getter.IsAbstract && CanReturnBaseType (property.Getter, baseProperty.Getter))
+						property.Getter.RetVal.SetManagedType (baseProperty.Getter.RetVal.FullName);
 					break;
 				}
 			}
