@@ -526,7 +526,7 @@ namespace Xamarin.Android.Build.Tests
 
 		static string GetExpectedCommandLineToolsVersion ()
 		{
-			string propsPath = Path.Combine (XABuildPaths.TestAssemblyOutputDirectory, "Xamarin.Installer.Common.props");
+			string propsPath = Path.Combine (AppContext.BaseDirectory, "Xamarin.Installer.Common.props");
 			var doc = XDocument.Load (propsPath);
 			string version = doc.Descendants (MSBuildXmlns + "AndroidCommandLineToolsVersion").FirstOrDefault ()?.Value?.Trim () ?? "";
 			Assert.IsFalse (string.IsNullOrEmpty (version), $"AndroidCommandLineToolsVersion was not found in '{propsPath}'.");
