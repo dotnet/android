@@ -16,10 +16,6 @@
     <DefineConstants>$(DefineConstants);HAVE_CECIL;XABT_MANIFEST_EXTENSIONS</DefineConstants>
     <AndroidGeneratedClassDirectory Condition=" '$(AndroidGeneratedClassDirectory)' == '' ">..\..\src\Mono.Android\obj\$(Configuration)\$(DotNetTargetFramework)\android-$(AndroidLatestStablePlatformId)\mcw</AndroidGeneratedClassDirectory>
     <!--
-      CS8632 - Legacy task source uses nullable annotations while flow analysis remains in the historical context.
-    -->
-    <NoWarn>$(NoWarn);CS8632</NoWarn>
-    <!--
       CA1310 - Imported/linker task code retains the established culture-sensitive comparison overloads.
       CA1305 - Legacy task and generated-source formatting preserves existing behavior.
     -->

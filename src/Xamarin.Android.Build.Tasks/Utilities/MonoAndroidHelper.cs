@@ -47,6 +47,7 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
+#nullable enable
 		public static int RunProcess (string command, string arguments, TaskLoggingHelper log, DataReceivedEventHandler? onOutput = null, DataReceivedEventHandler? onError = null, CancellationToken? cancellationToken = null, Action? cancelTask = null, bool logWarningOnFailure = true)
 		{
 			return RunProcess ("Running process", command, arguments, log, onOutput, onError, cancellationToken, cancelTask, logWarningOnFailure);
@@ -118,6 +119,7 @@ namespace Xamarin.Android.Tasks
 				proc.Close ();
 			}
 		}
+#nullable disable
 
 		// Path which contains OS-specific binaries; formerly known as $prefix/bin
 		internal static string GetOSBinPath ()
@@ -394,15 +396,17 @@ namespace Xamarin.Android.Tasks
 			return apiLevel;
 		}
 
+#nullable enable
 		public static string GetAssemblyRid (ITaskItem asmItem)
 		{
 			string? abi = asmItem.GetMetadata ("RuntimeIdentifier");
-			if (String.IsNullOrEmpty (abi)) {
+			if (abi.IsNullOrEmpty ()) {
 				throw new InvalidOperationException ($"Internal error: assembly '{asmItem}' lacks RuntimeIdentifier metadata");
 			}
 
 			return abi;
 		}
+#nullable disable
 
 		public static AndroidTargetArch GetRequiredValidArchitecture (ITaskItem item)
 		{
@@ -431,12 +435,14 @@ namespace Xamarin.Android.Tasks
 			};
 		}
 
+#nullable enable
 		public static string QuoteFileNameArgument (string? fileName)
 		{
 			var builder = new CommandLineBuilder ();
 			builder.AppendFileNameIfNotNull (fileName);
 			return builder.ToString ();
 		}
+#nullable disable
 
 		public static object GetProjectBuildSpecificTaskObjectKey (object key, string workingDirectory, string intermediateOutputPath) => (key, workingDirectory, intermediateOutputPath);
 
