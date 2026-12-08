@@ -68,7 +68,8 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 					return false;
 				} catch (Exception e) when (e is HttpRequestException or IOException or TimeoutException or OperationCanceledException) {
 					if (!IsRetriable (e) || attempt >= Retries) {
-						Log.LogErrorFromException (new IOException ($"Could not download '{SourceUrl}' to '{destination}': {e.Message}", e));
+						Log.LogDebugMessage ("{0}", e);
+						Log.LogCodedError ("XA6100", Properties.Resources.XA6100, SourceUrl, destination, e.Message);
 						return false;
 					}
 					Log.LogMessage (MessageImportance.High, "Download failed: {0}. Retrying '{1}' in {2} ms (retry {3} of {4}).",

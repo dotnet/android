@@ -296,6 +296,8 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 
 ## XA6xxx: Internal tools
 
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
+
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 
 Exceptions that have not been gracefully handled yet.  Ideally these will be fixed or replaced with better errors in the future.
