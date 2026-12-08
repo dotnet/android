@@ -692,8 +692,9 @@ public string this [int index] {
 | `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
 
 Operators and indexers retain deprecation and opt-in diagnostics from their
-Kotlin functions. If an indexer's getter and setter have different opt-in
-markers, the indexer gets a combined diagnostic ID (see [Annotations](#annotations)).
+Kotlin functions. An indexer's getter and setter keep their own opt-in markers,
+so reading requires only the getter's opt-in and writing requires only the
+setter's opt-in (see [Annotations](#annotations)).
 
 ### Limitations
 

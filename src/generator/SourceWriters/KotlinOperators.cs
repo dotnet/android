@@ -128,14 +128,15 @@ namespace generator.SourceWriters
 					PropertyType = new TypeReferenceWriter (return_type),
 					HasGet = true,
 				};
-				SourceWriterExtensions.AddExperimental (w.Attributes, getter, setter);
 				var args = string.Join (", ", names);
 				w.GetBody.Add ($"return this.{getter.AdjustedName} ({args});");
 				AddAttributes (w.GetterAttributes, getter, opt);
+				SourceWriterExtensions.AddExperimental (w.GetterAttributes, getter);
 				if (setter != null) {
 					w.HasSet = true;
 					w.SetBody.Add ($"this.{setter.AdjustedName} ({args}, value);");
 					AddAttributes (w.SetterAttributes, setter, opt);
+					SourceWriterExtensions.AddExperimental (w.SetterAttributes, setter);
 				}
 				writer.Properties.Add (w);
 			}

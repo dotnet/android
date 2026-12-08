@@ -39,3 +39,12 @@ class AnnotatedOperatorVector {
     @ExperimentalLayoutApi
     operator fun set(index: Int, value: Int) { items[index] = value }
 }
+
+class SetterExperimentalIndexVector {
+    private val items = IntArray(4)
+
+    operator fun get(index: Int) = items[index]
+
+    @ExperimentalLayoutApi
+    operator fun set(index: Int, value: Int) { items[index] = value }
+}
