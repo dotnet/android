@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.ProjectTools;
 using System.IO;
@@ -45,11 +46,11 @@ namespace Xamarin.Android.Build.Tests
 
 			};
 			using (var b = CreateApkBuilder (Path.Combine (path, proj.ProjectName))) {
-				Assert.IsTrue (b.Build (proj), string.Format ("{0} should have built successfully.", proj.ProjectName));
+				Assert.IsTrue (b.Build (proj), string.Format (CultureInfo.InvariantCulture, "{0} should have built successfully.", proj.ProjectName));
 				using (var apk = ZipHelper.OpenZip (Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "android", "bin", "packaged_resources"))) {
 					var item = "assets/asset3.txt";
 					var data = ZipHelper.ReadFileFromZip (apk, item);
-					Assert.IsNotNull (data, string.Format ("{0} should be in the apk.", item));
+					Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "{0} should be in the apk.", item));
 					var text = Encoding.ASCII.GetString (data).Trim ();
 					Assert.AreEqual ("Asset3", text, $"The Contents of {item} should be \"Asset3\" but was {text}");
 				}
@@ -108,25 +109,25 @@ namespace Xamarin.Android.Build.Tests
 			};
 			proj.References.Add (new BuildItem ("ProjectReference", "..\\Library1\\Library1.csproj"));
 			using (var libb = CreateDllBuilder (Path.Combine (projectPath, libproj.ProjectName))) {
-				Assert.IsTrue (libb.Build (libproj), string.Format ("{0} should have built successfully.", libproj.ProjectName));
+				Assert.IsTrue (libb.Build (libproj), string.Format (CultureInfo.InvariantCulture, "{0} should have built successfully.", libproj.ProjectName));
 				using (var b = CreateApkBuilder (Path.Combine (projectPath, proj.ProjectName))) {
-					Assert.IsTrue (b.Build (proj), string.Format ("{0} should have built successfully.", proj.ProjectName));
+					Assert.IsTrue (b.Build (proj), string.Format (CultureInfo.InvariantCulture, "{0} should have built successfully.", proj.ProjectName));
 					using (var apk = ZipHelper.OpenZip (Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk"))) {
 						foreach (var a in libproj.OtherBuildItems.Where (x => x is AndroidItem.AndroidAsset)) {
 							var item = a.Include ().ToLower ().Replace ("\\", "/");
 							if (item.EndsWith ("/", StringComparison.Ordinal))
 								continue;
 							var data = ZipHelper.ReadFileFromZip (apk, item);
-							Assert.IsNotNull (data, string.Format ("{0} should be in the apk.", item));
-							Assert.AreEqual (a.TextContent (), Encoding.ASCII.GetString (data), string.Format ("The Contents of {0} should be \"{1}\"", item, a.TextContent ()));
+							Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "{0} should be in the apk.", item));
+							Assert.AreEqual (a.TextContent (), Encoding.ASCII.GetString (data), string.Format (CultureInfo.InvariantCulture, "The Contents of {0} should be \"{1}\"", item, a.TextContent ()));
 						}
 						foreach (var a in proj.OtherBuildItems.Where (x => x is AndroidItem.AndroidAsset)) {
 							var item = a.Include ().ToLower ().Replace ("\\", "/");
 							if (item.EndsWith ("/", StringComparison.Ordinal))
 								continue;
 							var data = ZipHelper.ReadFileFromZip (apk, item);
-							Assert.IsNotNull (data, string.Format ("{0} should be in the apk.", item));
-							Assert.AreEqual (a.TextContent (), Encoding.ASCII.GetString (data), string.Format ("The Contents of {0} should be \"{1}\"", item, a.TextContent ()));
+							Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "{0} should be in the apk.", item));
+							Assert.AreEqual (a.TextContent (), Encoding.ASCII.GetString (data), string.Format (CultureInfo.InvariantCulture, "The Contents of {0} should be \"{1}\"", item, a.TextContent ()));
 						}
 					}
 					Directory.Delete (Path.Combine (Root, projectPath), recursive: true);

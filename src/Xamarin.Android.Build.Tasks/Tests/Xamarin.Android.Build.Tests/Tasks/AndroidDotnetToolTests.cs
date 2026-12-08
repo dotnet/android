@@ -5,6 +5,7 @@ using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -105,7 +106,7 @@ namespace Xamarin.Android.Build.Tests
 			var result = Process.RunAndCaptureText (startInfo, TimeSpan.FromSeconds (15));
 			bool stillRunning = false;
 			if (File.Exists (pidFile)) {
-				int pid = int.Parse (File.ReadAllText (pidFile));
+				int pid = int.Parse (File.ReadAllText (pidFile), CultureInfo.InvariantCulture);
 				try {
 					using var process = Process.GetProcessById (pid);
 					stillRunning = !process.HasExited;
@@ -155,7 +156,7 @@ namespace Xamarin.Android.Build.Tests
 					RedirectStandardError = true,
 					InheritedHandles = [handle],
 				};
-				startInfo.Environment ["PROBE_FD"] = handle.DangerousGetHandle ().ToInt64 ().ToString ();
+				startInfo.Environment ["PROBE_FD"] = handle.DangerousGetHandle ().ToInt64 ().ToString (CultureInfo.InvariantCulture);
 				return startInfo;
 			}
 
@@ -251,7 +252,7 @@ namespace Xamarin.Android.Build.Tests
 			startInfo.Environment ["ADB_ARGUMENTS_FILE"] = argumentsFile;
 			var result = Process.RunAndCaptureText (startInfo, TimeSpan.FromSeconds (15));
 			Assert.AreEqual (0, result.ExitStatus.ExitCode, result.StandardError);
-			var expected = new List<string> { "shell", "am", "instrument", "-w", "-r", "-e", "argc", args.Length.ToString () };
+			var expected = new List<string> { "shell", "am", "instrument", "-w", "-r", "-e", "argc", args.Length.ToString (CultureInfo.InvariantCulture) };
 			for (int i = 0; i < args.Length; i++)
 				expected.AddRange (["-e", $"arg{i}", $"'{Convert.ToBase64String (Encoding.UTF8.GetBytes (args [i]))}'"]);
 			expected.Add ("test/test");
