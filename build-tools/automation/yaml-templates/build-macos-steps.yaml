@@ -11,6 +11,9 @@ parameters:
   use1ESTemplate: true
   # Set to false on persistent agents (e.g. AcesShared) that keep $HOME/android-archives between runs
   useAndroidArchivesCache: true
+  # Trial: build the PR base first, then the PR incrementally, and select test
+  # stages from the build outputs that changed. See select-test-stages.cs.
+  selectTestsFromOutputs: false
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -46,6 +49,49 @@ steps:
     xaSourcePath: ${{ parameters.xaSourcePath }}
     useCache: ${{ parameters.useAndroidArchivesCache }}
 
+# Trial: build the PR base so the PR build below is incremental and its
+# changed outputs can be diffed. Any failure here only disables the selection.
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - bash: |
+      set -uo pipefail
+      state="$(Agent.TempDirectory)/select-tests"
+      rm -rf "$state" && mkdir -p "$state"
+      if [[ "$BUILD_SOURCEBRANCH" != refs/pull/*/merge ]]; then
+        echo "Not a PR merge build; skipping the base build."
+        exit 0
+      fi
+      parents=($(git cat-file -p HEAD | awk '/^parent /{ print $2 }'))
+      if [[ ${#parents[@]} -ne 2 ]]; then
+        echo "##vso[task.logissue type=warning]HEAD is not a PR merge commit; test stages will not be selected from build outputs."
+        exit 0
+      fi
+      base="${parents[0]}"
+      if ! git cat-file -e "$base^{tree}" 2>/dev/null && ! git fetch --no-tags --depth=1 origin "$base"; then
+        echo "##vso[task.logissue type=warning]Could not fetch PR base $base; test stages will not be selected from build outputs."
+        exit 0
+      fi
+
+      git update-index -q --refresh
+      # Swap only the working tree, keeping HEAD so version numbers match the PR build.
+      # read-tree updates just the differing files, so restoring the PR gives them newer timestamps.
+      restore() {
+        set -e
+        git read-tree --reset -u HEAD
+        git submodule update --init --recursive
+      }
+      if git read-tree --reset -u "$base" && git submodule update --init --recursive &&
+          make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}' &&
+          dotnet run build-tools/automation/select-test-stages.cs hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/base-outputs.txt"; then
+        echo "$base" > "$state/base-sha"
+      else
+        echo "##vso[task.logissue type=warning]The PR base build failed; test stages will not be selected from build outputs."
+      fi
+      restore
+    workingDirectory: ${{ parameters.xaSourcePath }}
+    displayName: build PR base for test selection
+    env:
+      AndroidSdkInstallEmulator: false
+
 # Prepare and Build everything
 - script: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
   workingDirectory: ${{ parameters.xaSourcePath }}
@@ -54,6 +100,28 @@ steps:
   env:
     # The build agent never boots an emulator; skip the emulator and system image archives
     AndroidSdkInstallEmulator: false
+
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - bash: |
+      set -uo pipefail
+      state="$(Agent.TempDirectory)/select-tests"
+      stages=(RunPackageTests RunMSBuildTests RunMSBuildDeviceTests RunToolsTests)
+      runAll() {
+        echo "$1; running all test stages."
+        for s in "${stages[@]}"; do echo "##vso[task.setvariable variable=$s;isOutput=true]true"; done
+        exit 0
+      }
+      [[ -s "$state/base-sha" && -s "$state/base-outputs.txt" ]] || runAll "No PR base build outputs (see the base build step)"
+      base="$(cat "$state/base-sha")"
+      dotnet run build-tools/automation/select-test-stages.cs hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/head-outputs.txt" ||
+        runAll "##vso[task.logissue type=warning]Could not hash the PR build outputs"
+      git diff --no-renames --name-only -z "$base" HEAD > "$state/changed-paths" ||
+        runAll "##vso[task.logissue type=warning]Could not calculate the PR diff"
+      dotnet run build-tools/automation/select-test-stages.cs outputs "$state/base-outputs.txt" "$state/head-outputs.txt" < "$state/changed-paths" ||
+        runAll "##vso[task.logissue type=warning]Test stage selection from build outputs failed"
+    workingDirectory: ${{ parameters.xaSourcePath }}
+    name: select_tests
+    displayName: select test stages from changed build outputs
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

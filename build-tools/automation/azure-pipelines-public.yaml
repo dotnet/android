@@ -198,6 +198,7 @@ stages:
         use1ESTemplate: false
         # AcesShared agents keep $HOME/android-archives between runs
         useAndroidArchivesCache: false
+        selectTestsFromOutputs: true
 
 # Windows Build Stage
 - stage: win_build_test
@@ -273,7 +274,7 @@ stages:
       dependsOn:
       - classify_changes
       - mac_build
-      condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunPackageTests'], 'false'))
+      condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunPackageTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunPackageTests'], 'false'))
 
 # Linux Tests Stage
 - stage: linux_tests
@@ -282,7 +283,7 @@ stages:
   - classify_changes
   - mac_build
   - linux_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'))
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'))
   jobs:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
@@ -382,7 +383,7 @@ stages:
   dependsOn:
   - classify_changes
   - mac_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'))
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'))
   jobs:
   - job: mac_msbuild_tests
     strategy:
@@ -490,7 +491,7 @@ stages:
   dependsOn:
   - classify_changes
   - mac_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildDeviceTests'], 'false'))
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildDeviceTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildDeviceTests'], 'false'))
   jobs:
   - job: mac_dotnetdevice_tests
     strategy:

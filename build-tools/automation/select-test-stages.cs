@@ -9,9 +9,15 @@
 // emits `RunXxxTests` output variables for the `classify_changes` stage. Paths
 // without a rule select every stage (fail open).
 //
-// This is a trial; to roll it back, remove the call in azure-pipelines-public.yaml.
+// The mac build additionally builds the PR base, then the PR incrementally, and
+// uses the `hash` and `outputs` modes to select stages from the build outputs
+// that actually changed. Test stages run only when both selections ask for them.
 //
-//   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs
+// This is a trial; to roll it back, remove the call in azure-pipelines-public.yaml
+// and set `selectTestsFromOutputs: false` for the mac build.
+//
+//   git diff --name-only -z HEAD^1 HEAD |//   dotnet run build-tools/automation/select-test-stages.cs hash bin Release TestRelease > base.txt
+//   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs outputs base.txt head.txt
 
 using System.Text;
 
@@ -220,43 +226,169 @@ string[] none = [];
 string[] inertFileNames = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md"];
 string[] nonInertMarkers = ["tests/", "Resources/", "TestData/", "build-tools/create-packs/", "Templates/"];
 
-var input = Console.In.ReadToEnd ();
-var paths = input.Split (input.Contains ('\0') ? '\0' : '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+// Build outputs (relative to bin/) and the test targets that consume them.
+// Longest matching prefix wins; outputs without a rule select every stage.
+(string Prefix, string[] Targets, string Reason)[] outputRules = [
+	("Release/", heavy, "SDK, workload packs or provisioned .NET used to build test apps"),
+	("TestRelease/MSBuildDeviceIntegration/", [D], "MSBuildDeviceIntegration"),
+	("TestRelease/TrimmingTests/", [D], "TrimmingTests"),
+	("TestRelease/net11.0/", [H, "aidl"], "dependency of the host test assemblies"),
+	("TestRelease/net11.0/Xamarin.Android.Build.Tests.", [H], "Xamarin.Android.Build.Tests"),
+	("TestRelease/net11.0/Xamarin.Android.Tools.Aidl-Tests.", ["aidl"], "Aidl-Tests"),
+	("TestRelease/Xamarin.Android.Tools.AndroidSdk", ["android_sdk_tools"], "AndroidSdk-Tests"),
+	("TestRelease/net11.0/Java.Interop.Tools.Generator-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Java.Interop.Tools.JavaCallableWrappers-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Java.Interop.Tools.JavaSource-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Java.Interop.Tools.JavaTypeSystem-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Java.Interop.Tools.Maven-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/generator-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Xamarin.Android.Tools.Bytecode-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Xamarin.SourceWriter-Tests.", none, "tested in the build stages"),
+	("TestRelease/net11.0/Xamarin.Android.Tools.ApiXmlAdjuster-Tests.", none, "tested in the build stages"),
+];
 
-var reasons = new Dictionary<string, List<string>> ();
-foreach (var path in paths) {
-	var (prefix, targets, reason) = Classify (path);
-	var why = prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]";
-	foreach (var target in targets) {
-		if (!reasons.TryGetValue (target, out var list))
-			reasons [target] = list = [];
-		if (!list.Contains (why))
-			list.Add (why);
+// Source paths whose effects reach the test stages only through the outputs
+// hashed by `outputs` mode. Everything else (tests/, samples/, build-tools/,
+// external/, test projects under src/, and sources the test stages build or
+// read themselves) is still selected with the path rules above.
+string[] outputOnlySources = ["src/"];
+string[] testTimeSources = [
+	"src/Microsoft.Android.Build.BaseTasks/",
+	"src/Xamarin.Android.Tools.AndroidSdk/",
+	"src/Microsoft.Android.Run/",
+	"src/Xamarin.Installer.Build.Tasks/",
+	"src/androidsdk/",
+	"src/openjdk/",
+	"src/workloads/",
+];
+
+string[] hashExcludedExtensions = [".binlog", ".log"];
+// Workload install records are rewritten with a timestamp by every build.
+string[] hashExcludedDirectories = ["/metadata/workloads/"];
+
+return args switch {
+	[] => SelectFromPaths (ReadPaths (), includeAll: true, outputs: null),
+	["hash", var root, .. var dirs] when dirs.Length > 0 => Hash (root, dirs),
+	["outputs", var baseHashes, var headHashes] => SelectFromPaths (ReadPaths (), includeAll: false, outputs: DiffOutputs (baseHashes, headHashes)),
+	_ => Usage (),
+};
+
+int Usage ()
+{
+	Console.Error.WriteLine ("""
+		Usage:
+		  select-test-stages.cs < changed-paths
+		  select-test-stages.cs hash <bin-dir> <subdir>... > hashes.txt
+		  select-test-stages.cs outputs <base-hashes.txt> <head-hashes.txt> < changed-paths
+		""");
+	return 2;
+}
+
+string[] ReadPaths ()
+{
+	var input = Console.In.ReadToEnd ();
+	return input.Split (input.Contains ('\0') ? '\0' : '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+
+// Prints "<sha256>\t<path relative to root>" for every file under root/dir.
+int Hash (string root, string[] dirs)
+{
+	var files = new List<string> ();
+	foreach (var dir in dirs) {
+		var full = Path.Combine (root, dir);
+		if (Directory.Exists (full))
+			files.AddRange (Directory.EnumerateFiles (full, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
+	}
+	var lines = files
+		.Where (f => !hashExcludedExtensions.Contains (Path.GetExtension (f), StringComparer.OrdinalIgnoreCase))
+		.Where (f => !hashExcludedDirectories.Any (d => f.Replace ('\\', '/').Contains (d, StringComparison.OrdinalIgnoreCase)))
+		.AsParallel ()
+		.Select (f => {
+			using var stream = File.OpenRead (f);
+			return $"{Convert.ToHexStringLower (System.Security.Cryptography.SHA256.HashData (stream))}\t{Path.GetRelativePath (root, f).Replace ('\\', '/')}";
+		})
+		.OrderBy (l => l [65..], StringComparer.Ordinal)
+		.ToList ();
+	foreach (var line in lines)
+		Console.WriteLine (line);
+	return 0;
+}
+
+List<string> DiffOutputs (string baseHashes, string headHashes)
+{
+	var before = Load (baseHashes);
+	var after = Load (headHashes);
+	var changed = after.Where (kv => !before.TryGetValue (kv.Key, out var hash) || hash != kv.Value).Select (kv => kv.Key)
+		.Concat (before.Keys.Where (k => !after.ContainsKey (k)))
+		.Order (StringComparer.Ordinal)
+		.ToList ();
+	Console.WriteLine ($"{changed.Count} of {after.Count} build output(s) changed:");
+	foreach (var path in changed)
+		Console.WriteLine ($"  {path}");
+	return changed;
+
+	static Dictionary<string, string> Load (string file) =>
+		File.ReadLines (file)
+			.Select (l => l.Split ('\t', 2))
+			.ToDictionary (p => p [1], p => p [0], StringComparer.Ordinal);
+}
+
+int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
+{
+	var reasons = new Dictionary<string, List<string>> ();
+	foreach (var path in paths) {
+		if (outputs is not null && IsOutputOnlySource (path))
+			continue;
+		var (prefix, targets, reason) = Classify (path, rules);
+		Add (targets, prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]");
+	}
+	foreach (var output in outputs ?? []) {
+		var (prefix, targets, reason) = Classify (output, outputRules);
+		Add (targets, prefix is null ? $"bin/{output}: unknown build output: fail open" : $"bin/{output}: {reason} [{prefix}]");
+	}
+
+	Console.WriteLine ($"Selected test targets for {paths.Length} changed path(s)" + (outputs is null ? ":" : $" and {outputs.Count} changed build output(s):"));
+	foreach (var target in all) {
+		if (!reasons.TryGetValue (target, out var why))
+			continue;
+		why.Sort (StringComparer.Ordinal);
+		Console.WriteLine ($"  {target}: {why [0]}" + (why.Count > 1 ? $" (+{why.Count - 1} more)" : ""));
+	}
+	foreach (var (variable, targets, description) in stages) {
+		var run = targets.Any (reasons.ContainsKey) ? "true" : "false";
+		Console.WriteLine ($"{variable}={run}: {description}");
+		Console.WriteLine ($"##vso[task.setvariable variable={variable};isOutput=true]{run}");
+	}
+	return 0;
+
+	void Add (string[] targets, string why)
+	{
+		foreach (var target in targets) {
+			if (!reasons.TryGetValue (target, out var list))
+				reasons [target] = list = [];
+			if (!list.Contains (why))
+				list.Add (why);
+		}
 	}
 }
 
-Console.WriteLine ($"Selected test targets for {paths.Length} changed path(s):");
-foreach (var target in all) {
-	if (!reasons.TryGetValue (target, out var why))
-		continue;
-	why.Sort (StringComparer.Ordinal);
-	Console.WriteLine ($"  {target}: {why [0]}" + (why.Count > 1 ? $" (+{why.Count - 1} more)" : ""));
-}
-foreach (var (variable, targets, description) in stages) {
-	var run = targets.Any (reasons.ContainsKey) ? "true" : "false";
-	Console.WriteLine ($"{variable}={run}: {description}");
-	Console.WriteLine ($"##vso[task.setvariable variable={variable};isOutput=true]{run}");
+bool IsOutputOnlySource (string path)
+{
+	path = path.Replace ('\\', '/').TrimStart ('/');
+	return outputOnlySources.Any (p => path.StartsWith (p, StringComparison.Ordinal)) &&
+		!testTimeSources.Any (p => path.StartsWith (p, StringComparison.Ordinal)) &&
+		!path.Contains ("/Tests/", StringComparison.Ordinal);
 }
 
-(string? Prefix, string[] Targets, string Reason) Classify (string path)
+(string? Prefix, string[] Targets, string Reason) Classify (string path, (string Prefix, string[] Targets, string Reason)[] table)
 {
 	path = path.Replace ('\\', '/').TrimStart ('/');
 	var fileName = path [(path.LastIndexOf ('/') + 1)..];
-	if (inertFileNames.Contains (fileName) && !nonInertMarkers.Any (m => (path + "/").Contains (m, StringComparison.Ordinal)))
+	if (table == rules && inertFileNames.Contains (fileName) && !nonInertMarkers.Any (m => (path + "/").Contains (m, StringComparison.Ordinal)))
 		return (fileName, none, "documentation file");
 
 	(string? Prefix, string[] Targets, string Reason) best = (null, everything, "unmatched path: fail open");
-	foreach (var rule in rules) {
+	foreach (var rule in table) {
 		if (path.StartsWith (rule.Prefix, StringComparison.Ordinal) && rule.Prefix.Length > (best.Prefix?.Length ?? -1))
 			best = rule;
 	}
