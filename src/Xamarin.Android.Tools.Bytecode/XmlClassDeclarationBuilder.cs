@@ -130,9 +130,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		static string GetDeprecatedValue (AttributeCollection attributes)
 		{
-			if (attributes.Get<DeprecatedAttribute> () == null)
-				return "not deprecated";
-			return GetForRemovalMessage (attributes) ?? "deprecated";
+			// The class-file `Deprecated` attribute is optional; shrinkers can remove it and keep the annotation.
+			return GetForRemovalMessage (attributes) ??
+				(attributes.Get<DeprecatedAttribute> () == null ? "not deprecated" : "deprecated");
 		}
 
 		// Java 9+ `@Deprecated (forRemoval = true, since = "…")`
