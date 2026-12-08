@@ -31,8 +31,6 @@
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
     <EventSourceSupport>true</EventSourceSupport>
-    <!-- NativeAOT emits an uncoded EventSource/native-library warning for this test app; keep it visible. -->
-    <MSBuildTreatWarningsAsErrors Condition=" '$(PublishAot)' == 'true' ">false</MSBuildTreatWarningsAsErrors>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
