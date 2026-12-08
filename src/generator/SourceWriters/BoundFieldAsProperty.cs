@@ -13,11 +13,13 @@ namespace generator.SourceWriters
 	{
 		readonly Field field;
 		readonly CodeGenerationOptions opt;
+		readonly string membersField;
 
-		public BoundFieldAsProperty (GenBase type, Field field, CodeGenerationOptions opt, bool? isShadow = null)
+		public BoundFieldAsProperty (GenBase type, Field field, CodeGenerationOptions opt, bool? isShadow = null, string membersField = "_members")
 		{
 			this.field = field;
 			this.opt = opt;
+			this.membersField = membersField;
 
 			Name = field.Name;
 
@@ -82,7 +84,7 @@ namespace generator.SourceWriters
 
 			invoke = string.Format (invoke, invokeType);
 
-			writer.WriteLine ($"var __v = {field.Symbol.ReturnCast}_members.{indirect}.{invoke} (__id{(field.IsStatic ? "" : ", this")});");
+			writer.WriteLine ($"var __v = {field.Symbol.ReturnCast}{membersField}.{indirect}.{invoke} (__id{(field.IsStatic ? "" : ", this")});");
 
 			if (invokeType == "Object") {
 				writer.WriteLine ("unsafe {");
@@ -148,7 +150,7 @@ namespace generator.SourceWriters
 				writer.Write ("\t");
 			}
 
-			writer.Write ($"_members.{indirect}.SetValue (__id{(field.IsStatic ? "" : ", this")}, ");
+			writer.Write ($"{membersField}.{indirect}.SetValue (__id{(field.IsStatic ? "" : ", this")}, ");
 
 			writer.WriteLine ($"{(invokeType != "Object" ? arg : "new JniObjectReference (" + arg + ")")});");
 

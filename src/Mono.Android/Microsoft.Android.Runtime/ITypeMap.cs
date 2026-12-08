@@ -20,7 +20,7 @@ interface ITypeMap
 
 	/// <summary>
 	/// Resolves a managed type to its proxy type (the generated type that
-	/// carries the <see cref="JavaPeerProxy"/> attribute).
+	/// carries the <see cref="Java.Interop.JavaPeerProxy"/> attribute).
 	/// </summary>
 	bool TryGetProxyType (Type managedType, [NotNullWhen (true)] out Type? proxyType);
 }
