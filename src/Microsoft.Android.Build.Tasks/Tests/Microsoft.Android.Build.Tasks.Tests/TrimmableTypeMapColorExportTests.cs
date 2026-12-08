@@ -72,7 +72,8 @@ public class TrimmableTypeMapColorExportTests
 
 		var colorMembers = GetColorMemberReferences (peer);
 		string [] expected = !expectColorConversion ? [] : methodName == ".ctor" ? [".ctor"] : [".ctor", "op_Implicit"];
-		CollectionAssert.AreEquivalent (expected, colorMembers);
+		colorMembers.Sort (StringComparer.Ordinal);
+		Assert.AreSequenceEqual (expected, colorMembers);
 	}
 
 	static List<string> GetColorMemberReferences (JavaPeerInfo peer)
