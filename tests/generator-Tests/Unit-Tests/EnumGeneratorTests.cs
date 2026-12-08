@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.Generator.Enumification;
 using MonoDroid.Generation;
@@ -110,24 +111,23 @@ namespace generatortests
 		[TestMethodAttribute]
 		public void ExperimentalAttributeSupport ()
 		{
-			var xml = @"<api>
-			  <package name='java.lang' jni-name='java/lang'>
-			    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
-			  </package>
+			// The opt-in markers are on the Java field and on its type (for example, from the package).
+			var api = XDocument.Parse (@"<api>
 			  <package name='android.app' jni-name='android/app'>
-			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='ActivityManager' static='false' visibility='public' jni-signature='Landroid/app/ActivityManager;'>
-			      <field deprecated='not deprecated' kotlin-opt-in='android.app.ExperimentalApi' final='true' name='RECENT_IGNORE_UNAVAILABLE' jni-signature='Ljava/lang/String;' static='true' transient='false' type='java.lang.String' type-generic-aware='java.lang.String' value='&quot;android.permission.BIND_CHOOSER_TARGET_SERVICE&quot;' visibility='public' volatile='false' />
+			    <class abstract='false' deprecated='not deprecated' final='false' name='ActivityManager' static='false' visibility='public' jni-signature='Landroid/app/ActivityManager;' kotlin-opt-in='android.app.ExperimentalPackageApi'>
+			      <field deprecated='not deprecated' kotlin-opt-in='android.app.ExperimentalFieldApi' final='true' name='RECENT_IGNORE_UNAVAILABLE' jni-signature='I' static='true' type='int' value='1' visibility='public' />
 			    </class>
 			  </package>
-			</api>";
+			</api>");
 
-			var enu = CreateEnum ();
-			var gens = ParseApiDefinition (xml);
+			// A `keep` row: the enum metadata removes the field from api.xml before the generator reads it.
+			var mappings = new EnumMappings (string.Empty, string.Empty, "30", false);
+			var enums = mappings.ParseFieldMappings (new StringReader ("E,10,android/app/ActivityManager.RECENT_IGNORE_UNAVAILABLE,1,Android.App.RecentTaskFlags,WithExcluded,keep"), [], new AndroidSdkVersion (30), new List<KeyValuePair<string, string>> ());
+			mappings.ReadExperimental (enums, api);
 
-			generator.WriteEnumeration (options, enu, gens.ToArray ());
+			generator.WriteEnumeration (options, enums.Single (), gens: null);
 
-			// An enum member keeps the opt-in marker of the Java field it replaces.
-			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental(\"ExperimentalApi\")]WithExcluded=1", writer.ToString ().NormalizeLineEndings ());
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental(\"ExperimentalFieldApi_AND_ExperimentalPackageApi\")]WithExcluded=1", writer.ToString ().NormalizeLineEndings ());
 		}
 
 		[TestMethodAttribute]

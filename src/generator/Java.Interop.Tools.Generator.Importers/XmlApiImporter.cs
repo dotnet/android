@@ -484,7 +484,7 @@ namespace MonoDroid.Generation
 		}
 
 		// A single marker keeps its simple name. Multiple markers use a sorted composite ID.
-		static (string Id, string Message) GetExperimentalInfo (XElement elem)
+		internal static (string Id, string Message) GetExperimentalInfo (XElement elem)
 		{
 			var markers = elem.Attributes ()
 				.Where (a => a.Name.LocalName == "kotlin-opt-in" ||

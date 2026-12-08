@@ -178,6 +178,8 @@ namespace Xamarin.Android.Binder
 			if (api is null)
 				return;
 
+			enummap?.ReadExperimental (enums, api.ApiDocument);
+
 			// Apply metadata fixups
 			foreach (var fixup in fixups) {
 				if (FixupXmlDocument.Load (fixup) is FixupXmlDocument f) {

@@ -617,7 +617,7 @@ namespace generator.SourceWriters
 		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
 			AddExperimental (attributes, property.Getter, property.Setter);
 
-		static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
+		public static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
 		{
 			var annotations = sources.Where (source => source.Id.HasValue ()).ToArray ();
 			var diagnosticId = GetExperimentalId (annotations.Select (source => source.Id));
