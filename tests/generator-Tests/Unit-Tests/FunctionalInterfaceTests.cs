@@ -17,6 +17,9 @@ namespace generatortests
 				<api>
 				  <package name="java.lang" jni-name="java/lang">
 				    <class abstract="false" deprecated="not deprecated" final="false" name="Object" static="false" visibility="public" jni-signature="Ljava/lang/Object;" />
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="Runnable" static="false" visibility="public" jni-signature="Ljava/lang/Runnable;" functional-interface="true">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="run" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="()V" />
+				    </interface>
 				  </package>
 				  <package name="com.example" jni-name="com/example">
 				    <interface abstract="true" deprecated="not deprecated" final="false" name="Callback" static="false" visibility="public" jni-signature="Lcom/example/Callback;" functional-interface="true">
@@ -52,6 +55,9 @@ namespace generatortests
 				      <method abstract="false" deprecated="not deprecated" final="false" name="setOnDoneListener" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="(Lcom/example/OnDoneListener;)V">
 				        <parameter name="listener" type="com.example.OnDoneListener" jni-type="Lcom/example/OnDoneListener;" not-null="true" />
 				      </method>
+				      <method abstract="false" deprecated="not deprecated" final="false" name="post" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="(Ljava/lang/Runnable;)V">
+				        <parameter name="action" type="java.lang.Runnable" jni-type="Ljava/lang/Runnable;" not-null="true" />
+				      </method>
 				    </class>
 				  </package>
 				</api>
@@ -64,6 +70,7 @@ namespace generatortests
 			Assert.Contains ("int Com.Example.IComparer.Compare (int a, int b)", output);
 			Assert.DoesNotContain ("Optional (global::System.", output);
 			Assert.DoesNotContain ("SetOnDoneListener (global::System.", output);
+			Assert.DoesNotContain ("Post (global::System.", output);
 		}
 
 		[TestMethod]

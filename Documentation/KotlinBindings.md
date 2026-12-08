@@ -1676,12 +1676,11 @@ int six = callbacks.Transform (new Transform (), 3);
 ```
 
 The interface can be in the binding, or in a referenced binding assembly, for
-example `java.util.function.Consumer`, `java.lang.Runnable`, and
-`java.util.concurrent.Callable` in `Mono.Android.dll`. For example, a binding
-of `androidx.core:core` gets these `androidx.core.os.HandlerCompat` methods:
+example `java.util.function.Consumer` and `java.util.concurrent.Callable` in
+`Mono.Android.dll`. For example, a binding of `androidx.core:core` gets this
+`androidx.core.os.HandlerCompat` method:
 
 ```csharp
-public static bool PostDelayed (global::Android.OS.Handler handler, global::System.Action r, global::Java.Lang.Object token, long delayMillis)
 public static global::Android.OS.Handler CreateAsync (global::Android.OS.Looper looper, global::System.Func<global::Android.OS.Message, bool> @callback)
 ```
 
@@ -1720,10 +1719,11 @@ static class __FunctionalInterfaces
 		Interface0 (global::System.Action<global::Java.Lang.Object> invoke) => this.invoke = invoke;
 		public static Interface0 From (global::System.Action<global::Java.Lang.Object> invoke)
 		{
-			var adapter = instances.GetValue (invoke, d => new Interface0 (d));
-			if (!adapter.PeerReference.IsValid)
-				instances.AddOrUpdate (invoke, adapter = new Interface0 (invoke));
-			return adapter;
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface0 (invoke));
+				return adapter;
+			}
 		}
 		void global::Java.Util.Functions.IConsumer.Accept (global::Java.Lang.Object t)
 		{
@@ -1737,10 +1737,11 @@ static class __FunctionalInterfaces
 		Interface1 (global::System.Func<int, int> invoke) => this.invoke = invoke;
 		public static Interface1 From (global::System.Func<int, int> invoke)
 		{
-			var adapter = instances.GetValue (invoke, d => new Interface1 (d));
-			if (!adapter.PeerReference.IsValid)
-				instances.AddOrUpdate (invoke, adapter = new Interface1 (invoke));
-			return adapter;
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface1 (invoke));
+				return adapter;
+			}
 		}
 		int global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform.Apply (int p0)
 		{
@@ -1755,6 +1756,11 @@ static class __FunctionalInterfaces
 `RemoveListener (listener)` removes the object that `AddListener (listener)`
 added. Two different lambdas, even with the same code, give two different Java
 objects.
+
+Each binding assembly has its own adapters. If a library adds a callback with a
+method in one binding, and removes it with a method in another binding, the two
+delegate overloads give two different Java objects. Use one interface instance
+for both calls instead.
 
 ### Rules
 
@@ -1794,10 +1800,16 @@ overload only, because `Foo (null)` would otherwise become ambiguous.
 `*Listener` interfaces get no delegate overloads. A `setOnXListener` method
 already gets a C# event.
 
+`java.lang.Runnable` gets no delegate overloads. `Mono.Android.dll` has its own
+`Action` overloads for it, for example `Handler.Post (Action)`, and
+`Handler.RemoveCallbacks (Action)` only finds the runnables that they create.
+
 `Mono.Android.dll` does not get delegate overloads for its own methods.
 
 A Kotlin interface in a referenced binding assembly is checked like a Java
-interface, because the assembly does not keep the Kotlin `fun interface` flag.
+interface, because the assembly does not keep the Kotlin `fun interface` flag or
+the Java `sealed` modifier. With the default `$(JavacSourceVersion)` (1.8), `javac`
+accepts the adapter for a `sealed` interface.
 
 The other limitations of [`fun interface`](#fun-interface) also apply.
 

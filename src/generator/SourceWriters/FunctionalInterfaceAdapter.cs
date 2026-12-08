@@ -28,6 +28,10 @@ namespace generator.SourceWriters
 			// `*Listener` interfaces get C# events from `setOnXListener` methods instead.
 			if (!parameter.NotNull || symbol is not InterfaceGen iface || !iface.IsFunctionalInterface || iface.Name.EndsWith ("Listener", StringComparison.Ordinal) || iface.Properties.Count != 0)
 				return null;
+			// Mono.Android has its own `Action` overloads for `Runnable`, for example `Handler.Post (Action)`.
+			// `Handler.RemoveCallbacks (Action)` only finds the runnables that those overloads create.
+			if (iface.FullName == "Java.Lang.IRunnable")
+				return null;
 
 			var methods = iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !IsObjectMethod (m)).ToList ();
 			if (methods.Count != 1)
@@ -78,11 +82,15 @@ namespace generator.SourceWriters
 					writer.WriteLine ($"public static {adapter.Name} From ({adapter.DelegateType} invoke)");
 					writer.WriteLine ("{");
 					writer.Indent ();
-					writer.WriteLine ($"var adapter = instances.GetValue (invoke, d => new {adapter.Name} (d));");
 					// Do not return a disposed adapter: Java code can return it, and C# code can dispose it.
-					writer.WriteLine ("if (!adapter.PeerReference.IsValid)");
+					// The lock makes sure that all callers get the same replacement.
+					writer.WriteLine ("lock (instances) {");
+					writer.Indent ();
+					writer.WriteLine ("if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)");
 					writer.WriteLine ($"\tinstances.AddOrUpdate (invoke, adapter = new {adapter.Name} (invoke));");
 					writer.WriteLine ("return adapter;");
+					writer.Unindent ();
+					writer.WriteLine ("}");
 					writer.Unindent ();
 					writer.WriteLine ("}");
 					var method = new MethodWriter {

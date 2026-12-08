@@ -11,7 +11,7 @@ namespace Xamarin.Android.Build.Tests
 		[DoNotParallelize] // All tests download androidx.core:core into the same Maven cache
 		public void JavaFunctionalInterfacesAsDelegates ()
 		{
-			// androidx.core.util.Consumer is in this binding; java.lang.Runnable and android.os.Handler.Callback are in Mono.Android.
+			// androidx.core.util.Consumer is in this binding; android.os.Handler.Callback is in Mono.Android.
 			var library = new BuildItem ("AndroidMavenLibrary", "androidx.core:core");
 			library.Metadata.Add ("Version", "1.9.0");
 			library.Metadata.Add ("Repository", TestEnvironment.DotNetPublicMaven);
@@ -34,9 +34,8 @@ namespace Xamarin.Android.Build.Tests
 
 							static class Usage
 							{
-								static void Use (Handler handler, Looper looper, IOnNewIntentProvider provider)
+								static void Use (Looper looper, IOnNewIntentProvider provider)
 								{
-									HandlerCompat.PostDelayed (handler, () => { }, null, 0);
 									HandlerCompat.CreateAsync (looper, message => true);
 									System.Action<Java.Lang.Object> listener = intent => { };
 									provider.AddOnNewIntentListener (listener);
