@@ -219,6 +219,9 @@ public class AndroidGradleTargetsTests : BaseTest
 		File.WriteAllText (gradleAsset, "Gradle asset");
 		File.WriteAllText (dotnetResource, "<resources />");
 		File.WriteAllText (Path.Combine (directory, "Directory.Build.props"), "<Project />");
+		File.WriteAllText (Path.Combine (directory, "build.binlog"), "");
+		File.WriteAllText (Path.Combine (directory, "build.log"), "");
+		File.WriteAllText (Path.Combine (directory, "project.rsp"), "");
 		File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), "");
 
 		string repository = NativeAotBootstrapTestTools.FindRepositoryRoot ();
@@ -270,6 +273,9 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/src/main/assets/defaults.props", StringComparison.Ordinal) == true), result.Output);
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Resources/values/strings.xml", StringComparison.Ordinal) == true), result.Output);
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Directory.Build.props", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.binlog", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.log", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/project.rsp", StringComparison.Ordinal) == true), result.Output);
 	}
 
 	[TestMethod]

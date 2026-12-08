@@ -142,6 +142,7 @@ in the project directory is an AndroidGradleProject by default.
       <_GradleInputs
           Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*"
           Exclude="$(_AndroidGradleInputExcludes);%(AndroidGradleProject.OutputPath)**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/.*/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.binlog;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.log;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.rsp;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.xaml;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.*proj;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.props;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.targets"
           Condition=" '%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' == '$(_AndroidGradleMSBuildProjectDirectory)'
