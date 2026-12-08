@@ -14,7 +14,7 @@
   <ItemGroup>
     <TestKotlinGradleSource Include="$(MSBuildThisFileFullPath);$(_TestKotlinGradleProjectDir)\src\**\*.kt;$(_TestKotlinGradleProjectDir)\*.gradle.kts;$(_TestKotlinGradleProjectDir)\gradle.properties" />
     <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)..\..\eng\gradle\*.gradle;$(GradleHome)\gradle\wrapper\gradle-wrapper.properties;$(JavaSdkDirectory)\release" />
-    <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" />
+    <TestKotlinGradleSource Include="$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\settings.gradle;$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\gradle.properties;$(MSBuildThisFileDirectory)..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" />
   </ItemGroup>
 
   <!-- Track source membership and missing classes as well as file timestamps. -->
@@ -35,6 +35,7 @@
 
   <Target Name="_RecordKotlinGradleOutputs"
       AfterTargets="_BuildGradleProjects;BuildKotlinGradleProject"
+      Condition=" '$(_TestKotlinGradleEnabled)' == 'true' "
       Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
       Outputs="$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)">
     <ItemGroup>

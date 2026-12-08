@@ -34,7 +34,7 @@
     <ProjectReference Include="..\..\src\Xamarin.Android.Tools.Bytecode\Xamarin.Android.Tools.Bytecode.csproj" />
   </ItemGroup>
 
-  <!-- Reuse the real Kotlin .class files compiled by the tools composite so we can exercise the
+  <!-- Reuse the shared Kotlin .class files from the kotlin-gradle fixture so we can exercise the
        full class-parse -> XmlApiImporter -> generator pipeline against actual
        Kotlin @JvmInline value classes (dotnet/java-interop#1431, Phase 2).
        kotlin-gradle.targets embeds the top-level classes; sub-package classes are listed here. -->

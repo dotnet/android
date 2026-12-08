@@ -140,9 +140,11 @@ Standalone test projects can also be run with `dotnet test --project`:
 `generator-Tests` and `Xamarin.Android.Tools.Bytecode-Tests` share Kotlin class
 files built by `build-tools/gradle-composite/kotlin/gradle-kotlin.csproj`. Their
 project references build these files before embedding them in the test assemblies,
-including when building either test project directly. The solution compiles
+including when building either test project directly. The full solution compiles
 the fixtures in the tools composite first, so the test projects do not start
-another Gradle client.
+another Gradle client. A solution filter that omits `gradle-kotlin` builds the
+fixtures separately with isolated Gradle state. Standalone product builds do not
+compile the fixtures.
 
 ## Running On-Device Tests
 
