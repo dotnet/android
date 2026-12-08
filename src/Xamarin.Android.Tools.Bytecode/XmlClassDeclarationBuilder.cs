@@ -132,7 +132,22 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			if (attributes.Get<DeprecatedAttribute> () == null)
 				return "not deprecated";
-			return "deprecated";
+			return GetForRemovalMessage (attributes) ?? "deprecated";
+		}
+
+		// Java 9+ `@Deprecated (forRemoval = true, since = "…")`
+		static string? GetForRemovalMessage (AttributeCollection attributes)
+		{
+			var deprecated = EnumerateDeclarationAnnotations (attributes).FirstOrDefault (a => a.Type == "Ljava/lang/Deprecated;");
+			if (deprecated == null)
+				return null;
+			var forRemoval = deprecated.Values.FirstOrDefault (v => v.Key == "forRemoval").Value as AnnotationElementConstant;
+			if (forRemoval?.Value != "1")
+				return null;
+			var since = deprecated.Values.FirstOrDefault (v => v.Key == "since").Value as AnnotationStringElementConstant;
+			return string.IsNullOrWhiteSpace (since?.Value)
+				? "This API will be removed in a future version."
+				: $"This API is deprecated since {since?.Value} and will be removed in a future version.";
 		}
 
 		IEnumerable<XAttribute> GetEnclosingMethod ()

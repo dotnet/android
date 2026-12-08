@@ -61,6 +61,44 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void WriteJavaDeprecatedForRemoval ()
+		{
+			// `deprecated` values as class-parse writes them for Java `@Deprecated (forRemoval = true, …)`
+			var api = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Legacy' static='false' visibility='public' jni-signature='Lcom/example/Legacy;'>
+				      <method abstract='false' deprecated='This API is deprecated since 2.0 and will be removed in a future version.' final='false' name='removed' jni-signature='()V' return='void' static='false' visibility='public' />
+				      <method abstract='false' deprecated='This API will be removed in a future version.' final='false' name='kept' jni-signature='()V' return='void' static='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+			var metadata = """
+				<metadata>
+				  <attr path="/api/package[@name='com.example']/class[@name='Legacy']/method[@name='kept']" name="deprecated">not deprecated</attr>
+				</metadata>
+				""";
+			var apiDocument = new ApiXmlDocument (XDocument.Parse (api), "37", 0);
+			apiDocument.ApplyFixupFile (new FixupXmlDocument (XDocument.Parse (metadata)));
+
+			var gens = ParseApiDefinition (apiDocument.ApiDocument.ToString ());
+			var klass = gens.Single (g => g.Name == "Legacy");
+
+			generator.Context.ContextTypes.Push (klass);
+			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+			generator.Context.ContextTypes.Pop ();
+
+			var source = writer.ToString ();
+			Assert.Contains ("[global::System.Obsolete (@\"This API is deprecated since 2.0 and will be removed in a future version.\")]", source);
+			Assert.DoesNotContain ("[global::System.Obsolete (@\"This API will be removed in a future version.\")]", source);
+			Assert.DoesNotContain ("error: true", source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteKotlinUnsignedTypeMethodsClass ()
 		{
 			var @class = new TestClass ("Object", "java.code.MyClass");
