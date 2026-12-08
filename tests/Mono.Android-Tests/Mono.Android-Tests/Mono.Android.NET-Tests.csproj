@@ -22,10 +22,18 @@
          Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings.
          MSTest's generated test registry calls [RequiresUnreferencedCode] test methods directly, so the analyzer reports IL2026 there too. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026</WarningsNotAsErrors>
+    <!-- Global MSBuildTreatWarningsAsErrors promotes ILLink/ILC/PostTrimmingPipeline task warnings even when
+         ILLinkTreatWarningsAsErrors and IlcTreatWarningsAsErrors are false. Keep the expected aggregate
+         trim warnings (IL2104) and intentional AppDomain.CreateDomain() coverage (XA2000) visible as
+         warnings while preserving WarningsNotAsErrors. -->
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);IL2104;XA2000</MSBuildWarningsNotAsErrors>
     <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
     <EventSourceSupport>true</EventSourceSupport>
+    <!-- RuntimeEventSourceTests intentionally enables EventSourceSupport in this NativeAOT shared-library test app;
+         suppress ILC's uncoded native-library EventSource warning so global MSBuildTreatWarningsAsErrors stays enforced. -->
+    <_SuppressNativeLibEventSourceWarning>true</_SuppressNativeLibEventSourceWarning>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
