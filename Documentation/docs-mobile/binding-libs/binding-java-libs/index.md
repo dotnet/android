@@ -69,6 +69,84 @@ The .NET for Android Binding Generator will change some Java idioms and patterns
 
 - An _Inner class_ in Java is a _Nested class_ with an instance constructor in C#.
 
+- An abstract _sealed class_ in Java is a `closed` class in C#. See [Java sealed classes](#java-sealed-classes).
+
+## Java sealed classes
+
+Java 17 [sealed classes](https://docs.oracle.com/en/java/javase/17/language/sealed-classes-and-interfaces.html)
+list the only classes that can extend them. The binding generator binds an
+abstract Java sealed class as a C# 15
+[`closed` class](/dotnet/csharp/language-reference/proposals/csharp-15.0/closed-hierarchies).
+Only types in the binding assembly can derive from a `closed` class, so C# code
+in other assemblies cannot subclass it.
+
+<table>
+<tr><th>Java</th><th>C#</th></tr>
+<tr><td>
+
+```java
+package com.example;
+
+public abstract sealed class Shape
+        permits Circle, Square {
+    public abstract double area ();
+}
+
+public final class Circle extends Shape {
+    public double area () { ... }
+}
+```
+
+</td><td>
+
+```csharp
+namespace Com.Example;
+
+[Register ("com/example/Shape", DoNotGenerateAcw=true)]
+public closed partial class Shape : Java.Lang.Object {
+    protected Shape (IntPtr javaReference, JniHandleOwnership transfer) ...
+    [Register ("area", "()D", "GetAreaHandler")]
+    public abstract double Area ();
+}
+
+[Register ("com/example/Shape", DoNotGenerateAcw=true)]
+internal partial class ShapeInvoker : Shape { ... }
+
+[Register ("com/example/Circle", DoNotGenerateAcw=true)]
+public sealed partial class Circle : Shape { ... }
+```
+
+</td></tr>
+</table>
+
+C# code in another assembly gets a compiler error:
+
+```csharp
+class Triangle : Com.Example.Shape { ... }
+// error CS9382: 'Triangle': cannot use a closed type 'Shape' from another assembly as a base type.
+```
+
+Without `closed`, the build succeeds with the default `$(JavacSourceVersion)`,
+but the Java Callable Wrapper for `Triangle` is not in the `permits` list of
+`Shape`. Android 17 (API 37.2) runs it without an error, so the Java code can
+get an unexpected subclass. Android 18 was not tested. If `$(JavacSourceVersion)` is 17 or later, `javac`
+rejects the Java Callable Wrapper with
+`error: class is not allowed to extend sealed class: Shape`. The `closed`
+class gives an earlier, clearer C# error, and it also applies when
+`$(JavacSourceVersion)` is less than 17.
+
+Notes:
+
+- `closed` needs C# 15 or later. If `$(LangVersion)` is less than 15, the
+  generator emits `abstract` instead, as in earlier versions.
+- A C# `closed` class is implicitly abstract, and C# does not have `closed`
+  interfaces. Java sealed interfaces and non-abstract Java sealed classes do
+  not change.
+- `switch` expressions over a `closed` binding are not exhaustive, because the
+  internal `ShapeInvoker` type is also a subclass. Use a discard (`_`) arm.
+- To bind a Java sealed class as `abstract`, set the `sealed` attribute to
+  `false` in [Metadata.xml](../customizing-bindings/java-bindings-metadata.md#sealed).
+
 ## Including a native library in a binding
 
 It may be necessary to include a **.so** library in a .NET for Android binding project as a part of binding a Java library. When the wrapped Java code executes, .NET for Android will fail to make the JNI call and the error message _java.lang.UnsatisfiedLinkError: Native method not found:_ will appear in the logcat out for the application.

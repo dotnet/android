@@ -86,6 +86,8 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (cls.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
+			if (cls.PropertyBag.TryGetValue ("sealed", out var sealedValue))
+				writer.WriteAttributeString ("sealed", sealedValue);
 			WriteKotlinAttributes (writer, cls.PropertyBag);
 
 			SaveTypeParameters (cls.TypeParameters, writer);

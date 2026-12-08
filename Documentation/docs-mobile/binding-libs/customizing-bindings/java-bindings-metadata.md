@@ -332,6 +332,18 @@ empty string:
 Note that the setter and getter methods will still be created by the
 Bindings Generator, they just will not be converted to a .NET property.
 
+### sealed
+
+`class-parse` sets `sealed="true"` on Java 17 sealed classes and interfaces.
+The binding generator binds an abstract sealed class as a C# `closed`
+class. See [Java sealed classes](../binding-java-libs/index.md#java-sealed-classes).
+Set it to `false` to bind the class as `abstract`:
+
+```xml
+<attr path="/api/package[@name='com.example']/class[@name='Shape']"
+    name="sealed">false</attr>
+```
+
 ### sender
 
 Specifies which parameter of a method should be the `sender` parameter

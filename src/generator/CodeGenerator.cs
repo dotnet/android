@@ -88,6 +88,7 @@ namespace Xamarin.Android.Binder
 				UseRestrictToAttributes = options.UseRestrictToAttributes,
 				FixObsoleteOverrides = options.FixObsoleteOverrides,
 				UseUnmanagedCallersOnlyCallbacks = options.UseUnmanagedCallersOnlyCallbacks,
+				SupportClosedClasses = options.SupportClosedClasses,
 			};
 			var resolverCache       = opt.TypeCache;
 

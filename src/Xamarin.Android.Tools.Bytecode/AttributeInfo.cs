@@ -46,6 +46,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public  const   string  MethodParameters        = "MethodParameters";
 		public  const   string  Module                  = "Module";
 		public  const   string  ModulePackages          = "ModulePackages";
+		public  const   string  PermittedSubclasses     = "PermittedSubclasses";
 		public  const   string  Signature               = "Signature";
 		public  const   string  SourceFile              = "SourceFile";
 		public  const   string  StackMapTable           = "StackMapTable";
@@ -84,6 +85,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			{ typeof (MethodParametersAttribute),       MethodParameters },
 			{ typeof (ModuleAttribute),                 Module },
 			{ typeof (ModulePackagesAttribute),         ModulePackages },
+			{ typeof (PermittedSubclassesAttribute),    PermittedSubclasses },
 			{ typeof (RuntimeVisibleAnnotationsAttribute),		RuntimeVisibleAnnotations },
 			{ typeof (RuntimeInvisibleAnnotationsAttribute),	RuntimeInvisibleAnnotations },
 			{ typeof (RuntimeVisibleParameterAnnotationsAttribute),		RuntimeVisibleParameterAnnotations },
@@ -126,6 +128,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			case MethodParameters:      return new MethodParametersAttribute (constantPool, nameIndex, stream);
 			case Module:                return new ModuleAttribute (constantPool, nameIndex, stream);
 			case ModulePackages:        return new ModulePackagesAttribute (constantPool, nameIndex, stream);
+			case PermittedSubclasses:   return new PermittedSubclassesAttribute (constantPool, nameIndex, stream);
 			case RuntimeVisibleAnnotations:		return new RuntimeVisibleAnnotationsAttribute (constantPool, nameIndex, stream);
 			case RuntimeInvisibleAnnotations:	return new RuntimeInvisibleAnnotationsAttribute (constantPool, nameIndex, stream);
 			case RuntimeVisibleParameterAnnotations:	return new RuntimeVisibleParameterAnnotationsAttribute (constantPool, nameIndex, stream);
@@ -307,6 +310,31 @@ namespace Xamarin.Android.Tools.Bytecode {
 			}
 			sb.Append (")");
 			return sb.ToString ();
+		}
+	}
+
+	// https://docs.oracle.com/javase/specs/jvms/se17/html/jvms-4.html#jvms-4.7.31
+	public sealed class PermittedSubclassesAttribute : AttributeInfo {
+
+		List<ushort>        classes     = new List<ushort> ();
+
+		public PermittedSubclassesAttribute (ConstantPool constantPool, ushort nameIndex, Stream stream)
+			: base (constantPool, nameIndex, stream)
+		{
+			var length                  = stream.ReadNetworkUInt32 ();
+			var number_of_classes       = stream.ReadNetworkUInt16 ();
+			for (int i = 0; i < number_of_classes; ++i) {
+				classes.Add (stream.ReadNetworkUInt16 ());
+			}
+		}
+
+		public IEnumerable<ConstantPoolClassItem> Classes {
+			get {return classes.Select (c => (ConstantPoolClassItem) ConstantPool [c]);}
+		}
+
+		public override string ToString ()
+		{
+			return $"PermittedSubclasses({string.Join (", ", Classes.Select (c => c.Name.Value))})";
 		}
 	}
 

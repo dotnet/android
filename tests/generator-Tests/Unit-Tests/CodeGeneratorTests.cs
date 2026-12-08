@@ -61,6 +61,36 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		[DataRow (true, "public closed partial class Shape")]
+		[DataRow (false, "public abstract partial class Shape")]
+		public void WriteJavaSealedClass (bool supportClosedClasses, string expected)
+		{
+			options.SupportClosedClasses = supportClosedClasses;
+			var api = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Shape' sealed='true' static='false' visibility='public' jni-signature='Lcom/example/Shape;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='area' jni-signature='()D' bridge='false' native='false' return='double' jni-return='D' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+			var klass = ParseApiDefinition (api).Single (g => g.Name == "Shape");
+
+			generator.Context.ContextTypes.Push (klass);
+			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+			generator.Context.ContextTypes.Pop ();
+
+			var source = writer.ToString ();
+			Assert.IsTrue (source.Contains (expected), source);
+			// ShapeInvoker is in the same assembly, so it can derive from the closed class.
+			Assert.IsTrue (source.Contains ("internal partial class ShapeInvoker : Shape"), source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteKotlinUnsignedTypeMethodsClass ()
 		{
 			var @class = new TestClass ("Object", "java.code.MyClass");

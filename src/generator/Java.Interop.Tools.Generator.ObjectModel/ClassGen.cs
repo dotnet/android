@@ -205,6 +205,9 @@ namespace MonoDroid.Generation
 
 		public bool IsFinal { get; set; }
 
+		// Java `sealed` class: the class file has a `PermittedSubclasses` attribute.
+		public bool IsJavaSealed { get; set; }
+
 		// Kotlin @JvmInline value class support.
 		// When IsKotlinInlineClass is true, the generator emits a `readonly struct`
 		// wrapper around KotlinInlineClassUnderlyingJniType instead of the usual

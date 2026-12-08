@@ -48,6 +48,8 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\ParameterAbstractClass.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\ParameterClass.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\ParameterClass2.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\SealedShape.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\SealedShape%24Circle.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\android\animation\TypeEvaluator.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\module-info.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\NonGenericGlobalType.class" />

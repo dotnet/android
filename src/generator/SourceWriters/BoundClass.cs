@@ -33,7 +33,9 @@ namespace generator.SourceWriters
 			Name = klass.Name;
 
 			SetVisibility (klass.Visibility);
-			IsAbstract = klass.IsAbstract;
+			// A C# `closed` class is implicitly abstract, so only abstract Java sealed classes can use it.
+			IsClosed = opt.SupportClosedClasses && klass.IsJavaSealed && klass.IsAbstract;
+			IsAbstract = klass.IsAbstract && !IsClosed;
 			IsSealed = klass.IsFinal;
 			IsPartial = true;
 
@@ -51,7 +53,7 @@ namespace generator.SourceWriters
 
 			Attributes.Add (new RegisterAttr (klass.RawJniName,
 					signature: null,
-					connector: IsAbstract ? Name + "Invoker" : null,
+					connector: klass.IsAbstract ? Name + "Invoker" : null,
 					noAcw: true,
 					additionalProperties: klass.AdditionalAttributeString ()) {
 				UseGlobal       = true,

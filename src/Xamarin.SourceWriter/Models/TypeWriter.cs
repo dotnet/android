@@ -16,6 +16,7 @@ namespace Xamarin.SourceWriter
 		public bool IsPartial { get; set; }
 		public bool IsPublic { get => visibility.HasFlag (Visibility.Public); set => visibility = value ? Visibility.Public : Visibility.Default; }
 		public bool IsAbstract { get; set; }
+		public bool IsClosed { get; set; }
 		public bool IsInternal { get => visibility.HasFlag (Visibility.Internal); set => visibility = value ? Visibility.Internal : Visibility.Default; }
 		public bool IsShadow { get; set; }
 		public bool IsSealed { get; set; }
@@ -115,6 +116,9 @@ namespace Xamarin.SourceWriter
 
 			if (IsAbstract)
 				writer.Write ("abstract ");
+
+			if (IsClosed)
+				writer.Write ("closed ");
 
 			if (IsSealed)
 				writer.Write ("sealed ");

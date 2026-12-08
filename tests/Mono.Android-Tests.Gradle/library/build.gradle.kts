@@ -9,6 +9,12 @@ android {
     defaultConfig {
         minSdk = 24
     }
+
+    // Java `sealed` classes need Java 17.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 }
 
 dependencies {

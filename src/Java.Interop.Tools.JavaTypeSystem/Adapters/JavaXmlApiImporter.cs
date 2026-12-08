@@ -121,6 +121,8 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			if (element.XGetAttribute ("sealed") is string sealedValue && sealedValue.HasValue ())
+				model.PropertyBag.Add ("sealed", sealedValue);
 			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
@@ -161,6 +163,8 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			if (element.XGetAttribute ("sealed") is string sealedValue && sealedValue.HasValue ())
+				model.PropertyBag.Add ("sealed", sealedValue);
 			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)

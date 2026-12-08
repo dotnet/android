@@ -86,6 +86,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					new XAttribute ("final",                    (classFile.AccessFlags & ClassAccessFlags.Final) != 0),
 					new XAttribute ("name",                     GetThisClassName ()),
 					new XAttribute ("jni-signature",            classFile.FullJniName),
+					classFile.Attributes.Get<PermittedSubclassesAttribute> () != null ? new XAttribute ("sealed", "true") : null,
 					GetSourceFile (),
 					new XAttribute ("static",                   classFile.IsStatic),
 					new XAttribute ("visibility",               GetVisibility (classFile.Visibility)),

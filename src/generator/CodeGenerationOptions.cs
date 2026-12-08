@@ -65,6 +65,7 @@ namespace MonoDroid.Generation
 		public bool UseObsoletedOSPlatformAttributes { get; set; }
 		public bool UseRestrictToAttributes { get; set; }
 		public bool FixObsoleteOverrides { get; set; }
+		public bool SupportClosedClasses { get; set; }
 
 		internal TypeDefinitionCache TypeCache { get; } = new TypeDefinitionCache ();
 

@@ -2,6 +2,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -242,6 +243,9 @@ namespace Xamarin.Android.Tasks
 					if (EnableUnmanagedCallersOnlyCallbacks)
 						features.Add ("unmanaged-callers-only-callbacks");
 
+					if (SupportsCSharp15)
+						features.Add ("closed-classes");
+
 					if (features.Any ())
 						WriteLine (sw, $"--lang-features={string.Join (",", features)}");
 				}
@@ -292,5 +296,10 @@ namespace Xamarin.Android.Tasks
 				return true;
 			}
 		}
+
+		// C# 15 adds `closed` classes. An empty value or a named value (`default`, `latest`, `preview`)
+		// uses a compiler that supports them, because this SDK targets .NET 11 or later.
+		bool SupportsCSharp15 =>
+			!double.TryParse (LangVersion, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) || version >= 15;
 	}
 }
