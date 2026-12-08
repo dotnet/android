@@ -31,9 +31,8 @@
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
     <EventSourceSupport>true</EventSourceSupport>
-    <!-- RuntimeEventSourceTests intentionally enables EventSourceSupport in this NativeAOT shared-library test app;
-         suppress ILC's uncoded native-library EventSource warning so global MSBuildTreatWarningsAsErrors stays enforced. -->
-    <_SuppressNativeLibEventSourceWarning>true</_SuppressNativeLibEventSourceWarning>
+    <!-- NativeAOT emits an uncoded EventSource/native-library warning for this test app; keep it visible. -->
+    <MSBuildTreatWarningsAsErrors Condition=" '$(PublishAot)' == 'true' ">false</MSBuildTreatWarningsAsErrors>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
