@@ -39,7 +39,7 @@ namespace generator.SourceWriters
 				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName, ownerType: iface));
 
-				if (JavaFutureMethodWrapper.IsPublic (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new JavaFutureMethodWrapper (method, opt, iface.FullName, ownerType: iface));
 
 				if (KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
@@ -50,7 +50,7 @@ namespace generator.SourceWriters
 				if (KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
 					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, iface.FullName, prop, iface));
 
-				if (JavaFutureMethodWrapper.IsPublic (iface) && JavaFutureMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
 					Methods.Add (new JavaFutureMethodWrapper (prop.Getter, opt, iface.FullName, prop, iface));
 			}
 		}

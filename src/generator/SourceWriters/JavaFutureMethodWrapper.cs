@@ -23,10 +23,10 @@ namespace generator.SourceWriters
 		// True when the interface extensions class has a wrapper for an instance member.
 		// The extensions class is public, so the interface and its declaring types must be public.
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt) =>
-			IsPublic (iface) && iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
+			IsPubliclyVisible (iface) && iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
 			iface.Properties.Any (p => !p.Getter.IsStatic && ShouldGenerate (p.Getter, iface, opt, p));
 
-		internal static bool IsPublic (GenBase type)
+		internal static bool IsPubliclyVisible (GenBase type)
 		{
 			for (; type != null; type = type.DeclaringType)
 				if (type.Visibility != "public")
