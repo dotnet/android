@@ -226,12 +226,6 @@ static class JavaMarshalRegisteredPeers
 
 		ArgumentNullException.ThrowIfNull (value);
 
-		// Reading the WeakReference of another peer in the bucket waits while that peer is a candidate of the GC
-		// bridge round in flight, and the wait would hold s_instancesLock and stall every other lookup. A registration
-		// keeps the control block of its peer, which does not change while the peer is registered, so a registration
-		// with another control block belongs to another peer and is skipped without reading its WeakReference.
-		IntPtr controlBlock = value.JniObjectReferenceControlBlock;
-
 		lock (s_instancesLock) {
 			int key = value.JniIdentityHashCode;
 			if (!RegisteredInstances.TryGetValue (key, out RegisteredPeerBucket peers))
@@ -239,7 +233,10 @@ static class JavaMarshalRegisteredPeers
 
 			for (int i = peers.Count - 1; i >= 0; i--) {
 				ReferenceTrackingHandle peer = peers [i];
-				if (controlBlock != IntPtr.Zero && !peer.MayBelongTo (controlBlock))
+				// Reading the WeakReference of another peer in the bucket waits while that peer is a candidate of the
+				// GC bridge round in flight, and the wait would hold s_instancesLock and stall every other lookup.
+				// A registration of another peer is skipped by its control block without reading its WeakReference.
+				if (!peer.MayBelongTo (value))
 					continue;
 				IJavaPeerable? target = peer.Target;
 				if (ReferenceEquals (value, target)) {
@@ -382,8 +379,8 @@ static class JavaMarshalRegisteredPeers
 		public bool BelongsToContext (HandleContext* context) => unsafe(_context == context);
 
 		// SAFETY: the registered context stays allocated until Dispose or bridge collection, both under s_instancesLock, and only its stored control block address is read.
-		public bool MayBelongTo (IntPtr controlBlock)
-			=> unsafe(_context == null || _context->ControlBlock == IntPtr.Zero || _context->ControlBlock == controlBlock);
+		public bool MayBelongTo (IJavaPeerable peer)
+			=> unsafe(_context == null || _context->MayBelongTo (peer));
 
 		public ReferenceTrackingHandle (IJavaPeerable peer)
 		{
