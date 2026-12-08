@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -119,7 +120,7 @@ namespace MonoDroid.Generation {
 			if (cast_to_managed_type)
 				return $"({opt.GetOutputName (managed_type)}{opt.NullableOperator}) {sym.FromNative (opt, var_name, owned, isMarshal)}";
 			if (!string.IsNullOrEmpty (managed_type) && (sym is ClassGen || sym is InterfaceGen)) {
-				return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", 
+				return string.Format (CultureInfo.InvariantCulture, "global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", 
 				                      opt.GetOutputName (managed_type), var_name, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
  			}
 			return sym.FromNative (opt, var_name, owned, isMarshal);
@@ -127,7 +128,7 @@ namespace MonoDroid.Generation {
 
 		public string ToNative (CodeGenerationOptions opt, string var_name)
 		{
-			return ((sym is GenericTypeParameter) || (sym is GenericSymbol)) ? String.Format ("JNIEnv.ToLocalJniHandle ({0})", var_name) : sym.ToNative (opt, var_name);
+			return ((sym is GenericTypeParameter) || (sym is GenericSymbol)) ? String.Format (CultureInfo.InvariantCulture, "JNIEnv.ToLocalJniHandle ({0})", var_name) : sym.ToNative (opt, var_name);
 		}
 
 		public string GetGenericReturn (CodeGenerationOptions opt, string name, Dictionary<string, string> mappings)
@@ -136,9 +137,9 @@ namespace MonoDroid.Generation {
 			if (string.IsNullOrEmpty (targetType))
 				return name;
 			if (targetType == "string")
-				return string.Format ("{0}?.ToString ()", name);
+				return string.Format (CultureInfo.InvariantCulture, "{0}?.ToString ()", name);
 			var rgm = opt.SymbolTable.Lookup (targetType) as IRequireGenericMarshal;
-			return string.Format ("global::Java.Interop.JavaObjectExtensions.JavaCast<{0}>({1}){2}",
+			return string.Format (CultureInfo.InvariantCulture, "global::Java.Interop.JavaObjectExtensions.JavaCast<{0}>({1}){2}",
 			                      rgm != null ? (rgm.GetGenericJavaObjectTypeOverride () ?? sym.FullName) : sym.FullName,
 			                      opt.GetSafeIdentifier (rgm != null ? rgm.ToInteroperableJavaObject (name) : name),
 			                      opt.NullForgivingOperator); 
