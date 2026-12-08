@@ -14,6 +14,7 @@
 
   <PropertyGroup>
     <OutputPath>$(TestOutputDirectory)$(DotNetStableTargetFramework)\</OutputPath>
+    <TestKotlinGradleResourcePrefix>Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.</TestKotlinGradleResourcePrefix>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,17 +26,6 @@
     <EmbeddedResource Include="Resources\*" />
     <EmbeddedResource Include="kotlin\**\*.class" />
     <EmbeddedResource Include="kotlin-ThirdParty\**\*.class" />
-
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\Widgets.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.Widgets.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyColor.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyColor.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyAlpha.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyAlpha.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\MyDp.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyDp.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\Nullability.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.Nullability.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\AmbiguousOverloads.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.AmbiguousOverloads.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\SuspendFunctions.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.SuspendFunctions.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ExtensionsKt.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.ExtensionsKt.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\ExtensionsKtExtensions.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.ExtensionsKtExtensions.class" />
-    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\FunctionTypes.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.FunctionTypes.class" />
 
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\NotNullClass.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\IJavaInterface.class" />

@@ -30,12 +30,12 @@
     <_GradleInput Include="$(_SrcDir)manifestmerger\*.gradle;$(_SrcDir)manifestmerger\gradle.properties;$(_SrcDir)manifestmerger\proguard.pro;$(_SrcDir)manifestmerger\src\**\*.java" />
     <_GradleInput Include="$(_SrcDir)proguard-android\*.gradle" />
     <_GradleInput Include="$(_SrcDir)bundletool\*.gradle;$(_SrcDir)bundletool\proguard.pro" />
-    <_GradleInput Include="@(TestKotlinGradleSource)" />
+    <_GradleInput Include="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)" />
   </ItemGroup>
 
-  <Target Name="_KotlinGradleInputs">
+  <Target Name="_KotlinGradleInputs" DependsOnTargets="_PrepareKotlinGradleProject">
     <PropertyGroup>
-      <_GradleOutputs>$(_GradleOutputs);@(TestKotlinGradleOutput)</_GradleOutputs>
+      <_GradleOutputs>$(_GradleOutputs);$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)</_GradleOutputs>
     </PropertyGroup>
   </Target>
 

@@ -9,8 +9,9 @@
   <!-- The solution's tools composite normally produces these files first. -->
   <Target Name="BuildKotlinGradleProject"
       BeforeTargets="Build"
-      Inputs="@(TestKotlinGradleSource)"
-      Outputs="@(TestKotlinGradleOutput)">
+      DependsOnTargets="_PrepareKotlinGradleProject"
+      Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
+      Outputs="$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)">
     <Exec
         Command="&quot;$(GradleWPath)&quot; $(GradleArgs) :kotlin-inline-class-fixtures:classes"
         EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
