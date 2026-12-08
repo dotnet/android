@@ -19,7 +19,8 @@ namespace Java.Interop {
 		/// <summary>
 		/// Reads <paramref name="reference"/> as the primitive <typeparamref name="T"/>: <see cref="bool"/> from a
 		/// <c>java.lang.Boolean</c>, <see cref="char"/> from a <c>java.lang.Character</c>, and numeric types from
-		/// any <c>java.lang.Number</c>, narrowing as its <c>xxxValue()</c> methods do.
+		/// any <c>java.lang.Number</c>, narrowing as its <c>xxxValue()</c> methods do. <c>Nullable&lt;T&gt;</c> of
+		/// these primitives reads the underlying value.
 		/// </summary>
 		/// <returns>
 		/// <see langword="false"/> if <typeparamref name="T"/> is not one of these primitives, or if
@@ -84,6 +85,41 @@ namespace Java.Interop {
 				var method = numberType.GetCachedInstanceMethod (ref doubleValue, "doubleValue", "()D");
 				// SAFETY: reference is a live java.lang.Number, and method is Number.doubleValue ().
 				value = (T) (object) unsafe (JniEnvironment.InstanceMethods.CallDoubleMethod (reference, method));
+				return true;
+			}
+			// SAFETY: the caller's contract covers reference for the nested reads.
+			if (typeof (T) == typeof (bool?))
+				return unsafe (TryGetNullableValue<bool, T> (reference, out value));
+			if (typeof (T) == typeof (char?))
+				return unsafe (TryGetNullableValue<char, T> (reference, out value));
+			if (typeof (T) == typeof (sbyte?))
+				return unsafe (TryGetNullableValue<sbyte, T> (reference, out value));
+			if (typeof (T) == typeof (byte?))
+				return unsafe (TryGetNullableValue<byte, T> (reference, out value));
+			if (typeof (T) == typeof (short?))
+				return unsafe (TryGetNullableValue<short, T> (reference, out value));
+			if (typeof (T) == typeof (int?))
+				return unsafe (TryGetNullableValue<int, T> (reference, out value));
+			if (typeof (T) == typeof (long?))
+				return unsafe (TryGetNullableValue<long, T> (reference, out value));
+			if (typeof (T) == typeof (float?))
+				return unsafe (TryGetNullableValue<float, T> (reference, out value));
+			if (typeof (T) == typeof (double?))
+				return unsafe (TryGetNullableValue<double, T> (reference, out value));
+			value = default;
+			return false;
+		}
+
+		/// <safety>
+		/// Same contract as <see cref="TryGetValue{T}"/>; <typeparamref name="T"/> must be <c>Nullable&lt;TValue&gt;</c>.
+		/// </safety>
+		static unsafe bool TryGetNullableValue<TValue, T> (JniObjectReference reference, [MaybeNullWhen (false)] out T value)
+			where TValue : struct
+		{
+			// SAFETY: the caller's contract covers reference for the nested read.
+			if (unsafe (TryGetValue (reference, out TValue primitive))) {
+				// T is TValue?, so (T) (object) does not box.
+				value = (T) (object) (TValue?) primitive;
 				return true;
 			}
 			value = default;

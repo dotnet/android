@@ -49,7 +49,7 @@ namespace Java.Interop {
 		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread. Own the indicated
 		/// <paramref name="transfer"/>; it is consumed when this returns <see langword="true"/> or throws, and kept otherwise.
 		/// </safety>
-		static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
+		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
 		{
 			bool read;
 			try {
@@ -312,9 +312,10 @@ namespace Java.Interop {
 			}
 
 			// A java.lang box gives the same primitive whether or not it has an interned peer, so read it
-			// directly: no peer lookup, peer, global reference, or managed box.
+			// directly: no peer lookup, peer, global reference, or managed box. Nullable<T> of a primitive
+			// is read the same way; other value types fall through.
 			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to the paths below.
-			if (typeof (T).IsPrimitive && unsafe (TryFromBoxedPrimitive (handle, transfer, out T? primitive))) {
+			if (typeof (T).IsValueType && unsafe (TryFromBoxedPrimitive (handle, transfer, out T? primitive))) {
 				set = true;
 				return primitive;
 			}
