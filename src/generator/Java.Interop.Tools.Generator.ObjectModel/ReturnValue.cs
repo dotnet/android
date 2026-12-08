@@ -167,7 +167,8 @@ namespace MonoDroid.Generation {
 			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
 				return;
 			if (sym.NativeType == "IntPtr") {
-				sym = new KotlinInlineClassReferenceSymbol (wrapper, sym, owner.KotlinInlineClassReturnNullable);
+				var backing = sym is ClassGen { IsKotlinInlineClass: true } gen ? new KotlinInlineClassBoxedSymbol (gen) : sym;
+				sym = new KotlinInlineClassReferenceSymbol (wrapper, backing, owner.KotlinInlineClassReturnNullable);
 				managed_type = null;
 				NotNull = true;
 				return;

@@ -31,6 +31,19 @@ namespace Xamarin.Android.Tools.BytecodeTests
 		}
 
 		[TestMethod]
+		public void GenericBackedValueClassesKeepPeerBindings ()
+		{
+			var names = LoadClassFile ("Names.class");
+			var values = LoadClassFile ("ReferenceValues.class");
+			KotlinFixups.Fixup (new [] { names, values });
+
+			Assert.IsNull (names.KotlinInlineClassUnderlyingJniType);
+			var echo = values.Methods.Single (m => m.Name.StartsWith ("names-", StringComparison.Ordinal));
+			Assert.IsNull (echo.KotlinInlineClassReturnJniType);
+			Assert.IsNull (echo.GetParameters ().Single ().KotlinInlineClassJniType);
+		}
+
+		[TestMethod]
 		public void Widgets_HasCollidingHashMangledSiblings ()
 		{
 			var klass = LoadClassFile ("Widgets.class");

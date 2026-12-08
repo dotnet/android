@@ -1,3 +1,4 @@
+using System;
 using Java.Interop.Tools.JavaTypeSystem.Models;
 using MonoDroid.Generation;
 using Xamarin.SourceWriter;
@@ -19,9 +20,12 @@ namespace generator.SourceWriters
 		{
 			this.klass = klass;
 			this.opt = opt;
-			underlying = opt.SymbolTable.Lookup (JniTypeName.ParseExact (klass.KotlinInlineClassUnderlyingJniType).Type, null);
+			var backing = opt.SymbolTable.Lookup (JniTypeName.ParseExact (klass.KotlinInlineClassUnderlyingJniType).Type, null);
+			underlying = backing is ClassGen { IsKotlinInlineClass: true } gen ? new KotlinInlineClassBoxedSymbol (gen) : backing;
 			reference = underlying.NativeType == "IntPtr";
-			underlying_csharp_type = opt.GetOutputName (underlying.FullName) + (reference ? opt.NullableOperator : "");
+			underlying_csharp_type = opt.GetOutputName (underlying.FullName);
+			if (reference && !underlying.FullName.EndsWith ("?", StringComparison.Ordinal))
+				underlying_csharp_type += opt.NullableOperator;
 			underlying_call_type = TypeNameUtilities.GetCallPrefix (underlying);
 			nullable = opt.NullableOperator;
 
@@ -63,6 +67,8 @@ namespace generator.SourceWriters
 			var q = nullable;
 
 			var has_init = klass.KotlinInlineClassHasInit;
+			writer.WriteLine ($"const string __KotlinInlineClassUnderlyingJniType = \"{klass.KotlinInlineClassUnderlyingJniType}\";");
+			writer.WriteLine ();
 			writer.WriteLine ($"public readonly {t} Value;");
 			writer.WriteLine ();
 			if (has_init) {

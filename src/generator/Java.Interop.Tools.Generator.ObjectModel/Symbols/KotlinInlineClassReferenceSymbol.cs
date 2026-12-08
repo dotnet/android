@@ -37,8 +37,13 @@ namespace MonoDroid.Generation {
 			return nullable ? $"({var_name} == IntPtr.Zero ? ({opt.GetOutputName (gen.FullName)}?) null : {value})" : value;
 		}
 
-		public string ToNative (CodeGenerationOptions opt, string var_name, Dictionary<string, string>? mappings = null) =>
-			underlying.ToNative (opt, $"{var_name}{(nullable ? "?" : "")}.Value");
+		public string ToNative (CodeGenerationOptions opt, string var_name, Dictionary<string, string>? mappings = null)
+		{
+			var value = $"{var_name}{(nullable ? "?" : "")}.Value";
+			return underlying is GenericSymbol generic
+				? generic.ToNative (opt, value)
+				: underlying.ToNative (opt, value, mappings);
+		}
 
 		public string [] PreCallback (CodeGenerationOptions opt, string var_name, bool owned) =>
 			new [] { $"var {opt.GetSafeIdentifier (var_name)} = {FromNative (opt, opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)), owned)};" };

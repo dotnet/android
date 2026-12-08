@@ -83,6 +83,18 @@ namespace Com.Mypackage
 		[Register ("maybe-abc", "(Ljava/lang/String;)Ljava/lang/String;", "")]
 		public MyName? Maybe (MyName? value) => value;
 	}
+
+	[Register ("com/mypackage/MyStream", DoNotGenerateAcw = true)]
+	public readonly struct MyStream {
+		public readonly System.IO.Stream? Value;
+		const string __KotlinInlineClassUnderlyingJniType = "Ljava/io/InputStream;";
+	}
+
+	[Register ("com/mypackage/StreamUser")]
+	public class StreamUser : Java.Lang.Object {
+		[Register ("echo-abc", "(Ljava/io/InputStream;)Ljava/io/InputStream;", "")]
+		public MyStream Echo (MyStream value) => value;
+	}
 #nullable disable
 
 }
@@ -208,6 +220,15 @@ namespace generatortests
 			var nullable = names.Methods.Single (m => m.Name == "Maybe");
 			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.Parameters [0].Type);
 			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.RetVal.FullName);
+
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyStream"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.StreamUser"), options));
+			var streams = (ClassGen) options.SymbolTable.Lookup ("com.mypackage.StreamUser");
+			Assert.IsTrue (streams.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()));
+			var streamEcho = streams.Methods.Single (m => m.Name == "Echo");
+			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.Parameters [0].Type);
+			Assert.AreEqual ("Ljava/io/InputStream;", streamEcho.Parameters [0].JniType);
+			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.RetVal.FullName);
 		}
 
 		[TestMethodAttribute]

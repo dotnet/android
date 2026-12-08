@@ -94,9 +94,9 @@ namespace Xamarin.Android.Tools.Bytecode
 		// class-name representation (e.g. `com/example/MyColor;`) to that descriptor,
 		// for use when projecting `KotlinType.ClassName` references on parameters and
 		// return types of OTHER methods. See dotnet/java-interop#1431 (Phase 2).
-		static Dictionary<string, string> DetectInlineClasses (IList<ClassFile> classes)
+		static Dictionary<string, string?> DetectInlineClasses (IList<ClassFile> classes)
 		{
-			var map = new Dictionary<string, string> (StringComparer.Ordinal);
+			var map = new Dictionary<string, string?> (StringComparer.Ordinal);
 			foreach (var c in classes) {
 				var ann = c.Attributes.OfType<RuntimeVisibleAnnotationsAttribute> ().FirstOrDefault ();
 				if (ann is null)
@@ -138,6 +138,12 @@ namespace Xamarin.Android.Tools.Bytecode
 					if (!IsJvmPrimitiveDescriptor (backing.Descriptor) && !backing.Descriptor.StartsWith ("L", StringComparison.Ordinal))
 						continue;
 
+					var jvmName = c.ThisClass.Name.Value + ";";
+					if (backing.GetSignature () != null) {
+						map [jvmName] = null;
+						continue;
+					}
+
 					c.KotlinInlineClassUnderlyingJniType = backing.Descriptor;
 
 					// Without an `init` block, kotlinc writes the primary `constructor-impl` as "load the argument, return it" (2 bytes).
@@ -149,7 +155,6 @@ namespace Xamarin.Android.Tools.Bytecode
 					// leading `L` but with a trailing `;` (e.g. `com/example/MyColor;`).
 					// We index by that form so callers can look up directly from
 					// `kotlin_p.Type.ClassName` without string surgery.
-					var jvmName = c.ThisClass.Name.Value + ";";
 					map [jvmName] = backing.Descriptor;
 				} catch (Exception ex) {
 					Log.Warning (0, $"class-parse: warning: Unable to detect inline class on '{c.ThisClass.Name}': {ex}");
@@ -165,7 +170,7 @@ namespace Xamarin.Android.Tools.Bytecode
 		//
 		// Only stamp erased positions. Boxed positions keep the value class's own
 		// descriptor and use its box-impl/unbox-impl helpers in the generator.
-		static string? GetInlineClassJniType (string? kotlinTypeClassName, string? jvmDescriptor, IDictionary<string, string> inlineClasses)
+		static string? GetInlineClassJniType (string? kotlinTypeClassName, string? jvmDescriptor, IDictionary<string, string?> inlineClasses)
 		{
 			if (string.IsNullOrEmpty (kotlinTypeClassName) || jvmDescriptor is null)
 				return null;
@@ -311,7 +316,7 @@ namespace Xamarin.Android.Tools.Bytecode
 				java_parameters [i].KotlinNotNull = IsNotNullReference (kotlin_parameters [i].Type, java_parameters [i].Type.BinaryName);
 		}
 
-		static void FixupFunction (MethodInfo? method, KotlinFunction metadata, KotlinClass? kotlinClass, IDictionary<string, string> inlineClasses)
+		static void FixupFunction (MethodInfo? method, KotlinFunction metadata, KotlinClass? kotlinClass, IDictionary<string, string?> inlineClasses)
 		{
 			if (method is null || !method.IsPubliclyVisible)
 				return;
@@ -568,7 +573,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			}
 		}
 
-		static void FixupProperty (MethodInfo? getter, MethodInfo? setter, KotlinProperty metadata, IDictionary<string, string> inlineClasses)
+		static void FixupProperty (MethodInfo? getter, MethodInfo? setter, KotlinProperty metadata, IDictionary<string, string?> inlineClasses)
 		{
 			if (getter is null && setter is null)
 				return;
@@ -757,7 +762,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return possible_methods.FirstOrDefault ();
 		}
 
-		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
+		static MethodInfo? FindJavaPropertyGetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string?> inlineClasses)
 		{
 			// Private properties do not have getters
 			if (property.IsPrivateVisibility || !property.HasGetterJvmSignature)
@@ -784,7 +789,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return possible_methods.FirstOrDefault ();
 		}
 
-		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
+		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string?> inlineClasses)
 		{
 			// Private properties do not have setters
 			if (property.IsPrivateVisibility || !property.HasSetterJvmSignature)
@@ -830,7 +835,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			return true;
 		}
 
-		static bool TypesMatch (TypeInfo javaType, KotlinType kotlinType, KotlinFile? kotlinFile, IDictionary<string, string>? inlineClasses = null)
+		static bool TypesMatch (TypeInfo javaType, KotlinType kotlinType, KotlinFile? kotlinFile, IDictionary<string, string?>? inlineClasses = null)
 		{
 			// Generic type
 			if (!string.IsNullOrWhiteSpace (kotlinType.TypeParameterName) && $"T{kotlinType.TypeParameterName};" == javaType.TypeSignature)

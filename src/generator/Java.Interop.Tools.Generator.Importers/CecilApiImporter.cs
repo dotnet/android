@@ -26,8 +26,9 @@ namespace MonoDroid.Generation
 				klass.IsShallow = false;
 				klass.BaseType = "Java.Lang.Object";
 				klass.IsKotlinInlineClass = true;
+				klass.KotlinInlineClassUnderlyingJniType = t.Fields.FirstOrDefault (f => f.Name == "__KotlinInlineClassUnderlyingJniType")?.Constant as string;
 				var value = t.Fields.FirstOrDefault (f => f.Name == "Value" && !f.IsStatic);
-				if (value != null) {
+				if (value != null && string.IsNullOrEmpty (klass.KotlinInlineClassUnderlyingJniType)) {
 					klass.KotlinInlineClassUnderlyingJniType = opt.SymbolTable.Lookup (value.FieldType.FullName, null)?.JniName;
 					if (klass.KotlinInlineClassUnderlyingJniType == null && opt.TypeCache.Resolve (value.FieldType) is TypeDefinition backing &&
 					    GetRegisterAttribute (backing.CustomAttributes, opt)?.ConstructorArguments [0].Value is string jni)

@@ -565,8 +565,9 @@ uses, so you do not need to add R8 rules.
   * Members that use arrays of value classes are not bound.
   * Members declared in a value class, and types nested in a value class (for
     example `Companion`), are not bound.
-  * Generic value classes and value classes backed by an array keep the class
-    binding.
+  * Generic value classes, value classes backed by a parameterized type (for
+    example, `List<String>`), and value classes backed by an array keep the
+    class binding.
   * A value class named `Value` keeps the class binding, because the struct's
     `Value` field cannot have the type's name.
   * Kotlin interfaces and open classes with value-class parameters have
