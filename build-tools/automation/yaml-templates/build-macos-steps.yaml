@@ -70,6 +70,10 @@ steps:
         echo "##vso[task.logissue type=warning]Could not fetch PR base $base; test stages will not be selected from build outputs."
         exit 0
       fi
+      if ! git diff --quiet "$base" HEAD -- eng/Versions.props; then
+        echo "SDK version pins changed or could not be compared; skipping the base build and output-based test selection."
+        exit 0
+      fi
 
       # The PR base may not have the selector yet; run the PR copy in both steps.
       cp build-tools/automation/select-test-stages.cs "$state/"

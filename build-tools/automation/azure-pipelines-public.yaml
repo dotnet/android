@@ -198,7 +198,7 @@ stages:
         use1ESTemplate: false
         # AcesShared agents keep $HOME/android-archives between runs
         useAndroidArchivesCache: false
-        selectTestsFromOutputs: true
+        selectTestsFromOutputs: ${{ not(parameters.forceFullValidation) }}
 
 # Windows Build Stage
 - stage: win_build_test

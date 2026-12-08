@@ -120,7 +120,7 @@ string[] none = [];
 	("src/Xamarin.Android.NamingCustomAttributes/", jcwStack, "naming attributes compiled into Mono.Android/XABT"),
 	("src/Java.Interop/", ["generator", "java_callable_wrappers", .. heavy], "Java.Interop core: generator/JCW tests reference it; ships on device"),
 	("src/Java.Interop.Tools.Maven/", ["maven", B, .. appBuild], "Maven -> Microsoft.Android.Build.Tasks / XABT (AndroidMavenLibrary)"),
-	("src/Xamarin.Android.Tools.Aidl/", ["aidl", .. appBuild], "Aidl -> Xamarin.Android.Build.Tasks"),
+	("src/Xamarin.Android.Tools.Aidl/", ["aidl", R, .. appBuild], "Aidl -> Xamarin.Android.Build.Tasks and runtime AIDL tests"),
 
 	// ---------------- Android tooling / build tasks ----------------
 	("src/Xamarin.Android.Tools.AndroidSdk/", ["android_sdk_tools", B, .. heavy], "AndroidSdk -> MABT, XABT, Microsoft.Android.Run, test runners"),
@@ -194,7 +194,14 @@ string[] none = [];
 	("tests/TestData/", ["api_xml_adjuster", "java_type_system", "java_source", "generator"], "shared Java API test data"),
 	("tests/MSBuildDeviceIntegration/", [D], "test project"),
 	("tests/Mono.Android-Tests/Java.Interop-Tests/Java.Interop/JniReferenceLeakMeasurement.cs", [R, J], "also compiled into JcwGen-Tests"),
-	("tests/Mono.Android-Tests/Mono.Android-Tests/Xamarin.Android.Net/LocalTestServers.cs", [R, D], "also read by MSBuildDeviceIntegration"),
+	("tests/Mono.Android-Tests/Mono.Android-Tests/Xamarin.Android.Net/LocalTestServers.cs", [R, D, H], "also read by MSBuildDeviceIntegration and host netstandard compatibility test"),
+	("tests/Mono.Android-Tests/Mono.Android-Tests/Java.Interop/RawInterfaceCollectionHolder.cs", [R, D], "also read by NativeAOT MSBuildDeviceIntegration test"),
+	("tests/Mono.Android-Tests/Mono.Android-Tests/InterfaceCollection.proguard.cfg", [R, D], "also read by NativeAOT MSBuildDeviceIntegration test"),
+	("tests/Mono.Android-Tests/Mono.Android-Tests/java/net/dot/android/test/InterfaceCollectionFixture.java", [R, D], "also read by NativeAOT MSBuildDeviceIntegration test"),
+	("tests/Mono.Android-Tests/Mono.Android-Test.Library/java/net/dot/android/test/ValueProvider.java", [R, D], "also read by NativeAOT MSBuildDeviceIntegration test"),
+	("tests/Mono.Android-Tests/Mono.Android-Test.Library/java/net/dot/android/test/ExtendedValueProvider.java", [R, D], "also read by NativeAOT MSBuildDeviceIntegration test"),
+	("tests/TrimmingTests/Cases/GenericBindingAliases/AGenericBinding/GenericPeer.cs", [T, D], "also read by MSBuildDeviceIntegration"),
+	("tests/TrimmingTests/Cases/GenericBindingAliases/ZNonGenericBinding/NonGenericPeer.cs", [T, D], "also read by MSBuildDeviceIntegration"),
 	("tests/Mono.Android-Tests/", [R], "Mono.Android.NET-Tests and referenced libraries"),
 	("tests/TestRunner.Core/", [R, J], "instrumentation runner used by device test apps"),
 	("tests/TestRunner.MSTest.Android/", [R, J], "MSTest runner used by Mono.Android.NET-Tests and JcwGen-Tests"),
@@ -275,6 +282,7 @@ string[] testTimeSources = [
 	"src/Xamarin.Android.Tools.AndroidSdk/",
 	"src/Microsoft.Android.Run/",
 	"src/Xamarin.Installer.Build.Tasks/",
+	"src/native/",
 	"src/androidsdk/",
 	"src/openjdk/",
 	"src/workloads/",
@@ -397,7 +405,7 @@ int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
 {
 	var reasons = new Dictionary<string, List<string>> ();
 	foreach (var path in paths) {
-		if (outputs is not null && IsOutputOnlySource (path))
+		if (outputs is not null && IsOutputOnlySource (path) && Classify (path, rules).Prefix is not null)
 			continue;
 		var (prefix, targets, reason) = Classify (path, rules);
 		Add (targets, prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]");
