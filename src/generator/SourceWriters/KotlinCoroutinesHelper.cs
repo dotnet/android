@@ -58,11 +58,14 @@ namespace generator.SourceWriters
 								GC.KeepAlive (handler);
 				""" : "";
 			var finish = use_job ? """
-							continuation.ResumeWith (result);
 							try {
-								await pendingCancellation.ConfigureAwait (false);
+								continuation.ResumeWith (result);
 							} finally {
-								cancellation.Dispose ();
+								try {
+									await pendingCancellation.ConfigureAwait (false);
+								} finally {
+									cancellation.Dispose ();
+								}
 							}
 				""" : """
 							continuation.ResumeWith (result);

@@ -931,6 +931,7 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 	_ = Task.Run (async () => {
 		global::Java.Lang.Object result;
 		var cancellation = new CancellationTokenSource ();
+		Task pendingCancellation = Task.CompletedTask;
 		// ...
 		try {
 			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
@@ -940,7 +941,15 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 		} finally {
 			// ...
 		}
-		continuation.ResumeWith (result);
+		try {
+			continuation.ResumeWith (result);
+		} finally {
+			try {
+				await pendingCancellation.ConfigureAwait (false);
+			} finally {
+				cancellation.Dispose ();
+			}
+		}
 	});
 	return Continuation.Suspended;
 }

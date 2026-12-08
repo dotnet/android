@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Xml.Linq;
 using generator.SourceWriters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -102,9 +103,18 @@ namespace generatortests
 				"</package>",
 				usesSuspendLambdas: true);
 			Assert.Contains ("cancellationTask = cancellation.CancelAsync ();", with_async_lambdas);
-			var resume = with_async_lambdas.IndexOf ("continuation.ResumeWith (result);", System.StringComparison.Ordinal);
-			var waitForCancellation = with_async_lambdas.IndexOf ("await pendingCancellation.ConfigureAwait (false)", System.StringComparison.Ordinal);
-			Assert.IsTrue (resume >= 0 && waitForCancellation > resume, "Resume the Kotlin coroutine before waiting for cancellation callbacks.");
+			var normalized = string.Join ("\n", with_async_lambdas.Split ('\n').Select (line => line.Trim ()));
+			Assert.Contains ("""
+				try {
+				continuation.ResumeWith (result);
+				} finally {
+				try {
+				await pendingCancellation.ConfigureAwait (false);
+				} finally {
+				cancellation.Dispose ();
+				}
+				}
+				""".ReplaceLineEndings ("\n"), normalized);
 		}
 	}
 }
