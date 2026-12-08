@@ -59,11 +59,12 @@ namespace generatortests
 		[TestMethod]
 		public void UsesKotlinxJobWhenAvailable ()
 		{
-			string Generate (string extraApi)
+			string Generate (string extraApi, bool usesSuspendLambdas = false)
 			{
 				var opt = new CodeGenerationOptions ();
 				foreach (var gen in XmlApiImporter.Parse (XDocument.Parse ("<api>" + KotlinStdLib + extraApi + "</api>"), opt))
 					opt.SymbolTable.AddType (gen);
+				opt.UsesKotlinSuspendLambdas = usesSuspendLambdas;
 				Assert.IsTrue (KotlinCoroutinesHelper.IsSupported (opt));
 
 				var dir = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
@@ -87,6 +88,23 @@ namespace generatortests
 			Assert.Contains ("readonly global::Kotlinx.Coroutines.IJob job = global::Kotlinx.Coroutines.JobKt.Job (null);", with_kotlinx);
 			Assert.Contains ("public global::Kotlin.Coroutines.ICoroutineContext Context => job;", with_kotlinx);
 			Assert.Contains ("job.Cancel (null);", with_kotlinx);
+
+			var with_async_lambdas = Generate (
+				"<package name='kotlin' jni-name='kotlin'>" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' />" +
+				"</package>" +
+				"<package name='kotlin.jvm.functions' jni-name='kotlin/jvm/functions'>" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='Function1' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function1;' />" +
+				"</package>" +
+				"<package name='kotlinx.coroutines' jni-name='kotlinx/coroutines'>" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='Job' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/Job;' />" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='DisposableHandle' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/DisposableHandle;' />" +
+				"</package>",
+				usesSuspendLambdas: true);
+			Assert.Contains ("cancellationTask = cancellation.CancelAsync ();", with_async_lambdas);
+			var resume = with_async_lambdas.IndexOf ("continuation.ResumeWith (result);", System.StringComparison.Ordinal);
+			var waitForCancellation = with_async_lambdas.IndexOf ("await pendingCancellation.ConfigureAwait (false)", System.StringComparison.Ordinal);
+			Assert.IsTrue (resume >= 0 && waitForCancellation > resume, "Resume the Kotlin coroutine before waiting for cancellation callbacks.");
 		}
 	}
 }

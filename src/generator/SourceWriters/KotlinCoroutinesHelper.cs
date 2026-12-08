@@ -32,12 +32,14 @@ namespace generator.SourceWriters
 
 			var cancellation = use_job ? $$"""
 							var cancellation = new CancellationTokenSource ();
+							Task cancellationTask = Task.CompletedTask;
+							Task pendingCancellation = Task.CompletedTask;
 							var gate = new object ();
 							bool completed = false;
 							var handler = new {{KotlinFunctionsHelper.TypeName}}.Function1 (cause => {
 								lock (gate) {
 									if (!completed && cause != null)
-										cancellation.Cancel ();
+										cancellationTask = cancellation.CancelAsync ();
 								}
 								return {{KotlinFunctionsHelper.TypeName}}.Unit;
 							});
@@ -48,13 +50,23 @@ namespace generator.SourceWriters
 				""" : "";
 			var cleanup = use_job ? """
 							} finally {
-								registration?.Dispose ();
 								lock (gate) {
 									completed = true;
-									cancellation.Dispose ();
+									pendingCancellation = cancellationTask;
 								}
+								registration?.Dispose ();
 								GC.KeepAlive (handler);
 				""" : "";
+			var finish = use_job ? """
+							continuation.ResumeWith (result);
+							try {
+								await pendingCancellation.ConfigureAwait (false);
+							} finally {
+								cancellation.Dispose ();
+							}
+				""" : """
+							continuation.ResumeWith (result);
+				""";
 			var get_job = use_job ? $$"""
 
 					// Job.Key is not exposed by all versions of the kotlinx.coroutines binding.
@@ -98,7 +110,7 @@ namespace generator.SourceWriters
 								result = global::Java.Lang.Object.GetObject<global::Java.Lang.Object> (handle, global::Android.Runtime.JniHandleOwnership.TransferLocalRef);
 				{{cleanup}}
 							}
-							continuation.ResumeWith (result);
+				{{finish}}
 						});
 						return Continuation.Suspended;
 					}
