@@ -196,7 +196,7 @@ namespace generatortests
 			Assert.Contains ("[Register (\"load\", \"()Lexample/Closeable;\", \"GetLoadHandler\")]", output);
 			Assert.Contains ("public override Java.Lang.Object Load ()", output);
 
-			var compatible = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+			var (compatible, compatibleGens) = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
 				"Example.Base",
 				"Example.Derived",
 				"virtual Example.Base.Copy() -> Example.Base!",
@@ -204,12 +204,15 @@ namespace generatortests
 				"virtual Example.Base.Open() -> Java.Lang.Object!",
 				"virtual Example.Base.Items() -> Java.Lang.Object!",
 				"virtual Example.Base.Failure.get -> Java.Lang.Object!",
-			]).Output;
+			]);
+			var compatibleDerived = compatibleGens.Single (gen => gen.Name == "Derived");
 			Assert.Contains ("public override Example.Base Copy ()", compatible);
 			Assert.Contains ("public override Example.Base Parent {", compatible);
 			Assert.Contains ("public override Java.Lang.Object Open ()", compatible);
 			Assert.Contains ("public virtual Java.Lang.Throwable ItemsTyped ()", compatible);
 			Assert.Contains ("public virtual Java.Lang.Throwable FailureTyped {", compatible);
+			Assert.AreEqual ("()Lexample/Base;", compatibleDerived.Methods.Single (method => method.JavaName == "copy").JniSignature);
+			Assert.AreEqual ("()Lexample/Base;", compatibleDerived.Properties.Single (property => property.Name == "Parent").Getter.JniSignature);
 			Assert.Contains ("GetObject<Example.ICloseable> (__rm.Handle", compatible);
 			KotlinInlineClassEndToEndTests.AssertCompiles (compatible + """
 

@@ -535,9 +535,11 @@ namespace MonoDroid.Generation
 					if (baseMethod == null)
 						continue;
 					if (method.RetVal.FullName != baseMethod.RetVal.FullName) {
-						if (IsCovariantReturn (method, baseMethod, opt) || CanReturnBaseType (method, baseMethod))
+						if (IsCovariantReturn (method, baseMethod, opt) || CanReturnBaseType (method, baseMethod)) {
 							method.RetVal.SetManagedType (baseMethod.RetVal.FullName);
-						else {
+							if (string.IsNullOrEmpty (method.JniSignatureOverride))
+								method.JniSignatureOverride = baseMethod.JniSignature;
+						} else {
 							var name = method.Name + "Typed";
 							var adjustedName = method.IsReturnCharSequence ? name + "Formatted" : name;
 							if (HasCompatibilityNameCollision (name, adjustedName, method, null, opt))
@@ -560,6 +562,8 @@ namespace MonoDroid.Generation
 					if (property.Getter.RetVal.FullName != baseProperty.Getter.RetVal.FullName) {
 						if (IsCovariantReturn (property.Getter, baseProperty.Getter, opt) || CanReturnBaseType (property.Getter, baseProperty.Getter)) {
 							property.Getter.RetVal.SetManagedType (baseProperty.Getter.RetVal.FullName);
+							if (string.IsNullOrEmpty (property.Getter.JniSignatureOverride))
+								property.Getter.JniSignatureOverride = baseProperty.Getter.JniSignature;
 						} else {
 							var name = property.Name + "Typed";
 							var adjustedName = property.AdjustedName == property.Name ? name : name + "Formatted";
