@@ -16,8 +16,6 @@ namespace Microsoft.Android.Runtime;
 /// </summary>
 sealed class SingleUniverseTypeMap : ITypeMap
 {
-	static readonly object s_noEntry = new ();
-
 	readonly IReadOnlyDictionary<string, Type> _typeMap;
 	readonly IReadOnlyDictionary<Type, Type> _proxyTypeMap;
 
@@ -29,33 +27,32 @@ sealed class SingleUniverseTypeMap : ITypeMap
 		_proxyTypeMap = proxyTypeMap;
 	}
 
-	// Returns the entry's JavaPeerProxy, its JavaPeerAliasesAttribute, or s_noEntry.
-	// Not cached: TrimmableTypeMap caches the resulting proxies, and a canonical
-	// per-entry cache allocated more than the duplicate attributes it saved.
-	static object GetEntry (Type entryType)
-	{
-		return (object?) entryType.GetCustomAttribute<JavaPeerProxy> (inherit: false)
-			?? (object?) entryType.GetCustomAttribute<JavaPeerAliasesAttribute> (inherit: false)
-			?? s_noEntry;
-	}
-
 	public void CollectProxyTypes (string jniName, ref JniProxyCacheBuilder builder)
 	{
 		if (!_typeMap.TryGetValue (jniName, out var mappedType)) {
 			return;
 		}
 
-		switch (GetEntry (mappedType)) {
-		case JavaPeerProxy proxy:
+		// Fast path: non-alias entry
+		var proxy = mappedType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
+		if (proxy is not null) {
 			builder.Add (proxy);
-			break;
-		case JavaPeerAliasesAttribute aliases:
-			foreach (var key in aliases.Aliases) {
-				if (_typeMap.TryGetValue (key, out var aliasEntryType) && GetEntry (aliasEntryType) is JavaPeerProxy aliasProxy) {
+			return;
+		}
+
+		// Slow path: alias holder — follow each alias key
+		var aliases = mappedType.GetCustomAttribute<JavaPeerAliasesAttribute> (inherit: false);
+		if (aliases is null) {
+			return;
+		}
+
+		foreach (var key in aliases.Aliases) {
+			if (_typeMap.TryGetValue (key, out var aliasEntryType)) {
+				var aliasProxy = aliasEntryType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
+				if (aliasProxy is not null) {
 					builder.Add (aliasProxy);
 				}
 			}
-			break;
 		}
 	}
 
@@ -66,26 +63,33 @@ sealed class SingleUniverseTypeMap : ITypeMap
 			return false;
 		}
 
-		switch (GetEntry (mappedProxyType)) {
-		case JavaPeerProxy directProxy:
-			proxy = directProxy;
+		// Fast path: direct proxy
+		proxy = mappedProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
+		if (proxy is not null) {
 			return true;
-		case JavaPeerAliasesAttribute aliases:
+		}
+
+		// Slow path: alias holder — find the alias whose target type matches
+		var aliases = mappedProxyType.GetCustomAttribute<JavaPeerAliasesAttribute> (inherit: false);
+		if (aliases is not null) {
 			// A generic definition can match a base alias; prefer its own proxy.
 			JavaPeerProxy? compatibleProxy = null;
 			foreach (var key in aliases.Aliases) {
-				if (_typeMap.TryGetValue (key, out var aliasEntryType) &&
-						GetEntry (aliasEntryType) is JavaPeerProxy aliasProxy &&
-						TrimmableTypeMap.TargetTypeMatches (managedType, aliasProxy.TargetType)) {
-					if (!managedType.IsGenericTypeDefinition || aliasProxy.TargetType == managedType) {
-						proxy = aliasProxy;
-						return true;
+				if (_typeMap.TryGetValue (key, out var aliasProxyType)) {
+					var aliasProxy = aliasProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
+					if (aliasProxy is not null && TrimmableTypeMap.TargetTypeMatches (managedType, aliasProxy.TargetType)) {
+						if (!managedType.IsGenericTypeDefinition || aliasProxy.TargetType == managedType) {
+							proxy = aliasProxy;
+							return true;
+						}
+						compatibleProxy ??= aliasProxy;
 					}
-					compatibleProxy ??= aliasProxy;
 				}
 			}
-			proxy = compatibleProxy;
-			return proxy is not null;
+			if (compatibleProxy is not null) {
+				proxy = compatibleProxy;
+				return true;
+			}
 		}
 
 		proxy = null;
