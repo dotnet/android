@@ -35,7 +35,7 @@ test "$PUSH_REPO" = "$PR_HEAD_REPO" || { echo "origin push URL does not match PR
 gh api graphql --paginate -F n=$PR -f query='
 query($n:Int!,$endCursor:String){repository(owner:"dotnet",name:"android"){pullRequest(number:$n){
   reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
-    nodes{id isResolved isOutdated path line comments(first:1){nodes{databaseId url author{__typename login}}}}}}}' \
+    nodes{id isResolved isOutdated path line comments(first:1){nodes{databaseId url author{__typename login}}}}}}}}' \
   --jq '.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)'
 ```
 
