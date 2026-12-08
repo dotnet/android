@@ -41,26 +41,7 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage ("Naming", "CA1707:Identifiers should not contain underscores", Justification = "Released enum names mirror the JNI_VERSION naming convention; renaming them would break callers.", Scope = "type", Target = "~T:Java.Interop.JniVersion")]
 [assembly: SuppressMessage ("Naming", "CA1707:Identifiers should not contain underscores", Justification = "The identifier is a released public property; renaming it would break callers.", Scope = "member", Target = "~P:Java.Interop.JniRuntime.CreationOptions.ClassLoader_LoadClass_id")]
 
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaObjectArray`1")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaArray`1")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaPrimitiveArray`1")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaBooleanArray")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaSByteArray")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaCharArray")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaInt16Array")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaInt32Array")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaInt64Array")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaSingleArray")]
-[assembly: SuppressMessage ("Naming", "CA1710:Identifiers should have correct suffix", Justification = "These represent Java arrays, not collections", Scope = "type", Target = "~T:Java.Interop.JavaDoubleArray")]
-
 [assembly: SuppressMessage ("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Can't break API", Scope = "member", Target = "~M:Java.Interop.JniEnvironment.Exceptions.ThrowNew(Java.Interop.JniObjectReference,System.String)")]
-
-[assembly: SuppressMessage ("Naming", "CA1716:Identifiers should not match keywords", Justification = "'Object' is needed for 'Java.Lang.Object'", Scope = "type", Target = "~T:Java.Interop.JniEnvironment.Object")]
-
-[assembly: SuppressMessage ("Naming", "CA1720:Identifiers should not contain type names", Justification = "'Object' is needed for 'Java.Lang.Object'", Scope = "type", Target = "~T:Java.Interop.JniEnvironment.Object")]
-
-[assembly: SuppressMessage ("Usage", "CA1801:Review unused parameters", Justification = "Used in DEBUG configuration", Scope = "member", Target = "~M:Java.Interop.JniMethodInfo.#ctor(System.String,System.String,System.IntPtr,System.Boolean)")]
-[assembly: SuppressMessage ("Usage", "CA1801:Review unused parameters", Justification = "Used in DEBUG configuration", Scope = "member", Target = "~M:Java.Interop.JniFieldInfo.#ctor(System.String,System.String,System.IntPtr,System.Boolean)")]
 
 [assembly: SuppressMessage ("Performance", "CA1813:Avoid unsealed attributes", Justification = "Can't break public API", Scope = "type", Target = "~T:Java.Interop.JniValueMarshalerAttribute")]
 
@@ -68,16 +49,3 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage ("Performance", "CA1815:Override equals and operator equals on value types", Justification = "This descriptor stores borrowed native addresses, not comparable managed values.", Scope = "type", Target = "~T:Java.Interop.JniNativeMethod")]
 [assembly: SuppressMessage ("Performance", "CA1815:Override equals and operator equals on value types", Justification = "This descriptor contains a mutable registration collection, not a value-equality contract.", Scope = "type", Target = "~T:Java.Interop.JniNativeMethodRegistrationArguments")]
 [assembly: SuppressMessage ("Performance", "CA1815:Override equals and operator equals on value types", Justification = "This mutable JNI transition owns pending-exception and disposal state, not a value-equality contract.", Scope = "type", Target = "~T:Java.Interop.JniTransition")]
-
-[assembly: SuppressMessage ("Performance", "CA1822:Mark members as static", Justification = "The instance method is part of the released public API; making it static would break callers.", Scope = "member", Target = "~M:Java.Interop.JniRuntime.JniValueManager.GetJniIdentityHashCode(Java.Interop.JniObjectReference)~System.Int32")]
-[assembly: SuppressMessage ("Performance", "CA1822:Mark members as static", Justification = "This released instance property reads per-instance metadata in Debug; Release must preserve the same API.", Scope = "member", Target = "~P:Java.Interop.JniFieldInfo.Name")]
-[assembly: SuppressMessage ("Performance", "CA1822:Mark members as static", Justification = "This released instance property reads per-instance metadata in Debug; Release must preserve the same API.", Scope = "member", Target = "~P:Java.Interop.JniFieldInfo.Signature")]
-[assembly: SuppressMessage ("Performance", "CA1822:Mark members as static", Justification = "This released instance property reads per-instance metadata in Debug; Release must preserve the same API.", Scope = "member", Target = "~P:Java.Interop.JniMethodInfo.Name")]
-[assembly: SuppressMessage ("Performance", "CA1822:Mark members as static", Justification = "This released instance property reads per-instance metadata in Debug; Release must preserve the same API.", Scope = "member", Target = "~P:Java.Interop.JniMethodInfo.Signature")]
-
-[assembly: SuppressMessage ("Performance", "CA1823:Avoid unused private fields", Justification = "Used for native interop", Scope = "type", Target = "~T:Java.Interop.JavaException")]
-[assembly: SuppressMessage ("Performance", "CA1823:Avoid unused private fields", Justification = "Used for native interop", Scope = "type", Target = "~T:Java.Interop.JavaObject")]
-[assembly: SuppressMessage ("Performance", "CA1823:Avoid unused private fields", Justification = "Used for native interop", Scope = "type", Target = "~T:Java.Interop.JniRuntime")]
-
-[assembly: SuppressMessage ("Reliability", "CA2000:Dispose objects before losing scope", Justification = "JniEnvironment.SetEnvironmentInfo takes ownership of the new JniEnvironmentInfo; JniRuntime.Dispose(bool) disposes the runtime's thread-local environments.", Scope = "member", Target = "~M:Java.Interop.JniRuntime.#ctor(Java.Interop.JniRuntime.CreationOptions)")]
-[assembly: SuppressMessage ("Usage", "CA2213:Disposable fields should be disposed", Justification = "JniRuntime.Dispose(bool) disposes this field through the ValueManager property.", Scope = "member", Target = "~F:Java.Interop.JniRuntime.valueManager")]
