@@ -257,6 +257,7 @@ set(CMAKE_C_VISIBILITY_PRESET "hidden")
 set(COMMON_C_ARGS
   -fstack-protector-strong
   -fstrict-return
+  -ftrivial-auto-var-init=zero
   -fno-strict-aliasing
   -fno-function-sections
   -fno-data-sections
@@ -265,10 +266,12 @@ set(COMMON_C_ARGS
   -O2
 )
 
-set(COMMON_CXX_ARGS
-  ${COMMON_C_ARGS}
-  -fno-cxx-exceptions
-)
+if(NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+  # Clang does not support -fstack-clash-protection on 32-bit ARM.
+  list(APPEND COMMON_C_ARGS
+    -fstack-clash-protection
+  )
+endif()
 
 if(NOT BUILD_TEST_JNI_LIBRARY)
  list(APPEND COMMON_C_ARGS
@@ -278,6 +281,7 @@ endif()
 
 set(COMMON_LINKER_ARGS
   -fstack-protector-strong
+  LINKER:--fatal-warnings
   LINKER:-z,now
   LINKER:-z,relro
   LINKER:-z,noexecstack
@@ -321,33 +325,53 @@ else()
   )
 endif()
 
+set(COMMON_CXX_ARGS
+  ${COMMON_C_ARGS}
+  -fno-cxx-exceptions
+)
+
 #
 # Flags to use only when building our code
 #
 set(XA_COMMON_CXX_ARGS
   -Wall
+  -Wcast-align
+  -Wcast-qual
+  -Wcomma
+  -Wconditional-uninitialized
   -Wconversion
   -Wdeprecated
-  -Werror=format-security
-  -Werror=return-type
+  -Wdeprecated-copy
+  -Werror
   -Wextra
-  -Wformat-security
+  -Wextra-semi
   -Wformat=2
-  -Wno-format-nonliteral
-  -Wno-vla-cxx-extension
   -Wimplicit-fallthrough
   -Wmisleading-indentation
+  -Wmissing-declarations
+  -Wmove
+  -Wnon-virtual-dtor
   -Wnull-dereference
+  -Wold-style-cast
+  -Woverloaded-virtual
+  -Wpedantic
   -Wpointer-arith
+  -Wrange-loop-analysis
+  -Wredundant-decls
   -Wshadow
   -Wsign-compare
+  -Wstring-conversion
+  -Wsuggest-override
+  -Wundef
   -Wuninitialized
+  -Wunreachable-code
+  -Wunreachable-code-return
+  -Wzero-as-null-pointer-constant
   -fstrict-flex-arrays=3
 )
 
 set(XA_CXX_DSO_LINKER_ARGS
   -fpic
-  -fstack-clash-protection
 )
 
 if(NOT BUILD_TEST_JNI_LIBRARY)
