@@ -92,6 +92,7 @@ namespace generator.SourceWriters
 				w.Parameters.Add (new MethodParameterWriter (right, new TypeReferenceWriter (types [1])));
 			w.Body.Add (returnValue == null ? $"return {call} {op} 0;" : $"return {call};");
 			AddAttributes (w.Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (w.Attributes, method);
 			writer.Methods.Add (w);
 		}
 
@@ -130,10 +131,12 @@ namespace generator.SourceWriters
 				var args = string.Join (", ", names);
 				w.GetBody.Add ($"return this.{getter.AdjustedName} ({args});");
 				AddAttributes (w.GetterAttributes, getter, opt);
+				SourceWriterExtensions.AddExperimental (w.GetterAttributes, getter);
 				if (setter != null) {
 					w.HasSet = true;
 					w.SetBody.Add ($"this.{setter.AdjustedName} ({args}, value);");
 					AddAttributes (w.SetterAttributes, setter, opt);
+					SourceWriterExtensions.AddExperimental (w.SetterAttributes, setter);
 				}
 				writer.Properties.Add (w);
 			}
@@ -166,7 +169,7 @@ namespace generator.SourceWriters
 
 		static void AddAttributes (List<AttributeWriter> attributes, Method method, CodeGenerationOptions opt)
 		{
-			SourceWriterExtensions.AddObsolete (attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (attributes, method, opt);
 			SourceWriterExtensions.AddRestrictToWarning (attributes, method.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddSupportedOSPlatform (attributes, method, opt);
 		}

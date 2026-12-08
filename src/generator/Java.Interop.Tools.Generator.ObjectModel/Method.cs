@@ -131,6 +131,9 @@ namespace MonoDroid.Generation
 			clone.AssemblyName = AssemblyName;
 			clone.Deprecated = Deprecated;
 			clone.DeprecatedSince = DeprecatedSince;
+			clone.IsDeprecatedError = IsDeprecatedError;
+			clone.ExperimentalId = ExperimentalId;
+			clone.ExperimentalMessage = ExperimentalMessage;
 			clone.IsAcw = IsAcw;
 			clone.Name = Name;
 			clone.Visibility = Visibility;

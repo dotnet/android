@@ -29,6 +29,7 @@ features add new members next to them.
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
 reference. A Kotlin library that uses these features usually already depends on
@@ -690,6 +691,11 @@ public string this [int index] {
 | `get` with 1 or more parameters | indexer `get` |
 | `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
 
+Operators and indexers retain deprecation and opt-in diagnostics from their
+Kotlin functions. An indexer's getter and setter keep their own opt-in markers,
+so reading requires only the getter's opt-in and writing requires only the
+setter's opt-in (see [Annotations](#annotations)).
+
 ### Limitations
 
 These operators stay methods only:
@@ -1071,3 +1077,140 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
   * The wrappers are generated only when the binding can see the
     `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
     (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+
+## Annotations
+
+### Example
+
+Kotlin library:
+
+```kotlin
+@RequiresOptIn (message = "The sum API is experimental.")
+@Retention (AnnotationRetention.BINARY)
+@Target (AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+annotation class ExperimentalSumApi
+
+@RequiresOptIn (message = "The other API is experimental.")
+annotation class ExperimentalOtherApi
+
+@Deprecated ("Use sum.")
+fun warningSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.ERROR)
+fun errorSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.HIDDEN)
+fun hiddenSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+fun experimentalSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+@ExperimentalOtherApi
+fun experimentalBoth () { }
+
+@ExperimentalSumApi
+val experimentalAnswer: Int
+    get () = 42
+```
+
+Kotlin and C# callers side by side:
+
+| Kotlin | C# |
+|---|---|
+| `warningSum (1, 2) // warning` | `Annotations.WarningSum (1, 2); // warning CS0618` |
+| `errorSum (1, 2) // error` | `Annotations.ErrorSum (1, 2); // error CS0619` |
+| `hiddenSum (1, 2) // error: unresolved` | `Annotations.HiddenSum (1, 2); // error CS0117: not bound` |
+| `experimentalSum (1, 2) // error: opt-in required` | `Annotations.ExperimentalSum (1, 2); // error ExperimentalSumApi` |
+| `@OptIn (ExperimentalSumApi::class)` | `#pragma warning disable ExperimentalSumApi` or `<NoWarn>$(NoWarn);ExperimentalSumApi</NoWarn>` |
+| `@OptIn (ExperimentalSumApi::class, ExperimentalOtherApi::class)` | `#pragma warning disable ExperimentalOtherApi_AND_ExperimentalSumApi` |
+
+The generated C# binding (method bodies removed):
+
+```csharp
+#pragma warning disable ExperimentalSumApi
+// ...
+public sealed partial class Annotations : global::Java.Lang.Object {
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	public static int ExperimentalAnswer {
+		[Register ("getExperimentalAnswer", "()I", "")]
+		get { ... }
+	}
+
+	[global::System.Obsolete (@"Use sum.", error: true)]
+	[Register ("errorSum", "(II)I", "")]
+	public static int ErrorSum (int a, int b) { ... }
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	[Register ("experimentalSum", "(II)I", "")]
+	public static int ExperimentalSum (int a, int b) { ... }
+
+	[global::System.Obsolete (@"Use sum.")]
+	[Register ("warningSum", "(II)I", "")]
+	public static int WarningSum (int a, int b) { ... }
+}
+```
+
+`#pragma warning disable` cannot disable CS0619. To call an error-level
+member, call it from a member that is `[Obsolete]`:
+
+```csharp
+[Obsolete]
+static int CallErrorSum () => Annotations.ErrorSum (1, 2);
+```
+
+### `@Deprecated`
+
+Kotlin `@Deprecated` has a `level`. The generator maps it like this:
+
+| Kotlin | C# |
+|---|---|
+| `@Deprecated ("Use b()")` (`level = WARNING`) | `[Obsolete ("Use b()")]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.ERROR)` | `[Obsolete ("Use b()", error: true)]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.HIDDEN)` | Not bound |
+
+kotlinc also writes the JVM `Deprecated` attribute, so the warning level
+worked before. `class-parse` now writes the Kotlin message and
+`kotlin-deprecated-level="ERROR"` (or `"HIDDEN"`) to `api.xml`. For a
+property, the annotation is on the synthetic `get<Name>$annotations ()`
+method, and `class-parse` reads it from there.
+
+kotlinc marks `HIDDEN` members as `synthetic` in the bytecode. Kotlin callers
+cannot use them, and the generator does not bind synthetic members. They stay
+unbound, so C# callers cannot use them either.
+
+`error: true` is used on methods, constructors, properties, and overrides.
+Types and the generated `n_*` callbacks keep `[Obsolete]` without
+`error: true`, so that a derived class or a callback still compiles.
+
+### Opt-in markers
+
+A Kotlin opt-in marker is an annotation class that has `@RequiresOptIn`, for
+example `@ExperimentalCoroutinesApi`. Kotlin callers must opt in before they
+use an API that has the marker. The generator adds
+[`[Experimental]`](https://learn.microsoft.com/dotnet/api/system.diagnostics.codeanalysis.experimentalattribute)
+to these types and members (see the example above).
+
+  * For one marker, the diagnostic ID is the simple name of its annotation
+    class, which Kotlin developers know and is a legal C# identifier.
+  * If an API has multiple markers, their simple names are sorted and joined
+    with `_AND_` to form one diagnostic ID. The `Message` lists each marker's
+    message. For example, `ExperimentalSumApi` and `ExperimentalOtherApi`
+    become `ExperimentalOtherApi_AND_ExperimentalSumApi`.
+  * C# code that uses the API gets an error with the ID. To opt in, add the ID
+    to `<NoWarn/>` or use `#pragma warning disable <ID>`.
+  * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
+    that the binding uses, so that the binding itself compiles.
+
+`class-parse` finds the markers in the input `.jar` files and in the
+`--reference` `.jar` files. For example, a binding of a library that uses
+`@ExperimentalCoroutinesApi` must reference `kotlinx-coroutines-core`.
+
+### Limitations
+
+  * Fields are not changed.
+  * Code in the `Additions` folder of the binding project, and other binding
+    projects that use an experimental type, must opt in with `<NoWarn/>`.
+  * Two libraries can have markers with the same simple name. They then share
+    one diagnostic ID.
