@@ -14,6 +14,12 @@ namespace Java.InteropTests {
 	[TestCategory ("KotlinValueClasses")]
 	public class KotlinValueClassListTests {
 
+		sealed class IndexOfOverrideList : JavaList<int> {
+			public IndexOfOverrideList () : base (IntPtr.Zero, JniHandleOwnership.DoNotTransfer) {}
+
+			public override int IndexOf (object? item) => 42;
+		}
+
 		static Meters FromListItem (IntPtr handle, JniHandleOwnership transfer)
 			=> Meters.FromJniHandle (handle, transfer) ?? throw new InvalidOperationException ("A value-class list cannot contain null.");
 
@@ -106,6 +112,13 @@ namespace Java.InteropTests {
 			} finally {
 				(values as IDisposable)?.Dispose ();
 			}
+		}
+
+		[TestMethod]
+		public void NonGenericIndexOfPreservesVirtualDispatch ()
+		{
+			using var list = new IndexOfOverrideList ();
+			Assert.AreEqual (42, ((IList) list).IndexOf (1));
 		}
 	}
 }

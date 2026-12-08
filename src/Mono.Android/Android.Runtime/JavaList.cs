@@ -1188,7 +1188,7 @@ namespace Android.Runtime {
 			=> fromJniHandle == null ? base.Contains (item) : item is T typedItem && Contains (typedItem);
 
 		int System.Collections.IList.IndexOf (object? item)
-			=> fromJniHandle == null ? base.IndexOf (item) : item is T typedItem ? IndexOf (typedItem) : -1;
+			=> fromJniHandle == null ? ((JavaList) this).IndexOf (item) : item is T typedItem ? IndexOf (typedItem) : -1;
 
 		void System.Collections.IList.Insert (int index, object? item)
 		{
