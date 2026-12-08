@@ -792,7 +792,7 @@ namespace Android.Runtime {
 	public class JavaList<
 			[DynamicallyAccessedMembers (Constructors)]
 			T
-	> : JavaList, IList<T> {
+	> : JavaList, IList<T>, System.Collections.IList {
 
 		readonly Func<IntPtr, JniHandleOwnership, T>? fromJniHandle;
 		readonly Func<T, IntPtr>? toLocalJniHandle;
@@ -1151,6 +1151,78 @@ namespace Android.Runtime {
 			RemoveAt (i);
 			return true;
 		}
+
+		T GetTypedItem (object? item)
+		{
+			if (item is T typedItem)
+				return typedItem;
+			if (item == null)
+				throw new ArgumentNullException (nameof (item));
+			throw new InvalidCastException ($"Value must be of type '{typeof (T)}'.");
+		}
+
+		object? System.Collections.IList.this [int index] {
+			get => fromJniHandle == null ? base [index] : this [index];
+			set {
+				if (fromJniHandle == null)
+					base [index] = value;
+				else
+					this [index] = GetTypedItem (value);
+			}
+		}
+
+#pragma warning disable CS8768 // Preserve the legacy null SyncRoot behavior.
+		object? System.Collections.ICollection.SyncRoot => null;
+#pragma warning restore CS8768
+
+		int System.Collections.IList.Add (object? item)
+		{
+			if (fromJniHandle == null)
+				return base.Add (item);
+			int index = Count;
+			Add (GetTypedItem (item));
+			return index;
+		}
+
+		bool System.Collections.IList.Contains (object? item)
+			=> fromJniHandle == null ? base.Contains (item) : item is T typedItem && Contains (typedItem);
+
+		int System.Collections.IList.IndexOf (object? item)
+			=> fromJniHandle == null ? base.IndexOf (item) : item is T typedItem ? IndexOf (typedItem) : -1;
+
+		void System.Collections.IList.Insert (int index, object? item)
+		{
+			if (fromJniHandle == null)
+				base.Insert (index, item);
+			else
+				Insert (index, GetTypedItem (item));
+		}
+
+		void System.Collections.IList.Remove (object? item)
+		{
+			if (fromJniHandle == null)
+				base.Remove (item);
+			else if (item is T typedItem)
+				Remove (typedItem);
+		}
+
+		void System.Collections.ICollection.CopyTo (Array array, int index)
+		{
+			if (fromJniHandle == null) {
+				base.CopyTo (array, index);
+				return;
+			}
+
+			if (array == null)
+				throw new ArgumentNullException (nameof (array));
+			if (index < 0)
+				throw new ArgumentOutOfRangeException (nameof (index));
+			if (array.Length < index + Count)
+				throw new ArgumentException (nameof (array));
+
+			for (int i = 0; i < Count; i++)
+				array.SetValue (this [i], index + i);
+		}
 		
 		/// <safety>
 		/// <paramref name="handle"/> must be null or a live reference to the matching Java collection/array
@@ -1232,7 +1304,9 @@ namespace Android.Runtime {
 			ArgumentNullException.ThrowIfNull (toLocalJniHandle);
 			if (items == null)
 				return IntPtr.Zero;
-			if (items is JavaList<T> list)
+			if (items is JavaList<T> list &&
+					list.fromJniHandle == fromJniHandle &&
+					list.toLocalJniHandle == toLocalJniHandle)
 				return JNIEnv.ToLocalJniHandle (list);
 
 			using var copy = new JavaList<T> (fromJniHandle, toLocalJniHandle);

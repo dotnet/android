@@ -1,8 +1,10 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Android.Runtime;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Net.Dot.Android.Test.Kotlin;
 
@@ -11,6 +13,12 @@ namespace Java.InteropTests {
 	[TestClass]
 	[TestCategory ("KotlinValueClasses")]
 	public class KotlinValueClassListTests {
+
+		static Meters FromListItem (IntPtr handle, JniHandleOwnership transfer)
+			=> Meters.FromJniHandle (handle, transfer) ?? throw new InvalidOperationException ("A value-class list cannot contain null.");
+
+		static IntPtr ToListItem (Meters value)
+			=> Meters.ToLocalJniHandle (value);
 
 		[TestMethod]
 		public void TypedListRoundTrip ()
@@ -46,6 +54,58 @@ namespace Java.InteropTests {
 				(copy as IDisposable)?.Dispose ();
 			}
 			Assert.IsNull (ValueClassLists.EchoLengths (null));
+		}
+
+		[TestMethod]
+		public void NonGenericListOperationsUseValueClassConverters ()
+		{
+			var values = ValueClasses.Lengths (2);
+			try {
+				var list = (IList) values;
+				Assert.AreEqual (new Meters (0), list [0]);
+				Assert.AreEqual (2, list.Add (new Meters (3)));
+				list [0] = new Meters (4);
+				list.Insert (1, new Meters (5));
+				Assert.IsTrue (list.Contains (new Meters (5)));
+				Assert.AreEqual (1, list.IndexOf (new Meters (5)));
+
+				var copy = new Meters [list.Count];
+				((ICollection) list).CopyTo (copy, 0);
+				Assert.AreEqual (new Meters (4), copy [0]);
+				Assert.AreEqual (new Meters (4), ValueClassLists.FirstLength (values));
+				list.Remove (new Meters (5));
+				Assert.AreEqual (3, list.Count);
+			} finally {
+				(values as IDisposable)?.Dispose ();
+			}
+		}
+
+		[TestMethod]
+		public void ConverterMismatchCopiesJavaList ()
+		{
+			var values = ValueClasses.Lengths (2);
+			try {
+				var handle = JNIEnv.ToLocalJniHandle ((IJavaObject) values);
+				var differentlyConverted = JavaList<Meters>.FromJniHandle (
+					handle,
+					JniHandleOwnership.TransferLocalRef,
+					FromListItem,
+					ToListItem);
+				Assert.IsNotNull (differentlyConverted);
+				try {
+					var echoed = ValueClassLists.EchoLengths (differentlyConverted);
+					Assert.IsNotNull (echoed);
+					try {
+						Assert.AreEqual (new Meters (0), echoed [0]);
+					} finally {
+						(echoed as IDisposable)?.Dispose ();
+					}
+				} finally {
+					(differentlyConverted as IDisposable)?.Dispose ();
+				}
+			} finally {
+				(values as IDisposable)?.Dispose ();
+			}
 		}
 	}
 }
