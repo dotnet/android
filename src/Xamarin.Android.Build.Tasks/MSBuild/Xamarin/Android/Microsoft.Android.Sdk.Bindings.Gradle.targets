@@ -138,16 +138,12 @@ in the project directory is an AndroidGradleProject by default.
           $(_AndroidGradleMSBuildProjectDirectory)obj/**;$(_AndroidGradleMSBuildProjectDirectory)bin/**</_AndroidGradleInputExcludes>
     </PropertyGroup>
     <ItemGroup>
-      <!-- A single build.gradle[.kts] in the .NET project directory: only the Gradle files and src/. -->
+      <!-- A standalone root build can use custom source-set directories outside src/. -->
       <_GradleInputs
-          Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.gradle;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.gradle.kts;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.properties;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.pro;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)*.lockfile;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)gradle/**/*;
-                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)src/**/*"
-          Exclude="$(_AndroidGradleInputExcludes);%(AndroidGradleProject.OutputPath)**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs"
+          Include="%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*"
+          Exclude="$(_AndroidGradleInputExcludes);%(AndroidGradleProject.OutputPath)**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/.*/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.xaml;
+                   %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.*proj;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.props;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.targets"
           Condition=" '%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' == '$(_AndroidGradleMSBuildProjectDirectory)'
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
                   And !Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts') " />
