@@ -28,10 +28,9 @@ public class NativeAotRuntimeProvider
             ApplicationRegistration.Context = context;
         }
 
-        // The runtime is not initialized yet, so overrides in a .NET Application subclass cannot run.
-        // Call the base Context instead. See https://github.com/dotnet/android/issues/9334
-        android.content.Context baseContext = context instanceof android.app.Application
-            ? ((android.app.Application) context).getBaseContext()
+        // The runtime is not initialized yet, so avoid virtual calls on a .NET Application subclass.
+        android.content.Context baseContext = context instanceof mono.android.IApplicationBaseContext
+            ? ((mono.android.IApplicationBaseContext) context).getStartupBaseContext()
             : context;
         ClassLoader loader = baseContext.getClassLoader ();
         Locale locale = Locale.getDefault ();

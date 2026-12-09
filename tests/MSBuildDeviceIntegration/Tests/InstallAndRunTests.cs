@@ -1133,6 +1133,8 @@ public class MainApplication : Application
 	}
 
 	public override ApplicationInfo? ApplicationInfo => base.ApplicationInfo;
+	// This property overrides the Java ContextWrapper.getBaseContext() method.
+	public override Context? BaseContext => base.BaseContext;
 	public override Java.IO.File? CacheDir => base.CacheDir;
 	public override Java.IO.File? FilesDir => base.FilesDir;
 
