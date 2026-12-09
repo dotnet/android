@@ -32,4 +32,9 @@ class ReferenceValues {
     fun names(value: Names): Names = value
     fun overload(value: UserId): Int = 1
     fun overload(value: UserId?): Int = 0
+    fun ordinary(handler: Thread.UncaughtExceptionHandler, ref: java.lang.ref.WeakReference<String>): java.lang.ref.WeakReference<String> = ref
+    fun nested(value: Nested): Nested = value
+
+    @JvmInline
+    value class Nested(val value: String)
 }

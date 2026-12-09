@@ -57,6 +57,20 @@ namespace Xamarin.Android.Tools.BytecodeTests
 		}
 
 		[TestMethod]
+		public void OrdinaryReferencesAreNotValueClasses ()
+		{
+			var nested = LoadClassFile ("ReferenceValues$Nested.class");
+			var values = LoadClassFile ("ReferenceValues.class");
+			KotlinFixups.Fixup (new [] { nested, values });
+			var ordinary = values.Methods.Single (m => m.Name == "ordinary");
+			Assert.IsNull (ordinary.KotlinInlineClassReturnJniType);
+			foreach (var p in ordinary.GetParameters ())
+				Assert.IsNull (p.KotlinInlineClassJniType, p.Name);
+			var nestedEcho = values.Methods.Single (m => m.Name.StartsWith ("nested-", StringComparison.Ordinal));
+			Assert.AreEqual ("Lxat/bytecode/tests/ReferenceValues$Nested;", nestedEcho.KotlinInlineClassReturnJniType);
+		}
+
+		[TestMethod]
 		public void Widgets_HasCollidingHashMangledSiblings ()
 		{
 			var klass = LoadClassFile ("Widgets.class");

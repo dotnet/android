@@ -80,6 +80,28 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void GeneratorKeepsPeerHandlingWhenNoValueClassStructExists ()
+		{
+			// class-parse may stamp a reference from another library that is not a value class.
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Holder' static='false' visibility='public' jni-signature='Lcom/example/Holder;'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='use' jni-signature='(Lcom/example/Holder;)V' native='false' return='void' jni-return='V' static='false' synchronized='false' visibility='public'>
+				        <parameter name='value' type='com.example.Holder' jni-type='Lcom/example/Holder;' kotlin-inline-class-jni-type='Lcom/example/Holder;' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.Contains ("global::System.GC.KeepAlive (value);", output);
+		}
+
+		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{
 			var apiXml = BuildApiXmlFromKotlinFixture ();

@@ -323,27 +323,26 @@ namespace MonoDroid.Generation {
 		// for JNI marshaling.
 		void ApplyKotlinInlineClassProjection (CodeGenerationOptions opt, GenericParameterDefinitionList type_params)
 		{
-			if (string.IsNullOrEmpty (KotlinInlineClassJniType)) {
-				// The JVM passes a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
-				if (sym is ClassGen { IsKotlinInlineClass: true } gen)
-					sym = new KotlinInlineClassBoxedSymbol (gen);
-				return;
+			if (!string.IsNullOrEmpty (KotlinInlineClassJniType)) {
+				var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (KotlinInlineClassJniType);
+				var wrapper = javaName == null ? null : opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
+				if (wrapper != null && wrapper.IsKotlinInlineClassOf (opt, sym)) {
+					if (sym.NativeType == "IntPtr") {
+						var backing = sym is ClassGen { IsKotlinInlineClass: true } boxed ? new KotlinInlineClassBoxedSymbol (boxed) : sym;
+						sym = new KotlinInlineClassReferenceSymbol (wrapper, backing, KotlinInlineClassNullable);
+						managed_type = null;
+					} else {
+						managed_type = wrapper.FullName;
+					}
+					NotNull = true;
+					return;
+				}
+				// Not a value class: keep the normal reference handling (GC.KeepAlive, null checks).
+				KotlinInlineClassJniType = null;
 			}
-			var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (KotlinInlineClassJniType);
-			if (javaName == null)
-				return;
-			var wrapper = opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
-			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
-				return;
-			if (sym.NativeType == "IntPtr") {
-				var backing = sym is ClassGen { IsKotlinInlineClass: true } gen ? new KotlinInlineClassBoxedSymbol (gen) : sym;
-				sym = new KotlinInlineClassReferenceSymbol (wrapper, backing, KotlinInlineClassNullable);
-				managed_type = null;
-				NotNull = true;
-				return;
-			}
-			managed_type = wrapper.FullName;
-			NotNull = true;
+			// The JVM passes a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
+			if (sym is ClassGen { IsKotlinInlineClass: true } gen)
+				sym = new KotlinInlineClassBoxedSymbol (gen);
 		}
 
 		public bool ShouldGenerateKeepAlive ()
