@@ -253,6 +253,8 @@ using System.Globalization;");
 
 		// Per test, so one unrecoverable test does not fail every remaining test in the slice.
 		const int MaxDeviceRecoveries = 2;
+		// Match the port used by AcquireAndroidTarget in TestApks.targets.
+		const string HarnessEmulatorSerial = "emulator-5570";
 		int deviceRecoveries;
 
 		void EnsureDeviceReady ()
@@ -283,32 +285,57 @@ using System.Globalization;");
 			}
 
 			string state;
-			if (IsDeviceAttached (refreshCachedValue: true)) {
-				RunAdbCommand ("reboot", timeout: 60);
-				// Don't let the old boot's sys.boot_completed satisfy the readiness check.
-				WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceAttached (refreshCachedValue: true), intervalInMS: 1000);
-				RunAdbCommand ("wait-for-device", timeout: 180);
-				if (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state)) {
-					return;
+			if (TryGetBootId (out var bootId)) {
+				var (code, output, error) = RunAdbCommandWithExitCode ("reboot", timeout: 60);
+				if (code == 0) {
+					if (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state, previousBootId: bootId)) {
+						return;
+					}
+					Console.Out.WriteLine ($"*** The device did not recover after a reboot: {state}");
+				} else {
+					Console.Out.WriteLine ($"*** adb reboot failed ({code}): {output}{error}");
 				}
-				Console.Out.WriteLine ($"*** The device did not recover after a reboot ({state}); restarting the emulator.");
+			} else {
+				Console.Out.WriteLine ("*** Could not read the device's boot ID before rebooting.");
+			}
+
+			string? adbTarget = Environment.GetEnvironmentVariable ("ADB_TARGET");
+			bool hasAdbTarget = !string.IsNullOrWhiteSpace (adbTarget);
+			string? selectedTarget = hasAdbTarget ? adbTarget?.Trim () : Environment.GetEnvironmentVariable ("ANDROID_SERIAL");
+			string harnessTarget = $"-s {HarnessEmulatorSerial}";
+			string expectedTarget = hasAdbTarget ? harnessTarget : HarnessEmulatorSerial;
+			if (string.IsNullOrEmpty (selectedTarget)) {
+				bool otherDeviceListed = GetListedDevices ().Any (serial => serial != HarnessEmulatorSerial);
+				Assert.IsFalse (otherDeviceListed, $"Cannot relaunch {HarnessEmulatorSerial} while other devices are attached without an explicit target. Recovery reason: {reason}");
+			} else {
+				Assert.AreEqual (expectedTarget, selectedTarget,
+					$"Cannot relaunch a device other than {HarnessEmulatorSerial}. Recovery reason: {reason}");
 			}
 
 			// An `offline` or hung emulator still owns its AVD, so RestartDevice could not launch a new instance.
 			// `emu kill` uses the emulator console, which works even when adbd is not responding.
-			RunAdbCommand ("emu kill", timeout: 60);
-			WaitFor (TimeSpan.FromSeconds (60), () => !IsDeviceListed (), intervalInMS: 1000);
+			RunAdbCommand (hasAdbTarget ? "emu kill" : $"{harnessTarget} emu kill", timeout: 60);
+			bool emulatorStopped = false;
+			WaitFor (TimeSpan.FromSeconds (60), () => emulatorStopped = !GetListedDevices ().Contains (HarnessEmulatorSerial), intervalInMS: 1000);
+			Assert.IsTrue (emulatorStopped, $"{HarnessEmulatorSerial} is still listed after emu kill. Recovery reason: {reason}");
 
-			RestartDevice ();
+			RestartDevice (requireNewEmulator: true);
 			AssertHasDevices ();
 			Assert.IsTrue (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state),
 				$"The Android framework did not start after restarting the emulator: {state}. Recovery reason: {reason}");
 		}
 
-		static bool IsDeviceListed ()
+		static bool TryGetBootId (out Guid bootId)
 		{
-			var state = RunAdbCommand ("get-state", timeout: 15).Trim ();
-			return state == "device" || state == "offline" || state == "unauthorized";
+			var (code, output, _) = RunAdbCommandWithExitCode ("shell su root cat /proc/sys/kernel/random/boot_id", timeout: 15);
+			return Guid.TryParse (output, out bootId) && code == 0;
+		}
+
+		static IEnumerable<string> GetListedDevices ()
+		{
+			var (code, output, error) = RunAdbCommandWithExitCode ("devices", timeout: 15);
+			Assert.IsTrue (code == 0, $"Could not list devices ({code}): {output}{error}");
+			return output.Split ('\n').Where (line => line.Contains ('\t')).Select (line => line.Split ('\t', 2) [0]);
 		}
 
 		static string GetSystemServerPid () => RunAdbCommand ("shell pidof system_server", timeout: 15).Trim ();
@@ -317,11 +344,13 @@ using System.Globalization;");
 		/// When <paramref name="previousSystemServerPid"/> is set, also requires a new system_server that has
 		/// logged its own "Finished processing BOOT_COMPLETED", so a line from the previous boot can't match.
 		/// </summary>
-		static bool WaitForFrameworkReady (TimeSpan timeout, string previousSystemServerPid, out string state)
+		static bool WaitForFrameworkReady (TimeSpan timeout, string? previousSystemServerPid, out string state, Guid? previousBootId = null)
 		{
 			var watch = Stopwatch.StartNew ();
 			while (true) {
-				if (IsFrameworkReady (previousSystemServerPid, out state)) {
+				if (previousBootId is Guid bootId && (!TryGetBootId (out var currentBootId) || currentBootId == bootId)) {
+					state = $"No new boot confirmed (previous boot ID: {bootId})";
+				} else if (IsFrameworkReady (previousSystemServerPid, out state)) {
 					return true;
 				}
 				if (watch.Elapsed >= timeout) {
@@ -331,7 +360,7 @@ using System.Globalization;");
 			}
 		}
 
-		static bool IsFrameworkReady (string previousSystemServerPid, out string state)
+		static bool IsFrameworkReady (string? previousSystemServerPid, out string state)
 		{
 			string bootCompleted = RunAdbCommand ("shell getprop sys.boot_completed", timeout: 15).Trim ();
 			string pid = GetSystemServerPid ();

@@ -316,13 +316,13 @@ namespace Xamarin.Android.Build.Tests
 			return sdkVersion;
 		}
 
-		public static void RestartDevice ()
+		public static void RestartDevice (bool requireNewEmulator = false)
 		{
 			Console.Out.WriteLine ($"Trying to restart Emulator");
 			// shell out to msbuild and start the emulator again
 			var dotnet = new DotNetCLI (Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Tests", "Xamarin.Android.Build.Tests", "Emulator.csproj"));
 			dotnet.ProjectDirectory = XABuildPaths.TestAssemblyOutputDirectory;
-			if (!dotnet.Build ("AcquireAndroidTarget", parameters: new string[] { "TestAvdForceCreation=false", $"Configuration={XABuildPaths.Configuration}" })) {
+			if (!dotnet.Build ("AcquireAndroidTarget", parameters: new string[] { "TestAvdForceCreation=false", $"Configuration={XABuildPaths.Configuration}", $"RequireNewEmulator={requireNewEmulator}" })) {
 				bool isTransient = dotnet.LastBuildOutput.Any (line =>
 					line.Contains ("did not finish launching", StringComparison.OrdinalIgnoreCase) ||
 					line.Contains ("Emulator failed to start", StringComparison.OrdinalIgnoreCase) ||
