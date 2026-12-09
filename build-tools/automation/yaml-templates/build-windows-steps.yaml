@@ -34,10 +34,25 @@ steps:
   parameters:
     xaSourcePath: $(System.DefaultWorkingDirectory)
 
-# Mirrors the Prepare Solution and Build Solution steps below.
 - ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  # The selection steps use Git for Windows' bash, which is not on the agent's PATH.
+  - pwsh: |
+      $candidates = @("$env:ProgramFiles\Git\bin")
+      $git = Get-Command git -ErrorAction SilentlyContinue
+      if ($git) { $candidates += Join-Path (Split-Path (Split-Path $git.Source)) bin }
+      $bin = $candidates | Where-Object { Test-Path (Join-Path $_ bash.exe) } | Select-Object -First 1
+      if ($bin) {
+        Write-Host "Using $bin\bash.exe"
+        Write-Host "##vso[task.prependpath]$bin"
+        Write-Host "##vso[task.setvariable variable=SelectTestsBash]true"
+      } else {
+        Write-Host "##vso[task.logissue type=warning]Git for Windows bash.exe not found; all tests will run."
+      }
+    displayName: add Git bash to PATH for test selection
+  # Mirrors the Prepare Solution and Build Solution steps below.
   - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
     parameters:
+      condition: and(succeeded(), eq(variables['SelectTestsBash'], 'true'))
       buildCommand: >-
         dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -t:Prepare --no-restore &&
         bin/$(XA.Build.Configuration)/dotnet/dotnet.exe build Microsoft.Android.slnx -t:BuildDotNet -c $(XA.Build.Configuration) -v:n
@@ -70,6 +85,8 @@ steps:
 
 - ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
   - template: /build-tools/automation/yaml-templates/select-tests-from-outputs.yaml
+    parameters:
+      condition: and(succeeded(), eq(variables['SelectTestsBash'], 'true'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:

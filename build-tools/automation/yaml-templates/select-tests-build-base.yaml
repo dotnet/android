@@ -1,6 +1,7 @@
 # Trial: build the PR base so the following PR build is incremental and its
 # changed outputs can be diffed by select-tests-from-outputs.yaml.
-# Any failure here only disables output-based selection; it never fails the job.
+# A failed base build only disables output-based selection; the job fails only
+# if the PR tree cannot be restored afterwards.
 
 parameters:
   xaSourcePath: $(System.DefaultWorkingDirectory)
@@ -38,18 +39,22 @@ steps:
     # Swap only the working tree, keeping HEAD so version numbers match the PR build.
     # read-tree updates just the differing files, so restoring the PR gives them newer timestamps.
     restore() {
-      set -e
-      git read-tree --reset -u HEAD
-      git submodule update --init --recursive
+      git read-tree --reset -u HEAD && git submodule update --init --recursive --force
     }
+    built=false
     if git read-tree --reset -u "$base" && git submodule update --init --recursive &&
         ( ${{ parameters.buildCommand }} ) &&
         dotnet run "$state/select-test-stages.cs" hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/base-outputs.txt"; then
-      echo "$base" > "$state/base-sha"
+      built=true
     else
       echo "##vso[task.logissue type=warning]The PR base build failed; test stages will not be selected from build outputs."
     fi
-    restore
+    # Never let the PR build run on the base tree.
+    if ! restore; then
+      echo "##vso[task.logissue type=error]Could not restore the PR tree after the base build."
+      exit 1
+    fi
+    if $built; then echo "$base" > "$state/base-sha"; fi
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: build PR base for test selection
   condition: ${{ parameters.condition }}
