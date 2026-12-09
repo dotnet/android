@@ -70,7 +70,7 @@ Visual Studio Code instead and build via the command-line.
 ## Creating a local .NET for Android Workload
 
 The solution build puts the local Android library packages in
-`bin\$(Configuration)\dotnet\library-packs` and the workload manifest in
+`bin\$(Configuration)\lib\library-packs` and the workload manifest in
 `bin\$(Configuration)\lib\sdk-manifests`.
 
 Create a new project with `dotnet-local.cmd new android`:

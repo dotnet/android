@@ -114,9 +114,7 @@ stages:
         useAgentJdkPath: false
         jdkMajorVersion: $(LatestJavaSdkMajorVersion)
 
-    - template: /build-tools/automation/yaml-templates/use-dot-net.yaml
-      parameters:
-        remove_dotnet: true
+    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 
     - task: NuGetAuthenticate@1
       displayName: authenticate with azure artifacts
@@ -141,7 +139,7 @@ stages:
     - task: CodeQL3000Init@0
       displayName: CodeQL 3000 Init
 
-    - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+    - script: dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
       workingDirectory: $(System.DefaultWorkingDirectory)
       displayName: build solution
       retryCountOnTaskFailure: 1
@@ -410,7 +408,7 @@ stages:
         installApkDiff: false
 
     - pwsh: |
-        $previousVersion = (& "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/dotnet/dotnet.exe" msbuild "$(System.DefaultWorkingDirectory)/eng/Versions.props" -nologo -getProperty:AndroidNetPreviousVersion | Out-String).Trim()
+        $previousVersion = (& dotnetup dotnet msbuild "$(System.DefaultWorkingDirectory)/eng/Versions.props" -nologo -getProperty:AndroidNetPreviousVersion | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         # An empty or malformed value would make the exclusion below drop every pack from the scan.
         if ($previousVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
