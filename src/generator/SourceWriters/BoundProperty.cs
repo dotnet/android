@@ -47,11 +47,10 @@ namespace generator.SourceWriters
 				IsVirtual = false;
 				IsOverride = false;
 			}  else if (gen.BaseSymbol != null) {
-				// It should be using AdjustedName instead of Name, but ICharSequence ("Formatted") properties are not caught by this...
 				var base_prop = gen.BaseSymbol.GetPropertyByName (property.Name, true);
 
 				// If the matching base getter we found is a DIM, we do not override it, it should stay virtual
-				if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod) {
+				if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod && OverridesBaseProperty (property, base_prop, opt)) {
 					IsVirtual = false;
 					IsOverride = true;
 				}
@@ -164,6 +163,20 @@ namespace generator.SourceWriters
 			setter_callback?.Write (writer);
 
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () => base.Write (writer));
+		}
+
+		// A property overrides the base property only when both have the same C# name
+		// (including the "Formatted" suffix) and C# accepts the return type.
+		// A different return type is accepted only for a covariant get-only property.
+		static bool OverridesBaseProperty (Property property, Property baseProperty, CodeGenerationOptions opt)
+		{
+			if (property.AdjustedName != baseProperty.AdjustedName)
+				return false;
+			if (property.Getter.RetVal.FullName == baseProperty.Getter.RetVal.FullName ||
+					baseProperty.Getter.RetVal.IsGeneric || baseProperty.Getter.IsAbstract)
+				return true;
+			return property.Setter == null && baseProperty.Setter == null &&
+				GenBase.IsCovariantReturn (property.Getter, baseProperty.Getter, opt);
 		}
 
 		internal static bool ShouldForceOverride (Property property)

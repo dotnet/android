@@ -48,6 +48,8 @@ namespace generator.SourceWriters
 				IsOverride = true;
 			else if (string.Equals (method.ManagedOverride, "new", StringComparison.OrdinalIgnoreCase))
 				IsShadow = true;
+			else if (gen == null && method.IsAbstractOverride)
+				IsOverride = true;
 
 			if (!IsOverride && !ExplicitInterfaceImplementation.HasValue () && impl.RequiresNew (method.AdjustedName, method, opt))
 				IsShadow = true;
