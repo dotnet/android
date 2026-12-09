@@ -111,13 +111,31 @@ namespace generatortests
 			Assert.Contains ("var dp = Xat.Bytecode.Tests.MyDp.FromJniValue (native_dp);", output);
 			Assert.Contains ("return __this.OnDp (dp);", output);
 
-			// JavaList<T> can't hold a struct, so `List<MyColor>` keeps the boxed Java objects.
-			Assert.Contains ("IList<Java.Lang.Object> Colors (System.Collections.Generic.IList<Java.Lang.Object> colors)", output);
+			Assert.Contains ("IList<Xat.Bytecode.Tests.MyColor> Colors (System.Collections.Generic.IList<Xat.Bytecode.Tests.MyColor> colors)", output);
+			Assert.Contains ("MyColor.ToLocalJniListHandle (colors)", output);
+			Assert.Contains ("MyColor.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
 
 			// @JvmName: C# uses the Kotlin name, and JNI uses the @JvmName.
 			Assert.MatchesRegex (@"Register \(""computeUInt"", ""\(I\)V"", """"\)\]\s+public void Compute \(uint x\)", output);
 			Assert.MatchesRegex (@"Register \(""compute"", ""\(I\)V"", """"\)\]\s+public void Compute \(int x\)", output);
 			Assert.MatchesRegex (@"Register \(""tintColor"", ""\(J\)V"", """"\)\]\s+public void TintWith \(Xat.Bytecode.Tests.MyColor color\)", output);
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorMarshalsValueClassLists ()
+		{
+			var api = BuildApiXmlFromKotlinFixture ("ListItem.class", "ValueClassLists.class", "ValueClassListCallback.class");
+			var output = GenerateCSharp (api, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("IList<Xat.Bytecode.Tests.ListItem> Echo (System.Collections.Generic.IList<Xat.Bytecode.Tests.ListItem>", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (values)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (native_values, JniHandleOwnership.DoNotTransfer)", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (__this.Echo (", output);
+			Assert.Contains ("IList<System.Collections.Generic.IList<Java.Lang.Object>> Nested", output);
+			Assert.Contains ("IList<Java.Lang.Object>[] Array", output);
+			Assert.Contains ("ICollection<Java.Lang.Object> Collection", output);
+			AssertCompiles ("delegate global::System.IntPtr _JniMarshal_PPL_L (global::System.IntPtr env, global::System.IntPtr self, global::System.IntPtr values);\n" + output, "Xat.Bytecode.Tests");
 		}
 
 		[TestMethodAttribute]
@@ -252,6 +270,9 @@ namespace generatortests
 				"<interface deprecated='not deprecated' name='Function2' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function2;'><typeParameters><typeParameter name='P1' /><typeParameter name='P2' /><typeParameter name='R' /></typeParameters></interface>" +
 				"</package><package name='java.util' jni-name='java/util'>" +
 				"<interface deprecated='not deprecated' name='List' static='false' visibility='public' jni-signature='Ljava/util/List;'>" +
+				"<typeParameters><typeParameter name='E' /></typeParameters>" +
+				"</interface>" +
+				"<interface deprecated='not deprecated' name='Collection' static='false' visibility='public' jni-signature='Ljava/util/Collection;'>" +
 				"<typeParameters><typeParameter name='E' /></typeParameters>" +
 				"</interface></package><package name='kotlin' jni-name='kotlin'>" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' />" +
