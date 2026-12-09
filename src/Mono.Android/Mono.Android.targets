@@ -112,7 +112,7 @@
   <Target Name="_GenerateBinding"
       BeforeTargets="CoreCompile"
       DependsOnTargets="_CopyXmlLocal"
-      Inputs="$(MSBuildThisFileFullPath);metadata;enumflags;map.csv;methodmap.csv;$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml;$(MicrosoftAndroidSdkOutDir)generator.dll"
+      Inputs="$(MSBuildThisFileFullPath);metadata;enumflags;map.csv;methodmap.csv;PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt;$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml;$(MicrosoftAndroidSdkOutDir)generator.dll"
       Outputs="$(IntermediateOutputPath)mcw\Mono.Android.projitems;$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)">
     <PropertyGroup>
       <_PlatformIdVersions>$(AndroidSdkDirectory)\platforms\android-$(AndroidPlatformId)\data\api-versions.xml</_PlatformIdVersions>
@@ -139,6 +139,7 @@
       <_Out>-o "$(IntermediateOutputPath)mcw"</_Out>
       <_Codegen>--codegen-target=XAJavaInterop1</_Codegen>
       <_Fixup>--fixup=metadata</_Fixup>
+      <_CompatibilityApi>--compatibility-api="PublicAPI/API-$(AndroidApiLevel)/PublicAPI.Shipped.txt"</_CompatibilityApi>
       <_Enums1>--preserve-enums --enumflags=enumflags --enumfields=map.csv --enummethods=methodmap.csv</_Enums1>
       <_Enums2>--enummetadata=$(IntermediateOutputPath)mcw\enummetadata</_Enums2>
       <_Annotations Condition=" '$(_AnnotationsZip)' != '' ">"--annotations=$(_AnnotationsZip)"</_Annotations>
@@ -158,7 +159,7 @@
       <_LangFeatures Condition=" '$(_MonoAndroidEnableUnmanagedCallersOnlyCallbacks)' == 'true' ">$(_LangFeatures),unmanaged-callers-only-callbacks</_LangFeatures>
     </PropertyGroup>
     <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; $(Generator) $(_GenFlags) $(_ApiLevel) $(_MinimumApiLevel) $(_Out) $(_Codegen) $(_Fixup) $(_Enums1) $(_Enums2) $(_Versions) $(_Annotations) $(_Assembly) $(_TypeMap) $(_LangFeatures) $(_Dirs) $(_Api) $(_WithJavadocXml)"
+        Command="&quot;$(DotNetPreviewTool)&quot; $(Generator) $(_GenFlags) $(_ApiLevel) $(_MinimumApiLevel) $(_Out) $(_Codegen) $(_Fixup) $(_CompatibilityApi) $(_Enums1) $(_Enums2) $(_Versions) $(_Annotations) $(_Assembly) $(_TypeMap) $(_LangFeatures) $(_Dirs) $(_Api) $(_WithJavadocXml)"
         IgnoreStandardErrorWarningFormat="True"
     />
     <ItemGroup>

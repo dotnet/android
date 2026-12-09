@@ -135,7 +135,7 @@ Then update the following files:
     above and the existing `37.1` entry in `Mono.Android.Apis.projitems`.
 
   - Add a new `<_PlatformPackage>` entry to the platform catalog in
-    [`/src/androidsdk/androidsdk.targets`](../../src/androidsdk/androidsdk.targets):
+    [`/src/androidsdk/AndroidPlatformPackages.props`](../../src/androidsdk/AndroidPlatformPackages.props):
 
     ```xml
     <_PlatformPackage Include="platform-36.0-CANARY_r03"> <ApiLevel>CANARY</ApiLevel> <IsLatestStable>true</IsLatestStable> <Hash>...</Hash></_PlatformPackage>
@@ -179,6 +179,12 @@ Unstable API levels use the API level codename, while stable API levels use the 
 ```
 
 This will create a `api-XX.params.txt` file in `/src/Mono.Android/Profiles/` that needs to be committed.
+For API levels in the pinned platform catalog, profile generation requires the
+matching platform packages installed by `src/androidsdk/androidsdk.csproj`; a
+platform installed by another tool may not have the extraction stamp used to
+verify the package. New preview levels outside the catalog cannot be checked.
+The stamp records the extraction; it does not detect later changes to the
+platform files.
 
 ### Generate `api.xml` File
 

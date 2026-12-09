@@ -24,6 +24,7 @@ namespace generator.SourceWriters
 			ExplicitInterfaceImplementation = opt.GetOutputName (iface.FullName);
 
 			SourceWriterExtensions.AddMethodCustomAttributes (Attributes, method);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
 
 			this.AddMethodParameters (method.Parameters, opt);
 		}

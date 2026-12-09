@@ -46,7 +46,7 @@
   <PropertyGroup Condition=" '$(IncludeAndroidJavadoc)' == 'True' ">
     <AndroidJavadocVerbosity Condition=" '$(AndroidJavadocVerbosity)' == '' ">full</AndroidJavadocVerbosity>
     <DocumentationFile>$(OutputPath)Mono.Android.xml</DocumentationFile>
-    <NoWarn>$(NoWarn);CS1572;CS1573;CS1574;CS1584;CS1587;CS1591;CS1658;</NoWarn>
+    <NoWarn>$(NoWarn);CS1572;CS1573;CS1587;CS1591;</NoWarn>
   </PropertyGroup>
 
   <!-- Referenced projects do not depend on the API level. Do not pass these properties, so that
@@ -174,7 +174,6 @@
     <Compile Include="Android.Content\ContentProvider.cs" />
     <Compile Include="Android.Content\ContentValues.cs" />
     <Compile Include="Android.Content\Context.cs" />
-    <Compile Include="Android.Content\CursorLoader.cs" />
     <Compile Include="Android.Content\GrantUriPermissionAttribute.cs" />
     <Compile Include="Android.Content\Intent.cs" />
     <Compile Include="Android.Content.Res\IXmlResourceParser.cs" />

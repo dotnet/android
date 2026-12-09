@@ -74,6 +74,9 @@ namespace generator.SourceWriters
 					AnnotatedVisibility = ctor.AnnotatedVisibility,
 					Deprecated = ctor.Deprecated,
 					DeprecatedSince = ctor.DeprecatedSince,
+					IsDeprecatedError = ctor.IsDeprecatedError,
+					ExperimentalId = ctor.ExperimentalId,
+					ExperimentalMessage = ctor.ExperimentalMessage,
 					ApiAvailableSince = ctor.ApiAvailableSince,
 					ApiRemovedSince = ctor.ApiRemovedSince,
 				};
@@ -193,7 +196,8 @@ namespace generator.SourceWriters
 
 			Comments.Add ($"// Kotlin default arguments: calls '{helper.JavaName}' to compute the omitted parameters.");
 
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
 

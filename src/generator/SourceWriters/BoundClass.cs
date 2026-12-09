@@ -45,6 +45,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// Metadata.xml XPath class reference: path=\"{klass.MetadataXPathReference}\"");
 
 			SourceWriterExtensions.AddObsolete (Attributes, klass.DeprecatedComment, opt, forceDeprecate: klass.IsDeprecated, deprecatedSince: klass.DeprecatedSince);
+			SourceWriterExtensions.AddExperimental (Attributes, klass);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, klass.AnnotatedVisibility, true, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, klass, opt);
@@ -90,7 +91,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.ShouldGenerate (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
@@ -230,13 +231,16 @@ namespace generator.SourceWriters
 		void AddExplicitGenericInterfaceMembers (ClassGen klass, CodeGenerationOptions opt)
 		{
 			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete)) {
+				var mappings = new Dictionary<string, string> ();
+				for (var i = 0; i < gs.TypeParams.Length; i++)
+					mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
 
 				// FIXME: not sure if excluding default methods is a valid idea...
 				foreach (var m in gs.Gen.Methods) {
 					if (m.IsInterfaceDefaultMethod || m.IsStatic)
 						continue;
 					if (m.IsGeneric)
-						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, opt));
+						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), opt));
 				}
 
 				foreach (var p in gs.Gen.Properties) {
@@ -247,21 +251,32 @@ namespace generator.SourceWriters
 						continue;
 
 					if (p.IsGeneric) {
-						var mappings = new Dictionary<string, string> ();
-						for (var i = 0; i < gs.TypeParams.Length; i++)
-							mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
-
 						//If the property type is Java.Lang.Object, we don't need to generate an explicit implementation
 						if (p.Getter?.RetVal.GetGenericType (mappings) == "Java.Lang.Object")
 							return;
 						if (p.Setter?.Parameters [0].GetGenericType (mappings) == "Java.Lang.Object")
 							return;
 
-						Properties.Add (new GenericExplicitInterfaceImplementationProperty (p, gs, gs.Gen.AssemblyQualifiedName + "Invoker", mappings, opt));
+						Properties.Add (new GenericExplicitInterfaceImplementationProperty (p, gs, klass.GetPropertyByName (p.Name, false), gs.Gen.AssemblyQualifiedName + "Invoker", mappings, opt));
 					}
 				}
 			}
 
+		}
+
+		static Method FindConcreteMethod (ClassGen klass, Method method, Dictionary<string, string> mappings, CodeGenerationOptions opt)
+		{
+			for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+				var implementation = gen.GetAllMethods ().FirstOrDefault (candidate =>
+					candidate.Name == method.Name &&
+					candidate.Parameters.Count == method.Parameters.Count &&
+					candidate.Parameters.Select ((parameter, index) =>
+						parameter.Type == method.Parameters [index].GetGenericType (mappings) ||
+						parameter.Type == method.Parameters [index].Type).All (matches => matches));
+				if (implementation != null)
+					return implementation;
+			}
+			return null;
 		}
 
 		void AddAbstractMembers (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
@@ -346,8 +361,9 @@ namespace generator.SourceWriters
 			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
 
-			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
-				Methods.Add (new KotlinFunctionOverload (method, opt));
+			if (!(iface != null && method.RetVal.IsGeneric))
+				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
+					Methods.Add (overload);
 		}
 
 		void AddMethod (GenBase klass, Method method, CodeGenerationOptions opt)
@@ -369,8 +385,8 @@ namespace generator.SourceWriters
 			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
 
-			if (KotlinFunctionOverload.ShouldGenerate (method, klass, opt))
-				Methods.Add (new KotlinFunctionOverload (method, opt));
+			foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
+				Methods.Add (overload);
 		}
 
 		void AddProperties (ClassGen klass, CodeGenerationOptions opt)

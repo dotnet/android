@@ -87,6 +87,9 @@ namespace generator.SourceWriters
 				Body.Add ($"{names [i]} = this.{components [i].AdjustedName} ();");
 			}
 
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, components.FirstOrDefault (c => c.IsDeprecatedError), opt);
+			SourceWriterExtensions.AddExperimental (Attributes, components);
+
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (klass, opt) && components.Any (c =>
 				SourceWriterExtensions.WillEmitObsolete (c.Deprecated, opt, deprecatedSince: c.DeprecatedSince) ||
 				SourceWriterExtensions.ReferencesObsoleteType (c, opt));

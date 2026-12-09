@@ -391,9 +391,9 @@ namespace Android.RuntimeTests
 				throw new InvalidOperationException (ExceptionMessage);
 			}
 
-			public bool TryGetProxyType (Type managedType, [NotNullWhen (true)] out Type? proxyType)
+			public bool TryGetProxy (Type managedType, [NotNullWhen (true)] out JavaPeerProxy? proxy)
 			{
-				proxyType = null;
+				proxy = null;
 				throw new InvalidOperationException (ExceptionMessage);
 			}
 		}

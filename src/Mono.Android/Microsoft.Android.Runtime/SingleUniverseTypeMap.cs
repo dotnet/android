@@ -56,16 +56,16 @@ sealed class SingleUniverseTypeMap : ITypeMap
 		}
 	}
 
-	public bool TryGetProxyType (Type managedType, [NotNullWhen (true)] out Type? proxyType)
+	public bool TryGetProxy (Type managedType, [NotNullWhen (true)] out JavaPeerProxy? proxy)
 	{
 		if (!_proxyTypeMap.TryGetValue (managedType, out var mappedProxyType)) {
-			proxyType = null;
+			proxy = null;
 			return false;
 		}
 
 		// Fast path: direct proxy
-		if (mappedProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false) is not null) {
-			proxyType = mappedProxyType;
+		proxy = mappedProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
+		if (proxy is not null) {
 			return true;
 		}
 
@@ -73,26 +73,26 @@ sealed class SingleUniverseTypeMap : ITypeMap
 		var aliases = mappedProxyType.GetCustomAttribute<JavaPeerAliasesAttribute> (inherit: false);
 		if (aliases is not null) {
 			// A generic definition can match a base alias; prefer its own proxy.
-			Type? compatibleProxyType = null;
+			JavaPeerProxy? compatibleProxy = null;
 			foreach (var key in aliases.Aliases) {
 				if (_typeMap.TryGetValue (key, out var aliasProxyType)) {
 					var aliasProxy = aliasProxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false);
 					if (aliasProxy is not null && TrimmableTypeMap.TargetTypeMatches (managedType, aliasProxy.TargetType)) {
 						if (!managedType.IsGenericTypeDefinition || aliasProxy.TargetType == managedType) {
-							proxyType = aliasProxyType;
+							proxy = aliasProxy;
 							return true;
 						}
-						compatibleProxyType ??= aliasProxyType;
+						compatibleProxy ??= aliasProxy;
 					}
 				}
 			}
-			if (compatibleProxyType is not null) {
-				proxyType = compatibleProxyType;
+			if (compatibleProxy is not null) {
+				proxy = compatibleProxy;
 				return true;
 			}
 		}
 
-		proxyType = null;
+		proxy = null;
 		return false;
 	}
 }
