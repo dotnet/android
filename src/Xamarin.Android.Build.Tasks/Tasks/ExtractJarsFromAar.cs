@@ -75,7 +75,7 @@ namespace Xamarin.Android.Tasks
 							}
 						}
 						foreach (var (entry, isAnnotation) in entries) {
-							var path = Files.GetArchiveExtractionPath (isAnnotation ? annotationOutputDirectory : jarOutputDirectory, entry.FullName);
+							var path = Files.GetArchiveExtractionPath (isAnnotation ? annotationOutputDirectory : jarOutputDirectory, entry.FullName); // CodeQL [SM02729] GetArchiveExtractionPath checks canonical directory containment and rejects linked descendants before extraction.
 							Extract (entry, memoryStream, path);
 							(isAnnotation ? annotations : jars).Add (path);
 						}

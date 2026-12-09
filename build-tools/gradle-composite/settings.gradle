@@ -7,3 +7,9 @@ includeBuild '../../src/manifestmerger'
 includeBuild '../../src/r8'
 includeBuild '../../src/proguard-android'
 includeBuild '../../src/bundletool'
+
+if (providers.gradleProperty('includeKotlinTestFixtures').orNull == 'true') {
+    includeBuild('../../tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle') {
+        name = 'kotlin-inline-class-fixtures'
+    }
+}

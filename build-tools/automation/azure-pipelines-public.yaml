@@ -249,7 +249,6 @@ stages:
       parameters:
         buildResultArtifactName: Build Results - Linux
         xaSourcePath: $(System.DefaultWorkingDirectory)/android
-        nugetArtifactName: $(LinuxNuGetArtifactName)
         use1ESTemplate: false
 
 # Package Tests Stage
@@ -810,3 +809,14 @@ stages:
         use1ESTemplate: false
 
     - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml
+
+# DevSkim Banned API Stage
+- template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+  parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
