@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ns2:repository xmlns:ns2="http://schemas.android.com/repository/android/common/02" xmlns:ns3="http://schemas.android.com/sdk/android/repo/repository2/04">
+  <localPackage path="@PKG_PATH@" obsolete="false">
+    <type-details xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ns3:platformDetailsType">
+      <api-level>@PKG_API_LEVEL@</api-level>
+      <extension-level>@PKG_EXTENSION_LEVEL@</extension-level>
+      <base-extension>@PKG_BASE_EXTENSION@</base-extension>
+      <layoutlib api="@PKG_LAYOUTLIB_API@" />
+    </type-details>
+    <revision>
+      <major>@PKG_REVISION_MAJOR@</major>
+      <minor>@PKG_REVISION_MINOR@</minor>
+      <micro>@PKG_REVISION_MICRO@</micro>
+    </revision>
+    <display-name>@PKG_DESC@</display-name>
+  </localPackage>
+</ns2:repository>
