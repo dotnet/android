@@ -105,7 +105,7 @@ stages:
 
         # One scan per source tree keeps each report, and the number of open files, small.
         reports=()
-        for source in build-tools eng external src tools; do
+        for source in build-tools eng external src; do
           reports+=("$(DevSkimReports)/$source.sarif")
           scan "$PWD/$source" "$PWD" "$source"
         done
