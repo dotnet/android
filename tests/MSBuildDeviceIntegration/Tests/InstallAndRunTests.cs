@@ -1124,8 +1124,16 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Runtime;
 
+public class ApplicationBase : Application
+{
+	public ApplicationBase (IntPtr handle, JniHandleOwnership transfer)
+		: base (handle, transfer)
+	{
+	}
+}
+
 [Application]
-public class MainApplication : Application
+public class MainApplication : ApplicationBase
 {
 	public MainApplication (IntPtr handle, JniHandleOwnership transfer)
 		: base (handle, transfer)
