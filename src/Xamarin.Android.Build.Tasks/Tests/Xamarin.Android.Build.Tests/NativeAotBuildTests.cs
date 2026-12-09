@@ -57,6 +57,82 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void CoreClrAppBundleIncludesMatchingNativeDebugSymbols ()
+		{
+			const string abi = "arm64-v8a";
+			const string metadata = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers ([abi]);
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.Imports.Add (new Import ("SeedDebugSymbols.targets") {
+				TextContent = () => $"""
+					<Project>
+					  <Target Name="SeedDebugSymbols" BeforeTargets="_BuildApkEmbed" Condition=" '$(AndroidPackageNativeDebugSymbols)' == 'true' ">
+					    <ItemGroup>
+					      <TestDebugSymbols Include="symbol-fixtures/*.dbg" />
+					    </ItemGroup>
+					    <Copy SourceFiles="@(TestDebugSymbols)" DestinationFolder="$(IntermediateOutputPath)native-debug-symbols/{abi}" />
+					  </Target>
+					</Project>
+					""",
+			});
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "The CoreCLR AAB build should succeed without symbols.");
+			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			string fixtures = Path.Combine (Root, builder.ProjectDirectory, "symbol-fixtures");
+			Directory.CreateDirectory (fixtures);
+
+			string debugInfo = Path.Combine (fixtures, "debug-info");
+			File.WriteAllBytes (debugInfo, [0]);
+			string [] runtimeLibraries = ["libcoreclr.so", "libclrjit.so"];
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in runtimeLibraries) {
+					byte [] library = ZipHelper.ReadFileFromZip (archive, $"base/lib/{abi}/{name}");
+					Assert.IsNotNull (library, $"The bundle must contain '{name}'.");
+					// Use the bundled ELF's build ID to seed the cache without a symbol server.
+					string input = Path.Combine (fixtures, name);
+					File.WriteAllBytes (input, library);
+					NativeToolTestHelper.Run ("llvm-objcopy", $"--add-section=.debug_info={debugInfo}", input, Path.Combine (fixtures, name + ".dbg"));
+				}
+			}
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: ["AndroidPackageNativeDebugSymbols=true"]),
+				"The CoreCLR AAB should build with the local symbol files.");
+			string [] libraries = ["libmonodroid.so", .. runtimeLibraries];
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in libraries) {
+					Assert.AreSequenceEqual (
+						GetBuildId (ZipHelper.ReadFileFromZip (archive, $"base/lib/{abi}/{name}"), name),
+						GetBuildId (ZipHelper.ReadFileFromZip (archive, $"{metadata}/{name}.dbg"), name + ".dbg"),
+						$"The debug symbols must match the bundled '{name}'.");
+				}
+			}
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: ["AndroidPackageNativeDebugSymbols=false"]),
+				"Disabling bundle symbol packaging should not prevent the build.");
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in libraries)
+					Assert.IsNull (archive.GetEntry ($"{metadata}/{name}.dbg"), $"Disabling symbol packaging must remove '{name}.dbg'.");
+			}
+
+			static byte [] GetBuildId (byte []? bytes, string entry)
+			{
+				Assert.IsNotNull (bytes, $"The bundle must contain '{entry}'.");
+				using var stream = new MemoryStream (bytes);
+				using IELF elf = ELFReader.Load (stream, shouldOwnStream: false);
+				Assert.IsTrue (elf.TryGetSection (".note.gnu.build-id", out var section), $"'{entry}' must have a build ID.");
+				var note = section as INoteSection;
+				Assert.IsNotNull (note, $"'{entry}' must have a GNU build ID note.");
+				Assert.IsNotEmpty (note.Description, $"'{entry}' must have a nonempty build ID.");
+				return note.Description;
+			}
+		}
+
+		[TestMethod]
 		public void CleanRemovesCoreClrDebugSymbolCache ()
 		{
 			var proj = new XamarinAndroidApplicationProject {
