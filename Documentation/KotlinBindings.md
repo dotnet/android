@@ -24,11 +24,13 @@ features add new members next to them.
 | [Default arguments](#default-arguments) | Overloads | |
 | [`suspend` functions](#suspend-functions) | `*Async` methods that return `Task` | `Xamarin.Kotlin.StdLib` |
 | [Data classes](#data-classes) | `Deconstruct` | |
+| [Operator functions](#operator-functions) | C# operators and indexers | |
 | [Extension functions](#extension-functions) | C# extension methods | |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
 reference. A Kotlin library that uses these features usually already depends on
@@ -309,10 +311,58 @@ The struct helpers call `box-impl`, `unbox-impl`, and `constructor-impl` by
 name. The build keeps these methods only for the value classes that the app
 uses, so you do not need to add R8 rules.
 
+### Lists
+
+A `List<Foo>` or `MutableList<Foo>` of a value class becomes `IList<Foo>`.
+For example, the runtime test library has these functions. The C# column
+shows the API with nullable annotations enabled.
+
+| Kotlin | C# |
+|---|---|
+| `fun lengths(count: Int): List<Meters>` | `static IList<Meters> Lengths (int count)` |
+| `fun echoLengths(values: List<Meters>?): List<Meters>?` | `static IList<Meters>? EchoLengths (IList<Meters>? values)` |
+
+```csharp
+IList<Meters> lengths = ValueClasses.Lengths (3);
+Meters second = lengths [1];
+lengths.Add (new Meters (4));
+```
+
+The list adapter calls `unbox-impl` when it reads an item and `box-impl` when
+it writes an item. It does not create a managed Java peer for each item.
+The adapter keeps the Java list, so changes to a mutable list are visible
+to Kotlin. A C# list passed to Kotlin is copied to a new Java list.
+Kotlin read-only lists can reject changes with `NotSupportedException`.
+
+The struct also has `FromJniListHandle` and `ToLocalJniListHandle` helpers
+for direct JNI calls. They use `JavaList<T>` overloads with item converters.
+A null item causes `InvalidOperationException`; nullable value-class items
+are not supported.
+
+This is the generated JNI call inside the runtime test binding's
+`ValueClassLists.EchoLengths` method:
+
+```csharp
+const string __id = "echoLengths.(Ljava/util/List;)Ljava/util/List;";
+unsafe {
+	// SAFETY: __id fixes argument types/count; initialized stack arguments and JNI locals stay on this thread for the synchronous call.
+	IntPtr native_values = global::Net.Dot.Android.Test.Kotlin.Meters.ToLocalJniListHandle (values);
+	try {
+		JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+		__args [0] = new JniArgumentValue (native_values);
+		var __rm = _members.StaticMethods.InvokeObjectMethod (__id, __args);
+		return global::Net.Dot.Android.Test.Kotlin.Meters.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef);
+	} finally {
+		JNIEnv.DeleteLocalRef (native_values);
+		global::System.GC.KeepAlive (values);
+	}
+}
+```
+
 ### Limitations
 
-  * A value class in a generic type argument becomes `Java.Lang.Object`. For
-    example, `List<Foo>` becomes `IList<Java.Lang.Object>`. Convert each item,
+  * A value class in other generic positions, including `Set`, `Map`,
+    `Collection`, and nested lists, becomes `Java.Lang.Object`. Convert each item,
     and keep `item` alive until the conversion is done:
 
     ```csharp
@@ -595,6 +645,126 @@ No `Deconstruct` is generated when a component is missing, not public, or
 returns `void`; when the parameter names are not valid C# identifiers or are
 the same; or when the class already has a member named `Deconstruct`.
 
+## Operator functions
+
+A Kotlin `operator fun` is bound as a normal method. The binding also adds a C#
+operator or indexer that calls the method, so C# can use the same syntax as
+Kotlin.
+
+<table>
+<thead><tr><th>Kotlin</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```kotlin
+class Vec(val x: Int, val y: Int) {
+    operator fun plus(other: Vec) = Vec(x + other.x, y + other.y)
+    operator fun times(factor: Int) = Vec(x * factor, y * factor)
+    operator fun unaryMinus() = Vec(-x, -y)
+    operator fun not() = x == 0 && y == 0
+    operator fun compareTo(other: Vec) =
+        (x * x + y * y).compareTo(other.x * other.x + other.y * other.y)
+
+    private val tags = arrayOfNulls<String>(2)
+    operator fun get(index: Int): String? = tags[index]
+    operator fun set(index: Int, value: String?) { tags[index] = value }
+}
+
+val v = -(Vec(1, 2) + Vec(3, 4)) * 2
+val zero = !Vec(0, 0)
+val less = Vec(1, 0) < Vec(0, 2)
+v[1] = "one"
+val tag = v[1]
+```
+
+</td>
+<td>
+
+```csharp
+var v = -(new Vec (1, 2) + new Vec (3, 4)) * 2;
+var zero = !new Vec (0, 0);
+var less = new Vec (1, 0) < new Vec (0, 2);
+v [1] = "one";
+var tag = v [1];
+
+// The methods are still available:
+var sum = new Vec (1, 2).Plus (new Vec (3, 4));
+var same = v.Get (1);
+```
+
+</td>
+</tr></tbody>
+</table>
+
+The generator adds these members to `Vec`. They call the bound methods
+(`Plus`, `Times`, `CompareTo`, `Get`, `Set`, and so on):
+
+```csharp
+public static bool operator < (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.CompareTo (right) < 0;
+}
+
+// operator >, <= and >= are the same, with a different comparison.
+
+public static bool operator ! (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.Not ();
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator + (global::Net.Dot.Android.Test.Kotlin.Vec left, global::Net.Dot.Android.Test.Kotlin.Vec right)
+{
+	return left.Plus (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator * (global::Net.Dot.Android.Test.Kotlin.Vec left, int right)
+{
+	return left.Times (right);
+}
+
+public static global::Net.Dot.Android.Test.Kotlin.Vec operator - (global::Net.Dot.Android.Test.Kotlin.Vec value)
+{
+	return value.UnaryMinus ();
+}
+
+public string this [int index] {
+	get { return this.Get (index); }
+	set { this.Set (index, value); }
+}
+```
+
+| Kotlin | C# |
+|---|---|
+| `plus`, `minus`, `times`, `div`, `rem` with 1 parameter | `+`, `-`, `*`, `/`, `%` |
+| `unaryPlus`, `unaryMinus`, `not` | unary `+`, `-`, `!` |
+| `compareTo` that returns `Int` | `<`, `>`, `<=`, `>=` |
+| `get` with 1 or more parameters | indexer `get` |
+| `set` that has the same index types as `get`, and a value of the `get` return type | indexer `set` |
+
+Operators and indexers retain deprecation and opt-in diagnostics from their
+Kotlin functions. An indexer's getter and setter keep their own opt-in markers,
+so reading requires only the getter's opt-in and writing requires only the
+setter's opt-in (see [Annotations](#annotations)).
+
+### Limitations
+
+These operators stay methods only:
+
+- Extension operators, for example `operator fun Vec.plus(other: Vec)`. A C#
+  operator must be declared in one of its operand types.
+- Operators of interfaces and value classes.
+- Overrides, also of Java or interface methods. If the base class has the
+  operator, it calls the virtual method, so the override is used.
+- Operators that have no C# equivalent, for example `contains`, `invoke`,
+  `rangeTo`, `inc`, `dec`, `iterator`, and `plusAssign`.
+- `set` without a matching `get`, or with a return value.
+- An indexer when the class already has a member named `Item`, when a base
+  class has a `get` method, or when an index parameter is named `value`.
+- Operators that use an obsolete type, when the class is not obsolete.
+
+`compareTo` does not add `==` or `!=`, because `Equals` can give a different
+result.
+
 ## Extension functions
 
 Kotlin extension functions are bound as static methods on their file facade.
@@ -847,6 +1017,122 @@ call when the method also has a `Java.Lang.Object` overload.
 
   * An interface instance method gets an extension method.
 
+### Async `suspend` lambdas
+
+A `suspend` lambda also gets an overload that takes
+`Func<..., CancellationToken, Task>` for `Unit`, or
+`Func<..., CancellationToken, Task<T>>` for a result. C# code can then use
+`await` inside the lambda. The token is an extra lambda parameter, so existing
+synchronous lambdas keep their overload:
+
+<table>
+<tr><th>Kotlin library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```kotlin
+class AsyncLambdas {
+    suspend fun map(value: Int,
+            block: suspend (Int) -> String): String =
+        block(value)
+
+    suspend fun run(block: suspend () -> Unit) =
+        block()
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var lambdas = new AsyncLambdas ();
+
+var s = await lambdas.MapAsync (42, async (value, token) => {
+    await Task.Delay (10, token);
+    return $"value={value}";
+});
+// s == "value=42"
+
+await lambdas.RunAsync (async token => {
+    await Task.Delay (10, token);
+});
+
+// The synchronous overload still works:
+s = await lambdas.MapAsync (42, value => "sync");
+```
+
+</td>
+</tr>
+</table>
+
+For DataStore:
+
+```csharp
+await PreferencesKt.EditAsync (store, async (preferences, token) => {
+    await LoadDefaultsAsync (token);
+    preferences.Clear ();
+});
+```
+
+#### Generated code
+
+The async overload is next to the synchronous one:
+
+```csharp
+public global::System.Threading.Tasks.Task<string> MapAsync (int value, global::System.Func<int, string> block, global::System.Threading.CancellationToken cancellationToken = default)
+{
+	return this.MapAsync (value, (global::Kotlin.Jvm.Functions.IFunction2) new global::__KotlinFunctions.Function2 ((__p0, __p1) => { var __result = block (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue ()); return (global::Java.Lang.Object) __result; }), cancellationToken);
+}
+
+public global::System.Threading.Tasks.Task<string> MapAsync (int value, global::System.Func<int, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<string>> block, global::System.Threading.CancellationToken cancellationToken = default)
+{
+	return this.MapAsync (value, (global::Kotlin.Jvm.Functions.IFunction2) new global::__KotlinFunctions.Function2 ((__p0, __p1) => global::__KotlinCoroutines.InvokeSuspend (global::Android.Runtime.Extensions.JavaCast<global::Kotlin.Coroutines.IContinuation> (__p1), async __cancellationToken => { var __result = await block (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __cancellationToken).ConfigureAwait (false); return (global::Java.Lang.Object) __result; })), cancellationToken);
+}
+```
+
+The Kotlin compiler adds a `Continuation` as the last lambda argument
+(`__p1`). The internal `__KotlinCoroutines.InvokeSuspend` helper starts the
+managed task and returns `COROUTINE_SUSPENDED`. When the task completes, it
+resumes the continuation:
+
+```csharp
+public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.IContinuation continuation, Func<CancellationToken, Task<global::Java.Lang.Object>> invoke)
+{
+	continuation = global::Kotlin.Coroutines.Intrinsics.IntrinsicsKt.Intercepted (continuation);
+	// Resume through Kotlin's dispatcher, and never re-enter the caller on this stack.
+	_ = Task.Run (async () => {
+		global::Java.Lang.Object result;
+		var cancellation = new CancellationTokenSource ();
+		Task pendingCancellation = Task.CompletedTask;
+		// ...
+		try {
+			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			result = await invoke (cancellation.Token).ConfigureAwait (false);
+		} catch (Exception e) {
+			// ... a `kotlin.Result.Failure` with the exception
+		} finally {
+			// ...
+		}
+		try {
+			continuation.ResumeWith (result);
+		} finally {
+			try {
+				await pendingCancellation.ConfigureAwait (false);
+			} finally {
+				cancellation.Dispose ();
+			}
+		}
+	});
+	return Continuation.Suspended;
+}
+```
+
+The continuation resumes through its dispatcher. Exceptions
+return to Kotlin as a failed result. The managed callback runs on the thread
+pool. With the kotlinx.coroutines bindings, its token is cancelled when the
+coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
+the token cannot be cancelled. No public `Mono.Android` API is added.
+
 ### Limitations
 
   * A nullable function type (`(() -> Unit)?`) gets no overload, so a `null`
@@ -1090,3 +1376,231 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
   * The wrappers are generated only when the binding can see the
     `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
     (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+
+## Annotations
+
+### Example
+
+Kotlin library:
+
+```kotlin
+@RequiresOptIn (message = "The sum API is experimental.")
+@Retention (AnnotationRetention.BINARY)
+@Target (AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+annotation class ExperimentalSumApi
+
+@RequiresOptIn (message = "The other API is experimental.")
+annotation class ExperimentalOtherApi
+
+@Deprecated ("Use sum.")
+fun warningSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.ERROR)
+fun errorSum (a: Int, b: Int): Int = a + b
+
+@Deprecated ("Use sum.", level = DeprecationLevel.HIDDEN)
+fun hiddenSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+fun experimentalSum (a: Int, b: Int): Int = a + b
+
+@ExperimentalSumApi
+@ExperimentalOtherApi
+fun experimentalBoth () { }
+
+@ExperimentalSumApi
+val experimentalAnswer: Int
+    get () = 42
+```
+
+Kotlin and C# callers side by side:
+
+| Kotlin | C# |
+|---|---|
+| `warningSum (1, 2) // warning` | `Annotations.WarningSum (1, 2); // warning CS0618` |
+| `errorSum (1, 2) // error` | `Annotations.ErrorSum (1, 2); // error CS0619` |
+| `hiddenSum (1, 2) // error: unresolved` | `Annotations.HiddenSum (1, 2); // error CS0117: not bound` |
+| `experimentalSum (1, 2) // error: opt-in required` | `Annotations.ExperimentalSum (1, 2); // error ExperimentalSumApi` |
+| `@OptIn (ExperimentalSumApi::class)` | `#pragma warning disable ExperimentalSumApi` or `<NoWarn>$(NoWarn);ExperimentalSumApi</NoWarn>` |
+| `@OptIn (ExperimentalSumApi::class, ExperimentalOtherApi::class)` | `#pragma warning disable ExperimentalOtherApi_AND_ExperimentalSumApi` |
+
+The generated C# binding (method bodies removed):
+
+```csharp
+#pragma warning disable ExperimentalSumApi
+// ...
+public sealed partial class Annotations : global::Java.Lang.Object {
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	public static int ExperimentalAnswer {
+		[Register ("getExperimentalAnswer", "()I", "")]
+		get { ... }
+	}
+
+	[global::System.Obsolete (@"Use sum.", error: true)]
+	[Register ("errorSum", "(II)I", "")]
+	public static int ErrorSum (int a, int b) { ... }
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalSumApi", Message = @"The sum API is experimental.")]
+	[Register ("experimentalSum", "(II)I", "")]
+	public static int ExperimentalSum (int a, int b) { ... }
+
+	[global::System.Obsolete (@"Use sum.")]
+	[Register ("warningSum", "(II)I", "")]
+	public static int WarningSum (int a, int b) { ... }
+}
+```
+
+`#pragma warning disable` cannot disable CS0619. To call an error-level
+member, call it from a member that is `[Obsolete]`:
+
+```csharp
+[Obsolete]
+static int CallErrorSum () => Annotations.ErrorSum (1, 2);
+```
+
+### `@Deprecated`
+
+Kotlin `@Deprecated` has a `level`. The generator maps it like this:
+
+| Kotlin | C# |
+|---|---|
+| `@Deprecated ("Use b()")` (`level = WARNING`) | `[Obsolete ("Use b()")]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.ERROR)` | `[Obsolete ("Use b()", error: true)]` |
+| `@Deprecated ("Use b()", level = DeprecationLevel.HIDDEN)` | Not bound |
+
+kotlinc also writes the JVM `Deprecated` attribute, so the warning level
+worked before. `class-parse` now writes the Kotlin message and
+`kotlin-deprecated-level="ERROR"` (or `"HIDDEN"`) to `api.xml`. For a
+property, the annotation is on the synthetic `get<Name>$annotations ()`
+method, and `class-parse` reads it from there.
+
+kotlinc marks `HIDDEN` members as `synthetic` in the bytecode. Kotlin callers
+cannot use them, and the generator does not bind synthetic members. They stay
+unbound, so C# callers cannot use them either.
+
+`error: true` is used on methods, constructors, properties, and overrides.
+Types and the generated `n_*` callbacks keep `[Obsolete]` without
+`error: true`, so that a derived class or a callback still compiles.
+
+### Opt-in markers
+
+A Kotlin opt-in marker is an annotation class that has `@RequiresOptIn`, for
+example `@ExperimentalCoroutinesApi`. Kotlin callers must opt in before they
+use an API that has the marker. The generator adds
+[`[Experimental]`](https://learn.microsoft.com/dotnet/api/system.diagnostics.codeanalysis.experimentalattribute)
+to these types and members (see the example above).
+
+  * For one marker, the diagnostic ID is the simple name of its annotation
+    class, which Kotlin developers know and is a legal C# identifier.
+  * If an API has multiple markers, their simple names are sorted and joined
+    with `_AND_` to form one diagnostic ID. The `Message` lists each marker's
+    message. For example, `ExperimentalSumApi` and `ExperimentalOtherApi`
+    become `ExperimentalOtherApi_AND_ExperimentalSumApi`.
+  * C# code that uses the API gets an error with the ID. To opt in, add the ID
+    to `<NoWarn/>` or use `#pragma warning disable <ID>`.
+  * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
+    that the binding uses, so that the binding itself compiles.
+
+`class-parse` finds the markers in the input `.jar` files and in the
+`--reference` `.jar` files. For example, a binding of a library that uses
+`@ExperimentalCoroutinesApi` must reference `kotlinx-coroutines-core`.
+
+#### Java libraries
+
+Java libraries use `@androidx.annotation.RequiresOptIn` (from
+`androidx.annotation:annotation-experimental`) for the same purpose, for
+example CameraX `@ExperimentalGetImage`. The generator uses the same rules for
+these markers. A marker can be on a Java class, interface, method,
+constructor, or field. A marker on a package (in `package-info.java`) applies
+to each type in the package, because C# has no attribute for a namespace.
+
+Java library:
+
+```java
+@RequiresOptIn
+@Retention(RetentionPolicy.CLASS)
+@Target({ElementType.TYPE, ElementType.METHOD, ElementType.CONSTRUCTOR, ElementType.FIELD, ElementType.PACKAGE})
+public @interface ExperimentalJavaApi {
+}
+
+public final class JavaOptIn {
+    @ExperimentalJavaApi
+    public static final int EXPERIMENTAL_CONSTANT = 42;
+
+    @ExperimentalJavaApi
+    public final int value;
+
+    @ExperimentalJavaApi
+    public JavaOptIn(int value) { this.value = value; }
+
+    @ExperimentalJavaApi
+    public static int experimentalSum(int a, int b) { return a + b; }
+}
+
+// package-info.java
+@ExperimentalJavaApi
+package net.dot.android.test.optin.pkg;
+
+// PackageOptIn.java
+package net.dot.android.test.optin.pkg;
+public final class PackageOptIn {
+    public static int answer() { return 42; }
+}
+```
+
+| Java | C# |
+|---|---|
+| `JavaOptIn.experimentalSum(1, 2) // lint error: opt-in required` | `JavaOptIn.ExperimentalSum (1, 2); // error ExperimentalJavaApi` |
+| `new JavaOptIn(7)` | `new JavaOptIn (7); // error ExperimentalJavaApi` |
+| `JavaOptIn.EXPERIMENTAL_CONSTANT` | `JavaOptIn.ExperimentalConstant; // error ExperimentalJavaApi` |
+| `PackageOptIn.answer()` | `PackageOptIn.Answer (); // error ExperimentalJavaApi` |
+| `@OptIn(markerClass = ExperimentalJavaApi.class)` | `#pragma warning disable ExperimentalJavaApi` or `<NoWarn>$(NoWarn);ExperimentalJavaApi</NoWarn>` |
+
+The generated C# (method bodies removed):
+
+```csharp
+public sealed partial class JavaOptIn : Java.Lang.Object {
+	[Register ("EXPERIMENTAL_CONSTANT")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public const int ExperimentalConstant = (int) 42;
+
+	[Register ("value")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public int Value { get { ... } set { ... } }
+
+	[Register (".ctor", "(I)V", "")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public JavaOptIn (int p0) { ... }
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	[Register ("experimentalSum", "(II)I", "")]
+	public static int ExperimentalSum (int p0, int p1) { ... }
+}
+
+[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+[global::Android.Runtime.Register ("net/dot/android/test/optin/pkg/PackageOptIn", DoNotGenerateAcw=true)]
+public sealed partial class PackageOptIn : Java.Lang.Object { ... }
+```
+
+`@androidx.annotation.RequiresOptIn` has no message, so `[Experimental]` has
+no `Message`.
+
+Copies of a marked member also get `[Experimental]`: an interface constant
+in the `InterfaceConsts` class of an implementing type, the class that holds
+the constants and static methods of a marked interface, and an enum member
+that replaces a marked Java constant. A copied constant also gets the marker
+of its interface, because the implementing type can be in an unmarked package.
+
+### Limitations
+
+  * Markers on Kotlin `const val` and `@JvmField` properties are not read,
+    because Kotlin stores property annotations on a synthetic method, not on
+    the field.
+  * C# reports a marker on a type only where the code uses the type name.
+    For example, `var x = Factory.Create (); x.Run ();` gets no diagnostic
+    when only the type of `x` has the marker.
+  * Code in the `Additions` folder of the binding project, and other binding
+    projects that use an experimental type, must opt in with `<NoWarn/>`.
+  * Two libraries can have markers with the same simple name. They then share
+    one diagnostic ID.

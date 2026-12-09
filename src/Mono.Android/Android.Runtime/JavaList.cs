@@ -11,6 +11,7 @@ namespace Android.Runtime {
 	public partial class JavaList : Java.Lang.Object, System.Collections.IList {
 
 		internal static readonly JniPeerMembers list_members = new JniPeerMembers ("java/util/List", typeof (JavaList), isInterface: true);
+		internal static readonly JniPeerMembers iterator_members = new JniPeerMembers ("java/util/Iterator", typeof (JavaList), isInterface: true);
 
 		//
 		// Exception audit:
@@ -791,7 +792,33 @@ namespace Android.Runtime {
 	public class JavaList<
 			[DynamicallyAccessedMembers (Constructors)]
 			T
-	> : JavaList, IList<T> {
+	> : JavaList, IList<T>, System.Collections.IList {
+
+		readonly Func<IntPtr, JniHandleOwnership, T>? fromJniHandle;
+		readonly Func<T, IntPtr>? toLocalJniHandle;
+
+		JavaList (IntPtr handle, JniHandleOwnership transfer, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			: this (handle, transfer)
+		{
+			this.fromJniHandle = fromJniHandle;
+			this.toLocalJniHandle = toLocalJniHandle;
+		}
+
+		JavaList (Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			: this ()
+		{
+			this.fromJniHandle = fromJniHandle;
+			this.toLocalJniHandle = toLocalJniHandle;
+		}
+
+		// SAFETY: Each caller supplies an owned local, consumed even if conversion throws.
+		T? FromLocalJniHandle (IntPtr handle) => fromJniHandle != null
+			? fromJniHandle (handle, JniHandleOwnership.TransferLocalRef)
+			: unsafe (JavaConvert.FromJniHandle<T> (handle, JniHandleOwnership.TransferLocalRef));
+
+		IntPtr ToLocalJniHandle (T value) => toLocalJniHandle != null
+			? toLocalJniHandle (value)
+			: JavaConvert.ToLocalJniHandle (value);
 
 		//
 		// Exception audit:
@@ -859,11 +886,7 @@ namespace Android.Runtime {
 		internal T? InternalGet (int location)
 		{
 			var obj = InternalGetReference (location);
-			// SAFETY: List.get supplies this owned local reference to the synchronous typed conversion;
-			// transfer does not expose a raw input or change the existing conversion/failure cleanup.
-			return unsafe(JavaConvert.FromJniHandle<T> (
-					obj.Handle,
-					JniHandleOwnership.TransferLocalRef));
+			return FromLocalJniHandle (obj.Handle);
 		}
 
 		//
@@ -880,7 +903,7 @@ namespace Android.Runtime {
 		internal void InternalSet (int location, T value)
 		{
 			const string id = "set.(ILjava/lang/Object;)Ljava/lang/Object;";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+			IntPtr lref = ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: set.(ILjava/lang/Object;)Ljava/lang/Object; matches this peer and its stack argument slots; invocation completes before they expire.
@@ -938,7 +961,7 @@ namespace Android.Runtime {
 		public void Add (T item)
 		{
 			const string id = "add.(Ljava/lang/Object;)Z";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: add.(Ljava/lang/Object;)Z matches this peer and its stack argument slots; invocation completes before they expire.
@@ -978,7 +1001,7 @@ namespace Android.Runtime {
 		public bool Contains (T item)
 		{
 			const string id = "contains.(Ljava/lang/Object;)Z";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: contains.(Ljava/lang/Object;)Z matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1021,9 +1044,25 @@ namespace Android.Runtime {
 #pragma warning disable CS8613 // Java lists can contain null elements even when T is non-nullable.
 		public new IEnumerator<T?> GetEnumerator ()
 		{
+			if (fromJniHandle != null)
+				return GetConvertedEnumerator ();
 			return System.Linq.Extensions.ToEnumerator_Dispose<T> (Iterator ());
 		}
 #pragma warning restore CS8613
+
+		IEnumerator<T?> GetConvertedEnumerator ()
+		{
+			using var iterator = Iterator ();
+			while (iterator.HasNext)
+				yield return GetNext (iterator);
+		}
+
+		T? GetNext (Java.Util.IIterator iterator)
+		{
+			// SAFETY: Iterator.next returns an owned local, consumed by FromLocalJniHandle.
+			var obj = unsafe (iterator_members.InstanceMethods.InvokeAbstractObjectMethod ("next.()Ljava/lang/Object;", iterator, null));
+			return FromLocalJniHandle (obj.Handle);
+		}
 
 		//
 		// Exception audit:
@@ -1039,7 +1078,7 @@ namespace Android.Runtime {
 		public int IndexOf (T item)
 		{
 			const string id = "indexOf.(Ljava/lang/Object;)I";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: indexOf.(Ljava/lang/Object;)I matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1075,7 +1114,7 @@ namespace Android.Runtime {
 		public void Insert (int index, T item)
 		{
 			const string id = "add.(ILjava/lang/Object;)V";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: add.(ILjava/lang/Object;)V matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1111,6 +1150,78 @@ namespace Android.Runtime {
 				return false;
 			RemoveAt (i);
 			return true;
+		}
+
+		T GetTypedItem (object? item)
+		{
+			if (item is T typedItem)
+				return typedItem;
+			if (item == null)
+				throw new ArgumentNullException (nameof (item));
+			throw new InvalidCastException ($"Value must be of type '{typeof (T)}'.");
+		}
+
+		object? System.Collections.IList.this [int index] {
+			get => fromJniHandle == null ? base [index] : this [index];
+			set {
+				if (fromJniHandle == null)
+					base [index] = value;
+				else
+					this [index] = GetTypedItem (value);
+			}
+		}
+
+#pragma warning disable CS8768 // Preserve the legacy null SyncRoot behavior.
+		object? System.Collections.ICollection.SyncRoot => null;
+#pragma warning restore CS8768
+
+		int System.Collections.IList.Add (object? item)
+		{
+			if (fromJniHandle == null)
+				return base.Add (item);
+			int index = Count;
+			Add (GetTypedItem (item));
+			return index;
+		}
+
+		bool System.Collections.IList.Contains (object? item)
+			=> fromJniHandle == null ? base.Contains (item) : item is T typedItem && Contains (typedItem);
+
+		int System.Collections.IList.IndexOf (object? item)
+			=> fromJniHandle == null ? ((JavaList) this).IndexOf (item) : item is T typedItem ? IndexOf (typedItem) : -1;
+
+		void System.Collections.IList.Insert (int index, object? item)
+		{
+			if (fromJniHandle == null)
+				base.Insert (index, item);
+			else
+				Insert (index, GetTypedItem (item));
+		}
+
+		void System.Collections.IList.Remove (object? item)
+		{
+			if (fromJniHandle == null)
+				base.Remove (item);
+			else if (item is T typedItem)
+				Remove (typedItem);
+		}
+
+		void System.Collections.ICollection.CopyTo (Array array, int index)
+		{
+			if (fromJniHandle == null) {
+				base.CopyTo (array, index);
+				return;
+			}
+
+			if (array == null)
+				throw new ArgumentNullException (nameof (array));
+			if (index < 0)
+				throw new ArgumentOutOfRangeException (nameof (index));
+			if (array.Length < index + Count)
+				throw new ArgumentException (nameof (array));
+
+			for (int i = 0; i < Count; i++)
+				array.SetValue (this [i], index + i);
 		}
 		
 		/// <safety>
@@ -1148,6 +1259,60 @@ namespace Android.Runtime {
 
 			using (c = new JavaList<T>(items))
 				return JNIEnv.ToLocalJniHandle (c);
+		}
+
+		/// <summary>Wraps a Java list with custom item converters.</summary>
+		/// <param name="handle">A JNI reference to a Java list, or zero.</param>
+		/// <param name="transfer">The ownership of <paramref name="handle"/>.</param>
+		/// <param name="fromJniHandle">Converts an item and consumes its transferred reference, including on failure.</param>
+		/// <param name="toLocalJniHandle">Boxes an item and returns an owned JNI local reference.</param>
+		/// <safety>
+		/// The list and item references must match the converters' types and be usable on this thread.
+		/// Retain the list reference until this call returns; transfer must match the caller's ownership.
+		/// </safety>
+		public static IList<T>? FromJniHandle (IntPtr handle, JniHandleOwnership transfer, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+		{
+			if (fromJniHandle == null || toLocalJniHandle == null) {
+				unsafe {
+					// SAFETY: Release the transferred reference even when converter validation fails.
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				ArgumentNullException.ThrowIfNull (fromJniHandle);
+				ArgumentNullException.ThrowIfNull (toLocalJniHandle);
+			}
+			if (handle == IntPtr.Zero)
+				return null;
+
+			if (Java.Lang.Object.PeekObject (handle, typeof (IList<T>)) is JavaList<T> list &&
+					list.fromJniHandle == fromJniHandle && list.toLocalJniHandle == toLocalJniHandle) {
+				// SAFETY: The cached peer retains the list; consume the caller's transferred reference.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				return list;
+			}
+			return new JavaList<T> (handle, transfer, fromJniHandle, toLocalJniHandle);
+		}
+
+		/// <summary>Creates a local Java list reference with custom item converters.</summary>
+		/// <param name="items">The list to pass to Java, or null.</param>
+		/// <param name="fromJniHandle">Converts an item and consumes its transferred reference, including on failure.</param>
+		/// <param name="toLocalJniHandle">Boxes an item and returns an owned JNI local reference.</param>
+		public static IntPtr ToLocalJniHandle (IList<T>? items, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+		{
+			ArgumentNullException.ThrowIfNull (fromJniHandle);
+			ArgumentNullException.ThrowIfNull (toLocalJniHandle);
+			if (items == null)
+				return IntPtr.Zero;
+			if (items is JavaList<T> list &&
+					list.fromJniHandle == fromJniHandle &&
+					list.toLocalJniHandle == toLocalJniHandle)
+				return JNIEnv.ToLocalJniHandle (list);
+
+			using var copy = new JavaList<T> (fromJniHandle, toLocalJniHandle);
+			foreach (var item in items)
+				copy.Add (item);
+			return JNIEnv.ToLocalJniHandle (copy);
 		}
 	}
 }

@@ -16,15 +16,27 @@ namespace generator.SourceWriters
 
 		readonly bool suppress_obsolete_warning;
 
-		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt) =>
+		public static bool HasOverloads (Method method, GenBase type, CodeGenerationOptions opt) =>
+			ShouldGenerate (method, type, opt) || ShouldGenerate (method, type, opt, asyncCallbacks: true);
+
+		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, bool asyncCallbacks = false) =>
 			method.IsValid &&
 			!method.IsOverride &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			(method.KotlinSuspendReturnType == null || KotlinSuspendMethodWrapper.ShouldGenerate (method, type, opt)) &&
-			method.Parameters.Any (p => GetFunction (p, opt) != null) &&
+			method.Parameters.Any (p => GetFunction (p, opt, asyncCallbacks) is Function f && (!asyncCallbacks || f.IsSuspend)) &&
+			(!asyncCallbacks || KotlinCoroutinesHelper.IsSupported (opt)) &&
 			// Different Kotlin overloads can give the same delegate overload, e.g. `() -> Unit` and `suspend () -> Unit`.
 			// On a class, static and instance methods share one C# signature space.
-			!GetMethods (type).Any (m => m != method && m.AdjustedName == method.AdjustedName && (type is ClassGen || m.IsStatic == method.IsStatic) && GetSignature (m, opt) == GetSignature (method, opt));
+			!GetMethods (type).Any (m => m != method && m.AdjustedName == method.AdjustedName && (type is ClassGen || m.IsStatic == method.IsStatic) && GetSignature (m, opt, asyncCallbacks) == GetSignature (method, opt, asyncCallbacks));
+
+		public static IEnumerable<KotlinFunctionOverload> CreateOverloads (Method method, GenBase type, CodeGenerationOptions opt, string selfType = null)
+		{
+			if (ShouldGenerate (method, type, opt))
+				yield return new KotlinFunctionOverload (method, opt, selfType);
+			if (ShouldGenerate (method, type, opt, asyncCallbacks: true))
+				yield return new KotlinFunctionOverload (method, opt, selfType, asyncCallbacks: true);
+		}
 
 		static IEnumerable<Method> GetMethods (GenBase type)
 		{
@@ -34,16 +46,16 @@ namespace generator.SourceWriters
 		}
 
 		// `?` and `params` are not part of a C# signature. Removing `?` from `int?` can only suppress an overload, not cause CS0111.
-		static string GetSignature (Method method, CodeGenerationOptions opt)
+		static string GetSignature (Method method, CodeGenerationOptions opt, bool asyncCallbacks)
 		{
 			var is_async = method.KotlinSuspendReturnType != null;
 			var parameters = method.Parameters.Take (method.Parameters.Count - (is_async ? 1 : 0));
 			var signature = method.AdjustedName + (is_async ? "Async" : "") + " (" +
-				string.Join (", ", parameters.Select (p => GetFunction (p, opt)?.DelegateType ?? opt.GetTypeReferenceName (p))) + ")";
+				string.Join (", ", parameters.Select (p => GetFunction (p, opt, asyncCallbacks)?.DelegateType ?? opt.GetTypeReferenceName (p))) + ")";
 			return signature.Replace ("?", "").Replace ("params ", "").Replace ("global::", "");
 		}
 
-		public KotlinFunctionOverload (Method method, CodeGenerationOptions opt, string selfType = null)
+		public KotlinFunctionOverload (Method method, CodeGenerationOptions opt, string selfType = null, bool asyncCallbacks = false)
 		{
 			var is_async = method.KotlinSuspendReturnType != null;
 
@@ -53,7 +65,8 @@ namespace generator.SourceWriters
 			SetVisibility (method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
 			// The `*Async` method has no trailing `Continuation` parameter.
@@ -77,7 +90,7 @@ namespace generator.SourceWriters
 			var references_obsolete_types = SourceWriterExtensions.ReferencesObsoleteType (method, opt);
 			foreach (var p in parameters) {
 				var name = opt.GetSafeIdentifier (p.Name);
-				var function = GetFunction (p, opt);
+				var function = GetFunction (p, opt, asyncCallbacks);
 				if (function == null) {
 					var list = new ParameterList ();
 					list.Add (p);
@@ -101,8 +114,13 @@ namespace generator.SourceWriters
 				opt.KotlinFunctionArities.Add (function.Arity);
 
 				var lambda_parameters = Enumerable.Range (0, function.Arity).Select (i => GetFreeName ($"__p{i}")).ToList ();
-				var call_args = function.Parameters.Select ((t, i) => KotlinSuspendMethodWrapper.GetResult (t, lambda_parameters [i], opt, unitAsType: true).Convert);
+				var call_args = function.Parameters.Select ((t, i) => KotlinSuspendMethodWrapper.GetResult (t, lambda_parameters [i], opt, unitAsType: true).Convert).ToList ();
+				var callback_token = GetFreeName ("__cancellationToken");
+				if (asyncCallbacks && function.IsSuspend)
+					call_args.Add (callback_token);
 				var call = $"{name} ({string.Join (", ", call_args)})";
+				if (asyncCallbacks && function.IsSuspend)
+					call = $"await {call}.ConfigureAwait (false)";
 
 				var result = GetFreeName ("__result");
 				var to_java = KotlinSuspendMethodWrapper.GetResult (function.Return, result, opt).ToJava;
@@ -113,6 +131,13 @@ namespace generator.SourceWriters
 					body = call;
 				else
 					body = $"{{ var {result} = {call}; return {to_java}; }}";
+
+				if (asyncCallbacks && function.IsSuspend) {
+					opt.UsesKotlinCoroutines = true;
+					opt.UsesKotlinSuspendLambdas = true;
+					var continuation = KotlinFunctionsHelper.GetTypeName (opt, "kotlin.coroutines.Continuation");
+					body = $"{KotlinCoroutinesHelper.TypeName}.InvokeSuspend (global::Android.Runtime.Extensions.JavaCast<{continuation}> ({lambda_parameters.Last ()}), async {callback_token} => {body})";
+				}
 
 				// Cast to `IFunctionN`, so a `Java.Lang.Object` overload of the same method is not ambiguous.
 				var function_type = KotlinFunctionsHelper.GetTypeName (opt, "kotlin.jvm.functions.Function" + function.Arity);
@@ -150,12 +175,13 @@ namespace generator.SourceWriters
 			public int Arity;
 			public string [] Parameters;
 			public string Return;
+			public bool IsSuspend;
 			public KotlinFunInterfaceAdapter FunInterface;
 		}
 
 		// Parses `Parameter.KotlinFunctionType`, e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit` or `suspend (kotlin/Long) -> kotlin/Boolean`.
-		// A `suspend` lambda gets a synchronous delegate: a `suspend` function does not have to suspend.
-		static Function GetFunction (Parameter p, CodeGenerationOptions opt)
+		// Keep the synchronous delegate; the async delegate adds a token to separate the lambda arities.
+		static Function GetFunction (Parameter p, CodeGenerationOptions opt, bool asyncCallbacks)
 		{
 			if (KotlinFunInterfaceAdapter.Create (p, opt) is { } adapter)
 				return new Function { DelegateType = adapter.DelegateType, FunInterface = adapter };
@@ -187,6 +213,10 @@ namespace generator.SourceWriters
 
 			var return_type = type.Substring (index + arrow.Length);
 			var result = KotlinSuspendMethodWrapper.GetResult (return_type, "", opt).Type;
+			if (asyncCallbacks && is_suspend) {
+				types.Add ("global::System.Threading.CancellationToken");
+				result = result == null ? "global::System.Threading.Tasks.Task" : $"global::System.Threading.Tasks.Task<{result}>";
+			}
 			var delegate_type = result == null
 				? "global::System.Action" + (types.Count > 0 ? $"<{string.Join (", ", types)}>" : "")
 				: $"global::System.Func<{string.Join (", ", types.Append (result))}>";
@@ -196,6 +226,7 @@ namespace generator.SourceWriters
 				Arity = arity,
 				Parameters = parameters,
 				Return = return_type,
+				IsSuspend = is_suspend,
 			};
 		}
 	}

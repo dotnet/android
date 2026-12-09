@@ -301,6 +301,9 @@ namespace Xamarin.Android.Tools.Bytecode
 		public string? SetterJvmName { get; set; }
 		public string? SetterJvmSignature { get; set; }
 		public string? FieldJvmName { get; set; }
+		// The synthetic `get<Name>$annotations` method that holds the property annotations.
+		public string? SyntheticMethodJvmName { get; set; }
+		public string? SyntheticMethodJvmSignature { get; set; }
 		internal bool HasGetterJvmSignature { get; set; }
 		internal bool HasSetterJvmSignature { get; set; }
 
@@ -330,6 +333,8 @@ namespace Xamarin.Android.Tools.Bytecode
 				SetterJvmSignature = sig?.Setter is null || !sig.Setter.ShouldSerializeDesc () ? null : resolver.GetString (sig.Setter.Desc),
 				// kotlinc omits the field name when it is the property name
 				FieldJvmName = sig?.Field is null ? null : sig.Field.ShouldSerializeName () ? resolver.GetString (sig.Field.Name) : name,
+				SyntheticMethodJvmName = sig?.SyntheticMethod is null || !sig.SyntheticMethod.ShouldSerializeName () ? null : resolver.GetString (sig.SyntheticMethod.Name),
+				SyntheticMethodJvmSignature = sig?.SyntheticMethod is null || !sig.SyntheticMethod.ShouldSerializeDesc () ? null : resolver.GetString (sig.SyntheticMethod.Desc),
 				TypeParameters = p.TypeParameters.ToList (resolver, KotlinTypeParameter.FromProtobuf),
 				VersionRequirements = p.VersionRequirements
 			};

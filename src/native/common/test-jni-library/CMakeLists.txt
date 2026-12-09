@@ -27,6 +27,7 @@ target_compile_options(
 target_link_options(
   ${LIB_NAME}
   PRIVATE
+  LINKER:--fatal-warnings
   -nostdlib -fno-exceptions -fno-rtti -s
 )
 

@@ -9,6 +9,7 @@ namespace MonoDroid.Generation.Utilities
 	{
 		readonly List<GenBase> gens;
 		readonly Dictionary<GenBase, IEnumerable<GenBase>> cache = new Dictionary<GenBase, IEnumerable<GenBase>> ();
+		Dictionary<GenBase, List<GenBase>> children;
 
 		public AncestorDescendantCache (List<GenBase> gens)
 		{
@@ -35,11 +36,25 @@ namespace MonoDroid.Generation.Utilities
 
 		IEnumerable<GenBase> GetDescendants (GenBase gen)
 		{
-			foreach (var directDescendants in gens.Where (x => x.BaseGen == gen)) {
-				yield return directDescendants;
+			if (children == null) {
+				children = new Dictionary<GenBase, List<GenBase>> ();
+				foreach (var g in gens) {
+					if (g.BaseGen is not GenBase baseGen)
+						continue;
+					if (!children.TryGetValue (baseGen, out var list))
+						children.Add (baseGen, list = new List<GenBase> ());
+					list.Add (g);
+				}
+			}
 
-				foreach (var indirectDescendants in GetDescendants (directDescendants))
-					yield return indirectDescendants;
+			if (!children.TryGetValue (gen, out var directDescendants))
+				yield break;
+
+			foreach (var directDescendant in directDescendants) {
+				yield return directDescendant;
+
+				foreach (var indirectDescendant in GetDescendants (directDescendant))
+					yield return indirectDescendant;
 			}
 		}
 	}

@@ -14,6 +14,7 @@ partial class MonoAndroidHelper
 	class SizeAndContentFileComparer : IEqualityComparer<FileInfo>, IEqualityComparer<ITaskItem>
 	{
 		readonly TaskEnvironment taskEnvironment;
+		readonly Dictionary<string, string> hashes = new (StringComparer.Ordinal);
 
 		public SizeAndContentFileComparer (TaskEnvironment? taskEnvironment = null)
 		{
@@ -26,9 +27,16 @@ partial class MonoAndroidHelper
 				return ReferenceEquals (x, y);
 			if (x.Exists != y.Exists || x.Length != y.Length)
 				return false;
-			string xHash = Files.HashFile (new AbsolutePath (x.FullName));
-			string yHash = Files.HashFile (new AbsolutePath (y.FullName));
-			return xHash == yHash;
+			return GetFileHash (x) == GetFileHash (y);
+		}
+
+		string GetFileHash (FileInfo file)
+		{
+			if (!hashes.TryGetValue (file.FullName, out var hash)) {
+				hash = Files.HashFile (new AbsolutePath (file.FullName));
+				hashes.Add (file.FullName, hash);
+			}
+			return hash;
 		}
 
 		public int GetHashCode (FileInfo obj)

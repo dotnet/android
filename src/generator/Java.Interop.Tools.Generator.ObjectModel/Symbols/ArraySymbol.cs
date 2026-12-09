@@ -103,7 +103,10 @@ namespace MonoDroid.Generation {
 			// JNIEnv.NewArray/GetArray can't marshal Kotlin value-class structs, so the member is skipped.
 			if (sym is ClassGen gen && gen.IsKotlinInlineClass)
 				return false;
-			return sym.Validate (opt, type_params, context);
+			if (!sym.Validate (opt, type_params, context))
+				return false;
+			sym = KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, sym);
+			return true;
 		}
 
 		public string Call (CodeGenerationOptions opt, string var_name)

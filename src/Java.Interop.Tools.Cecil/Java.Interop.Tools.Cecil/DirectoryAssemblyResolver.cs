@@ -171,6 +171,7 @@ namespace Java.Interop.Tools.Cecil {
 						$"Failed to read '{file}' with debugging symbols. Retrying to load it without it. Error details are logged below.");
 				logger (TraceLevel.Verbose, ex.ToString ());
 				reader_parameters.ReadSymbols = false;
+				reader_parameters.SymbolReaderProvider = null;
 				return LoadFromMemoryMappedFile (file, reader_parameters, loadSymbols: false);
 			} finally {
 				reader_parameters.SymbolStream?.Dispose ();
@@ -223,8 +224,32 @@ namespace Java.Interop.Tools.Cecil {
 					symbolStream = getStream (symbolPath);
 				}
 			}
-			options.ReadSymbols = symbolStream != null;
+			if (symbolStream == null) {
+				options.SymbolReaderProvider ??= EmbeddedSymbolReaderProvider.Instance;
+			}
+			options.ReadSymbols = true;
 			options.SymbolStream = symbolStream;
+		}
+
+		// Reads only embedded portable PDBs; returns null when there is none.
+		sealed class EmbeddedSymbolReaderProvider : ISymbolReaderProvider
+		{
+			public static readonly EmbeddedSymbolReaderProvider Instance = new EmbeddedSymbolReaderProvider ();
+
+			static readonly EmbeddedPortablePdbReaderProvider embedded = new EmbeddedPortablePdbReaderProvider ();
+
+			public ISymbolReader? GetSymbolReader (ModuleDefinition module, string fileName)
+			{
+				if (!module.HasDebugHeader)
+					return null;
+				foreach (var entry in module.GetDebugHeader ().Entries) {
+					if (entry.Directory.Type == ImageDebugType.EmbeddedPortablePdb)
+						return embedded.GetSymbolReader (module, fileName);
+				}
+				return null;
+			}
+
+			public ISymbolReader? GetSymbolReader (ModuleDefinition module, Stream symbolStream) => null;
 		}
 
 		/// <summary>
