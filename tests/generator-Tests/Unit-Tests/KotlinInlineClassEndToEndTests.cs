@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using generator.SourceWriters;
 using Java.Interop.Tools.Generator;
 using MonoDroid.Generation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -431,7 +432,7 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null, bool includeKotlinFunInterfaceAdapters = false)
 		{
 			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
 			if (shippedApi != null)
@@ -478,6 +479,18 @@ namespace generatortests
 				generator.Context.ContextTypes.Push (gen);
 				generator.WriteType (gen, string.Empty, info);
 				generator.Context.ContextTypes.Pop ();
+			}
+
+			if (includeKotlinFunInterfaceAdapters && options.KotlinFunInterfaces.Count > 0) {
+				var path = Path.Combine (Path.GetTempPath (), $"KotlinFunInterfaceTests-{Guid.NewGuid ():N}");
+				try {
+					var adapterInfo = new GenerationInfo (path, "", "MyAssembly");
+					KotlinFunInterfaceAdapter.Generate (options, adapterInfo);
+					sb.AppendLine (File.ReadAllText (Path.Combine (path, options.GetFileName ("__KotlinFunInterfaces__") + ".cs")));
+				} finally {
+					if (Directory.Exists (path))
+						Directory.Delete (path, recursive: true);
+				}
 			}
 
 			return (sb.ToString (), gens);
