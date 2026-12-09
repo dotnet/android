@@ -364,10 +364,11 @@ namespace Xamarin.Android.Tasks
 				}
 			}
 			var aarPaths = new Dictionary<string, List<string>> (StringComparer.OrdinalIgnoreCase);
+			var exactAarPaths = new HashSet<string> (StringComparer.Ordinal);
 			foreach (var aarFile in AarLibraries ?? []) {
-				if (!File.Exists (aarFile.ItemSpec))
-					continue;
 				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
+				if (!exactAarPaths.Add (aarFullPath) || !File.Exists (aarFullPath))
+					continue;
 				if (aarPaths.TryGetValue (aarFullPath, out var equivalentPaths)) {
 					var actualCasePath = GetPathWithActualCase (aarFullPath);
 					bool isDuplicate = false;
@@ -515,14 +516,18 @@ namespace Xamarin.Android.Tasks
 				return fullPath;
 			foreach (var component in fullPath.Substring (currentPath.Length).Split ([Path.DirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)) {
 				string? matchingEntry = null;
-				foreach (var entry in Directory.EnumerateFileSystemEntries (currentPath)) {
-					var entryName = Path.GetFileName (entry);
-					if (string.Equals (entryName, component, StringComparison.Ordinal)) {
-						matchingEntry = entryName;
-						break;
+				try {
+					foreach (var entry in Directory.EnumerateFileSystemEntries (currentPath)) {
+						var entryName = Path.GetFileName (entry);
+						if (string.Equals (entryName, component, StringComparison.Ordinal)) {
+							matchingEntry = entryName;
+							break;
+						}
+						if (matchingEntry.IsNullOrEmpty () && string.Equals (entryName, component, StringComparison.OrdinalIgnoreCase))
+							matchingEntry = entryName;
 					}
-					if (matchingEntry.IsNullOrEmpty () && string.Equals (entryName, component, StringComparison.OrdinalIgnoreCase))
-						matchingEntry = entryName;
+				} catch (UnauthorizedAccessException) {
+					return fullPath;
 				}
 				if (matchingEntry.IsNullOrEmpty ())
 					return fullPath;

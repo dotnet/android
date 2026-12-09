@@ -93,7 +93,7 @@ namespace Xamarin.Android.Build.Tests
 			var imports = Path.Combine (path, "lp");
 			var task = new ResolveLibraryProjectImports {
 				BuildEngine = new MockBuildEngine (Console.Out),
-				AarLibraries = [new TaskItem (aar), new TaskItem (alias)],
+				AarLibraries = [new TaskItem (aar), new TaskItem (alias), new TaskItem (aar)],
 				AssemblyIdentityMapFile = Path.Combine (imports, "map.cache"),
 				ImportsDirectory = "jl",
 				NativeImportsDirectory = "native",
