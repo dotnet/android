@@ -740,6 +740,7 @@ extends:
             testRunTitle: Xamarin.Android.Build.Tests - Windows
             xaSourcePath: $(System.DefaultWorkingDirectory)
             sliceTests: true
+            gradleUserHome: $(GRADLE_USER_HOME)
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
