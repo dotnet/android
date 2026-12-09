@@ -134,9 +134,24 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		static string GetDeprecatedValue (AttributeCollection attributes)
 		{
-			if (attributes.Get<DeprecatedAttribute> () == null)
-				return "not deprecated";
-			return "deprecated";
+			// The class-file `Deprecated` attribute is optional; shrinkers can remove it and keep the annotation.
+			return GetForRemovalMessage (attributes) ??
+				(attributes.Get<DeprecatedAttribute> () == null ? "not deprecated" : "deprecated");
+		}
+
+		// Java 9+ `@Deprecated (forRemoval = true, since = "…")`
+		static string? GetForRemovalMessage (AttributeCollection attributes)
+		{
+			var deprecated = EnumerateDeclarationAnnotations (attributes).FirstOrDefault (a => a.Type == "Ljava/lang/Deprecated;");
+			if (deprecated == null)
+				return null;
+			var forRemoval = deprecated.Values.FirstOrDefault (v => v.Key == "forRemoval").Value as AnnotationElementConstant;
+			if (forRemoval?.Value != "1")
+				return null;
+			var since = deprecated.Values.FirstOrDefault (v => v.Key == "since").Value as AnnotationStringElementConstant;
+			return string.IsNullOrWhiteSpace (since?.Value)
+				? "This API will be removed in a future version."
+				: $"This API is deprecated since {since?.Value} and will be removed in a future version.";
 		}
 
 		// Kotlin `@Deprecated (message, level)` also writes the JVM `Deprecated` attribute.
