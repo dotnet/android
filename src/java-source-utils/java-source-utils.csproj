@@ -25,6 +25,10 @@
     <CompileTestJavaResources Include="src\test\resources\com\microsoft\**\*.java" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\build-tools\gradle-composite\runtime\gradle-runtime.csproj" ReferenceOutputAssembly="False" />
+  </ItemGroup>
+
   <Import Project="java-source-utils.targets" />
 
 </Project>

@@ -29,7 +29,6 @@ namespace Android.RuntimeTests
 
 		[TestMethod]
 		[TestCategory ("GCBridge")]
-		[DynamicDependency (DynamicallyAccessedMemberTypes.All, "Microsoft.Android.Runtime.RuntimeEventSource", "Mono.Android")]
 		public void ProviderContractAndEmission ()
 		{
 			Assert.IsTrue (AppContext.TryGetSwitch ("System.Diagnostics.Tracing.EventSource.IsSupported", out bool enabled) && enabled,
@@ -37,37 +36,34 @@ namespace Android.RuntimeTests
 			Assert.IsTrue (Microsoft.Android.Runtime.RuntimeFeature.EventSourceSupport,
 				"The runtime EventSource feature wrapper should report support as enabled.");
 
-			var eventSourceType = Type.GetType ("Microsoft.Android.Runtime.RuntimeEventSource, Mono.Android", throwOnError: true)
-				?? throw new InvalidOperationException ("Could not find the runtime EventSource.");
-			Assert.AreEqual ("Microsoft.Android.Runtime", GetConstant<string> (eventSourceType, "ProviderName"));
-			Assert.AreEqual ((EventKeywords) 0x4, GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword"));
-			Assert.AreEqual ((EventKeywords) 0x8, GetConstant<EventKeywords> (eventSourceType, "GCBridgeKeyword"));
-			Assert.AreEqual (7, GetConstant<int> (eventSourceType, "GCBridgeStartEventId"));
-			Assert.AreEqual (8, GetConstant<int> (eventSourceType, "GCBridgeStopEventId"));
-			Assert.AreEqual (9, GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId"));
-			Assert.AreEqual (10, GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId"));
-
-			var typeMapKeyword = GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword");
-			var gcBridgeKeyword = GetConstant<EventKeywords> (eventSourceType, "GCBridgeKeyword");
-			var gcBridgeTask = GetConstant<EventTask> (eventSourceType, "GCBridgeTask");
-			var typeMapTask = GetConstant<EventTask> (eventSourceType, "TypeMapTask");
-			var javaToManagedDirection = GetConstant<string> (eventSourceType, "JavaToManagedTypeMapDirection");
-			var managedToJavaDirection = GetConstant<string> (eventSourceType, "ManagedToJavaTypeMapDirection");
-			int gcBridgeStartEventId = GetConstant<int> (eventSourceType, "GCBridgeStartEventId");
-			int gcBridgeStopEventId = GetConstant<int> (eventSourceType, "GCBridgeStopEventId");
-			int typeMapStartEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId");
-			int typeMapStopEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId");
+			var typeMapKeyword = RuntimeEventSource.TypeMapKeyword;
+			var gcBridgeKeyword = RuntimeEventSource.GCBridgeKeyword;
+			var gcBridgeTask = RuntimeEventSource.GCBridgeTask;
+			var typeMapTask = RuntimeEventSource.TypeMapTask;
+			var javaToManagedDirection = RuntimeEventSource.JavaToManagedTypeMapDirection;
+			var managedToJavaDirection = RuntimeEventSource.ManagedToJavaTypeMapDirection;
+			int gcBridgeStartEventId = RuntimeEventSource.GCBridgeStartEventId;
+			int gcBridgeStopEventId = RuntimeEventSource.GCBridgeStopEventId;
+			int typeMapStartEventId = RuntimeEventSource.TypeMapLookupStartEventId;
+			int typeMapStopEventId = RuntimeEventSource.TypeMapLookupStopEventId;
+			Assert.AreEqual ("Microsoft.Android.Runtime", RuntimeEventSource.ProviderName);
+			Assert.AreEqual ((EventKeywords) 0x4, typeMapKeyword);
+			Assert.AreEqual ((EventKeywords) 0x8, gcBridgeKeyword);
+			Assert.AreEqual (7, gcBridgeStartEventId);
+			Assert.AreEqual (8, gcBridgeStopEventId);
+			Assert.AreEqual (9, typeMapStartEventId);
+			Assert.AreEqual (10, typeMapStopEventId);
 			Assert.AreEqual ((EventTask) 2, typeMapTask);
 			Assert.AreEqual ("JavaToManaged", javaToManagedDirection);
 			Assert.AreEqual ("ManagedToJava", managedToJavaDirection);
 
 			using var listener = new CapturingEventListener ();
 			Assert.IsTrue (listener.ProviderCreated, "The managed GC bridge should initialize the provider during setup.");
-			Assert.IsTrue (Invoke<bool> (eventSourceType, "GCBridgeStart"));
+			Assert.IsTrue (RuntimeEventSource.GCBridgeStart ());
 			Assert.IsTrue (listener.ProviderCreated, "The EventListener should observe the runtime EventSource.");
-			Invoke (eventSourceType, "GCBridgeStop");
-			Assert.IsTrue (Invoke<bool> (eventSourceType, "TypeMapLookupStart", javaToManagedDirection));
-			Invoke (eventSourceType, "TypeMapLookupStop", javaToManagedDirection);
+			RuntimeEventSource.GCBridgeStop ();
+			Assert.IsTrue (RuntimeEventSource.TypeMapLookupStart (javaToManagedDirection));
+			RuntimeEventSource.TypeMapLookupStop (javaToManagedDirection);
 
 			var events = listener.GetEvents (gcBridgeStartEventId, gcBridgeStopEventId, typeMapStartEventId, typeMapStopEventId);
 			Assert.AreEqual (4, events.Count);
@@ -112,12 +108,11 @@ namespace Android.RuntimeTests
 			var instance = TrimmableTypeMap.Instance;
 			GetJniProxyCache (instance).TryRemove (jniName, out _);
 
-			var eventSourceType = GetRuntimeEventSourceType ();
-			int startEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId");
-			int stopEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId");
-			var keyword = GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword");
-			var task = GetConstant<EventTask> (eventSourceType, "TypeMapTask");
-			var direction = GetConstant<string> (eventSourceType, "JavaToManagedTypeMapDirection");
+			int startEventId = RuntimeEventSource.TypeMapLookupStartEventId;
+			int stopEventId = RuntimeEventSource.TypeMapLookupStopEventId;
+			var keyword = RuntimeEventSource.TypeMapKeyword;
+			var task = RuntimeEventSource.TypeMapTask;
+			var direction = RuntimeEventSource.JavaToManagedTypeMapDirection;
 
 			using var listener = new CapturingEventListener ();
 			Assert.IsTrue (instance.TryGetTargetType (jniName, out var first));
@@ -138,12 +133,11 @@ namespace Android.RuntimeTests
 			var instance = TrimmableTypeMap.Instance;
 			GetProxyCache (instance).TryRemove (managedType, out _);
 
-			var eventSourceType = GetRuntimeEventSourceType ();
-			int startEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId");
-			int stopEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId");
-			var keyword = GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword");
-			var task = GetConstant<EventTask> (eventSourceType, "TypeMapTask");
-			var direction = GetConstant<string> (eventSourceType, "ManagedToJavaTypeMapDirection");
+			int startEventId = RuntimeEventSource.TypeMapLookupStartEventId;
+			int stopEventId = RuntimeEventSource.TypeMapLookupStopEventId;
+			var keyword = RuntimeEventSource.TypeMapKeyword;
+			var task = RuntimeEventSource.TypeMapTask;
+			var direction = RuntimeEventSource.ManagedToJavaTypeMapDirection;
 
 			using var listener = new CapturingEventListener ();
 			Assert.IsTrue (instance.TryGetJniNameForManagedType (managedType, out var first));
@@ -166,13 +160,12 @@ namespace Android.RuntimeTests
 			GetJniProxyCache (instance).TryRemove (missingJniName, out _);
 			GetProxyCache (instance).TryRemove (missingManagedType, out _);
 
-			var eventSourceType = GetRuntimeEventSourceType ();
-			int startEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId");
-			int stopEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId");
-			var keyword = GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword");
-			var task = GetConstant<EventTask> (eventSourceType, "TypeMapTask");
-			var javaToManaged = GetConstant<string> (eventSourceType, "JavaToManagedTypeMapDirection");
-			var managedToJava = GetConstant<string> (eventSourceType, "ManagedToJavaTypeMapDirection");
+			int startEventId = RuntimeEventSource.TypeMapLookupStartEventId;
+			int stopEventId = RuntimeEventSource.TypeMapLookupStopEventId;
+			var keyword = RuntimeEventSource.TypeMapKeyword;
+			var task = RuntimeEventSource.TypeMapTask;
+			var javaToManaged = RuntimeEventSource.JavaToManagedTypeMapDirection;
+			var managedToJava = RuntimeEventSource.ManagedToJavaTypeMapDirection;
 
 			using var listener = new CapturingEventListener ();
 			Assert.IsFalse (instance.TryGetTargetType (missingJniName, out var targetType));
@@ -191,13 +184,12 @@ namespace Android.RuntimeTests
 		public void ThrowingTypeMapLookups_EmitMatchedPairsAndPropagate ()
 		{
 			var instance = CreateTrimmableTypeMap (new ThrowingTypeMap ());
-			var eventSourceType = GetRuntimeEventSourceType ();
-			int startEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStartEventId");
-			int stopEventId = GetConstant<int> (eventSourceType, "TypeMapLookupStopEventId");
-			var keyword = GetConstant<EventKeywords> (eventSourceType, "TypeMapKeyword");
-			var task = GetConstant<EventTask> (eventSourceType, "TypeMapTask");
-			var javaToManaged = GetConstant<string> (eventSourceType, "JavaToManagedTypeMapDirection");
-			var managedToJava = GetConstant<string> (eventSourceType, "ManagedToJavaTypeMapDirection");
+			int startEventId = RuntimeEventSource.TypeMapLookupStartEventId;
+			int stopEventId = RuntimeEventSource.TypeMapLookupStopEventId;
+			var keyword = RuntimeEventSource.TypeMapKeyword;
+			var task = RuntimeEventSource.TypeMapTask;
+			var javaToManaged = RuntimeEventSource.JavaToManagedTypeMapDirection;
+			var managedToJava = RuntimeEventSource.ManagedToJavaTypeMapDirection;
 
 			using var listener = new CapturingEventListener ();
 			var javaException = Assert.ThrowsExactly<InvalidOperationException> (() =>
@@ -216,17 +208,14 @@ namespace Android.RuntimeTests
 		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
 		[TestCategory ("GCBridge")]
-		[DynamicDependency (DynamicallyAccessedMemberTypes.All, "Microsoft.Android.Runtime.RuntimeEventSource", "Mono.Android")]
 		public async Task GCBridgeRoundEmission ()
 		{
 			if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime) {
 				Assert.Inconclusive ("This test exercises the managed CoreCLR GC bridge.");
 			}
 
-			var eventSourceType = Type.GetType ("Microsoft.Android.Runtime.RuntimeEventSource, Mono.Android", throwOnError: true)
-				?? throw new InvalidOperationException ("Could not find the runtime EventSource.");
-			int startEventId = GetConstant<int> (eventSourceType, "GCBridgeStartEventId");
-			int stopEventId = GetConstant<int> (eventSourceType, "GCBridgeStopEventId");
+			int startEventId = RuntimeEventSource.GCBridgeStartEventId;
+			int stopEventId = RuntimeEventSource.GCBridgeStopEventId;
 
 			using var listener = new CapturingEventListener ();
 			// A round decides whether to write its events when it starts, so wait for one that started after the listener was enabled.
@@ -238,13 +227,6 @@ namespace Android.RuntimeTests
 			Assert.AreEqual (0, startEvent.Payload.Count);
 			Assert.AreEqual (stopEventId, stopEvent.Id);
 			Assert.AreEqual (0, stopEvent.Payload.Count);
-		}
-
-		[return: DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.NonPublicFields | DynamicallyAccessedMemberTypes.NonPublicMethods)]
-		static Type GetRuntimeEventSourceType ()
-		{
-			return Type.GetType ("Microsoft.Android.Runtime.RuntimeEventSource, Mono.Android", throwOnError: true)
-				?? throw new InvalidOperationException ("Could not find the runtime EventSource.");
 		}
 
 		static ConcurrentDictionary<Type, JavaPeerProxy> GetProxyCache (TrimmableTypeMap instance)
@@ -274,18 +256,6 @@ namespace Android.RuntimeTests
 			return (TrimmableTypeMap) constructor.Invoke ([typeMap]);
 		}
 
-		static T GetConstant<T> ([DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.NonPublicFields)] Type type, string name)
-		{
-			var field = type.GetField (name, BindingFlags.NonPublic | BindingFlags.Static)
-				?? throw new InvalidOperationException ($"Could not find {type.FullName}.{name}.");
-			var value = field.GetRawConstantValue ()
-				?? throw new InvalidOperationException ($"{type.FullName}.{name} did not have a constant value.");
-			if (typeof (T).IsEnum) {
-				return (T) Enum.ToObject (typeof (T), value);
-			}
-			return (T) value;
-		}
-
 		static void AssertTypeMapPair (
 			IReadOnlyList<CapturedEvent> events,
 			int offset,
@@ -297,22 +267,6 @@ namespace Android.RuntimeTests
 		{
 			AssertEvent (events [offset], startEventId, "TypeMapLookupStart", keyword, task, EventOpcode.Start, direction);
 			AssertEvent (events [offset + 1], stopEventId, "TypeMapLookupStop", keyword, task, EventOpcode.Stop, direction);
-		}
-
-		static void Invoke ([DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, string name, params object?[] arguments)
-		{
-			var method = type.GetMethod (name, BindingFlags.NonPublic | BindingFlags.Static)
-				?? throw new InvalidOperationException ($"Could not find {type.FullName}.{name}.");
-			method.Invoke (null, arguments);
-		}
-
-		static T Invoke<T> ([DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, string name, params object?[] arguments)
-		{
-			var method = type.GetMethod (name, BindingFlags.NonPublic | BindingFlags.Static)
-				?? throw new InvalidOperationException ($"Could not find {type.FullName}.{name}.");
-			var value = method.Invoke (null, arguments)
-				?? throw new InvalidOperationException ($"{type.FullName}.{name} returned null.");
-			return (T) value;
 		}
 
 		static void AssertEvent (
@@ -437,9 +391,9 @@ namespace Android.RuntimeTests
 				throw new InvalidOperationException (ExceptionMessage);
 			}
 
-			public bool TryGetProxyType (Type managedType, [NotNullWhen (true)] out Type? proxyType)
+			public bool TryGetProxy (Type managedType, [NotNullWhen (true)] out JavaPeerProxy? proxy)
 			{
-				proxyType = null;
+				proxy = null;
 				throw new InvalidOperationException (ExceptionMessage);
 			}
 		}

@@ -65,7 +65,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 			return null;
 		}
 
-		static IEnumerable<Annotation> EnumerateDeclarationAnnotations (AttributeCollection attributes)
+		// Kotlin opt-in marker annotations; see ClassPath.GetOptInMarkers().
+		public IDictionary<string, string>? OptInMarkers { get; set; }
+
+		internal static IEnumerable<Annotation> EnumerateDeclarationAnnotations (AttributeCollection attributes)
 		{
 			foreach (var v in attributes.OfType<RuntimeVisibleAnnotationsAttribute> ())
 				foreach (var a in v.Annotations)
@@ -79,7 +82,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			return new XElement (GetElementName (),
 					new XAttribute ("abstract",                 (classFile.AccessFlags & ClassAccessFlags.Abstract) != 0),
-					new XAttribute ("deprecated",               GetDeprecatedValue (classFile.Attributes)),
+					GetDeprecated (classFile.Attributes),
 					GetEnclosingMethod (),
 					GetExtends (),
 					GetExtendsGenericAware (),
@@ -93,6 +96,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
 					GetKotlinDataClassAttributes (),
+					GetKotlinOptIn (classFile.Attributes, packageInfo?.Attributes),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -130,9 +134,77 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		static string GetDeprecatedValue (AttributeCollection attributes)
 		{
-			if (attributes.Get<DeprecatedAttribute> () == null)
-				return "not deprecated";
-			return "deprecated";
+			// The class-file `Deprecated` attribute is optional; shrinkers can remove it and keep the annotation.
+			return GetForRemovalMessage (attributes) ??
+				(attributes.Get<DeprecatedAttribute> () == null ? "not deprecated" : "deprecated");
+		}
+
+		// Java 9+ `@Deprecated (forRemoval = true, since = "…")`
+		static string? GetForRemovalMessage (AttributeCollection attributes)
+		{
+			var deprecated = EnumerateDeclarationAnnotations (attributes).FirstOrDefault (a => a.Type == "Ljava/lang/Deprecated;");
+			if (deprecated == null)
+				return null;
+			var forRemoval = deprecated.Values.FirstOrDefault (v => v.Key == "forRemoval").Value as AnnotationElementConstant;
+			if (forRemoval?.Value != "1")
+				return null;
+			var since = deprecated.Values.FirstOrDefault (v => v.Key == "since").Value as AnnotationStringElementConstant;
+			return string.IsNullOrWhiteSpace (since?.Value)
+				? "This API will be removed in a future version."
+				: $"This API is deprecated since {since?.Value} and will be removed in a future version.";
+		}
+
+		// Kotlin `@Deprecated (message, level)` also writes the JVM `Deprecated` attribute.
+		// Keep its message, and write `kotlin-deprecated-level` for ERROR and HIDDEN.
+		// `annotationsHolder` is the synthetic `get<Name>$annotations` method of a Kotlin property:
+		// Kotlin puts property annotations there, not on the getter and setter.
+		static IEnumerable<XAttribute> GetDeprecated (AttributeCollection attributes, MethodInfo? annotationsHolder = null)
+		{
+			var kotlin = FindAnnotation (attributes, annotationsHolder, a => a.Type == "Lkotlin/Deprecated;");
+			if (kotlin == null) {
+				yield return new XAttribute ("deprecated", GetDeprecatedValue (attributes));
+				yield break;
+			}
+			string? message = null;
+			string? level   = null;
+			foreach (var v in kotlin.Values) {
+				if (v.Key == "message" && v.Value is AnnotationStringElementConstant s)
+					message = s.Value;
+				else if (v.Key == "level" && v.Value is AnnotationElementEnum e)
+					level = e.ConstantName;
+			}
+			yield return new XAttribute ("deprecated", string.IsNullOrWhiteSpace (message) ? "deprecated" : message);
+			if (level == "ERROR" || level == "HIDDEN")
+				yield return new XAttribute ("kotlin-deprecated-level", level);
+		}
+
+		// Kotlin and androidx opt-in markers (annotation classes with `@RequiresOptIn`) used on this declaration.
+		// `extraAttributes` are the attributes of a Kotlin property's `get<Name>$annotations` method,
+		// or of the `package-info` class: a marker on a Java package applies to each type in it.
+		IEnumerable<XAttribute> GetKotlinOptIn (AttributeCollection attributes, AttributeCollection? extraAttributes = null)
+		{
+			if (OptInMarkers == null || OptInMarkers.Count == 0)
+				yield break;
+			var annotations = EnumerateDeclarationAnnotations (attributes)
+				.Concat (extraAttributes == null ? Enumerable.Empty<Annotation> () : EnumerateDeclarationAnnotations (extraAttributes))
+				.Where (a => a.Type.Length > 2 && OptInMarkers.ContainsKey (a.Type.Substring (1, a.Type.Length - 2)))
+				.Select (a => a.Type.Substring (1, a.Type.Length - 2))
+				.Distinct (StringComparer.Ordinal)
+				.OrderBy (name => name, StringComparer.Ordinal)
+				.ToArray ();
+			for (int i = 0; i < annotations.Length; i++) {
+				var name = annotations [i];
+				var suffix = i == 0 ? string.Empty : $"-{i + 1}";
+				yield return new XAttribute ($"kotlin-opt-in{suffix}", BinaryNameToJavaClassName (name));
+				if (OptInMarkers [name].Length > 0)
+					yield return new XAttribute ($"kotlin-opt-in-message{suffix}", OptInMarkers [name]);
+			}
+		}
+
+		static Annotation? FindAnnotation (AttributeCollection attributes, MethodInfo? annotationsHolder, Func<Annotation, bool> predicate)
+		{
+			return EnumerateDeclarationAnnotations (attributes).FirstOrDefault (predicate) ??
+				(annotationsHolder == null ? null : EnumerateDeclarationAnnotations (annotationsHolder.Attributes).FirstOrDefault (predicate));
 		}
 
 		IEnumerable<XAttribute> GetEnclosingMethod ()
@@ -411,9 +483,11 @@ namespace Xamarin.Android.Tools.Bytecode {
 				? new XAttribute ("jni-return", returns)
 				: null;
 			var msig    = method.GetSignature ();
+			var annotationsHolder = method.KotlinAnnotationsHolder;
 			return new XElement (element,
 				abstr,
-				new XAttribute ("deprecated",   GetDeprecatedValue (method.Attributes)),
+				GetDeprecated (method.Attributes, annotationsHolder),
+				GetKotlinOptIn (method.Attributes, annotationsHolder?.Attributes),
 				new XAttribute ("final",        (method.AccessFlags & MethodAccessFlags.Final) != 0),
 				new XAttribute ("name",         name),
 				GetManagedName (method),
@@ -425,6 +499,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 				method.KotlinFlowElementType != null ? new XAttribute ("kotlin-flow-element-type", method.KotlinFlowElementType) : null,
 				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
 				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
+				method.KotlinOperator is not null ? new XAttribute ("kotlin-operator", method.KotlinOperator) : null,
 				new XAttribute ("static",       (method.AccessFlags & MethodAccessFlags.Static) != 0),
 				GetSynchronized (method),
 				new XAttribute ("visibility",   GetVisibility (method.AccessFlags)),
@@ -831,6 +906,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					type.SetValue (field.KotlinType);
 				yield return new XElement ("field",
 						new XAttribute ("deprecated",           GetDeprecatedValue (field.Attributes)),
+						GetKotlinOptIn (field.Attributes),
 						new XAttribute ("final",                (field.AccessFlags & FieldAccessFlags.Final) != 0),
 						new XAttribute ("name",                 field.Name),
 						new XAttribute ("static",               (field.AccessFlags & FieldAccessFlags.Static) != 0),

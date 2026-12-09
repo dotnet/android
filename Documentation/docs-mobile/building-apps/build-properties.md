@@ -266,6 +266,35 @@ including the list of file extensions to leave uncompressed.
 This property is only relevant if
 [`$(AndroidPackageFormat)`](#androidpackageformat) is set to `aab`.
 
+To compress native libraries in APKs generated from an app bundle, set this
+property to a JSON configuration file:
+
+```xml
+<PropertyGroup>
+  <AndroidBundleConfigurationFile>BundleConfig.json</AndroidBundleConfigurationFile>
+</PropertyGroup>
+```
+
+In `BundleConfig.json`, disable the native library uncompression optimization:
+
+```json
+{
+  "optimizations": {
+    "uncompress_native_libraries": {
+      "enabled": false
+    }
+  }
+}
+```
+
+This makes `bundletool` compress native libraries and set
+`android:extractNativeLibs="true"` in the generated APKs, so Android extracts
+the libraries at installation. Do not include `.so` in
+`$(AndroidStoreUncompressedFileExtensions)` or set
+`android:extractNativeLibs="false"` in the merged manifest when using this
+configuration. The latter setting automatically adds `.so` to the uncompressed
+file extensions.
+
 [bundle-config-format]: https://developer.android.com/studio/build/building-cmdline#bundleconfig
 
 ## AndroidBundleToolExtraArgs
@@ -1219,12 +1248,16 @@ Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.
 
-When managed-trimmed CoreCLR builds use retained typemap rules, all Java
-names are preserved regardless of this setting, but R8 optimization remains
-enabled. This path uses the optimizing Android defaults together with
-`-dontobfuscate` and `--no-minification`; disabling renaming does not disable
-optimization. The `runtime-remapping` mode uses its own renameable retention
-policy instead of this no-minification path.
+Managed-trimmed CoreCLR builds with retained typemap rules respect this
+setting. With `private-members`, the retained JNI type and member names,
+including types in member signatures, are preserved. Public static interface
+fields are also preserved for older precompiled bindings that access inherited
+fields through a child interface; other Java names can change. With `disabled`,
+all Java names are preserved. Both modes use the optimizing Android defaults
+on this path. The opt-in NativeAOT retained-key path still disables renaming
+and uses the non-optimizing defaults.
+The `runtime-remapping` mode uses a separate retention policy that also
+allows bound Java names to change.
 
 ## AndroidResgenExtraArgs
 
@@ -1743,6 +1776,12 @@ Application is debuggable. Possible values include:
 - **PdbOnly**: "PDB" symbols are generated. The
   Application package is not debuggable.
 
+- **Embedded**: Portable PDB symbols are embedded in the compiled assembly.
+  In CoreCLR Release builds, these symbols can provide file names and line
+  numbers in managed stack traces. Set `DebugType` for each project whose
+  symbols you need. The trimmer removes the symbols if
+  `$(TrimmerRemoveSymbols)` is `true`. Embedding symbols increases assembly size.
+
 If `DebugType` is not set or is the empty string, then the
 `DebugSymbols` property controls whether or not the Application is
 debuggable.
@@ -2076,21 +2115,9 @@ Java project structure.
 
 ## MonoSymbolArchive
 
-> [!NOTE]
-> This was a legacy MSBuild property from Xamarin.Android. Not available in .NET 6+.
-
-A boolean property that controls
-whether `.mSYM` artifacts are created for later use with
-`mono-symbolicate`, to extract &ldquo;real&rdquo; filename and line
-number information from Release stack traces.
-
-This is True by default for &ldquo;Release&rdquo; apps which have
-debugging symbols enabled:
-[`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk) is True,
-[`$(DebugSymbols)`](#debugsymbols)
- is True, and
-[`$(Optimize)`](/visualstudio/msbuild/common-msbuild-project-properties)
-is True.
+Removed in .NET 6. This legacy Xamarin.Android property controlled
+whether `.mSYM` artifacts were created for use with `mono-symbolicate`
+to extract source file and line information from Release stack traces.
 
 ## PublishReadyToRun
 
