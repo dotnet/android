@@ -1,5 +1,8 @@
 <Project>
-  <!-- Each package is downloaded as `<Identity>.zip`; ApiLevel selects the destination. -->
+  <!--
+    Each package is downloaded as `<Identity>.zip`; ApiLevel selects the normalized
+    `platforms/android-<ApiLevel>` destination expected by .NET for Android.
+  -->
   <ItemGroup>
     <_PlatformPackage Include="android-2.3.3_r02">    <ApiLevel>10</ApiLevel>   <Hash>54BDB0F1CA06BA5747061DDEEA20F431AF72C448334FD4D3D7F84EA2CCD29FEA</Hash></_PlatformPackage>
     <_PlatformPackage Include="android-15_r05">       <ApiLevel>15</ApiLevel>   <Hash>5BC1F93AAE86B4336FFC4CAE9EB8EC41A9A8FD677582DD86A9629798F019BED9</Hash></_PlatformPackage>

@@ -265,7 +265,14 @@
                       ('$(_InstallLatestPlatformOnly)' == 'true' and '%(_PlatformPackage.IsLatestStable)' == 'true') or
                       $(_RequestedApiLevels.Contains(';%(_PlatformPackage.ApiLevel);')) ">
         <Hash>%(_PlatformPackage.Hash)</Hash>
+        <!-- Extension archives advertise paths such as android-36-ext19, but the
+             .NET SDK consumes the normalized android-36 directory. Generate local
+             package metadata with the same normalized path as the destination. -->
         <Destination>$(AndroidSdkFullPath)\platforms\android-%(_PlatformPackage.ApiLevel)</Destination>
+        <GeneratePackageXml>true</GeneratePackageXml>
+        <PkgPath>platforms;android-%(_PlatformPackage.ApiLevel)</PkgPath>
+        <PkgDesc>Android SDK Platform %(_PlatformPackage.ApiLevel)</PkgDesc>
+        <PkgRevision>$([System.Text.RegularExpressions.Regex]::Match('%(_PlatformPackage.Identity)', '_r([0-9]+)$').Groups[1].Value).0.0</PkgRevision>
       </_AndroidSdkPackage>
     </ItemGroup>
   </Target>
@@ -473,7 +480,7 @@
 
   <Target Name="_GenerateAndroidPackageXmls"
       DependsOnTargets="_ExtractAndroidSdkPackages;_AddGeneratedPackageXmls"
-      Inputs="$(MSBuildThisFileDirectory)package.xml.in;@(_GeneratedPackageXml->'%(Destination)\source.properties')"
+      Inputs="$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)package.xml.in;@(_GeneratedPackageXml->'%(Destination)\source.properties')"
       Outputs="@(_GeneratedPackageXml->'%(Destination)\package.xml')">
     <WriteLinesToFile
         File="%(_GeneratedPackageXml.Destination)\package.xml"
