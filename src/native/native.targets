@@ -2,11 +2,6 @@
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.RunParallelCmds" TaskFactory="TaskHostFactory" Runtime="NET" />
 
-  <PropertyGroup>
-    <!-- Clang warnings in ninja output are logged as MSBuild warnings; the managed warnings-as-errors policy must not make them fatal. -->
-    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
-  </PropertyGroup>
-
   <Target Name="_PrepareCommonProperties">
     <PropertyGroup>
       <FlavorIntermediateOutputPath>$(IntermediateOutputPath)\$(CMakeRuntimeFlavor)\</FlavorIntermediateOutputPath>
