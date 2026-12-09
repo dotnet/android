@@ -363,7 +363,7 @@ namespace Xamarin.Android.Tasks
 					}
 				}
 			}
-			var seenAars = new HashSet<string> (OS.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+			var seenAars = new HashSet<string> (StringComparer.Ordinal);
 			foreach (var aarFile in AarLibraries ?? []) {
 				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
 				if (!File.Exists (aarFullPath) || !seenAars.Add (aarFullPath))
