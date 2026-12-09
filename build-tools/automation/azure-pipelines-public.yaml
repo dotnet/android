@@ -460,6 +460,7 @@ stages:
         testRunTitle: Xamarin.Android.Build.Tests - Windows
         xaSourcePath: $(System.DefaultWorkingDirectory)
         sliceTests: true
+        gradleUserHome: $(GRADLE_USER_HOME)
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -809,3 +810,14 @@ stages:
         use1ESTemplate: false
 
     - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml
+
+# DevSkim Banned API Stage
+- template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+  parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(LinuxPoolImageNetCorePublic)

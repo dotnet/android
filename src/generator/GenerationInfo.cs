@@ -24,6 +24,8 @@ namespace MonoDroid.Generation {
 		public string JavaDir { get; }
 		public ConcurrentBag<string> GeneratedFiles { get; } = new ConcurrentBag<string> ();
 		public ConcurrentBag<string> Enums { get; } = new ConcurrentBag<string> ();
+		// [Experimental] diagnostic IDs used in this binding; the generated code itself must not report them.
+		public SortedSet<string> ExperimentalIds { get; } = new SortedSet<string> (StringComparer.Ordinal);
 
 		public StreamWriter OpenStream (string name) 
 		{
@@ -32,6 +34,8 @@ namespace MonoDroid.Generation {
 			string filename = Path.Combine (CSharpDir, name + ".cs");
 			
 			var sw = new StreamWriter (File.Create (filename));
+			if (ExperimentalIds.Count > 0)
+				sw.WriteLine ($"#pragma warning disable {string.Join (", ", ExperimentalIds)}");
 			GeneratedFiles.Add (filename);
 			return sw;
 		}

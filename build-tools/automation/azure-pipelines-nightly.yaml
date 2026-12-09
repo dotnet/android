@@ -141,8 +141,9 @@ stages:
     - task: CodeQL3000Init@0
       displayName: CodeQL 3000 Init
 
-    - script: make jenkins CONFIGURATION=$(XA.Build.Configuration)
-      displayName: make jenkins
+    - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+      workingDirectory: $(System.DefaultWorkingDirectory)
+      displayName: build solution
       retryCountOnTaskFailure: 1
 
     - task: CodeQL3000Finalize@0

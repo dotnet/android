@@ -26,7 +26,7 @@ Overridable MSBuild properties include:
 * `$(Configuration)`: Build configuration, normally `Debug` or `Release`.
 * `$(JavaSdkDirectory)`, `$(JavaCPath)`, and `$(JarPath)`: JDK directory and paths
     to `javac` and `jar`, supplied by the shared `Configuration.props`.
-    `make prepare` provisions the configured Microsoft OpenJDK. For standalone
+    `dotnet build Microsoft.Android.slnx` provisions the configured Microsoft OpenJDK. For standalone
     tooling builds, pass `-p:JavaSdkDirectory=/path/to/jdk` to use an installed JDK.
     These are used for Java tooling and test fixtures, not a desktop JNI test host.
 * `$(MicrosoftAndroidSdkOutDir)`: Output directory for tools such as

@@ -31,31 +31,27 @@ steps:
   parameters:
     xaSourcePath: $(System.DefaultWorkingDirectory)
 
-- task: DotNetCoreCLI@2
-  displayName: Prepare Solution
+- pwsh: |
+    & ./eng/install-dotnet.ps1 -Configuration $(XA.Build.Configuration)
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  displayName: Install private repository SDK
   retryCountOnTaskFailure: 1
-  inputs:
-    projects: Microsoft.Android.slnx
-    arguments: '-c $(XA.Build.Configuration) -t:Prepare --no-restore -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-build-prepare.binlog'
-  env:
-    # The build agent never boots an emulator; skip the emulator and system image archives
-    AndroidSdkInstallEmulator: false
-
-- template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
-  parameters:
-    configuration: $(XA.Build.Configuration)
 
 # Build Xamarin.Android and configure local workloads to test improved local build loop
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
     project: Microsoft.Android.slnx
     arguments: >-
-      -t:BuildDotNet -c $(XA.Build.Configuration) -v:n
+      -c $(XA.Build.Configuration) -v:n
       -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-build.binlog
     displayName: Build Solution
     continueOnError: false
     env:
       AndroidSdkInstallEmulator: false
+
+- template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
+  parameters:
+    configuration: $(XA.Build.Configuration)
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
@@ -78,6 +74,7 @@ steps:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
     testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+    gradleUserHome: $(GRADLE_USER_HOME)
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
@@ -132,14 +129,15 @@ steps:
     filename: dotnet-local.cmd
     arguments: build-server shutdown
 
-# Pack .nupkgs and extract workload packs to dotnet preview test directory
+# Pack .nupkgs without rebuilding the solution
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
     project: Microsoft.Android.slnx
+    command: pack
     arguments: >-
-      -t:PackDotNet -c $(XA.Build.Configuration) -v:n
+      --no-build -c $(XA.Build.Configuration) -v:n
       -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-pack.binlog
-    displayName: Test PackDotNet
+    displayName: Pack solution
 
 - template: /build-tools/automation/yaml-templates/upload-results.yaml
   parameters:

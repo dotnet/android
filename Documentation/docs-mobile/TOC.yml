@@ -252,6 +252,8 @@
         href: messages/xa1010.md
       - name: XA1011
         href: messages/xa1011.md
+      - name: XA1014
+        href: messages/xa1014.md
       - name: XA1023
         href: messages/xa1023.md
       - name: XA1025
@@ -449,7 +451,11 @@
       - name: XA5311
         href: messages/xa5311.md
     - name: "XA6xxx: Internal tools"
-      href: "messages/index.md#xa6xxx-internal-tools"
+      items:
+      - name: "XA6xxx: Internal tools"
+        href: "messages/index.md#xa6xxx-internal-tools"
+      - name: XA6100
+        href: messages/xa6100.md
     - name: "XAccc7xxx: Unhandled MSBuild exceptions"
       href: "messages/index.md#xaccc7xxx-unhandled-msbuild-exceptions"
     - name: "XA8xxx: Linker step errors"

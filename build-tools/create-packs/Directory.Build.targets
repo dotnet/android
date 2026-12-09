@@ -22,6 +22,7 @@
   <Target Name="_SetGlobalProperties">
     <ItemGroup>
       <_GlobalProperties Include="-p:Configuration=$(Configuration)" />
+      <_GlobalProperties Include="-p:NoBuild=$(NoBuild)" Condition=" '$(NoBuild)' != '' " />
     </ItemGroup>
     <PropertyGroup>
       <_BinlogPrefix>-bl:$(XamarinAndroidSourcePath)bin/Build$(Configuration)/msbuild-$([System.DateTime]::Now.ToString('yyyyMMddThhmmss'))-</_BinlogPrefix>
@@ -92,7 +93,8 @@
     />
   </Target>
 
-  <Target Name="DeleteExtractedWorkloadPacks" >
+  <Target Name="DeleteExtractedWorkloadPacks"
+      Condition=" '$(_AndroidSolutionPack)' != 'true' ">
     <ItemGroup>
       <_PackFoldersToDelete Include="$(DotNetPreviewPath)library-packs" />
       <_PackFoldersToDelete Include="$(BuildOutputDirectory)lib\sdk-manifests" />

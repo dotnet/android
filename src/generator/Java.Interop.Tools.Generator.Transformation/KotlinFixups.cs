@@ -73,18 +73,22 @@ namespace Java.Interop.Tools.Generator.Transformation
 			}
 
 			foreach (var method in renamed) {
+				// Value-class instance bridges are not emitted on the struct. Their
+				// signatures must not hide static implementations with a `this` argument.
 				// A mangled method is always the "lesser" choice compared to a
 				// real non-mangled Kotlin API, so drop it whenever ANY non-mangled
 				// overload matches — regardless of source order.
 				var nonMangledMatch = gen.Methods
 					.FirstOrDefault (m => m != method && !m.IsKotlinNameMangled
+						&& (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == method.IsStatic)
 						&& m.Name == method.Name && m.Matches (method));
 				if (nonMangledMatch == null) {
 					// Otherwise (only mangled siblings collide), keep the
 					// first-declared one and drop later mangled duplicates.
 					var earlierMangled = gen.Methods
 						.TakeWhile (m => m != method)
-						.FirstOrDefault (m => m.Name == method.Name && m.Matches (method));
+						.FirstOrDefault (m => (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == method.IsStatic)
+							&& m.Name == method.Name && m.Matches (method));
 					if (earlierMangled == null)
 						continue;
 				}

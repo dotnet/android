@@ -14,9 +14,14 @@
 **Build System:** MSBuild + .NET Arcade SDK + CMake (native)
 
 ## Essential Commands
-- **Build the local SDK:** `make prepare && make leeroy` (not `make all`) or `build.cmd`; see the `local-build` skill
+- **Install SDK:** `bash eng/install-dotnet.sh` (Windows: `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug`)
+- **Build the local SDK:** `dotnet build Microsoft.Android.slnx`; see the `local-build` skill
+- **Package:** `dotnet pack Microsoft.Android.slnx --no-build -c Debug`
 - **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd` (prefers `bin/Release` when present)
 - **Run tests:** see the `tests` skill for standalone, full-build, and device commands.
+
+Prepend the private SDK directory to `PATH` before building so nested CLI commands
+use the same SDK (`export PATH="$PWD/bin/Debug/dotnet:$PATH"` on macOS/Linux).
 
 Shared Android tooling targets `netstandard2.0` and/or modern .NET; check APIs against all target frameworks. Prefer `ANDROID_HOME` for new SDK environment handling; retain `ANDROID_SDK_ROOT` only for compatibility.
 
@@ -112,7 +117,7 @@ C# code uses tabs (not spaces) and Mono style (`.editorconfig`):
 
 ### Validate locally before pushing
 
-Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`make prepare && make leeroy`, or `build.cmd`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
+Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`bash eng/install-dotnet.sh`, then `dotnet build Microsoft.Android.slnx`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
 
 ### Adding tests
 

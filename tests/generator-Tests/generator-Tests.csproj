@@ -12,6 +12,7 @@
 
   <Import Project="..\..\Configuration.props" />
   <Import Project="..\..\build-tools\scripts\MSTestReferences.projitems" />
+  <Import Project="..\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
 
   <PropertyGroup>
     <OutputPath>$(TestOutputDirectory)$(DotNetStableTargetFramework)\</OutputPath>
@@ -26,14 +27,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" ReferenceOutputAssembly="False" />
     <ProjectReference Include="..\..\src\Java.Interop\Java.Interop.csproj" />
     <ProjectReference Include="..\..\src\generator\generator.csproj" />
     <ProjectReference Include="..\..\src\Java.Interop.Tools.JavaCallableWrappers\Java.Interop.Tools.JavaCallableWrappers.csproj" />
     <ProjectReference Include="..\..\src\Xamarin.Android.Tools.Bytecode\Xamarin.Android.Tools.Bytecode.csproj" />
   </ItemGroup>
 
-  <!-- Reuse the real Kotlin .class files compiled from the kotlin-gradle/ fixture
-       under this project's obj/ directory so we can exercise the
+  <!-- Reuse the shared Kotlin .class files from the kotlin-gradle fixture so we can exercise the
        full class-parse -> XmlApiImporter -> generator pipeline against actual
        Kotlin @JvmInline value classes (dotnet/java-interop#1431, Phase 2).
        kotlin-gradle.targets embeds the top-level classes; sub-package classes are listed here. -->
@@ -41,11 +42,9 @@
     <TestKotlinGradleResourcePrefix>generatortests.kotlin-gradle.</TestKotlinGradleResourcePrefix>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\a\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetA.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\b\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetB.class" />
+    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\a\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetA.class" />
+    <EmbeddedResource Include="$(_TestKotlinGradleOutputDir)xat\bytecode\tests\b\Widget.class" LogicalName="generatortests.kotlin-gradle.WidgetB.class" />
   </ItemGroup>
-
-  <Import Project="..\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
 
   <ItemGroup>
     <Compile Remove="expected\**\*" />

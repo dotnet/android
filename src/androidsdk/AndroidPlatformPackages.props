@@ -1,0 +1,32 @@
+<Project>
+  <!-- Each package is downloaded as `<Identity>.zip`; ApiLevel selects the destination. -->
+  <ItemGroup>
+    <_PlatformPackage Include="android-2.3.3_r02">    <ApiLevel>10</ApiLevel>   <Hash>54BDB0F1CA06BA5747061DDEEA20F431AF72C448334FD4D3D7F84EA2CCD29FEA</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-15_r05">       <ApiLevel>15</ApiLevel>   <Hash>5BC1F93AAE86B4336FFC4CAE9EB8EC41A9A8FD677582DD86A9629798F019BED9</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-16_r05">       <ApiLevel>16</ApiLevel>   <Hash>FD7F269A423D1F1D079EABF9F918CEAB49108702A1C6BB2589D57C23393503D3</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-17_r03">       <ApiLevel>17</ApiLevel>   <Hash>B66E73FB2639F8C916FDE4369AA29012A5C531E156DBB205FE3788FE998FBBE8</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-18_r03">       <ApiLevel>18</ApiLevel>   <Hash>166AE9CF299747A5FAA8F04168F0EE47CD7466A975D8B44ACAAA62A43E767568</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-19_r04">       <ApiLevel>19</ApiLevel>   <Hash>5EFC3A3A682C1D49128DADDB6716C433EDF16E63349F32959B6207524AC04039</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-20_r02">       <ApiLevel>20</ApiLevel>   <Hash>EF08C453E16AB6E656CF5D9413EF61CB8C650607D33B24EE4CE08DAFDFE965A7</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-21_r02">       <ApiLevel>21</ApiLevel>   <Hash>A76CD7AD3080AC6CE9F037CB935B399A1BAD396C0605D4FF42F693695F1DCEFE</Hash></_PlatformPackage>
+    <_PlatformPackage Include="android-22_r02">       <ApiLevel>22</ApiLevel>   <Hash>45EB581BBE53C9256F34C26B2CEA919543C0079140897AC721CF88C0B9F6789E</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-23_r03">      <ApiLevel>23</ApiLevel>   <Hash>4B4BCDDEAD3319708275C54C76294707BFAA953D767E34F1A5B599F3EDD0076C</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-24_r02">      <ApiLevel>24</ApiLevel>   <Hash>F268F5945C6ECE7EA95C1C252067280854D2A20DA924E22AE4720287DF8BDBC9</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-25_r03">      <ApiLevel>25</ApiLevel>   <Hash>9B742D34590FE73FB7229E34835ECFFB1846CA389D9F924F0B2A37DE525DC6B8</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-26_r02">      <ApiLevel>26</ApiLevel>   <Hash>2AAFA7D19C5E9C4B643EE6ADE3D85EF89DC2F79E8383EFDB9BAF7FDDAD74B52A</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-27_r03">      <ApiLevel>27</ApiLevel>   <Hash>020C4C090BC82CE87EBAAE5D1A922E21B39A1D03C78FFA43F0C3E42FC7D28169</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-28_r06">      <ApiLevel>28</ApiLevel>   <Hash>8452DBBF9668A428ABB243C4F02A943B7AA83AF3CCA627629A15C4C09F28E7BD</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-29_r05">      <ApiLevel>29</ApiLevel>   <Hash>951DA8BF175254DA74626824F919BD28DEF64F8828F29DD3B124A535CF4049D8</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-30_r03">      <ApiLevel>30</ApiLevel>   <Hash>F3F5B75744DBF6EE6ED3E8174A71E513BFEE502D0BC3463EA97E517BFF68D84E</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-31_r01">      <ApiLevel>31</ApiLevel>   <Hash>1D69FE1D7F9788D82FF3A374FAF4F6CCC9D1D372AA84A86B5BCFB517523B0B3F</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-32_r01">      <ApiLevel>32</ApiLevel>   <Hash>01D8DA1C900E70FCF5DA39767D5444E39928935B1A5927055CE749FC348CA7AE</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-33-ext5_r01"> <ApiLevel>33</ApiLevel>   <Hash>3D6189A18D0CEBD4E518B8728DE0E6B940D95C96B57316769DD56EE2D1708D10</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-34-ext12_r01"><ApiLevel>34</ApiLevel>   <Hash>B8349FF89D0BC40D26C712DCC5EB36EE60F40E203D7589BD4599B9237E98329A</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-35-ext15_r01"><ApiLevel>35</ApiLevel>   <Hash>A93712AEDD4F851D9CF1F7281F7C4FE5581CE03A9DF37FFC8C53A487EADF311F</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-36-ext19_r01"><ApiLevel>36</ApiLevel>   <Hash>55BD3620999428FF13097C982C9F0D40DE566D846F0BED153BF8D4E1491B90FF</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-36.1_r01">    <ApiLevel>36.1</ApiLevel> <Hash>265E9AA7D8DB6ABE7AD1696085D5D62784B341084C625DE46DB530970B1E806D</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-37.0_r02">    <ApiLevel>37.0</ApiLevel> <IsLatestStable>true</IsLatestStable> <Hash>840B23E827F96E64AEA4C89A1194AAC3DC5F6BAD37EDB231C5C795D890330E8D</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-37.1_r01">    <ApiLevel>37.1</ApiLevel> <IsLatestStable>true</IsLatestStable> <Hash>CADF0A541847820EA3D8FFC5C192562A18376CF9BA510BF9659C772F9A442184</Hash></_PlatformPackage>
+    <_PlatformPackage Include="platform-37.2_r02">    <ApiLevel>37.2</ApiLevel> <IsLatestStable>true</IsLatestStable> <Hash>17AF98EC1427A1FED9EA278184ABA71E53B87ECA103655602F9FC64EF11EA4D3</Hash></_PlatformPackage>
+  </ItemGroup>
+</Project>

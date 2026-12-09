@@ -133,17 +133,25 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 
 				// Before validate, check that zip files were decompressed.
 				referenceContractPath.Create ();
+				var extractionRoot = Path.TrimEndingDirectorySeparator (referenceContractPath.FullName);
+				var extractionPrefix = Path.EndsInDirectorySeparator (extractionRoot) ? extractionRoot : extractionRoot + Path.DirectorySeparatorChar;
+				var extractionDirectory = new AbsolutePath (extractionRoot);
 				var zipFiles = Directory.GetFiles (referenceContractPath.Parent.FullName, "*.zip");
 				foreach (var zipFile in zipFiles) {
 					var zipDateTime = File.GetLastWriteTimeUtc (zipFile);
 					using (var zip = ZipFile.OpenRead (zipFile)) {
 						var entries = zip.Entries.Select (entry => {
 							var isDirectory = entry.FullName.EndsWith ("/", StringComparison.Ordinal) || entry.FullName.EndsWith ("\\", StringComparison.Ordinal);
-							Files.GetArchiveExtractionPath (new AbsolutePath (referenceContractPath.FullName), entry.FullName, isDirectory);
+							Files.GetArchiveExtractionPath (extractionDirectory, entry.FullName, isDirectory);
 							return (Entry: entry, IsDirectory: isDirectory);
 						}).ToArray ();
 						foreach (var (entry, isDirectory) in entries) {
-							var path = Files.GetArchiveExtractionPath (new AbsolutePath (referenceContractPath.FullName), entry.FullName, isDirectory);
+							var path = Files.GetArchiveExtractionPath (extractionDirectory, entry.FullName, isDirectory).Value;
+							if (isDirectory && path.Equals (extractionRoot, StringComparison.Ordinal))
+								continue;
+							// Keep the containment check on the path used for I/O so CodeQL can see it.
+							if (!path.StartsWith (extractionPrefix, StringComparison.Ordinal))
+								throw new InvalidDataException ($"Archive entry '{entry.FullName}' is outside '{extractionRoot}'.");
 							if (isDirectory) {
 								Directory.CreateDirectory (path);
 								continue;

@@ -42,6 +42,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// JVM signature is `()J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?             KotlinInlineClassReturnJniType { get; set; }
+		public  bool                KotlinInlineClassReturnNullable { get; set; }
 
 		// Unmangled Kotlin source-level method name when it differs from the
 		// JVM-level `Name`. Populated for methods that the Kotlin compiler
@@ -69,6 +70,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose first parameter is the receiver.
 		public  bool                KotlinExtension { get; set; }
 		internal string?            KotlinExtensionReceiverType { get; set; }
+
+		// The synthetic `get<Name>$annotations` method of the Kotlin property that this accessor belongs to.
+		// Kotlin puts property annotations there, not on the getter and setter.
+		public  MethodInfo?         KotlinAnnotationsHolder { get; set; }
+
+		// Kotlin name of an `operator fun` member, for example `plus` or `get`.
+		public  string?             KotlinOperator { get; set; }
 
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
@@ -420,6 +428,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose JVM type is `J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
+		public  bool        KotlinInlineClassNullable;
 
 		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
 		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.
