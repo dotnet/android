@@ -418,7 +418,7 @@ namespace generator.SourceWriters
 					r += ".Handle";
 				}
 				var returnCheck = opt.SupportNullableReferenceTypes && method.IsInterfaceDefaultMethod &&
-					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && invokeType == "Object"
+					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && !method.RetVal.IsKotlinInlineClass && invokeType == "Object"
 						? " ?? throw new global::Java.Lang.NullPointerException ()"
 						: (forceReturnNotNull ? opt.NullForgivingOperator : opt.GetNullForgiveness (method.RetVal));
 				body.Add ($"{indentation}{(deferReturn ? "var __result = " : "return ")}{method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false) + returnCheck};");

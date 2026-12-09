@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,14 +13,25 @@ using Properties = Xamarin.Android.Tasks.Properties;
 namespace Microsoft.Android.Tasks;
 
 [MSBuildMultiThreadableTask]
-public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
+public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 {
-	static readonly Regex GradleCommentsAndStrings = new (""""(?<string>""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<comment>/\*.*?\*/|//[^\r\n]*)"""", RegexOptions.CultureInvariant | RegexOptions.Singleline);
-	static readonly Regex GradlePluginsBlock = new ("""(?s)\bplugins\s*\{(?<plugins>[^{}]*)\}""", RegexOptions.CultureInvariant);
-	static readonly Regex GradleBuildscriptBlock = new ("""\bbuildscript\s*\{""", RegexOptions.CultureInvariant);
-	static readonly Regex ExplicitAgpVersion = new ("""id\s*\(?\s*["']com\.android\.(?:library|application)["']\s*\)?\s*version\b""", RegexOptions.CultureInvariant);
-	static readonly Regex ExplicitKotlinVersion = new ("""(?:(?:id\s*\(?\s*["']org\.jetbrains\.kotlin\.(?:android|jvm)["']\s*\)?)|(?:kotlin\s*\(\s*["'](?:android|jvm)["']\s*\)))\s*version\b""", RegexOptions.CultureInvariant);
-	static readonly Regex PluginAlias = new ("""alias\s*\(\s*libs\.plugins\.(?<alias>[\w.]+)""", RegexOptions.CultureInvariant);
+	[GeneratedRegex (""""(?<string>""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<comment>/\*.*?\*/|//[^\r\n]*)"""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+	static partial Regex GradleCommentsAndStrings { get; }
+
+	[GeneratedRegex ("""(?s)\bplugins\s*\{(?<plugins>[^{}]*)\}""", RegexOptions.CultureInvariant)]
+	static partial Regex GradlePluginsBlock { get; }
+
+	[GeneratedRegex ("""\bbuildscript\s*\{""", RegexOptions.CultureInvariant)]
+	static partial Regex GradleBuildscriptBlock { get; }
+
+	[GeneratedRegex ("""id\s*\(?\s*["']com\.android\.(?:library|application)["']\s*\)?\s*version\b""", RegexOptions.CultureInvariant)]
+	static partial Regex ExplicitAgpVersion { get; }
+
+	[GeneratedRegex ("""(?:(?:id\s*\(?\s*["']org\.jetbrains\.kotlin\.(?:android|jvm)["']\s*\)?)|(?:kotlin\s*\(\s*["'](?:android|jvm)["']\s*\)))\s*version\b""", RegexOptions.CultureInvariant)]
+	static partial Regex ExplicitKotlinVersion { get; }
+
+	[GeneratedRegex ("""alias\s*\(\s*libs\.plugins\.(?<alias>[\w.]+)""", RegexOptions.CultureInvariant)]
+	static partial Regex PluginAlias { get; }
 
 	public override string TaskPrefix => "PAGP";
 
@@ -38,6 +50,15 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	public string KotlinVersion { get; set; } = "";
 
 	public string? RepositoryUrl { get; set; }
+
+	public string? DefaultNamespace { get; set; }
+	public string? CompileSdk { get; set; }
+	public string? MinSdk { get; set; }
+	public string? InitScriptPath { get; set; }
+	/// <summary>False when the user sets a custom init script. Gradle then always runs, because the script can add work.</summary>
+	public bool DefaultInitScript { get; set; } = true;
+	public string? AndroidSdkDirectory { get; set; }
+	public string? JavaSdkDirectory { get; set; }
 
 	[Output]
 	public ITaskItem []? PreparedProjects { get; set; }
@@ -68,8 +89,10 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				continue;
 			}
 			string module = project.GetMetadata ("ModuleName");
+			bool noOp = false;
 			if (module.Length == 0 && !File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle"))) &&
 					!File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, "settings.gradle.kts")))) {
+				noOp = DefaultInitScript && IsNoOp (buildFile, Path.Combine (directory, "src"));
 				string root = Path.Combine (output, "root");
 				string relativeBuildFile = Path.GetRelativePath (TaskEnvironment.GetAbsolutePath ("."), buildFile).Replace ('\\', '/');
 				module = "module-" + Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (relativeBuildFile))).Substring (0, 16).ToLowerInvariant ();
@@ -148,7 +171,31 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleWrapperPath", wrapper);
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
+			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
+			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.
+			Write (Path.Combine (output, "gradle.inputs.cache"), $"""
+				PluginVersion={PluginVersion}
+				KotlinVersion={KotlinVersion}
+				RepositoryUrl={RepositoryUrl}
+				DefaultNamespace={DefaultNamespace}
+				CompileSdk={CompileSdk}
+				MinSdk={MinSdk}
+				Configuration={project.GetMetadata ("Configuration")}
+				ModuleName={project.GetMetadata ("ModuleName")}
+				ProjectDirectory={directory}
+				AssembleTask={project.GetMetadata ("_AndroidGradleAssembleTask")}
+				_AndroidGradleIsNoOp={noOp}
+				InitScriptPath={InitScriptPath}
+				WrapperPath={wrapper}
+				AndroidSdkDirectory={AndroidSdkDirectory}
+				JavaSdkDirectory={JavaSdkDirectory}
+
+				""");
+			if (noOp) {
+				// Not added to GeneratedFiles: it is an output of the Gradle step, not an input.
+				ResolveAndroidGradleOutputs.WriteFiles (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), [], TaskEnvironment);
+			}
 			projects.Add (project);
 		}
 		PreparedProjects = projects.ToArray ();
@@ -177,5 +224,33 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			}
 		}
 		return null;
+	}
+
+	[GeneratedRegex (@"\s+", RegexOptions.CultureInvariant)]
+	static partial Regex Whitespace { get; }
+
+	// Only plugins { id("com.android.library") }, android { namespace / compileSdk } and empty dependencies { }.
+	[GeneratedRegex ("""
+		^(?:
+			plugins\{(?:id\(?(?:"com\.android\.library"|'com\.android\.library')\)?)?\}
+			|android\{(?:namespace=?\(?(?:"[^"]*"|'[^']*')\)?|compileSdk=?\(?\d+\)?)*\}
+			|dependencies\{\}
+		)*$
+		""", RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
+	static partial Regex EmptyBuildFile { get; }
+
+	/// <summary>
+	/// True when the build file does not declare anything that Gradle must build and there is no source.
+	/// Then MSBuild does not start Gradle.
+	/// </summary>
+	bool IsNoOp (string buildFile, string sourceDirectory)
+	{
+		string source = TaskEnvironment.GetAbsolutePath (sourceDirectory);
+		if (Directory.Exists (source) && Directory.EnumerateFiles (source, "*", SearchOption.AllDirectories).Any ()) {
+			return false;
+		}
+		string text = File.ReadAllText (TaskEnvironment.GetAbsolutePath (buildFile));
+		text = Whitespace.Replace (GradleCommentsAndStrings.Replace (text, match => match.Groups ["comment"].Success ? "" : match.Value), "");
+		return EmptyBuildFile.IsMatch (text);
 	}
 }

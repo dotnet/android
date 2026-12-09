@@ -57,6 +57,7 @@ imports:
     with:
       environment: copilot-pat-pool
   - shared/network-allowlist.md
+  - shared/dotnet-validation.md
 
 environment: copilot-pat-pool
 checkout:
@@ -100,7 +101,6 @@ steps:
     INPUT_SCRIPT: ${{ inputs.script }}
   name: Collect codebase metrics
   run: |
-    mkdir -p /tmp/gh-aw/agent
     SCRIPT_PATH=".github/workflows/nightly-fix-finder/${INPUT_SCRIPT}.sh"
     if [ -z "$INPUT_SCRIPT" ] || [ ! -f "$SCRIPT_PATH" ]; then
       echo "❌ Requested script not found: $SCRIPT_PATH" >&2
@@ -131,6 +131,20 @@ engine:
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
+    CONFIGURATION: ${{ env.CONFIGURATION }}
+    DOTNET_CLI_HOME: ${{ env.DOTNET_CLI_HOME }}
+    NUGET_PACKAGES: ${{ env.NUGET_PACKAGES }}
+    NUGET_HTTP_CACHE_PATH: ${{ env.NUGET_HTTP_CACHE_PATH }}
+    NUGET_PLUGINS_CACHE_PATH: ${{ env.NUGET_PLUGINS_CACHE_PATH }}
+    NUGET_SCRATCH: ${{ env.NUGET_SCRATCH }}
+    # Detection runs on a different runner without these directories.
+    TMPDIR: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TEMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    AndroidToolchainCacheDirectory: ${{ env.AndroidToolchainCacheDirectory }}
+    AndroidToolchainDirectory: ${{ env.AndroidToolchainDirectory }}
+    AndroidSdkDirectory: ${{ env.AndroidSdkDirectory }}
+    AndroidNdkDirectory: ${{ env.AndroidNdkDirectory }}
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
@@ -176,6 +190,7 @@ Each night, `nightly-fix-finder-all.yml` runs this workflow once for each scan s
 - **Repository**: ${{ github.repository }}
 - **Pre-computed scan results**: `/tmp/gh-aw/agent/scan-results.md`
 - **Script source**: `.github/workflows/nightly-fix-finder/*.sh` — one self-contained script per category. Each script prints its own guidance heredoc (what to look for, how to fix, what NOT to flag) followed by its scan data.
+- **Validation directories**: The shared setup step provisions disposable .NET, NuGet, temporary, and Android toolchain directories for this job. Use the settings supplied by `engine.env` and the checkout's `bin` and `obj` directories. Do not use shared runner caches or change `HOME`.
 
 ## Phase 1: Load Scan Results
 
@@ -246,9 +261,9 @@ Implement the fix yourself:
 2. Follow all repository instructions and existing style. Never modify generated files, non-English localization files, or unrelated code. The only generated-file exception is a checked-in `Resources.Designer.cs` accessor required by `08-string-literal-error-messages`; change only the accessor for the new English resource.
 3. Add or update a focused test when behavior changes or a regression test is practical.
 4. Choose validation based on the files changed:
-   - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check` and verify every changed URL with `curl -fsSIL --max-redirs 5`.
+   - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check`. Check repository-relative links against files and anchors in the checkout; use `curl -fsSIL --max-redirs 5` only for changed HTTP(S) URLs.
    - For `03-region-directives`, remove only matching `#region` / `#endregion` lines; never replace their labels with comments. Skip toolchain preparation and compilation only if the complete diff consists of those removed lines. Run `git diff --check` and inspect `git diff --unified=0` against the original files to verify every other source line is unchanged and no unmatched directive remains. These paired directives affect editor folding, not executable code. If anything else changes, revert those changes before validating or call `noop`.
-   - For every other change, bootstrap the repository toolchain with `AndroidSdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-sdk" AndroidNdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-ndk" ./build.sh Prepare`. Setting these MSBuild properties directly keeps preparation out of the hosted runner's read-only preinstalled Android SDK; `ANDROID_HOME` does not control the repository's preparation path. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling. This applies to every category, including `02-null-forgiving-operator` and `04-missing-xml-docs`: running `Prepare` and `./dotnet-local.sh` in this checkout is allowed and expected. Do not decline a fix because you think the build would change the environment.
+   - For every other change, install the private repository SDK with `CONFIGURATION=Debug bash eng/install-dotnet.sh` and select it with `export PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH"`. Run `dotnet build build-tools/scripts/Prepare.proj` with the configured `AndroidSdkDirectory` and `AndroidNdkDirectory` from `engine.env`, not the runner's preinstalled SDK or `ANDROID_HOME`. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling. This applies to every category, including `02-null-forgiving-operator` and `04-missing-xml-docs`.
    - A failure is caused by your fix only if the same command passes on the unchanged code. Before you decline, run the failing command again with your changes stashed (`git stash push --include-untracked`, run, `git stash pop`). If it fails the same way without your changes, the failure comes from the environment. Examples: a multi-target project that fails with `CS2001` because a `PublicAPI/<tfm>/PublicAPI.*.txt` file for a target framework is missing, or a test that depends on the JDK or Android SDK of the runner. In that case, build only the target frameworks that work (for example `-p:TargetFramework=netstandard2.0`), run only the tests that cover your change, and list the environment failures in the PR `Validation` section.
    A PR requires successful applicable validation. If the fix cannot be validated in this environment, revert only your own changes and call `noop`.
 5. Review `git diff` for accidental or unrelated edits.

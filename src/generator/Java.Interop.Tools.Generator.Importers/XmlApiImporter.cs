@@ -119,6 +119,7 @@ namespace MonoDroid.Generation
 				KotlinInlineClassHasInit = elem.XGetAttribute ("kotlin-inline-class-has-init") == "true",
 				IsKotlinCompanion = elem.XGetAttribute ("kotlin-companion") == "true",
 				KotlinDataClassComponents = elem.XGetAttribute ("kotlin-data-class-components") is { Length: > 0 } components ? components.Split (',') : null,
+				RecordComponents = elem.XGetAttribute ("record-components") is { Length: > 0 } record_components ? record_components.Split (',') : null,
 				PeerConstructorPartialMethod = elem.XGetAttribute ("peerConstructorPartialMethod"),
 				// Only use an explicitly set XML attribute
 				Unnest = elem.XGetAttribute ("unnest") == "true" ? true :
@@ -159,6 +160,11 @@ namespace MonoDroid.Generation
 			if (elem.Attribute ("skipInterfaceMethods")?.Value is string skip)
 				foreach (var m in skip.Split (new char [] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 					klass.SkippedInterfaceMethods.Add (m);
+
+			if (klass.RecordComponents is string [] names)
+				foreach (var m in klass.Methods)
+					if (!m.IsStatic && m.Parameters.Count == 0 && Array.IndexOf (names, m.JavaName) >= 0)
+						m.IsRecordAccessor = true;
 
 			return klass;
 		}
@@ -355,6 +361,7 @@ namespace MonoDroid.Generation
 		{
 			var iface = new InterfaceGen (CreateGenBaseSupport (pkg, elem, options, true, packageElementCount)) {
 				ArgsType = elem.XGetAttribute ("argsType"),
+				IsKotlinFunInterface = elem.XGetAttribute ("kotlin-fun-interface") == "true",
 				HasManagedName = elem.Attribute ("managedName") != null,
 				NoAlternatives = elem.XGetAttribute ("no-alternatives") == "true",
 				// Only use an explicitly set XML attribute
@@ -418,6 +425,7 @@ namespace MonoDroid.Generation
 				ManagedOverride = elem.XGetAttribute ("managedOverride"),
 				ManagedReturn = elem.XGetAttribute ("managedReturn"),
 				KotlinInlineClassReturnJniType = elem.Attribute ("kotlin-inline-class-return-jni-type") != null ? elem.XGetAttribute ("kotlin-inline-class-return-jni-type") : null,
+				KotlinInlineClassReturnNullable = elem.XGetAttribute ("kotlin-inline-class-return-nullable") == "true",
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
@@ -531,6 +539,7 @@ namespace MonoDroid.Generation
 			var result = new Parameter (name, enum_type ?? java_type, enum_type ?? managed_type, enum_type != null, java_type, not_null) {
 				JniTypeOverride = elem.XGetAttribute ("managed-jni-type"),
 				KotlinInlineClassJniType = kotlin_inline_jni,
+				KotlinInlineClassNullable = elem.XGetAttribute ("kotlin-inline-class-nullable") == "true",
 				KotlinFunctionType = elem.Attribute ("kotlin-function-type")?.Value,
 			};
 			if (elem.Attribute ("sender") != null)

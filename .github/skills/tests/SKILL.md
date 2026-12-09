@@ -23,7 +23,7 @@ CONFIGURATION=Debug # Set to Release for Release tests.
 test -x "bin/${CONFIGURATION}/dotnet/dotnet"
 ```
 
-**If the local SDK is missing, prepare and build it, then run the full-build tests.** On macOS/Linux, use `make prepare && make leeroy` (not `make all`); on Windows, use `build.cmd`. For Release tests on macOS/Linux, use `make prepare CONFIGURATION=Release && make leeroy CONFIGURATION=Release`. The presence of the `dotnet` executable only confirms provisioning, not that the SDK or test assemblies have been built. Rebuild after source changes so tests exercise the updated SDK. See `local-build` for per-project rebuilds and known issues, and `android-devices` for emulators.
+**If the local SDK is missing, prepare and build it, then run the full-build tests.** On macOS/Linux, use `bash eng/install-dotnet.sh`, then `export PATH="$PWD/bin/Debug/dotnet:$PATH"` and `dotnet build Microsoft.Android.slnx -c Debug`; on Windows, run `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug`, select `bin\Debug\dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Debug`. For Release tests on macOS/Linux, use `CONFIGURATION=Release bash eng/install-dotnet.sh`, select `bin/Release/dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Release`. The presence of the `dotnet` executable only confirms provisioning, not that the SDK or test assemblies have been built. Rebuild after source changes so tests exercise the updated SDK. See `local-build` for per-project rebuilds and known issues, and `android-devices` for emulators.
 
 Validation and test-adding rules are in `.github/copilot-instructions.md` (Testing).
 
