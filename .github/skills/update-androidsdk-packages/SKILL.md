@@ -64,12 +64,19 @@ Non-stable entries are normal upstream releases, not run blockers. Only if a fam
 otherwise-qualifying `channel-0` candidate still has contradictory metadata, keep that family's
 current pin, note it in your summary, and continue updating all other qualifying package families.
 
-**5. Command-line tools are a coordinated product dependency.** Do not update only the bootstrap
-pins. A command-line-tools bump must also update
-`src/Xamarin.Installer.Build.Tasks/Xamarin.Installer.Common.props` and the matching latest entry in
-`tools/workload-dependencies/AndroidManifestFeed_d18.0.xml`, including every published
-host/architecture archive. If the automated workflow is not authorized to change every required
-file, stop and report the coordinated update instead of opening a partial PR.
+**5. Shipped SDK tools are coordinated product dependencies.** Do not update only the bootstrap
+pins for `cmdline-tools`, `build-tools`, `platform-tools`, or `emulator`. Each bump must also:
+- Update the matching shipped property in
+  `src/Xamarin.Installer.Build.Tasks/Xamarin.Installer.Common.props`
+  (`AndroidCommandLineToolsVersion`, `AndroidSdkBuildToolsVersion`,
+  `AndroidSdkPlatformToolsVersion`; leave `AndroidSdkEmulatorVersion` blank).
+- **Add** a new entry to `tools/workload-dependencies/AndroidManifestFeed_d18.0.xml` (`<cmdline-tools>`,
+  `<build-tool>`, `<platform-tools>`, or `<emulator>`) including every published host/architecture
+  archive, without removing older entries (for `cmdline-tools`, also update the previous latest
+  entry's `filesystem-path`/`description` to its versioned form).
+
+If the automated workflow is not authorized to change every required file, stop and report the
+coordinated update instead of opening a partial PR.
 
 **6. Never execute an unverified downloader to accept licenses.** License acceptance must not run
 the `android` bootstrapper, `sdkmanager`, or any payload fetched at execution time. Preserve all
@@ -205,8 +212,9 @@ one shared macOS zip still covers both).
   the platform's distinct SDK directory as `Destination` (`37.0` historically maps to
   `\sources\android-37`; `37.1` maps to `\sources\android-37.1`). Update an existing entry in place
   only when Google publishes a newer revision for that same API level.
-- When command-line tools changes, update the shipped product version and feed entry described in
-  hard rule 5 in the same change. Do not leave bootstrap and product dependency versions split.
+- When `cmdline-tools`, `build-tools`, `platform-tools`, or `emulator` changes, update the shipped
+  product version and add the new feed entry described in hard rule 5 in the same change without
+  removing older feed entries. Do not leave bootstrap and product dependency versions split.
 - Keep archive/hash-specific extraction stamps intact when adding host or architecture variants.
 
 ### 5. Validate before finishing
@@ -230,7 +238,7 @@ dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal -t:_AddPla
 
 Also check:
 - **XML validity** — all edited XML files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets); [xml](Get-Content src/androidsdk/AndroidPlatformPackages.props)"` catches issues faster).
-- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props`, `src/androidsdk/androidsdk.targets`, and `src/androidsdk/AndroidPlatformPackages.props`; command-line-tools updates additionally require the two shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
+- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props`, `src/androidsdk/androidsdk.targets`, and `src/androidsdk/AndroidPlatformPackages.props`; `cmdline-tools`, `build-tools`, `platform-tools`, and `emulator` updates additionally require the shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
 - **The eight hard rules above** — diff the NDK properties and the `_PlatformPackage` item count/API-level set, verify every `IsLatestStable` platform has its own sources package, verify selected releases are stable, verify extraction outputs remain archive/hash-specific, and verify each platform revision bump has an API diff.
 - **Command-line tools compatibility** — test with `licenses/android-sdk-license` and `.licenses-accepted` absent, with a pre-existing unrelated valid fingerprint, and with malformed content. Confirm the expected pinned fingerprint is created, the unrelated fingerprint is preserved, malformed content fails, writes are atomic/locked, and Gradle recognizes the Build Tools and platform licenses. No license-acceptance path may execute a network-capable Android CLI.
 - **Formatting** — match the existing tab indentation and column alignment in the package catalog files (several `_PlatformPackage`/`_AndroidSdkPackage` lines are hand-aligned with extra spaces before `<ApiLevel>`/`<Hash>` — preserve that style rather than reformatting the whole block).

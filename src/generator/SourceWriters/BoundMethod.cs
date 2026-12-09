@@ -16,7 +16,7 @@ namespace generator.SourceWriters
 
 		public Method JavaMethod { get; }
 
-		public BoundMethod (GenBase type, Method method, CodeGenerationOptions opt, bool generateCallbacks, bool forceOverride = false, bool? isShadow = null, bool isInvoker = false, bool? isObsoleteContext = null)
+		public BoundMethod (GenBase type, Method method, CodeGenerationOptions opt, bool generateCallbacks, bool forceOverride = false, bool? isShadow = null, bool isInvoker = false, bool? isObsoleteContext = null, string invokeExpression = null)
 		{
 			JavaMethod = method;
 
@@ -91,7 +91,7 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.AddMethodCustomAttributes (Attributes, method);
 			this.AddMethodParameters (method.Parameters, opt);
 
-			SourceWriterExtensions.AddMethodBody (Body, method, opt);
+			SourceWriterExtensions.AddMethodBody (Body, method, opt, invokeExpression: invokeExpression);
 
 			var hasObsoleteAttr = Attributes.OfType<ObsoleteAttr> ().Any ();
 			var inObsoleteContext = isObsoleteContext ?? SourceWriterExtensions.IsTypeObsolete (type, opt);

@@ -23,6 +23,54 @@ namespace generatortests
 	public class KotlinInlineClassEndToEndTests
 	{
 		[TestMethodAttribute]
+		public void GeneratorBindsValueClassMembers ()
+		{
+			var xml = BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class");
+			var output = GenerateCSharp (xml, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("MemberLength Doubled ()", output);
+			Assert.Contains ("MemberLength Plus (Xat.Bytecode.Tests.MemberLength other)", output);
+			Assert.Contains ("MemberLength Plus (double other)", output);
+			Assert.Contains ("bool IsZero", output);
+			Assert.Contains ("public bool Ready {", output);
+			Assert.DoesNotContain ("public void SetReady (", output);
+			Assert.Contains ("int Rounded", output);
+			Assert.Contains ("MemberLength Checked", output);
+			Assert.DoesNotContain ("void SetChecked", output);
+			Assert.Contains ("MemberLength OrOther (Xat.Bytecode.Tests.MemberLength? other)", output);
+			Assert.Contains ("string Describe (string prefix)", output);
+			Assert.Contains ("MemberLength Scale (double __this)", output);
+			Assert.Contains ("MemberLength AddReceiver (Xat.Bytecode.Tests.MemberLength obj)", output);
+			Assert.Contains ("int Compute ()", output);
+			Assert.Contains ("int Compute (double other)", output);
+			Assert.DoesNotContain (" Create (", output);
+			Assert.DoesNotContain (" Hidden (", output);
+			Assert.DoesNotContain (" Secret (", output);
+			Assert.DoesNotContain ("Box_impl", output);
+			Assert.DoesNotContain (" HashCode (", output);
+			AssertCompiles ("delegate int _JniMarshal_PPD_I (IntPtr env, IntPtr obj, double value);\n" + output, "Xat.Bytecode.Tests");
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorHonorsMetadataPropertyNamesForValueClassMembers ()
+		{
+			var doc = XDocument.Parse (BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class"));
+			var klass = doc.Descendants ("class").Single (c => (string) c.Attribute ("name") == "MemberLength");
+			var getter = klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("getChecked", StringComparison.Ordinal));
+			var setter = klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("setChecked", StringComparison.Ordinal));
+			getter.SetAttributeValue ("propertyName", "Validated");
+			setter.SetAttributeValue ("propertyName", "Validated");
+			klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("isZero", StringComparison.Ordinal)).SetAttributeValue ("propertyName", "");
+
+			var output = GenerateCSharp (doc.ToString (), nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("public Xat.Bytecode.Tests.MemberLength Validated {", output);
+			Assert.DoesNotContain ("public void SetChecked (", output);
+			Assert.DoesNotContain ("public bool IsZero {", output);
+			Assert.Contains ("public bool IsZero ()", output);
+		}
+
+		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{
 			var apiXml = BuildApiXmlFromKotlinFixture ();
