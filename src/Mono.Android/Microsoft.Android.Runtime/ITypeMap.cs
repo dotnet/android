@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using Java.Interop;
 
 namespace Microsoft.Android.Runtime;
 
@@ -19,8 +20,8 @@ interface ITypeMap
 	void CollectProxyTypes (string jniName, ref JniProxyCacheBuilder builder);
 
 	/// <summary>
-	/// Resolves a managed type to its proxy type (the generated type that
-	/// carries the <see cref="Java.Interop.JavaPeerProxy"/> attribute).
+	/// Resolves a managed type to its <see cref="Java.Interop.JavaPeerProxy"/>
+	/// instance, resolving alias holders.
 	/// </summary>
-	bool TryGetProxyType (Type managedType, [NotNullWhen (true)] out Type? proxyType);
+	bool TryGetProxy (Type managedType, [NotNullWhen (true)] out JavaPeerProxy? proxy);
 }

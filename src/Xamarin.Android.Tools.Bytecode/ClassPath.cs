@@ -402,7 +402,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			return api;
 		}
 
-		// A Kotlin opt-in marker is an annotation class that has `@RequiresOptIn`.
+		// An opt-in marker is an annotation class that has `@kotlin.RequiresOptIn` or `@androidx.annotation.RequiresOptIn`.
 		// Returns the JNI name of each marker and its `message`, or "" if it has no message.
 		public IEnumerable<KeyValuePair<string, string>> GetOptInMarkers ()
 		{

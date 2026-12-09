@@ -96,7 +96,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
 					GetKotlinDataClassAttributes (),
-					GetKotlinOptIn (classFile.Attributes),
+					GetKotlinOptIn (classFile.Attributes, packageInfo?.Attributes),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -134,9 +134,24 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		static string GetDeprecatedValue (AttributeCollection attributes)
 		{
-			if (attributes.Get<DeprecatedAttribute> () == null)
-				return "not deprecated";
-			return "deprecated";
+			// The class-file `Deprecated` attribute is optional; shrinkers can remove it and keep the annotation.
+			return GetForRemovalMessage (attributes) ??
+				(attributes.Get<DeprecatedAttribute> () == null ? "not deprecated" : "deprecated");
+		}
+
+		// Java 9+ `@Deprecated (forRemoval = true, since = "…")`
+		static string? GetForRemovalMessage (AttributeCollection attributes)
+		{
+			var deprecated = EnumerateDeclarationAnnotations (attributes).FirstOrDefault (a => a.Type == "Ljava/lang/Deprecated;");
+			if (deprecated == null)
+				return null;
+			var forRemoval = deprecated.Values.FirstOrDefault (v => v.Key == "forRemoval").Value as AnnotationElementConstant;
+			if (forRemoval?.Value != "1")
+				return null;
+			var since = deprecated.Values.FirstOrDefault (v => v.Key == "since").Value as AnnotationStringElementConstant;
+			return string.IsNullOrWhiteSpace (since?.Value)
+				? "This API will be removed in a future version."
+				: $"This API is deprecated since {since?.Value} and will be removed in a future version.";
 		}
 
 		// Kotlin `@Deprecated (message, level)` also writes the JVM `Deprecated` attribute.
@@ -163,13 +178,15 @@ namespace Xamarin.Android.Tools.Bytecode {
 				yield return new XAttribute ("kotlin-deprecated-level", level);
 		}
 
-		// Kotlin opt-in markers (annotation classes with `@RequiresOptIn`) used on this declaration.
-		IEnumerable<XAttribute> GetKotlinOptIn (AttributeCollection attributes, MethodInfo? annotationsHolder = null)
+		// Kotlin and androidx opt-in markers (annotation classes with `@RequiresOptIn`) used on this declaration.
+		// `extraAttributes` are the attributes of a Kotlin property's `get<Name>$annotations` method,
+		// or of the `package-info` class: a marker on a Java package applies to each type in it.
+		IEnumerable<XAttribute> GetKotlinOptIn (AttributeCollection attributes, AttributeCollection? extraAttributes = null)
 		{
 			if (OptInMarkers == null || OptInMarkers.Count == 0)
 				yield break;
 			var annotations = EnumerateDeclarationAnnotations (attributes)
-				.Concat (annotationsHolder == null ? Enumerable.Empty<Annotation> () : EnumerateDeclarationAnnotations (annotationsHolder.Attributes))
+				.Concat (extraAttributes == null ? Enumerable.Empty<Annotation> () : EnumerateDeclarationAnnotations (extraAttributes))
 				.Where (a => a.Type.Length > 2 && OptInMarkers.ContainsKey (a.Type.Substring (1, a.Type.Length - 2)))
 				.Select (a => a.Type.Substring (1, a.Type.Length - 2))
 				.Distinct (StringComparer.Ordinal)
@@ -470,7 +487,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			return new XElement (element,
 				abstr,
 				GetDeprecated (method.Attributes, annotationsHolder),
-				GetKotlinOptIn (method.Attributes, annotationsHolder),
+				GetKotlinOptIn (method.Attributes, annotationsHolder?.Attributes),
 				new XAttribute ("final",        (method.AccessFlags & MethodAccessFlags.Final) != 0),
 				new XAttribute ("name",         name),
 				GetManagedName (method),
@@ -889,6 +906,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					type.SetValue (field.KotlinType);
 				yield return new XElement ("field",
 						new XAttribute ("deprecated",           GetDeprecatedValue (field.Attributes)),
+						GetKotlinOptIn (field.Attributes),
 						new XAttribute ("final",                (field.AccessFlags & FieldAccessFlags.Final) != 0),
 						new XAttribute ("name",                 field.Name),
 						new XAttribute ("static",               (field.AccessFlags & FieldAccessFlags.Static) != 0),

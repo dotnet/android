@@ -90,6 +90,8 @@ namespace Xamarin.Android.Binder
 				UseUnmanagedCallersOnlyCallbacks = options.UseUnmanagedCallersOnlyCallbacks,
 			};
 			var resolverCache       = opt.TypeCache;
+			if (options.CompatibilityApiFile != null)
+				opt.CompatibilityApi = new ShippedApi (File.ReadLines (options.CompatibilityApiFile));
 
 			// Load reference libraries
 
@@ -178,6 +180,8 @@ namespace Xamarin.Android.Binder
 			if (api is null)
 				return;
 
+			enummap?.ReadExperimental (enums, api.ApiDocument);
+
 			// Apply metadata fixups
 			foreach (var fixup in fixups) {
 				if (FixupXmlDocument.Load (fixup) is FixupXmlDocument f) {
@@ -245,6 +249,7 @@ namespace Xamarin.Android.Binder
 				var ids = gen.Methods.Select (m => m.ExperimentalId)
 					.Concat (gen.Properties.SelectMany (p => new [] { p.Getter?.ExperimentalId, p.Setter?.ExperimentalId }))
 					.Concat ((gen as ClassGen)?.Ctors.Select (c => c.ExperimentalId) ?? [])
+					.Concat (gen.Fields.Select (f => f.ExperimentalId))
 					.Append (gen.ExperimentalId);
 				foreach (var id in ids)
 					if (!string.IsNullOrEmpty (id))
