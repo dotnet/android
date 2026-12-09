@@ -48,6 +48,8 @@ namespace generator.SourceWriters
 				IsOverride = true;
 			else if (string.Equals (method.ManagedOverride, "new", StringComparison.OrdinalIgnoreCase))
 				IsShadow = true;
+			else if (gen == null && method.IsAbstractOverride)
+				IsOverride = true;
 
 			if (!IsOverride && !ExplicitInterfaceImplementation.HasValue () && impl.RequiresNew (method.AdjustedName, method, opt))
 				IsShadow = true;
@@ -59,7 +61,8 @@ namespace generator.SourceWriters
 			if (method.DeclaringType.IsGeneratable)
 				Comments.Add ($"// Metadata.xml XPath method reference: path=\"{method.GetMetadataXPathReference (method.DeclaringType)}\"");
 
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);

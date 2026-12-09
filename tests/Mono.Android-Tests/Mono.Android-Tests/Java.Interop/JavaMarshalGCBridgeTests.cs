@@ -103,15 +103,113 @@ public class JavaMarshalGCBridgeTests
 
 		Type handleContext = typeof (HandleContext);
 		Assert.AreEqual (0, Marshal.OffsetOf (handleContext, "identityHashCode").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
+		Assert.AreEqual (sizeof (int), Marshal.OffsetOf (handleContext, "slotAllocated").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "gcHandle").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
 
 		Type controlBlock = typeof (HandleContext.JniObjectReferenceControlBlock);
 		Assert.AreEqual (0, Marshal.OffsetOf (controlBlock, "handle").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (controlBlock, "handle_type").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size + sizeof (int), Marshal.OffsetOf (controlBlock, "refs_added").ToInt32 ());
 		Assert.AreEqual (IntPtr.Size + (2 * sizeof (int)), Marshal.SizeOf<HandleContext.JniObjectReferenceControlBlock> ());
+	}
+
+	[TestMethod]
+	public void HandleContextArenaRejectsForeignMisalignedAndFreedContexts ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		// A private arena keeps the test independent of peers registered by other threads.
+		const int Capacity = 4;
+		var arena = new HandleContext.Arena (Capacity);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
+			// pastEnd lies in the same mapped page as the arena's slots but beyond its capacity, and is never dereferenced by IsLive.
+			HandleContext* context = arena.Alloc (peer);
+			HandleContext* freed = context;
+			try {
+				HandleContext foreign = default;
+				var misaligned = (HandleContext*) ((byte*) context + 1);
+				HandleContext* pastEnd = context + Capacity;
+
+				Assert.IsTrue (arena.IsLive (context));
+				AssertBridgeRejects (arena, &foreign);
+				AssertBridgeRejects (arena, misaligned);
+				AssertBridgeRejects (arena, pastEnd);
+			} finally {
+				// A leaked context would make the GC bridge, which only accepts the shared arena, fail fast.
+				FreeContext (arena, ref context);
+			}
+			AssertBridgeRejects (arena, freed);
+		}
+		GC.KeepAlive (peer);
+	}
+
+	[TestMethod]
+	public void HandleContextArenaReleasesSlotAfterHandleIsTaken ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		var arena = new HandleContext.Arena (1);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: the peer is kept alive and this test owns the context and its handle throughout.
+			HandleContext* context = arena.Alloc (peer);
+			IntPtr original = (IntPtr) context;
+			GCHandle handle = default;
+			try {
+				Assert.AreSame (peer, arena.GetTargetUnsafe (context));
+				handle = arena.TakeAssociatedGCHandle (context);
+				Assert.IsTrue (handle.IsAllocated);
+				Assert.IsNull (arena.GetTargetUnsafe (context));
+				AssertBridgeRejects (arena, context);
+
+				arena.Free (ref context);
+				handle.Free ();
+				context = arena.Alloc (peer);
+				Assert.AreEqual (original, (IntPtr) context);
+			} finally {
+				if (context != null) {
+					if (!handle.IsAllocated)
+						handle = arena.TakeAssociatedGCHandle (context);
+					arena.Free (ref context);
+				}
+				if (handle.IsAllocated)
+					handle.Free ();
+			}
+		}
+		GC.KeepAlive (peer);
+	}
+
+	static void FreeContext (HandleContext.Arena arena, ref HandleContext* context)
+	{
+		GCHandle handle = arena.GetAssociatedGCHandle (context);
+		unsafe {
+			// SAFETY: callers pass a live context they own and do not use it afterwards; its handle is freed once, after the slot is released.
+			arena.Free (ref context);
+			handle.Free ();
+		}
+	}
+
+	static void AssertBridgeRejects (HandleContext.Arena arena, HandleContext* context)
+	{
+		unsafe {
+			// SAFETY: the descriptor addresses one stack component with one context for the synchronous call.
+			void* contexts = context;
+			StronglyConnectedComponent component = new () { Count = 1, Contexts = &contexts };
+			MarkCrossReferencesArgs args = new () { ComponentCount = 1, Components = &component };
+			try {
+				arena.EnsureAllContextsAreOurs (&args);
+			} catch (InvalidOperationException) {
+				return;
+			}
+		}
+		Assert.Fail ("The GC bridge must reject contexts that were not allocated by its HandleContext arena.");
 	}
 
 	[TestMethod]

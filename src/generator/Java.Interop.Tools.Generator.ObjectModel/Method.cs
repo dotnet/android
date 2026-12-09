@@ -20,6 +20,7 @@ namespace MonoDroid.Generation
 		public bool GenerateAsyncWrapper { get; set; }
 		public bool GenerateDispatchingSetter { get; set; }
 		public bool IsAbstract { get; set; }
+		public bool IsAbstractOverride { get; set; }
 		public bool IsCompatVirtualMethod { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsInterfaceDefaultMethod { get; set; }
@@ -33,6 +34,7 @@ namespace MonoDroid.Generation
 		public string ManagedOverride { get; set; }
 		public string ManagedReturn { get; set; }
 		public string KotlinInlineClassReturnJniType { get; set; }
+		public bool KotlinInlineClassReturnNullable { get; set; }
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), or null.
 		public string KotlinSuspendReturnType { get; set; }
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), or null.
@@ -40,6 +42,8 @@ namespace MonoDroid.Generation
 		// A static Kotlin extension function, whose first parameter is the receiver.
 		public bool IsKotlinExtension { get; set; }
 		internal string KotlinExtensionReceiverType { get; set; }
+		// Kotlin name of an `operator fun` member (for example `plus`), or null.
+		public string KotlinOperator { get; set; }
 		public string PropertyNameOverride { get; set; }
 		public string Return { get; set; }
 		public bool ReturnNotNull { get; set; }
@@ -129,6 +133,9 @@ namespace MonoDroid.Generation
 			clone.AssemblyName = AssemblyName;
 			clone.Deprecated = Deprecated;
 			clone.DeprecatedSince = DeprecatedSince;
+			clone.IsDeprecatedError = IsDeprecatedError;
+			clone.ExperimentalId = ExperimentalId;
+			clone.ExperimentalMessage = ExperimentalMessage;
 			clone.IsAcw = IsAcw;
 			clone.Name = Name;
 			clone.Visibility = Visibility;
@@ -155,6 +162,7 @@ namespace MonoDroid.Generation
 			clone.GenerateAsyncWrapper = GenerateAsyncWrapper;
 			clone.GenerateDispatchingSetter = GenerateDispatchingSetter;
 			clone.IsAbstract = IsAbstract;
+			clone.IsAbstractOverride = IsAbstractOverride;
 			clone.IsFinal = IsFinal;
 			clone.IsInterfaceDefaultMethod = IsInterfaceDefaultMethod;
 			clone.OverriddenInterfaceMethod = OverriddenInterfaceMethod;
@@ -166,10 +174,12 @@ namespace MonoDroid.Generation
 			clone.ManagedOverride = ManagedOverride;
 			clone.ManagedReturn = ManagedReturn;
 			clone.KotlinInlineClassReturnJniType = KotlinInlineClassReturnJniType;
+			clone.KotlinInlineClassReturnNullable = KotlinInlineClassReturnNullable;
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
 			clone.KotlinFlowElementType = KotlinFlowElementType;
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
+			clone.KotlinOperator = KotlinOperator;
 			clone.PropertyNameOverride = PropertyNameOverride;
 			clone.Return = Return;
 			clone.ReturnNotNull = ReturnNotNull;

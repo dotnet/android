@@ -44,7 +44,7 @@ namespace {
 	private:
 		auto read_uint16 (size_t offset) const noexcept -> uint16_t
 		{
-			return static_cast<uint16_t>(data[offset]) | static_cast<uint16_t>(data[offset + 1]) << 8;
+			return static_cast<uint16_t>(static_cast<uint32_t>(data[offset]) | static_cast<uint32_t>(data[offset + 1]) << 8);
 		}
 
 		auto read_uint32 (size_t offset) const noexcept -> uint32_t

@@ -130,7 +130,7 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + [XA1011](xa1011.md): Using ProGuard with the D8 DEX compiler is no longer supported. Please set the code shrinker to 'r8' in the Visual Studio project property pages or edit the project file in a text editor and set the 'AndroidLinkTool' MSBuild property to 'r8'.
 + XA1012: Included layout root element override ID '{id}' is not valid.
 + XA1013: Failed to parse ID of node '{name}' in the layout file '{file}'.
-+ XA1014: JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
++ [XA1014](xa1014.md): JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
 + XA1017: No longer emitted by current SDKs.
@@ -160,6 +160,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA1049](xa1049.md): The 'AndroidEnableMarshalMethods' MSBuild property is no longer supported.
 + [XA1050](xa1050.md): The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value.
 + [XA1051](xa1051.md): The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT.
++ [XA1052](xa1052.md): The 'Microsoft.Android' NuGet package is required to build 'net12.0-android' projects.
 
 ## XA2xxx: Linker
 
@@ -295,6 +296,8 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5311](xa5311.md): An Android SDK dependency has an invalid version.
 
 ## XA6xxx: Internal tools
+
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
 
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 

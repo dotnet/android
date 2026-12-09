@@ -13,7 +13,16 @@
   </Target>
 
   <Target Name="_ConfigureRuntimesInputs">
+    <PropertyGroup>
+      <_NativeConfigureInputsFile>$(FlavorIntermediateOutputPath)configure.inputs</_NativeConfigureInputsFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(FlavorIntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_NativeConfigureInputsFile)"
+        Lines="CMake=$(CmakePath);Ninja=$(NinjaPath);Output=$(OutputPath);Flavor=$(CMakeRuntimeFlavor);NoInline=$(DoNotInlineMonodroid);NoStrip=$(DoNotStripMonodroid);Runtime=$(CLRLocalRuntimePath);RuntimeConfiguration=$(CLRLocalRuntimeConfig);@(AndroidSupportedTargetJitAbi)"
+        Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
+      <FileWrites Include="$(_NativeConfigureInputsFile)" />
+      <_ConfigureRuntimesInputs  Include="$(_NativeConfigureInputsFile);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(BootstrapOutputDirectory)xa_build_configuration.cmake" />
       <_ConfigureRuntimesInputs  Include="..\..\build-tools\scripts\Ndk.targets" />
       <_ConfigureRuntimesInputs  Include="CMakeLists.txt" />
       <_ConfigureRuntimesInputs  Include="CMakePresets.json" />
@@ -29,6 +38,7 @@
       <_ConfigureRuntimesInputs  Include="clr\host\CMakeLists.txt" />
       <_ConfigureRuntimesInputs  Include="clr\runtime-base\CMakeLists.txt" />
       <_ConfigureRuntimesInputs  Include="clr\shared\CMakeLists.txt" />
+      <_ConfigureRuntimesInputs  Include="clr\pinvoke-override\CMakeLists.txt" />
     </ItemGroup>
 
     <ItemGroup Condition=" '$(CMakeRuntimeFlavor)' == 'NativeAOT' ">
@@ -65,10 +75,14 @@
       <_PresetPrefix Condition=" '$(CMakeRuntimeFlavor)' == 'NativeAOT' ">nativeaot-</_PresetPrefix>
       <_PresetPrefix Condition=" '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">coreclr-</_PresetPrefix>
       <_NoInline Condition=" '$(DoNotInlineMonodroid)' == 'true' ">-DDONT_INLINE=ON</_NoInline>
+      <_NoInline Condition=" '$(DoNotInlineMonodroid)' != 'true' ">-UDONT_INLINE</_NoInline>
       <_NoStrip Condition=" '$(DoNotStripMonodroid)' == 'true' ">-DSTRIP_DEBUG=OFF</_NoStrip>
+      <_NoStrip Condition=" '$(DoNotStripMonodroid)' != 'true' ">-USTRIP_DEBUG</_NoStrip>
       <_LocalDotNetRuntimePath Condition=" '$(CLRLocalRuntimePath)' != '' And '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">-DLOCAL_CORECLR_PATH="$(CLRLocalRuntimePath)"</_LocalDotNetRuntimePath>
+      <_LocalDotNetRuntimePath Condition=" '$(CLRLocalRuntimePath)' == '' And '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">-ULOCAL_CORECLR_PATH</_LocalDotNetRuntimePath>
       <_LocalDotNetRuntimeConfig Condition=" '$(CLRLocalRuntimeConfig)' != '' And '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">-DLOCAL_CORECLR_CONFIG="$(CLRLocalRuntimeConfig)"</_LocalDotNetRuntimeConfig>
-      <_CmakeAndroidFlags>-DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" $(_NoInline) $(_NoStrip) $(_LocalDotNetRuntimePath) $(_LocaLDotNetRuntimeConfig) "$(MSBuildThisFileDirectory.TrimEnd('\'))"</_CmakeAndroidFlags>
+      <_LocalDotNetRuntimeConfig Condition=" '$(CLRLocalRuntimeConfig)' == '' And '$(CMakeRuntimeFlavor)' == 'CoreCLR' ">-ULOCAL_CORECLR_CONFIG</_LocalDotNetRuntimeConfig>
+      <_CmakeAndroidFlags>-Werror=dev -Werror=deprecated -DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" $(_NoInline) $(_NoStrip) $(_LocalDotNetRuntimePath) $(_LocalDotNetRuntimeConfig) "$(MSBuildThisFileDirectory.TrimEnd('\'))"</_CmakeAndroidFlags>
     </PropertyGroup>
 
     <ItemGroup>
@@ -86,7 +100,7 @@
 
       <_ConfigureRuntimeCommands Include="@(_TestJniLibraryAbi)">
         <Command>$(CmakePath)</Command>
-        <Arguments>-DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" --preset default-release-%(_TestJniLibraryAbi.Identity) -DBUILD_TEST_JNI_LIBRARY=ON "$(MSBuildThisFileDirectory.TrimEnd('\'))"</Arguments>
+        <Arguments>-Werror=dev -Werror=deprecated -DOUTPUT_PATH="$(OutputPath.TrimEnd('\'))" -DRUNTIME_FLAVOR="$(CMakeRuntimeFlavor)" --preset default-release-%(_TestJniLibraryAbi.Identity) -DBUILD_TEST_JNI_LIBRARY=ON "$(MSBuildThisFileDirectory.TrimEnd('\'))"</Arguments>
         <WorkingDirectory>$(FlavorIntermediateOutputPath)%(_TestJniLibraryAbi.AndroidRID)-test-jni-library</WorkingDirectory>
       </_ConfigureRuntimeCommands>
     </ItemGroup>
@@ -96,7 +110,6 @@
     <Touch Files="@(_ConfigureRuntimesOutputs);@(_TestJniLibraryOutput)" />
   </Target>
 
-  <!-- TODO: Include all shared NativeAOT sources and headers, such as clr/runtime-base/util.cc. -->
   <Target Name="_FindRuntimeSources">
     <ItemGroup>
       <_RuntimeSources Include="common\include\**\*.hh" />
@@ -114,16 +127,15 @@
     </ItemGroup>
 
     <ItemGroup Condition=" '$(CMakeRuntimeFlavor)' == 'NativeAOT' ">
-      <_RuntimeSources Include="clr\include\constants.hh" />
-      <_RuntimeSources Include="clr\include\host\gc-bridge.hh" />
-      <_RuntimeSources Include="clr\include\host\host-common.hh" />
-      <_RuntimeSources Include="clr\include\runtime-base\android-system.hh" />
-      <_RuntimeSources Include="clr\include\shared\log_types.hh" />
+      <_RuntimeSources Include="clr\include\**\*.hh" />
       <_RuntimeSources Include="clr\host\gc-bridge.cc" />
       <_RuntimeSources Include="clr\host\host-shared.cc" />
       <_RuntimeSources Include="clr\host\runtime-environment.cc" />
       <_RuntimeSources Include="clr\runtime-base\android-system-shared.cc" />
       <_RuntimeSources Include="clr\runtime-base\binary-blob-loader.cc" />
+      <_RuntimeSources Include="clr\runtime-base\util.cc" />
+      <_RuntimeSources Include="clr\shared\helpers.cc" />
+      <_RuntimeSources Include="clr\shared\log_functions.cc" />
       <_RuntimeSources Include="nativeaot\include\**\*.hh" />
       <_RuntimeSources Include="nativeaot\host\*.cc" />
       <_RuntimeSources Include="nativeaot\runtime-base\*.cc" />
@@ -194,17 +206,12 @@
   </Target>
 
   <Target Name="_CleanRuntimes"
-          AfterTargets="Clean">
-    <Exec
-        Command="$(NinjaPath) -v clean"
-        WorkingDirectory="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Debug"/>
-    <Exec
-        Command="$(NinjaPath) -v clean"
-        WorkingDirectory="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Release"/>
-
+          AfterTargets="Clean"
+          DependsOnTargets="_PrepareCommonProperties">
+    <RemoveDir Directories="$(FlavorIntermediateOutputPath)" />
+    <!-- OutputPath can be shared; only the runtime's RID directories belong to this project. -->
+    <RemoveDir Directories="@(AndroidSupportedTargetJitAbi->'$(OutputPath)%(AndroidRID)')" />
     <RemoveDir Directories="obj\local;libs" />
-    <RemoveDir Directories="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Debug" />
-    <RemoveDir Directories="$(FlavorIntermediateOutputPath)%(AndroidSupportedTargetJitAbi.AndroidRID)-Release" />
     <Delete Files="jni\config.include;jni\machine.config.include;jni\Application.mk" />
     <Delete Files="%(_EmbeddedBlob.Include)" />
   </Target>

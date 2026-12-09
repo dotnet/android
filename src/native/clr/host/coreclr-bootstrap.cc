@@ -145,6 +145,13 @@ void CoreClrBootstrap::initialize () noexcept
 	if (header.magic != 0x47464358 || header.version != 2 || header.size != body_size || header.flags > 3) {
 		invalid ("unsupported header or version");
 	}
+	if (header.preload_offset > body_size || header.preload_count > (body_size - header.preload_offset) / sizeof (uint32_t)) {
+		invalid ("preload table exceeds the body");
+	}
+	// Complete bounded groups let the uint32_t preload loop advance without wrapping.
+	if (header.preload_stride == 0 || header.preload_count % header.preload_stride != 0) {
+		invalid ("preload table contains incomplete alias groups");
+	}
 	preload_count = header.preload_count;
 	preload_stride = header.preload_stride;
 	env_offset = header.env_offset;
