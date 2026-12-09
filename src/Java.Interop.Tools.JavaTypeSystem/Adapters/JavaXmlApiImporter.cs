@@ -121,6 +121,8 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			if (element.XGetAttribute ("record-components") is string components && components.HasValue ())
+				model.PropertyBag.Add ("record-components", components);
 			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
