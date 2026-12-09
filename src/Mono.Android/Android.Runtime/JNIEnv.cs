@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -27,27 +28,16 @@ namespace Android.Runtime {
 		public static IntPtr Handle => JniEnvironment.EnvironmentPointer;
 
 		// The generated Call*Method forwarders take raw method IDs, but Java.Interop takes a JniMethodInfo.
-		// A JniMethodInfo built from an ID holds only that ID, so the forwarders reuse them from small
-		// direct-mapped caches instead of allocating one per call; a collision only costs that allocation.
-		const int MethodInfoCacheBits = 8;
-		static readonly JniMethodInfo?[] instanceMethodInfos = new JniMethodInfo? [1 << MethodInfoCacheBits];
-		static readonly JniMethodInfo?[] staticMethodInfos = new JniMethodInfo? [1 << MethodInfoCacheBits];
+		// A JniMethodInfo built from an ID holds only that ID, so the forwarders reuse one per ID instead of
+		// allocating one per call. The forwarders run on any thread, hence the concurrent dictionaries.
+		static readonly ConcurrentDictionary<IntPtr, JniMethodInfo> instanceMethodInfos = new ();
+		static readonly ConcurrentDictionary<IntPtr, JniMethodInfo> staticMethodInfos = new ();
 
-		static JniMethodInfo GetInstanceMethodInfo (IntPtr methodID) => GetMethodInfo (instanceMethodInfos, methodID, isStatic: false);
+		static JniMethodInfo GetInstanceMethodInfo (IntPtr methodID) =>
+			instanceMethodInfos.GetOrAdd (methodID, static id => new JniMethodInfo (id, isStatic: false));
 
-		static JniMethodInfo GetStaticMethodInfo (IntPtr methodID) => GetMethodInfo (staticMethodInfos, methodID, isStatic: true);
-
-		static JniMethodInfo GetMethodInfo (JniMethodInfo?[] cache, IntPtr methodID, bool isStatic)
-		{
-			// Fibonacci hashing spreads both pointer and index method IDs across the table.
-			int index = (int) (unchecked ((ulong) (long) methodID * 0x9E3779B97F4A7C15UL) >> (64 - MethodInfoCacheBits));
-			var info = cache [index];
-			if (info == null || info.ID != methodID) {
-				info = new JniMethodInfo (methodID, isStatic);
-				cache [index] = info;
-			}
-			return info;
-		}
+		static JniMethodInfo GetStaticMethodInfo (IntPtr methodID) =>
+			staticMethodInfos.GetOrAdd (methodID, static id => new JniMethodInfo (id, isStatic: true));
 
 		static Array ArrayCreateInstance (Type elementType, int length)
 		{
