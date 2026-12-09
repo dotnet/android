@@ -35,6 +35,8 @@ namespace Xamarin.Android.Build.Tests
 				Sources = {
 					new BuildItem.Source ("Usage.cs") {
 						TextContent = () => """
+							// SelectInstance is marked with Kotlin `@InternalCoroutinesApi`, which becomes `[Experimental]`.
+							#pragma warning disable InternalCoroutinesApi
 							using Kotlinx.Coroutines.Selects;
 
 							static class Usage
