@@ -86,7 +86,7 @@ namespace Xamarin.Android.Build.Tests
 			using (var archive = ZipHelper.OpenZip (bundle)) {
 				foreach (string name in new [] { "libcoreclr.so", "libclrjit.so", "libmonodroid.so" })
 					Assert.IsNull (archive.GetEntry ($"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/{name}.dbg"),
-						$"CoreCLR should omit '{name}.dbg' when AndroidPackageNativeDebugSymbols is unset.");
+						$"CoreCLR should omit '{name}.dbg' when AndroidPackageNativeDebugSymbols is blank.");
 			}
 			string fixtures = Path.Combine (Root, builder.ProjectDirectory, "symbol-fixtures");
 			Directory.CreateDirectory (fixtures);
@@ -241,7 +241,8 @@ namespace Xamarin.Android.Build.Tests
 			using var builder = CreateDllBuilder ();
 			builder.Save (proj);
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
-			Assert.IsTrue (dotnet.Publish (parameters: new [] { $"Configuration={proj.Configuration}" }), "NativeAOT AAB publish should succeed.");
+			Assert.IsTrue (dotnet.Publish (parameters: [$"Configuration={proj.Configuration}", "AndroidPackageNativeDebugSymbols="]),
+				"NativeAOT AAB publish should succeed with a blank symbol setting.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, "publish", $"{proj.PackageName}-Signed.aab");
 			Assert.IsTrue (File.Exists (bundle));
 			string extractedDirectory = Path.Combine (Root, builder.ProjectDirectory, "nativeaot-debug-symbols");

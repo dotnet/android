@@ -1118,7 +1118,7 @@ with fast deployment if needed (for example, when testing asset packs).
 Controls whether Android App Bundles (`.aab`) include separate native debug
 symbols for Google Play. It does not change APKs, managed PDBs, or R8 mappings.
 
-- The default is `true` for NativeAOT and `false` for CoreCLR.
+- An unset or empty value enables symbol packaging for NativeAOT but not for CoreCLR.
 - NativeAOT includes separate symbols for the app's native library when the
   build generates them. Set the property to `false` to omit them.
 - For a CoreCLR bundle that embeds the

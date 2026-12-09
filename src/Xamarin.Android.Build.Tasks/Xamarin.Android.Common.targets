@@ -1895,7 +1895,7 @@ because xbuild doesn't support framework reference assemblies.
         Include="com.android.tools/r8.json:$(_AndroidR8BuildMetadataFile)"
     />
     <AndroidAppBundleMetaDataFile
-        Condition=" '$(AndroidPackageFormat)' == 'aab' And '$(_AndroidRuntime)' == 'NativeAOT' And '$(AndroidPackageNativeDebugSymbols)' == 'true' And '%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)' != '' And Exists('%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)') "
+        Condition=" '$(AndroidPackageFormat)' == 'aab' And '$(_AndroidRuntime)' == 'NativeAOT' And '$(_AndroidPackageNativeDebugSymbols)' == 'true' And '%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)' != '' And Exists('%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)') "
         Include="com.android.tools.build.debugsymbols/%(ResolvedFileToPublish._AndroidNativeAotAbi)/lib$(TargetName).so.dbg:%(ResolvedFileToPublish._AndroidNativeAotDebugSymbols)"
     />
     <_AndroidBundleConfigurationFileInput
@@ -2118,7 +2118,7 @@ because xbuild doesn't support framework reference assemblies.
       Directories="@(DSODirectoriesToDelete)" />
 
   <CollectCoreClrDebugSymbols
-      Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(AndroidPackageNativeDebugSymbols)' == 'true' "
+      Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(_AndroidPackageNativeDebugSymbols)' == 'true' "
       NativeFiles="@(_AndroidNativeFilesToAddToArchive)"
       FrameworkNativeLibraries="@(FrameworkNativeLibrary)"
       IntermediateOutputPath="$(IntermediateOutputPath)"
@@ -2129,7 +2129,7 @@ because xbuild doesn't support framework reference assemblies.
 
   <ItemGroup>
     <FileWrites Include="$(IntermediateOutputPath)native-debug-symbols\*\*.so.dbg"
-        Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(AndroidPackageNativeDebugSymbols)' == 'true' " />
+        Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(_AndroidPackageNativeDebugSymbols)' == 'true' " />
   </ItemGroup>
 
   <BuildAppBundle
@@ -2628,7 +2628,7 @@ because xbuild doesn't support framework reference assemblies.
     <!-- When following the naming convention for stamp files, this target handles FileWrites -->
     <FileWrites Include="$(_AndroidStampDirectory)*.stamp" />
     <FileWrites Include="$(IntermediateOutputPath)native-debug-symbols\*\*.so.dbg"
-        Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(AndroidPackageNativeDebugSymbols)' == 'true' " />
+        Condition=" '$(AndroidPackageFormat)' == 'aab' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(_AndroidPackageNativeDebugSymbols)' == 'true' " />
   </ItemGroup>
 </Target>
 
