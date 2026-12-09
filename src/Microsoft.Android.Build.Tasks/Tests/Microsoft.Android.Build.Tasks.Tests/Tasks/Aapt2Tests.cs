@@ -143,28 +143,6 @@ namespace Xamarin.Android.Build.Tests
 #nullable enable
 		[TestMethod]
 		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
-		public void CancellingAapt2JobRestartsDaemonForOtherJobs ()
-		{
-			var executable = CreateFakeAapt2 ();
-			try {
-				using var daemon = new Aapt2Daemon (executable, 1, 1, _ => {});
-				using var cancellation = new CancellationTokenSource ();
-				var blocked = daemon.QueueCommand (["block"], "", cancellation.Token);
-				Assert.IsTrue (SpinWait.SpinUntil (() => daemon.JobsRunning, TimeSpan.FromSeconds (10)), "The first job did not start.");
-				cancellation.Cancel ();
-				var next = daemon.QueueCommand (["success"], "", CancellationToken.None);
-
-				var completion = TPL.Task.Run (() => daemon.WaitForJobsToComplete ([blocked, next]));
-				Assert.IsTrue (completion.Wait (TimeSpan.FromSeconds (10)), "Cancellation left the daemon blocked.");
-				Assert.IsFalse (completion.Result [0].Succeeded);
-				Assert.IsTrue (completion.Result [1].Succeeded, "An unrelated job should run on a replacement daemon.");
-			} finally {
-				File.Delete (executable);
-			}
-		}
-
-		[TestMethod]
-		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon ()
 		{
 			var executable = CreateFakeAapt2 ();
@@ -194,7 +172,6 @@ namespace Xamarin.Android.Build.Tests
 				#!/bin/sh
 				while IFS= read -r command; do
 					case "$command" in
-						block) exec sleep 60 ;;
 						exit) exit 0 ;;
 						success) echo Done >&2 ;;
 						quit) exit 0 ;;

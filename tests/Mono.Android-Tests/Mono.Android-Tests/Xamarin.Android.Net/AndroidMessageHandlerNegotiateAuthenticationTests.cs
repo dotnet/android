@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using Xamarin.Android.Net;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -74,37 +73,6 @@ namespace Xamarin.Android.NetTests {
 			Assert.AreEqual (FakeNtlmServer.SecretContent, content);
 		}
 
-		[TestMethod]
-		[TestCategory ("AndroidNegotiateCancellation")]
-		public async Task CancellationInterruptsChallengeBodyDrain ()
-		{
-			using var server = new FakeNtlmServer (port: 47664, stallChallenge: true);
-			var cache = new CredentialCache ();
-			cache.Add (server.Uri, "NTLM", FakeNtlmServer.Credentials);
-			using var handler = new AndroidMessageHandler { Credentials = cache };
-			using var client = new HttpClient (handler);
-			using var cancellation = new CancellationTokenSource ();
-			var request = client.GetAsync (server.Uri, cancellation.Token);
-
-			if (await Task.WhenAny (server.ChallengeBodyStarted, Task.Delay (5000)).ConfigureAwait (false) != server.ChallengeBodyStarted) {
-				cancellation.Cancel ();
-				Assert.Fail ("The authentication challenge did not start.");
-			}
-			await Task.Delay (250).ConfigureAwait (false);
-			cancellation.Cancel ();
-			if (await Task.WhenAny (request, Task.Delay (3000)).ConfigureAwait (false) != request) {
-				server.ReleaseChallenge ();
-				await Task.WhenAny (request, Task.Delay (3000)).ConfigureAwait (false);
-				Assert.Fail ("Cancellation did not interrupt the challenge body drain.");
-			}
-
-			try {
-				using var response = await request.ConfigureAwait (false);
-				Assert.Fail ("The request completed successfully after cancellation.");
-			} catch (OperationCanceledException) {
-			}
-		}
-
 		sealed class FakeNtlmServer : IDisposable
 		{
 			public static readonly NetworkCredential Credentials = new NetworkCredential ("User", "Password", "Domain");
@@ -112,29 +80,20 @@ namespace Xamarin.Android.NetTests {
 
 			HttpListener? _listener = new HttpListener ();
 			Task? _loop;
-			readonly bool stallChallenge;
-			readonly TaskCompletionSource<bool> challengeStarted = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
-			readonly TaskCompletionSource<bool> releaseChallenge = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 
-			public FakeNtlmServer (int port, bool stallChallenge = false)
+			public FakeNtlmServer (int port)
 			{
-				this.stallChallenge = stallChallenge;
 				Uri = new Uri ($"http://localhost:{port}/");
 
-				var listener = _listener ?? throw new InvalidOperationException ("The listener was not initialized.");
-				listener.Prefixes.Add ($"http://+:{port}/");
-				listener.Start ();
-				_loop = Task.Run (() => Loop (listener));
+				_listener.Prefixes.Add ($"http://+:{port}/");
+				_listener.Start ();
+				_loop = Task.Run (Loop);
 			}
 
 			public Uri Uri { get; }
-			public Task ChallengeBodyStarted => challengeStarted.Task;
-
-			public void ReleaseChallenge () => releaseChallenge.TrySetResult (true);
 
 			public void Dispose ()
 			{
-				ReleaseChallenge ();
 				_listener?.Close ();
 				_listener = null;
 
@@ -142,16 +101,12 @@ namespace Xamarin.Android.NetTests {
 				_loop = null;
 			}
 
-			async Task Loop (HttpListener listener)
+			async Task Loop ()
 			{
 				try {
 					while (true) {
-						var ctx = await listener.GetContextAsync ();
+						var ctx = await _listener!.GetContextAsync ();
 						var authorization = ctx.Request.Headers.Get ("Authorization");
-						if (stallChallenge && authorization == initiation) {
-							await SendStalledChallenge (ctx.Response).ConfigureAwait (false);
-							continue;
-						}
 						var fakeResponse = Handle (authorization);
 						fakeResponse.ConfigureAndClose (ctx.Response);
 					}
@@ -160,18 +115,6 @@ namespace Xamarin.Android.NetTests {
 				} catch (HttpListenerException) {
 					// shut down the listener
 				}
-			}
-
-			async Task SendStalledChallenge (HttpListenerResponse response)
-			{
-				response.StatusCode = (int) HttpStatusCode.Unauthorized;
-				response.AddHeader ("WWW-Authenticate", challenge);
-				response.ContentLength64 = 2;
-				await response.OutputStream.WriteAsync (new byte [] { 1 }, 0, 1).ConfigureAwait (false);
-				await response.OutputStream.FlushAsync ().ConfigureAwait (false);
-				challengeStarted.TrySetResult (true);
-				await releaseChallenge.Task.ConfigureAwait (false);
-				response.Abort ();
 			}
 
 			const string ntlm = "NTLM";

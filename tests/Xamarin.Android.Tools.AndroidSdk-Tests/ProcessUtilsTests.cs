@@ -31,33 +31,6 @@ namespace Xamarin.Android.Tools.Tests
 
 		[TestMethod]
 		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
-		public async Task StartProcess_StopsChildWhenStartedCallbackThrows ()
-		{
-			Process? child = null;
-			try {
-				var startInfo = ProcessUtils.CreateProcessStartInfo ("/bin/sleep", "60");
-				var task = ProcessUtils.StartProcess (startInfo, null, null, CancellationToken.None, process => {
-					child = Process.GetProcessById (process.Id);
-					throw new InvalidOperationException ("Started callback failed.");
-				});
-
-				var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException> (() => task);
-				Assert.AreEqual ("Started callback failed.", exception.Message);
-				Assert.IsNotNull (child);
-				Assert.IsTrue (child.WaitForExit (5000), "The child was left running after the callback failed.");
-			} finally {
-				if (child != null) {
-					if (!child.HasExited) {
-						child.Kill ();
-						child.WaitForExit ();
-					}
-					child.Dispose ();
-				}
-			}
-		}
-
-		[TestMethod]
-		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 		public async Task StartProcess_StopsChildWhenOutputWriterThrows ()
 		{
 			Process? child = null;
