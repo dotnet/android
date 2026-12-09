@@ -187,7 +187,7 @@ namespace Xamarin.Android.RuntimeTests {
 
 		[TestMethod]
 		[TestCategory ("NativeAOTIgnore")] // NativeAOT has very limited stack traces
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally inspects trim-unsafe stack trace metadata.")]
 		public void InnerExceptionIsSet ()
 		{
 			var ex = CreateThrownException ();
@@ -196,7 +196,7 @@ namespace Xamarin.Android.RuntimeTests {
 			using var source = new Java.Lang.Throwable ("detailMessage", proxy);
 			using var alias  = new Java.Lang.Throwable (source.Handle, JniHandleOwnership.DoNotTransfer);
 
-			CompareStackTraces (ex, proxy);
+			ExceptionTestHelpers.CompareStackTraces (ex, proxy);
 			Assert.AreEqual ("detailMessage", alias.Message);
 			Assert.AreSame (ex, alias.InnerException);
 		}
@@ -232,8 +232,11 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
+	}
+
+	static class ExceptionTestHelpers {
 		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
-		void CompareStackTraces (Exception ex, Java.Lang.Throwable throwable)
+		internal static void CompareStackTraces (Exception ex, Java.Lang.Throwable throwable)
 		{
 			var managedTrace = new StackTrace (ex, fNeedFileInfo: true);
 			StackFrame[] managedFrames = managedTrace.GetFrames ();

@@ -11,7 +11,7 @@ namespace System.Text.JsonTests {
 	public class JsonSerializerTest {
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe JSON serialization.")]
 		public void Serialize ()
 		{
 			if (RuntimeFeature.IsDynamicCodeSupported) {
@@ -23,7 +23,7 @@ namespace System.Text.JsonTests {
 		}
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe JSON deserialization.")]
 		public void Deserialize ()
 		{
 			if (RuntimeFeature.IsDynamicCodeSupported) {

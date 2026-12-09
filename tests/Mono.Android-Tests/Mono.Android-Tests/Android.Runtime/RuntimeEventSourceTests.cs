@@ -18,6 +18,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Android.RuntimeTests
 {
 	[TestClass]
+	[TestCategory ("NativeAOTIgnore")]
 	public class RuntimeEventSourceTests
 	{
 		readonly TestContext testContext;

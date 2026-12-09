@@ -19,18 +19,12 @@
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings.
-         MSTest's generated test registry calls [RequiresUnreferencedCode] test methods directly, so the analyzer reports IL2026 there too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026</WarningsNotAsErrors>
-    <!-- Global MSBuildTreatWarningsAsErrors promotes ILLink/ILC/PostTrimmingPipeline task warnings even when
-         ILLinkTreatWarningsAsErrors and IlcTreatWarningsAsErrors are false. Keep the expected aggregate
-         trim warnings (IL2104) and intentional AppDomain.CreateDomain() coverage (XA2000) visible as
-         warnings while preserving WarningsNotAsErrors. -->
-    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);IL2104;XA2000</MSBuildWarningsNotAsErrors>
-    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
-    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings. -->
+    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --link-attributes "$(MSBuildThisFileDirectory)ILLink.LinkAttributes.xml"</_ExtraTrimmerArgs>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
-    <EventSourceSupport>true</EventSourceSupport>
+    <EventSourceSupport Condition=" '$(PublishAot)' != 'true' ">true</EventSourceSupport>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
@@ -67,7 +61,7 @@
     <!-- Trimmer switches required for tests -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(TrimMode)' == 'full'">true</JsonSerializerIsReflectionEnabledByDefault>
     <_DefaultValueAttributeSupport Condition="'$(TrimMode)' == 'full'">true</_DefaultValueAttributeSupport>
-    <StartupHookSupport>true</StartupHookSupport>
+    <StartupHookSupport Condition=" '$(PublishAot)' != 'true' ">true</StartupHookSupport>
   </PropertyGroup>
 
   <ItemGroup>

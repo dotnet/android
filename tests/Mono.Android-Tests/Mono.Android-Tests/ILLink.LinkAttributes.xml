@@ -1,0 +1,38 @@
+<linker>
+  <assembly fullname="MSTestAdapter.PlatformServices">
+    <type fullname="Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TypeCache">
+      <method name="GetProviderDiscoveryReferences">
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+          <argument>Trimming</argument>
+          <argument>IL2026</argument>
+          <property name="Justification">Provider discovery is intentionally unavailable in this source-generated test application.</property>
+        </attribute>
+      </method>
+    </type>
+  </assembly>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.ComponentModel.DefaultValueAttribute">
+      <method signature="System.Void .ctor(System.Type,System.String)">
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+          <argument>Trimming</argument>
+          <argument>IL2026</argument>
+          <property name="Justification">The XML serializer test intentionally exercises TypeConverter support.</property>
+        </attribute>
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+          <argument>Trimming</argument>
+          <argument>IL2067</argument>
+          <property name="Justification">The XML serializer test intentionally exercises TypeConverter support.</property>
+        </attribute>
+      </method>
+    </type>
+    <type fullname="System.StartupHookProvider">
+      <method signature="System.Void ProcessStartupHooks(System.String)">
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+          <argument>Trimming</argument>
+          <argument>IL2026</argument>
+          <property name="Justification">Startup hooks are intentionally enabled and covered by this test application.</property>
+        </attribute>
+      </method>
+    </type>
+  </assembly>
+</linker>
