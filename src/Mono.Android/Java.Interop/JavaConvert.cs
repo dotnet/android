@@ -358,26 +358,19 @@ namespace Java.Interop {
 			[DynamicallyAccessedMembers (Constructors)]
 			Type? targetType = null)
 		{
-			JniHandleOwnership transfer;
-			if ((options & DisposeSource) != DisposeSource) {
-				transfer = JniHandleOwnership.DoNotTransfer;
-			} else {
-				transfer = reference.Type switch {
-					JniObjectReferenceType.Local => JniHandleOwnership.TransferLocalRef,
-					JniObjectReferenceType.Global => JniHandleOwnership.TransferGlobalRef,
-					_ => JniHandleOwnership.DoNotTransfer,
-				};
-			}
-
-			unsafe {
-				// SAFETY: the value manager supplies this live typed reference and ownership options;
-				// transfer is derived from its actual local/global kind, and conversion finishes before reference is cleared.
-				var value = FromJniHandle (reference.Handle, transfer, targetType);
-				if (transfer != JniHandleOwnership.DoNotTransfer) {
-					reference = default;
+			// Conversion borrows the handle, and this method alone releases it, so the caller's reference is
+			// cleared exactly when it is released, even if conversion throws after reading it.
+			bool dispose = (options & DisposeSource) == DisposeSource &&
+				reference.Type is JniObjectReferenceType.Local or JniObjectReferenceType.Global;
+			try {
+				unsafe {
+					// SAFETY: the value manager supplies this live typed reference, which stays valid until the finally below.
+					return FromJniHandle (reference.Handle, JniHandleOwnership.DoNotTransfer, targetType);
 				}
-
-				return value;
+			} finally {
+				if (dispose) {
+					JniObjectReference.Dispose (ref reference);
+				}
 			}
 		}
 
