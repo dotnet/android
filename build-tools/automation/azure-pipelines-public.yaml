@@ -214,6 +214,8 @@ stages:
       # The build runs a .NET TaskHost test that requires MSBuild 18.7 or later.
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
+    variables:
+      PathSelectsMSBuildTests: $[ stageDependencies.classify_changes.classify.outputs['detect.RunMSBuildTests'] ]
     steps:
     - checkout: self
       submodules: recursive
@@ -223,6 +225,7 @@ stages:
       parameters:
         buildResultArtifactName: Build Results - Windows
         use1ESTemplate: false
+        selectTestsFromOutputs: ${{ not(parameters.forceFullValidation) }}
 
 # Linux Build Stage
 - stage: linux_build
@@ -264,6 +267,7 @@ stages:
         xaSourcePath: $(System.DefaultWorkingDirectory)/android
         nugetArtifactName: $(LinuxNuGetArtifactName)
         use1ESTemplate: false
+        selectTestsFromOutputs: ${{ not(parameters.forceFullValidation) }}
 
 # Package Tests Stage
 - ${{ if ne(variables.SkipTestStages, 'true') }}:
@@ -288,7 +292,9 @@ stages:
   - classify_changes
   - mac_build
   - linux_build
-  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'))
+  # Linux tests use the macOS SDK packs plus the Linux-built Microsoft.Android.Sdk.Linux pack,
+  # so they are skipped only when neither build's outputs select them.
+  condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), or(ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'), ne(dependencies.linux_build.outputs['linux_build_create_sdk_pack.select_tests.RunMSBuildTests'], 'false')))
   jobs:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
@@ -388,6 +394,7 @@ stages:
   dependsOn:
   - classify_changes
   - mac_build
+  # Both the macOS and Windows jobs test the macOS-built packs and test assemblies.
   condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'))
   jobs:
   - job: mac_msbuild_tests

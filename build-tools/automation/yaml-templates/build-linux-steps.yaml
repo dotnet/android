@@ -7,6 +7,9 @@ parameters:
   nugetArtifactName: $(LinuxNuGetArtifactName)
   makeMSBuildArgs: ''
   use1ESTemplate: true
+  # Trial: build the PR base first, then the PR incrementally, and select test
+  # stages from the build outputs that changed. See select-test-stages.cs.
+  selectTestsFromOutputs: false
 
 steps:
 # Detect whether a previous attempt of this job already published the Linux SDK
@@ -79,6 +82,13 @@ steps:
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
 
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
+    parameters:
+      xaSourcePath: ${{ parameters.xaSourcePath }}
+      buildCommand: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
+      condition: and(succeeded(), or(ne(variables['AlreadyBuiltLinuxSdk'], 'true'), ne(variables['AlreadyBuiltLinuxSdkSymbols'], 'true')))
+
 - script: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: make jenkins
@@ -87,6 +97,13 @@ steps:
   env:
     # The build agent never boots an emulator; skip the emulator and system image archives
     AndroidSdkInstallEmulator: false
+
+# A rerun that skips the build also emits no selection; consumers then run all tests.
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-from-outputs.yaml
+    parameters:
+      xaSourcePath: ${{ parameters.xaSourcePath }}
+      condition: and(succeeded(), or(ne(variables['AlreadyBuiltLinuxSdk'], 'true'), ne(variables['AlreadyBuiltLinuxSdkSymbols'], 'true')))
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

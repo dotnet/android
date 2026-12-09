@@ -4,6 +4,9 @@
 parameters:
   buildResultArtifactName: Build Results - Windows
   use1ESTemplate: true
+  # Trial: build the PR base first, then the PR incrementally, and select the
+  # smoke tests from the build outputs that changed. See select-test-stages.cs.
+  selectTestsFromOutputs: false
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -31,6 +34,14 @@ steps:
   parameters:
     xaSourcePath: $(System.DefaultWorkingDirectory)
 
+# Mirrors the Prepare Solution and Build Solution steps below.
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
+    parameters:
+      buildCommand: >-
+        dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -t:Prepare --no-restore &&
+        bin/$(XA.Build.Configuration)/dotnet/dotnet.exe build Microsoft.Android.slnx -t:BuildDotNet -c $(XA.Build.Configuration) -v:n
+
 - task: DotNetCoreCLI@2
   displayName: Prepare Solution
   retryCountOnTaskFailure: 1
@@ -57,6 +68,9 @@ steps:
     env:
       AndroidSdkInstallEmulator: false
 
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-from-outputs.yaml
+
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
     project: build-tools/create-packs/Microsoft.Android.Sdk.proj
@@ -78,6 +92,8 @@ steps:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
     testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+    # PathSelectsMSBuildTests is set by pipelines that classify changed paths.
+    condition: and(succeeded(), ne(variables['select_tests.RunMSBuildTests'], 'false'), ne(variables['PathSelectsMSBuildTests'], 'false'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
