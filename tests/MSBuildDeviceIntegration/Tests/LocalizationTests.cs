@@ -259,16 +259,31 @@ using System.Globalization;");
 
 		void EnsureDeviceReady ()
 		{
-			if (!IsDeviceAttached (refreshCachedValue: true)) {
-				RecoverDevice ("The device is not attached.");
-			} else if (!WaitForFrameworkReady (TimeSpan.FromSeconds (30), previousSystemServerPid: null, out string state)) {
-				RecoverDevice ($"The Android framework is not ready: {state}");
-			}
+			while (!IsDeviceReady (out string state))
+				RecoverDevice (state);
 
 			string debuggable = RunAdbCommand ("shell getprop ro.debuggable").Trim ();
 			if (debuggable != "1") {
 				Assert.Fail ("LocalizationTests need to use `su root` and this device does not support that feature. Try using an emulator.");
 			}
+		}
+
+		bool IsDeviceReady (out string state)
+		{
+			if (!IsDeviceAttached (refreshCachedValue: true)) {
+				state = "The device is not attached.";
+				return false;
+			}
+			if (!WaitForFrameworkReady (TimeSpan.FromSeconds (30), previousSystemServerPid: null, out state)) {
+				state = $"The Android framework is not ready: {state}";
+				return false;
+			}
+			if (!IsPackageManagerResponsive (out string diagnostic)) {
+				state = $"The Android package manager is not responsive: {diagnostic}";
+				return false;
+			}
+			state = "";
+			return true;
 		}
 
 		/// <summary>
@@ -299,30 +314,62 @@ using System.Globalization;");
 				Console.Out.WriteLine ("*** Could not read the device's boot ID before rebooting.");
 			}
 
-			string? adbTarget = Environment.GetEnvironmentVariable ("ADB_TARGET");
-			bool hasAdbTarget = !string.IsNullOrWhiteSpace (adbTarget);
-			string? selectedTarget = hasAdbTarget ? adbTarget?.Trim () : Environment.GetEnvironmentVariable ("ANDROID_SERIAL");
-			string harnessTarget = $"-s {HarnessEmulatorSerial}";
-			string expectedTarget = hasAdbTarget ? harnessTarget : HarnessEmulatorSerial;
-			if (string.IsNullOrEmpty (selectedTarget)) {
-				bool otherDeviceListed = GetListedDevices ().Any (serial => serial != HarnessEmulatorSerial);
-				Assert.IsFalse (otherDeviceListed, $"Cannot relaunch {HarnessEmulatorSerial} while other devices are attached without an explicit target. Recovery reason: {reason}");
-			} else {
-				Assert.AreEqual (expectedTarget, selectedTarget,
-					$"Cannot relaunch a device other than {HarnessEmulatorSerial}. Recovery reason: {reason}");
+			if (!TryGetEmulatorTarget (out string serial, out string avdName, out int emulatorPort))
+				Assert.Fail ($"Cannot identify the selected emulator to relaunch. Recovery reason: {reason}");
+			if (string.IsNullOrEmpty (Environment.GetEnvironmentVariable ("ADB_TARGET")) &&
+				string.IsNullOrEmpty (Environment.GetEnvironmentVariable ("ANDROID_SERIAL"))) {
+				bool otherDeviceListed = GetListedDevices ().Any (listedSerial => listedSerial != serial);
+				Assert.IsFalse (otherDeviceListed, $"Cannot relaunch {serial} while other devices are attached without an explicit target. Recovery reason: {reason}");
 			}
 
 			// An `offline` or hung emulator still owns its AVD, so RestartDevice could not launch a new instance.
 			// `emu kill` uses the emulator console, which works even when adbd is not responding.
-			RunAdbCommand (hasAdbTarget ? "emu kill" : $"{harnessTarget} emu kill", timeout: 60);
+			RunAdbCommand ("emu kill", timeout: 60);
 			bool emulatorStopped = false;
-			WaitFor (TimeSpan.FromSeconds (60), () => emulatorStopped = !GetListedDevices ().Contains (HarnessEmulatorSerial), intervalInMS: 1000);
-			Assert.IsTrue (emulatorStopped, $"{HarnessEmulatorSerial} is still listed after emu kill. Recovery reason: {reason}");
+			WaitFor (TimeSpan.FromSeconds (60), () => emulatorStopped = !GetListedDevices ().Contains (serial), intervalInMS: 1000);
+			Assert.IsTrue (emulatorStopped, $"{serial} is still listed after emu kill. Recovery reason: {reason}");
 
-			RestartDevice (requireNewEmulator: true);
-			AssertHasDevices ();
+			RestartDevice (requireNewEmulator: true, avdName: avdName, emulatorPort: emulatorPort);
+			Assert.IsTrue (GetListedDevices ().Contains (serial), $"{serial} was not restarted. Recovery reason: {reason}");
 			Assert.IsTrue (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state),
 				$"The Android framework did not start after restarting the emulator: {state}. Recovery reason: {reason}");
+		}
+
+		static bool TryGetEmulatorTarget (out string serial, out string avdName, out int emulatorPort)
+		{
+			serial = "";
+			avdName = "";
+			emulatorPort = 0;
+			string? adbTarget = Environment.GetEnvironmentVariable ("ADB_TARGET");
+			string? androidSerial = Environment.GetEnvironmentVariable ("ANDROID_SERIAL");
+			if (!string.IsNullOrWhiteSpace (adbTarget)) {
+				var targetParts = adbTarget.Split (new [] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+				for (int i = 0; i + 1 < targetParts.Length; i++) {
+					if (targetParts [i] == "-s") {
+						serial = targetParts [i + 1];
+						break;
+					}
+				}
+			}
+			if (serial.Length == 0 && !string.IsNullOrWhiteSpace (androidSerial))
+				serial = androidSerial;
+			if (serial.Length == 0) {
+				var (code, output, _) = RunAdbCommandWithExitCode ("get-serialno", timeout: 15);
+				if (code == 0)
+					serial = output.Trim ();
+			}
+			if (serial.Length == 0 && !IsDeviceAttached (refreshCachedValue: true))
+				serial = HarnessEmulatorSerial;
+			if (!serial.StartsWith ("emulator-", StringComparison.Ordinal) ||
+				!int.TryParse (serial.Substring ("emulator-".Length), out emulatorPort)) {
+				return false;
+			}
+
+			var (avdCode, avdOutput, _) = RunAdbCommandWithExitCode ("emu avd name", timeout: 15);
+			if (avdCode == 0) {
+				avdName = avdOutput.Split ('\n').Select (line => line.Trim ()).FirstOrDefault (line => line.Length > 0 && line != "OK") ?? "";
+			}
+			return avdName.Length > 0 || serial == HarnessEmulatorSerial;
 		}
 
 		static bool TryGetBootId (out Guid bootId)
@@ -333,12 +380,41 @@ using System.Globalization;");
 
 		static IEnumerable<string> GetListedDevices ()
 		{
-			var (code, output, error) = RunAdbCommandWithExitCode ("devices", timeout: 15);
+			string ext = Environment.OSVersion.Platform != PlatformID.Unix ? ".exe" : "";
+			string adb = Path.Combine (AndroidSdkPath, "platform-tools", "adb" + ext);
+			var (code, output, error) = RunProcessWithExitCode (adb, "devices", timeoutInSeconds: 15);
 			Assert.IsTrue (code == 0, $"Could not list devices ({code}): {output}{error}");
 			return output.Split ('\n').Where (line => line.Contains ('\t')).Select (line => line.Split ('\t', 2) [0]);
 		}
 
 		static string GetSystemServerPid () => RunAdbCommand ("shell pidof system_server", timeout: 15).Trim ();
+
+		static bool WaitForServicesStopped (TimeSpan timeout)
+		{
+			// `audioserver` is not stopped by `stop` on API 29 images.
+			var services = new [] { "netd", "surfaceflinger", "zygote", "zygote_secondary" };
+			var watch = Stopwatch.StartNew ();
+			while (true) {
+				bool allStopped = true;
+				foreach (var service in services) {
+					var remaining = timeout - watch.Elapsed;
+					if (remaining <= TimeSpan.Zero)
+						return false;
+					int commandTimeout = Math.Max (1, (int) Math.Ceiling (remaining.TotalSeconds));
+					var result = RunAdbCommandWithExitCode ($"shell getprop init.svc.{service}", timeout: commandTimeout);
+					if (result.code != 0 || (result.stdOutput.Trim () != "" && result.stdOutput.Trim () != "stopped")) {
+						allStopped = false;
+						break;
+					}
+				}
+				if (allStopped)
+					return true;
+				var remainingTime = timeout - watch.Elapsed;
+				if (remainingTime <= TimeSpan.Zero)
+					return false;
+				Thread.Sleep (remainingTime < TimeSpan.FromSeconds (1) ? remainingTime : TimeSpan.FromSeconds (1));
+			}
+		}
 
 		/// <summary>
 		/// When <paramref name="previousSystemServerPid"/> is set, also requires a new system_server that has
@@ -407,40 +483,8 @@ using System.Globalization;");
 				bool servicesStopped = false;
 				try {
 					var stopResult = RunAdbCommandWithExitCode ("shell su root stop");
-					if (stopResult.code == 0) {
-						var timeout = TimeSpan.FromSeconds (30);
-						var watch = Stopwatch.StartNew ();
-						// `audioserver` is not stopped by `stop` on API 29 images.
-						var services = new [] { "netd", "surfaceflinger", "zygote", "zygote_secondary" };
-						while (watch.Elapsed < timeout) {
-							bool allStopped = true;
-							foreach (var service in services) {
-								var remaining = timeout - watch.Elapsed;
-								if (remaining <= TimeSpan.Zero) {
-									allStopped = false;
-									break;
-								}
-								int commandTimeout = Math.Max (1, (int) Math.Ceiling (remaining.TotalSeconds));
-								var result = RunAdbCommandWithExitCode ($"shell getprop init.svc.{service}", timeout: commandTimeout);
-								if (result.code != 0) {
-									allStopped = false;
-									break;
-								}
-								var state = result.stdOutput.Trim ();
-								if (state != "" && state != "stopped") {
-									allStopped = false;
-									break;
-								}
-							}
-							if (allStopped) {
-								servicesStopped = true;
-								break;
-							}
-							var remainingTime = timeout - watch.Elapsed;
-							if (remainingTime > TimeSpan.Zero)
-								Thread.Sleep (remainingTime < TimeSpan.FromMilliseconds (100) ? remainingTime : TimeSpan.FromMilliseconds (100));
-						}
-					}
+					if (stopResult.code == 0)
+						servicesStopped = WaitForServicesStopped (TimeSpan.FromSeconds (30));
 					// `stop` does not reset sys.boot_completed, so clear it to wait for the new boot.
 					RunAdbCommand ("shell su root setprop sys.boot_completed 0");
 				} finally {

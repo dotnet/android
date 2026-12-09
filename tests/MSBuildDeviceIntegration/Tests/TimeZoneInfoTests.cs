@@ -256,8 +256,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (timeZone, deviceTz, $"The command to set the device timezone to {timeZone} failed. Current device timezone is {deviceTz}");
 			ClearAdbLogcat ();
 			string startupId = Guid.NewGuid ().ToString ("N");
-			var (exitCode, output, error) = RunAdbCommandWithExitCode ($"shell am start -S -n \"{proj.PackageName}/{proj.JavaPackageName}.MainActivity\" --es startupId {startupId}");
-			Assert.IsTrue (exitCode == 0 && output.Contains ("Starting: Intent { cmp="), $"Attempt to start activity failed with: {output}{error}");
+			StartActivityAndAssert (proj, new Dictionary<string, string> { ["startupId"] = startupId });
 
 			const string logcatSearchString = "TimeZoneInfoTests.TimeZoneInfo=";
 			string startupMarker = $"; StartupId={startupId}";

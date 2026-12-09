@@ -316,13 +316,22 @@ namespace Xamarin.Android.Build.Tests
 			return sdkVersion;
 		}
 
-		public static void RestartDevice (bool requireNewEmulator = false)
+		public static void RestartDevice (bool requireNewEmulator = false, string? avdName = null, int? emulatorPort = null)
 		{
 			Console.Out.WriteLine ($"Trying to restart Emulator");
 			// shell out to msbuild and start the emulator again
 			var dotnet = new DotNetCLI (Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Tests", "Xamarin.Android.Build.Tests", "Emulator.csproj"));
 			dotnet.ProjectDirectory = XABuildPaths.TestAssemblyOutputDirectory;
-			if (!dotnet.Build ("AcquireAndroidTarget", parameters: new string[] { "TestAvdForceCreation=false", $"Configuration={XABuildPaths.Configuration}", $"RequireNewEmulator={requireNewEmulator}" })) {
+			var parameters = new List<string> {
+				"TestAvdForceCreation=false",
+				$"Configuration={XABuildPaths.Configuration}",
+				$"RequireNewEmulator={requireNewEmulator}",
+			};
+			if (!string.IsNullOrEmpty (avdName))
+				parameters.Add ($"TestAvdName={avdName}");
+			if (emulatorPort.HasValue)
+				parameters.Add ($"_AdbEmulatorPort={emulatorPort.Value}");
+			if (!dotnet.Build ("AcquireAndroidTarget", parameters: parameters.ToArray ())) {
 				bool isTransient = dotnet.LastBuildOutput.Any (line =>
 					line.Contains ("did not finish launching", StringComparison.OrdinalIgnoreCase) ||
 					line.Contains ("Emulator failed to start", StringComparison.OrdinalIgnoreCase) ||
@@ -355,9 +364,17 @@ namespace Xamarin.Android.Build.Tests
 			return RunAdbCommand ($"shell setprop {propName} \"''\"");
 		}
 
+		static string GetAdbStartActivityCommand (string activity, IReadOnlyDictionary<string, string>? extras)
+		{
+			string extraArguments = extras is null
+				? ""
+				: string.Join ("", extras.Select (extra => $" --es '{extra.Key.Replace ("'", "'\\''")}' '{extra.Value.Replace ("'", "'\\''")}'"));
+			return $"shell am start -S -n '{activity.Replace ("'", "'\\''")}'{extraArguments}";
+		}
+
 		protected static string AdbStartActivity (string activity)
 		{
-			return RunAdbCommand ($"shell am start -S -n \"{activity}\"");
+			return RunAdbCommand (GetAdbStartActivityCommand (activity, extras: null));
 		}
 
 		protected static void RunProjectAndAssert (XamarinAndroidApplicationProject proj, ProjectBuilder builder, string logName = "run.log", Dictionary<string, string> environmentVariables = null, bool doNotCleanupOnUpdate = false, string [] parameters = null)
@@ -366,10 +383,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.RunTarget (proj, "Run", doNotCleanupOnUpdate: doNotCleanupOnUpdate, parameters: parameters, environmentVariables: environmentVariables), "Project should have run.");
 		}
 
-		protected static void StartActivityAndAssert (XamarinAndroidApplicationProject proj)
+		protected static void StartActivityAndAssert (XamarinAndroidApplicationProject proj, IReadOnlyDictionary<string, string>? extras = null)
 		{
-			var result = AdbStartActivity ($"{proj.PackageName}/{proj.JavaPackageName}.MainActivity");
-			Assert.IsTrue (result.Contains ("Starting: Intent { cmp="), $"Attempt to start activity failed with:\n{result}");
+			string activity = $"{proj.PackageName}/{proj.JavaPackageName}.MainActivity";
+			var (exitCode, output, error) = RunAdbCommandWithExitCode (GetAdbStartActivityCommand (activity, extras));
+			Assert.IsTrue (exitCode == 0 && output.Contains ("Starting: Intent { cmp="), $"Attempt to start activity failed with: {output}{error}");
 		}
 
 		protected TimeSpan ProfileFor (Func<bool> func, TimeSpan? timeout = null)
