@@ -42,12 +42,6 @@
     <Exec Command="&quot;$(KotlinCPath)&quot; @(TestKotlinJar->'%(Identity)', ' ') -d &quot;kotlin&quot;" />
   </Target>
 
-  <!--
-      Build the real Kotlin/Gradle fixture in kotlin-gradle\. The shared
-      target file is also imported by generator-Tests, which embeds the
-      same .class files.
-  -->
-
   <Target Name="BuildJar"
       AfterTargets="BuildClasses"
       Inputs="@(_BuildClassOutputs)"

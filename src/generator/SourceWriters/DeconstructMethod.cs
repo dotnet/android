@@ -117,6 +117,10 @@ namespace generator.SourceWriters
 				Body.Add ($"{names [i]} = {components [i].Access};");
 			}
 
+			var getters = components.Select (c => c.Getter).ToArray ();
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, getters.FirstOrDefault (g => g.IsDeprecatedError), opt);
+			SourceWriterExtensions.AddExperimental (Attributes, getters);
+
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (klass, opt) && components.Any (c =>
 				SourceWriterExtensions.WillEmitObsolete (c.Getter.Deprecated, opt, deprecatedSince: c.Getter.DeprecatedSince) ||
 				SourceWriterExtensions.ReferencesObsoleteType (c.Getter, opt));
