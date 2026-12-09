@@ -19,7 +19,8 @@
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings. -->
+         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings.
+         External framework/adapter warnings are annotated at exact members by ILLink.LinkAttributes.xml. -->
     <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --link-attributes "$(MSBuildThisFileDirectory)ILLink.LinkAttributes.xml"</_ExtraTrimmerArgs>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>

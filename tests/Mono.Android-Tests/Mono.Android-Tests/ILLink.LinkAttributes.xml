@@ -1,11 +1,17 @@
 <linker>
+  <!--
+    Test-method discovery is source-generated. MSTest's adapter still retains this
+    reflection-based referenced-assembly fixture-provider path. Follow up with
+    MSTest/upstream to make fixture-provider discovery source-generated as well;
+    this application does not use that feature.
+  -->
   <assembly fullname="MSTestAdapter.PlatformServices">
     <type fullname="Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TypeCache">
       <method name="GetProviderDiscoveryReferences">
         <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
           <argument>Trimming</argument>
           <argument>IL2026</argument>
-          <property name="Justification">Provider discovery is intentionally unavailable in this source-generated test application.</property>
+          <property name="Justification">This source-generated test application does not use referenced-assembly fixture providers; the reflection path remains in the MSTest adapter.</property>
         </attribute>
       </method>
     </type>
@@ -25,6 +31,11 @@
         </attribute>
       </method>
     </type>
+    <!--
+      Startup hooks are an intentional CoreCLR-only trim-unsafe test feature.
+      Keep the feature switch and startup hook registration covered without
+      promoting either the project-owned call or the BCL implementation warning.
+    -->
     <type fullname="System.StartupHookProvider">
       <method signature="System.Void ProcessStartupHooks(System.String)">
         <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
