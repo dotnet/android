@@ -31,6 +31,8 @@
     <DefineConstants Condition=" '$(IsUnstableVersion)' == 'True' ">$(DefineConstants);ANDROID_UNSTABLE</DefineConstants>
     <OutputPath>$(_MonoAndroidNETDefaultOutDir)</OutputPath>
 
+    <!-- Allow PublicApiAnalyzers to be turned off -->
+    <RunAnalyzers Condition=" '$(DisableApiCompatibilityCheck)' == 'True' and '$(RunningOnCI)' != 'true' and '$(RunAnalyzersDuringBuild)' != 'true' ">false</RunAnalyzers>
     <!-- Analyzers make each local rebuild much slower; CI always runs them. Opt in locally with -p:RunAnalyzersDuringBuild=true -->
     <RunAnalyzersDuringBuild Condition=" '$(RunningOnCI)' == 'true' ">true</RunAnalyzersDuringBuild>
     <RunAnalyzersDuringBuild Condition=" '$(RunAnalyzersDuringBuild)' == '' ">false</RunAnalyzersDuringBuild>
