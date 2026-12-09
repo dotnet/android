@@ -1,3 +1,6 @@
+parameters:
+  gradleUserHome: ''
+
 steps:
 - powershell: |
     $ErrorActionPreference = 'SilentlyContinue'
@@ -7,24 +10,27 @@ steps:
     Stop-Process -Name $procsToKill -PassThru
     Write-Host "Running processes that should have been killed:"
     Get-Process -Name $procsToKill
-    # Release Gradle's byte-range cache locks before the post-job Cache@2 save.
-    $gradleCleanupErrors = @()
-    $gradleDaemons = Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors |
-      Where-Object { $_.CommandLine -match '(?:^|\s)org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon(?:\s|$)' }
-    foreach ($daemon in $gradleDaemons) {
-      $currentDaemon = Get-CimInstance Win32_Process -Filter "ProcessId = $($daemon.ProcessId)" -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
-      if ($null -eq $currentDaemon -or $currentDaemon.Name -ne 'java.exe' -or $currentDaemon.CommandLine -notmatch '(?:^|\s)org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon(?:\s|$)') {
-        continue
+    $gradleUserHome = "${{ parameters.gradleUserHome }}"
+    if ($gradleUserHome) {
+      $gradleHomePattern = [Regex]::Escape($gradleUserHome)
+      $gradleCleanupErrors = @()
+      $gradleDaemons = Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors |
+        Where-Object { $_.CommandLine -match '(?:^|\s)org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon(?:\s|$)' -and $_.CommandLine -match $gradleHomePattern }
+      foreach ($daemon in $gradleDaemons) {
+        $currentDaemon = Get-CimInstance Win32_Process -Filter "ProcessId = $($daemon.ProcessId)" -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
+        if ($null -eq $currentDaemon -or $currentDaemon.Name -ne 'java.exe' -or $currentDaemon.CommandLine -notmatch '(?:^|\s)org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon(?:\s|$)' -or $currentDaemon.CommandLine -notmatch $gradleHomePattern) {
+          continue
+        }
+        $process = Get-Process -Id $daemon.ProcessId -ErrorAction SilentlyContinue
+        if ($null -ne $process) {
+          Write-Host "Stopping Gradle daemon PID $($daemon.ProcessId)"
+          $process | Stop-Process -Force -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
+          $process | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
+        }
       }
-      $process = Get-Process -Id $daemon.ProcessId -ErrorAction SilentlyContinue
-      if ($null -ne $process) {
-        Write-Host "Stopping Gradle daemon PID $($daemon.ProcessId)"
-        $process | Stop-Process -Force -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
-        $process | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue -ErrorVariable +gradleCleanupErrors
+      foreach ($cleanupError in $gradleCleanupErrors) {
+        Write-Warning "Gradle daemon cleanup failed: $cleanupError"
       }
-    }
-    foreach ($cleanupError in $gradleCleanupErrors) {
-      Write-Warning "Gradle daemon cleanup failed: $cleanupError"
     }
   displayName: kill leftover processes
   ignoreLASTEXITCODE: true

@@ -78,6 +78,7 @@ steps:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
     testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+    gradleUserHome: $(GRADLE_USER_HOME)
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
