@@ -60,7 +60,7 @@ namespace Xamarin.Android.Tools.Bytecode
 					// Do fixups valid for both classes and modules
 					// (We pass "class_metadata" even though it's sometimes null because it's
 					// used for generic type resolution if available for class types)
-					FixupJavaMethods (c.Methods);
+					FixupJavaMethods (c, metadata);
 
 					if (metadata.Functions != null) {
 						// We work from Java methods to Kotlin metadata because they aren't a 1:1 relation
@@ -288,13 +288,25 @@ namespace Xamarin.Android.Tools.Bytecode
 			return existing;
 		}
 
-		static void FixupJavaMethods (Methods methods)
+		static void FixupJavaMethods (ClassFile klass, KotlinFile metadata)
 		{
+			var methods = klass.Methods;
 			// We do the following method level fixups here because we can operate on all methods,
 			// not just ones that have corresponding Kotlin metadata, like FixupFunction does.
 
-			// Hide Kotlin generated methods like "add-impl" that aren't intended for end users
-			foreach (var method in methods.Where (m => m.IsPubliclyVisible && m.Name.IndexOf ("-impl", StringComparison.Ordinal) >= 0)) {
+			// Keep only source-declared value-class members, not compiler helpers or companion bridges.
+			foreach (var method in methods.Where (m => m.IsPubliclyVisible &&
+				(m.Name.IndexOf ("-impl", StringComparison.Ordinal) >= 0 ||
+				 (klass.KotlinInlineClassUnderlyingJniType != null && m.AccessFlags.HasFlag (MethodAccessFlags.Static) && m.Name.Contains ('-'))))) {
+				// Value-class members also use `-impl`. Keep only exact source declarations,
+				// not boxing, equality, constructors, default-argument or other compiler helpers.
+				if (klass.KotlinInlineClassUnderlyingJniType != null &&
+				    (metadata.Functions?.Any (f => !f.Flags.HasFlag (KotlinFunctionFlags.Synthesized) &&
+					     f.JvmName == method.Name && f.JvmSignature == method.Descriptor) == true ||
+				     metadata.Properties?.Any (p =>
+					     (p.GetterJvmName == method.Name && p.GetterJvmSignature == method.Descriptor) ||
+					     (p.SetterJvmName == method.Name && p.SetterJvmSignature == method.Descriptor)) == true))
+					continue;
 				Log.Debug ($"Kotlin: Hiding implementation method {method.DeclaringType?.ThisClass.Name.Value} - {method.Name}");
 				method.AccessFlags = MethodAccessFlags.Private;
 			}
@@ -379,13 +391,16 @@ namespace Xamarin.Android.Tools.Bytecode
 
 			// The extension receiver (e.g. `fun Dp.coerceAtLeast()`) is the first Java parameter
 			if (metadata.ReceiverType != null && start > 0) {
-				java_parameters [0].KotlinNotNull = IsNotNullReference (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
-				java_parameters [0].KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReceiverType.ClassName, java_parameters [0].Type.TypeSignature, inlineClasses);
-				java_parameters [0].KotlinFunctionType = GetFunctionType (metadata.ReceiverType, java_parameters [0].Type.BinaryName);
+				var receiver = java_parameters [IsInlineClassMember (method) ? 1 : 0];
+				receiver.KotlinNotNull = IsNotNullReference (metadata.ReceiverType, receiver.Type.BinaryName);
+				receiver.KotlinInlineClassJniType = GetInlineClassJniType (metadata.ReceiverType.ClassName, receiver.Type.TypeSignature, inlineClasses);
+				receiver.KotlinFunctionType = GetFunctionType (metadata.ReceiverType, receiver.Type.BinaryName);
 				// With `start > 1`, the first parameter is a dispatch or context receiver, not the extension receiver.
 				method.KotlinExtension = start == 1 && IsStaticExtension (method, metadata.ReceiverType);
 				if (method.KotlinExtension)
 					method.KotlinExtensionReceiverType = GetKotlinType (java_parameters [0].Type.TypeSignature, metadata.ReceiverType.ClassName);
+				else if (IsInlineClassMember (method))
+					receiver.KotlinType = GetKotlinType (receiver.Type.TypeSignature, metadata.ReceiverType.ClassName);
 			}
 
 			method.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, method.ReturnType.BinaryName);
@@ -585,9 +600,10 @@ namespace Xamarin.Android.Tools.Bytecode
 			// like "$this$toByteString", we change it to "obj" to be a bit nicer.
 			var param = method.GetParameters ();
 
-			if (param.Length > 0 && param [0].Name.StartsWith ("$this$", StringComparison.Ordinal)) {
-				Log.Debug ($"Kotlin: Renaming extension parameter {method.DeclaringType?.ThisClass.Name.Value} - {method.Name} - {param [0].Name} -> obj");
-				param [0].Name = "obj";
+			var index = IsInlineClassMember (method) ? 1 : 0;
+			if (param.Length > index && param [index].Name.StartsWith ("$this$", StringComparison.Ordinal)) {
+				Log.Debug ($"Kotlin: Renaming extension parameter {method.DeclaringType?.ThisClass.Name.Value} - {method.Name} - {param [index].Name} -> obj");
+				param [index].Name = "obj";
 			}
 		}
 
@@ -622,10 +638,10 @@ namespace Xamarin.Android.Tools.Bytecode
 				foreach (var method in new [] { getter, setter }) {
 					if (method is null)
 						continue;
-					var receiver_parameter = method.GetParameters () [0];
+					var receiver_parameter = method.GetParameters () [IsInlineClassMember (method) ? 1 : 0];
 					receiver_parameter.KotlinNotNull = IsNotNullReference (receiver, receiver_parameter.Type.BinaryName);
 					receiver_parameter.KotlinInlineClassJniType = GetInlineClassJniType (receiver.ClassName, receiver_parameter.Type.TypeSignature, inlineClasses);
-					method.KotlinExtension = IsStaticExtension (method, receiver);
+					method.KotlinExtension = !IsInlineClassMember (method) && IsStaticExtension (method, receiver);
 					if (method.KotlinExtension) {
 						method.KotlinExtensionReceiverType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
 					} else {
@@ -645,7 +661,7 @@ namespace Xamarin.Android.Tools.Bytecode
 			}
 
 			if (setter != null) {
-				var setter_parameter = setter.GetParameters () [metadata.ReceiverType is null ? 0 : 1];
+				var setter_parameter = setter.GetParameters () [(metadata.ReceiverType is null ? 0 : 1) + (IsInlineClassMember (setter) ? 1 : 0)];
 
 				if (setter_parameter.IsUnnamedParameter () || setter_parameter.Name == "<set-?>") {
 					Log.Debug ($"Kotlin: Renaming setter parameter {setter.DeclaringType?.ThisClass.Name.Value} - {setter.Name} - {setter_parameter.Name} -> value");
@@ -795,14 +811,19 @@ namespace Xamarin.Android.Tools.Bytecode
 					klass.Methods.Where (method => method.GetMethodNameWithoutUnsignedSuffix ().Equals ($"get{property.Name.Capitalize ()}", StringComparison.Ordinal));
 
 			possible_methods = possible_methods.Where (method =>
-					method.GetParameters ().Length == (property.ReceiverType is null ? 0 : 1) &&
-					(property.ReceiverType is null || TypesMatch (method.GetParameters () [0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
+					method.GetParameters ().Length == (property.ReceiverType is null ? 0 : 1) + (IsInlineClassMember (method) ? 1 : 0) &&
+					(property.ReceiverType is null || TypesMatch (method.GetParameters () [IsInlineClassMember (method) ? 1 : 0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
 					property.ReturnType != null &&
 					(property.GetterJvmSignature is null || method.Descriptor == property.GetterJvmSignature) &&
 					TypesMatch (method.ReturnType, property.ReturnType, kotlinClass, inlineClasses));
 
 			return possible_methods.FirstOrDefault ();
 		}
+
+		static bool IsInlineClassMember (MethodInfo method) =>
+			method.DeclaringType?.KotlinInlineClassUnderlyingJniType != null &&
+			method.AccessFlags.HasFlag (MethodAccessFlags.Static) &&
+			method.Name.Contains ('-');
 
 		static MethodInfo? FindJavaPropertySetter (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass, IDictionary<string, string> inlineClasses)
 		{
@@ -823,11 +844,11 @@ namespace Xamarin.Android.Tools.Bytecode
 
 			possible_methods = possible_methods.Where (method => 
 						property.ReturnType != null &&
-						method.GetParameters ().Length == (property.ReceiverType is null ? 1 : 2) &&
+						method.GetParameters ().Length == (property.ReceiverType is null ? 1 : 2) + (IsInlineClassMember (method) ? 1 : 0) &&
 						method.ReturnType.BinaryName == "V" &&
 						(property.SetterJvmSignature is null || method.Descriptor == property.SetterJvmSignature) &&
-						(property.ReceiverType is null || TypesMatch (method.GetParameters () [0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
-						TypesMatch (method.GetParameters () [property.ReceiverType is null ? 0 : 1].Type, property.ReturnType, kotlinClass, inlineClasses));
+						(property.ReceiverType is null || TypesMatch (method.GetParameters () [IsInlineClassMember (method) ? 1 : 0].Type, property.ReceiverType, kotlinClass, inlineClasses)) &&
+						TypesMatch (method.GetParameters () [(property.ReceiverType is null ? 0 : 1) + (IsInlineClassMember (method) ? 1 : 0)].Type, property.ReturnType, kotlinClass, inlineClasses));
 
 			return possible_methods.FirstOrDefault ();
 		}

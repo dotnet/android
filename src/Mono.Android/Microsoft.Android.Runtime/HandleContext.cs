@@ -25,6 +25,14 @@ internal struct HandleContext
 		get => componentIndex;
 		set => componentIndex = value;
 	}
+	// A peer keeps its control block while it is registered, so a context with another control block belongs to
+	// another peer. A zero control block on either side gives no answer, so it may belong.
+	public readonly bool MayBelongTo (IJavaPeerable peer)
+	{
+		IntPtr peerControlBlock = peer.JniObjectReferenceControlBlock;
+		return controlBlock == IntPtr.Zero || peerControlBlock == IntPtr.Zero || controlBlock == peerControlBlock;
+	}
+
 	public bool IsCollected
 	{
 		get
