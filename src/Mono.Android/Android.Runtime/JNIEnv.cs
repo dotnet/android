@@ -1582,8 +1582,8 @@ namespace Android.Runtime {
 								Array? _source = (Array?) source.GetValue (i);
 								if (_source == null) {
 									SetObjectArrayElement (dest, i, IntPtr.Zero);
-								} else if (_dest == IntPtr.Zero) {
-									// The Java row was null but managed code supplied one; install a new JNI subarray.
+								} else if (_dest == IntPtr.Zero || GetArrayLength (_dest) != _source.Length) {
+									// A missing or differently sized Java row must be replaced with a new JNI subarray.
 									IntPtr subarray = NewArray (_source);
 									try {
 										SetObjectArrayElement (dest, i, subarray);
@@ -2379,7 +2379,9 @@ namespace Android.Runtime {
 					}
 				} },
 				{ typeof (Android.Graphics.Color), (dest, index, value) => {
-					var _value = new [] { ((Android.Graphics.Color) value!).ToArgb () };
+					if (value is not Android.Graphics.Color color)
+						throw new InvalidOperationException ("Expected an Android.Graphics.Color array element.");
+					var _value = new [] { color.ToArgb () };
 					unsafe {
 						// SAFETY: dest/index identify one live primitive element; _value has exactly one source slot.
 						_SetIntArrayRegion (dest, index, _value.Length, _value);

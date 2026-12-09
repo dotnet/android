@@ -252,8 +252,9 @@ namespace Java.InteropTests
 			var values = new int [][] {
 				null,
 				null,
-				[0x12345678],
+				[0x12345678, 0x23456789],
 				[first, 0x0abcdef0],
+				[0x34567890],
 			};
 			IntPtr input = JNIEnv.NewArray (values);
 			try {
@@ -264,12 +265,13 @@ namespace Java.InteropTests
 				Assert.IsNotNull (copiedBack);
 				if (copiedBack == null)
 					return;
-				Assert.AreEqual (4, copiedBack.Length);
+				Assert.AreEqual (5, copiedBack.Length);
 				Assert.IsNotNull (copiedBack [0], "null Java row replaced by a managed row must be installed");
 				Assert.AreSequenceEqual (new [] { replacement, first }, copiedBack [0]);
 				Assert.IsNull (copiedBack [1]);
-				Assert.IsNull (copiedBack [2]);
+				Assert.AreSequenceEqual (new [] { replacement }, copiedBack [2]);
 				Assert.AreSequenceEqual (new [] { first ^ 0x005500aa, 0x0abcdef0 }, copiedBack [3]);
+				Assert.IsNull (copiedBack [4]);
 			} finally {
 				JNIEnv.DeleteLocalRef (input);
 			}
@@ -517,7 +519,8 @@ namespace Java.InteropTests
 		public void ReplaceColorRows (Color [][] colors)
 		{
 			colors [0] = [new Color (unchecked ((int) 0xff102030)), colors [3] [0]];
-			colors [2] = null;
+			colors [2] = [new Color (unchecked ((int) 0xff102030))];
+			colors [4] = null;
 			colors [3] [0] = new Color (colors [3] [0].ToArgb () ^ 0x005500aa);
 		}
 
