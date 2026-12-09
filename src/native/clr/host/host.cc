@@ -2,6 +2,7 @@
 #include <dlfcn.h>
 
 #include <cerrno>
+#include <charconv>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +32,17 @@
 #include <shared/log_types.hh>
 
 using namespace xamarin::android;
+
+namespace {
+	// Writes `value` to `buffer` as a NUL-terminated string. Aborts if the buffer is too small.
+	template<typename T>
+	void format_integer (char *buffer, size_t buffer_size, T value, int base = 10) noexcept
+	{
+		auto result = std::to_chars (buffer, buffer + buffer_size - 1, value, base);
+		abort_unless (result.ec == std::errc {}, "Integer doesn't fit in the buffer");
+		*result.ptr = '\0';
+	}
+}
 
 void Host::clr_error_writer (const char *message) noexcept
 {
@@ -91,7 +103,7 @@ void Host::load_assembly_store_from_filesystem () noexcept
 			std::source_location::current (),
 			"Unable to locate assembly store '%s': %s",
 			store_path,
-			std::strerror (errno)
+			ErrorMessage (errno).c_str ()
 		);
 	} else {
 		log_debugf (LOG_ASSEMBLY, "Assembly store '%s' not found", store_path);
@@ -201,7 +213,7 @@ void Host::preload_jni_libraries () noexcept
 
 	log_debugf (LOG_ASSEMBLY, "DSO jni preloads index stride == %u", CoreClrBootstrap::preload_stride);
 
-	for (size_t i = 0; i < CoreClrBootstrap::preload_count; i += CoreClrBootstrap::preload_stride) {
+	for (uint32_t i = 0; i < CoreClrBootstrap::preload_count; i += CoreClrBootstrap::preload_stride) {
 		const size_t entry_index = CoreClrBootstrap::preload_index (i);
 		DSOCacheEntry &entry = CoreClrBootstrap::dso_cache[entry_index];
 		const std::string_view dso_name = MonodroidDl::get_dso_name (&entry);
@@ -218,7 +230,7 @@ void Host::preload_jni_libraries () noexcept
 		void *handle = MonodroidDl::monodroid_dlopen (&entry, dso_name, RTLD_NOW);
 
 		// Set handle in all the alias entries
-		for (size_t j = 1; j < CoreClrBootstrap::preload_stride; j++) {
+		for (uint32_t j = 1; j < CoreClrBootstrap::preload_stride; j++) {
 			const size_t entry_alias_index = CoreClrBootstrap::preload_index (i + j);
 			DSOCacheEntry &entry_alias = CoreClrBootstrap::dso_cache[entry_alias_index];
 			const std::string_view entry_alias_name = MonodroidDl::get_dso_name (&entry_alias);
@@ -266,7 +278,9 @@ void Host::Java_mono_android_Runtime_initInternal (
 
 	coreclr_set_error_writer (clr_error_writer);
 	// We REALLY shouldn't be doing this
-	snprintf (host_contract_ptr_buffer.data (), host_contract_ptr_buffer.size (), "%p", &runtime_contract);
+	host_contract_ptr_buffer[0] = '0';
+	host_contract_ptr_buffer[1] = 'x';
+	format_integer (host_contract_ptr_buffer.data () + 2, host_contract_ptr_buffer.size () - 2, reinterpret_cast<uintptr_t>(&runtime_contract), 16);
 
 	// These indices are load-bearing: the application build emits the property names in this
 	// exact order (see `CoreClrBootstrapBlob`) so that we can fill in
@@ -301,7 +315,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 
 	// Java calculated the device's current UTC offset in seconds; the blob only reserves the slot.
 	static char local_date_time_offset_buffer[16] {};
-	std::snprintf (local_date_time_offset_buffer, sizeof (local_date_time_offset_buffer), "%d", localDateTimeOffset);
+	format_integer (local_date_time_offset_buffer, sizeof (local_date_time_offset_buffer), localDateTimeOffset);
 	CoreClrBootstrap::property_values[RUNTIME_PROPERTY_INDEX_LOCAL_DATE_TIME_OFFSET] = local_date_time_offset_buffer;
 
 	const char **prop_names = CoreClrBootstrap::property_names;
@@ -422,8 +436,8 @@ void Host::Java_mono_android_Runtime_initInternal (
 		[] {
 			return detail::_format_message (
 				"Failed to obtain unmanaged-callers-only pointer to the %s.%s.Initialize method.",
-				Constants::MONO_ANDROID_ASSEMBLY_NAME,
-				Constants::JNIENVINIT_FULL_TYPE_NAME
+				Constants::MONO_ANDROID_ASSEMBLY_NAME.data (),
+				Constants::JNIENVINIT_FULL_TYPE_NAME.data ()
 			);
 		}
 	);

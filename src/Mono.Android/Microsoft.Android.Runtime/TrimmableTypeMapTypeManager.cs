@@ -367,9 +367,7 @@ class TrimmableTypeMapTypeManager : JniRuntime.JniTypeManager
 					};
 				}
 
-				/// <summary>
-				/// Lookup of the JNI type signature for a built-in reference type, e.g., string, bool?, int?, etc.
-				/// </summary>
+				// Lookup of the JNI type signature for a built-in reference type, e.g., string, bool?, int?, etc.
 				static bool TryGetBuiltInReferenceJniName (Type type, [NotNullWhen (true)] out string? jni)
 				{
 					if (type == typeof (string))  { jni = "java/lang/String"; return true; }

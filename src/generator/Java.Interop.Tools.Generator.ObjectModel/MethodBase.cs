@@ -23,6 +23,11 @@ namespace MonoDroid.Generation
 		public AndroidSdkVersion? DeprecatedSince { get; set; }
 		public GenericParameterDefinitionList GenericArguments { get; set; }
 		public bool IsAcw { get; set; }
+		// Kotlin `@Deprecated (level = ERROR)`
+		public bool IsDeprecatedError { get; set; }
+		// Diagnostic ID and message for [Experimental], from a Kotlin `@RequiresOptIn` marker
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsValid { get; private set; }
 		public string Name { get; set; }
 		public ParameterList Parameters { get; } = new ParameterList ();

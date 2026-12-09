@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Java.Interop.Tools.JavaTypeSystem.Models;
 using MonoDroid.Generation;
 using Xamarin.SourceWriter;
@@ -41,6 +43,7 @@ namespace generator.SourceWriters
 				UseGlobal       = true,
 				UseShortForm    = true,
 			});
+			SourceWriterExtensions.AddExperimental (Attributes, klass);
 		}
 
 		public override void WriteSignature (CodeWriter writer)
@@ -101,6 +104,104 @@ namespace generator.SourceWriters
 			writer.WriteLine ($"public override string{q} ToString () => Value{(reference ? "?" : "")}.ToString ();");
 
 			WriteJniHelpers (writer);
+			WriteDeclaredMembers (writer);
+		}
+
+		void WriteDeclaredMembers (CodeWriter writer)
+		{
+			var reserved = new HashSet<string> (StringComparer.Ordinal) {
+				Name, "Value", "FromJniValue", "ToLocalJniHandle", "FromJniHandle",
+				"Equals", "HashCode", "GetHashCode", "ToString", "ConstructorImpl", "__GetJniType",
+			};
+			var members = klass.Methods.Where (m =>
+				m.IsValid && m.Visibility == "public" && m.IsStatic &&
+				m.JavaName.Contains ('-') && !m.JavaName.StartsWith ("constructor-", StringComparison.Ordinal) &&
+				m.Parameters.Count > 0 && m.Parameters [0].JniType == klass.KotlinInlineClassUnderlyingJniType &&
+				(m.GenericArguments == null || m.GenericArguments.Count == 0) &&
+				m.KotlinSuspendReturnType == null && !reserved.Contains (m.AdjustedName))
+				.OrderBy (m => m.IsVoid).ToList ();
+			var properties = new HashSet<string> (StringComparer.Ordinal);
+			var setters = new HashSet<Method> ();
+
+			for (var i = 0; i < members.Count; i++) {
+				var method = members [i];
+				if (setters.Contains (method))
+					continue;
+				var bound = CreateDeclaredMember (writer, method, i);
+				// The first JVM parameter is `this`, not a C# property index.
+				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
+					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
+				var getter = method.Parameters.Count == 1 && !method.IsVoid &&
+					((method.Name.Length > 3 && method.Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (method.Name [3])) ||
+					 (isStyleGetter && method.Parameters.Count == 1));
+				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
+					isStyleGetter ? method.Name.Substring (2) : method.Name;
+				var setter = getter && accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => m.Name == "Set" + accessorPropertyName &&
+					m.IsVoid && m.Parameters.Count == 2 &&
+					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
+					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
+				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
+				if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
+				    !members.Any (m => m != method && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
+					var property = new PropertyWriter {
+						Name = propertyName,
+						PropertyType = bound.ReturnType,
+						IsPublic = true,
+						HasGet = true,
+					};
+					property.GetterComments.AddRange (bound.Comments);
+					property.GetterAttributes.AddRange (bound.Attributes);
+					property.GetBody.AddRange (bound.Body);
+					if (setter != null) {
+						var parameterName = setter.Parameters [1].Name;
+						BoundMethod boundSetter;
+						try {
+							setter.Parameters [1].Name = "value";
+							boundSetter = CreateDeclaredMember (writer, setter, members.IndexOf (setter));
+						} finally {
+							setter.Parameters [1].Name = parameterName;
+						}
+						property.HasSet = true;
+						property.SetterAttributes.AddRange (boundSetter.Attributes);
+						property.SetBody.AddRange (boundSetter.Body);
+						setters.Add (setter);
+					}
+					SourceWriterExtensions.WriteWithWarningsDisabled (writer,
+						SourceWriterExtensions.ReferencesObsoleteType (method, opt), "0618", () => property.Write (writer));
+				} else {
+					bound.Write (writer);
+				}
+			}
+		}
+
+		BoundMethod CreateDeclaredMember (CodeWriter writer, Method method, int index)
+		{
+			var cache = "__member" + index;
+			var call = $"global::Java.Interop.JniEnvironment.StaticMethods.CallStatic{method.RetVal.CallMethodPrefix}Method (__GetJniType ().PeerReference, __GetJniType ().GetCachedStaticMethod (ref {cache}, \"{method.JavaName}\", \"{method.JniSignature}\"), __args)";
+			var receiverName = "__this";
+			while (method.Parameters.Skip (1).Any (p => opt.GetSafeIdentifier (p.Name) == receiverName))
+				receiverName += "_";
+			var originalName = method.Parameters [0].Name;
+			BoundMethod bound;
+			try {
+				method.Parameters [0].Name = receiverName;
+				bound = new BoundMethod (klass, method, opt, generateCallbacks: false, invokeExpression: call) {
+					IsStatic = false,
+					IsShadow = false,
+					IsOverride = false,
+					IsVirtual = false,
+					IsSealed = false,
+				};
+			} finally {
+				method.Parameters [0].Name = originalName;
+			}
+			// The managed signature omits the JVM receiver, so it is not a Java peer method.
+			bound.Attributes.RemoveAll (a => a is RegisterAttr);
+			bound.Parameters.RemoveAt (0);
+			bound.Body.Insert (0, $"var {receiverName} = this.Value;");
+			writer.WriteLine ();
+			writer.WriteLine ($"static global::Java.Interop.JniMethodInfo{nullable} {cache};");
+			return bound;
 		}
 
 		// Kotlin always generates `box-impl`, `unbox-impl` and `constructor-impl` for a
@@ -174,6 +275,16 @@ namespace generator.SourceWriters
 			writer.WriteLine ("\t\t}");
 			writer.WriteLine ("\t}");
 			writer.WriteLine ("}");
+
+			writer.WriteLine ();
+			writer.WriteLine ($"static readonly global::System.Func<global::System.IntPtr, global::Android.Runtime.JniHandleOwnership, {n}> __fromJniListItem = (handle, transfer) => FromJniHandle (handle, transfer) ?? throw new global::System.InvalidOperationException (\"A value-class list cannot contain null.\");");
+			writer.WriteLine ($"static readonly global::System.Func<{n}, global::System.IntPtr> __toJniListItem = value => ToLocalJniHandle (value);");
+			writer.WriteLine ();
+			writer.WriteLine ($"public static global::System.Collections.Generic.IList<{n}>{q} FromJniListHandle (global::System.IntPtr handle, global::Android.Runtime.JniHandleOwnership transfer)");
+			writer.WriteLine ($"\t=> global::Android.Runtime.JavaList<{n}>.FromJniHandle (handle, transfer, __fromJniListItem, __toJniListItem);");
+			writer.WriteLine ();
+			writer.WriteLine ($"public static global::System.IntPtr ToLocalJniListHandle (global::System.Collections.Generic.IList<{n}>{q} values)");
+			writer.WriteLine ($"\t=> global::Android.Runtime.JavaList<{n}>.ToLocalJniHandle (values, __fromJniListItem, __toJniListItem);");
 		}
 
 		void WriteReferenceArgument (CodeWriter writer, string value)

@@ -135,7 +135,7 @@ Then update the following files:
     above and the existing `37.1` entry in `Mono.Android.Apis.projitems`.
 
   - Add a new `<_PlatformPackage>` entry to the platform catalog in
-    [`/src/androidsdk/androidsdk.targets`](../../src/androidsdk/androidsdk.targets):
+    [`/src/androidsdk/AndroidPlatformPackages.props`](../../src/androidsdk/AndroidPlatformPackages.props):
 
     ```xml
     <_PlatformPackage Include="platform-36.0-CANARY_r03"> <ApiLevel>CANARY</ApiLevel> <IsLatestStable>true</IsLatestStable> <Hash>...</Hash></_PlatformPackage>
@@ -179,6 +179,12 @@ Unstable API levels use the API level codename, while stable API levels use the 
 ```
 
 This will create a `api-XX.params.txt` file in `/src/Mono.Android/Profiles/` that needs to be committed.
+For API levels in the pinned platform catalog, profile generation requires the
+matching platform packages installed by `src/androidsdk/androidsdk.csproj`; a
+platform installed by another tool may not have the extraction stamp used to
+verify the package. New preview levels outside the catalog cannot be checked.
+The stamp records the extraction; it does not detect later changes to the
+platform files.
 
 ### Generate `api.xml` File
 
@@ -218,9 +224,6 @@ You should search-and-replace instances of your local directory name with `..\..
 - Add level to `/build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks/CheckApiCompatibility.cs`
   to enable running ApiCompat against the new level. (ex: `{ "v11.0.99", "v11.0" }`)
 - Add level to `DefaultTestSdkPlatforms` in `/build-tools/automation/yaml-templates/variables.yaml`
-- Add `Microsoft.Android.Ref.*` and `Microsoft.Android.Runtime.*.android`
-  packs for a new preview API level to `WorkloadManifest.in.json`. The stable
-  pack names use `AndroidLatestStableApiLevel`.
 - When the stable default changes, update `AndroidSdkPlatformVersion` in
   `Xamarin.Installer.Common.props` and ensure the workload dependency feed
   contains that platform.
@@ -228,8 +231,9 @@ You should search-and-replace instances of your local directory name with `..\..
   level and access a member added in it.
 - Add a non-default API level to `@(AndroidBuildApiLevel)` in
   `Configuration.props`. The stable default is already included.
-  This list drives binding builds, targeting-pack selection, pack creation,
-  local workload setup, and workload dependency installation:
+  This list drives binding builds, the `Microsoft.Android.net*.Ref.*` packages,
+  the `Microsoft.Android` dependency groups, the workload manifest, local
+  workload setup, and workload dependency installation:
     ```xml
     <AndroidBuildApiLevel Include="36.1">
       <PlatformId>CANARY</PlatformId>

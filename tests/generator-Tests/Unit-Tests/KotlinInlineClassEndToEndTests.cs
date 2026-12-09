@@ -102,6 +102,54 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void GeneratorBindsValueClassMembers ()
+		{
+			var xml = BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class");
+			var output = GenerateCSharp (xml, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("MemberLength Doubled ()", output);
+			Assert.Contains ("MemberLength Plus (Xat.Bytecode.Tests.MemberLength other)", output);
+			Assert.Contains ("MemberLength Plus (double other)", output);
+			Assert.Contains ("bool IsZero", output);
+			Assert.Contains ("public bool Ready {", output);
+			Assert.DoesNotContain ("public void SetReady (", output);
+			Assert.Contains ("int Rounded", output);
+			Assert.Contains ("MemberLength Checked", output);
+			Assert.DoesNotContain ("void SetChecked", output);
+			Assert.Contains ("MemberLength OrOther (Xat.Bytecode.Tests.MemberLength? other)", output);
+			Assert.Contains ("string Describe (string prefix)", output);
+			Assert.Contains ("MemberLength Scale (double __this)", output);
+			Assert.Contains ("MemberLength AddReceiver (Xat.Bytecode.Tests.MemberLength obj)", output);
+			Assert.Contains ("int Compute ()", output);
+			Assert.Contains ("int Compute (double other)", output);
+			Assert.DoesNotContain (" Create (", output);
+			Assert.DoesNotContain (" Hidden (", output);
+			Assert.DoesNotContain (" Secret (", output);
+			Assert.DoesNotContain ("Box_impl", output);
+			Assert.DoesNotContain (" HashCode (", output);
+			AssertCompiles ("delegate int _JniMarshal_PPD_I (IntPtr env, IntPtr obj, double value);\n" + output, "Xat.Bytecode.Tests");
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorHonorsMetadataPropertyNamesForValueClassMembers ()
+		{
+			var doc = XDocument.Parse (BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class"));
+			var klass = doc.Descendants ("class").Single (c => (string) c.Attribute ("name") == "MemberLength");
+			var getter = klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("getChecked", StringComparison.Ordinal));
+			var setter = klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("setChecked", StringComparison.Ordinal));
+			getter.SetAttributeValue ("propertyName", "Validated");
+			setter.SetAttributeValue ("propertyName", "Validated");
+			klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("isZero", StringComparison.Ordinal)).SetAttributeValue ("propertyName", "");
+
+			var output = GenerateCSharp (doc.ToString (), nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("public Xat.Bytecode.Tests.MemberLength Validated {", output);
+			Assert.DoesNotContain ("public void SetChecked (", output);
+			Assert.DoesNotContain ("public bool IsZero {", output);
+			Assert.Contains ("public bool IsZero ()", output);
+		}
+
+		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{
 			var apiXml = BuildApiXmlFromKotlinFixture ();
@@ -190,13 +238,31 @@ namespace generatortests
 			Assert.Contains ("var dp = Xat.Bytecode.Tests.MyDp.FromJniValue (native_dp);", output);
 			Assert.Contains ("return __this.OnDp (dp);", output);
 
-			// JavaList<T> can't hold a struct, so `List<MyColor>` keeps the boxed Java objects.
-			Assert.Contains ("IList<Java.Lang.Object> Colors (System.Collections.Generic.IList<Java.Lang.Object> colors)", output);
+			Assert.Contains ("IList<Xat.Bytecode.Tests.MyColor> Colors (System.Collections.Generic.IList<Xat.Bytecode.Tests.MyColor> colors)", output);
+			Assert.Contains ("MyColor.ToLocalJniListHandle (colors)", output);
+			Assert.Contains ("MyColor.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
 
 			// @JvmName: C# uses the Kotlin name, and JNI uses the @JvmName.
 			Assert.MatchesRegex (@"Register \(""computeUInt"", ""\(I\)V"", """"\)\]\s+public void Compute \(uint x\)", output);
 			Assert.MatchesRegex (@"Register \(""compute"", ""\(I\)V"", """"\)\]\s+public void Compute \(int x\)", output);
 			Assert.MatchesRegex (@"Register \(""tintColor"", ""\(J\)V"", """"\)\]\s+public void TintWith \(Xat.Bytecode.Tests.MyColor color\)", output);
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorMarshalsValueClassLists ()
+		{
+			var api = BuildApiXmlFromKotlinFixture ("ListItem.class", "ValueClassLists.class", "ValueClassListCallback.class");
+			var output = GenerateCSharp (api, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("IList<Xat.Bytecode.Tests.ListItem> Echo (System.Collections.Generic.IList<Xat.Bytecode.Tests.ListItem>", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (values)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (native_values, JniHandleOwnership.DoNotTransfer)", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (__this.Echo (", output);
+			Assert.Contains ("IList<System.Collections.Generic.IList<Java.Lang.Object>> Nested", output);
+			Assert.Contains ("IList<Java.Lang.Object>[] Array", output);
+			Assert.Contains ("ICollection<Java.Lang.Object> Collection", output);
+			AssertCompiles ("delegate global::System.IntPtr _JniMarshal_PPL_L (global::System.IntPtr env, global::System.IntPtr self, global::System.IntPtr values);\n" + output, "Xat.Bytecode.Tests");
 		}
 
 		[TestMethodAttribute]
@@ -332,6 +398,9 @@ namespace generatortests
 				"</package><package name='java.util' jni-name='java/util'>" +
 				"<interface deprecated='not deprecated' name='List' static='false' visibility='public' jni-signature='Ljava/util/List;'>" +
 				"<typeParameters><typeParameter name='E' /></typeParameters>" +
+				"</interface>" +
+				"<interface deprecated='not deprecated' name='Collection' static='false' visibility='public' jni-signature='Ljava/util/Collection;'>" +
+				"<typeParameters><typeParameter name='E' /></typeParameters>" +
 				"</interface></package><package name='kotlin' jni-name='kotlin'>" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' />" +
 				"</package><package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
@@ -362,9 +431,11 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null)
 		{
 			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
+			if (shippedApi != null)
+				options.CompatibilityApi = new ShippedApi (shippedApi);
 			var sb = new System.Text.StringBuilder ();
 			var writer = new StringWriter (sb);
 			var generator = new JavaInteropCodeGenerator (writer, options);

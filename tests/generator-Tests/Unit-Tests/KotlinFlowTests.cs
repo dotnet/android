@@ -77,7 +77,7 @@ namespace generatortests
 		}
 
 		[TestMethod]
-		public void HidesInheritedAsyncEnumerableWrapperForCovariantFlowReturn ()
+		public void InheritsAsyncEnumerableWrapperForCovariantFlowOverride ()
 		{
 			var api = """
 				<package name='example' jni-name='example'>
@@ -91,8 +91,10 @@ namespace generatortests
 				""";
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"<api>{Dependencies}{api}</api>").Output;
 
+			// `StateFlow` implements `Flow`, so the derived method is a C# covariant override and uses the inherited wrapper.
+			Assert.Contains ("public override sealed Kotlinx.Coroutines.Flow.IStateFlow Observe ()", output);
 			Assert.Contains ("public global::System.Collections.Generic.IAsyncEnumerable<int> ObserveAsAsyncEnumerable (global::System.Threading.CancellationToken cancellationToken = default)", output);
-			Assert.Contains ("public new global::System.Collections.Generic.IAsyncEnumerable<int> ObserveAsAsyncEnumerable (global::System.Threading.CancellationToken cancellationToken = default)", output);
+			Assert.DoesNotContain ("public new global::System.Collections.Generic.IAsyncEnumerable<int> ObserveAsAsyncEnumerable", output);
 		}
 
 		[TestMethod]

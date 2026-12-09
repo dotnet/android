@@ -355,12 +355,11 @@ class AndroidTestAdapter(
 		if (bundleResults.ResultsPath == null)
 			throw new InvalidOperationException ("Instrumentation did not report a resultsPath in the bundle.");
 
-		var localTrxPath = await PullTrxFileAsync (bundleResults.ResultsPath, context.CancellationToken);
-		if (localTrxPath == null)
-			throw new InvalidOperationException ($"Failed to pull TRX file from device: {bundleResults.ResultsPath}");
-
+		var localTrxPath = Path.GetTempFileName ();
 		List<TrxTestResult> testResults;
 		try {
+			if (!await PullTrxFileAsync (bundleResults.ResultsPath, localTrxPath, context.CancellationToken))
+				throw new InvalidOperationException ($"Failed to pull TRX file from device: {bundleResults.ResultsPath}");
 			testResults = ParseTrxFile (localTrxPath);
 		} finally {
 			// Do not leave a copy in the temp directory, where CI may publish it as an extra test run.
@@ -427,13 +426,8 @@ class AndroidTestAdapter(
 		return null;
 	}
 
-	async Task<string?> PullTrxFileAsync (string devicePath, CancellationToken cancellationToken)
+	async Task<bool> PullTrxFileAsync (string devicePath, string localPath, CancellationToken cancellationToken)
 	{
-		var localDir = Path.Combine (Path.GetTempPath (), "AndroidTestResults", package);
-		Directory.CreateDirectory (localDir);
-
-		var localPath = Path.Combine (localDir, Path.GetFileName (devicePath));
-
 		if (verbose)
 			Console.WriteLine ($"[AndroidTestAdapter] Pulling TRX: {devicePath} -> {localPath}");
 
@@ -441,18 +435,18 @@ class AndroidTestAdapter(
 
 		if (exitCode != 0) {
 			Console.Error.WriteLine ($"[AndroidTestAdapter] Failed to pull TRX file: {error}");
-			return null;
+			return false;
 		}
 
-		if (!File.Exists (localPath)) {
-			Console.Error.WriteLine ($"[AndroidTestAdapter] TRX file not found after pull: {localPath}");
-			return null;
+		if (!File.Exists (localPath) || new FileInfo (localPath).Length == 0) {
+			Console.Error.WriteLine ($"[AndroidTestAdapter] TRX file not found or empty after pull: {localPath}");
+			return false;
 		}
 
 		if (verbose)
 			Console.WriteLine ($"[AndroidTestAdapter] TRX file pulled to: {localPath}");
 
-		return localPath;
+		return true;
 	}
 
 	/// <summary>

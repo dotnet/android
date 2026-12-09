@@ -68,7 +68,7 @@ auto AppSystemProperties::lookup (const char *name, size_t &value_length) noexce
 		Helpers::abort_application ("NativeAOT system properties must be initialized before lookup");
 	}
 	value_length = 0;
-	for (Entry const& property : entries ()) {
+	for (const Entry property : entries ()) {
 		if (std::strcmp (name, property.name) == 0) {
 			value_length = std::strlen (property.value);
 			return property.value;

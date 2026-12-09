@@ -108,20 +108,23 @@ namespace generator.SourceWriters
 					var setter = "__Set" + prop.Name;
 					props.Add (prop.Name);
 
+					// The event calls the setter, so an error-level setter makes the event obsolete too.
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, setter,
 						string.Format ("__v => {0} = __v", prop.Name),
-						string.Format ("__v => {0} = null", prop.Name), opt, prop.Getter);
+						string.Format ("__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
 					if (tw.Events.Count > eventCount)
 						refs.Add (setter);
 				} else {
 					string rm = null;
 					string remove;
+					Method removeMethod = null;
 
 					if (method.Name.StartsWith ("Set", StringComparison.Ordinal))
 						remove = string.Format ("__v => {0} (null)", method.Name);
 					else if (method.Name.StartsWith ("Add", StringComparison.Ordinal) &&
 						 (rm = "Remove" + method.Name.Substring ("Add".Length)) != null &&
-						 methods.Where (m => m.Name == rm).Any ())
+						 method.Parameters.Count > 0 &&
+						 (removeMethod = methods.FirstOrDefault (m => !m.IsStatic && m.Name == rm && m.Parameters.Count == 1 && m.Parameters [0].Type == method.Parameters [0].Type)) != null)
 						remove = string.Format ("__v => {0} (__v)", rm);
 					else
 						remove = string.Format ("__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
@@ -129,7 +132,7 @@ namespace generator.SourceWriters
 
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, method.Name,
 						method.Name,
-						remove, opt, method);
+						remove, opt, method, removeMethod);
 					if (tw.Events.Count > eventCount)
 						refs.Add (method.Name);
 				}
@@ -143,7 +146,7 @@ namespace generator.SourceWriters
 
 		// Parameter 'setListenerMethod' refers to the method used to set the listener, like 'addOnRoutingChangedListener'/'setOnRoutingChangedListener'.
 		// This is used to determine what API level the listener setter is available on.
-		public static void AddInterfaceListenerEventsAndProperties (TypeWriter tw, InterfaceGen iface, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod)
+		public static void AddInterfaceListenerEventsAndProperties (TypeWriter tw, InterfaceGen iface, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod, Method removeListenerMethod = null, Property listenerProperty = null)
 		{
 			if (!iface.IsValid)
 				return;
@@ -158,11 +161,11 @@ namespace generator.SourceWriters
 				if (target.ContainsName (nameUnique))
 					nameUnique += "Event";
 
-				AddInterfaceListenerEventOrProperty (tw, iface, method, target, nameUnique, connector_fmt, add, remove, opt, setListenerMethod);
+				AddInterfaceListenerEventOrProperty (tw, iface, method, target, nameUnique, connector_fmt, add, remove, opt, setListenerMethod, removeListenerMethod, listenerProperty);
 			}
 		}
 
-		public static void AddInterfaceListenerEventOrProperty (TypeWriter tw, InterfaceGen iface, Method method, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod)
+		public static void AddInterfaceListenerEventOrProperty (TypeWriter tw, InterfaceGen iface, Method method, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod, Method removeListenerMethod = null, Property listenerProperty = null)
 		{
 			if (method.EventName == string.Empty)
 				return;
@@ -190,7 +193,7 @@ namespace generator.SourceWriters
 						.FirstOrDefault ();
 					var hasHandlerArgument = mt != null && mt.IsListenerConnector && mt.Parameters.Count == 2 && mt.Parameters [1].Type == "Android.OS.Handler";
 
-					tw.Events.Add (new InterfaceListenerEvent (iface, target, setListenerMethod, name, nameSpec, full_delegate_name, connector_fmt, add, remove, hasHandlerArgument, opt));
+					tw.Events.Add (new InterfaceListenerEvent (iface, target, setListenerMethod, name, nameSpec, full_delegate_name, connector_fmt, add, remove, hasHandlerArgument, opt, removeListenerMethod, listenerProperty));
 				}
 			} else {
 				if (opt.GetSafeIdentifier (name) != name) {
@@ -269,9 +272,10 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false)
+		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false, string invokeExpression = null)
 		{
-			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			if (invokeExpression == null)
+				body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
 			body.Add ("unsafe {");
 			var unsafeBodyStart = body.Count;
 			body.Add (JniCallSafetyComment);
@@ -286,7 +290,7 @@ namespace generator.SourceWriters
 			if (needsTry)
 				body.Add ("try {");
 
-			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull);
+			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull, invokeExpression: invokeExpression);
 
 			if (method.IsCompatVirtualMethod) {
 				if (!needsFinally) {
@@ -385,7 +389,7 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false)
+		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false, string invokeExpression = null)
 		{
 			AddParameterListCallArgs (body, method.Parameters, opt, indent);
 			var indentation = indent ? "\t" : "";
@@ -406,7 +410,7 @@ namespace generator.SourceWriters
 			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
 
 			// Example: var __rm = _members.InstanceMethods.InvokeVirtualObjectMethod (__id, this, __args);
-			body.Add ($"{indentation}{return_var}{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param});");
+			body.Add ($"{indentation}{return_var}{invokeExpression ?? $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})"};");
 
 			if (!method.IsVoid) {
 				var r = "__rm";
@@ -521,12 +525,19 @@ namespace generator.SourceWriters
 			var baseProp = gen.BaseSymbol?.GetPropertyByName (property.Name, true);
 			if (baseProp == null || baseProp.Getter == null)
 				return false;
-			// BoundAbstractProperty never emits [Obsolete].
-			if (baseProp.Getter.IsAbstract || (baseProp.Setter?.IsAbstract ?? false))
-				return false;
-			if (!baseProp.IsWholePropertyDeprecated)
-				return false;
-			return WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince);
+			var baseIsAbstract = baseProp.Getter.IsAbstract || baseProp.Setter?.IsAbstract == true;
+			var getterIsObsolete = baseIsAbstract ? baseProp.Getter.IsDeprecatedError : baseProp.Getter.Deprecated != null;
+			var setterIsObsolete = baseProp.Setter != null && (baseIsAbstract ? baseProp.Setter.IsDeprecatedError : baseProp.Setter.Deprecated != null);
+
+			if (property.IsWholePropertyDeprecated)
+				return baseProp.IsWholePropertyDeprecated && getterIsObsolete &&
+					WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince);
+
+			var getterMatches = property.Getter?.Deprecated == null || (getterIsObsolete &&
+				WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince));
+			var setterMatches = property.Setter?.Deprecated == null || (setterIsObsolete &&
+				WillEmitObsolete (baseProp.Setter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Setter.DeprecatedSince));
+			return getterMatches && setterMatches;
 		}
 
 		internal static void AddDisabledWarning (ref List<string> warnings, string code)
@@ -567,6 +578,70 @@ namespace generator.SourceWriters
 				return;
 
 			attributes.Add (new ObsoleteAttr (message, isError));
+		}
+
+		public static void AddObsolete (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null)
+				AddObsolete (attributes, method.Deprecated, opt, isError: method.IsDeprecatedError, deprecatedSince: method.DeprecatedSince);
+		}
+
+		// A wrapper that calls a member with `[Obsolete (…, error: true)]` must also be
+		// obsolete, because `#pragma` cannot disable CS0619.
+		public static void AddObsoleteIfError (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null && method.IsDeprecatedError)
+				AddObsolete (attributes, method, opt);
+		}
+
+		public static void AddExperimental (List<AttributeWriter> attributes, params MethodBase[] methods)
+		{
+			AddExperimental (attributes, methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage)));
+		}
+
+		public static string GetExperimentalId (params MethodBase[] methods) =>
+			GetExperimentalId (methods.Where (method => method != null).Select (method => method.ExperimentalId));
+
+		public static void AddExperimental (List<AttributeWriter> attributes, GenBase type) =>
+			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) });
+
+		public static void AddExperimental (List<AttributeWriter> attributes, GenBase type, params MethodBase[] methods) =>
+			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) }
+				.Concat (methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage))));
+
+		// A field that is copied to another type, such as an interface constant in
+		// `InterfaceConsts` or an enum member, also gets the markers of its declaring type.
+		public static void AddExperimental (List<AttributeWriter> attributes, Field field, GenBase declaringType = null) =>
+			AddExperimental (attributes, new [] { (field.ExperimentalId, field.ExperimentalMessage), (declaringType?.ExperimentalId, declaringType?.ExperimentalMessage) });
+
+		// Ordinary properties use one diagnostic for both accessors; indexers can scope it per accessor.
+		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
+			AddExperimental (attributes, property.Getter, property.Setter);
+
+		public static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
+		{
+			var annotations = sources.Where (source => source.Id.HasValue ()).ToArray ();
+			var diagnosticId = GetExperimentalId (annotations.Select (source => source.Id));
+			if (!diagnosticId.HasValue ())
+				return;
+			var args = $"\"{diagnosticId}\"";
+			var messages = annotations.Where (source => source.Message.HasValue ())
+				.Select (source => source.Message)
+				.Distinct (StringComparer.Ordinal)
+				.ToArray ();
+			var message = string.Join ("; ", messages);
+			if (message.HasValue ())
+				args += $", Message = @\"{message.Replace ("\"", "\"\"")}\"";
+			attributes.Add (new CustomAttr ($"[global::System.Diagnostics.CodeAnalysis.Experimental ({args})]"));
+		}
+
+		static string GetExperimentalId (IEnumerable<string> ids)
+		{
+			var markerIds = ids.Where (id => id.HasValue ())
+				.SelectMany (id => id.Split (new [] { "_AND_" }, StringSplitOptions.RemoveEmptyEntries))
+				.Distinct (StringComparer.Ordinal)
+				.OrderBy (id => id, StringComparer.Ordinal);
+			return string.Join ("_AND_", markerIds);
 		}
 
 		// Returns true if attribute was applied

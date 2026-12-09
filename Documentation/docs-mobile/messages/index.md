@@ -160,6 +160,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA1049](xa1049.md): The 'AndroidEnableMarshalMethods' MSBuild property is no longer supported.
 + [XA1050](xa1050.md): The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value.
 + [XA1051](xa1051.md): The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT.
++ [XA1052](xa1052.md): The 'Microsoft.Android' NuGet package is required to build 'net12.0-android' projects.
 
 ## XA2xxx: Linker
 
@@ -295,6 +296,8 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5311](xa5311.md): An Android SDK dependency has an invalid version.
 
 ## XA6xxx: Internal tools
+
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
 
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 
