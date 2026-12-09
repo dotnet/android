@@ -36,6 +36,7 @@ namespace generator.SourceWriters
 				UseGlobal       = true,
 				UseShortForm    = true,
 			});
+			SourceWriterExtensions.AddExperimental (Attributes, klass);
 		}
 
 		public override void WriteSignature (CodeWriter writer)

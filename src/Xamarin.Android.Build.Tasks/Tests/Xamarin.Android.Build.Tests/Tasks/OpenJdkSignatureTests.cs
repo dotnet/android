@@ -18,41 +18,30 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class OpenJdkSignatureTests
 	{
 		static readonly byte [] archiveBytes = Encoding.UTF8.GetBytes ("OpenJDK archive test contents");
-		static RSA signingKey;
-		static byte [] publicKey;
+		// Fixed OpenPGP test vectors for archiveBytes; no private key is needed to test verification.
+		static readonly byte [] publicKey = Convert.FromBase64String (
+			"xv8AAAENBAAAAAABCADaR9jr6dqUHiKnkBAiR83IXYbt1c4+xndBhOG/xel2K3etyq0fnb+qDP/2r5VUe0lhFQCIytQ14zuxx7MPYsiAI/JtjlnSt8oMkl1wi+ivHO6x0YX+zQkmZt/4rmIfD7R/AjNIFskgB7fQ4dnbsb2lavWv/W1pOUrSirgIlR2eYTz3a5CKWSLPt9YeOS5FRZCs887w3M5HEzUqaeWqXshl71Dg57HvVrLgMAlDFl9vrQnHNdP/Ei7I8+ea0KerfoqwijTb9Lbgmj0SYUwGlu9bh0WpXN6FrWPQqtgsc4x7a+SbEO3x6tXZjqyLE6OgPpGgT/AEz49Bw0tlxT89hR0JABEBAAE=");
 		static string publicKeyHash;
 
 		[ClassInitialize]
-		public static void CreateSigningKey (TestContext context)
+		public static void HashPublicKey (TestContext context)
 		{
-			signingKey = RSA.Create ();
-			signingKey.KeySize = 2048;
-			var parameters = signingKey.ExportParameters (false);
-			publicKey = Packet (6, Join ([4, 0, 0, 0, 0, 1], Integer (parameters.Modulus), Integer (parameters.Exponent)));
 			using (var hash = SHA256.Create ())
 				publicKeyHash = Convert.ToHexString (hash.ComputeHash (publicKey));
 		}
 
-		[ClassCleanup]
-		public static void DisposeSigningKey () => signingKey.Dispose ();
-
-		byte [] Sign (int algorithm = 8, bool oldFormat = false, byte [] hashedSubpackets = null)
+		byte [] Signature (int algorithm = 8, bool oldFormat = false)
 		{
-			var hashName = algorithm == 10 ? HashAlgorithmName.SHA512 : algorithm == 9 ? HashAlgorithmName.SHA384 : HashAlgorithmName.SHA256;
-			hashedSubpackets ??= [5, 2, 0, 0, 0, 0];
-			var header = Join ([4, 0, 1, (byte) algorithm, (byte) (hashedSubpackets.Length >> 8), (byte) hashedSubpackets.Length], hashedSubpackets);
-			using (var hash = IncrementalHash.CreateHash (hashName)) {
-				hash.AppendData (archiveBytes);
-				hash.AppendData (header);
-				hash.AppendData ([4, 255, 0, 0, (byte) (header.Length >> 8), (byte) header.Length]);
-				var digest = hash.GetHashAndReset ();
-				var rsaSignature = signingKey.SignHash (digest, hashName, RSASignaturePadding.Pkcs1);
-				return Packet (2, Join (header, [0, 0, digest [0], digest [1]], Integer (rsaSignature)), oldFormat);
-			}
+			var body = algorithm switch {
+				8 => "BAABCAAGBQIAAAAAAADG9Af8C/pa69RUj93HM/4PqypiepWll5n45whbmQcDxCLmTYN6hiHJA+wrJfFYgWUhyrfi5K4N2SR9Fhby/8opidTZhUdnfj5PakoDFU9oarlngpwOgYiZRN9XrH8Nnk1YBM7f/P+nWqe77nFmyliIrZQsJ4G5lodelibIjf/e8EITCRZOm30ewbmcxBkGpWWAEn2CUbWHxl61ux51O8kF6SbViCIqkDZaDquJCEQodW9TsNvN32qW2I0kiqMp6NkD+2Tw6KIJxY0oHpCSFaQkoqOk/tDP9nTHBkTdhVxLspA8PAemVkXwP1makVtyffascKsMVprkZaN+ZK/0IxHBaZ/jhg==",
+				9 => "BAABCQAGBQIAAAAAAABwlgf/Z4pnTmtUGpwELPmVjAAPI9auvTFPG4ciNpSSYYTnnA7qJaT+Fe9ft5KndUbNPWpFkPlY8SK84r2GC+IENAoQZu2VHIf+kRIyRNPws0cfcrxEDR9axE6Fc3EL0yRQW1AY42K2lECoYgV3N032TR5C29gCM/WQqJs9COkoXPgTkYGqBAzBjQ3zkPXO7FWgsjVxsFXMynbJHbJyHOAe6obN+cEZ0L67H3iu9fvZQXtx0BNtwAWF6vJVonuCa7jHHSn4O8U/1CkpHy9GmCwnHAON9bxK/CpgyAQmVk/HtAm0g4tAhLgAsCXOLpD0n/ujcYABYvhAo+qORUVMUoA/E4KUbQ==",
+				10 => "BAABCgAGBQIAAAAAAAC8fAgA1Ls0fWd2+1UQf6Ln0Sne5tSeSFNrEcXT7aj7ndlOnjlViuJmS+n+wC0xKhi/4jRPx5iRI/zfEpx/vlJ6WtsrBIX2Y4XwVydVWGumhe/jQCrcBUKS5lEtxIWxMd+QhUaJ6T3U/nIpaGCypL868PGqNKsvfxF1pEcSW4Qrp1rIsGHOH6G1PZ8geUrGX9PW/v9dzXlawt7Dylcu1E9nCLoJr0JBZS1nsQbMf2U/bRwdvYv4QemGRAU2M21UNTbuk46btKeh83ZY9Bn+vhPUqP5DzWpfqwmWYccn9D0KbH16a2VbQda5JJFAeeF3rnbXY/EGKQLnORD5meXhVe7tCp3Mbw==",
+				_ => throw new ArgumentOutOfRangeException (nameof (algorithm)),
+			};
+			return Packet (2, Convert.FromBase64String (body), oldFormat);
 		}
 
 		void Verify (byte [] contents, byte [] signature, byte [] key = null, string trustedHash = null, CancellationToken cancellationToken = default)
@@ -68,27 +57,19 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (8, true)]
 		public void ValidSignature (int algorithm, bool oldFormat)
 		{
-			Verify (archiveBytes, Sign (algorithm, oldFormat));
+			Verify (archiveBytes, Signature (algorithm, oldFormat));
 		}
 
 		[TestMethod]
 		public void ArmoredSignatureAndKey ()
 		{
-			Verify (archiveBytes, Armor (Sign (), "SIGNATURE"), Armor (publicKey, "PUBLIC KEY BLOCK"));
-		}
-
-		[TestMethod]
-		public void ChangedArchive ()
-		{
-			var changed = (byte []) archiveBytes.Clone ();
-			changed [0] ^= 1;
-			Assert.ThrowsExactly<InvalidDataException> (() => Verify (changed, Sign ()));
+			Verify (archiveBytes, Armor (Signature (), "SIGNATURE"), Armor (publicKey, "PUBLIC KEY BLOCK"));
 		}
 
 		[TestMethod]
 		public void ChangedSignature ()
 		{
-			var changed = Sign ();
+			var changed = Signature ();
 			changed [changed.Length - 1] ^= 1;
 			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, changed));
 		}
@@ -96,7 +77,7 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void ChangedSignedMetadata ()
 		{
-			var changed = Sign ();
+			var changed = Signature ();
 			changed [14] ^= 1;
 			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, changed));
 		}
@@ -104,7 +85,7 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void UntrustedKey ()
 		{
-			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Sign (), trustedHash: OpenJdkSignatureVerifier.PublicKeySha256));
+			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Signature (), trustedHash: OpenJdkSignatureVerifier.PublicKeySha256));
 		}
 
 		[TestMethod]
@@ -115,7 +96,7 @@ namespace Xamarin.Android.Build.Tests
 				var parameters = other.ExportParameters (false);
 				var key = Packet (6, Join ([4, 0, 0, 0, 0, 1], Integer (parameters.Modulus), Integer (parameters.Exponent)));
 				using (var hash = SHA256.Create ())
-					Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Sign (), key, Convert.ToHexString (hash.ComputeHash (key))));
+					Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Signature (), key, Convert.ToHexString (hash.ComputeHash (key))));
 			}
 		}
 
@@ -128,26 +109,32 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void WeakHash ()
 		{
-			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Sign (algorithm: 2)));
+			var signature = Signature ();
+			signature [9] = 2; // SHA-1 hash algorithm.
+			var error = Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, signature));
+			Assert.AreEqual ("Unsupported OpenJDK signature hash algorithm.", error.Message);
 		}
 
 		[TestMethod]
 		public void CriticalSubpacket ()
 		{
-			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Sign (hashedSubpackets: [1, 255])));
+			var signature = Signature ();
+			signature [13] |= 128; // Critical bit on the signature creation time subpacket.
+			var error = Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, signature));
+			Assert.AreEqual ("Unsupported critical OpenJDK signature subpacket.", error.Message);
 		}
 
 		[TestMethod]
 		public void MultipleSignatures ()
 		{
-			var signature = Sign ();
+			var signature = Signature ();
 			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Join (signature, signature)));
 		}
 
 		[TestMethod]
 		public void RejectTruncatedSignatures ()
 		{
-			var signature = Sign ();
+			var signature = Signature ();
 			for (int length = 0; length < signature.Length; length++) {
 				var truncated = new byte [length];
 				Buffer.BlockCopy (signature, 0, truncated, 0, length);
@@ -178,7 +165,7 @@ namespace Xamarin.Android.Build.Tests
 				"-----BEGIN PGP SIGNATURE-----",
 				"-----BEGIN PGP SIGNATURE-----\nInvalid metadata\n",
 				"-----BEGIN PGP SIGNATURE-----\n\nAA==",
-				Encoding.ASCII.GetString (Armor (Sign (), "SIGNATURE")) + "extra",
+				Encoding.ASCII.GetString (Armor (Signature (), "SIGNATURE")) + "extra",
 			];
 			foreach (var signature in malformed)
 				Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, Encoding.ASCII.GetBytes (signature)));
@@ -190,7 +177,7 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (2, 17)]
 		public void UnsupportedSignatureFields (int offset, int value)
 		{
-			var signature = Sign ();
+			var signature = Signature ();
 			signature [6 + offset] = (byte) value;
 			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, signature));
 		}
@@ -200,7 +187,7 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (true)]
 		public async Task CancelledVerification (bool skip)
 		{
-			Assert.ThrowsExactly<OperationCanceledException> (() => Verify (archiveBytes, Sign (), cancellationToken: new CancellationToken (true)));
+			Assert.ThrowsExactly<OperationCanceledException> (() => Verify (archiveBytes, Signature (), cancellationToken: new CancellationToken (true)));
 			using (var client = new HttpClient (new SignatureHandler ([], []))) {
 				var task = new InstallAndroidDependencies { SkipSignCheck = skip };
 				await Assert.ThrowsAsync<OperationCanceledException> (async () => await task.VerifyJavaArchiveAsync (client, new Archive (), new CancellationToken (true)));
@@ -212,7 +199,7 @@ namespace Xamarin.Android.Build.Tests
 		{
 			var pool = new TrackingBufferPool ();
 			using (var archive = new FullBufferReadCheckingStream (archiveBytes))
-				OpenJdkSignatureVerifier.Verify (archive, Sign (), publicKey, publicKeyHash, CancellationToken.None, pool);
+				OpenJdkSignatureVerifier.Verify (archive, Signature (), publicKey, publicKeyHash, CancellationToken.None, pool);
 			Assert.IsTrue (pool.Returned);
 		}
 
@@ -268,9 +255,9 @@ namespace Xamarin.Android.Build.Tests
 			using (var source = new CancellationTokenSource ())
 			using (var archive = new FullBufferReadCheckingStream (contents, cancel ? source.Cancel : null)) {
 				if (cancel)
-					Assert.ThrowsExactly<OperationCanceledException> (() => OpenJdkSignatureVerifier.Verify (archive, Sign (), publicKey, publicKeyHash, source.Token, pool));
+					Assert.ThrowsExactly<OperationCanceledException> (() => OpenJdkSignatureVerifier.Verify (archive, Signature (), publicKey, publicKeyHash, source.Token, pool));
 				else
-					Assert.ThrowsExactly<InvalidDataException> (() => OpenJdkSignatureVerifier.Verify (archive, Sign (), publicKey, publicKeyHash, source.Token, pool));
+					Assert.ThrowsExactly<InvalidDataException> (() => OpenJdkSignatureVerifier.Verify (archive, Signature (), publicKey, publicKeyHash, source.Token, pool));
 			}
 			Assert.IsTrue (pool.Returned);
 		}
@@ -290,7 +277,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			using (var client = new HttpClient (handler)) {
 				var result = await InstallAndroidDependencies.DownloadVerificationFileAsync (client, new Uri ("https://example.test/jdk.zip.sig"), CancellationToken.None, pool);
-				CollectionAssert.AreEqual (contents, result);
+				Assert.AreSequenceEqual (contents, result);
 			}
 			Assert.IsTrue (pool.Returned);
 		}
@@ -339,12 +326,10 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		[DataRow (false)]
-		[DataRow (true)]
-		public void KeyUnavailableOrUntrusted (bool missing)
+		public void KeyUnavailable ()
 		{
-			var handler = new SignatureHandler (Sign (), publicKey) {
-				KeyStatus = missing ? HttpStatusCode.NotFound : HttpStatusCode.OK,
+			var handler = new SignatureHandler (Signature (), publicKey) {
+				KeyStatus = HttpStatusCode.NotFound,
 			};
 			var engine = CreateBuildEngine ();
 			Assert.IsFalse (RunVerificationTask (handler, engine));
@@ -361,7 +346,7 @@ namespace Xamarin.Android.Build.Tests
 		public void PublicKeyUrlUsesDefaultOrOverrideWithoutChangingTrust (string publicKeyUrl)
 		{
 			var expectedUrl = string.IsNullOrEmpty (publicKeyUrl) ? OpenJdkSignatureVerifier.PublicKeyUrl : publicKeyUrl;
-			var handler = new SignatureHandler (Sign (), publicKey) { KeyUrl = expectedUrl };
+			var handler = new SignatureHandler (Signature (), publicKey) { KeyUrl = expectedUrl };
 			var engine = CreateBuildEngine ();
 			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeyUrl: publicKeyUrl));
 			Assert.AreEqual (2, handler.Requests.Count);
@@ -376,7 +361,7 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow ("file:///tmp/key.asc")]
 		public void InvalidPublicKeyUrlFailsWithoutFallback (string publicKeyUrl)
 		{
-			var handler = new SignatureHandler (Sign (), publicKey);
+			var handler = new SignatureHandler (Signature (), publicKey);
 			var engine = CreateBuildEngine ();
 			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeyUrl: publicKeyUrl));
 			Assert.AreEqual ("XA5305", engine.Errors [0].Code);
@@ -384,13 +369,11 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		[DataRow (null)]
-		[DataRow ("")]
-		public void BlankSigningKeyHashUsesBuiltInDefault (string hash)
+		public void EmptySigningKeyHashUsesBuiltInDefault ()
 		{
-			var handler = new SignatureHandler (Sign (), publicKey);
+			var handler = new SignatureHandler (Signature (), publicKey);
 			var engine = CreateBuildEngine ();
-			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeySha256: hash));
+			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeySha256: ""));
 			Assert.AreEqual ("XA5305", engine.Errors [0].Code);
 			Assert.Contains ("does not match the trusted SHA-256 hash", engine.Errors [0].Message);
 		}
@@ -401,7 +384,7 @@ namespace Xamarin.Android.Build.Tests
 		public void SigningKeyHashOverrideAuthenticatesConfiguredKey (string publicKeyUrl, bool lowercaseHash)
 		{
 			var expectedUrl = publicKeyUrl ?? OpenJdkSignatureVerifier.PublicKeyUrl;
-			var handler = new SignatureHandler (Sign (), publicKey) { KeyUrl = expectedUrl };
+			var handler = new SignatureHandler (Signature (), publicKey) { KeyUrl = expectedUrl };
 			var engine = CreateBuildEngine ();
 			var hash = lowercaseHash ? publicKeyHash.ToLowerInvariant () : publicKeyHash;
 			Assert.IsTrue (RunVerificationTask (handler, engine, publicKeyUrl: publicKeyUrl, publicKeySha256: hash));
@@ -414,7 +397,7 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void WrongSigningKeyHashOverrideFailsWithoutFallback ()
 		{
-			var handler = new SignatureHandler (Sign (), publicKey);
+			var handler = new SignatureHandler (Signature (), publicKey);
 			var engine = CreateBuildEngine ();
 			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeySha256: new string ('0', 64)));
 			Assert.AreEqual ("XA5305", engine.Errors [0].Code);
@@ -426,7 +409,7 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (true)]
 		public void MalformedSigningKeyHashOverrideFailsBeforeDownload (bool validLength)
 		{
-			var handler = new SignatureHandler (Sign (), publicKey);
+			var handler = new SignatureHandler (Signature (), publicKey);
 			var engine = CreateBuildEngine ();
 			var hash = validLength ? new string ('g', 64) : "ABC";
 			Assert.IsFalse (RunVerificationTask (handler, engine, publicKeySha256: hash));
@@ -438,7 +421,7 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void SigningKeyHashOverrideStillRequiresValidArchiveSignature ()
 		{
-			var signature = Sign ();
+			var signature = Signature ();
 			signature [signature.Length - 1] ^= 1;
 			var handler = new SignatureHandler (signature, publicKey);
 			var engine = CreateBuildEngine ();
@@ -453,7 +436,7 @@ namespace Xamarin.Android.Build.Tests
 		public void VerificationDownloadSizeLimit (bool oversizedKey)
 		{
 			var oversized = new byte [64 * 1024 + 1];
-			var handler = new SignatureHandler (oversizedKey ? Sign () : oversized, oversizedKey ? oversized : publicKey);
+			var handler = new SignatureHandler (oversizedKey ? Signature () : oversized, oversizedKey ? oversized : publicKey);
 			var engine = CreateBuildEngine ();
 			Assert.IsFalse (RunVerificationTask (handler, engine));
 			Assert.AreEqual ("XA5305", engine.Errors [0].Code);

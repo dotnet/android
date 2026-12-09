@@ -109,12 +109,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\build-tools\gradle\gradlew;..\..\build-tools\gradle\gradlew.bat;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.jar;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.properties">
+      <Link>gradle\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>gradle\%(Filename)%(Extension)</TargetPath>
+      <TargetPath Condition=" '%(Extension)' == '.jar' Or '%(Extension)' == '.properties' ">gradle\gradle\wrapper\%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Microsoft.Android.Sdk\PreserveLists\*.xml">
       <Link>..\PreserveLists\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Resources\LayoutBinding.cs">
-      <Link>LayoutBinding.cs</Link>
+      <Link>%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Resources\MonoRuntimeProvider.Bundled.java;Resources\NativeAotRuntimeProvider.java;Resources\net.android.init.gradle.kts">
@@ -168,6 +174,10 @@
     <ProjectReference Include="..\bundletool\bundletool.csproj">
       <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
     </ProjectReference>
+    <ProjectReference Include="..\manifestmerger\manifestmerger.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\java-source-utils\java-source-utils.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\Microsoft.Android.Build.BaseTasks\Microsoft.Android.Build.BaseTasks.csproj" />
     <ProjectReference Include="..\Xamarin.Android.Tools.AndroidSdk\Xamarin.Android.Tools.AndroidSdk.csproj" />
     <ProjectReference Include="..\AndroidBuildConfig\AndroidBuildConfig.csproj" />

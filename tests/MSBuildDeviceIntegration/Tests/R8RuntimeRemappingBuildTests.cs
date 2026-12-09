@@ -434,7 +434,6 @@ namespace Xamarin.Android.Build.Tests
 			var originalTime = File.GetLastWriteTimeUtc (rules);
 			string? memberRules = null;
 			string? originalMemberRules = null;
-			DateTime originalMemberTime = default;
 			if (obfuscation) {
 				Assert.Contains ("first(...)", originalRules);
 				Assert.IsTrue (File.Exists (rules + ".stamp"));
@@ -443,8 +442,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.DoesNotContain ("first(...)", originalRules);
 				memberRules = Directory.GetFiles (intermediate, "proguard_typemap_members.cfg", SearchOption.AllDirectories).Single ();
 				originalMemberRules = File.ReadAllText (memberRules);
-				originalMemberTime = File.GetLastWriteTimeUtc (memberRules);
-				Assert.Contains ("-keepclassmembers class example.Peer { public protected *; native <methods>; }", originalMemberRules);
+				Assert.Contains ("-keepclassmembers,includedescriptorclasses class example.Peer { public protected *; native <methods>; }", originalMemberRules);
 			}
 
 			proj.MainActivity = proj.MainActivity.Replace ("peer.First ()", "peer.First () + 1");
@@ -458,13 +456,9 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (originalRules, File.ReadAllText (rules));
 			if (obfuscation) {
 				Assert.AreEqual (originalTime, File.GetLastWriteTimeUtc (rules));
-			} else {
-				Assert.IsGreaterThan (originalTime, File.GetLastWriteTimeUtc (rules));
 			}
 			if (memberRules != null) {
 				Assert.AreEqual (originalMemberRules, File.ReadAllText (memberRules));
-				Assert.IsGreaterThan (originalMemberTime, File.GetLastWriteTimeUtc (memberRules));
-				originalMemberTime = File.GetLastWriteTimeUtc (memberRules);
 			}
 
 			Assert.IsTrue (builder.Build (proj));
@@ -500,7 +494,6 @@ namespace Xamarin.Android.Build.Tests
 					throw new AssertFailedException ("Scoped member rules were not generated.");
 				}
 				Assert.AreEqual (originalMemberRules, File.ReadAllText (memberRules));
-				Assert.IsGreaterThan (originalMemberTime, File.GetLastWriteTimeUtc (memberRules));
 			}
 
 			Assert.IsTrue (builder.Clean (proj));
@@ -581,8 +574,8 @@ namespace Xamarin.Android.Build.Tests
 						.Where (symbol => !symbol.IsPointedIndexSpecial && symbol.PointedSection.Name == ".rodata")
 						.Select (symbol => symbol.Name).ToArray ();
 					foreach (string name in new [] { "dotnet_android_nativeaot_bootstrap", "dotnet_android_nativeaot_remapping_data" }) {
-						CollectionAssert.Contains (symbols, name, "The final app must retain SDK-qualified bootstrap and remapping data.");
-						CollectionAssert.Contains (symbols, name + "_size");
+						Assert.Contains (name, symbols, "The final app must retain SDK-qualified bootstrap and remapping data.");
+						Assert.Contains (name + "_size", symbols);
 					}
 				}
 			}

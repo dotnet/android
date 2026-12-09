@@ -12,34 +12,13 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Xml.Serialization;
-using Android.App;
-using Android.Runtime;
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			// XmlSerializer omits members that equal their [DefaultValue].
-			using var writer = new StringWriter ();
-			new XmlSerializer (typeof (Settings)).Serialize (writer, new Settings { Retries = 5, Name = "custom" });
-			var xml = writer.ToString ();
-			if (xml.Contains ("<Retries>", StringComparison.Ordinal) || !xml.Contains ("<Name>custom</Name>", StringComparison.Ordinal)) {
-				throw new InvalidOperationException ($"Unexpected XML: {xml}");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+// XmlSerializer omits members that equal their [DefaultValue].
+using var writer = new StringWriter ();
+new XmlSerializer (typeof (Settings)).Serialize (writer, new Settings { Retries = 5, Name = "custom" });
+var xml = writer.ToString ();
+if (xml.Contains ("<Retries>", StringComparison.Ordinal) || !xml.Contains ("<Name>custom</Name>", StringComparison.Ordinal)) {
+	throw new InvalidOperationException ($"Unexpected XML: {xml}");
 }
 
 public class Settings

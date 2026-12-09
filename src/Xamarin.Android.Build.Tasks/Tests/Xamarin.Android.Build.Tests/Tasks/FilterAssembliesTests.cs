@@ -14,7 +14,6 @@ using TaskItem = Microsoft.Build.Utilities.TaskItem;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class FilterAssembliesTests : BaseTest
 	{
 		const string DotNetPublicPackageBaseAddress = "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/flat2";
@@ -87,7 +86,7 @@ namespace Xamarin.Android.Build.Tests
 				"lib/MonoAndroid10/");
 			var actual = Run (assemblies);
 			var expected = new [] { "Refractored.Controls.CircleImageView.dll" };
-			CollectionAssert.AreEqual (expected, actual);
+			Assert.AreSequenceEqual (expected, actual);
 		}
 
 		[TestMethod]
@@ -103,7 +102,7 @@ namespace Xamarin.Android.Build.Tests
 				"Xamarin.Forms.Platform.Android.dll",
 				"Xamarin.Forms.Platform.dll",
 			};
-			CollectionAssert.AreEqual (expected, actual);
+			Assert.AreSequenceEqual (expected, actual);
 		}
 
 		[TestMethod]
@@ -115,7 +114,7 @@ namespace Xamarin.Android.Build.Tests
 				"lib/MonoAndroid50/");
 			var actual = Run (assemblies);
 			var expected = new [] { "Xamarin.Google.Guava.ListenableFuture.dll" };
-			CollectionAssert.AreEqual (expected, actual);
+			Assert.AreSequenceEqual (expected, actual);
 		}
 
 		[TestMethod]
@@ -185,8 +184,7 @@ namespace Xamarin.Android.Build.Tests
 			foreach (string name in new [] { "first", "second" }) {
 				string file = name == "first" ? "library.dll" : "other.dll";
 				string line = $"{file}|{Path.Combine (tempDirectory, name, file)}|{name}";
-				CollectionAssert.AreEqual (Enumerable.Repeat (line, name == "first" ? 4 : 2).ToArray (),
-					File.ReadAllLines (Path.Combine (tempDirectory, name, "output.txt")));
+				Assert.AreSequenceEqual (Enumerable.Repeat (line, name == "first" ? 4 : 2).ToArray (), File.ReadAllLines (Path.Combine (tempDirectory, name, "output.txt")));
 			}
 		}
 

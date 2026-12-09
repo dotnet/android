@@ -22,7 +22,6 @@ using SR = System.Reflection;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class LinkerTests : BaseTest
 	{
 		void Logger (TraceLevel level, string message) =>
@@ -109,7 +108,7 @@ namespace Xamarin.Android.Build.Tests
 				};
 
 				Assert.IsTrue (task.Execute (), "Assembly copying must not reimport Java peers using legacy JNI signatures or connectors.");
-				CollectionAssert.AreEqual (File.ReadAllBytes (assemblyPath), File.ReadAllBytes (destinationPath));
+				Assert.AreSequenceEqual (File.ReadAllBytes (assemblyPath), File.ReadAllBytes (destinationPath));
 				Assert.IsFalse (File.Exists (Path.ChangeExtension (destinationPath, ".jlo.xml")),
 					"Legacy Java-object XML should not be generated.");
 			} finally {
@@ -180,8 +179,7 @@ namespace Xamarin.Android.Build.Tests
 
 			foreach (string name in new [] { "first", "second" }) {
 				string root = Path.Combine (path, name);
-				CollectionAssert.AreEqual (File.ReadAllBytes (Path.Combine (root, "input", "Mono.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Mono.Android.dll")),
-					"Unmodified assemblies should be copied from this project's directory.");
+				Assert.AreSequenceEqual (File.ReadAllBytes (Path.Combine (root, "input", "Mono.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Mono.Android.dll")), "Unmodified assemblies should be copied from this project's directory.");
 				Assert.IsTrue (File.Exists (Path.Combine (root, "linked", "DimTest.pdb")));
 				using var assembly = AssemblyDefinition.ReadAssembly (Path.Combine (root, "linked", "DimTest.dll"));
 				var type = assembly.MainModule.GetType ("MyNamespace.MyClass");
@@ -486,7 +484,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual ("true", outputItem.GetMetadata ("PostprocessAssembly"));
 				Assert.AreEqual ("false", outputItem.GetMetadata ("IsTrimmable"));
 				Assert.IsFalse (File.Exists (Path.Combine (outputDirectory, "Mono.Android.dll")));
-				CollectionAssert.AreEqual (originalBytes, File.ReadAllBytes (libraryPath), "input assemblies must not be rewritten");
+				Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (libraryPath), "input assemblies must not be rewritten");
 				Assert.AreEqual (originalWriteTime, File.GetLastWriteTimeUtc (libraryPath));
 
 				using (var original = AssemblyDefinition.ReadAssembly (libraryPath))
@@ -503,7 +501,7 @@ namespace Xamarin.Android.Build.Tests
 				if (writeSymbols) {
 					Assert.IsTrue (File.Exists (outputSymbols));
 					File.SetLastWriteTimeUtc (outputSymbols, DateTime.UtcNow.AddMinutes (-2));
-					CollectionAssert.AreEqual (originalSymbols, File.ReadAllBytes (inputSymbols));
+					Assert.AreSequenceEqual (originalSymbols, File.ReadAllBytes (inputSymbols));
 					Assert.AreEqual (originalSymbolWriteTime, File.GetLastWriteTimeUtc (inputSymbols));
 				}
 				var symbolWriteTime = File.GetLastWriteTimeUtc (outputSymbols);
@@ -1088,7 +1086,7 @@ namespace UnnamedProject {
 
 		[TestMethod]
 		[CombinatorialData]
-		public void PreserveIX509TrustManagerSubclasses (bool hasServerCertificateCustomValidationCallback, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
+		public void PreserveIX509TrustManagerSubclasses ([CombinatorialValues ("", "ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) => true", "CheckCertificateRevocationList = true")] string handlerConfiguration, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
 			var proj = new XamarinAndroidApplicationProject { IsRelease = isRelease };
@@ -1097,9 +1095,7 @@ namespace UnnamedProject {
 			proj.MainActivity = proj.DefaultMainActivity.Replace (
 				"base.OnCreate (bundle);",
 				"base.OnCreate (bundle);\n" +
-				(hasServerCertificateCustomValidationCallback
-					? "var handler = new Xamarin.Android.Net.AndroidMessageHandler { ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) => true };\n"
-					: "var handler = new Xamarin.Android.Net.AndroidMessageHandler();\n") +
+				$"var handler = new Xamarin.Android.Net.AndroidMessageHandler {{ {handlerConfiguration} }};\n" +
 				"var client = new System.Net.Http.HttpClient (handler);\n" +
 				"client.GetAsync (\"https://microsoft.com\").GetAwaiter ().GetResult ();");
 
@@ -1113,7 +1109,7 @@ namespace UnnamedProject {
 					var types = new[] { "Javax.Net.Ssl.X509ExtendedTrustManager", "Javax.Net.Ssl.IX509TrustManagerInvoker" };
 					foreach (var typeName in types) {
 						var td = assembly.MainModule.GetType (typeName);
-						if (hasServerCertificateCustomValidationCallback) {
+						if (handlerConfiguration.Length > 0) {
 							Assert.IsNotNull (td, $"{typeName} shouldn't have been linked out");
 						} else {
 							Assert.IsNull (td, $"{typeName} should have been linked out");

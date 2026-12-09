@@ -10,7 +10,6 @@ using Microsoft.Build.Utilities;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class CopyIfChangedTests
 	{
 		string tempDirectory;
@@ -61,7 +60,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (1, task.ModifiedFiles.Length, "Changes should have been made.");
 			Assert.AreEqual (dest, task.ModifiedFiles [0].ItemSpec);
 			Assert.IsEmpty (messages, "ModifiedFiles should not be dumped to the log.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -101,7 +100,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.ModifiedFiles.Length, "Changes should have been made.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -121,7 +120,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.ModifiedFiles.Length, "Changes should have been made.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -180,7 +179,7 @@ namespace Xamarin.Android.Build.Tests
 				VerifyContent = true,
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 			if (expectCopy) {
 				Assert.AreEqual (1, task.ModifiedFiles.Length, "Different content should be copied despite the newer destination timestamp.");
 				Assert.AreEqual (dest, task.ModifiedFiles [0].ItemSpec);
@@ -206,7 +205,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.ModifiedFiles.Length, "Changes should have been made.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -226,7 +225,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (0, task.ModifiedFiles.Length, "Changes should not have been made.");
-			CollectionAssert.AreNotEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreNotSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 		}
 
 		[TestMethod]
@@ -246,7 +245,7 @@ namespace Xamarin.Android.Build.Tests
 			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.ModifiedFiles.Length, "Changes should have been made.");
-			CollectionAssert.AreEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
+			Assert.AreSequenceEqual (File.ReadAllBytes (src), File.ReadAllBytes (dest));
 
 			var files = Directory.GetFiles (Path.GetDirectoryName (dest), "Foo");
 			Assert.AreEqual ("Foo", Path.GetFileName (files [0]), "File name should match");

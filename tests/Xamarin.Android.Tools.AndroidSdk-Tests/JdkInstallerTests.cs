@@ -138,13 +138,13 @@ namespace Xamarin.Android.Tools.Tests
 					Assert.AreEqual (existingTarget, Directory.Exists (target));
 					if (existingTarget) {
 						Assert.IsTrue (installer.IsValid (target));
-						CollectionAssert.AreEquivalent (previousFiles.Keys.ToArray (), Directory.GetFiles (target, "*", SearchOption.AllDirectories).Select (p => Path.GetRelativePath (target, p)).ToArray ());
+						Assert.AreSequenceEqual (previousFiles.Keys.ToArray (), Directory.GetFiles (target, "*", SearchOption.AllDirectories).Select (p => Path.GetRelativePath (target, p)).ToArray (), SequenceOrder.InAnyOrder);
 						foreach (var file in previousFiles)
-							CollectionAssert.AreEqual (file.Value, File.ReadAllBytes (Path.Combine (target, file.Key)), file.Key);
+							Assert.AreSequenceEqual (file.Value, File.ReadAllBytes (Path.Combine (target, file.Key)), file.Key);
 					}
 				}
 				Assert.IsEmpty (Directory.GetDirectories (dir, ".jdk-extract-*"));
-				CollectionAssert.AreEquivalent (new [] { unrelatedBackup }, Directory.GetDirectories (dir, "target.old-*"));
+				Assert.AreSequenceEqual (new [] { unrelatedBackup }, Directory.GetDirectories (dir, "target.old-*"), SequenceOrder.InAnyOrder);
 				Assert.AreEqual ("unrelated", File.ReadAllText (Path.Combine (unrelatedBackup, "preserve.txt")));
 			}
 			finally {

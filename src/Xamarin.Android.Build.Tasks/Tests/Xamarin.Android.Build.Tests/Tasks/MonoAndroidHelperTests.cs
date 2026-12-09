@@ -10,7 +10,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests.Tasks
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class MonoAndroidHelperTests : BaseTest
 	{
 		[TestMethod]
@@ -85,10 +84,8 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				if (name == "second")
 					compile.Add ("copy.jar");
 				compile.AddRange (new [] { "source.jar", "library.jar", nestedJar });
-				CollectionAssert.AreEqual (compile.Select (file => $"{file}|{name}").ToArray (),
-					File.ReadAllLines (Path.Combine (directory, name, "compile.txt")));
-				CollectionAssert.AreEqual (new [] { $"external.jar|{name}", $"external.jar|{name}", $"prefix-block.jar|{name}" },
-					File.ReadAllLines (Path.Combine (directory, name, "reference.txt")));
+				Assert.AreSequenceEqual (compile.Select (file => $"{file}|{name}").ToArray (), File.ReadAllLines (Path.Combine (directory, name, "compile.txt")));
+				Assert.AreSequenceEqual (new [] { $"external.jar|{name}", $"external.jar|{name}", $"prefix-block.jar|{name}" }, File.ReadAllLines (Path.Combine (directory, name, "reference.txt")));
 			}
 		}
 

@@ -54,8 +54,8 @@ public class LockCheckTests
 	void AssertFileLocked (string actual)
 	{
 		Assert.IsNotEmpty (actual);
-		StringAssert.StartsWith (actual, "The file is locked by:");
-		StringAssert.Matches (actual, new System.Text.RegularExpressions.Regex (@"\d+"), "Should contain a PID!");
+		Assert.StartsWith ("The file is locked by:", actual);
+		Assert.MatchesRegex (new System.Text.RegularExpressions.Regex (@"\d+"), actual, "Should contain a PID!");
 	}
 
 	[TestMethod]

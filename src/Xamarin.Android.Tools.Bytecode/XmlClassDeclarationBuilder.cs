@@ -65,7 +65,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 			return null;
 		}
 
-		static IEnumerable<Annotation> EnumerateDeclarationAnnotations (AttributeCollection attributes)
+		// Kotlin opt-in marker annotations; see ClassPath.GetOptInMarkers().
+		public IDictionary<string, string>? OptInMarkers { get; set; }
+
+		internal static IEnumerable<Annotation> EnumerateDeclarationAnnotations (AttributeCollection attributes)
 		{
 			foreach (var v in attributes.OfType<RuntimeVisibleAnnotationsAttribute> ())
 				foreach (var a in v.Annotations)
@@ -79,7 +82,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			return new XElement (GetElementName (),
 					new XAttribute ("abstract",                 (classFile.AccessFlags & ClassAccessFlags.Abstract) != 0),
-					new XAttribute ("deprecated",               GetDeprecatedValue (classFile.Attributes)),
+					GetDeprecated (classFile.Attributes),
 					GetEnclosingMethod (),
 					GetExtends (),
 					GetExtendsGenericAware (),
@@ -91,6 +94,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 					new XAttribute ("visibility",               GetVisibility (classFile.Visibility)),
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
+					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
+					GetKotlinDataClassAttributes (),
+					GetKotlinOptIn (classFile.Attributes),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
 					GetConstructors (),
@@ -113,6 +119,12 @@ namespace Xamarin.Android.Tools.Bytecode {
 				yield return new XAttribute ("kotlin-inline-class-has-init", "true");
 		}
 
+		IEnumerable<XAttribute> GetKotlinDataClassAttributes ()
+		{
+			if (classFile.KotlinDataClassComponents is string [] components)
+				yield return new XAttribute ("kotlin-data-class-components", string.Join (",", components));
+		}
+
 		string GetElementName ()
 		{
 			if (IsInterface)
@@ -125,6 +137,57 @@ namespace Xamarin.Android.Tools.Bytecode {
 			if (attributes.Get<DeprecatedAttribute> () == null)
 				return "not deprecated";
 			return "deprecated";
+		}
+
+		// Kotlin `@Deprecated (message, level)` also writes the JVM `Deprecated` attribute.
+		// Keep its message, and write `kotlin-deprecated-level` for ERROR and HIDDEN.
+		// `annotationsHolder` is the synthetic `get<Name>$annotations` method of a Kotlin property:
+		// Kotlin puts property annotations there, not on the getter and setter.
+		static IEnumerable<XAttribute> GetDeprecated (AttributeCollection attributes, MethodInfo? annotationsHolder = null)
+		{
+			var kotlin = FindAnnotation (attributes, annotationsHolder, a => a.Type == "Lkotlin/Deprecated;");
+			if (kotlin == null) {
+				yield return new XAttribute ("deprecated", GetDeprecatedValue (attributes));
+				yield break;
+			}
+			string? message = null;
+			string? level   = null;
+			foreach (var v in kotlin.Values) {
+				if (v.Key == "message" && v.Value is AnnotationStringElementConstant s)
+					message = s.Value;
+				else if (v.Key == "level" && v.Value is AnnotationElementEnum e)
+					level = e.ConstantName;
+			}
+			yield return new XAttribute ("deprecated", string.IsNullOrWhiteSpace (message) ? "deprecated" : message);
+			if (level == "ERROR" || level == "HIDDEN")
+				yield return new XAttribute ("kotlin-deprecated-level", level);
+		}
+
+		// Kotlin opt-in markers (annotation classes with `@RequiresOptIn`) used on this declaration.
+		IEnumerable<XAttribute> GetKotlinOptIn (AttributeCollection attributes, MethodInfo? annotationsHolder = null)
+		{
+			if (OptInMarkers == null || OptInMarkers.Count == 0)
+				yield break;
+			var annotations = EnumerateDeclarationAnnotations (attributes)
+				.Concat (annotationsHolder == null ? Enumerable.Empty<Annotation> () : EnumerateDeclarationAnnotations (annotationsHolder.Attributes))
+				.Where (a => a.Type.Length > 2 && OptInMarkers.ContainsKey (a.Type.Substring (1, a.Type.Length - 2)))
+				.Select (a => a.Type.Substring (1, a.Type.Length - 2))
+				.Distinct (StringComparer.Ordinal)
+				.OrderBy (name => name, StringComparer.Ordinal)
+				.ToArray ();
+			for (int i = 0; i < annotations.Length; i++) {
+				var name = annotations [i];
+				var suffix = i == 0 ? string.Empty : $"-{i + 1}";
+				yield return new XAttribute ($"kotlin-opt-in{suffix}", BinaryNameToJavaClassName (name));
+				if (OptInMarkers [name].Length > 0)
+					yield return new XAttribute ($"kotlin-opt-in-message{suffix}", OptInMarkers [name]);
+			}
+		}
+
+		static Annotation? FindAnnotation (AttributeCollection attributes, MethodInfo? annotationsHolder, Func<Annotation, bool> predicate)
+		{
+			return EnumerateDeclarationAnnotations (attributes).FirstOrDefault (predicate) ??
+				(annotationsHolder == null ? null : EnumerateDeclarationAnnotations (annotationsHolder.Attributes).FirstOrDefault (predicate));
 		}
 
 		IEnumerable<XAttribute> GetEnclosingMethod ()
@@ -403,9 +466,11 @@ namespace Xamarin.Android.Tools.Bytecode {
 				? new XAttribute ("jni-return", returns)
 				: null;
 			var msig    = method.GetSignature ();
+			var annotationsHolder = method.KotlinAnnotationsHolder;
 			return new XElement (element,
 				abstr,
-				new XAttribute ("deprecated",   GetDeprecatedValue (method.Attributes)),
+				GetDeprecated (method.Attributes, annotationsHolder),
+				GetKotlinOptIn (method.Attributes, annotationsHolder),
 				new XAttribute ("final",        (method.AccessFlags & MethodAccessFlags.Final) != 0),
 				new XAttribute ("name",         name),
 				GetManagedName (method),
@@ -413,6 +478,11 @@ namespace Xamarin.Android.Tools.Bytecode {
 				ret,
 				jniRet,
 				GetKotlinInlineClassReturnJniType (method),
+				method.KotlinSuspendReturnType != null ? new XAttribute ("kotlin-suspend-return-type", method.KotlinSuspendReturnType) : null,
+				method.KotlinFlowElementType != null ? new XAttribute ("kotlin-flow-element-type", method.KotlinFlowElementType) : null,
+				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
+				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
+				method.KotlinOperator is not null ? new XAttribute ("kotlin-operator", method.KotlinOperator) : null,
 				new XAttribute ("static",       (method.AccessFlags & MethodAccessFlags.Static) != 0),
 				GetSynchronized (method),
 				new XAttribute ("visibility",   GetVisibility (method.AccessFlags)),
@@ -523,6 +593,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 						new XAttribute ("type",     genericType),
 						new XAttribute ("jni-type", p.Type.TypeSignature ?? p.Type.BinaryName),
 						GetKotlinInlineClassJniType (p),
+						p.KotlinFunctionType != null ? new XAttribute ("kotlin-function-type", p.KotlinFunctionType) : null,
 						GetNotNull (method, annotations, i));
 			}
 		}

@@ -20,7 +20,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		var first = Path.Combine (path, "first.keys");
 		var second = Path.Combine (path, "second.keys");
 		File.WriteAllText (first, "test/Outer$Inner\r\nandroid/app/Activity\r\n\r\ntest/Caf\u00e9\n", new UTF8Encoding (false));
-		File.WriteAllText (second, "test/Outer$Inner\nandroid/app/Activity\ntest/\U00010428Peer\n", new UTF8Encoding (false));
+		File.WriteAllText (second, "test/Outer$Inner\nandroid/app/Activity\ntest/\U00010428Peer\nmono/internal/test/Contract\n", new UTF8Encoding (false));
 		var task = new GenerateTypeMapProguardConfiguration {
 			BuildEngine = new MockBuildEngine (Console.Out),
 			TypeMapKeyFiles = [new TaskItem (second), new TaskItem (first)],
@@ -31,9 +31,10 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		var expected =
 			"-keep class android.app.Activity\n-keep interface android.app.Activity\n" +
 			"-keep class test.Caf\u00e9\n-keep interface test.Caf\u00e9\n" +
+			"-keep class test.Contract\n-keep interface test.Contract\n" +
 			"-keep class test.Outer$Inner\n-keep interface test.Outer$Inner\n" +
 			"-keep class test.\U00010428Peer\n-keep interface test.\U00010428Peer\n";
-		CollectionAssert.AreEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
+		Assert.AreSequenceEqual (new UTF8Encoding (false).GetBytes (expected), File.ReadAllBytes (task.OutputFile));
 	}
 
 	[TestMethod]
@@ -141,7 +142,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		retry.OutputFile = output;
 		Assert.IsTrue (retry.Execute ());
 		Assert.AreEqual (members
-			? "-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }\n-keepclassmembers class test.Live { public protected *; native <methods>; }\n-keepclassmembers interface test.Live { public protected *; native <methods>; }\n"
+			? "-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }\n-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }\n-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }\n-keepclassmembers,includedescriptorclasses class test.Live { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Live { public protected *; native <methods>; }\n"
 			: "-keep class test.Live\n-keep interface test.Live\n", File.ReadAllText (output));
 		Assert.IsGreaterThan (old, File.GetLastWriteTimeUtc (output));
 	}
@@ -222,7 +223,7 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 		Directory.CreateDirectory (path);
 		var first = Path.Combine (path, "first.keys");
 		var second = Path.Combine (path, "second.keys");
-		File.WriteAllText (first, "test/Peer\ntest/Contract\n");
+		File.WriteAllText (first, "test/Peer\nmono/internal/test/Contract\n");
 		File.WriteAllText (second, "test/Peer\ntest/Base\n");
 		var task = new GenerateTypeMapMemberProguardConfiguration {
 			BuildEngine = new MockBuildEngine (Console.Out),
@@ -232,10 +233,12 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 
 		Assert.IsTrue (task.Execute ());
 		Assert.AreEqual (
-			"-keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }\n" +
-			"-keepclassmembers class test.Base { public protected *; native <methods>; }\n-keepclassmembers interface test.Base { public protected *; native <methods>; }\n" +
-			"-keepclassmembers class test.Contract { public protected *; native <methods>; }\n-keepclassmembers interface test.Contract { public protected *; native <methods>; }\n" +
-			"-keepclassmembers class test.Peer { public protected *; native <methods>; }\n-keepclassmembers interface test.Peer { public protected *; native <methods>; }\n",
+			"-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }\n" +
+			"-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }\n" +
+			"-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }\n" +
+			"-keepclassmembers,includedescriptorclasses class test.Base { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Base { public protected *; native <methods>; }\n" +
+			"-keepclassmembers,includedescriptorclasses class test.Contract { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Contract { public protected *; native <methods>; }\n" +
+			"-keepclassmembers,includedescriptorclasses class test.Peer { public protected *; native <methods>; }\n-keepclassmembers,includedescriptorclasses interface test.Peer { public protected *; native <methods>; }\n",
 			File.ReadAllText (task.OutputFile));
 	}
 

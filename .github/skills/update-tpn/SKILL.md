@@ -79,7 +79,9 @@ Search `.csproj` files for `<PackageReference>` elements. Current third-party Nu
 | NuGet.Versioning | NuGet/NuGet.Client | https://github.com/NuGet/NuGet.Client (Apache 2.0) |
 | Mono.Cecil | mono/cecil | https://github.com/mono/cecil/ (MIT) |
 
-Note: Microsoft-owned NuGet packages (Microsoft.*, System.*) do not need TPN entries.
+Do not exclude a package solely because its ID starts with `Microsoft.` or `System.`. Confirm
+ownership, whether its code ships, and how the checked-in TPN currently treats it. In particular,
+NuGet.Versioning is listed above; preserve that entry unless an audit establishes it is stale.
 
 #### Vendored Linker Code
 The `src/Xamarin.Android.Build.Tasks/Linker/External/` directory contains vendored code from the Mono linker:
@@ -93,14 +95,27 @@ Check `src/native/` CMakeLists.txt files and their source/header dependencies fo
 references to external native code. Do not assume that every submodule is
 compiled into native libraries; confirm which dependencies are actually used.
 
-#### Android SDK Tools
-These are downloaded and shipped with the SDK:
+#### Android and Java Tools
+Inspect both downloaded tools and tools built or repackaged by Gradle. For Gradle-built tools,
+review the runtime classpath and any shading/fat-jar configuration; then use the installer shipping
+list to distinguish shipped code from build-only dependencies. Do not assume every build dependency
+needs a TPN entry, or that every shipped tool was downloaded as a standalone package.
 
-| Tool | Name in TPN | License URL |
-|------|------------|-------------|
-| aapt2 | google/aapt2 | https://mvnrepository.com/artifact/com.android.tools.build/aapt2 (Apache 2.0) |
-| bundletool | google/bundletool | https://github.com/google/bundletool (Apache 2.0) |
-| r8 | google/r8 | https://r8.googlesource.com/r8/ (BSD-3-Clause) |
+Check the Gradle runtime/shading and installer inclusion for at least:
+
+| Tool | Build or package configuration |
+|------|--------------------------------|
+| manifest merger | `src/manifestmerger/build.gradle` |
+| Java source utilities | `src/java-source-utils/build.gradle` |
+| bundletool | `src/bundletool/build.gradle` |
+| R8 | `src/r8/build.gradle` |
+
+Also inspect `build-tools/installers/create-installers.targets` for the actual shipped artifacts.
+For each shipped third-party component, verify its license from the upstream source or package
+metadata and compare it with the TPN. Exclude dependencies used only during the build.
+
+For downloaded Android tools such as aapt2, verify the package source, license and whether the
+artifact is shipped before adding or retaining a TPN entry.
 
 ### Step 2 — Cross-reference
 
@@ -118,4 +133,4 @@ For each change:
 
 ### Step 4 — Verify
 
-Run `grep -cP "^\d+\." THIRD-PARTY-NOTICES.TXT` (or `Select-String "^\d+\." THIRD-PARTY-NOTICES.TXT` on Windows) to confirm the entry count and ordering.
+Run `grep -cE "^[0-9]+\." THIRD-PARTY-NOTICES.TXT` (or `Select-String "^[0-9]+\." THIRD-PARTY-NOTICES.TXT` on Windows) as a portable entry-count sanity check. Separately inspect the TOC and notice sections to confirm that entries are sorted and correspond one-to-one.

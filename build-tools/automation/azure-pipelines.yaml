@@ -241,13 +241,6 @@ extends:
             xaSourcePath: $(Build.SourcesDirectory)/android
             displayName: Build MAUI template - Release
 
-        - template: /build-tools/automation/yaml-templates/run-maui-r2r-helix-matrix.yaml@self
-          parameters:
-            project: $(Build.StagingDirectory)/MauiTestProj/MauiTestProj.csproj
-            xaSourcePath: $(Build.SourcesDirectory)/android
-            logsDirectory: $(Build.StagingDirectory)/logs
-            extraBuildArguments: --configfile $(Build.SourcesDirectory)/maui/NuGet.config -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json
-
         - task: CopyFiles@2
           displayName: copy build logs
           condition: always()
@@ -295,23 +288,6 @@ extends:
           handleUnmappedFiles: fail
           timeoutInMinutes: 240
 
-      # Check - "Xamarin.Android (Prepare .NET Release Sign Linux Archive)"
-      - template: sign-artifacts/jobs/v4.yml@yaml-templates
-        parameters:
-          name: sign_net_linux
-          displayName: Sign Linux Archive
-          poolName: $(VSEngMicroBuildPool)
-          artifactName: $(LinuxNuGetArtifactName)
-          ${{ if and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.DefinitionName'], 'Xamarin.Android')) }}:
-            signType: Real
-          ${{ else }}:
-            signType: Test
-          signedArtifactName: nuget-linux-signed
-          usePipelineArtifactTasks: true
-          uploadPrefix: sign-linux
-          handleUnmappedFiles: fail
-          timeoutInMinutes: 120
-
       # Check - "Xamarin.Android (Prepare .NET Release Convert NuGet to MSI)"
       - template: nuget-msi-convert/job/v5.yml@yaml-templates
         parameters:
@@ -321,6 +297,7 @@ extends:
           artifactName: nuget-signed
           artifactPatterns: |
             !*Darwin*
+            !*Linux*
           propsArtifactName: $(NuGetArtifactName)
           ${{ if and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.DefinitionName'], 'Xamarin.Android')) }}:
             signType: Real
@@ -332,10 +309,7 @@ extends:
               artifactName: nuget-signed
               artifactPatterns: |
                 *Darwin*
-              downloadPath: $(Build.StagingDirectory)\drop\nugets
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: nuget-linux-signed
+                *Linux*
               downloadPath: $(Build.StagingDirectory)\drop\nugets
           postConvertSteps:
           - task: DownloadPipelineArtifact@2
@@ -359,8 +333,7 @@ extends:
         displayName: Publish symbols and Push to Maestro
         dependsOn:
         - nuget_convert
-        - sign_net_linux
-        condition: and(or(eq(dependencies.nuget_convert.result, 'Succeeded'), eq(dependencies.nuget_convert.result, 'SucceededWithIssues')), or(eq(dependencies.sign_net_linux.result, 'Succeeded'), eq(dependencies.sign_net_linux.result, 'SucceededWithIssues')))
+        condition: or(eq(dependencies.nuget_convert.result, 'Succeeded'), eq(dependencies.nuget_convert.result, 'SucceededWithIssues'))
         timeoutInMinutes: 90
         pool:
           name: AzurePipelines-EO
@@ -390,11 +363,6 @@ extends:
         - task: DownloadPipelineArtifact@2
           inputs:
             artifactName: nuget-unsigned-symbols
-            downloadPath: $(Build.StagingDirectory)\symbols
-
-        - task: DownloadPipelineArtifact@2
-          inputs:
-            artifactName: nuget-linux-unsigned-symbols
             downloadPath: $(Build.StagingDirectory)\symbols
 
         - task: DownloadPipelineArtifact@2

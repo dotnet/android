@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -152,7 +151,7 @@ namespace Xamarin.Android.Net
 		///     one out, performs the close there
 		///     (<c>EndUse</c> -> <c>DisposeCore</c>). <c>Dispose()</c> closes directly only when nothing is in
 		///     flight. The stream's <c>Dispose()</c> therefore never waits for an in-flight operation to unwind.
-		///     <see cref="AndroidHttpResponseMessage.Dispose()"/> synchronously calls <c>Disconnect()</c> as an
+		///     <see cref="AndroidHttpResponseMessage.Dispose(bool)"/> synchronously calls <c>Disconnect()</c> as an
 		///     idempotent backstop, but likewise does not wait for the operation to finish.
 		///   </description></item>
 		///   <item><description>
@@ -678,29 +677,54 @@ namespace Xamarin.Android.Net
 		public int MaxResponseHeadersLength { get; set; } = 64; // Units in K (1024) bytes.
 
 		/// <summary>
-		/// Gets or sets a value that indicates whether the certificate revocation list is checked during
+		/// Gets or sets a value that indicates whether certificate revocation is checked during
 		/// validation. The default value is <see langword="false"/>.
 		/// </summary>
-		public bool CheckCertificateRevocationList { get; set; } = false;
+		/// <remarks>
+		/// Uses Android's PKIX revocation checker to check the server certificate and intermediate
+		/// certificates using OCSP or CRLs. The trust anchor is excluded. Failure to establish
+		/// revocation status rejects the certificate unless a custom validation callback accepts it.
+		/// Requires Android API 24 or later and a provider supporting PKIX revocation checking.
+		/// Custom trust managers returned by <see cref="ConfigureTrustManagerFactory"/> must support
+		/// Android's hostname-aware <c>checkServerTrusted</c> method. On Android 16 and later, connections
+		/// requiring certificate transparency may fail if their SCT or OCSP data is available only through
+		/// TLS stapling.
+		/// Cannot be combined with a custom SSL socket factory.
+		/// </remarks>
+		public bool CheckCertificateRevocationList {
+			get => _serverCertificateCustomValidator?.CheckCertificateRevocationList ?? false;
+			set => UpdateServerCertificateCustomValidator (value, ServerCertificateCustomValidationCallback);
+		}
 
+		// Created only by the property setters so that apps that never enable custom validation
+		// or revocation checking can trim the trust manager replacement code.
 		ServerCertificateCustomValidator? _serverCertificateCustomValidator = null;
 
 		/// <summary>
 		/// Gets or sets a callback to validate the server certificate. When set, the callback is invoked
 		/// during the TLS handshake to perform custom certificate validation.
 		/// </summary>
+		/// <remarks>
+		/// Revocation failures are reported as <see cref="SslPolicyErrors.RemoteCertificateChainErrors"/>.
+		/// The supplied <see cref="X509Chain"/> is not built by the handler; native validation results
+		/// are reported through the <see cref="SslPolicyErrors"/> argument rather than its chain status.
+		/// </remarks>
 		public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateCustomValidationCallback
 		{
 			get => _serverCertificateCustomValidator?.Callback;
-			set {
-				if (value is null) {
-					_serverCertificateCustomValidator = null;
-				} else if (_serverCertificateCustomValidator is null) {
-					_serverCertificateCustomValidator = new ServerCertificateCustomValidator (value);
-				} else {
-					_serverCertificateCustomValidator.Callback = value;
-				}
+			set => UpdateServerCertificateCustomValidator (CheckCertificateRevocationList, value);
+		}
+
+		void UpdateServerCertificateCustomValidator (bool checkCertificateRevocationList, Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? callback)
+		{
+			if (!checkCertificateRevocationList && callback is null) {
+				_serverCertificateCustomValidator = null;
+				return;
 			}
+
+			_serverCertificateCustomValidator ??= new ServerCertificateCustomValidator ();
+			_serverCertificateCustomValidator.CheckCertificateRevocationList = checkCertificateRevocationList;
+			_serverCertificateCustomValidator.Callback = callback;
 		}
 
 		/// <summary>
@@ -1587,7 +1611,7 @@ namespace Xamarin.Android.Net
 		/// Create and configure an instance of <see cref="TrustManagerFactory"/>. The <paramref name="keyStore"/> parameter is set to the
 		/// return value of the <see cref="ConfigureKeyStore"/> method, so it might be null if the application overrode the method and provided
 		/// no key store. It will not be <c>null</c> when the default implementation is used. The application can return <c>null</c> from this
-		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustCerts"/>
+		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustedCerts"/>
 		/// list contains at least one valid certificate. If there are no valid certificates and this method returns <c>null</c>, no custom
 		/// trust manager will be created since that would make all the HTTPS requests fail.
 		/// </summary>
@@ -1659,6 +1683,9 @@ namespace Xamarin.Android.Net
 
 			var socketFactory = ConfigureCustomSSLSocketFactory (httpsConnection);
 			if (socketFactory != null) {
+				if (CheckCertificateRevocationList) {
+					throw new InvalidOperationException ("Certificate revocation checking cannot be combined with a custom SSL socket factory.");
+				}
 				httpsConnection.SSLSocketFactory = socketFactory;
 				return;
 			}
@@ -1668,7 +1695,7 @@ namespace Xamarin.Android.Net
 			TrustManagerFactory? tmf = ConfigureTrustManagerFactory (keyStore);
 
 			// If there is no customization there is no point in changing the behavior of the default SSL socket factory.
-			if (tmf is null && kmf is null && !HasTrustedCerts && !HasServerCertificateCustomValidationCallback && !HasClientCertificates) {
+			if (tmf is null && kmf is null && !HasTrustedCerts && _serverCertificateCustomValidator is null && !HasClientCertificates) {
 				return;
 			}
 
@@ -1680,9 +1707,6 @@ namespace Xamarin.Android.Net
 
 		[MemberNotNullWhen (true, nameof(TrustedCerts))]
 		bool HasTrustedCerts => TrustedCerts?.Count > 0;
-
-		[MemberNotNullWhen (true, nameof(_serverCertificateCustomValidator))]
-		bool HasServerCertificateCustomValidationCallback => _serverCertificateCustomValidator is not null;
 
 		[MemberNotNullWhen (true, nameof(_clientCertificates))]
 		bool HasClientCertificates => _clientCertificates?.Count > 0;
@@ -1737,7 +1761,7 @@ namespace Xamarin.Android.Net
 
 			ITrustManager[]? trustManagers = tmf.GetTrustManagers ();
 
-			if (HasServerCertificateCustomValidationCallback) {
+			if (_serverCertificateCustomValidator is not null) {
 				trustManagers = _serverCertificateCustomValidator.ReplaceX509TrustManager (trustManagers, requestMessage);
 			}
 
@@ -1788,7 +1812,8 @@ namespace Xamarin.Android.Net
 				return;
 			}
 
-			var auth = data.Scheme == AuthenticationScheme.Unsupported ? data.AuthModule : authModules?.FirstOrDefault (m => m.Scheme == data.Scheme);
+			var auth = data.Scheme == AuthenticationScheme.Unsupported ? data.AuthModule
+				: authModules is {} modules ? Array.Find (modules, m => m.Scheme == data.Scheme) : null;
 			if (auth == null) {
 				if (Logger.LogNet)
 					Logger.Log (LogLevel.Info, LOG_APP, $"Authentication module for scheme '{data.Scheme}' not found. No authentication will be performed");

@@ -5,7 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Runtime;
@@ -24,11 +24,14 @@ namespace Microsoft.Android.Runtime;
 [EditorBrowsable (EditorBrowsableState.Never)]
 public class TrimmableTypeMap
 {
+	const int MaxStackAllocatedJniTypeNameLength = 512;
+
 	static readonly Lock s_initLock = new ();
 	static readonly JavaPeerProxy s_noPeerSentinel = new MissingJavaPeerProxy ();
 	static TrimmableTypeMap? s_instance;
 	static bool s_nativeMethodsRegistered;
 	static JniMethodInfo? s_classGetInterfacesMethod;
+	static JniMethodInfo? s_classGetNameMethod;
 
 	internal static TrimmableTypeMap Instance =>
 		s_instance ?? throw new InvalidOperationException (
@@ -37,11 +40,13 @@ public class TrimmableTypeMap
 	readonly ITypeMap _typeMap;
 	readonly ConcurrentDictionary<Type, JavaPeerProxy> _proxyCache = new ();
 	readonly ConcurrentDictionary<string, object> _jniProxyCache = new (StringComparer.Ordinal);
-	readonly ConcurrentDictionary<(string ClassName, Type TargetType), JavaPeerProxy> _interfaceProxyCache = new ();
+	readonly ConcurrentDictionary<string, object>.AlternateLookup<ReadOnlySpan<char>> _jniProxyCacheBySpan;
+	readonly ConcurrentDictionary<Type, InterfaceProxyCache> _interfaceProxyCache = new ();
 
 	TrimmableTypeMap (ITypeMap typeMap)
 	{
 		_typeMap = typeMap;
+		_jniProxyCacheBySpan = _jniProxyCache.GetAlternateLookup<ReadOnlySpan<char>> ();
 	}
 
 	/// <summary>
@@ -159,6 +164,15 @@ public class TrimmableTypeMap
 		return _jniProxyCache.GetOrAdd (jniName, CreateJniProxyCacheEntry, this);
 	}
 
+	object GetProxyCacheEntryForJniName (scoped ReadOnlySpan<char> jniName)
+	{
+		if (_jniProxyCacheBySpan.TryGetValue (jniName, out var cacheEntry)) {
+			return cacheEntry;
+		}
+
+		return GetProxyCacheEntryForJniName (jniName.ToString ());
+	}
+
 	static object CreateJniProxyCacheEntry (string name, TrimmableTypeMap self)
 	{
 		if (!RuntimeFeature.EventSourceSupport) {
@@ -198,10 +212,10 @@ public class TrimmableTypeMap
 	/// When targetType is available, finds the proxy whose TargetType matches.
 	/// When targetType is null, returns the first available proxy.
 	/// </summary>
-	JavaPeerProxy? GetProxyForJniClass (string className, Type? targetType, bool exactMatch = false)
+	JavaPeerProxy? GetProxyForJniClass (scoped ReadOnlySpan<char> className, Type? targetType, bool exactMatch = false)
 	{
-		if (RuntimeFeature.JniRemapping) {
-			className = JniRemappingLookup.GetReverseType (className) ?? className;
+		if (RuntimeFeature.JniRemapping && JniRemappingLookup.GetReverseType (className) is string reverseType) {
+			className = reverseType.AsSpan ();
 		}
 		var cacheEntry = GetProxyCacheEntryForJniName (className);
 		if (cacheEntry is JavaPeerProxy singleProxy) {
@@ -271,11 +285,7 @@ public class TrimmableTypeMap
 
 	static JavaPeerProxy CreateManagedProxyCacheEntryCore (Type type, TrimmableTypeMap self)
 	{
-		if (!self._typeMap.TryGetProxyType (type, out var proxyType)) {
-			return s_noPeerSentinel;
-		}
-
-		return proxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false) ?? s_noPeerSentinel;
+		return self._typeMap.TryGetProxy (type, out var proxy) ? proxy : s_noPeerSentinel;
 	}
 
 	internal bool TryGetJniNameForManagedType (Type managedType, [NotNullWhen (true)] out string? jniName)
@@ -334,11 +344,20 @@ public class TrimmableTypeMap
 	{
 		var selfRef = new JniObjectReference (handle);
 		var jniClass = JniEnvironment.Types.GetObjectClass (selfRef);
+		scoped Span<char> classNameBuffer = stackalloc char [MaxStackAllocatedJniTypeNameLength];
 
 		try {
 			while (jniClass.IsValid) {
-				var className = JniEnvironment.Types.GetJniTypeNameFromClass (jniClass);
-				if (className is not null) {
+				bool hasClassName = TryGetJniTypeNameFromClass (jniClass, classNameBuffer, out int charsWritten);
+				scoped ReadOnlySpan<char> className = default;
+				if (hasClassName) {
+					className = classNameBuffer.Slice (0, charsWritten);
+				} else if (JniEnvironment.Types.GetJniTypeNameFromClass (jniClass) is string managedClassName) {
+					className = managedClassName.AsSpan ();
+					hasClassName = true;
+				}
+
+				if (hasClassName) {
 					var proxy = GetProxyForJniClass (
 						className, exactProxyTargetType ?? targetType, exactMatch: exactProxyTargetType is not null);
 					if (proxy is not null) {
@@ -353,7 +372,7 @@ public class TrimmableTypeMap
 				// X509ExtendedTrustManager) was trimmed but the Java interface
 				// entry (e.g., X509TrustManager) survives.
 				// An exact generic peer can also represent a Java interface as a managed class.
-				if (className is not null) {
+				if (hasClassName) {
 					JavaPeerProxy? result = null;
 					if (exactProxyTargetType is not null) {
 						result = TryMatchInterfaces (jniClass, exactProxyTargetType, exactMatch: true);
@@ -376,17 +395,30 @@ public class TrimmableTypeMap
 		return null;
 	}
 
-	JavaPeerProxy? GetProxyForJavaInterfaces (JniObjectReference jniClass, string className, Type targetType)
+	JavaPeerProxy? GetProxyForJavaInterfaces (JniObjectReference jniClass, scoped ReadOnlySpan<char> className, Type targetType)
 	{
-		var proxy = _interfaceProxyCache.GetOrAdd (
-			(className, targetType),
-			_ => TryMatchInterfaces (jniClass, targetType) ?? s_noPeerSentinel);
+		var cache = _interfaceProxyCache.GetOrAdd (targetType, static _ => new InterfaceProxyCache ());
+		if (!cache.TryGetValue (className, out var proxy)) {
+			var classNameString = className.ToString ();
+			var candidate = TryMatchInterfaces (jniClass, targetType) ?? s_noPeerSentinel;
+			proxy = cache.GetOrAdd (classNameString, candidate);
+		}
 		return ReferenceEquals (proxy, s_noPeerSentinel) ? null : proxy;
 	}
 
 	// getInterfaces() returns only directly declared interfaces (not transitive),
 	// so we recurse into super-interfaces to find the matching TypeMap entry.
 	JavaPeerProxy? TryMatchInterfaces (JniObjectReference jniClass, Type targetType, bool exactMatch = false)
+	{
+		scoped Span<char> classNameBuffer = stackalloc char [MaxStackAllocatedJniTypeNameLength];
+		return TryMatchInterfaces (jniClass, targetType, classNameBuffer, exactMatch);
+	}
+
+	JavaPeerProxy? TryMatchInterfaces (
+		JniObjectReference jniClass,
+		Type targetType,
+		scoped Span<char> classNameBuffer,
+		bool exactMatch = false)
 	{
 		// SAFETY: jniClass is a live java.lang.Class and the method ID is Class.getInterfaces(), which takes no arguments.
 		var interfaces = unsafe (JniEnvironment.InstanceMethods.CallObjectMethod (jniClass, GetClassGetInterfacesMethod ()));
@@ -399,16 +431,24 @@ public class TrimmableTypeMap
 			for (int i = 0; i < count; i++) {
 				var iface = JniEnvironment.Arrays.GetObjectArrayElement (interfaces, i);
 				try {
-					var ifaceName = JniEnvironment.Types.GetJniTypeNameFromClass (iface);
-					if (ifaceName is not null) {
+					if (TryGetJniTypeNameFromClass (iface, classNameBuffer, out int charsWritten)) {
+						ReadOnlySpan<char> ifaceName = classNameBuffer.Slice (0, charsWritten);
 						var proxy = GetProxyForJniClass (ifaceName, targetType, exactMatch);
 						if (proxy is not null) {
 							return proxy;
 						}
+					} else {
+						var ifaceName = JniEnvironment.Types.GetJniTypeNameFromClass (iface);
+						if (ifaceName is not null) {
+							var proxy = GetProxyForJniClass (ifaceName, targetType, exactMatch);
+							if (proxy is not null) {
+								return proxy;
+							}
+						}
 					}
 
 					// Recurse into super-interfaces
-					var result = TryMatchInterfaces (iface, targetType, exactMatch);
+					var result = TryMatchInterfaces (iface, targetType, classNameBuffer, exactMatch);
 					if (result is not null) {
 						return result;
 					}
@@ -421,6 +461,115 @@ public class TrimmableTypeMap
 		}
 
 		return null;
+	}
+
+	static bool TryGetJniTypeNameFromClass (JniObjectReference type, scoped Span<char> destination, out int charsWritten)
+	{
+		charsWritten = 0;
+		if (!type.IsValid) {
+			return false;
+		}
+
+		// SAFETY: Class.getName() was resolved with a no-argument String return type and type remains a live class reference.
+		var name = unsafe (JniEnvironment.InstanceMethods.CallObjectMethod (type, GetClassGetNameMethod ()));
+		try {
+			if (!name.IsValid) {
+				return false;
+			}
+
+			int length = JniEnvironment.Strings.GetStringLength (name);
+			if (length > destination.Length) {
+				return false;
+			}
+
+			unsafe {
+				// SAFETY: JNI owns the UTF-16 buffer until ReleaseStringChars below; copy only the reported length into the bounded destination.
+				char* chars = JniEnvironment.Strings.GetStringChars (name, null);
+				if (chars == null) {
+					ThrowGetStringCharsFailure ();
+				}
+				try {
+					var source = new ReadOnlySpan<char> (chars, length);
+					if (TryGetBuiltinJniTypeName (source, destination, out charsWritten)) {
+						return true;
+					}
+					source.Replace (destination.Slice (0, length), '.', '/');
+					charsWritten = length;
+					return true;
+				} finally {
+					JniEnvironment.Strings.ReleaseStringChars (name, chars);
+				}
+			}
+		} finally {
+			JniObjectReference.Dispose (ref name, JniObjectReferenceOptions.CopyAndDispose);
+		}
+	}
+
+	[DoesNotReturn]
+	static void ThrowGetStringCharsFailure ()
+	{
+		var exception = JniEnvironment.Exceptions.ExceptionOccurred ();
+		if (exception.IsValid) {
+			JniEnvironment.Exceptions.ExceptionClear ();
+			var managedException = JniEnvironment.Runtime.GetExceptionForThrowable (ref exception, JniObjectReferenceOptions.CopyAndDispose);
+			if (managedException is not null) {
+				ExceptionDispatchInfo.Capture (managedException).Throw ();
+			}
+		}
+
+		throw new OutOfMemoryException ("JNI GetStringChars returned null without a pending Java exception.");
+	}
+
+	static bool TryGetBuiltinJniTypeName (scoped ReadOnlySpan<char> name, scoped Span<char> destination, out int charsWritten)
+	{
+		char descriptor = '\0';
+		if (name.SequenceEqual ("byte")) {
+			descriptor = 'B';
+		} else if (name.SequenceEqual ("boolean")) {
+			descriptor = 'Z';
+		} else if (name.SequenceEqual ("char")) {
+			descriptor = 'C';
+		} else if (name.SequenceEqual ("double")) {
+			descriptor = 'D';
+		} else if (name.SequenceEqual ("float")) {
+			descriptor = 'F';
+		} else if (name.SequenceEqual ("int")) {
+			descriptor = 'I';
+		} else if (name.SequenceEqual ("long")) {
+			descriptor = 'J';
+		} else if (name.SequenceEqual ("short")) {
+			descriptor = 'S';
+		} else if (name.SequenceEqual ("void")) {
+			descriptor = 'V';
+		}
+		if (descriptor == '\0') {
+			charsWritten = 0;
+			return false;
+		}
+
+		destination [0] = descriptor;
+		charsWritten = 1;
+		return true;
+	}
+
+	static JniMethodInfo GetClassGetNameMethod ()
+	{
+		var method = s_classGetNameMethod;
+		if (method != null) {
+			return method;
+		}
+
+		// SAFETY: the complete UTF-8 literal provides immutable NUL-terminated storage for the synchronous lookup.
+		var classClass = unsafe (JniEnvironment.Types.FindClass ("java/lang/Class"u8));
+		try {
+			// SAFETY: FindClass supplies the live receiver; UTF-8 literals are complete through this fixed-signature lookup.
+			method = unsafe (JniEnvironment.InstanceMethods.GetMethodID (classClass, "getName"u8, "()Ljava/lang/String;"u8));
+		} finally {
+			JniObjectReference.Dispose (ref classClass);
+		}
+
+		var previous = Interlocked.CompareExchange (ref s_classGetNameMethod, method, null);
+		return previous ?? method;
 	}
 
 	static JniMethodInfo GetClassGetInterfacesMethod ()
@@ -627,6 +776,27 @@ public class TrimmableTypeMap
 		}
 
 		public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
+	}
+
+	sealed class InterfaceProxyCache
+	{
+		readonly ConcurrentDictionary<string, JavaPeerProxy> cache = new (StringComparer.Ordinal);
+		readonly ConcurrentDictionary<string, JavaPeerProxy>.AlternateLookup<ReadOnlySpan<char>> cacheBySpan;
+
+		public InterfaceProxyCache ()
+		{
+			cacheBySpan = cache.GetAlternateLookup<ReadOnlySpan<char>> ();
+		}
+
+		public bool TryGetValue (scoped ReadOnlySpan<char> className, [NotNullWhen (true)] out JavaPeerProxy? proxy)
+		{
+			return cacheBySpan.TryGetValue (className, out proxy);
+		}
+
+		public JavaPeerProxy GetOrAdd (string className, JavaPeerProxy proxy)
+		{
+			return cache.GetOrAdd (className, proxy);
+		}
 	}
 
 }

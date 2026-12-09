@@ -1,2 +1,3 @@
 **\*.xml,ignore unsigned xml
 **\cab*.cab.cab,ignore unsigned .cab
+**\gradle-wrapper.jar,Gradle Wrapper is distributed upstream without an Authenticode signature

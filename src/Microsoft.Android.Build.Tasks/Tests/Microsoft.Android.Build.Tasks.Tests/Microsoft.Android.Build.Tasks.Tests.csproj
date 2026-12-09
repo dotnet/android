@@ -20,6 +20,11 @@
     <None Update="Resources\NativeAotBootstrap\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Resources\JavaDependencyVerification\*.proj" CopyToOutputDirectory="PreserveNewest" />
     <AssemblyMetadata Include="AndroidTaskAssembly" Value="$([MSBuild]::NormalizePath('$(MicrosoftAndroidSdkOutDir)', 'net', 'Microsoft.Android.Build.Tasks.dll'))" />
+    <AssemblyMetadata Include="RuntimePackAssembliesRoot" Value="$(_MonoAndroidNETOutputRoot)" />
+    <AssemblyMetadata Include="RuntimePackApiLevels" Value="$(AndroidLatestStableApiLevel);@(AndroidBuildApiLevel)" />
+    <AssemblyMetadata Include="RuntimePackLatestStableApiLevel" Value="$(AndroidLatestStableApiLevel)" />
+    <AssemblyMetadata Include="SdkPackToolsDirectory" Value="$(MicrosoftAndroidSdkOutDir)" />
+    <AssemblyMetadata Include="ReferencePackAnalyzerAssembly" Value="$([MSBuild]::NormalizePath('$(MicrosoftAndroidSdkAnalysisOutDir)', 'Microsoft.Android.Sdk.Analysis.dll'))" />
     <None Include="..\..\..\Xamarin.Android.Build.Tasks\Tests\Xamarin.Android.Build.Tests\Resources\mam.json;..\..\..\Xamarin.Android.Build.Tasks\Tests\Xamarin.Android.Build.Tests\Resources\mam.xml"
           Link="Resources\MamJsonToXml\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Expected\CheckPackageManagerAssemblyOrder.java" CopyToOutputDirectory="PreserveNewest" />

@@ -12,7 +12,6 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Build.Tests {
 	[TestClass]
-	[DoNotParallelize]
 	[NoClassCleanup]
 	public class AndroidComputeResPathsTests : BaseTest {
 
@@ -71,11 +70,11 @@ namespace Xamarin.Android.Build.Tests {
 				var root = Path.Combine (directory, name);
 				var output = Path.Combine (root, "obj", "res");
 				var linked = Path.Combine ("Layout", $"{name}.axml");
-				CollectionAssert.AreEqual (new [] {
+				Assert.AreSequenceEqual (new [] {
 					Path.Combine (output, "raw", "source.xml"),
 					Path.Combine (output, "layout", $"{name}.xml"),
 				}, File.ReadAllLines (Path.Combine (root, "paths.txt")));
-				CollectionAssert.AreEqual (new [] {
+				Assert.AreSequenceEqual (new [] {
 					$"{Path.Combine ("raw", "source.xml")}|{Path.Combine ("Raw", "Source.xml")}",
 					$"{Path.Combine ("layout", $"{name}.xml")}|{linked}",
 				}, File.ReadAllLines (Path.Combine (root, "map.txt")));
@@ -174,7 +173,7 @@ namespace Xamarin.Android.Build.Tests {
 			var dotnet = new DotNetCLI (Path.Combine (directory, "consumer.proj"));
 			Assert.IsTrue (dotnet.Build (msbuildArguments: ["--no-restore"]),
 				string.Join (Environment.NewLine, dotnet.LastBuildOutput));
-			CollectionAssert.AreEqual (new [] {
+			Assert.AreSequenceEqual (new [] {
 				$"{Path.Combine ("layout", "main.xml")}|{Path.Combine ("Layout", "Main.axml")}",
 				$"{Path.Combine ("layout", "percent%3b;name.xml")}|{Path.Combine ("Layout", "Percent%3B;Name.axml")}",
 			}, File.ReadAllLines (Path.Combine (directory, "map.txt")));

@@ -28,41 +28,41 @@ namespace generatortests
 			var apiXml = BuildApiXmlFromKotlinFixture ();
 
 			// Sanity: api.xml carries the Phase 2 attributes class-parse emits.
-			StringAssert.Contains (apiXml, "kotlin-inline-class=\"true\"");
-			StringAssert.Contains (apiXml, "kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"");
-			StringAssert.Contains (apiXml, "kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"");
+			Assert.Contains ("kotlin-inline-class=\"true\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"", apiXml);
 
 			var (output, gens) = GenerateCSharp (apiXml);
 
 			// MyColor / MyAlpha / MyDp must be projected as readonly partial structs.
-			StringAssert.Contains (output, "readonly partial struct MyColor");
-			StringAssert.Contains (output, "readonly partial struct MyAlpha");
-			StringAssert.Contains (output, "readonly partial struct MyDp");
+			Assert.Contains ("readonly partial struct MyColor", output);
+			Assert.Contains ("readonly partial struct MyAlpha", output);
+			Assert.Contains ("readonly partial struct MyDp", output);
 
 			// Underlying-primitive marshaling: MyColor/MyAlpha back J (long),
 			// MyDp backs F (float).
-			StringAssert.Contains (output, "public static implicit operator long (MyColor");
-			StringAssert.Contains (output, "public static implicit operator MyColor (long");
-			StringAssert.Contains (output, "public static implicit operator float (MyDp");
+			Assert.Contains ("public static implicit operator long (MyColor", output);
+			Assert.Contains ("public static implicit operator MyColor (long", output);
+			Assert.Contains ("public static implicit operator float (MyDp", output);
 
 			// Widgets.tint(MyColor) / tint(MyAlpha) / tint(MyDp) overloads must
 			// project the inline-class param in the C# signature. The Kotlin
 			// compiler mangles the JVM names for inline-class binary compat
 			// (e.g. `tint-Rn_QMJI`); we recover the unmangled name so they
 			// emit as plain C# overloads distinguished by struct type.
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyColor color)");
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyAlpha alpha)");
-			StringAssert.Contains (output, "Tint (Xat.Bytecode.Tests.MyDp dp)");
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyColor color)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyAlpha alpha)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyDp dp)", output);
 
 			// Widgets.pad(MyDp): MyDp -> the return type uses MyDp.
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)");
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)");
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)", output);
 
 			// Widgets.tintColor: MyColor -> a Kotlin `var` typed as an inline
 			// class projects as a C# property typed as the wrapper struct, with
 			// the getter/setter still marshaling the underlying primitive (long)
 			// across JNI. This exercises the KotlinFixups.FixupProperty path.
-			StringAssert.Contains (output, "Xat.Bytecode.Tests.MyColor TintColor");
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor TintColor", output);
 
 			// And the JVM-mangled hash-suffix names must NOT leak into the
 			// generated C# (regression guard for the unmangling path).
@@ -201,9 +201,9 @@ namespace generatortests
 		}
 
 		// The test output has no file headers, so add what generated files start with.
-		static void AssertCompiles (string output)
+		internal static void AssertCompiles (string output, string ns = "Com.Example")
 		{
-			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Com.Example {\n" + output + "\n}";
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace " + ns + " {\n" + output + "\n}";
 			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
 			Assert.IsFalse (hasErrors, errors);
 		}
@@ -237,14 +237,27 @@ namespace generatortests
 				"</package>"));
 
 			// Like CodeGenerator, run class-parse output through the JavaTypeSystem adjuster.
-			// `java.lang.String`, `java.lang.CharSequence` and `java.util.List` come from the reference API in a real build.
+			// These reference types come from the reference API and assemblies in a real build.
 			var references = Java.Interop.Tools.JavaTypeSystem.JavaXmlApiImporter.ParseString (
 				"<api><package name='java.lang' jni-name='java/lang'>" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />" +
 				"<interface deprecated='not deprecated' name='CharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Integer' static='false' visibility='public' jni-signature='Ljava/lang/Integer;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='StringBuilder' static='false' visibility='public' jni-signature='Ljava/lang/StringBuilder;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Long' static='false' visibility='public' jni-signature='Ljava/lang/Long;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Boolean' static='false' visibility='public' jni-signature='Ljava/lang/Boolean;' />" +
+				"</package><package name='kotlin.jvm.functions' jni-name='kotlin/jvm/functions'>" +
+				"<interface deprecated='not deprecated' name='Function0' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function0;'><typeParameters><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function1' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function1;'><typeParameters><typeParameter name='P1' /><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function2' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function2;'><typeParameters><typeParameter name='P1' /><typeParameter name='P2' /><typeParameter name='R' /></typeParameters></interface>" +
 				"</package><package name='java.util' jni-name='java/util'>" +
 				"<interface deprecated='not deprecated' name='List' static='false' visibility='public' jni-signature='Ljava/util/List;'>" +
 				"<typeParameters><typeParameter name='E' /></typeParameters>" +
+				"</interface></package><package name='kotlin' jni-name='kotlin'>" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' />" +
+				"</package><package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
+				"<interface deprecated='not deprecated' name='Continuation' static='false' visibility='public' jni-signature='Lkotlin/coroutines/Continuation;'>" +
+				"<typeParameters><typeParameter name='T' /></typeParameters>" +
 				"</interface></package></api>");
 			var types = new Java.Interop.Tools.JavaTypeSystem.Models.JavaTypeCollection ();
 			foreach (var reference in references.TypesFlattened.Values)
@@ -270,9 +283,9 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false)
 		{
-			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods };
+			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
 			var sb = new System.Text.StringBuilder ();
 			var writer = new StringWriter (sb);
 			var generator = new JavaInteropCodeGenerator (writer, options);

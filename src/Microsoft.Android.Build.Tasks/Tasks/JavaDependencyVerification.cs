@@ -105,7 +105,7 @@ public class JavaDependencyVerification : AndroidTask
 		try {
 			project = ResolvedProject.FromArtifact (artifact, resolver);
 			return true;
-		} catch {
+		} catch (PomNotRegisteredException) {
 			project = null;
 			return false;
 		}
@@ -310,7 +310,15 @@ class MSBuildLoggingPomResolver : IProjectResolver
 
 		logger.LogCodedError ("XA4247", Properties.Resources.XA4247, artifact);
 
-		throw new InvalidOperationException ($"No POM registered for {artifact}");
+		throw new PomNotRegisteredException ($"No POM registered for {artifact}");
+	}
+}
+
+// Thrown after MSBuildLoggingPomResolver has already logged XA4247
+class PomNotRegisteredException : InvalidOperationException
+{
+	public PomNotRegisteredException (string message) : base (message)
+	{
 	}
 }
 

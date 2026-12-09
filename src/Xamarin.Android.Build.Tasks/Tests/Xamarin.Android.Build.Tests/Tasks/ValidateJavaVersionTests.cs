@@ -57,7 +57,6 @@ namespace Xamarin.Android.Build.Tests
 		{
 			var javaPath = CreateFauxJavaSdkDirectory (Path.Combine (path, "jdk"), "17.0.1", out string javaExe, out _);
 			var proj = new XamarinAndroidApplicationProject ();
-			proj.SetProperty ("TargetPlatformVersion", "37.0");
 			proj.SetProperty ("MinimumSupportedJavaVersion", "21.0");
 			proj.SetProperty ("LatestSupportedJavaVersion", "25.0.99");
 			proj.SetProperty ("_JavaSdkDirectory", javaPath);

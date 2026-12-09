@@ -11,23 +11,8 @@
     <ResolveAssemblyConflicts>true</ResolveAssemblyConflicts>
     <_AndroidResourceDesigner>Resource.designer.cs</_AndroidResourceDesigner>
     <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Microsoft.Android.Sdk.After.targets</AfterMicrosoftNETSdkTargets>
+    <_AndroidInnerBuildLocalProperties Condition=" '$(_AndroidForceRidOutputPath)' == 'true' ">AppendRuntimeIdentifierToOutputPath</_AndroidInnerBuildLocalProperties>
   </PropertyGroup>
-
-  <!-- Default References -->
-  <ItemGroup Condition=" '$(DisableImplicitFrameworkReferences)' != 'true' ">
-    <FrameworkReference
-        Include="Microsoft.Android"
-        IsImplicitlyDefined="true"
-        Pack="false"
-        PrivateAssets="All"
-    />
-    <FrameworkReference
-        Include="Microsoft.Android.Runtimes"
-        IsImplicitlyDefined="true"
-        Pack="false"
-        PrivateAssets="All"
-    />
-  </ItemGroup>
 
   <Import Project="Microsoft.Android.Sdk.SupportedPlatforms.targets" />
   <Import Project="Microsoft.Android.Sdk.BundledVersions.targets" />

@@ -25,7 +25,8 @@ can also be used by setting the `$(MSBUILD)` make variable to `xbuild`.
     This will ensure that the build dependencies are installed, initialize
     the `external/android-api-docs` submodule, download NuGet dependencies,
     and perform other "preparatory" and pre-build tasks that need to be
-    performed.
+    performed. The submodule uses a shallow clone because the build only needs
+    its checked-out files.
 
  7. Build the project:
 
@@ -135,6 +136,15 @@ List the tests with `--list-tests`, and select tests with `--filter`:
 Standalone test projects can also be run with `dotnet test --project`:
 
 	$ dotnet test --project tests/generator-Tests/generator-Tests.csproj
+
+`generator-Tests` and `Xamarin.Android.Tools.Bytecode-Tests` share Kotlin class
+files built by `build-tools/gradle-composite/kotlin/gradle-kotlin.csproj`. Their
+project references build these files before embedding them in the test assemblies,
+including when building either test project directly. The full solution compiles
+the fixtures in the tools composite first, so the test projects do not start
+another Gradle client. A solution filter that omits `gradle-kotlin` builds the
+fixtures separately with isolated Gradle state. Standalone product builds do not
+compile the fixtures.
 
 ## Running On-Device Tests
 

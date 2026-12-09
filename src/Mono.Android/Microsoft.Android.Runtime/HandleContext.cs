@@ -15,8 +15,16 @@ internal struct HandleContext
 	// SAFETY: Scalar storage does not dereference controlBlock; access to its allocation remains separately guarded.
 	safe int identityHashCode;
 	safe IntPtr controlBlock;
+	// Index of the context's component in the current bridge round, set during preparation. Lets acquiring
+	// this peer during bridge processing find its component without searching the bridge graph.
+	safe nuint componentIndex;
 
 	public int PeerIdentityHashCode => identityHashCode;
+	public nuint ComponentIndex
+	{
+		get => componentIndex;
+		set => componentIndex = value;
+	}
 	public bool IsCollected
 	{
 		get
@@ -95,6 +103,33 @@ internal struct HandleContext
 			}
 
 			return handle;
+		}
+	}
+
+	/// <summary>
+	/// Removes the context's handle so it can be passed to the runtime to be freed. Afterwards,
+	/// <see cref="GetTargetUnsafe"/> returns <c>null</c> for the context instead of reading the freed handle.
+	/// </summary>
+	public static GCHandle TakeAssociatedGCHandle (HandleContext* context)
+	{
+		lock (referenceTrackingHandles) {
+			if (!referenceTrackingHandles.Remove ((IntPtr) context, out GCHandle handle))
+				throw new InvalidOperationException ("Unknown reference tracking handle.");
+			return handle;
+		}
+	}
+
+	/// <summary>
+	/// Reads the peer through its crossreference handle. Unlike a <see cref="WeakReference{T}"/> read,
+	/// this does not wait for bridge processing, so it can return a peer that the bridge is about to
+	/// report as collected.
+	/// </summary>
+	public static IJavaPeerable? GetTargetUnsafe (HandleContext* context)
+	{
+		lock (referenceTrackingHandles) {
+			return referenceTrackingHandles.TryGetValue ((IntPtr) context, out GCHandle handle)
+				? handle.Target as IJavaPeerable
+				: null;
 		}
 	}
 

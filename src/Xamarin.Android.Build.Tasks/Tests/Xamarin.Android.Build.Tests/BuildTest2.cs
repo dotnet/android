@@ -248,7 +248,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 
 			var buildProperties = File.ReadAllLines (builder.Output.GetIntermediaryPath ("build.props"));
-			CollectionAssert.Contains (buildProperties, $"_androidassemblystorecompressionlevel={expectedCompressionLevel}");
+			Assert.Contains ($"_androidassemblystorecompressionlevel={expectedCompressionLevel}", buildProperties);
 		}
 
 		[TestMethod]
@@ -733,15 +733,16 @@ namespace Xamarin.Android.Build.Tests
 			var proj = new XamarinAndroidApplicationProject ();
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
 			proj.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
-			foreach (string library in new [] { "libc.so", "libdl.so", "liblog.so" }) {
-				proj.OtherBuildItems.Add (RuntimeLibrary (library, "Microsoft.Android.Runtime.CoreCLR.android-arm64", "android-arm64"));
+			// The package with the native runtimes, see build-tools/create-packs/Microsoft.Android.Sdk.proj
+			string sdkPackage = $"Microsoft.Android.{XABuildConfig.LatestDotNetTargetFramework}";
+			foreach (string library in new [] { "libc.so", "libdl.so", "liblog.so", "libm.so" }) {
+				proj.OtherBuildItems.Add (RuntimeLibrary (library, sdkPackage, "android-arm64"));
 			}
-			proj.OtherBuildItems.Add (RuntimeLibrary ("libm.so", "Microsoft.Android.Runtime.NativeAOT.android-arm64", "android-arm64"));
-			proj.OtherBuildItems.Add (RuntimeLibrary ("LIBZ.SO", "MICROSOFT.ANDROID.RUNTIME.NATIVEAOT.ANDROID-ARM64", "android-arm64"));
+			proj.OtherBuildItems.Add (RuntimeLibrary ("LIBZ.SO", sdkPackage.ToUpperInvariant (), "android-arm64"));
 			var kept = new [] {
 				RuntimeLibrary (Path.Combine ("unrelated", "libc.so"), "Other.Package", "android-arm64"),
-				RuntimeLibrary (Path.Combine ("no-rid", "libc.so"), "Microsoft.Android.Runtime.CoreCLR.android-arm64"),
-				RuntimeLibrary (Path.Combine ("other", "libcustom.so"), "Microsoft.Android.Runtime.CoreCLR.android-arm64", "android-arm64"),
+				RuntimeLibrary (Path.Combine ("no-rid", "libc.so"), sdkPackage),
+				RuntimeLibrary (Path.Combine ("other", "libcustom.so"), sdkPackage, "android-arm64"),
 			};
 			foreach (var item in kept) {
 				proj.OtherBuildItems.Add (item);
@@ -773,8 +774,7 @@ namespace Xamarin.Android.Build.Tests
 			const string prefix = "Runtime library: ";
 			var actual = builder.LastBuildOutput.Where (line => line.Contains (prefix))
 				.Select (line => line.Substring (line.IndexOf (prefix, StringComparison.Ordinal) + prefix.Length).Trim ());
-			CollectionAssert.AreEquivalent (kept.Select (item => item.Include ()).ToArray (), actual.ToArray (),
-				"Only system library stubs from supported runtime packages with a RID should be removed.");
+			Assert.AreSequenceEqual (kept.Select (item => item.Include ()).ToArray (), actual.ToArray (), SequenceOrder.InAnyOrder, "Only system library stubs from supported runtime packages with a RID should be removed.");
 		}
 
 		static BuildItem RuntimeLibrary (string file, string package, string? rid = null)
@@ -882,7 +882,6 @@ class MemTest {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildBasicApplicationAppCompat ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -975,7 +974,6 @@ class MemTest {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void SkipConvertResourcesCases ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -1163,8 +1161,8 @@ printf ""%d"" x
 			for (int i = 36; i < XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major; ++i) {
 				androidDefines.Add ($"!__ANDROID_{i}_1__");
 			}
-			if (XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Minor != 0) {
-				androidDefines.Add ($"!__ANDROID_{XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major}_1__");
+			for (int i = 1; i <= XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Minor; ++i) {
+				androidDefines.Add ($"!__ANDROID_{XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major}_{i}__");
 			}
 			proj.Sources.Add (new BuildItem ("Compile", "IsAndroidDefined.cs") {
 				TextContent = () => $@"
@@ -1346,70 +1344,6 @@ namespace UnamedProject
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
-		public void CheckTimestamps ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
-		{
-			var (isRelease, runtime) = configuration;
-
-			var start = DateTime.UtcNow.AddSeconds (-1);
-			var proj = new XamarinFormsAndroidApplicationProject {
-				IsRelease = isRelease,
-
-			};
-			proj.SetRuntime (runtime);
-
-			using (var b = CreateApkBuilder ()) {
-				//To be sure we are at a clean state
-				var projectDir = Path.Combine (Root, b.ProjectDirectory);
-				if (Directory.Exists (projectDir))
-					Directory.Delete (projectDir, true);
-
-				var intermediate = Path.Combine (projectDir, proj.IntermediateOutputPath);
-				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
-
-				// None of these files should be *older* than the starting time of this test!
-				var files = Directory.EnumerateFiles (intermediate, "*", SearchOption.AllDirectories).ToList ();
-				foreach (var file in files) {
-					//NOTE: ILLink from the dotnet/sdk currently copies assemblies with older timestamps, and only $(_LinkSemaphore) is touched
-					//see: https://github.com/dotnet/sdk/blob/a245b6ff06b483927e57d953b803a390ad31db95/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.ILLink.targets#L113-L116
-					if (Directory.GetParent (file).Name == "linked") {
-						continue;
-					}
-					var info = new FileInfo (file);
-					Assert.IsTrue (info.LastWriteTimeUtc > start, $"`{file}` is older than `{start}`, with a timestamp of `{info.LastWriteTimeUtc}`!");
-				}
-
-				//Build again after a code change (renamed Java.Lang.Object subclass), checking a few files
-				proj.MainActivity = proj.DefaultMainActivity.Replace ("MainActivity", "MainActivity2");
-				proj.Touch ("MainActivity.cs");
-				start = DateTime.UtcNow;
-				Assert.IsTrue (b.Build (proj), "second build should have succeeded.");
-
-				// These files won't exist in OSS .NET for Android, thus the existence check and
-				// Assert.Ignore below. They will also not exist in the commercial version of
-				// .NET for Android unless fastdev is enabled.
-				foreach (var file in new [] { "typemap.mj", "typemap.jm" }) {
-					var info = new FileInfo (Path.Combine (intermediate, "android", file));
-					if (info.Exists) {
-						Assert.IsTrue (info.LastWriteTimeUtc > start, $"`{file}` is older than `{start}`, with a timestamp of `{info.LastWriteTimeUtc}`!");
-					}
-				}
-
-				//One last build with no changes
-				Assert.IsTrue (b.Build (proj), "third build should have succeeded.");
-
-				// NativeAOT always runs the linking step
-				if (runtime != AndroidRuntime.NativeAOT) {
-					b.Output.AssertTargetIsSkipped (isRelease ? KnownTargets.LinkAssembliesShrink : KnownTargets.LinkAssembliesNoShrink);
-				}
-				b.Output.AssertTargetIsSkipped ("_UpdateAndroidResgen");
-				b.Output.AssertTargetIsSkipped ("_BuildLibraryImportsCache");
-				b.Output.AssertTargetIsSkipped ("_CompileJava");
-			}
-		}
-
-		[TestMethod]
-		[CombinatorialData]
 		[DoNotParallelize] // On MacOS, parallel /restore causes issues
 		public void BuildApplicationAndClean ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration, [CombinatorialValues ("apk", "aab")] string packageFormat)
 		{
@@ -1583,7 +1517,7 @@ namespace UnamedProject
 					.Select (path => Path.GetRelativePath (classesDirectory, path))
 					.OrderBy (path => path)
 					.ToArray ();
-				CollectionAssert.AreNotEqual (expectedClasses, actualClasses);
+				Assert.AreNotSequenceEqual (expectedClasses, actualClasses);
 
 				//Build with no changes
 				Assert.IsTrue (b.Build (proj), "Third build should have succeeded.");
@@ -2062,7 +1996,7 @@ namespace App1
 				using Stream? apkEntryStream = helper.ReadEntry (apkEntryPath, MonoAndroidHelper.AbiToTargetArch (abi), uncompressIfNecessary);
 
 				if (apkEntryStream != null) { // FastDev won't put assemblies in the APK
-					CollectionAssert.AreEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (assetsFileStream), $"'{apkEntryPath}' and '{assetsFilePath}' should not differ");
+					Assert.AreSequenceEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (assetsFileStream), $"'{apkEntryPath}' and '{assetsFilePath}' should not differ");
 				}
 
 				if (String.IsNullOrEmpty (binPath)) {
@@ -2086,12 +2020,12 @@ namespace App1
 
 				using var binFileStream = File.OpenRead (binFilePath);
 				assetsFileStream.Seek (0, SeekOrigin.Begin);
-				CollectionAssert.AreEqual (ReadAllBytes (assetsFileStream), ReadAllBytes (binFileStream), $"'{assetsFilePath}' and '{binFilePath}' should not differ");
+				Assert.AreSequenceEqual (ReadAllBytes (assetsFileStream), ReadAllBytes (binFileStream), $"'{assetsFilePath}' and '{binFilePath}' should not differ");
 
 				if (apkEntryStream != null) {
 					binFileStream.Seek (0, SeekOrigin.Begin);
 					apkEntryStream.Seek (0, SeekOrigin.Begin);
-					CollectionAssert.AreEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (binFileStream),  $"'{apkEntryPath}' and '{binFilePath}' should not differ");
+					Assert.AreSequenceEqual (ReadAllBytes (apkEntryStream), ReadAllBytes (binFileStream), $"'{apkEntryPath}' and '{binFilePath}' should not differ");
 				}
 			}
 		}

@@ -65,6 +65,7 @@ Copyright (C) 2016 Xamarin. All rights reserved.
 	<_OnResolveMonoAndroidSdks>
 		$(_OnResolveMonoAndroidSdks)
 		;_ResolveXamarinAndroidTools
+		;_GetPrimaryCpuAbi
 	</_OnResolveMonoAndroidSdks>
 </PropertyGroup>
 

@@ -3,22 +3,10 @@
     <_Destination>$(MicrosoftAndroidSdkOutDir)manifestmerger.jar</_Destination>
   </PropertyGroup>
 
-  <Target Name="_BuildManifestMergerInputs">
-    <ItemGroup>
-      <_AndroidManifestMergerSource Include="$(MSBuildThisFileDirectory)src\**\*.java" />
-    </ItemGroup>
-  </Target>
-
   <Target Name="_BuildManifestMerger"
       BeforeTargets="Build"
-      DependsOnTargets="_BuildManifestMergerInputs"
-      Inputs="$(MSBuildThisFile);build.gradle;settings.gradle;gradle.properties;proguard.pro;$(MSBuildThisFileDirectory)..\..\eng\gradle\dependency-constraints.gradle;@(_AndroidManifestMergerSource)"
+      Inputs="build\libs\manifestmerger.jar"
       Outputs="$(_Destination)">
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; build $(GradleArgs) -PjavaSourceVer=$(JavacSourceVersion) -PjavaTargetVer=$(JavacTargetVersion)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
     <Copy
         SourceFiles="build\libs\manifestmerger.jar"
         DestinationFiles="$(_Destination)"
@@ -31,11 +19,6 @@
 
   <Target Name="_CleanManifestMerger" BeforeTargets="Clean">
     <Delete Files="$(_Destination)" />
-    <Exec
-        Command="&quot;$(GradleWPath)&quot; clean $(GradleArgs)"
-        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
   </Target>
 
 </Project>

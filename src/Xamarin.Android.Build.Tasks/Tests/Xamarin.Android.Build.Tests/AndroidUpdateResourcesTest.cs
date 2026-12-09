@@ -352,7 +352,6 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		[CombinatorialData]
 		[TestCategory ("XamarinBuildDownload")]
-		[DoNotParallelize]
 		public void Check9PatchFilesAreProcessed ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -869,13 +868,13 @@ namespace UnnamedProject
 			Assert.IsTrue (builder.Build (project), "Regenerating the app designer should preserve binary-library compatibility.");
 			AssertDesignerIdentity ();
 			Assert.AreNotEqual (designerTimestamp, File.GetLastWriteTimeUtc (designerPath), "Adding a symbol should regenerate the designer.");
-			CollectionAssert.AreEqual (libraryBytes, File.ReadAllBytes (libraryAssembly), "The referenced binary library should not be rebuilt or retargeted.");
+			Assert.AreSequenceEqual (libraryBytes, File.ReadAllBytes (libraryAssembly), "The referenced binary library should not be rebuilt or retargeted.");
 
 			void AssertDesignerIdentity ()
 			{
 				using var designer = AssemblyDefinition.ReadAssembly (designerPath);
 				Assert.AreEqual (new Version (1, 0, 0, 0), designer.Name.Version, "The designer version should remain compatible.");
-				CollectionAssert.AreEqual (Convert.FromHexString ("1e9360d6629057ee"), designer.Name.PublicKeyToken, "The historical public-key token should be retained.");
+				Assert.AreSequenceEqual (Convert.FromHexString ("1e9360d6629057ee"), designer.Name.PublicKeyToken, "The historical public-key token should be retained.");
 				Assert.IsFalse ((designer.MainModule.Attributes & ModuleAttributes.StrongNameSigned) != 0, "The designer should not have a strong-name signature.");
 				var frameworkVersion = Version.Parse (project.TargetFramework.Split ('-') [0].Substring (3));
 				var frameworkAttribute = designer.CustomAttributes.Single (attribute => attribute.AttributeType.FullName == "System.Runtime.Versioning.TargetFrameworkAttribute");
@@ -942,7 +941,7 @@ namespace UnnamedProject
 			Assert.IsTrue (builder.Build (project, doNotCleanupOnUpdate: true), "An unchanged normal build should succeed.");
 			Assert.IsTrue (builder.Output.IsTargetSkipped ("_UpdateAndroidResgen"), "An unchanged framework should skip resource generation.");
 			Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (designerPath), "A no-op build should preserve the designer timestamp.");
-			CollectionAssert.AreEqual (image, File.ReadAllBytes (designerPath), "A no-op build should preserve the designer contents.");
+			Assert.AreSequenceEqual (image, File.ReadAllBytes (designerPath), "A no-op build should preserve the designer contents.");
 			AssertDesignerFramework (originalVersion);
 
 			void AssertDesignerFramework (int version)
@@ -1347,7 +1346,6 @@ namespace Lib1 {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildAppWithManagedResourceParserAndLibraries ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;

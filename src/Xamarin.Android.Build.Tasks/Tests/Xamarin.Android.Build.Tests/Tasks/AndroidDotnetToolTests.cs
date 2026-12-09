@@ -14,7 +14,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class AndroidDotnetToolTests : BaseTest
 	{
 		MockBuildEngine engine;
@@ -256,7 +255,7 @@ namespace Xamarin.Android.Build.Tests
 			for (int i = 0; i < args.Length; i++)
 				expected.AddRange (["-e", $"arg{i}", $"'{Convert.ToBase64String (Encoding.UTF8.GetBytes (args [i]))}'"]);
 			expected.Add ("test/test");
-			CollectionAssert.AreEqual (expected, File.ReadAllLines (argumentsFile));
+			Assert.AreSequenceEqual (expected, File.ReadAllLines (argumentsFile));
 		}
 	}
 

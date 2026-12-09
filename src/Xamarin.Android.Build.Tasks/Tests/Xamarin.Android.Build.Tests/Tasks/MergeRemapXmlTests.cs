@@ -15,7 +15,6 @@ using Xamarin.Android.Tasks;
 namespace Xamarin.Android.Build.Tests.Tasks
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class MergeRemapXmlTests : BaseTest
 	{
 		[TestMethod]
@@ -41,10 +40,8 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""");
 
 			var replacements = root.Elements ("replace-type").ToArray ();
-			CollectionAssert.AreEqual (new [] { "before", "example/Peer" },
-				replacements.Select (node => (string?) node.Attribute ("from")).ToArray ());
-			CollectionAssert.AreEqual (new [] { "a", "generated/Peer" },
-				replacements.Select (node => (string?) node.Attribute ("to")).ToArray ());
+			Assert.AreSequenceEqual (new [] { "before", "example/Peer" }, replacements.Select (node => (string?) node.Attribute ("from")).ToArray ());
+			Assert.AreSequenceEqual (new [] { "a", "generated/Peer" }, replacements.Select (node => (string?) node.Attribute ("to")).ToArray ());
 			Assert.AreEqual ("XA4318", warnings.Single ().Code);
 		}
 
@@ -63,8 +60,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 				""");
 			var nodes = root.Elements ().ToArray ();
 
-			CollectionAssert.AreEqual (new [] { "replace-type", "replace-method", "replace-field", "reverse-type" },
-				nodes.Select (node => node.Name.LocalName).ToArray ());
+			Assert.AreSequenceEqual (new [] { "replace-type", "replace-method", "replace-field", "reverse-type" }, nodes.Select (node => node.Name.LocalName).ToArray ());
 			Assert.AreEqual ("(Ljava/lang/String;)V", (string?) nodes [1].Attribute ("source-method-signature"));
 			Assert.AreEqual ("false", (string?) nodes [1].Attribute ("target-method-instance-to-static"));
 			Assert.AreEqual ("<one> & \"two\"", (string?) nodes [1].Attribute ("note"));

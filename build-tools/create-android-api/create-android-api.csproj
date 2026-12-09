@@ -7,6 +7,7 @@
   
   <Import Project="..\..\Configuration.props" />
   <Import Project="..\..\src\Mono.Android\Mono.Android.Apis.projitems" />
+  <Import Project="..\..\src\androidsdk\AndroidPlatformPackages.props" />
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\class-parse\class-parse.csproj" ReferenceOutputAssembly="False" />
@@ -31,9 +32,15 @@
     </ItemGroup>
     
     <CreateItem Include="@(_Api)"
-        AdditionalMetadata="ParameterDescription=$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(_Api.Id).params.txt;ClassParseXml=$(_OutputPath)api\api-%(_Api.Id).xml.class-parse;ApiAdjustedXml=$(_OutputPath)api\api-%(_Api.Id).xml.in;MergedXml=$(_OutputPath)api\api-%(_Api.Id).xml">
+        AdditionalMetadata="ParameterDescription=$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(_Api.Id).params.txt;AndroidJar=$(AndroidSdkDirectory)\platforms\android-%(_Api.Id)\android.jar;PlatformSourceProperties=$(AndroidSdkDirectory)\platforms\android-%(_Api.Id)\source.properties;ClassParseXml=$(_OutputPath)api\api-%(_Api.Id).xml.class-parse;ApiAdjustedXml=$(_OutputPath)api\api-%(_Api.Id).xml.in;MergedXml=$(_OutputPath)api\api-%(_Api.Id).xml">
       <Output TaskParameter="Include" ItemName="ApiFileDefinition"/>
     </CreateItem>
+
+    <ItemGroup>
+      <_ClassParseAdditionalInputs
+          Condition=" Exists('$(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\package.xml') "
+          Include="$(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\package.xml" />
+    </ItemGroup>
     
     <!-- We don't generate 'api.xml' files for older API levels we no longer ship -->
     <ItemGroup>
@@ -43,12 +50,37 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="_ValidateApiPlatforms"
+      BeforeTargets="_ClassParse"
+      DependsOnTargets="_DefineApiFiles">
+    <ItemGroup>
+      <_ApiPlatformPackage Include="@(_PlatformPackage)">
+        <Id>%(_PlatformPackage.ApiLevel)</Id>
+      </_ApiPlatformPackage>
+      <_UnusedPlatformPackage Include="@(_ApiPlatformPackage)" />
+      <_UnusedPlatformPackage Remove="@(ApiFileDefinition)" MatchOnMetadata="Id" />
+      <_ApiPlatformPackage Remove="@(_UnusedPlatformPackage)" />
+      <_UnpinnedApi Include="@(ApiFileDefinition)" />
+      <_UnpinnedApi Remove="@(_ApiPlatformPackage)" MatchOnMetadata="Id" />
+    </ItemGroup>
+    <Error
+        Condition=" '@(_UnpinnedApi->Count())' != '0' "
+        Text="No pinned platform package for API level(s) @(_UnpinnedApi->'%(Id)', ', ') in src\androidsdk\AndroidPlatformPackages.props." />
+    <Error
+        Condition=" '@(_ApiPlatformPackage->Count())' != '@(ApiFileDefinition->Count())' "
+        Text="Each API profile must have exactly one pinned platform package in src\androidsdk\AndroidPlatformPackages.props." />
+    <Error
+        Condition=" !Exists('$(AndroidSdkDirectory)\platforms\android-%(_ApiPlatformPackage.ApiLevel)\.extracted-%(_ApiPlatformPackage.Identity).zip-%(_ApiPlatformPackage.Hash)') "
+        Text="Android platform %(_ApiPlatformPackage.ApiLevel) is not verified as the pinned package %(_ApiPlatformPackage.Identity).zip in '$(AndroidSdkDirectory)'. Install the pinned platforms with src\androidsdk\androidsdk.csproj -p:AndroidSdkPlatforms=all before generating API profiles." />
+  </Target>
+
   <!-- Next we need to run class-parse on each platform's 'android.jar' in order
-       to produce the 'api-X.xml.class-parse' files. -->
+       to produce the 'api-X.xml.class-parse' files. Track source.properties because
+       SDK extraction refreshes it even when android.jar retains its archive timestamp. -->
   <Target Name="_ClassParse"
       BeforeTargets="_AdjustApiXml"
       DependsOnTargets="_DefineApiFiles"
-      Inputs="@(ApiFileDefinition->'%(ParameterDescription)')"
+      Inputs="@(ApiFileDefinition->'%(ParameterDescription)');@(ApiFileDefinition->'%(AndroidJar)');@(ApiFileDefinition->'%(PlatformSourceProperties)');@(_ClassParseAdditionalInputs);@(_PlatformPackage->'$(AndroidSdkDirectory)\platforms\android-%(ApiLevel)\.extracted-%(Identity).zip-%(Hash)')"
       Outputs="@(ApiFileDefinition->'%(ClassParseXml)')">
       
     <PropertyGroup>
@@ -60,7 +92,7 @@
           Condition="Exists('$(XamarinAndroidSourcePath)\src\Mono.Android\Profiles\api-%(ApiFileDefinition.Id).params.txt')"
           Include="@(ApiFileDefinition)">
         <Command>$(DotNetPreviewTool)</Command>
-        <Arguments>$(ClassParse) $(AndroidSdkDirectory)\platforms\android-%(ApiFileDefinition.Id)\android.jar -platform=%(ApiFileDefinition.Id) -parameter-names=&quot;%(ApiFileDefinition.ParameterDescription)&quot; -o=&quot;%(ApiFileDefinition.ClassParseXml)&quot;</Arguments>
+        <Arguments>&quot;$(ClassParse)&quot; &quot;%(ApiFileDefinition.AndroidJar)&quot; -platform=%(ApiFileDefinition.Id) -parameter-names=&quot;%(ApiFileDefinition.ParameterDescription)&quot; -o=&quot;%(ApiFileDefinition.ClassParseXml)&quot;</Arguments>
       </_ClassParseCommands>
     </ItemGroup>
     
@@ -128,6 +160,22 @@
   <!-- Creates 'api-XX.params.txt' file -->
   <!-- Unstable: dotnet-local.cmd build build-tools/create-android-api -t:GenerateParamsFile -p:ParamApiLevel=VanillaIceCream -->
   <!-- Stable: dotnet-local.cmd build build-tools/create-android-api -t:GenerateParamsFile -p:ParamApiLevel=35 -->
+  <Target Name="_ValidateParamPlatform" BeforeTargets="GenerateParamsFile">
+    <ItemGroup>
+      <_ParamPlatformPackage Include="@(_PlatformPackage->WithMetadataValue('ApiLevel', '$(ParamApiLevel)'))" />
+    </ItemGroup>
+    <Error
+        Condition=" '@(_ParamPlatformPackage->Count())' &gt; '1' "
+        Text="API level '$(ParamApiLevel)' has multiple pinned platform packages in src\androidsdk\AndroidPlatformPackages.props." />
+    <Message
+        Condition=" '@(_ParamPlatformPackage->Count())' == '0' "
+        Importance="high"
+        Text="API level '$(ParamApiLevel)' has no pinned platform package; its revision cannot be checked." />
+    <Error
+        Condition=" '@(_ParamPlatformPackage->Count())' == '1' and !Exists('$(AndroidSdkDirectory)\platforms\android-%(_ParamPlatformPackage.ApiLevel)\.extracted-%(_ParamPlatformPackage.Identity).zip-%(_ParamPlatformPackage.Hash)') "
+        Text="Android platform %(_ParamPlatformPackage.ApiLevel) is not verified as the pinned package %(_ParamPlatformPackage.Identity).zip in '$(AndroidSdkDirectory)'. Install it with src\androidsdk\androidsdk.csproj -p:AndroidSdkPlatforms=%(_ParamPlatformPackage.ApiLevel) before generating API profiles." />
+  </Target>
+
   <Target Name="GenerateParamsFile">    
     
     <PropertyGroup>

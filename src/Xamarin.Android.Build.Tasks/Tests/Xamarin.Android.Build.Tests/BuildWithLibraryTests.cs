@@ -17,7 +17,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class BuildWithLibraryTests : BaseTest
 	{
 		static readonly object [] [] DotNetBuildLibrarySource = new object [] [] {
@@ -413,7 +412,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildWithNativeLibraries ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;
@@ -545,6 +543,25 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void BuildWithNativeLibraryUnknownAbiInAar ()
+		{
+			var proj = new XamarinAndroidLibraryProject () {
+				OtherBuildItems = {
+					new AndroidItem.AndroidNativeLibrary ("libs\\linux\\libtest.so") {
+						BinaryContent = () => new byte[10],
+					},
+				}
+			};
+
+			using (var builder = CreateDllBuilder ()) {
+				builder.ThrowOnBuildFailure = false;
+				Assert.IsFalse (builder.Build (proj), "Build should have failed.");
+				Assert.IsTrue (StringAssertEx.ContainsText (builder.LastBuildOutput, $"error XA4301: Cannot determine ABI of native library 'libs{Path.DirectorySeparatorChar}linux{Path.DirectorySeparatorChar}libtest.so'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project."),
+					"error about libtest.so should have been raised");
+			}
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void BuildWithExternalJavaLibrary ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -614,6 +631,63 @@ namespace Xamarin.Android.Build.Tests
 					Assert.IsNotNull (zip.GetEntry ("res/values/foo.xml"), $"{zipFile} should contain a res/values/foo.xml entry");
 				}
 			}
+		}
+
+		// https://github.com/dotnet/android/issues/6158
+		[TestMethod]
+		public void AppendRuntimeIdentifierToOutputPathFalse ()
+		{
+			var path = Path.Combine ("temp", TestName);
+			var lib = new XamarinAndroidLibraryProject {
+				ProjectName = "Library1",
+			};
+			lib.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			lib.SetProperty ("AppendRuntimeIdentifierToOutputPath", "false");
+
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "App1",
+			};
+			app.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			app.SetProperty ("AppendRuntimeIdentifierToOutputPath", "false");
+			app.AddReference (lib);
+
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (libBuilder.Build (lib), $"{lib.ProjectName} build should have succeeded.");
+			Assert.IsTrue (appBuilder.Build (app), $"{app.ProjectName} build should have succeeded.");
+		}
+
+		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		public void AppendRuntimeIdentifierToOutputPathOnCommandLine (bool appendRuntimeIdentifier)
+		{
+			var path = Path.Combine ("temp", TestName);
+			var lib = new XamarinAndroidLibraryProject {
+				ProjectName = "Library1",
+			};
+			lib.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			lib.SetProperty ("AppendRuntimeIdentifierToOutputPath", (!appendRuntimeIdentifier).ToString ());
+			// Let the SDK compute paths so the command-line value controls the RID subdirectory.
+			lib.OutputPath = "";
+			lib.IntermediateOutputPath = "";
+
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "App1",
+			};
+			app.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			app.AddReference (lib);
+			app.OutputPath = "";
+			app.IntermediateOutputPath = "";
+
+			var parameters = new [] { $"AppendRuntimeIdentifierToOutputPath={appendRuntimeIdentifier}" };
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName), cleanupAfterSuccessfulBuild: false, cleanupOnDispose: false);
+			Assert.IsTrue (libBuilder.Build (lib, parameters: parameters),
+				$"{lib.ProjectName} build should have succeeded.");
+
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (appBuilder.Build (app, parameters: parameters),
+				$"{app.ProjectName} build should have succeeded.");
 		}
 
 		[TestMethod]
@@ -1207,6 +1281,7 @@ namespace MultiTfmLib
 				},
 			};
 			multiTfmLib.TargetFrameworks = $"{dotnetVersion};{dotnetVersion}-android";
+			multiTfmLib.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			multiTfmLib.SetProperty ("Nullable", "enable");
 			multiTfmLib.SetProperty ("AndroidGenerateResourceDesigner", "false");
 			multiTfmLib.SetProperty ("SupportedOSPlatformVersion", "24",
