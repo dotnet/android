@@ -23,59 +23,6 @@ namespace Xamarin.Android.Build.Tests
 	public class XASdkTests : BaseTest
 	{
 		[TestMethod]
-		[DataRow ("", "", "all", "true", false, false)]
-		[DataRow ("", "", "all", "true", true, false)]
-		[DataRow ("all", "", "all", "true", false, false)]
-		[DataRow ("none", "", "none", "true", true, true)]
-		[DataRow ("", "false", "all", "false", true, false)]
-		public void AndroidPackageReferenceDefaults (string privateAssets, string publish, string expectedPrivateAssets, string expectedPublish, bool optimize, bool overrideRuntimeIdentifierDefaults)
-		{
-			var project = new XamarinAndroidApplicationProject ();
-			project.PackageReferences.Add (new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.0.10.1" });
-			project.SetProperty ("PublishAot", "true");
-			project.SetProperty ("Optimize", optimize ? "true" : "false");
-			project.SetProperty ("_TestPrivateAssets", privateAssets);
-			project.SetProperty ("_TestPublish", publish);
-			project.SetProperty ("_TestExpectedPrivateAssets", expectedPrivateAssets);
-			project.SetProperty ("_TestExpectedPublish", expectedPublish);
-			project.SetProperty ("_TestExpectedRuntimeIdentifierFlag", overrideRuntimeIdentifierDefaults ? "true" : "false");
-			if (overrideRuntimeIdentifierDefaults) {
-				project.SetProperty ("UseCurrentRuntimeIdentifier", "true");
-				project.SetProperty ("UseDefaultPublishRuntimeIdentifier", "true");
-			}
-			var imports = project.Imports.Single (import => import.Project () == "Directory.Build.targets");
-			imports.TextContent = () => """
-				<Project>
-				  <ItemGroup>
-				    <PackageReference Update="Microsoft.Android" PrivateAssets="$(_TestPrivateAssets)" Condition=" '$(_TestPrivateAssets)' != '' " />
-				    <PackageReference Update="Microsoft.Android" Publish="$(_TestPublish)" Condition=" '$(_TestPublish)' != '' " />
-				  </ItemGroup>
-				  <Target Name="_TestAndroidPackageReferenceDefaults" DependsOnTargets="CollectPackageReferences;_ComputePackageReferencePublish">
-				    <ItemGroup>
-				      <_TestAndroidPackage Include="@(PackageReference)" Condition=" '%(PackageReference.Identity)' == 'Microsoft.Android' " />
-				      <_TestUnrelatedPackage Include="@(PackageReference)" Condition=" '%(PackageReference.Identity)' == 'Xamarin.Kotlin.StdLib' " />
-				    </ItemGroup>
-				    <Error Condition=" '@(_TestAndroidPackage)' != 'Microsoft.Android' or '@(_TestUnrelatedPackage)' != 'Xamarin.Kotlin.StdLib' "
-				        Text="Expected both package references." />
-				    <Error Condition=" '%(_TestAndroidPackage.PrivateAssets)' != '$(_TestExpectedPrivateAssets)' or '%(_TestAndroidPackage.Publish)' != '$(_TestExpectedPublish)' "
-				        Text="Microsoft.Android package metadata was not preserved." />
-				    <Error Condition=" '%(_TestUnrelatedPackage.PrivateAssets)' != '' or '%(_TestUnrelatedPackage.Publish)' != '' "
-				        Text="Unrelated package metadata was changed." />
-				    <Error Condition=" '$(UseCurrentRuntimeIdentifier)' != '$(_TestExpectedRuntimeIdentifierFlag)' or '$(UseDefaultPublishRuntimeIdentifier)' != '$(_TestExpectedRuntimeIdentifierFlag)' "
-				        Text="Runtime identifier defaults were not preserved." />
-				    <Error Condition=" '$(_TestExpectedRuntimeIdentifierFlag)' == 'false' and ('$(RuntimeIdentifier)' != '' or '$(PublishRuntimeIdentifier)' != '' or $(RuntimeIdentifiers.Contains('$(NETCoreSdkPortableRuntimeIdentifier)'))) "
-				        Text="A host runtime identifier was inferred for Android." />
-				  </Target>
-				</Project>
-				""";
-			using var builder = CreateApkBuilder ();
-			builder.Save (project);
-			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, project.ProjectFilePath));
-			Assert.IsTrue (dotnet.Build (target: "_TestAndroidPackageReferenceDefaults"),
-				string.Join (Environment.NewLine, dotnet.LastBuildOutput));
-		}
-
-		[TestMethod]
 		[DataRow (false)]
 		[DataRow (true)]
 		public void NestedBuildReusesResolvedAndroidTooling (bool multithreaded)
@@ -549,16 +496,6 @@ public class JavaSourceTest {
 			nupkg.AssertDoesNotContainEntry (nupkgPath, $"contentFiles/any/{dotnetVersion}-android{apiLevel}/nopack.aar");
 			nupkg.AssertContainsEntry (nupkgPath, $"lib/{dotnetVersion}-android{apiLevel}/baz.aar");
 			nupkg.AssertDoesNotContainEntry (nupkgPath, $"lib/{dotnetVersion}-android{apiLevel}/_Microsoft.Android.Resource.Designer.dll");
-
-			var nuspecEntry = nupkg.GetEntry ($"{proj.ProjectName}.nuspec");
-			Assert.IsNotNull (nuspecEntry);
-			using var nuspecStream = nuspecEntry.Open ();
-			var dependencies = System.Xml.Linq.XDocument.Load (nuspecStream).Descendants ()
-				.Where (element => element.Name.LocalName == "dependency")
-				.Select (element => (string?) element.Attribute ("id"))
-				.ToList ();
-			Assert.DoesNotContain ("Microsoft.Android", dependencies);
-			Assert.Contains ("Xamarin.Kotlin.StdLib", dependencies);
 
 			using var aarStream = new MemoryStream ();
 			var aarEntry = nupkg.GetEntry (aarPath) ?? throw new InvalidOperationException ($"Missing AAR '{aarPath}'.");

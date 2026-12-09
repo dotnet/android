@@ -55,16 +55,6 @@
     <RunAOTCompilation Condition=" '$(RunAOTCompilation)' == 'true' ">false</RunAOTCompilation>
   </PropertyGroup>
 
-  <Target Name="_AndroidSetMicrosoftAndroidPackageReferenceMetadataForRestore"
-      BeforeTargets="CollectPackageReferences"
-      Condition=" '$(TargetPlatformIdentifier)' == 'android' and $([MSBuild]::VersionEquals($(TargetFrameworkVersion), '@DOTNET_TARGET_FRAMEWORK_VERSION@')) ">
-    <ItemGroup>
-      <PackageReference Condition=" '%(PackageReference.Identity)' == 'Microsoft.Android' and '%(PackageReference.PrivateAssets)' == '' ">
-        <PrivateAssets>all</PrivateAssets>
-      </PackageReference>
-    </ItemGroup>
-  </Target>
-
   <Target Name="_AndroidCheckForMicrosoftAndroidPackageReference"
       BeforeTargets="_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences"
       Condition=" '$(TargetPlatformIdentifier)' == 'android' and $([MSBuild]::VersionEquals($(TargetFrameworkVersion), '@DOTNET_TARGET_FRAMEWORK_VERSION@')) ">
