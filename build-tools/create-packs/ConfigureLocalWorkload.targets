@@ -22,22 +22,14 @@
 
   <Target Name="InstallLocalTemplates"
       DependsOnTargets="PackLocalTemplates">
-    <PropertyGroup>
-      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
-    </PropertyGroup>
-    <MakeDir Directories="$(_DotNetCliHome)" />
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; new uninstall Microsoft.Android.Templates"
-        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
         IgnoreExitCode="true"
         IgnoreStandardErrorWarningFormat="true"
         StandardOutputImportance="low"
         StandardErrorImportance="low"
     />
-    <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;$(BuildOutputDirectory)lib\template-packs\Microsoft.Android.Templates.$(AndroidPackVersion).nupkg&quot; --force"
-        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
-    />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;$(BuildOutputDirectory)lib\template-packs\Microsoft.Android.Templates.$(AndroidPackVersion).nupkg&quot; --force" />
   </Target>
 
   <Target Name="PatchDotNetSdk">
@@ -78,17 +70,33 @@
   </Target>
 
   <Target Name="InstallBundledAndroidWorkload">
+    <!-- Stage the pinned .NET 11 RC2 android workload manifest (supports net11.0-android37.1 and 37.2)
+         over the SDK's older bundled 11.0.100-rc.1 manifest before installing the .NET 11 workload. -->
     <PropertyGroup>
-      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
+      <_PreviousAndroidManifestSourceDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.net.sdk.android.manifest-11.0.100-rc.2\$(AndroidNetPreviousVersion)\data\</_PreviousAndroidManifestSourceDir>
+      <_PreviousAndroidManifestDestDir>$(DotNetPreviewPath)sdk-manifests\11.0.100-rc.2\microsoft.net.sdk.android\$(AndroidNetPreviousVersion)\</_PreviousAndroidManifestDestDir>
     </PropertyGroup>
-    <MakeDir Directories="$(_DotNetCliHome)" />
-    <!-- Install the bundled .NET 11 android workload so previous-TFM and EOL tests keep working.
+    <Exec
+        Condition=" !Exists('$(_PreviousAndroidManifestSourceDir)WorkloadManifest.json') "
+        Command="&quot;$(DotNetPreviewTool)&quot; restore &quot;$(XamarinAndroidSourcePath)src\workloads\workloads.csproj&quot; -p:Configuration=$(Configuration)"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+    />
+    <ItemGroup>
+      <_PreviousAndroidManifestFiles Include="$(_PreviousAndroidManifestSourceDir)**\*" />
+    </ItemGroup>
+    <Error Condition=" '@(_PreviousAndroidManifestFiles->Count())' == '0' "
+        Text="Could not locate Microsoft.NET.Sdk.Android.Manifest-11.0.100-rc.2 ($(AndroidNetPreviousVersion)) in '$(_PreviousAndroidManifestSourceDir)'." />
+    <Copy
+        SourceFiles="@(_PreviousAndroidManifestFiles)"
+        DestinationFiles="@(_PreviousAndroidManifestFiles->'$(_PreviousAndroidManifestDestDir)%(RecursiveDir)%(Filename)%(Extension)')"
+        SkipUnchangedFiles="true"
+    />
+    <!-- Install the .NET 11 android workload so previous-TFM and EOL tests keep working.
          wasi-experimental-net11 pulls in microsoft-net-runtime-mono-tooling-net11 (MonoTargets.Sdk.net11),
-         which the bundled 11.0.100-rc.1 android manifest does not extend by versioned name under .NET 12. -->
+         which the 11.0.100 android manifest does not extend by versioned name under .NET 12. -->
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; workload install android wasi-experimental-net11 --configfile &quot;$(XamarinAndroidSourcePath)NuGet.config&quot; --skip-manifest-update --skip-sign-check --verbosity minimal"
         WorkingDirectory="$(XamarinAndroidSourcePath)"
-        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
     />
     <!-- Remove the bundled .NET 11 template pack so dotnet new uses the templates installed from this build. -->
     <ItemGroup>

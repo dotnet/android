@@ -55,17 +55,4 @@ Copied into the local/CI .NET SDK alongside Microsoft.NET.Sdk.PlatformPackages.p
     <PublishReadyToRun Condition="'$(PublishReadyToRun)' == '' and '$(_IsPublishing)' != 'true' and '$(Optimize)' == 'true'">true</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(PublishReadyToRun)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
   </PropertyGroup>
-
-  <!-- Avoid leaking platform package references into packed library dependencies while preserving runtime assets on publish -->
-  <Target Name="_DefaultPlatformPackageReferenceMetadata"
-      BeforeTargets="CollectPackageReferences;_ComputePackageReferencePublish"
-      Condition="'$(TargetPlatformPackageId)' != ''">
-    <ItemGroup>
-      <PackageReference Update="@(PackageReference)"
-          Condition="'%(PackageReference.Identity)' == '$(TargetPlatformPackageId)'">
-        <Publish Condition="'%(PackageReference.Publish)' == ''">true</Publish>
-        <PrivateAssets Condition="'%(PackageReference.PrivateAssets)' == ''">all</PrivateAssets>
-      </PackageReference>
-    </ItemGroup>
-  </Target>
 </Project>

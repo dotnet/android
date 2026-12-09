@@ -14,7 +14,6 @@ IF EXIST "%ROOT%\bin\Release\dotnet\dotnet.exe" (
 
 SET XA_DOTNET_ROOT=%ROOT%\bin\%XA_CONFIG%\dotnet
 SET PATH=%XA_DOTNET_ROOT%;%PATH%
-SET DOTNET_CLI_HOME=%XA_DOTNET_ROOT%\cli-home
 
 call "%XA_DOTNET_ROOT%\dotnet.exe" %*
 

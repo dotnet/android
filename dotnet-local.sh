@@ -7,7 +7,6 @@ for config in Release Debug ; do
     fi
     XA_DOTNET_ROOT="${FULLROOT}/bin/${config}/dotnet"
     export PATH="${XA_DOTNET_ROOT}:${PATH}"
-    export DOTNET_CLI_HOME="${XA_DOTNET_ROOT}/cli-home"
     exec "${ROOT}/bin/${config}/dotnet/dotnet" "$@"
 done
 

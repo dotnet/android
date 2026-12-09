@@ -75,22 +75,14 @@
         SourceFiles="@(_LibraryPack)"
         DestinationFiles="@(_LibraryPack->'$(DotNetPreviewPath)library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')"
     />
-    <PropertyGroup>
-      <_DotNetCliHome>$(DotNetPreviewPath)cli-home</_DotNetCliHome>
-    </PropertyGroup>
-    <MakeDir Directories="$(_DotNetCliHome)" />
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; new uninstall Microsoft.Android.Templates"
-        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
         IgnoreExitCode="true"
         IgnoreStandardErrorWarningFormat="true"
         StandardOutputImportance="low"
         StandardErrorImportance="low"
     />
-    <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;@(_TemplatesPack)&quot; --force"
-        EnvironmentVariables="DOTNET_CLI_HOME=$(_DotNetCliHome)"
-    />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; new install &quot;@(_TemplatesPack)&quot; --force" />
   </Target>
 
   <Target Name="DeleteExtractedWorkloadPacks"

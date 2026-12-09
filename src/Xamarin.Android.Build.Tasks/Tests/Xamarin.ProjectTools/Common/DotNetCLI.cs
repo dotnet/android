@@ -55,7 +55,6 @@ namespace Xamarin.ProjectTools
 			// to bootstrap the .NET runtime when spawning TaskHostFactory task hosts (e.g. ILLink).
 			// Without this, builds fail with MSB4221 when using a locally-installed SDK.
 			p.StartInfo.SetEnvironmentVariable ("DOTNET_HOST_PATH", p.StartInfo.FileName);
-			p.StartInfo.SetEnvironmentVariable ("DOTNET_CLI_HOME", Path.Combine (TestEnvironment.DotNetPreviewDirectory, "cli-home"));
 			p.StartInfo.SetEnvironmentVariable ("PATH", TestEnvironment.DotNetPreviewDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable ("PATH"));
 			if (Directory.Exists (AndroidSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("AndroidSdkDirectory", AndroidSdkPath.TrimEnd ('\\'));

@@ -26,6 +26,8 @@ previously performed inside xaprepare.
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.android-arm"   Version="[$(DotNetRuntimePacksVersion)]" />
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.android-arm64" Version="[$(DotNetRuntimePacksVersion)]" />
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.android-x64"   Version="[$(DotNetRuntimePacksVersion)]" />
+    <!-- Previous .NET Android workload manifest (supports net11.0-android37.1 and 37.2) -->
+    <PackageDownload Include="Microsoft.NET.Sdk.Android.Manifest-11.0.100-rc.2" Version="[$(AndroidNetPreviousVersion)]" />
   </ItemGroup>
 
 </Project>

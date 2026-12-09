@@ -52,3 +52,36 @@ Write-Host "Installing .NET SDK $sdkVersion into $installDir"
 if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE
 }
+
+# Patch the private .NET SDK before any MSBuild server/worker node caches the unpatched targets.
+$sdkTargetsDir = Join-Path $installDir "sdk\$sdkVersion\Sdks\Microsoft.NET.Sdk\targets"
+$platformTargetsSrc = Join-Path $repoRoot 'eng\dotnet-sdk\Microsoft.NET.Sdk.PlatformPackages.targets'
+$platformPatch = Join-Path $repoRoot 'eng\dotnet-sdk\Microsoft.NET.Sdk.PlatformPackages.patch'
+$tfiPath = Join-Path $sdkTargetsDir 'Microsoft.NET.TargetFrameworkInference.targets'
+if (-not (Test-Path -LiteralPath $tfiPath)) {
+  Write-Error "Could not locate Microsoft.NET.Sdk targets in '$sdkTargetsDir'"
+  exit 1
+}
+Copy-Item -LiteralPath $platformTargetsSrc -Destination (Join-Path $sdkTargetsDir 'Microsoft.NET.Sdk.PlatformPackages.targets') -Force
+$prevCeiling = $env:GIT_CEILING_DIRECTORIES
+try {
+  $env:GIT_CEILING_DIRECTORIES = $installDir
+  Push-Location -LiteralPath $sdkTargetsDir
+  try {
+    git apply --ignore-whitespace --reverse --check $platformPatch 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      git apply --ignore-whitespace $platformPatch
+      if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+      }
+    }
+  } finally {
+    Pop-Location
+  }
+} finally {
+  $env:GIT_CEILING_DIRECTORIES = $prevCeiling
+}
+if (-not (Get-Content -LiteralPath $tfiPath -Raw).Contains('Microsoft.NET.Sdk.PlatformPackages.targets')) {
+  Write-Error "Failed to patch '$tfiPath'"
+  exit 1
+}
