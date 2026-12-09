@@ -92,11 +92,12 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			if (output.Artifact is not Artifact artifact) {
 				continue;
 			}
-			if (dependencyOutputs.TryGetValue (artifact.ArtifactString, out var previous) && previous.Artifact is Artifact previousArtifact) {
+			string identity = GetArtifactIdentity (artifact);
+			if (dependencyOutputs.TryGetValue (identity, out var previous) && previous.Artifact is Artifact previousArtifact) {
 				var selected = MavenVersion.Parse (artifact.Version).CompareTo (MavenVersion.Parse (previousArtifact.Version)) > 0 ? output : previous;
-				dependencyOutputs [artifact.ArtifactString] = selected with { Bind = output.Bind == true || previous.Bind == true };
+				dependencyOutputs [identity] = selected with { Bind = output.Bind == true || previous.Bind == true };
 			} else {
-				dependencyOutputs.Add (artifact.ArtifactString, output);
+				dependencyOutputs.Add (identity, output);
 			}
 		}
 		var existing = GetExistingArtifacts ();
@@ -114,29 +115,30 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			foreach (var recordedOutput in outputs) {
 				var output = recordedOutput;
 				if (output.Origin == "dependency" && output.Artifact is Artifact coordinate) {
-					if (!dependencyOutputs.Remove (coordinate.ArtifactString, out var selected)) {
+					if (!dependencyOutputs.Remove (GetArtifactIdentity (coordinate), out var selected)) {
 						continue;
 					}
 					output = selected;
 				}
 				var item = new TaskItem (output.Path);
 				if (output.Origin == "dependency" && output.Artifact is Artifact artifact) {
+					string identity = GetArtifactIdentity (artifact);
 					bool bind = output.Bind == true;
-					if (!dependencies.TryGetValue (artifact.ArtifactString, out var previous) ||
+					if (!dependencies.TryGetValue (identity, out var previous) ||
 							MavenVersion.Parse (artifact.Version).CompareTo (MavenVersion.Parse (previous.Version)) > 0) {
-						dependencies [artifact.ArtifactString] = artifact;
+						dependencies [identity] = artifact;
 					}
 					if (ResolveDuplicate (artifact, ref bind, existing, libraries, removed)) {
-						if (existing.TryGetValue (artifact.ArtifactString, out var supplied)) {
+						if (existing.TryGetValue (GetArtifactIdentity (artifact), out var supplied)) {
 							bool payload = supplied.IsNuGet || (supplied.IsLibrary &&
 								!string.Equals (supplied.Item.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase));
 							if (payload) {
-								dependencies.Remove (artifact.ArtifactString);
+								dependencies.Remove (identity);
 							} else {
-								dependencies [artifact.ArtifactString] = supplied.Artifact;
+								dependencies [identity] = supplied.Artifact;
 							}
 							if (payload || supplied.Binds) {
-								provided [artifact.ArtifactString] = (supplied.Artifact, supplied.Binds, !payload);
+								provided [identity] = (supplied.Artifact, supplied.Binds, !payload);
 							}
 							if (supplied.IsLibrary) {
 								paths [GetPath (supplied.Item.ItemSpec)] = supplied.Item;
@@ -157,11 +159,11 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 						}
 						bool payload = !string.Equals (samePath.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase);
 						if (payload) {
-							dependencies.Remove (artifact.ArtifactString);
+							dependencies.Remove (identity);
 						}
 						bool binds = !string.Equals (samePath.GetMetadata ("Bind"), "false", StringComparison.OrdinalIgnoreCase);
 						if (binds || payload) {
-							provided [artifact.ArtifactString] = (artifact, binds, !payload);
+							provided [identity] = (artifact, binds, !payload);
 						}
 						continue;
 					}
@@ -169,14 +171,17 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					item.SetMetadata ("Pack", "false");
 					item.SetMetadata ("JavaArtifact", artifact.ArtifactString);
 					item.SetMetadata ("JavaVersion", artifact.Version);
+					if (artifact.Classifier is not null) {
+						item.SetMetadata ("JavaClassifier", artifact.Classifier);
+					}
 					item.SetMetadata ("VerifyDependencies", "false");
 					item.SetMetadata ("_AndroidGradleDependency", "true");
 					libraries.Add (item);
 					paths.Add (path, item);
-					existing [artifact.ArtifactString] = new ExistingArtifact (artifact, item, isLibrary: true, isNuGet: false, added: true);
-					ignored [artifact.ArtifactString] = new TaskItem (artifact.VersionedArtifactString);
+					existing [GetArtifactIdentity (artifact)] = new ExistingArtifact (artifact, item, isLibrary: true, isNuGet: false, added: true);
+					ignored [artifact.VersionedArtifactString] = new TaskItem (artifact.VersionedArtifactString);
 					if (bind) {
-						provided [artifact.ArtifactString] = (artifact, true, true);
+						provided [identity] = (artifact, true, true);
 					}
 				} else if (output.Kind == "apk") {
 					apps.Add (item);
@@ -204,6 +209,10 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	static StringComparer PathComparer => OperatingSystem.IsWindows () ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
 	static bool IsGradleDependency (ITaskItem item) => string.Equals (item.GetMetadata ("_AndroidGradleDependency"), "true", StringComparison.OrdinalIgnoreCase);
+
+	static string GetArtifactIdentity (Artifact artifact) => artifact.Classifier is null
+		? artifact.ArtifactString
+		: $"{artifact.ArtifactString}:{artifact.Classifier}";
 
 	string GetPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
 
@@ -257,6 +266,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			string version = item.GetMetadata (maven ? "Version" : "JavaVersion");
 			foreach (string coordinate in coordinates.Split ([';', ',', ' ', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)) {
 				string value = coordinate.Count (c => c == ':') == 1 ? $"{coordinate}:{version}" : coordinate;
+				if (!maven && !string.IsNullOrEmpty (item.GetMetadata ("JavaClassifier")) && value.Count (c => c == ':') == 2) {
+					value += $":{item.GetMetadata ("JavaClassifier")}";
+				}
 				if (Artifact.TryParse (value, out var artifact)) {
 					Register (new ExistingArtifact (artifact, item, isLibrary, isNuGet));
 				}
@@ -265,22 +277,23 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 
 		void Register (ExistingArtifact candidate)
 		{
-			if (!artifacts.TryGetValue (candidate.Artifact.ArtifactString, out var previous)) {
-				artifacts.Add (candidate.Artifact.ArtifactString, candidate);
+			string identity = GetArtifactIdentity (candidate.Artifact);
+			if (!artifacts.TryGetValue (identity, out var previous)) {
+				artifacts.Add (identity, candidate);
 				return;
 			}
 			int comparison = MavenVersion.Parse (candidate.Artifact.Version).CompareTo (MavenVersion.Parse (previous.Artifact.Version));
 			if (comparison > 0 || (comparison == 0 &&
 					((candidate.IsNuGet && (!previous.IsNuGet || (previous.BindingOnly && !candidate.BindingOnly))) ||
 					 (candidate.IsNuGet == previous.IsNuGet && candidate.BindingOnly == previous.BindingOnly && !previous.Binds && candidate.Binds)))) {
-				artifacts [candidate.Artifact.ArtifactString] = candidate;
+				artifacts [identity] = candidate;
 			}
 		}
 	}
 
 	bool ResolveDuplicate (Artifact artifact, ref bool bind, Dictionary<string, ExistingArtifact> existing, List<ITaskItem> libraries, List<ITaskItem> removed)
 	{
-		if (!existing.TryGetValue (artifact.ArtifactString, out var previous)) {
+		if (!existing.TryGetValue (GetArtifactIdentity (artifact), out var previous)) {
 			return false;
 		}
 		if (MavenVersion.Parse (artifact.Version).CompareTo (MavenVersion.Parse (previous.Artifact.Version)) > 0) {
@@ -315,8 +328,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 
 	ITaskItem [] WritePackageFiles (IEnumerable<Artifact> dependencies, IEnumerable<(Artifact Artifact, bool Bind, bool BindingOnly)> provided)
 	{
-		var artifacts = dependencies.OrderBy (a => a.ArtifactString, StringComparer.Ordinal).ToArray ();
-		var supplied = provided.OrderBy (a => a.Artifact.ArtifactString, StringComparer.Ordinal).ToArray ();
+		var artifacts = dependencies.OrderBy (a => a.VersionedArtifactString, StringComparer.Ordinal).ToArray ();
+		var supplied = provided.OrderBy (a => a.Artifact.VersionedArtifactString, StringComparer.Ordinal).ToArray ();
 		if ((artifacts.Length == 0 && supplied.Length == 0) || string.IsNullOrEmpty (PackTargetsPath)) {
 			return [];
 		}

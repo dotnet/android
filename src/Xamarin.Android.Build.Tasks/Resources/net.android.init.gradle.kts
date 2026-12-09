@@ -73,26 +73,58 @@ gradle.beforeProject {
 	if (target.path != modulePath) return@beforeProject
 	val configuration = taskPath.substringAfterLast(':').removePrefix("assemble")
 	val variant = configuration.replaceFirstChar { it.lowercaseChar() }
-	val apiModules = mutableSetOf<String>()
-	// Capture declarations before AGP adds defaults such as Kotlin's standard library.
+	val userApiModules = mutableMapOf<String, MutableSet<String>>()
 	afterEvaluate {
-		apiModules.addAll(target.configurations.filter {
-			it.name == "api" || it.name == "${variant}Api" ||
-				(it.name.endsWith("Api") && variant.startsWith(it.name.removeSuffix("Api"), ignoreCase = true))
-		}.flatMap { it.dependencies }.filterIsInstance<ModuleDependency>()
-			.filter {
-				val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
-				category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM && it !is ProjectDependency
-			}.map { "${it.group}:${it.name}" })
+		target.configurations.filter { it.name.endsWith("Api", ignoreCase = true) }.forEach { api ->
+			userApiModules[api.name] = api.dependencies.filterIsInstance<ModuleDependency>()
+				.filter {
+					val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
+					category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM && it !is ProjectDependency
+				}.map { "${it.group}:${it.name}" }.toMutableSet()
+		}
 	}
 	plugins.withId("com.android.library") {
 		afterEvaluate {
 			val resolve = properties["netAndroidResolveDependencies"] != "false"
-			val sourceDirectory = target.file("src")
-			val hasSources = sourceDirectory.exists() && sourceDirectory.walkTopDown().any { it.isFile }
 			val runtime = target.configurations.getByName("${variant}RuntimeClasspath")
+			val apiConfigurations = runtime.hierarchy.filter { it.name.endsWith("Api", ignoreCase = true) }.map { it.name }.toSet()
+			val apiModules = apiConfigurations.flatMap { userApiModules[it].orEmpty() }.toSet()
+			val sourceSets = target.extensions.findByName("android")?.let { android ->
+				android.javaClass.methods.firstOrNull { it.name == "getSourceSets" && it.parameterCount == 0 }?.invoke(android) as? Iterable<*>
+			}
+			val sourceRoot = target.file("src").canonicalFile.toPath()
+			fun hasSourceDirectory(path: File): Boolean {
+				val canonical = path.canonicalFile
+				return if (!canonical.toPath().startsWith(sourceRoot)) {
+					true
+				} else {
+					canonical.exists() && (canonical.isFile || canonical.walkTopDown().any { it.isFile })
+				}
+			}
+			val hasConfiguredSources = sourceSets == null || sourceSets.any { sourceSet ->
+				if (sourceSet == null) {
+					false
+				} else {
+					val sourceDirectories = mutableListOf<File>()
+					for (name in listOf("java", "kotlin", "resources", "res", "assets", "jniLibs", "aidl", "renderscript", "shaders", "mlModels")) {
+						val sourceDirectorySet = sourceSet.javaClass.methods.firstOrNull {
+							it.name == "get" + name.replaceFirstChar { c -> c.uppercaseChar() } && it.parameterCount == 0
+						}?.invoke(sourceSet) ?: continue
+						val directories = sourceDirectorySet.javaClass.methods.firstOrNull {
+							it.name == "getSrcDirs" && it.parameterCount == 0
+						}?.invoke(sourceDirectorySet) as? Iterable<*> ?: continue
+						sourceDirectories.addAll(directories.filterIsInstance<File>())
+					}
+					sourceDirectories.any(::hasSourceDirectory)
+				}
+			}
+			val hasNonAndroidPlugins = target.plugins.any {
+				val name = it.javaClass.name
+				!name.startsWith("com.android.") && !name.startsWith("org.gradle.") &&
+					!name.startsWith("org.jetbrains.kotlin.gradle.plugin.KotlinBaseApiPlugin")
+			}
 			val hasProjectDependencies = runtime.allDependencies.any { it is ProjectDependency }
-			val assemble = !resolve || hasSources || hasProjectDependencies
+			val assemble = !resolve || hasConfiguredSources || hasNonAndroidPlugins || hasProjectDependencies
 			val artifacts = runtime.incoming.artifactView { lenient(false) }.artifacts
 			val content = if (!resolve) target.providers.provider { """{"schemaVersion":1,"outputs":[]}""" }
 			else artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
@@ -121,13 +153,20 @@ gradle.beforeProject {
 				}
 				val dependencies = libraries.sortedBy { it.file.absolutePath }.mapNotNull { artifact ->
 					val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
-					if (id == null) null else mapOf(
-						"path" to artifact.file.absolutePath,
-						"kind" to artifact.file.extension,
-						"origin" to "dependency",
-						"bind" to (key(id) in bound),
-						"javaArtifact" to "${id.group}:${id.module}:${id.version}"
-					)
+					if (id == null) null else {
+						val fileName = artifact.file.name.substringBeforeLast('.')
+						val prefix = "${id.module}-${id.version}"
+						val classifier = fileName.takeIf { it.startsWith("$prefix-") }?.removePrefix("$prefix-")
+						val coordinate = "${id.group}:${id.module}:${id.version}" +
+							(classifier?.takeIf { it.isNotEmpty() }?.let { ":$it" } ?: "")
+						mapOf(
+							"path" to artifact.file.absolutePath,
+							"kind" to artifact.file.extension,
+							"origin" to "dependency",
+							"bind" to (key(id) in bound),
+							"javaArtifact" to coordinate
+						)
+					}
 				}
 				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble, "outputs" to dependencies))
 			}

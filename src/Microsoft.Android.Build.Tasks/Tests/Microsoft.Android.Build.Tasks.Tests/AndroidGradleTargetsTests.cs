@@ -172,6 +172,9 @@ public class AndroidGradleTargetsTests : BaseTest
 			Assert.IsEmpty (engine.Warnings);
 			var packageFiles = task.PackageFiles;
 			Assert.IsNotNull (packageFiles);
+			string gradleScript = File.ReadAllText (packageFiles.Single (p => p.ItemSpec.EndsWith (".kts", StringComparison.Ordinal)).ItemSpec);
+			Assert.Contains ("implementation(\"example:dependency:1.1\")", gradleScript);
+			Assert.DoesNotContain ("example:dependency:1.0", gradleScript);
 			var targets = XDocument.Load (packageFiles.Single (p => p.ItemSpec.EndsWith (".targets", StringComparison.Ordinal)).ItemSpec);
 			var artifact = targets.Descendants ("_AndroidGradleProvidedArtifact").Single ();
 			var reference = new TaskItem ((string) artifact.Attribute ("Include") ?? "");

@@ -22,9 +22,10 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
-		[DataRow (false)]
-		[DataRow (true)]
-		public void RestoreMavenDependencies (bool localSources)
+		[DataRow (false, false)]
+		[DataRow (true, false)]
+		[DataRow (false, true)]
+		public void RestoreMavenDependencies (bool localSources, bool customSourceDirectory)
 		{
 			string group = "net.android.test.g" + Guid.NewGuid ().ToString ("N");
 			string repository = Path.Combine (GradleTestProjectDir, "maven");
@@ -32,6 +33,8 @@ namespace Xamarin.Android.Build.Tests
 				"</groupId><artifactId>transitive</artifactId><version>1.0</version></dependency></dependencies>");
 			AddArtifact ("transitive", "Transitive");
 			AddArtifact ("runtime", "Runtime");
+			AddArtifact ("classified", "Classified");
+			AddArtifact ("classified", "ClassifiedExtra", classifier: "extra");
 			AddArtifact ("multiplatform-android", "Multiplatform");
 			string platform = Path.Combine (repository, group.Replace ('.', Path.DirectorySeparatorChar), "multiplatform", "1.0");
 			Directory.CreateDirectory (platform);
@@ -64,16 +67,22 @@ namespace Xamarin.Android.Build.Tests
 			File.WriteAllText (Path.Combine (bom, "bom-1.0.pom"),
 				$"<project><modelVersion>4.0.0</modelVersion><groupId>{group}</groupId><artifactId>bom</artifactId><version>1.0</version><packaging>pom</packaging></project>");
 
+			string sourceSetConfiguration = customSourceDirectory
+				? """android { sourceSets.getByName("main").java.srcDir("other/java") }"""
+				: "";
 			var proj = new XamarinAndroidApplicationProject {
 				OtherBuildItems = {
 					new BuildItem.NoActionResource ("build.gradle.kts") {
 						TextContent = () => $$"""
 							plugins { id("com.android.library") version "9.5.1" }
+							{{sourceSetConfiguration}}
 							dependencies {
 							    api("{{group}}:api:1.0")
 							    api("{{group}}:multiplatform:1.0")
 							    api(platform("{{group}}:bom:1.0"))
 							    implementation("{{group}}:runtime:1.0")
+							    implementation("{{group}}:classified:1.0")
+							    implementation("{{group}}:classified:1.0:extra")
 							}
 							""",
 					},
@@ -106,6 +115,12 @@ namespace Xamarin.Android.Build.Tests
 					TextContent = () => "package example; public class Local { public String greet() { return Api.greet(); } }",
 				});
 			}
+			if (customSourceDirectory) {
+				proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("other/java/example/Custom.java") {
+					Encoding = new System.Text.UTF8Encoding (false),
+					TextContent = () => "package example; public class Custom { public static String greet() { return \"custom\"; } }",
+				});
+			}
 			using var builder = CreateApkBuilder ();
 			builder.Verbosity = LoggerVerbosity.Detailed;
 			Assert.IsTrue (builder.RunTarget (proj, "AndroidGradleRestore"), "Restore must not compile C#.");
@@ -117,21 +132,28 @@ namespace Xamarin.Android.Build.Tests
 			var dependencies = document.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (o => o.GetProperty ("origin").GetString () == "dependency" &&
 					(o.GetProperty ("javaArtifact").GetString () ?? "").StartsWith (group + ":", StringComparison.Ordinal)).ToArray ();
-			Assert.AreEqual (4, dependencies.Length, "The BOM must not produce an artifact.");
+			Assert.AreEqual (6, dependencies.Length, "The BOM must not produce an artifact.");
 			foreach (var dependency in dependencies) {
 				string artifact = dependency.GetProperty ("javaArtifact").GetString () ?? "";
 				Assert.AreEqual (artifact == $"{group}:api:1.0" || artifact == $"{group}:multiplatform-android:1.0",
 					dependency.GetProperty ("bind").GetBoolean (), artifact);
 			}
-			Assert.AreEqual (localSources, document.RootElement.GetProperty ("outputs").EnumerateArray ()
+			Assert.IsTrue (dependencies.Any (o => o.GetProperty ("javaArtifact").GetString () == $"{group}:classified:1.0:extra"),
+				"The artifact classifier must be retained.");
+			Assert.AreEqual (localSources || customSourceDirectory, document.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Any (o => o.GetProperty ("origin").GetString () == "project"), "Source-less restore must not build an empty AAR.");
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
 			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
 			string dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Transitive;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Classified;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/ClassifiedExtra;", dex, AndroidSdkPath));
 			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Runtime.cs", SearchOption.AllDirectories).Any ());
 			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Transitive.cs", SearchOption.AllDirectories).Any ());
+			if (customSourceDirectory) {
+				Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Custom;", dex, AndroidSdkPath));
+			}
 
 			// File repositories return the original file. Simulate an evicted cache entry
 			// without deleting the Maven repository's only copy or using a shared cache.
@@ -144,17 +166,20 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.RunTarget (proj, "AndroidGradleRestore", doNotCleanupOnUpdate: true));
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
 
-			void AddArtifact (string name, string className, string dependencies = "")
+			void AddArtifact (string name, string className, string dependencies = "", string? classifier = null)
 			{
 				string path = Path.Combine (repository, group.Replace ('.', Path.DirectorySeparatorChar), name, "1.0");
-				Directory.CreateDirectory (Path.Combine (path, "example"));
+				string sources = Path.Combine (GradleTestProjectDir, "sources", name, classifier ?? "default");
+				Directory.CreateDirectory (path);
+				Directory.CreateDirectory (Path.Combine (sources, "example"));
+				string fileName = name + "-1.0" + (classifier is null ? "" : "-" + classifier);
 				byte [] jar = new JarContentBuilder {
-					BaseDirectory = path,
+					BaseDirectory = sources,
 					JavaSourceFileName = $"example/{className}.java",
 					JavaSourceText = $"package example; public class {className} {{ public static String greet() {{ return \"hello\"; }} }}",
-					JarFileName = name + "-1.0.jar",
+					JarFileName = fileName + ".jar",
 				}.Build ();
-				File.WriteAllBytes (Path.Combine (path, name + "-1.0.jar"), jar);
+				File.WriteAllBytes (Path.Combine (path, fileName + ".jar"), jar);
 				File.WriteAllText (Path.Combine (path, name + "-1.0.pom"),
 					$"<project><modelVersion>4.0.0</modelVersion><groupId>{group}</groupId><artifactId>{name}</artifactId><version>1.0</version>{dependencies}</project>");
 			}
@@ -269,14 +294,21 @@ namespace Xamarin.Android.Build.Tests
 			var library = new XamarinAndroidBindingProject {
 				ProjectName = "GradleBinding",
 				OtherBuildItems = {
-					new BuildItem.NoActionResource ("build.gradle.kts") {
+					new BuildItem.NoActionResource ("build.gradle") {
+						Encoding = new System.Text.UTF8Encoding (false),
 						TextContent = () => """
-							plugins { id("com.android.library") }
+							plugins {
+							    id 'com.android.library'
+							}
 							dependencies {
-							    api("com.google.auto.value:auto-value-annotations:1.6.3")
-							    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+							    api 'com.google.auto.value:auto-value-annotations:1.6.3'
+							    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
 							}
 							""",
+					},
+					new BuildItem.NoActionResource ("src/main/java/example/GradleLibrary.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => "package example; public class GradleLibrary {}",
 					},
 				},
 			};
@@ -295,20 +327,59 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.FullName.EndsWith (".targets", StringComparison.Ordinal)));
 				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.FullName.EndsWith (".gradle.kts", StringComparison.Ordinal)));
 				Assert.IsFalse (zip.Entries.Any (e => e.FullName.EndsWith (".jar", StringComparison.Ordinal)));
-				foreach (var aar in zip.Entries.Where (e => e.FullName.EndsWith (".aar", StringComparison.Ordinal))) {
+				var aars = zip.Entries.Where (e => e.FullName.EndsWith (".aar", StringComparison.Ordinal)).ToArray ();
+				Assert.IsTrue (aars.Length > 0, "The Gradle project's own output must remain in the package.");
+				foreach (var aar in aars) {
 					using var stream = aar.Open ();
 					using var contents = new System.IO.Compression.ZipArchive (stream, System.IO.Compression.ZipArchiveMode.Read);
-					Assert.IsFalse (contents.Entries.Any (e => e.FullName.EndsWith (".jar", StringComparison.Ordinal)), aar.FullName);
+					Assert.IsFalse (contents.Entries.Any (e => e.FullName.StartsWith ("libs/", StringComparison.Ordinal) &&
+						e.FullName.EndsWith (".jar", StringComparison.Ordinal)), aar.FullName);
 				}
 			}
-			var app = new XamarinAndroidApplicationProject { ProjectName = "GradleConsumer" };
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "GradleConsumer",
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """
+							buildscript {}
+							plugins { id("com.android.library") version "9.5.1" }
+							""",
+					},
+					new BuildItem.NoActionResource ("src/main/AndroidManifest.xml") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => """<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>""",
+					},
+					new BuildItem.NoActionResource ("src/main/java/example/Local.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => "package example; public class Local { public static String greet() { return \"local\"; } }",
+					},
+				},
+				Sources = {
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => "public class UseGradle { public string Greet () => Example.Local.Greet (); }",
+					},
+				},
+			};
 			app.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			app.SetProperty ("EnableDefaultAndroidGradleItems", "true");
 			app.SetProperty ("RestoreAdditionalProjectSources", Path.GetDirectoryName (package));
 			app.PackageReferences.Add (new Package { Id = packageId, Version = "1.0.0" });
 			using var appBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, app.ProjectName));
 			Assert.IsTrue (appBuilder.Build (app), "A consuming app must restore the packed Maven dependencies.");
 			string dex = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Local;", dex, AndroidSdkPath),
+				"A package-provided Gradle project must not suppress auto-import of the consumer's build file.");
+
+			var projectReferenceApp = new XamarinAndroidApplicationProject { ProjectName = "GradleProjectReferenceConsumer" };
+			projectReferenceApp.References.Add (new BuildItem.ProjectReference (
+				@"..\GradleBinding\GradleBinding.csproj", library.ProjectName, library.ProjectGuid));
+			projectReferenceApp.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			using var projectReferenceBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, projectReferenceApp.ProjectName));
+			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp), "A project reference must restore the library's Maven payload.");
+			string projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath));
 		}
 
 		[TestMethod]

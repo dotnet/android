@@ -49,7 +49,7 @@ in the project directory is an AndroidGradleProject by default.
     </ItemGroup>
   </Target>
 
-  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0' ">
+  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', '')->Count())' == '0' ">
     <AndroidGradleProject Include="$(MSBuildProjectDirectory)\build.gradle.kts" Bind="$(AndroidBindGradleSources)"
         Condition=" Exists('$(MSBuildProjectDirectory)\build.gradle.kts') ">
       <_AndroidGradleDefaultProject>true</_AndroidGradleDefaultProject>
@@ -248,7 +248,7 @@ in the project directory is an AndroidGradleProject by default.
         Projects="@(AndroidGradleProject)"
         ExistingAndroidLibraries="@(AndroidLibrary)"
         AndroidMavenLibraries="@(AndroidMavenLibrary)"
-        References="@(Reference);@(ReferencePath);@(_AndroidGradleProvidedArtifact)"
+        References="@(Reference);@(ReferencePath);@(ProjectReference);@(_AndroidGradleProvidedArtifact)"
         PackageReferences="@(PackageReference)"
         ProjectAssetsFile="$(ProjectAssetsFile)"
         PackTargetsPath="$(_AndroidGradlePackTargetsPath)"
@@ -276,6 +276,43 @@ in the project directory is an AndroidGradleProject by default.
       <AndroidLibrary Remove="@(_AndroidGradleRemovedLibraries)" />
       <AndroidLibrary Include="@(_AndroidGradleProjectLibraryOutputs)" />
       <FileWrites Include="@(_AndroidGradlePackageFiles)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ResolveAndroidGradleProjectReferenceOutputs"
+      BeforeTargets="_ResolveAndroidGradleOutputs"
+      DependsOnTargets="ResolveProjectReferences"
+      Condition=" '@(_MSBuildProjectReferenceExistent->Count())' != '0' ">
+    <ItemGroup>
+      <_AndroidGradleProjectReference Include="@(_MSBuildProjectReferenceExistent)"
+          Condition=" '%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' " />
+    </ItemGroup>
+    <MSBuild
+        Condition=" '@(_AndroidGradleProjectReference->Count())' != '0' "
+        Projects="@(_AndroidGradleProjectReference)"
+        Targets="_GetAndroidGradleProjectReferenceOutputs"
+        BuildInParallel="$(BuildInParallel)"
+        Properties="%(_AndroidGradleProjectReference.SetConfiguration);%(_AndroidGradleProjectReference.SetPlatform);%(_AndroidGradleProjectReference.SetTargetFramework)"
+        RemoveProperties="%(_AndroidGradleProjectReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+        SkipNonexistentTargets="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_AndroidGradleProjectReferenceOutputs" />
+    </MSBuild>
+    <ItemGroup>
+      <AndroidLibrary Include="@(_AndroidGradleProjectReferenceOutputs)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_GetAndroidGradleProjectReferenceOutputs"
+      DependsOnTargets="_ResolveAndroidGradleOutputs"
+      Returns="@(_AndroidGradleProjectReferenceOutputs)">
+    <ItemGroup>
+      <_AndroidGradleProjectReferenceOutputs Include="@(AndroidLibrary)"
+          Condition=" '%(AndroidLibrary._AndroidGradleDependency)' == 'true' ">
+        <_AndroidGradleDependency></_AndroidGradleDependency>
+        <_AndroidGradleBindingOnly Condition=" '%(AndroidLibrary.Bind)' == 'true' ">true</_AndroidGradleBindingOnly>
+        <Bind>false</Bind>
+        <Pack>false</Pack>
+      </_AndroidGradleProjectReferenceOutputs>
     </ItemGroup>
   </Target>
 
