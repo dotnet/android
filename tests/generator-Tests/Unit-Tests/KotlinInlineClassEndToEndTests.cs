@@ -22,6 +22,85 @@ namespace generatortests
 	[TestClassAttribute]
 	public class KotlinInlineClassEndToEndTests
 	{
+		[TestMethod]
+		public void GeneratorMarshalsReferenceBackedValueClasses ()
+		{
+			var xml = BuildApiXmlFromKotlinFixture ("UserId.class", "MaybeName.class", "PayloadId.class", "ReferencePayload.class", "Names.class", "ReferenceValues.class");
+			Assert.Contains ("kotlin-inline-class-underlying-jni-type=\"Ljava/lang/String;\"", xml);
+			Assert.Contains ("kotlin-inline-class-nullable=\"true\"", xml);
+			var output = GenerateCSharp (xml, nullableReferenceTypes: true).Output;
+			Assert.Contains ("readonly partial struct UserId", output);
+			Assert.Contains ("UserId Echo (Xat.Bytecode.Tests.UserId value)", output);
+			Assert.Contains ("UserId? Nullable (Xat.Bytecode.Tests.UserId? value)", output);
+			Assert.Contains ("MaybeName Maybe (Xat.Bytecode.Tests.MaybeName value)", output);
+			Assert.Contains ("MaybeName? Boxed (Xat.Bytecode.Tests.MaybeName? value)", output);
+			Assert.Contains ("PayloadId Payload (Xat.Bytecode.Tests.PayloadId value)", output);
+			Assert.Contains ("partial class Names", output);
+			Assert.DoesNotContain ("readonly partial struct Names", output);
+			Assert.Contains ("int Overload (Xat.Bytecode.Tests.UserId value)", output);
+			Assert.Contains ("int Overload (Xat.Bytecode.Tests.UserId? value)", output);
+			Assert.Contains ("JNIEnv.NewString (value.Value)", output);
+			Assert.Contains ("JNIEnv.NewString (value?.Value)", output);
+			Assert.Contains ("\"box-impl\", \"(Ljava/lang/String;)Lxat/bytecode/tests/UserId;\"", output);
+			AssertCompiles (output, "Xat.Bytecode.Tests");
+		}
+
+		[TestMethod]
+		public void GeneratorEmitsBackingDescriptorForStreamValueClass ()
+		{
+			var output = GenerateCSharp (BuildApiXmlFromKotlinFixture ("InputStreamId.class")).Output;
+			Assert.Contains ("const string __KotlinInlineClassUnderlyingJniType = \"Ljava/io/InputStream;\"", output);
+		}
+
+		[TestMethod]
+		public void GeneratorHandlesNestedValueClassBackingAsBoxedStruct ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Inner' static='false' visibility='public' jni-signature='Lcom/example/Inner;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='Ljava/lang/String;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Outer' static='false' visibility='public' jni-signature='Lcom/example/Outer;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='Lcom/example/Inner;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Holder' static='false' visibility='public' jni-signature='Lcom/example/Holder;'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='echo' jni-signature='(Lcom/example/Inner;)Lcom/example/Inner;' native='false' return='com.example.Inner' jni-return='Lcom/example/Inner;' static='false' synchronized='false' visibility='public' kotlin-inline-class-return-jni-type='Lcom/example/Outer;'>
+				        <parameter name='value' type='com.example.Inner' jni-type='Lcom/example/Inner;' kotlin-inline-class-jni-type='Lcom/example/Outer;' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.Contains ("public readonly Com.Example.Inner? Value;", output);
+			Assert.Contains ("Com.Example.Inner.ToLocalJniHandle (__value.Value)", output);
+			Assert.Contains ("Com.Example.Inner.FromJniHandle", output);
+			Assert.Contains ("Com.Example.Outer Echo (Com.Example.Outer value)", output);
+			AssertCompiles (output);
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorKeepsPeerHandlingWhenNoValueClassStructExists ()
+		{
+			// class-parse may stamp a reference from another library that is not a value class.
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Holder' static='false' visibility='public' jni-signature='Lcom/example/Holder;'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='use' jni-signature='(Lcom/example/Holder;)V' native='false' return='void' jni-return='V' static='false' synchronized='false' visibility='public'>
+				        <parameter name='value' type='com.example.Holder' jni-type='Lcom/example/Holder;' kotlin-inline-class-jni-type='Lcom/example/Holder;' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.Contains ("global::System.GC.KeepAlive (value);", output);
+		}
+
 		[TestMethodAttribute]
 		public void GeneratorBindsValueClassMembers ()
 		{
