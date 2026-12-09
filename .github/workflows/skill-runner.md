@@ -44,6 +44,7 @@ imports:
     with:
       environment: copilot-pat-pool
   - shared/network-allowlist.md
+  - shared/dotnet-validation.md
 
 environment: copilot-pat-pool
 # This workflow intentionally operates only from main. Manual dispatches from any
@@ -126,7 +127,7 @@ steps:
   - name: Select skill and bootstrap prerequisites
     env:
       INPUT_SKILL: ${{ inputs.skill }}
-      SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
+      SKILL_RUNNER_TEMP: ${{ env.DOTNET_VALIDATION_ROOT }}
     run: |
       mkdir -p /tmp/gh-aw/agent
       SKILL_ROOT=".github/skills"
@@ -171,21 +172,16 @@ steps:
       echo "✅ Selected skill: $SKILL_NAME ($SKILL_PATH)"
 
       # Keep SDK and package state in this run's writable agent-runtime mount.
-      export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
-      export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
-      export NUGET_HTTP_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-http-cache"
-      export NUGET_PLUGINS_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-plugins-cache"
-      export NUGET_SCRATCH="$SKILL_RUNNER_TEMP/nuget-scratch"
-      export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
+      export DOTNET_CLI_HOME
+      export NUGET_PACKAGES
+      export NUGET_HTTP_CACHE_PATH
+      export NUGET_PLUGINS_CACHE_PATH
+      export NUGET_SCRATCH
+      export TMPDIR="$DOTNET_VALIDATION_TMP"
       export TEMP="$TMPDIR"
       export TMP="$TMPDIR"
-      export AndroidToolchainCacheDirectory="$SKILL_RUNNER_TEMP/android-archives"
-      export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
-      export AndroidSdkDirectory="$AndroidToolchainDirectory/sdk"
-      export AndroidNdkDirectory="$AndroidToolchainDirectory/ndk"
-      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$NUGET_HTTP_CACHE_PATH" \
-        "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH" "$TMPDIR" \
-        "$AndroidToolchainCacheDirectory" "$AndroidSdkDirectory" "$AndroidNdkDirectory"
+      export AndroidToolchainCacheDirectory AndroidToolchainDirectory
+      export AndroidSdkDirectory AndroidNdkDirectory
 
       # Skill-specific prerequisite bootstrap. The emulator binary needs
       # libpulse0, and androidsdk.csproj requires the BootstrapTasks assembly to
@@ -213,20 +209,21 @@ engine:
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
-    SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
-    DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
-    NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
-    NUGET_HTTP_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-http-cache
-    NUGET_PLUGINS_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-plugins-cache
-    NUGET_SCRATCH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-scratch
+    CONFIGURATION: ${{ env.CONFIGURATION }}
+    SKILL_RUNNER_TEMP: ${{ env.DOTNET_VALIDATION_ROOT }}
+    DOTNET_CLI_HOME: ${{ env.DOTNET_CLI_HOME }}
+    NUGET_PACKAGES: ${{ env.NUGET_PACKAGES }}
+    NUGET_HTTP_CACHE_PATH: ${{ env.NUGET_HTTP_CACHE_PATH }}
+    NUGET_PLUGINS_CACHE_PATH: ${{ env.NUGET_PLUGINS_CACHE_PATH }}
+    NUGET_SCRATCH: ${{ env.NUGET_SCRATCH }}
     # Detection runs on a different runner without the bootstrap directories.
-    TMPDIR: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    TEMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    TMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    AndroidToolchainCacheDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-archives
-    AndroidToolchainDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain
-    AndroidSdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/sdk
-    AndroidNdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/ndk
+    TMPDIR: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TEMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    AndroidToolchainCacheDirectory: ${{ env.AndroidToolchainCacheDirectory }}
+    AndroidToolchainDirectory: ${{ env.AndroidToolchainDirectory }}
+    AndroidSdkDirectory: ${{ env.AndroidSdkDirectory }}
+    AndroidNdkDirectory: ${{ env.AndroidNdkDirectory }}
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
