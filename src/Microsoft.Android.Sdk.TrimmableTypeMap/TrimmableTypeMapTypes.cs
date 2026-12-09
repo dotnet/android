@@ -59,4 +59,5 @@ public record ManifestConfig (
 	bool NeedsInternet = false,
 	bool EmbedAssemblies = false,
 	string? ManifestPlaceholders = null,
-	string? ApplicationJavaClass = null);
+	string? ApplicationJavaClass = null,
+	IReadOnlyList<string>? LibraryManifestPaths = null);

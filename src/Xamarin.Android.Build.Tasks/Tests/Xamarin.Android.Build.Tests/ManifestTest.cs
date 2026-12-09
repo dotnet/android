@@ -996,6 +996,71 @@ public class TestActivity2 : FragmentActivity {
 			}
 		}
 
+		// https://github.com/dotnet/android/issues/8675
+		[TestMethod]
+		[CombinatorialData]
+		public void LibraryManifestProcessGetsRuntimeProvider ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		{
+			bool isRelease = runtime == AndroidRuntime.NativeAOT;
+			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
+				return;
+			}
+
+			byte [] classesJar = XamarinAndroidCommonProject.GetResourceContents ("Xamarin.ProjectTools.Resources.Base.classes.jar");
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = isRelease,
+				PackageName = "com.xamarin.libraryprocess",
+			};
+			proj.SetRuntime (runtime);
+			proj.OtherBuildItems.Add (new AndroidItem.AndroidLibrary ("remote.aar") {
+				BinaryContent = () => {
+					using var ms = new MemoryStream ();
+					using (var zip = new ZipArchive (ms, ZipArchiveMode.Create, leaveOpen: true)) {
+						using (var writer = new StreamWriter (zip.CreateEntry ("AndroidManifest.xml").Open ())) {
+							writer.Write (
+								"""
+								<?xml version='1.0'?>
+								<manifest xmlns:android='http://schemas.android.com/apk/res/android' package='com.xamarin.remote'>
+								    <application>
+								        <service android:name='.RemoteService' android:process=':remote' android:directBootAware='true' />
+								        <service android:name='.MainProcessService' android:process='${packageName}' />
+								    </application>
+								</manifest>
+								""");
+						}
+						using (var entryStream = zip.CreateEntry ("classes.jar").Open ())
+							entryStream.Write (classesJar, 0, classesJar.Length);
+					}
+					return ms.ToArray ();
+				},
+			});
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
+
+			var manifest = XDocument.Parse (builder.Output.GetIntermediaryAsText (Root, Path.Combine ("android", "AndroidManifest.xml")));
+			XNamespace android = "http://schemas.android.com/apk/res/android";
+			XElement? provider = null;
+			bool mainProcessHasProvider = false;
+			foreach (var element in manifest.Root?.Element ("application")?.Elements ("provider") ?? []) {
+				if ((string?) element.Attribute (android + "process") == ":remote" &&
+					((string?) element.Attribute (android + "authorities"))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
+					provider = element;
+				}
+				if ((string?) element.Attribute (android + "process") == proj.PackageName) {
+					mainProcessHasProvider = true;
+				}
+			}
+			Assert.IsNotNull (provider, "The ':remote' process declared by the library manifest must have a runtime provider.");
+			Assert.AreEqual ("true", (string?) provider.Attribute (android + "directBootAware"), "The provider must be available before user unlock when the library service is direct-boot-aware.");
+			Assert.IsFalse (mainProcessHasProvider, "The main app process must use the default runtime provider.");
+
+			var providerName = (string) provider.Attribute (android + "name");
+			Assert.IsNotNull (providerName);
+			var providerSource = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "android", "src", providerName.Replace ('.', Path.DirectorySeparatorChar) + ".java");
+			Assert.IsTrue (File.Exists (providerSource), $"The runtime provider source '{providerSource}' must be generated.");
+		}
+
 		[TestMethod]
 		[CombinatorialData]
 		public void AllActivityAttributeProperties ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
