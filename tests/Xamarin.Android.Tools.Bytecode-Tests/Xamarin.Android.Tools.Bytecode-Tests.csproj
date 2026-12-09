@@ -54,6 +54,12 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\android\animation\TypeEvaluator.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\module-info.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\NonGenericGlobalType.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\ExperimentalJavaApi.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\JavaOptIn.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\JavaOptIn%24ExperimentalNested.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\pkg\PackageOptIn.class" />
+    <!-- Unique name: JSpecifyAnnotationTests loads `com\jspecifytest\package-info.class` by the `package-info.class` suffix. -->
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\pkg\package-info.class" LogicalName="optin-package-info.class" />
   </ItemGroup>
 
   <Import Project="Xamarin.Android.Tools.Bytecode-Tests.targets" />

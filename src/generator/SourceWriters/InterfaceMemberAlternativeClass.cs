@@ -38,6 +38,7 @@ namespace generator.SourceWriters
 			UsePriorityOrder = true;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, iface, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, iface);
 
 			// Place this class in a dummy package that won't conflict the actual interface
 			Attributes.Add (new RegisterAttr ("mono/internal/" + iface.RawJniName, noAcw: true, additionalProperties: iface.AdditionalAttributeString ()) { AcwLast = true });

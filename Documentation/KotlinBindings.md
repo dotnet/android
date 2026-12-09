@@ -1371,9 +1371,100 @@ to these types and members (see the example above).
 `--reference` `.jar` files. For example, a binding of a library that uses
 `@ExperimentalCoroutinesApi` must reference `kotlinx-coroutines-core`.
 
+#### Java libraries
+
+Java libraries use `@androidx.annotation.RequiresOptIn` (from
+`androidx.annotation:annotation-experimental`) for the same purpose, for
+example CameraX `@ExperimentalGetImage`. The generator uses the same rules for
+these markers. A marker can be on a Java class, interface, method,
+constructor, or field. A marker on a package (in `package-info.java`) applies
+to each type in the package, because C# has no attribute for a namespace.
+
+Java library:
+
+```java
+@RequiresOptIn
+@Retention(RetentionPolicy.CLASS)
+@Target({ElementType.TYPE, ElementType.METHOD, ElementType.CONSTRUCTOR, ElementType.FIELD, ElementType.PACKAGE})
+public @interface ExperimentalJavaApi {
+}
+
+public final class JavaOptIn {
+    @ExperimentalJavaApi
+    public static final int EXPERIMENTAL_CONSTANT = 42;
+
+    @ExperimentalJavaApi
+    public final int value;
+
+    @ExperimentalJavaApi
+    public JavaOptIn(int value) { this.value = value; }
+
+    @ExperimentalJavaApi
+    public static int experimentalSum(int a, int b) { return a + b; }
+}
+
+// package-info.java
+@ExperimentalJavaApi
+package net.dot.android.test.optin.pkg;
+
+// PackageOptIn.java
+package net.dot.android.test.optin.pkg;
+public final class PackageOptIn {
+    public static int answer() { return 42; }
+}
+```
+
+| Java | C# |
+|---|---|
+| `JavaOptIn.experimentalSum(1, 2) // lint error: opt-in required` | `JavaOptIn.ExperimentalSum (1, 2); // error ExperimentalJavaApi` |
+| `new JavaOptIn(7)` | `new JavaOptIn (7); // error ExperimentalJavaApi` |
+| `JavaOptIn.EXPERIMENTAL_CONSTANT` | `JavaOptIn.ExperimentalConstant; // error ExperimentalJavaApi` |
+| `PackageOptIn.answer()` | `PackageOptIn.Answer (); // error ExperimentalJavaApi` |
+| `@OptIn(markerClass = ExperimentalJavaApi.class)` | `#pragma warning disable ExperimentalJavaApi` or `<NoWarn>$(NoWarn);ExperimentalJavaApi</NoWarn>` |
+
+The generated C# (method bodies removed):
+
+```csharp
+public sealed partial class JavaOptIn : Java.Lang.Object {
+	[Register ("EXPERIMENTAL_CONSTANT")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public const int ExperimentalConstant = (int) 42;
+
+	[Register ("value")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public int Value { get { ... } set { ... } }
+
+	[Register (".ctor", "(I)V", "")]
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	public JavaOptIn (int p0) { ... }
+
+	[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+	[Register ("experimentalSum", "(II)I", "")]
+	public static int ExperimentalSum (int p0, int p1) { ... }
+}
+
+[global::System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalJavaApi")]
+[global::Android.Runtime.Register ("net/dot/android/test/optin/pkg/PackageOptIn", DoNotGenerateAcw=true)]
+public sealed partial class PackageOptIn : Java.Lang.Object { ... }
+```
+
+`@androidx.annotation.RequiresOptIn` has no message, so `[Experimental]` has
+no `Message`.
+
+Copies of a marked member also get `[Experimental]`: an interface constant
+in the `InterfaceConsts` class of an implementing type, the class that holds
+the constants and static methods of a marked interface, and an enum member
+that replaces a marked Java constant. A copied constant also gets the marker
+of its interface, because the implementing type can be in an unmarked package.
+
 ### Limitations
 
-  * Fields are not changed.
+  * Markers on Kotlin `const val` and `@JvmField` properties are not read,
+    because Kotlin stores property annotations on a synthetic method, not on
+    the field.
+  * C# reports a marker on a type only where the code uses the type name.
+    For example, `var x = Factory.Create (); x.Run ();` gets no diagnostic
+    when only the type of `x` has the marker.
   * Code in the `Additions` folder of the binding project, and other binding
     projects that use an experimental type, must opt in with `<NoWarn/>`.
   * Two libraries can have markers with the same simple name. They then share

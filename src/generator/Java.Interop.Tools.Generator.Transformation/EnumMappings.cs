@@ -24,6 +24,25 @@ namespace MonoDroid.Generation {
 			public List<ConstantEntry> Members = new List<ConstantEntry> ();
 			public bool BitField;
 			public bool FieldsRemoved;
+			// Key: JavaSignature of a member. Value: the [Experimental] sources of the Java field and its declaring type.
+			public Dictionary<string, (string Id, string Message) []> Experimental = new Dictionary<string, (string Id, string Message) []> ();
+		}
+
+		// Read the opt-in markers of the enumified Java fields before the enum metadata removes the fields from api.xml.
+		internal void ReadExperimental (Dictionary<string, EnumDescription> enums, XDocument api)
+		{
+			foreach (var desc in enums.Values) {
+				foreach (var member in desc.Members.Where (m => !string.IsNullOrEmpty (m.JavaSignature))) {
+					ParseJniMember (member.JavaSignature, out var package, out var type, out var name);
+					var typeElement = api.Root?.Elements ("package")
+						.Where (p => p.XGetAttribute ("name") == package)
+						.Elements ()
+						.FirstOrDefault (t => t.XGetAttribute ("name") == type);
+					var field = typeElement?.Elements ("field").FirstOrDefault (f => f.XGetAttribute ("name") == name);
+					if (field != null)
+						desc.Experimental [member.JavaSignature] = new [] { XmlApiImporter.GetExperimentalInfo (field), XmlApiImporter.GetExperimentalInfo (typeElement) };
+				}
+			}
 		}
 
 		internal Dictionary<string, EnumDescription> ParseXmlFieldMappings (string csv, AndroidSdkVersion filter_version, IList<KeyValuePair<string, string>> remove_nodes)

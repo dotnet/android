@@ -608,11 +608,16 @@ namespace generator.SourceWriters
 			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) }
 				.Concat (methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage))));
 
+		// A field that is copied to another type, such as an interface constant in
+		// `InterfaceConsts` or an enum member, also gets the markers of its declaring type.
+		public static void AddExperimental (List<AttributeWriter> attributes, Field field, GenBase declaringType = null) =>
+			AddExperimental (attributes, new [] { (field.ExperimentalId, field.ExperimentalMessage), (declaringType?.ExperimentalId, declaringType?.ExperimentalMessage) });
+
 		// Ordinary properties use one diagnostic for both accessors; indexers can scope it per accessor.
 		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
 			AddExperimental (attributes, property.Getter, property.Setter);
 
-		static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
+		public static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
 		{
 			var annotations = sources.Where (source => source.Id.HasValue ()).ToArray ();
 			var diagnosticId = GetExperimentalId (annotations.Select (source => source.Id));

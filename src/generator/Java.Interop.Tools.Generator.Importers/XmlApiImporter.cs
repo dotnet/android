@@ -243,6 +243,10 @@ namespace MonoDroid.Generation
 
 			field.SetterParameter.Name = "value";
 
+			var experimental = GetExperimentalInfo (elem);
+			field.ExperimentalId = experimental.Id;
+			field.ExperimentalMessage = experimental.Message;
+
 			if (elem.XGetAttribute ("enumType") != null) {
 				field.IsEnumified = true;
 				field.TypeName = elem.XGetAttribute ("enumType");
@@ -480,7 +484,7 @@ namespace MonoDroid.Generation
 		}
 
 		// A single marker keeps its simple name. Multiple markers use a sorted composite ID.
-		static (string Id, string Message) GetExperimentalInfo (XElement elem)
+		internal static (string Id, string Message) GetExperimentalInfo (XElement elem)
 		{
 			var markers = elem.Attributes ()
 				.Where (a => a.Name.LocalName == "kotlin-opt-in" ||
