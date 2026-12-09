@@ -73,15 +73,11 @@ public sealed class JcwJavaSourceGenerator
 		writer.NewLine = "\n";
 		WritePackageDeclaration (type, writer);
 		WriteAnnotations (type.Annotations, writer);
-		bool isApplicationPeer = type.CannotRegisterInStaticConstructor && type.BaseJavaName == "android/app/Application";
-		WriteClassDeclaration (type, writer, applicationJavaClass, generatedPeerNames, isApplicationPeer);
+		WriteClassDeclaration (type, writer, applicationJavaClass, generatedPeerNames);
 		WriteStaticInitializer (type, writer);
 		WriteConstructors (type, writer, generatedPeerNames);
 		WriteFields (type, writer, generatedPeerNames);
 		WriteMethods (type, writer, generatedPeerNames);
-		if (isApplicationPeer) {
-			WriteApplicationBaseContextMethod (writer);
-		}
 		WriteGCUserPeerMethods (writer);
 		WriteClassClose (writer);
 	}
@@ -109,7 +105,7 @@ public sealed class JcwJavaSourceGenerator
 		}
 	}
 
-	static void WriteClassDeclaration (JavaPeerInfo type, TextWriter writer, string? applicationJavaClass, IReadOnlySet<string> generatedPeerNames, bool isApplicationPeer)
+	static void WriteClassDeclaration (JavaPeerInfo type, TextWriter writer, string? applicationJavaClass, IReadOnlySet<string> generatedPeerNames)
 	{
 		string abstractModifier = type.IsAbstract && !type.IsInterface ? "abstract " : "";
 		string className = JniSignatureHelper.GetJavaSimpleName (type.JavaName);
@@ -130,9 +126,6 @@ public sealed class JcwJavaSourceGenerator
 
 		// implements clause — always includes IGCUserPeer, plus any implemented interfaces
 		writer.Write ("\timplements\n\t\tmono.android.IGCUserPeer");
-		if (isApplicationPeer) {
-			writer.Write (",\n\t\tmono.android.IApplicationBaseContext");
-		}
 
 		foreach (var iface in type.JavaCallableWrapperInterfaceJavaNames ?? type.ImplementedInterfaceJavaNames) {
 			writer.Write ($",\n\t\t{JniSignatureHelper.JniNameToJavaName (iface, generatedPeerNames)}");
@@ -306,19 +299,6 @@ public sealed class JcwJavaSourceGenerator
 """);
 			}
 		}
-	}
-
-	static void WriteApplicationBaseContextMethod (TextWriter writer)
-	{
-		writer.Write ("""
-
-	@Override
-	public final android.content.Context getStartupBaseContext ()
-	{
-		return super.getBaseContext ();
-	}
-
-""");
 	}
 
 	static void WriteAnnotations (IReadOnlyList<JavaAnnotationInfo> annotations, TextWriter writer)

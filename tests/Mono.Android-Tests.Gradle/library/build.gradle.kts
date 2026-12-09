@@ -9,12 +9,6 @@ android {
     defaultConfig {
         minSdk = 24
     }
-
-    // Java records need Java 16 or later; D8 desugars them for older Android versions.
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
 }
 
 dependencies {

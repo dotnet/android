@@ -105,7 +105,7 @@ namespace MonoDroid.Generation
 			foreach (Method m in Methods) {
 				if (m.IsPropertyAccessor) {
 					string prop_name = m.PropertyName;
-					if (m.CanSet || prop_name == string.Empty || Name == prop_name || m.Name == "GetHashCode" || HasNestedType (prop_name) || IsInfrastructural (prop_name) || ConflictsWithInterfaceMember (m))
+					if (m.CanSet || prop_name == string.Empty || Name == prop_name || m.Name == "GetHashCode" || HasNestedType (prop_name) || IsInfrastructural (prop_name))
 						unmatched.Add (m);
 					else if (BaseGen != null && !BaseGen.prop_hash.ContainsKey (prop_name) && BaseGen.Methods.Any (mm => mm.Name == m.Name && ReturnTypeMatches (m, mm) && ParameterList.Equals (mm.Parameters, m.Parameters)))
 						// this is to filter out those method that was *not* a property
@@ -150,8 +150,7 @@ namespace MonoDroid.Generation
 					unmatched.Add (m); // base setter exists, and it was not a property.
 				else if (prop_hash.TryGetValue (m.PropertyName, out var prop)) {
 					Property baseProp = BaseGen?.Properties.FirstOrDefault (p => p.Name == m.PropertyName);
-					if (!IsRecordComponent (prop) &&
-							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
+					if (prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
 							prop.Getter.IsAbstract == m.IsAbstract && // SearchIterator abstract getIndex() and non-abstract setIndex()
 							prop.Getter.Visibility == m.Visibility &&
 							(baseProp == null || baseProp.Setter != null) &&
@@ -160,8 +159,7 @@ namespace MonoDroid.Generation
 					else
 						unmatched.Add (m);
 				} else if (prop_hash.TryGetValue ("Is" + m.PropertyName, out prop)) {
-					if (!IsRecordComponent (prop) &&
-							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
+					if (prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
 							prop.Getter.Visibility == m.Visibility &&
 							CanMethodBeIsStyleSetter (m) &&
 							prop.Getter.SourceApiLevel <= m.SourceApiLevel) {
@@ -178,18 +176,6 @@ namespace MonoDroid.Generation
 			}
 			Methods = unmatched;
 		}
-
-		// A record accessor must stay a method when an interface has a member with the same name,
-		// for example `x ()` of `record Point (int x) implements HasX`.
-		bool ConflictsWithInterfaceMember (Method m) =>
-			m.IsRecordAccessor && GetAllDerivedInterfaces ().Any (i =>
-				i.Methods.Any (im => !im.IsStatic && (im.JavaName == m.JavaName || im.Name == m.PropertyName)) ||
-				i.Properties.Any (ip => !ip.Getter.IsStatic && ip.Name == m.PropertyName && ip.Getter.JavaName != m.JavaName));
-
-		// Record components are read-only, so a `setX ()` method stays a method. A component with a getter name,
-		// for example `isEnabled`, pairs with `setEnabled ()` like other getters, for example to implement an interface property.
-		static bool IsRecordComponent (Property prop) =>
-			prop.Getter.IsRecordAccessor && !prop.Getter.HasGetterName;
 
 		bool HidesSettableBaseProperty (Method getter, string propertyName)
 		{

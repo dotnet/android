@@ -28,15 +28,11 @@ public class NativeAotRuntimeProvider
             ApplicationRegistration.Context = context;
         }
 
-        // The runtime is not initialized yet, so avoid virtual calls on a .NET Application subclass.
-        android.content.Context baseContext = context instanceof mono.android.IApplicationBaseContext
-            ? ((mono.android.IApplicationBaseContext) context).getStartupBaseContext()
-            : context;
-        ClassLoader loader = baseContext.getClassLoader ();
+        ClassLoader loader = context.getClassLoader ();
         Locale locale = Locale.getDefault ();
         String language = locale.getLanguage () + "-" + locale.getCountry ();
-        String filesDir = baseContext.getFilesDir().getAbsolutePath();
-        String cacheDir = baseContext.getCacheDir().getAbsolutePath();
+        String filesDir = context.getFilesDir().getAbsolutePath();
+        String cacheDir = context.getCacheDir().getAbsolutePath();
         int localDateTimeOffset;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             localDateTimeOffset = OffsetDateTime.now().getOffset().getTotalSeconds();
@@ -46,7 +42,7 @@ public class NativeAotRuntimeProvider
         }
 
         // Initialize .NET runtime
-        JavaInteropRuntime.loadLibrary(baseContext);
+        JavaInteropRuntime.loadLibrary(context);
         JavaInteropRuntime.init(loader, language, filesDir, cacheDir, localDateTimeOffset);
         // NOTE: only required for custom applications
         ApplicationRegistration.registerApplications();

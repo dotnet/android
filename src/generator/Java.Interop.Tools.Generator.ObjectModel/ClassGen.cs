@@ -310,9 +310,6 @@ namespace MonoDroid.Generation
 		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
 		public string [] KotlinDataClassComponents { get; set; }
 
-		// Java record: the names of the record components, used for properties and `Deconstruct ()`.
-		public string [] RecordComponents { get; set; }
-
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
 			IsKotlinInlineClass && !string.IsNullOrEmpty (KotlinInlineClassUnderlyingJniType) &&

@@ -25,11 +25,7 @@ public class MonoPackageManager {
 	public static void LoadApplication (Context context)
 	{
 		synchronized (lock) {
-			// The runtime is not initialized yet, so avoid virtual calls on a .NET Application subclass.
-			Context baseContext = context instanceof mono.android.IApplicationBaseContext
-				? ((mono.android.IApplicationBaseContext) context).getStartupBaseContext ()
-				: context;
-			android.content.pm.ApplicationInfo runtimePackage = baseContext.getApplicationInfo ();
+			android.content.pm.ApplicationInfo runtimePackage = context.getApplicationInfo ();
 			String[] apks = null;
 			String[] splitApks = runtimePackage.splitSourceDirs;
 			if (splitApks != null && splitApks.length > 0) {
@@ -46,10 +42,10 @@ public class MonoPackageManager {
 			if (!initialized) {
 				Locale locale       = Locale.getDefault ();
 				String language     = locale.getLanguage () + "-" + locale.getCountry ();
-				String filesDir     = baseContext.getFilesDir ().getAbsolutePath ();
-				String cacheDir     = baseContext.getCacheDir ().getAbsolutePath ();
-				String dataDir      = getNativeLibraryPath (runtimePackage);
-				ClassLoader loader  = baseContext.getClassLoader ();
+				String filesDir     = context.getFilesDir ().getAbsolutePath ();
+				String cacheDir     = context.getCacheDir ().getAbsolutePath ();
+				String dataDir      = getNativeLibraryPath (context);
+				ClassLoader loader  = context.getClassLoader ();
 				int localDateTimeOffset;
 
 				if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -96,6 +92,11 @@ public class MonoPackageManager {
 			return true;
 
 		return false;
+	}
+
+	static String getNativeLibraryPath (Context context)
+	{
+		return getNativeLibraryPath (context.getApplicationInfo ());
 	}
 
 	static String getNativeLibraryPath (ApplicationInfo ainfo)

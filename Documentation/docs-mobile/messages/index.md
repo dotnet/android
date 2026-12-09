@@ -46,6 +46,8 @@ ms.date: 04/11/2024
 ## XAGRDLxxxx: Gradle
 
 + [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
++ [XAGRDL1003](xagrdl1003.md): A Gradle dependency is newer than an existing Java dependency.
++ [XAGRDL1004](xagrdl1004.md): A Gradle API dependency already has a managed binding.
 
 ## XA0xxx: Environment issue or missing tooling
 

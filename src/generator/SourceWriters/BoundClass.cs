@@ -111,7 +111,7 @@ namespace generator.SourceWriters
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
-			DeconstructMethod.Add (this, klass, opt);
+			KotlinDataClassDeconstruct.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
 			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
 			KotlinOperators.Add (this, klass, opt);
