@@ -1349,8 +1349,30 @@ namespace Android.Runtime {
 
 				var converter = GetConverter (NativeArrayElementToManaged, typeof (T), src);
 
-				for (int i = 0; i < dest.Length; i++)
-					dest [i] = (T) converter (typeof (T), src, i)!;
+				// Nullable primitives read each java.lang box without boxing the result or creating a peer;
+				// null and mismatched elements use the converter.
+				bool readBoxedPrimitives = Nullable.GetUnderlyingType (typeof (T))?.IsPrimitive == true;
+				for (int i = 0; i < dest.Length; i++) {
+					if (readBoxedPrimitives && TryGetBoxedPrimitiveArrayElement<T> (src, i, out var element))
+						dest [i] = element;
+					else
+						dest [i] = (T) converter (typeof (T), src, i)!;
+				}
+			}
+		}
+
+		/// <safety>
+		/// <paramref name="source"/> must be a live JNI object array usable on the current thread, and <paramref name="index"/> must be within it.
+		/// </safety>
+		static unsafe bool TryGetBoxedPrimitiveArrayElement<T> (IntPtr source, int index, [MaybeNullWhen (false)] out T value)
+		{
+			unsafe {
+				// SAFETY: the caller supplies a live object array and valid index; the new local transfers to a successful read or is released here.
+				IntPtr element = GetObjectArrayElement (source, index);
+				if (JavaConvert.TryFromBoxedPrimitive (element, JniHandleOwnership.TransferLocalRef, out value))
+					return true;
+				DeleteLocalRef (element);
+				return false;
 			}
 		}
 
