@@ -304,9 +304,12 @@ using System.Globalization;");
 				var (code, output, error) = RunAdbCommandWithExitCode ("reboot", timeout: 60);
 				if (code == 0) {
 					if (WaitForFrameworkReady (TimeSpan.FromSeconds (180), previousSystemServerPid: null, out state, previousBootId: bootId)) {
-						return;
+						if (IsPackageManagerResponsive (out string diagnostic))
+							return;
+						Console.Out.WriteLine ($"*** The Android package manager did not recover after reboot: {diagnostic}");
+					} else {
+						Console.Out.WriteLine ($"*** The device did not recover after a reboot: {state}");
 					}
-					Console.Out.WriteLine ($"*** The device did not recover after a reboot: {state}");
 				} else {
 					Console.Out.WriteLine ($"*** adb reboot failed ({code}): {output}{error}");
 				}
