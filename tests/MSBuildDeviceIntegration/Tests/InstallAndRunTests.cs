@@ -1104,6 +1104,74 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity MainActivityAlias should have started.");
 		}
 
+		// https://github.com/dotnet/android/issues/1950
+		// Android does not start ContentProviders in isolated processes, so the runtime
+		// must start from Application.attachBaseContext. Release only: an isolated process
+		// cannot read the Fast Deployment files in the app data directory.
+		[TestMethod]
+		[DataRow (AndroidRuntime.CoreCLR, true)]
+		[DataRow (AndroidRuntime.CoreCLR, false)]
+		[DataRow (AndroidRuntime.NativeAOT, true)]
+		public void IsolatedProcessServiceRuns (AndroidRuntime runtime, bool customApplication)
+		{
+			const string expectedLogcatOutput = "IsolatedProcessServiceRuns: OnCreate isolated=True";
+
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
+				IsRelease = true,
+			};
+			proj.SetRuntime (runtime);
+			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.MainActivity = proj.DefaultMainActivity
+				.Replace ("//${AFTER_ONCREATE}", "BindService (new Android.Content.Intent (this, typeof (IsolatedService)), new Connection (), Android.Content.Bind.AutoCreate);")
+				.Replace ("//${AFTER_MAINACTIVITY}", """
+	[Service (IsolatedProcess = true, Process = ":isolated", Exported = false)]
+	public class IsolatedService : Android.App.Service
+	{
+		public override void OnCreate ()
+		{
+			base.OnCreate ();
+			bool isolated = OperatingSystem.IsAndroidVersionAtLeast (28) && Android.OS.Process.IsIsolated;
+			Android.Util.Log.Info ("IsolatedProcessServiceRuns", $"OnCreate isolated={isolated}");
+		}
+
+		public override Android.OS.IBinder OnBind (Android.Content.Intent? intent) => new Android.OS.Binder ();
+	}
+
+	class Connection : Java.Lang.Object, Android.Content.IServiceConnection
+	{
+		public void OnServiceConnected (Android.Content.ComponentName? name, Android.OS.IBinder? service) { }
+		public void OnServiceDisconnected (Android.Content.ComponentName? name) { }
+	}
+""");
+			if (customApplication) {
+				proj.Sources.Add (new BuildItem.Source ("MyApplication.cs") {
+					TextContent = () => """
+using System;
+using Android.App;
+using Android.Runtime;
+
+[Application]
+public class MyApplication : Application
+{
+	public MyApplication (IntPtr handle, JniHandleOwnership transfer) : base (handle, transfer) { }
+
+	public override void OnCreate ()
+	{
+		base.OnCreate ();
+		Android.Util.Log.Info ("IsolatedProcessServiceRuns", "MyApplication.OnCreate");
+	}
+}
+""",
+				});
+			}
+			builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			ClearAdbLogcat ();
+			RunProjectAndAssert (proj, builder);
+			Assert.IsTrue (MonitorAdbLogcat (line => line.Contains (expectedLogcatOutput, StringComparison.Ordinal),
+				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), $"Output did not contain {expectedLogcatOutput}!");
+		}
+
 		[TestMethod]
 		[CombinatorialData]
 		public void NativeAssemblyCacheWithSatelliteAssemblies ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)

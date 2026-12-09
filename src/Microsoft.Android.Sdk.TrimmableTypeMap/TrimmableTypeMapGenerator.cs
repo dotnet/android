@@ -81,6 +81,7 @@ public class TrimmableTypeMapGenerator
 		RootAssemblyApplicationTypeReferences (allPeers, assemblyManifestInfo.ApplicationProperties);
 		PropagateDeferredRegistrationToBaseClasses (allPeers);
 		PropagateCannotRegisterToDescendants (allPeers);
+		MarkApplicationSubclasses (allPeers);
 		bool validJavaNames = ValidateJavaNames (allPeers, manifestConfig?.ApplicationJavaClass, manifestForRooting);
 		if (!validConstructors || !validJavaNames) {
 			return new TrimmableTypeMapResult ([], [], allPeers);
@@ -778,6 +779,25 @@ public class TrimmableTypeMapGenerator
 				if (cannotRegister.Contains (peer.BaseJavaName)) {
 					peer.CannotRegisterInStaticConstructor = true;
 					cannotRegister.Add (peer.JavaName);
+					changed = true;
+				}
+			}
+		}
+	}
+
+	internal static void MarkApplicationSubclasses (List<JavaPeerInfo> allPeers)
+	{
+		var applicationNames = new HashSet<string> (StringComparer.Ordinal) { "android/app/Application" };
+		bool changed = true;
+		while (changed) {
+			changed = false;
+			foreach (var peer in allPeers) {
+				if (peer.IsApplicationSubclass || peer.BaseJavaName is null) {
+					continue;
+				}
+				if (applicationNames.Contains (peer.BaseJavaName)) {
+					peer.IsApplicationSubclass = true;
+					applicationNames.Add (peer.JavaName);
 					changed = true;
 				}
 			}

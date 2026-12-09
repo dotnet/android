@@ -136,6 +136,15 @@ class ManifestGenerator
 			app.SetAttributeValue (AttName, ApplicationJavaClass);
 		}
 
+		// Content providers do not start in isolated processes, so an Application
+		// must start the runtime there. Generated Application subclasses do this.
+		// IsolatedProcessApplication extends android.app.Application, the default
+		// $(AndroidApplicationJavaClass), so it can replace it.
+		var appName = (string?) app.Attribute (AttName);
+		if ((appName is null || appName == "android.app.Application") && app.Elements ().Any (e => (string?) e.Attribute (AndroidNs + "isolatedProcess") == "true")) {
+			app.SetAttributeValue (AttName, "net.dot.android.IsolatedProcessApplication");
+		}
+
 		// Handle debuggable
 		bool needDebuggable = Debug && app.Attribute (AndroidNs + "debuggable") is null;
 		if (needDebuggable) {

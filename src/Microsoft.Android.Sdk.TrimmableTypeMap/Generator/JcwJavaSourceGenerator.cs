@@ -249,17 +249,41 @@ public sealed class JcwJavaSourceGenerator
 		}
 	}
 
+	const string AttachBaseContextSignature = "(Landroid/content/Context;)V";
+	const string IsolatedProcessInitLine = "\t\tnet.dot.android.ApplicationRegistration.initializeIsolatedProcess (this, p0);\n";
+
+	static bool IsAttachBaseContext (MarshalMethodInfo method) =>
+		!method.IsConstructor && !method.IsStatic &&
+		method.JniName == "attachBaseContext" && method.JniSignature == AttachBaseContextSignature;
+
 	static void WriteMethods (JavaPeerInfo type, TextWriter writer, IReadOnlySet<string> generatedPeerNames)
 	{
 		string registerNativesLine = type.CannotRegisterInStaticConstructor
 			? "\t\t__md_registerNatives ();\n"
 			: "";
 
+		// Android does not start content providers in isolated processes, so an
+		// Application must start the runtime before any native method is called.
+		if (type.IsApplicationSubclass && !type.MarshalMethods.Any (IsAttachBaseContext)) {
+			writer.Write ($$"""
+
+	@Override
+	protected void attachBaseContext (android.content.Context p0)
+	{
+{{IsolatedProcessInitLine}}		super.attachBaseContext (p0);
+	}
+
+""");
+		}
+
 		foreach (var method in type.MarshalMethods) {
 			if (method.IsConstructor) {
 				continue;
 			}
 
+			string methodPrefix = type.IsApplicationSubclass && IsAttachBaseContext (method)
+				? IsolatedProcessInitLine + registerNativesLine
+				: registerNativesLine;
 			string jniReturnType = JniSignatureHelper.ParseReturnTypeString (method.JniSignature);
 			string javaReturnType = JniSignatureHelper.JniTypeToJava (jniReturnType, generatedPeerNames);
 			bool isVoid = jniReturnType == "V";
@@ -279,7 +303,7 @@ public sealed class JcwJavaSourceGenerator
 				writer.Write ($$"""
 	public {{javaReturnType}} {{method.JniName}} ({{parameters}}){{throwsClause}}
 	{
-{{registerNativesLine}}		{{returnPrefix}}{{method.NativeCallbackName}} ({{args}});
+{{methodPrefix}}		{{returnPrefix}}{{method.NativeCallbackName}} ({{args}});
 	}
 	public native {{javaReturnType}} {{method.NativeCallbackName}} ({{parameters}});
 
@@ -292,7 +316,7 @@ public sealed class JcwJavaSourceGenerator
 				writer.Write ($$"""
 	{{access}} {{staticKeyword}}{{javaReturnType}} {{method.JniName}} ({{parameters}}){{throwsClause}}
 	{
-{{registerNativesLine}}		{{returnPrefix}}{{method.NativeCallbackName}} ({{args}});
+{{methodPrefix}}		{{returnPrefix}}{{method.NativeCallbackName}} ({{args}});
 	}
 	{{access}} {{staticKeyword}}native {{javaReturnType}} {{method.NativeCallbackName}} ({{parameters}});
 

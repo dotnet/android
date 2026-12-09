@@ -260,6 +260,7 @@
         CleanJavaSourceOutputDirectory="false"
         AcwMapOutputFile="$(IntermediateOutputPath)acw-map.txt"
         JavaInterfacesOutputFile="$(IntermediateOutputPath)java-interfaces.txt"
+        RuntimeProviderJavaName="$(_TrimmableRuntimeProviderJavaName)"
         ApplicationRegistrationOutputFile="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java">
       <Output TaskParameter="GeneratedJavaFiles" ItemName="_PostTrimGeneratedJavaFiles" />
       <Output TaskParameter="DeletedJavaFiles" ItemName="_PostTrimDeletedJavaFiles" />

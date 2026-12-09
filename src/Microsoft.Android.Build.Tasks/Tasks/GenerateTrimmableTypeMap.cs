@@ -323,7 +323,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				if (!appRegDir.IsNullOrEmpty ()) {
 					Directory.CreateDirectory (appRegDir);
 				}
-				Files.CopyIfStringChanged (GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes), appRegPath);
+				Files.CopyIfStringChanged (GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes, RuntimeProviderJavaName), appRegPath);
 				Log.LogDebugMessage ($"Generated ApplicationRegistration.java with {result.ApplicationRegistrationTypes.Count} deferred registration(s).");
 			}
 		} finally {
@@ -568,8 +568,12 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		throw new ArgumentException ($"Cannot parse TargetFrameworkVersion '{tfv}' as a Version.");
 	}
 
-	static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)
+	static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes, string? runtimeProviderJavaName)
 	{
+		if (runtimeProviderJavaName.IsNullOrEmpty ()) {
+			throw new InvalidOperationException ("RuntimeProviderJavaName must be provided by MSBuild.");
+		}
+
 		var sb = new StringBuilder ();
 		sb.AppendLine ("package net.dot.android;");
 		sb.AppendLine ();
@@ -583,6 +587,34 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			sb.AppendLine (CultureInfo.InvariantCulture, $"\t\tmono.android.Runtime.registerNatives ({javaClassName}.class);");
 		}
 		sb.AppendLine ("\t}");
+		sb.Append (CultureInfo.InvariantCulture, $$"""
+
+	static boolean isolatedProcessInitialized;
+
+	// Android does not start content providers in isolated processes, so the
+	// runtime provider cannot initialize the runtime there. The Application calls
+	// this method from attachBaseContext, before any other app component starts.
+	public static synchronized void initializeIsolatedProcess (android.app.Application app, android.content.Context base)
+	{
+		if (isolatedProcessInitialized || !isIsolatedProcess ()) {
+			return;
+		}
+		isolatedProcessInitialized = true;
+		Context = app;
+		{{runtimeProviderJavaName}}.initialize (base);
+	}
+
+	static boolean isIsolatedProcess ()
+	{
+		if (android.os.Build.VERSION.SDK_INT >= 28) {
+			return android.os.Process.isIsolated ();
+		}
+		// Isolated process UIDs are in the range 99000-99999 for each user.
+		int appId = android.os.Process.myUid () % 100000;
+		return appId >= 99000 && appId <= 99999;
+	}
+
+""");
 		sb.AppendLine ("}");
 		return sb.ToString ();
 	}

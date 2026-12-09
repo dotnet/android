@@ -8,4 +8,8 @@ public class ApplicationRegistration {
 	{
 		// REGISTER_APPLICATION_AND_INSTRUMENTATION_CLASSES_HERE		
 	}
+
+	public static void initializeIsolatedProcess (android.app.Application app, android.content.Context base)
+	{
+	}
 }

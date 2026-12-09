@@ -13,10 +13,15 @@ public class MonoRuntimeProvider
 		return true;
 	}
 
+	public static void initialize (android.content.Context context)
+	{
+		mono.MonoPackageManager.LoadApplication (context);
+	}
+
 	@Override
 	public void attachInfo (android.content.Context context, android.content.pm.ProviderInfo info)
 	{
-		mono.MonoPackageManager.LoadApplication (context);
+		initialize (context);
 		super.attachInfo (context, info);
 	}
 

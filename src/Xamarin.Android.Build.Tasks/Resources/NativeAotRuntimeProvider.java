@@ -24,6 +24,11 @@ public class NativeAotRuntimeProvider
     @Override
     public void attachInfo(android.content.Context context, android.content.pm.ProviderInfo info) {
         Log.d(TAG, "NativeAotRuntimeProvider.attachInfo(): calling JavaInteropRuntime.init()…");
+        initialize(context);
+        super.attachInfo (context, info);
+    }
+
+    public static void initialize(android.content.Context context) {
         if (context instanceof android.app.Application) {
             ApplicationRegistration.Context = context;
         }
@@ -46,7 +51,6 @@ public class NativeAotRuntimeProvider
         JavaInteropRuntime.init(loader, language, filesDir, cacheDir, localDateTimeOffset);
         // NOTE: only required for custom applications
         ApplicationRegistration.registerApplications();
-        super.attachInfo (context, info);
     }
 
     @Override

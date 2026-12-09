@@ -119,6 +119,12 @@ public sealed record JavaPeerInfo
 	public bool CannotRegisterInStaticConstructor { get; set; }
 
 	/// <summary>
+	/// True for types that inherit from <c>android.app.Application</c>. Their JCW
+	/// starts the runtime from <c>attachBaseContext</c> in isolated processes.
+	/// </summary>
+	public bool IsApplicationSubclass { get; set; }
+
+	/// <summary>
 	/// Marshal methods: methods with [Register(name, sig, connector)], [Export], or
 	/// constructor registrations ([Register(".ctor", sig, "")] / [JniConstructorSignature]).
 	/// Constructors are identified by <see cref="MarshalMethodInfo.IsConstructor"/>.
