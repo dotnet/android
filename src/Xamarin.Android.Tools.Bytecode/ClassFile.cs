@@ -36,6 +36,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// True when this class is a Kotlin `companion object`.
 		public bool IsKotlinCompanion { get; set; }
 
+		public bool IsKotlinFunInterface { get; set; }
+
 		// Set by KotlinFixups when this class is a Kotlin `data class`: the names of the
 		// primary constructor parameters, which have the `componentN ()` functions.
 		public string[]? KotlinDataClassComponents { get; set; }

@@ -55,6 +55,8 @@ namespace MonoDroid.Generation
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
 		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
 
+		internal Dictionary<InterfaceGen, generator.SourceWriters.KotlinFunInterfaceAdapter> KotlinFunInterfaces { get; } = new Dictionary<InterfaceGen, generator.SourceWriters.KotlinFunInterfaceAdapter> ();
+
 		public string ApiXmlFile { get; set; }
 		internal ShippedApi CompatibilityApi { get; set; }
 		public bool UseGlobal { get; set; }

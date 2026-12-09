@@ -355,6 +355,7 @@ namespace MonoDroid.Generation
 		{
 			var iface = new InterfaceGen (CreateGenBaseSupport (pkg, elem, options, true, packageElementCount)) {
 				ArgsType = elem.XGetAttribute ("argsType"),
+				IsKotlinFunInterface = elem.XGetAttribute ("kotlin-fun-interface") == "true",
 				HasManagedName = elem.Attribute ("managedName") != null,
 				NoAlternatives = elem.XGetAttribute ("no-alternatives") == "true",
 				// Only use an explicitly set XML attribute
