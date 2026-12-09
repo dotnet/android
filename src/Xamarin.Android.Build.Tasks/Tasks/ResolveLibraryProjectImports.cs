@@ -363,28 +363,11 @@ namespace Xamarin.Android.Tasks
 					}
 				}
 			}
-			var aarPaths = new Dictionary<string, List<string>> (StringComparer.OrdinalIgnoreCase);
-			var exactAarPaths = new HashSet<string> (StringComparer.Ordinal);
+			var seenAars = new HashSet<string> (OS.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 			foreach (var aarFile in AarLibraries ?? []) {
 				var aarFullPath = Path.GetFullPath (aarFile.ItemSpec);
-				if (!exactAarPaths.Add (aarFullPath) || !File.Exists (aarFullPath))
+				if (!File.Exists (aarFullPath) || !seenAars.Add (aarFullPath))
 					continue;
-				if (aarPaths.TryGetValue (aarFullPath, out var equivalentPaths)) {
-					var actualCasePath = GetPathWithActualCase (aarFullPath);
-					bool isDuplicate = false;
-					for (int i = 0; i < equivalentPaths.Count; i++) {
-						var existingPath = GetPathWithActualCase (equivalentPaths [i]);
-						equivalentPaths [i] = existingPath;
-						if (StringComparer.Ordinal.Equals (existingPath, actualCasePath))
-							isDuplicate = true;
-					}
-					if (isDuplicate)
-						continue;
-					aarFullPath = actualCasePath;
-					equivalentPaths.Add (aarFullPath);
-				} else {
-					aarPaths.Add (aarFullPath, [aarFullPath]);
-				}
 				string aarIdentityName = assemblyMap.GetLibraryImportDirectoryNameForAssembly (aarFullPath);
 				string outDirForDll = Path.Combine (OutputImportDirectory, aarIdentityName);
 				string importsDir = Path.Combine (outDirForDll, ImportsDirectory);
@@ -506,34 +489,6 @@ namespace Xamarin.Android.Tasks
 					}));
 				}
 			}
-		}
-
-		static string GetPathWithActualCase (string path)
-		{
-			var fullPath = Path.GetFullPath (path);
-			var currentPath = Path.GetPathRoot (fullPath);
-			if (currentPath.IsNullOrEmpty ())
-				return fullPath;
-			foreach (var component in fullPath.Substring (currentPath.Length).Split ([Path.DirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)) {
-				string? matchingEntry = null;
-				try {
-					foreach (var entry in Directory.EnumerateFileSystemEntries (currentPath)) {
-						var entryName = Path.GetFileName (entry);
-						if (string.Equals (entryName, component, StringComparison.Ordinal)) {
-							matchingEntry = entryName;
-							break;
-						}
-						if (matchingEntry.IsNullOrEmpty () && string.Equals (entryName, component, StringComparison.OrdinalIgnoreCase))
-							matchingEntry = entryName;
-					}
-				} catch (UnauthorizedAccessException) {
-					return fullPath;
-				}
-				if (matchingEntry.IsNullOrEmpty ())
-					return fullPath;
-				currentPath = Path.Combine (currentPath, matchingEntry);
-			}
-			return currentPath;
 		}
 
 		static void AddJar (IDictionary<string, ITaskItem> jars, string destination, string path, string? originalFile = null, string? nuGetPackageId = null, string? nuGetPackageVersion = null)
