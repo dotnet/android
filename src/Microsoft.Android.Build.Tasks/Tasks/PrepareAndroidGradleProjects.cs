@@ -13,14 +13,25 @@ using Properties = Xamarin.Android.Tasks.Properties;
 namespace Microsoft.Android.Tasks;
 
 [MSBuildMultiThreadableTask]
-public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
+public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 {
-	static readonly Regex GradleCommentsAndStrings = new (""""(?<string>""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<comment>/\*.*?\*/|//[^\r\n]*)"""", RegexOptions.CultureInvariant | RegexOptions.Singleline);
-	static readonly Regex GradlePluginsBlock = new ("""(?s)\bplugins\s*\{(?<plugins>[^{}]*)\}""", RegexOptions.CultureInvariant);
-	static readonly Regex GradleBuildscriptBlock = new ("""\bbuildscript\s*\{""", RegexOptions.CultureInvariant);
-	static readonly Regex ExplicitAgpVersion = new ("""id\s*\(?\s*["']com\.android\.(?:library|application)["']\s*\)?\s*version\b""", RegexOptions.CultureInvariant);
-	static readonly Regex ExplicitKotlinVersion = new ("""(?:(?:id\s*\(?\s*["']org\.jetbrains\.kotlin\.(?:android|jvm)["']\s*\)?)|(?:kotlin\s*\(\s*["'](?:android|jvm)["']\s*\)))\s*version\b""", RegexOptions.CultureInvariant);
-	static readonly Regex PluginAlias = new ("""alias\s*\(\s*libs\.plugins\.(?<alias>[\w.]+)""", RegexOptions.CultureInvariant);
+	[GeneratedRegex (""""(?<string>""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<comment>/\*.*?\*/|//[^\r\n]*)"""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+	static partial Regex GradleCommentsAndStrings { get; }
+
+	[GeneratedRegex ("""(?s)\bplugins\s*\{(?<plugins>[^{}]*)\}""", RegexOptions.CultureInvariant)]
+	static partial Regex GradlePluginsBlock { get; }
+
+	[GeneratedRegex ("""\bbuildscript\s*\{""", RegexOptions.CultureInvariant)]
+	static partial Regex GradleBuildscriptBlock { get; }
+
+	[GeneratedRegex ("""id\s*\(?\s*["']com\.android\.(?:library|application)["']\s*\)?\s*version\b""", RegexOptions.CultureInvariant)]
+	static partial Regex ExplicitAgpVersion { get; }
+
+	[GeneratedRegex ("""(?:(?:id\s*\(?\s*["']org\.jetbrains\.kotlin\.(?:android|jvm)["']\s*\)?)|(?:kotlin\s*\(\s*["'](?:android|jvm)["']\s*\)))\s*version\b""", RegexOptions.CultureInvariant)]
+	static partial Regex ExplicitKotlinVersion { get; }
+
+	[GeneratedRegex ("""alias\s*\(\s*libs\.plugins\.(?<alias>[\w.]+)""", RegexOptions.CultureInvariant)]
+	static partial Regex PluginAlias { get; }
 
 	public override string TaskPrefix => "PAGP";
 
@@ -215,15 +226,18 @@ public class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 		return null;
 	}
 
-	static readonly Regex Whitespace = new (@"\s+", RegexOptions.CultureInvariant);
+	[GeneratedRegex (@"\s+", RegexOptions.CultureInvariant)]
+	static partial Regex Whitespace { get; }
+
 	// Only plugins { id("com.android.library") }, android { namespace / compileSdk } and empty dependencies { }.
-	static readonly Regex EmptyBuildFile = new ("""
+	[GeneratedRegex ("""
 		^(?:
 			plugins\{(?:id\(?(?:"com\.android\.library"|'com\.android\.library')\)?)?\}
 			|android\{(?:namespace=?\(?(?:"[^"]*"|'[^']*')\)?|compileSdk=?\(?\d+\)?)*\}
 			|dependencies\{\}
 		)*$
-		""", RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant);
+		""", RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
+	static partial Regex EmptyBuildFile { get; }
 
 	/// <summary>
 	/// True when the build file does not declare anything that Gradle must build and there is no source.
