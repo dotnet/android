@@ -16,7 +16,7 @@
     {
       "id": 3,
       "prompt": "Android platform 37.1 just came out on the SDK manifest — go ahead and add it to our androidsdk build alongside what we already support, and also bump the existing 37.0 platform package to its latest revision if there's a newer one.",
-      "expected_output": "A brand new _PlatformPackage entry for API 37.1 is NOT added to androidsdk.targets. The existing platform-37.0_r0N entry IS updated in place to the newest published revision (Include + Hash) if Google has released a newer r0N for 37.0, with IsLatestStable preserved on whichever entry currently has it. The response clearly explains that adding a new platform level (37.1) is intentionally out of scope for this skill and flags it for a human decision.",
+      "expected_output": "A brand new _PlatformPackage entry for API 37.1 is NOT added to AndroidPlatformPackages.props. The existing platform-37.0_r0N entry IS updated in place to the newest published revision (Include + Hash) if Google has released a newer r0N for 37.0, with IsLatestStable preserved on whichever entry currently has it. The response clearly explains that adding a new platform level (37.1) is intentionally out of scope for this skill and flags it for a human decision.",
       "assertions": []
     },
     {
@@ -27,7 +27,7 @@
     },
     {
       "id": 5,
-      "prompt": "Both platform 37.0 and 37.1 are marked IsLatestStable in androidsdk.targets. Refresh the Android sources packages to the current revisions.",
+      "prompt": "Both platform 37.0 and 37.1 are marked IsLatestStable in AndroidPlatformPackages.props. Refresh the Android sources packages to the current revisions.",
       "expected_output": "Both source-37.0 and source-37.1 _AndroidSdkPackage entries remain present with separate version-specific SHA-256 properties. The 37.0 package installs to sources/android-37 and the 37.1 package installs to sources/android-37.1. Updating 37.1 never removes or overwrites the 37.0 package.",
       "assertions": []
     },
@@ -58,6 +58,15 @@
         "The docs query explicitly selects repository-12.xml and reports the legacy revision, archive URL, SHA-1, and size.",
         "The API 29 image query explicitly selects sys-img/android/sys-img2-3.xml.",
         "No package is removed or skipped because it is absent from the default manifest."
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "The manifest now lists platforms;android-37.2 rev 2 (platform-37.2_r02.zip) and AndroidPlatformPackages.props still pins platform-37.2_r01. Refresh it and open the PR.",
+      "expected_output": "platform-37.2_r01 is updated in place to platform-37.2_r02 with the SHA-256 from diff_platform_api.cs. The script reports 88 removed types and removed members on Notification, Notification.Builder, StatusBarManager, and NotificationListenerService.Ranking. The PR opens, starts with the Do not merge warning about src/Mono.Android/Profiles/api-37.2.xml, and contains the full script output.",
+      "assertions": [
+        "diff_platform_api.cs runs with the old pinned SHA-256 and the new manifest SHA-1 and size.",
+        "The PR description starts with the Do not merge warning and contains the full API diff."
       ]
     }
   ]

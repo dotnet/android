@@ -23,10 +23,19 @@ namespace MonoDroid.Generation
 		public AndroidSdkVersion? DeprecatedSince { get; set; }
 		public GenericParameterDefinitionList GenericArguments { get; set; }
 		public bool IsAcw { get; set; }
+		// Kotlin `@Deprecated (level = ERROR)`
+		public bool IsDeprecatedError { get; set; }
+		// Diagnostic ID and message for [Experimental], from a Kotlin `@RequiresOptIn` marker
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsValid { get; private set; }
 		public string Name { get; set; }
 		public ParameterList Parameters { get; } = new ParameterList ();
 		public string Visibility { get; set; }
+
+		// Kotlin default arguments, see Xamarin.Android.Tools.Bytecode.KotlinFixups.FixupDefaultArguments ()
+		public string KotlinDefaultJniSignature { get; set; }
+		public int [] KotlinDefaultParameters { get; set; }
 
 		public int LineNumber { get; set; } = -1;
 		public int LinePosition { get; set; } = -1;

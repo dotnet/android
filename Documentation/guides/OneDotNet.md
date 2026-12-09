@@ -98,8 +98,7 @@ also be detected and used if it exists to ease migration.
 `$(DebugType)` will be `portable` by default. `full` and `pdbonly`
 will not be supported.
 
-`$(MonoSymbolArchive)` will be `False`, since `mono-symbolicate` is
-not supported for .NET 6+.
+`$(MonoSymbolArchive)` and `mono-symbolicate` are not supported in .NET 6+.
 
 If Java binding is enabled with `@(InputJar)`, `@(EmbeddedJar)`,
 `@(LibraryProjectZip)`, etc. then `$(AllowUnsafeBlocks)` will default
@@ -191,8 +190,6 @@ of existing .NET templates:
     Class library                                 classlib             [C#],F#,VB  Common/Library
     WPF Application                               wpf                  [C#],VB     Common/WPF
     WPF Class library                             wpflib               [C#],VB     Common/WPF
-    NUnit 3 Test Project                          nunit                [C#],F#,VB  Test/NUnit
-    NUnit 3 Test Item                             nunit-test           [C#],F#,VB  Test/NUnit
 
 To create different types of Android projects:
 

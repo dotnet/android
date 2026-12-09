@@ -99,15 +99,16 @@ static partial class JavaInteropRuntime
 				JNIEnvInit.InitializeBeforeRuntimeCreation (initArgs);
 			}
 
-			var options = new NativeAotRuntimeOptions {
-				EnvironmentPointer = jnienv,
-				ClassLoader        = new JniObjectReference (classLoader, JniObjectReferenceType.Global),
-				ObjectReferenceManager = new ManagedObjectReferenceManager (),
-				TypeManager                 = new TrimmableTypeMapTypeManager (),
-				ValueManager                = new TrimmableTypeMapValueManager (),
-			};
-			// SAFETY: JNI retains this thread's environment and borrowed loader through the callback; creation duplicates the loader and the VM outlives the runtime.
-			runtime = unsafe (options.CreateJreVM ());
+			// SAFETY: JNI retains this thread's environment and borrowed loader through the callback; creation derives
+			// the VM from the environment and duplicates the loader, and the VM outlives the runtime.
+			// The host supplies a process-lifetime thread-detachment callback.
+			runtime = unsafe (new AndroidRuntime (
+					jnienv,
+					vm: IntPtr.Zero,
+					classLoader,
+					initArgs.registerThreadDetach,
+					new TrimmableTypeMapTypeManager (),
+					new TrimmableTypeMapValueManager ()));
 
 			// Entry point into Mono.Android.dll for NativeAOT-specific JNI runtime initialization.
 			unsafe {
@@ -126,7 +127,7 @@ static partial class JavaInteropRuntime
 			Java.Lang.Thread.DefaultUncaughtExceptionHandler = new UncaughtExceptionMarshaler (handler);
 		}
 		catch (Exception e) {
-			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", $"JavaInteropRuntime.init: error: {e}");
+			AndroidLog.Print (AndroidLogLevel.Error, "JavaInteropRuntime", "JavaInteropRuntime.init: error: " + e.ToString ());
 			transition.SetPendingException (e);
 		}
 		transition.Dispose ();

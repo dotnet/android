@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'TrimmingTests.Expectations'">
+    <AndroidConsoleApplication>true</AndroidConsoleApplication>
+  </PropertyGroup>
+</Project>

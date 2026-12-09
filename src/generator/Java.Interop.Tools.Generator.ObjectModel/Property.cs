@@ -24,7 +24,7 @@ namespace MonoDroid.Generation
 			set {
 				setter = value;
 
-				if (Getter?.RetVal?.NotNull == true)
+				if (value != null && Getter?.RetVal?.NotNull == true && !value.IsSetterAllowNull)
 					Setter.Parameters.First ().NotNull = true;
 			}
 		}
@@ -75,8 +75,8 @@ namespace MonoDroid.Generation
 				if (Setter.Deprecated is null)
 					return false;
 
-				// If the getter/setter deprecation messages differ, don't use whole property deprecation
-				if (Getter.Deprecated != Setter.Deprecated)
+				// If the getter/setter deprecation messages or levels differ, don't use whole property deprecation
+				if (Getter.Deprecated != Setter.Deprecated || Getter.IsDeprecatedError != Setter.IsDeprecatedError)
 					return false;
 
 				// If the getter/setter deprecation versions differ, don't use whole property deprecation

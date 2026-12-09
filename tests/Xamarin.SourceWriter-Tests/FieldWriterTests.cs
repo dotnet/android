@@ -2,14 +2,14 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.SourceWriter.Tests
 {
-	[TestFixture]
+	[TestClass]
 	public class FieldWriterTests
 	{
-		[Test]
+		[TestMethod]
 		public void Basics ()
 		{
 			var field = new FieldWriter { Name = "MyField", IsPublic = true, Type = TypeReferenceWriter.IntPtr };
@@ -23,6 +23,28 @@ namespace Xamarin.SourceWriter.Tests
 ";
 
 			Assert.AreEqual (expected, sw.ToString ());
+		}
+
+		[TestMethod]
+		public void ShadowConstField ()
+		{
+			var field = new FieldWriter {
+				Name = "MyConst",
+				IsPublic = true,
+				IsConst = true,
+				IsShadow = true,
+				Type = new TypeReferenceWriter ("int"),
+				Value = "42",
+			};
+
+			var sw = new StringWriter ();
+			var writer = new CodeWriter (sw);
+
+			field.Write (writer);
+
+			var expected = "public new const int MyConst = 42;\n";
+
+			Assert.AreEqual (expected, sw.ToString ().Replace ("\r\n", "\n"));
 		}
 	}
 }

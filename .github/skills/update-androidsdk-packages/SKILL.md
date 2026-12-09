@@ -2,7 +2,7 @@
 name: update-androidsdk-packages
 description: >-
   Update stable Android SDK package pins (versions, revisions, URLs, SHA-256 hashes) in
-  src/androidsdk/androidsdk.targets and Configuration.props for androidsdk.csproj. Use for
+  src/androidsdk/androidsdk.targets, src/androidsdk/AndroidPlatformPackages.props, and Configuration.props for androidsdk.csproj. Use for
   requests to update/refresh Android SDK packages, tools, or archive hashes. Never for the
   Android NDK (out of scope) or unrelated NuGet/MSBuild SDK versions.
 ---
@@ -10,16 +10,17 @@ description: >-
 # Update Android SDK packages
 
 `src/androidsdk/androidsdk.csproj` installs the Android SDK by downloading a fixed catalog of
-Google-published zips and verifying each one's SHA-256 against a hardcoded hash. The catalog
-lives in two files:
+Google-published zips and verifying each one's SHA-256 against a hardcoded hash. Its pins
+are declared in three files:
 
 - **`Configuration.props`** — version numbers, `PkgRevision`s, and every `XA*Hash*`/`CommandLineTools*` property.
-- **`src/androidsdk/androidsdk.targets`** — the `_AndroidSdkPackage` item list (one item per zip a host downloads) and the `_PlatformPackage` catalog (one item per Android platform API already shipped).
+- **`src/androidsdk/androidsdk.targets`** — the `_AndroidSdkPackage` item list (one item per zip a host downloads).
+- **`src/androidsdk/AndroidPlatformPackages.props`** — the `_PlatformPackage` catalog (one item per Android platform API already shipped).
 
-Google republishes tool revisions on their own cadence; this skill brings those two files back in
+Google republishes tool revisions on their own cadence; this skill brings the package pins back in
 sync with Google's *current stable* releases with a minimal, reviewable diff — matching the shape of PR #12371, which did exactly this (build-tools/platform-tools/cmdline-tools/cmake/emulator/sources/platform revisions all bumped, hashes recomputed, and per-arch macOS cmdline-tools support added when Apple Silicon archives showed up).
 
-## Seven hard rules — read these before touching anything
+## Eight hard rules — read these before touching anything
 
 **1. Never touch the Android NDK.** `_XAAndroidNdkRelease`, `_XAAndroidNdkPkgRevision`, and every
 `XAAndroidNdkHash*` property in `Configuration.props`, plus the `android-ndk-r$(_XAAndroidNdkRelease)-*`
@@ -28,7 +29,7 @@ its own release cadence and compatibility constraints that this workflow doesn't
 every NDK-related line exactly as you found it, even if Google has published a newer NDK.
 
 **2. Never add a new Android platform API level to `_PlatformPackage` — but ALWAYS report when one exists.**
-This item group in `androidsdk.targets` is the list of Android platform SDKs this repo ships
+This item group in `AndroidPlatformPackages.props` is the list of Android platform SDKs this repo ships
 against; adding an entry is a deliberate, separate decision (usually tied to a new Android OS
 release and API surface changes elsewhere in the repo), not something to do as a side effect of a
 routine package refresh. If Google has published a newer *revision* of a platform API level that's
@@ -52,18 +53,23 @@ Keep one `_AndroidSdkPackage` entry and one version-specific hash property per s
 and preserve the full API level in `Destination` (`sources\android-37.0` uses the historical
 `sources\android-37` directory; `sources\android-37.1` uses `sources\android-37.1`).
 
-**4. Stable means Google's stable channel.** Never select an emulator or other tool from a
-development, canary, beta, or preview channel merely because its revision sorts higher. Require
-`channel-0` for emulator updates. If a package's channel metadata and release labeling disagree,
-do not update it unattended; report the ambiguity instead.
+**4. Stable means Google's stable channel.** Never select a package from a beta, dev, canary,
+or preview channel merely because its revision sorts higher. In manifests that publish channel
+metadata (`repository2-3.xml`, `addon2-3.xml`, `sys-img2-3.xml`), require `channel-0` (`stable`)
+and skip individual non-qualifying entries — both non-zero channels (`channel-1` beta, `channel-2`
+dev, `channel-3` canary) and `channel-0` entries with pre-release markers (`<revision><preview>`,
+preview license, `<codename>`, or `alpha`/`beta`/`canary`/`dev`/`preview`/`rc` in the path,
+version, or display name) — then select the newest clean `channel-0` release in that family.
+Non-stable entries are normal upstream releases, not run blockers. Only if a family's newest
+otherwise-qualifying `channel-0` candidate still has contradictory metadata, keep that family's
+current pin, note it in your summary, and continue updating all other qualifying package families.
 
 **5. Command-line tools are a coordinated product dependency.** Do not update only the bootstrap
 pins. A command-line-tools bump must also update
 `src/Xamarin.Installer.Build.Tasks/Xamarin.Installer.Common.props` and the matching latest entry in
 `tools/workload-dependencies/AndroidManifestFeed_d18.0.xml`, including every published
-host/architecture archive. Confirm `CodeGenerator.targets` tracks the property file that supplies
-`AndroidCommandLineToolsVersion`. If the automated workflow is not authorized to change every
-required file, stop and report the coordinated update instead of opening a partial PR.
+host/architecture archive. If the automated workflow is not authorized to change every required
+file, stop and report the coordinated update instead of opening a partial PR.
 
 **6. Never execute an unverified downloader to accept licenses.** License acceptance must not run
 the `android` bootstrapper, `sdkmanager`, or any payload fetched at execution time. Preserve all
@@ -75,13 +81,26 @@ marker only after validation succeeds.
 may share a destination. Their incremental output stamp must include both archive identity and
 expected SHA-256; `source.properties` alone is not a safe extraction sentinel.
 
+**8. A new platform revision needs an API diff, not only a new hash.** A new revision can remove
+public API (`platform-37.2_r01` → `r02` removed 88 types; see #13661). For each new revision of an
+existing `_PlatformPackage` entry, run `scripts/diff_platform_api.cs` (step 4) and put its full
+output in the PR description. If it reports **Binding follow-up required**, still open the PR, but
+start the PR description with:
+
+```markdown
+> [!CAUTION]
+> Do not merge: this platform revision removes or changes public API. Update `src/Mono.Android/Profiles/api-<level>.xml` first (see `Documentation/workflow/HowToAddNewApiLevel.md`).
+```
+
+If the script fails, stop and report the failure.
+
 ## Workflow
 
 ### 1. Read the current catalog
 
 Read `Configuration.props` (the `XA*`/`CommandLineTools*`/`Emulator*` properties, roughly lines
-100-190) and `src/androidsdk/androidsdk.targets` (`_PlatformPackage` item group near the top, and
-the `_AndroidSdkPackage` item group with per-host `Include`s) so you know exactly which package
+100-190), `src/androidsdk/androidsdk.targets` (the `_AndroidSdkPackage` item list), and
+`src/androidsdk/AndroidPlatformPackages.props` (the `_PlatformPackage` catalog) so you know exactly which package
 families and API levels already exist. You are only ever refreshing what's already there.
 
 ### 2. Look up what Google currently publishes
@@ -114,13 +133,16 @@ archive with the existing docs pin, and keep it unchanged when they match. Do no
 new stable release from an absent channel. A no-match result remains an error; check the
 family's manifest mapping rather than skipping the package or treating the scan as complete.
 
-The script sorts matches by revision (newest first) and reports each package's channel. Require
-`channel-0` for emulator updates and reject version/display names containing `alpha`, `beta`,
-`canary`, `dev`, `preview`, or `rc`. For other package families, a non-zero channel or conflicting
-metadata is ambiguous: keep the previous confirmed-stable revision and report it rather than
-guessing.
+The script sorts matches by revision (newest first) and prints each package's channel (with the
+manifest's channel name, when present). For every package family in a manifest that publishes
+channel metadata, require `channel-0` (`stable`), skip entries on non-zero channels (`channel-1`
+beta, `channel-2` dev, `channel-3` canary) and any pre-release-labeled entries (`alpha`, `beta`,
+`canary`, `dev`, `preview`, `rc`, `<codename>`, or preview license), and use the newest clean
+`channel-0` revision instead. If a single package family's newest otherwise-qualifying `channel-0`
+candidate has contradictory metadata, keep its current pin, note it in the summary, and continue
+processing the remaining package families.
 
-Reference `references/package-catalog.md` for the mapping between each `androidsdk.targets` entry,
+Reference `references/package-catalog.md` for the mapping between each package catalog entry,
 its manifest `path`, and its `Configuration.props` properties — it documents the current package
 families (build-tools, platform-tools, cmdline-tools, cmake, emulator, the API 29 system image,
 m2repository, docs, sources, platforms) so you don't have to re-derive the mapping from scratch
@@ -162,12 +184,21 @@ one shared macOS zip still covers both).
   `'$(_IsArm64Apple)' == 'true'` alongside the existing x86_64 item gated on
   `'$(_IsArm64Apple)' != 'true'`, plus a new `*HashMacOSArm64` property. Follow the existing
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
-  `_IsArm64Apple` is already computed in `Configuration.props`.
-- For platform packages already in `_PlatformPackage`, update the `Include` (new package/revision
+  `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
+- For platform packages already in `_PlatformPackage` in `AndroidPlatformPackages.props`, update the `Include` (new package/revision
   string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
   extension-level suffix too when Google has published one for an API level that already uses it
   (e.g. `platform-34-ext7_r02` → `platform-34-ext12_r01`) — do not introduce an extension suffix for
   an API level that never had one, or vice versa, without a clear reason from the manifest.
+- For every platform revision bump (hard rule 8), diff the API. The script also prints the new
+  SHA-256 for `Hash`. It needs `javap` (`JAVA_HOME` or `PATH`):
+
+  ```bash
+  dotnet run .github/skills/update-androidsdk-packages/scripts/diff_platform_api.cs -- \
+    <old-zip-url> <old Hash from AndroidPlatformPackages.props> <new-zip-url> <manifest-sha1> <manifest-size>
+  ```
+
+  It does not report parameter-name changes.
 - Keep a `source-NN.N_r0M.zip` package for every API level marked `IsLatestStable` in
   `_PlatformPackage`. Treat a newly published stable source as an addition, not a replacement.
   Give each archive a version-specific hash property such as `XAAndroidSourcesHash37_0`, and use
@@ -198,11 +229,11 @@ dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal -t:_AddPla
 ```
 
 Also check:
-- **XML validity** — both edited files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets)"` catches issues faster).
-- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props` and `src/androidsdk/androidsdk.targets`; command-line-tools updates additionally require the two shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
-- **The seven hard rules above** — diff the NDK properties and the `_PlatformPackage` item count/API-level set, verify every `IsLatestStable` platform has its own sources package, verify selected releases are stable, and verify extraction outputs remain archive/hash-specific.
+- **XML validity** — all edited XML files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets); [xml](Get-Content src/androidsdk/AndroidPlatformPackages.props)"` catches issues faster).
+- **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props`, `src/androidsdk/androidsdk.targets`, and `src/androidsdk/AndroidPlatformPackages.props`; command-line-tools updates additionally require the two shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
+- **The eight hard rules above** — diff the NDK properties and the `_PlatformPackage` item count/API-level set, verify every `IsLatestStable` platform has its own sources package, verify selected releases are stable, verify extraction outputs remain archive/hash-specific, and verify each platform revision bump has an API diff.
 - **Command-line tools compatibility** — test with `licenses/android-sdk-license` and `.licenses-accepted` absent, with a pre-existing unrelated valid fingerprint, and with malformed content. Confirm the expected pinned fingerprint is created, the unrelated fingerprint is preserved, malformed content fails, writes are atomic/locked, and Gradle recognizes the Build Tools and platform licenses. No license-acceptance path may execute a network-capable Android CLI.
-- **Formatting** — match the existing tab indentation and column alignment in both files (several `_PlatformPackage`/`_AndroidSdkPackage` lines are hand-aligned with extra spaces before `<ApiLevel>`/`<Hash>` — preserve that style rather than reformatting the whole block).
+- **Formatting** — match the existing tab indentation and column alignment in the package catalog files (several `_PlatformPackage`/`_AndroidSdkPackage` lines are hand-aligned with extra spaces before `<ApiLevel>`/`<Hash>` — preserve that style rather than reformatting the whole block).
 
 ### 6. Summarize what changed
 
@@ -214,7 +245,10 @@ above — either "no newer stable platform level exists upstream" or, if one doe
 still tops out at 37.0; add it in a separate change if desired"). Report this every time, regardless
 of whether the user's request mentioned platform levels at all.
 
+For each platform revision bump, include the full `diff_platform_api.cs` output (hard rule 8).
+
 ## Reference
 
 - `references/package-catalog.md` — the current package families, their manifest paths, and their
-  `Configuration.props`/`androidsdk.targets` locations.
+  `Configuration.props`, `androidsdk.targets`, and `AndroidPlatformPackages.props` locations.
+- `scripts/diff_platform_api.cs` — API diff between two platform revisions.

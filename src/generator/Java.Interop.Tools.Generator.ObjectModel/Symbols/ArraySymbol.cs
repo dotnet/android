@@ -39,6 +39,8 @@ namespace MonoDroid.Generation {
 			}
 		}
 
+		internal ISymbol ElementSymbol => sym;
+
 		public string FullName {
 			get {
 				return (is_params ? "params " : String.Empty) + ElementType + "[]";
@@ -98,7 +100,13 @@ namespace MonoDroid.Generation {
 
 		public bool Validate (CodeGenerationOptions opt, GenericParameterDefinitionList type_params, CodeGeneratorContext context)
 		{
-			return sym.Validate (opt, type_params, context);
+			// JNIEnv.NewArray/GetArray can't marshal Kotlin value-class structs, so the member is skipped.
+			if (sym is ClassGen gen && gen.IsKotlinInlineClass)
+				return false;
+			if (!sym.Validate (opt, type_params, context))
+				return false;
+			sym = KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, sym);
+			return true;
 		}
 
 		public string Call (CodeGenerationOptions opt, string var_name)

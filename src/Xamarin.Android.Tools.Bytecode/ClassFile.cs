@@ -30,6 +30,16 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// See dotnet/java-interop#1431 (Phase 2).
 		public string? KotlinInlineClassUnderlyingJniType { get; set; }
 
+		// True when the value class has an `init` block, so construction must call `constructor-impl`.
+		public bool KotlinInlineClassHasInit { get; set; }
+
+		// True when this class is a Kotlin `companion object`.
+		public bool IsKotlinCompanion { get; set; }
+
+		// Set by KotlinFixups when this class is a Kotlin `data class`: the names of the
+		// primary constructor parameters, which have the `componentN ()` functions.
+		public string[]? KotlinDataClassComponents { get; set; }
+
 		ClassSignature?             signature;
 
 

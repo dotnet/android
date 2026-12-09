@@ -6,3 +6,4 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 DNAA0001 | Usage | Warning | CustomApplicationAnalyzer
+DNAA0002 | Usage | Error | ManifestAttributeAnalyzer

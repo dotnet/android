@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="_AndroidGetGitVersionInfo">
+  <Import Project="..\..\Directory.Build.props" />
+  <Import Project="..\..\Configuration.props" />
+  <!-- Keep preparation tasks out of the persistent MSBuild server. -->
+  <UsingTask AssemblyFile="$(PrepTasksAssembly)" TaskName="Xamarin.Android.BuildTools.PrepTasks.GitBlame" TaskFactory="TaskHostFactory" Runtime="NET" />
+  <UsingTask AssemblyFile="$(PrepTasksAssembly)" TaskName="Xamarin.Android.BuildTools.PrepTasks.GitBranch" TaskFactory="TaskHostFactory" Runtime="NET" />
+  <UsingTask AssemblyFile="$(PrepTasksAssembly)" TaskName="Xamarin.Android.BuildTools.PrepTasks.GitCommitHash" TaskFactory="TaskHostFactory" Runtime="NET" />
+  <UsingTask AssemblyFile="$(PrepTasksAssembly)" TaskName="Xamarin.Android.BuildTools.PrepTasks.GitCommitsInRange" TaskFactory="TaskHostFactory" Runtime="NET" />
+
+  <!-- MSBuild shares these target outputs between projects for this build only. -->
+  <Target Name="_AndroidGetGitVersionInfo" Returns="@(_AndroidGitVersionInfo)">
+    <PropertyGroup>
+      <_AndroidAllowMissingGitStartCommit>false</_AndroidAllowMissingGitStartCommit>
+      <_AndroidAllowMissingGitStartCommit Condition=" '$(SYSTEM_PULLREQUEST_PULLREQUESTNUMBER)' != '' ">true</_AndroidAllowMissingGitStartCommit>
+    </PropertyGroup>
+    <GitBlame
+        FileName="Directory.Build.props"
+        LineFilter="&lt;ProductVersion&gt;"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="Commits" ItemName="_XAVersionCommit" />
+    </GitBlame>
+    <GitCommitsInRange
+        AllowMissingStartCommit="$(_AndroidAllowMissingGitStartCommit)"
+        ContinueOnError="true"
+        StartCommit="%(_XAVersionCommit.CommitHash)"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="CommitCount" PropertyName="_AndroidXAVersionCommitCount" />
+    </GitCommitsInRange>
+    <GitBlame
+        FileName="eng/Versions.props"
+        LineFilter="&lt;AndroidPackVersion&gt;"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="Commits" ItemName="_PackVersionCommit" />
+    </GitBlame>
+    <GitCommitsInRange
+        AllowMissingStartCommit="$(_AndroidAllowMissingGitStartCommit)"
+        ContinueOnError="true"
+        StartCommit="%(_PackVersionCommit.CommitHash)"
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="CommitCount" PropertyName="_AndroidPackVersionCommitCount" />
+    </GitCommitsInRange>
+    <GitCommitHash
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="AbbreviatedCommitHash" PropertyName="_AndroidXAVersionHash" />
+    </GitCommitHash>
+    <GitBranch
+        WorkingDirectory="$(XamarinAndroidSourcePath)"
+        ToolPath="$(GitToolPath)"
+        ToolExe="$(GitToolExe)">
+      <Output TaskParameter="Branch" PropertyName="_AndroidXAVersionBranch" />
+    </GitBranch>
+    <ItemGroup>
+      <_AndroidGitVersionInfo Include="GitVersionInfo"
+          XAVersionCommitCount="$(_AndroidXAVersionCommitCount)"
+          PackVersionCommitCount="$(_AndroidPackVersionCommitCount)"
+          XAVersionHash="$(_AndroidXAVersionHash)"
+          XAVersionBranch="$(_AndroidXAVersionBranch)" />
+    </ItemGroup>
+  </Target>
+</Project>

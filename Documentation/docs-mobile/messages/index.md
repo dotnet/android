@@ -43,6 +43,10 @@ ms.date: 04/11/2024
 
 + [JAVAC0000](javac0000.md): Generic Java compiler error
 
+## XAGRDLxxxx: Gradle
+
++ [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
+
 ## XA0xxx: Environment issue or missing tooling
 
 + [XA0000](xa0000.md): Unhandled exception or error in an MSBuild task.
@@ -156,6 +160,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA1049](xa1049.md): The 'AndroidEnableMarshalMethods' MSBuild property is no longer supported.
 + [XA1050](xa1050.md): The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value.
 + [XA1051](xa1051.md): The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT.
++ [XA1052](xa1052.md): The 'Microsoft.Android' NuGet package is required to build 'net12.0-android' projects.
 
 ## XA2xxx: Linker
 
@@ -286,8 +291,13 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5306](xa5306.md): The Android CLI is not available for this operating system and architecture.
 + [XA5307](xa5307.md): The SHA-256 hash of the downloaded Android CLI is not correct.
 + [XA5308](xa5308.md): The Android CLI failed while it installed Android SDK packages.
++ [XA5309](xa5309.md): The Android CLI failed while it listed Android SDK packages.
++ [XA5310](xa5310.md): No stable platform-tools package satisfies the requested version in the supported major version.
++ [XA5311](xa5311.md): An Android SDK dependency has an invalid version.
 
 ## XA6xxx: Internal tools
+
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
 
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 

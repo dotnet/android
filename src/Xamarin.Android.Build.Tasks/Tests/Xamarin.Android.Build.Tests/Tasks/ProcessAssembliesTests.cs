@@ -6,32 +6,33 @@ using System.Security;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using Mono.Cecil;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
+	[TestClass]
 	public class ProcessAssembliesTests
 	{
 		string directory = "";
 
-		[SetUp]
+		[TestInitialize]
 		public void SetUp ()
 		{
-			directory = Path.Combine (TestContext.CurrentContext.WorkDirectory, "ProcessAssemblies-" + Guid.NewGuid ());
+			directory = Path.Combine (AppContext.BaseDirectory, "ProcessAssemblies-" + Guid.NewGuid ());
 			Directory.CreateDirectory (directory);
 		}
 
-		[TearDown]
+		[TestCleanup]
 		public void TearDown ()
 		{
 			Directory.Delete (directory, recursive: true);
 		}
 
-		[TestCase (false)]
-		[TestCase (true)]
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
 		public void RelativeReadsPreserveItems (bool multithreaded)
 		{
 			string taskAssembly = SecurityElement.Escape (Path.Combine (TestEnvironment.AndroidMSBuildDirectory, "Xamarin.Android.Build.Tasks.dll"));
@@ -96,36 +97,35 @@ namespace Xamarin.Android.Build.Tests
 			foreach (string name in new [] { "first", "second" }) {
 				string root = Path.Combine (directory, name);
 				bool android = name == "first";
-				CollectionAssert.AreEqual (new [] {
+				Assert.AreSequenceEqual (new [] {
 					$"library.dll|{name}-first|{android}",
 					$"library.dll|{name}-second|{android}",
 				}, File.ReadAllLines (Path.Combine (root, "assemblies.txt")));
-				CollectionAssert.AreEqual (android ? new [] { "extra.pdb", "library.pdb" } : [],
-					File.ReadAllLines (Path.Combine (root, "symbols.txt")));
+				Assert.AreSequenceEqual (android ? new [] { "extra.pdb", "library.pdb" } : [], File.ReadAllLines (Path.Combine (root, "symbols.txt")));
 				Assert.IsTrue (dotnet.LastBuildOutput.Any (line =>
 					line.Contains ("XAPRAS7028") && line.Contains (Path.Combine (root, "missing.dll"))),
 					$"Missing file diagnostic for {name}");
 			}
 		}
 
-		[Test]
+		[TestMethod]
 		public void DesignTimeSkipsMissingAssembly ()
 		{
 			File.WriteAllText (Path.Combine (directory, "library.dll"), "not an assembly");
 			var present = new TaskItem ("library.dll");
 			present.SetMetadata ("RuntimeIdentifier", "android-arm64");
 			var task = new ProcessAssemblies {
-				BuildEngine = new MockBuildEngine (TestContext.Out),
+				BuildEngine = new MockBuildEngine (Console.Out),
 				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
 				DesignTimeBuild = true,
 				InputAssemblies = [new TaskItem ("missing.dll"), present],
 			};
 			Assert.IsTrue (task.Execute ());
-			CollectionAssert.AreEqual (new [] { present }, task.OutputAssemblies);
+			Assert.AreSequenceEqual (new [] { present }, task.OutputAssemblies);
 			Assert.AreEqual ("", present.GetMetadata ("HasMonoAndroidReference"));
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReferenceMetadataDoesNotRequireFile ()
 		{
 			var item = new TaskItem ("missing.dll");

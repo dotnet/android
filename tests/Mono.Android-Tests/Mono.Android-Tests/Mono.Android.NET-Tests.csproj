@@ -20,8 +20,8 @@
     <WarningsAsErrors>IL2037</WarningsAsErrors>
     <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
          Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
-         MSTest's generated test registry calls those test methods directly, so the trim analyzer reports them too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2062;IL2111;IL3050</WarningsNotAsErrors>
+         MSTest's generated test registry calls those [RequiresUnreferencedCode]/[RequiresDynamicCode] test methods directly, so the analyzers report IL2026 and IL3050 there too. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL3050</WarningsNotAsErrors>
     <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
@@ -114,6 +114,7 @@
     <Compile Include="Android.Runtime\XmlReaderResourceParserTest.cs" />
     <Compile Include="Android.Util\SparseArrayTests.cs" />
     <Compile Include="Android.Views\LayoutInflaterTest.cs" />
+    <Compile Include="Android.Views\ViewActionCallbackTests.cs" />
     <Compile Include="Android.Widget\AdapterTests.cs" />
     <Compile Include="Android.Widget\CustomWidgetTests.cs" />
     <Compile Include="..\Java.Interop-Tests\Java.Interop\GCBridgeTestHelpers.cs" Link="Java.Interop\GCBridgeTestHelpers.cs" />
@@ -122,10 +123,14 @@
     <Compile Include="Java.Interop\InterfaceCollectionMarshallingTests.cs" />
     <Compile Include="Java.Interop\InvokerActivationTests.cs" />
     <Compile Include="Java.Interop\JavaConvertTest.cs" />
+    <Compile Include="Java.Interop\JavaDeprecatedTests.cs" />
+    <Compile Include="Java.Interop\JavaDictionaryTest.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
     <Compile Include="Java.Interop\JniRemappingLookupTests.cs" />
     <Compile Include="Java.Interop\JniRuntimeExceptionPolicyTests.cs" />
+    <Compile Include="Java.Interop\Kotlin*.cs" />
+    <Compile Include="Java.Interop\JavaOptInTests.cs" />
     <Compile Include="Java.Interop\ManagedObjectProxyTests.cs" />
     <Compile Include="Java.Interop\JavaMarshalGCBridgeTests.cs" />
     <Compile Include="Java.Interop\PeerIdentityTests.cs" />
@@ -160,7 +165,6 @@
     <Compile Include="System.Net\NetworkInterfaces.cs" />
     <Compile Include="System.Net\WebSocketTests.cs" />
     <Compile Include="System.Net.NetworkInformation\NetworkChangeTest.cs" />
-    <Compile Include="System.Net.NetworkInformation\PingTest.cs" />
     <Compile Include="System.Runtime.InteropServices\DllImportTest.cs" />
     <Compile Include="System.Runtime.InteropServices\RuntimeInformationTest.cs" />
     <Compile Include="System.Security.Cryptography\CryptographyTest.cs" />
@@ -187,6 +191,7 @@
     <AndroidInterfaceDescription Include="Android.OS\IAidlProxyTest.aidl" />
     <AndroidJavaSource Update="java\net\dot\android\test\InterfaceCollectionFixture.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/remap/*.java" Bind="false" />
+    <AndroidJavaSource Update="java/net/dot/android/test/ReentrantLookupPeer.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/TrimmableDirectCallbackBase.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/TrimmableSuperArgsBase.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/JniRuntimeExceptionPolicy.java" Bind="false" />

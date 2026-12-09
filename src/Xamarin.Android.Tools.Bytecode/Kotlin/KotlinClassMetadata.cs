@@ -294,11 +294,18 @@ namespace Xamarin.Android.Tools.Bytecode
 		public KotlinType? ReceiverType { get; set; }
 		public int ReceiverTypeId { get; set; }
 		public KotlinValueParameter? SetterValueParameter { get; set; }
-		public int GetterFlags { get; set; }
-		public int SetterFlags { get; set; }
+		public KotlinAccessorFlags? GetterFlags { get; set; }
+		public KotlinAccessorFlags? SetterFlags { get; set; }
 		public string? GetterJvmName { get; set; }
+		public string? GetterJvmSignature { get; set; }
 		public string? SetterJvmName { get; set; }
+		public string? SetterJvmSignature { get; set; }
 		public string? FieldJvmName { get; set; }
+		// The synthetic `get<Name>$annotations` method that holds the property annotations.
+		public string? SyntheticMethodJvmName { get; set; }
+		public string? SyntheticMethodJvmSignature { get; set; }
+		internal bool HasGetterJvmSignature { get; set; }
+		internal bool HasSetterJvmSignature { get; set; }
 
 		internal static KotlinProperty? FromProtobuf (Property p, JvmNameResolver resolver)
 		{
@@ -316,12 +323,18 @@ namespace Xamarin.Android.Tools.Bytecode
 				ReceiverType = KotlinType.FromProtobuf (p.ReceiverType, resolver),
 				ReceiverTypeId = p.ReceiverTypeId,
 				SetterValueParameter = KotlinValueParameter.FromProtobuf (p.SetterValueParameter, resolver),
-				GetterFlags = p.GetterFlags,
-				SetterFlags = p.SetterFlags,
+				GetterFlags = p.ShouldSerializeGetterFlags () ? (KotlinAccessorFlags)p.GetterFlags : null,
+				SetterFlags = p.ShouldSerializeSetterFlags () ? (KotlinAccessorFlags)p.SetterFlags : null,
+				HasGetterJvmSignature = sig?.Getter != null,
+				HasSetterJvmSignature = sig?.Setter != null,
 				GetterJvmName = sig?.Getter is null || !sig.Getter.ShouldSerializeName () ? null : resolver.GetString (sig.Getter.Name),
+				GetterJvmSignature = sig?.Getter is null || !sig.Getter.ShouldSerializeDesc () ? null : resolver.GetString (sig.Getter.Desc),
 				SetterJvmName = sig?.Setter is null || !sig.Setter.ShouldSerializeName () ? null : resolver.GetString (sig.Setter.Name),
+				SetterJvmSignature = sig?.Setter is null || !sig.Setter.ShouldSerializeDesc () ? null : resolver.GetString (sig.Setter.Desc),
 				// kotlinc omits the field name when it is the property name
 				FieldJvmName = sig?.Field is null ? null : sig.Field.ShouldSerializeName () ? resolver.GetString (sig.Field.Name) : name,
+				SyntheticMethodJvmName = sig?.SyntheticMethod is null || !sig.SyntheticMethod.ShouldSerializeName () ? null : resolver.GetString (sig.SyntheticMethod.Name),
+				SyntheticMethodJvmSignature = sig?.SyntheticMethod is null || !sig.SyntheticMethod.ShouldSerializeDesc () ? null : resolver.GetString (sig.SyntheticMethod.Desc),
 				TypeParameters = p.TypeParameters.ToList (resolver, KotlinTypeParameter.FromProtobuf),
 				VersionRequirements = p.VersionRequirements
 			};
@@ -754,7 +767,8 @@ namespace Xamarin.Android.Tools.Bytecode
 
 		IsNotDefault =		0b001_00_000_0,
 		IsExternalAccessor =	0b010_00_000_0,
-		IsInlineAccessor =	0b100_00_000_0
+		IsInlineAccessor =	0b100_00_000_0,
+		VisibilityMask =	0b00_00_111_0
 	}
 
 	[Flags]

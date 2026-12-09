@@ -8,13 +8,14 @@ using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
+[DoNotParallelize]
 public class ComputeRunArgumentsDiscoveryTests
 {
 	const string AndroidNamespace = "http://schemas.android.com/apk/res/android";
@@ -24,68 +25,73 @@ public class ComputeRunArgumentsDiscoveryTests
 	static readonly string ApplicationTargets = Path.Combine (TasksDirectory, "Microsoft.Android.Sdk", "targets", "Microsoft.Android.Sdk.Application.targets");
 	string directory = "";
 
-	[SetUp]
+	[TestInitialize]
 	public void Setup ()
 	{
 		directory = Path.Combine (Path.GetTempPath (), "AndroidRunArguments-" + Guid.NewGuid ());
 		Directory.CreateDirectory (Path.Combine (directory, "android"));
 	}
 
-	[TearDown]
+	[TestCleanup]
 	public void TearDown ()
 	{
 		Directory.Delete (directory, recursive: true);
 	}
 
-	[TestCase (false, "XA1043", 3)]
-	[TestCase (true, "XA1048", 2)]
+	[TestMethod]
+	[DataRow (false, "XA1043", 3)]
+	[DataRow (true, "XA1048", 2)]
 	public void MissingInstrumentationReportsLaunchModeError (bool useInstrumentation, string expectedCode, int expectedReads)
 	{
 		WriteManifest ("", "");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code));
+		Assert.AreSequenceEqual (new [] { expectedCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
-	[TestCase (false, "", 3)]
-	[TestCase (false, "android:name=''", 3)]
-	[TestCase (true, "", 2)]
-	[TestCase (true, "android:name=''", 2)]
+	[TestMethod]
+	[DataRow (false, "", 3)]
+	[DataRow (false, "android:name=''", 3)]
+	[DataRow (true, "", 2)]
+	[DataRow (true, "android:name=''", 2)]
 	public void MissingOrEmptyFirstInstrumentationNameIsXA1042 (bool useInstrumentation, string attributes, int expectedReads)
 	{
 		WriteManifest ("", $"<instrumentation {attributes} /><instrumentation android:name='.Second' />");
 		var (logger, _) = Build (useInstrumentation, expectedSuccess: false);
-		CollectionAssert.AreEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code));
+		Assert.AreSequenceEqual (new [] { "XA1042" }, logger.Errors.Select (error => error.Code).ToArray ());
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 	}
 
-	[TestCase ("")]
-	[TestCase ("android:name=''")]
+	[TestMethod]
+	[DataRow ("")]
+	[DataRow ("android:name=''")]
 	public void ActivityWinsWithoutReadingMalformedInstrumentation (string attributes)
 	{
 		WriteManifest (Activity, $"<instrumentation {attributes} />");
 		var (logger, instance) = Build ();
 		Assert.IsEmpty (logger.Errors);
 		Assert.AreEqual (".Activity", instance.GetPropertyValue ("AndroidLaunchActivity"));
-		StringAssert.Contains ("--activity \".Activity\"", instance.GetPropertyValue ("RunArguments"));
+		Assert.Contains ("--activity \".Activity\"", instance.GetPropertyValue ("RunArguments"));
 		Assert.AreEqual (1, ManifestReadCount (logger));
 	}
 
-	[TestCase (false, 2)]
-	[TestCase (true, 1)]
+	[TestMethod]
+	[DataRow (false, 2)]
+	[DataRow (true, 1)]
 	public void NamedInstrumentationIsSelectedOnlyWhenNeeded (bool useInstrumentation, int expectedReads)
 	{
 		WriteManifest (useInstrumentation ? Activity : "", "<instrumentation android:name='.Instrumentation' />");
 		var (logger, instance) = Build (useInstrumentation);
 		Assert.AreEqual (".Instrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
-		StringAssert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
+		Assert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 		if (useInstrumentation)
 			Assert.AreEqual (0, logger.Tasks.Count (task => task == "GetAndroidActivityName"));
 	}
 
-	[TestCase ("", "XA1048", 2)]
-	[TestCase ("<instrumentation android:name='.Instrumentation' />", "", 1)]
+	[TestMethod]
+	[DataRow ("", "XA1048", 2)]
+	[DataRow ("<instrumentation android:name='.Instrumentation' />", "", 1)]
 	public void InstrumentationOptInIgnoresPreviouslyDiscoveredActivity (string instrumentation, string errorCode, int expectedReads)
 	{
 		WriteManifest (Activity, instrumentation);
@@ -95,15 +101,16 @@ public class ComputeRunArgumentsDiscoveryTests
 		Assert.AreEqual (expectedReads, ManifestReadCount (logger));
 		if (errorCode == "") {
 			Assert.AreEqual (".Instrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
-			StringAssert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
+			Assert.Contains ("--instrument \".Instrumentation\"", instance.GetPropertyValue ("RunArguments"));
 		} else {
-			CollectionAssert.AreEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code));
+			Assert.AreSequenceEqual (new [] { errorCode }, logger.Errors.Select (error => error.Code).ToArray ());
 		}
 	}
 
-	[TestCase (".ExplicitActivity", "", "--activity \".ExplicitActivity\"")]
-	[TestCase ("", ".ExplicitInstrumentation", "--instrument \".ExplicitInstrumentation\"")]
-	[TestCase (".ExplicitActivity", ".ExplicitInstrumentation", "--instrument \".ExplicitInstrumentation\"")]
+	[TestMethod]
+	[DataRow (".ExplicitActivity", "", "--activity \".ExplicitActivity\"")]
+	[DataRow ("", ".ExplicitInstrumentation", "--instrument \".ExplicitInstrumentation\"")]
+	[DataRow (".ExplicitActivity", ".ExplicitInstrumentation", "--instrument \".ExplicitInstrumentation\"")]
 	public void ExplicitOverridesSkipDiscovery (string activity, string instrumentation, string expectedArgument)
 	{
 		File.WriteAllText (ManifestFile, "not XML");
@@ -112,11 +119,67 @@ public class ComputeRunArgumentsDiscoveryTests
 			["AndroidInstrumentation"] = instrumentation,
 		});
 		Assert.AreEqual (0, ManifestReadCount (logger));
-		StringAssert.Contains (expectedArgument, instance.GetPropertyValue ("RunArguments"));
+		Assert.Contains (expectedArgument, instance.GetPropertyValue ("RunArguments"));
 	}
 
-	[TestCase (false)]
-	[TestCase (true)]
+	[TestMethod]
+	[DataRow (false, "")]
+	[DataRow (true, "")]
+	[DataRow (true, "true")]
+	[DataRow (true, "false")]
+	public void ConsoleApplicationRunsEntryPointInstrumentation (bool runTarget, string waitForExit)
+	{
+		File.WriteAllText (ManifestFile, "not XML");
+		var (logger, instance) = Build (properties: new Dictionary<string, string> {
+			["_AndroidConsoleApplication"] = "true",
+			["_AndroidRunExtraArgs"] = "--verbose",
+			["WaitForExit"] = waitForExit,
+		}, runTarget: runTarget);
+		Assert.AreEqual (0, ManifestReadCount (logger));
+		Assert.AreEqual ("net.dot.android.ConsoleInstrumentation", instance.GetPropertyValue ("AndroidInstrumentation"));
+		string runArguments = instance.GetPropertyValue ("RunArguments");
+		Assert.Contains ("--instrument \"net.dot.android.ConsoleInstrumentation\"", runArguments);
+		if (runTarget) {
+			Assert.Contains ("--no-wait", runArguments);
+			Assert.DoesNotContain ("--console", runArguments);
+		} else {
+			Assert.DoesNotContain ("--no-wait", runArguments);
+			Assert.EndsWith ("--verbose --console --", runArguments);
+		}
+	}
+
+	[TestMethod]
+	[DataRow ("", false, "Exe", "true")]
+	[DataRow ("<ApplicationId>com.example.app</ApplicationId>", false, "Library", "")]
+	[DataRow ("<ApplicationId>com.example.app</ApplicationId><AndroidConsoleApplication>true</AndroidConsoleApplication>", false, "Exe", "true")]
+	[DataRow ("<AndroidConsoleApplication>false</AndroidConsoleApplication>", false, "Library", "false")]
+	[DataRow ("<EnableMSTestRunner>true</EnableMSTestRunner>", false, "Library", "")]
+	[DataRow ("<_AndroidConsoleApplication>false</_AndroidConsoleApplication>", false, "Library", "false")]
+	[DataRow ("", true, "Library", "")]
+	public void ConsoleApplicationDetection (string properties, bool hasManifest, string expectedOutputType, string expectedConsoleApplication)
+	{
+		if (hasManifest)
+			File.WriteAllText (Path.Combine (directory, "AndroidManifest.xml"), Manifest ("", ""));
+		string projectFile = Path.Combine (directory, "App.csproj");
+		File.WriteAllText (projectFile, $"""
+			<Project>
+			  <PropertyGroup>
+			    <OutputType>Exe</OutputType>
+			    {properties}
+			  </PropertyGroup>
+			  <Import Project="{Path.Combine (TasksDirectory, "Microsoft.Android.Sdk", "targets", "Microsoft.Android.Sdk.DefaultProperties.targets")}" />
+			</Project>
+			""");
+		using var collection = CreateProjectCollection ();
+		var project = collection.LoadProject (projectFile);
+		Assert.AreEqual (expectedOutputType, project.GetPropertyValue ("OutputType"));
+		Assert.AreEqual (expectedConsoleApplication, project.GetPropertyValue ("_AndroidConsoleApplication"));
+		Assert.AreEqual ("true", project.GetPropertyValue ("AndroidApplication"));
+	}
+
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
 	public void ParallelProjectsUseTheirOwnRelativeManifests (bool multithreaded)
 	{
 		var resources = new List<ProjectResource> ();
@@ -187,7 +250,7 @@ public class ComputeRunArgumentsDiscoveryTests
 			new XElement (MSBuildNamespace + "Target", new XAttribute ("Name", "NoOp")));
 	}
 
-	(RunLogger Logger, ProjectInstance Instance) Build (bool useInstrumentation = false, bool expectedSuccess = true, Dictionary<string, string> properties = null)
+	(RunLogger Logger, ProjectInstance Instance) Build (bool useInstrumentation = false, bool expectedSuccess = true, Dictionary<string, string> properties = null, bool runTarget = false)
 	{
 		var propertyGroup = new XElement (MSBuildNamespace + "PropertyGroup",
 			new XElement (MSBuildNamespace + "IntermediateOutputPath", directory + Path.DirectorySeparatorChar),
@@ -199,18 +262,25 @@ public class ComputeRunArgumentsDiscoveryTests
 		var project = new XElement (MSBuildNamespace + "Project", propertyGroup);
 		AddTargets (project);
 		using var reader = project.CreateReader ();
-		using var collection = new ProjectCollection ();
-		string toolsPath = Directory.EnumerateDirectories (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "sdk"))
-			.First (path => File.Exists (Path.Combine (path, "Microsoft.Common.tasks")));
-		collection.AddToolset (new Toolset ("Current", toolsPath, collection, ""));
+		using var collection = CreateProjectCollection ();
 		var root = ProjectRootElement.Create (reader, collection);
 		root.FullPath = Path.Combine (directory, "Run.proj");
 		var instance = new ProjectInstance (root, globalProperties: null, toolsVersion: null, collection);
 		var logger = new RunLogger ();
-		bool success = instance.Build ("_AndroidComputeRunArguments", new [] { logger });
+		string[] targets = runTarget ? ["_AndroidPrepareRun", "_AndroidComputeRunArguments"] : ["_AndroidComputeRunArguments"];
+		bool success = instance.Build (targets, new [] { logger });
 		Assert.AreEqual (expectedSuccess, success,
 			string.Join (Environment.NewLine, logger.Errors.Select (error => $"{error.Code}: {error.Message}")));
 		return (logger, instance);
+	}
+
+	static ProjectCollection CreateProjectCollection ()
+	{
+		var collection = new ProjectCollection ();
+		string toolsPath = Directory.EnumerateDirectories (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "sdk"))
+			.First (path => File.Exists (Path.Combine (path, "Microsoft.Common.tasks")));
+		collection.AddToolset (new Toolset ("Current", toolsPath, collection, ""));
+		return collection;
 	}
 
 	sealed class RunLogger : Logger

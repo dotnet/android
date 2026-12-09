@@ -38,6 +38,7 @@ namespace generator.SourceWriters
 			UsePriorityOrder = true;
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, iface, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, iface);
 
 			// Place this class in a dummy package that won't conflict the actual interface
 			Attributes.Add (new RegisterAttr ("mono/internal/" + iface.RawJniName, noAcw: true, additionalProperties: iface.AdditionalAttributeString ()) { AcwLast = true });
@@ -65,16 +66,13 @@ namespace generator.SourceWriters
 				if (shouldObsolete && string.IsNullOrWhiteSpace (method.Deprecated))
 					method.Deprecated = $"Use '{iface.FullName}.{method.AdjustedName}'. This class will be removed in a future release.";
 
-				Methods.Add (new BoundMethod (iface, method, opt, true));
+				Methods.Add (new BoundMethod (iface, method, opt, true, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName, method, opt)));
 
-				var name_and_jnisig = method.JavaName + method.JniSignature.Replace ("java/lang/CharSequence", "java/lang/String");
-				var gen_string_overload = !method.IsOverride && method.Parameters.HasCharSequence && !iface.ContainsMethod (name_and_jnisig);
-
-				if (gen_string_overload || method.IsReturnCharSequence)
-					Methods.Add (new BoundMethodStringOverload (method, opt));
+				if (iface.MethodEmitsStringOverload (method))
+					Methods.Add (new BoundMethodStringOverload (method, opt, iface, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.Name, method, opt, stringOverload: true)));
 
 				if (method.Asyncify)
-					Methods.Add (new MethodAsyncWrapper (method, opt));
+					Methods.Add (new MethodAsyncWrapper (method, opt, iface, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName + "Async", method, opt)));
 
 				method.Deprecated = original;
 			}
@@ -92,14 +90,25 @@ namespace generator.SourceWriters
 				AddInlineComment ($"// The following are fields from: {i.JavaName}");
 
 				original_fields = DeprecateFields (i, shouldObsolete);
-				needs_peer_members = AddInterfaceFields (i, i.Fields, seen, opt, context) || needs_peer_members;
+				var useDeclaringType = i.RawVisibility == "public" && (!i.IsConstSugar (opt) || !i.NoAlternatives);
+				var membersField = useDeclaringType ? $"_members_{i.JavaFullNameId}" : "_members";
+				if (AddInterfaceFields (i, i.Fields, seen, opt, context, membersField)) {
+					if (useDeclaringType) {
+						var managedPeerType = i.IsConstSugar (opt)
+							? GetAlternativeTypeName (i, opt)
+							: opt.GetOutputName (i.FullName);
+						Fields.Add (new PeerMembersField (opt, i.RawJniName, managedPeerType, true, membersField));
+					} else {
+						needs_peer_members = true;
+					}
+				}
 				RestoreDeprecatedFields (original_fields);
 			}
 
 			return needs_peer_members;
 		}
 
-		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, string membersField = "_members")
 		{
 			var needs_property = false;
 
@@ -118,14 +127,22 @@ namespace generator.SourceWriters
 					seen.Add (f.Name);
 					needs_property = needs_property || f.NeedsProperty;
 
+					var isShadow = GenBase.RequiresNewForJavaObject (f.Name, null, opt);
 					if (f.NeedsProperty)
-						Properties.Add (new BoundFieldAsProperty (iface, f, opt));
+						Properties.Add (new BoundFieldAsProperty (iface, f, opt, isShadow, membersField));
 					else
-						Fields.Add (new BoundField (iface, f, opt));
+						Fields.Add (new BoundField (iface, f, opt, isShadow));
 				}
 			}
 
 			return needs_property;
+		}
+
+		static string GetAlternativeTypeName (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			var name = iface.HasManagedName ? iface.Name.Substring (1) + "Consts" : iface.Name.Substring (1);
+			var fullName = iface.FullName.Substring (0, iface.FullName.Length - iface.Name.Length) + name;
+			return opt.GetOutputName (fullName);
 		}
 
 		List<(Field field, bool deprecated, string comment)> DeprecateFields (InterfaceGen iface, bool shouldObsolete)

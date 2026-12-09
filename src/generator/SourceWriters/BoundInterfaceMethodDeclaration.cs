@@ -25,6 +25,9 @@ namespace generator.SourceWriters
 			ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 			IsDeclaration = true;
 
+			if (!ExplicitInterfaceImplementation.HasValue () && iface.RequiresNew (method.AdjustedName, method, opt))
+				IsShadow = true;
+
 			// Allow user to force adding the 'abstract' keyword for "reabstraction"
 			if (string.Equals (method.ManagedOverride, "reabstract", StringComparison.OrdinalIgnoreCase))
 				IsAbstract = true;
@@ -32,7 +35,8 @@ namespace generator.SourceWriters
 			if (method.DeclaringType.IsGeneratable)
 				Comments.Add ($"// Metadata.xml XPath method reference: path=\"{method.GetMetadataXPathReference (method.DeclaringType)}\"");
 
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
 			if (method.IsReturnEnumified)

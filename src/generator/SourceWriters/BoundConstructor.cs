@@ -16,6 +16,7 @@ namespace generator.SourceWriters
 		protected CodeGenerationOptions opt;
 		protected CodeGeneratorContext context;
 		readonly string context_this;
+		readonly bool references_obsolete_type;
 
 		public BoundConstructor (ClassGen klass, Ctor constructor, bool useBase, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
@@ -32,7 +33,8 @@ namespace generator.SourceWriters
 
 			Attributes.Add (new RegisterAttr (".ctor", constructor.JniSignature, string.Empty, additionalProperties: constructor.AdditionalAttributeString ()));
 
-			SourceWriterExtensions.AddObsolete (Attributes, constructor.Deprecated, opt, deprecatedSince: constructor.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, constructor, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, constructor);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, constructor.AnnotatedVisibility, false, opt);
 
 			if (constructor.CustomAttributes != null)
@@ -49,6 +51,15 @@ namespace generator.SourceWriters
 			context_this = context.ContextType.GetObjectHandleProperty (opt, "this");
 
 			this.AddMethodParameters (constructor.Parameters, opt);
+
+			references_obsolete_type = !SourceWriterExtensions.IsTypeObsolete (klass, opt) &&
+				SourceWriterExtensions.ReferencesObsoleteType (constructor, opt);
+		}
+
+		public override void Write (CodeWriter writer)
+		{
+			var suppress = references_obsolete_type && !Attributes.OfType<ObsoleteAttr> ().Any ();
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress, "0618", () => base.Write (writer));
 		}
 
 		protected override void WriteBody (CodeWriter writer)
@@ -127,7 +138,7 @@ namespace generator.SourceWriters
 			// A string overload for an obsolete ctor will not be marked obsolete.
 			var obsolete_attr = Attributes.OfType<ObsoleteAttr> ().FirstOrDefault ();
 
-			if (obsolete_attr != null)
+			if (obsolete_attr != null && !constructor.IsDeprecatedError)
 				Attributes.Remove (obsolete_attr);
 
 			this.AddMethodParametersStringOverloads (constructor.Parameters, opt);

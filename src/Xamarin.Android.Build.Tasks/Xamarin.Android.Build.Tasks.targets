@@ -200,16 +200,13 @@
 
   <Target Name="_WriteBundledVersionsCache"
       DependsOnTargets="GetXAVersionInfo">
-    <PropertyGroup>
-      <_AndroidBuildApiLevels>@(AndroidBuildApiLevel, ',')</_AndroidBuildApiLevels>
-    </PropertyGroup>
     <ItemGroup>
       <_BundledVersionsCacheLines Include="AndroidPackVersionLong=$(AndroidPackVersionLong)" />
-      <_BundledVersionsCacheLines Include="AndroidLatestStableApiLevel=$(AndroidLatestStableApiLevel)" />
-      <_BundledVersionsCacheLines Include="AndroidLatestUnstableApiLevel=$(AndroidLatestUnstableApiLevel)" />
-      <_BundledVersionsCacheLines Include="AndroidBuildApiLevel=$(_AndroidBuildApiLevels)" />
-      <_BundledVersionsCacheLines Include="DotNetTargetFramework=$(DotNetTargetFramework)" />
+      <_BundledVersionsCacheLines Include="MicrosoftAndroidSdkPackageId=$(MicrosoftAndroidSdkPackageId)" />
       <_BundledVersionsCacheLines Include="DotNetTargetFrameworkVersion=$(DotNetTargetFrameworkVersion)" />
+      <_BundledVersionsCacheLines Include="AndroidGradleVersion=$(AndroidGradleVersion)" />
+      <_BundledVersionsCacheLines Include="AndroidGradlePluginVersion=$(AndroidGradlePluginVersion)" />
+      <_BundledVersionsCacheLines Include="AndroidGradleKotlinVersion=$(AndroidGradleKotlinVersion)" />
     </ItemGroup>
     <WriteLinesToFile
         File="$(IntermediateOutputPath)_GenerateBundledVersions.cache"
@@ -228,10 +225,10 @@
       Outputs="$(MSBuildThisFileDirectory)Microsoft.Android.Sdk\targets\Microsoft.Android.Sdk.BundledVersions.targets;$(MSBuildThisFileDirectory)Microsoft.Android.Sdk\Sdk\AutoImport.props">
     <ItemGroup>
       <_BundledVersionsReplacement Include="@ANDROID_PACK_VERSION_LONG@=$(AndroidPackVersionLong)" />
-      <_BundledVersionsReplacement Include="@ANDROID_LATEST_STABLE_API_LEVEL@=$(AndroidLatestStableApiLevel)" />
-      <_BundledVersionsReplacement Include="@ANDROID_LATEST_UNSTABLE_API_LEVEL@=$(AndroidLatestUnstableApiLevel)" />
-      <_BundledVersionsReplacement Include="@ANDROID_API_LEVELS@=$(_AndroidBuildApiLevels)" />
-      <_BundledVersionsReplacement Include="@DOTNET_TARGET_FRAMEWORK@=$(DotNetTargetFramework)" />
+      <_BundledVersionsReplacement Include="@MICROSOFT_ANDROID_SDK_PACKAGE_ID@=$(MicrosoftAndroidSdkPackageId)" />
+      <_BundledVersionsReplacement Include="@ANDROID_GRADLE_VERSION@=$(AndroidGradleVersion)" />
+      <_BundledVersionsReplacement Include="@ANDROID_GRADLE_PLUGIN_VERSION@=$(AndroidGradlePluginVersion)" />
+      <_BundledVersionsReplacement Include="@ANDROID_GRADLE_KOTLIN_VERSION@=$(AndroidGradleKotlinVersion)" />
     </ItemGroup>
     <ReplaceFileContents
         SourceFile="$(MSBuildThisFileDirectory)Microsoft.Android.Sdk\in\Microsoft.Android.Sdk.BundledVersions.in.targets"

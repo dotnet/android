@@ -3,20 +3,21 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class DesignTimeResourceTargetsTests : BaseTest
 {
-	[Test]
+	[TestMethod]
+	[CombinatorialData]
 	public void ResourcePipelineAndJavaValidationSkipDesignTimeBuilds (
-		[Values ("Windows_NT", "Unix")] string os,
-		[Values ("true", "False")] string designTimeBuild,
-		[Values] bool useDesignerAssembly,
-		[Values] bool buildingInsideVisualStudio)
+		[CombinatorialValues ("Windows_NT", "Unix")] string os,
+		[CombinatorialValues ("true", "False")] string designTimeBuild,
+		bool useDesignerAssembly,
+		bool buildingInsideVisualStudio)
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
 		Directory.CreateDirectory (directory);
@@ -68,11 +69,11 @@ public class DesignTimeResourceTargetsTests : BaseTest
 		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
 		string [] pipeline = File.ReadAllLines (output);
 		bool isDesignTimeBuild = string.Equals (designTimeBuild, "true", StringComparison.OrdinalIgnoreCase);
-		CollectionAssert.Contains (pipeline, "ResourceBuild=" + (isDesignTimeBuild ? "" : "true"));
-		CollectionAssert.Contains (pipeline, "JavaValidation=" + (isDesignTimeBuild ? "" : "true"));
+		Assert.Contains ("ResourceBuild=" + (isDesignTimeBuild ? "" : "true"), pipeline);
+		Assert.Contains ("JavaValidation=" + (isDesignTimeBuild ? "" : "true"), pipeline);
 		Assert.AreEqual (!isDesignTimeBuild, pipeline.Any (line => line.Trim () == "_CompileResources"),
 			"Only normal builds should compile resources with aapt2.");
-		CollectionAssert.Contains (pipeline, "LibraryImports=true");
+		Assert.Contains ("LibraryImports=true", pipeline);
 	}
 
 	static XElement LoadTarget (string file, string name)

@@ -13,8 +13,9 @@ namespace generator.SourceWriters
 	{
 		readonly MethodCallback getter_callback;
 		readonly MethodCallback setter_callback;
+		List<string> disabled_warnings;
 
-		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false)
+		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false, bool omitObsolete = false, bool? isObsoleteContext = null, bool errorOnlyObsolete = false)
 		{
 			Name = property.AdjustedName;
 			ExplicitInterfaceImplementation = property.ExplicitInterface;
@@ -28,7 +29,6 @@ namespace generator.SourceWriters
 
 			if (is_virtual && withCallbacks) {
 				IsVirtual = true;
-				IsShadow = gen.RequiresNew (property);
 
 				getter_callback = new MethodCallback (gen, property.Getter, opt, property.AdjustedName, false);
 
@@ -36,7 +36,8 @@ namespace generator.SourceWriters
 					setter_callback = new MethodCallback (gen, property.Setter, opt, property.AdjustedName, false);
 			}
 
-			if (forceOverride || ShouldForceOverride (property)) {
+			var forced_adapter_override = !forceOverride && ShouldForceOverride (property);
+			if (forceOverride || forced_adapter_override) {
 				IsVirtual = false;
 				IsOverride = true;
 			}
@@ -46,11 +47,10 @@ namespace generator.SourceWriters
 				IsVirtual = false;
 				IsOverride = false;
 			}  else if (gen.BaseSymbol != null) {
-				// It should be using AdjustedName instead of Name, but ICharSequence ("Formatted") properties are not caught by this...
 				var base_prop = gen.BaseSymbol.GetPropertyByName (property.Name, true);
 
 				// If the matching base getter we found is a DIM, we do not override it, it should stay virtual
-				if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod) {
+				if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod && OverridesBaseProperty (property, base_prop, opt)) {
 					IsVirtual = false;
 					IsOverride = true;
 				}
@@ -66,26 +66,45 @@ namespace generator.SourceWriters
 			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "none", StringComparison.OrdinalIgnoreCase)) {
 				IsVirtual = false;
 				IsOverride = false;
+			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "new", StringComparison.OrdinalIgnoreCase)) {
+				IsVirtual = false;
+				IsOverride = false;
+				IsShadow = true;
 			}
+
+			if (!IsOverride && !ExplicitInterfaceImplementation.HasValue () && gen.RequiresNew (property, opt))
+				IsShadow = true;
 
 			// Add [Obsolete] or [ObsoletedOSPlatform]
-			if (property.IsWholePropertyDeprecated) {
-				// This case applies [Obsolete] to the entire property
-				SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter.DeprecatedSince);
-			} else {
-				// This case applies [Obsolete] to just the getter
-				if (property.Getter?.Deprecated != null)
-					SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, deprecatedSince: property.Getter?.DeprecatedSince);
+			if (!omitObsolete) {
+				if (property.IsWholePropertyDeprecated) {
+					// This case applies [Obsolete] to the entire property
+					if (errorOnlyObsolete)
+						SourceWriterExtensions.AddObsoleteIfError (Attributes, property.Getter, opt);
+					else
+						SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated.Trim (), opt, isError: property.Getter.IsDeprecatedError, deprecatedSince: property.Getter.DeprecatedSince);
+				} else {
+					// This case applies [Obsolete] to just the getter
+					if (property.Getter?.Deprecated != null && !errorOnlyObsolete)
+						SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated.Trim (), opt, isError: property.Getter.IsDeprecatedError, deprecatedSince: property.Getter?.DeprecatedSince);
+					else
+						SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
 
-				// This case applies [Obsolete] to just the setter
-				if (property.Setter?.Deprecated != null)
-					SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, deprecatedSince: property.Setter?.DeprecatedSince);
+					// This case applies [Obsolete] to just the setter
+					if (property.Setter?.Deprecated != null && !errorOnlyObsolete)
+						SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter.Deprecated.Trim (), opt, isError: property.Setter.IsDeprecatedError, deprecatedSince: property.Setter?.DeprecatedSince);
+					else
+						SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+				}
 			}
+
+			SourceWriterExtensions.AddExperimental (Attributes, property);
 
 			SourceWriterExtensions.AddRestrictToWarning (GetterAttributes, property.Getter.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddRestrictToWarning (SetterAttributes, property.Setter?.AnnotatedVisibility, false, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);
+			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
 
 			SourceWriterExtensions.AddMethodCustomAttributes (GetterAttributes, property.Getter);
 
@@ -116,9 +135,25 @@ namespace generator.SourceWriters
 				HasSet = true;
 				SetterComments.Add ("// This is a dispatching setter");
 				SetBody.Add ($"Set{property.Name} (value);");
+				if (!omitObsolete)
+					SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, gen.Methods.FirstOrDefault (m => m.Name == $"Set{property.Name}" && m.IsDeprecatedError), opt);
 			}
 
 			AddJavadocs (property);
+
+			var hasObsoleteAttr = Attributes.OfType<ObsoleteAttr> ().Any ();
+			var hasAccessorObsoleteAttr = GetterAttributes.OfType<ObsoleteAttr> ().Any () || SetterAttributes.OfType<ObsoleteAttr> ().Any ();
+			var inObsoleteContext = isObsoleteContext ?? SourceWriterExtensions.IsTypeObsolete (gen, opt);
+
+			if (!inObsoleteContext && !hasObsoleteAttr && SourceWriterExtensions.ReferencesObsoleteType (property, opt))
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0618");
+
+			if (IsOverride && string.IsNullOrEmpty (ExplicitInterfaceImplementation) && (hasObsoleteAttr || hasAccessorObsoleteAttr) &&
+					!SourceWriterExtensions.WillBasePropertyEmitObsolete (gen, property, opt))
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0809");
+
+			if (opt.SupportNullableReferenceTypes && forced_adapter_override)
+				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "8764");
 		}
 
 		public override void Write (CodeWriter writer)
@@ -127,10 +162,24 @@ namespace generator.SourceWriters
 			getter_callback?.Write (writer);
 			setter_callback?.Write (writer);
 
-			base.Write (writer);
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () => base.Write (writer));
 		}
 
-		bool ShouldForceOverride (Property property)
+		// A property overrides the base property only when both have the same C# name
+		// (including the "Formatted" suffix) and C# accepts the return type.
+		// A different return type is accepted only for a covariant get-only property.
+		static bool OverridesBaseProperty (Property property, Property baseProperty, CodeGenerationOptions opt)
+		{
+			if (property.AdjustedName != baseProperty.AdjustedName)
+				return false;
+			if (property.Getter.RetVal.FullName == baseProperty.Getter.RetVal.FullName ||
+					baseProperty.Getter.RetVal.IsGeneric || baseProperty.Getter.IsAbstract)
+				return true;
+			return property.Setter == null && baseProperty.Setter == null &&
+				GenBase.IsCovariantReturn (property.Getter, baseProperty.Getter, opt);
+		}
+
+		internal static bool ShouldForceOverride (Property property)
 		{
 			// <TechnicalDebt>
 			// This is a special workaround for AdapterView inheritance.

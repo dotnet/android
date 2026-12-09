@@ -16,6 +16,8 @@ namespace MonoDroid.Generation
 		public bool IsDeprecated { get; set; }
 		public bool IsDeprecatedError { get; set; }
 		public bool IsEnumified { get; set; }
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsStatic { get; set; }
 		public ParameterList SetParameters { get; private set; }
@@ -51,6 +53,9 @@ namespace MonoDroid.Generation
 				Report.LogCodedWarning (0, Report.WarningUnexpectedFieldType, this, TypeName, context.GetContextTypeMember ());
 				return false;
 			}
+
+			if (Symbol is ClassGen { IsKotlinInlineClass: true } gen)
+				Symbol = new KotlinInlineClassBoxedSymbol (gen);
 
 			if (!string.IsNullOrEmpty (Value) && Symbol != null && Symbol.FullName == "char" && !Value.StartsWith ("(char)", StringComparison.Ordinal))
 				Value = "(char)" + Value;

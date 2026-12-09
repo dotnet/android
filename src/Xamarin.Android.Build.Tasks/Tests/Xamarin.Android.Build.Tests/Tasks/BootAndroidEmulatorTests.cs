@@ -8,13 +8,14 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Build.Framework;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
+[TestClass]
+[DoNotParallelize]
 public class BootAndroidEmulatorTests
 {
 	List<BuildErrorEventArgs> errors = [];
@@ -22,10 +23,10 @@ public class BootAndroidEmulatorTests
 	List<BuildMessageEventArgs> messages = [];
 	MockBuildEngine? engine;
 
-	[SetUp]
+	[TestInitialize]
 	public void Setup ()
 	{
-		engine = new MockBuildEngine (TestContext.Out, errors = [], warnings = [], messages = []);
+		engine = new MockBuildEngine (Console.Out, errors = [], warnings = [], messages = []);
 	}
 
 	/// <summary>
@@ -72,7 +73,7 @@ public class BootAndroidEmulatorTests
 		};
 	}
 
-	[Test]
+	[TestMethod]
 	public void AlreadyOnlineDevice_PassesThrough ()
 	{
 		var task = CreateTask ("emulator-5554");
@@ -87,7 +88,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual (0, errors.Count, "Should have no errors");
 	}
 
-	[Test]
+	[TestMethod]
 	public void AlreadyOnlinePhysicalDevice_PassesThrough ()
 	{
 		var task = CreateTask ("0A041FDD400327");
@@ -101,7 +102,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual ("-s 0A041FDD400327", task.AdbTarget);
 	}
 
-	[Test]
+	[TestMethod]
 	public void AvdAlreadyRunning_WaitsForFullBoot ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -116,7 +117,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual ("Pixel_6_API_33", task.LastBootedDevice);
 	}
 
-	[Test]
+	[TestMethod]
 	public void BootEmulator_AppearsAfterPolling ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -131,7 +132,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual ("Pixel_6_API_33", task.LastBootedDevice);
 	}
 
-	[Test]
+	[TestMethod]
 	public void LaunchFailure_ReturnsError ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -146,7 +147,7 @@ public class BootAndroidEmulatorTests
 		Assert.IsNull (task.ResolvedDevice, "ResolvedDevice should be null");
 	}
 
-	[Test]
+	[TestMethod]
 	public void BootTimeout_ReturnsError ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -160,11 +161,11 @@ public class BootAndroidEmulatorTests
 		var error = errors.FirstOrDefault (e => e.Code == "XA0145");
 		Assert.IsNotNull (error, "Should have XA0145 timeout error");
 		var message = error?.Message ?? "";
-		StringAssert.Contains ("Pixel_6_API_33", message, "AVD name should be substituted into the message");
+		Assert.Contains ("Pixel_6_API_33", message, "AVD name should be substituted into the message");
 		Assert.IsFalse (message.Contains ("{0}") || message.Contains ("{1}"), "Message placeholders should be substituted");
 	}
 
-	[Test]
+	[TestMethod]
 	public void MultipleEmulators_FindsCorrectAvd ()
 	{
 		var task = CreateTask ("Pixel_9_Pro_XL");
@@ -178,7 +179,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual ("-s emulator-5556", task.AdbTarget);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ToolPaths_ResolvedFromAndroidSdkDirectory ()
 	{
 		var directory = Path.Combine (Path.GetTempPath (), "boot tools");
@@ -200,7 +201,7 @@ public class BootAndroidEmulatorTests
 		Assert.AreEqual (Path.Combine (directory, "sdk", "emulator", OS.IsWindows ? "emulator.exe" : "emulator"), task.LastEmulatorPath);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ExtensionlessToolsUseTaskPath ()
 	{
 		var directory = Path.Combine (Path.GetTempPath (), "boot-tools-" + Guid.NewGuid ().ToString ("N"));
@@ -228,7 +229,7 @@ public class BootAndroidEmulatorTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task BootUsesTaskEnvironment ()
 	{
 		var root = Path.Combine (Path.GetTempPath (), "boot-task-" + Guid.NewGuid ().ToString ("N"));
@@ -328,7 +329,7 @@ public class BootAndroidEmulatorTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void ExtraArguments_PassedToOptions ()
 	{
 		var task = new MockBootAndroidEmulator {
@@ -351,13 +352,11 @@ public class BootAndroidEmulatorTests
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions, "Boot options should be captured");
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-no-snapshot-load", "-gpu", "auto" },
-			bootOptions?.AdditionalArgs,
-			"Extra arguments should be parsed and passed to options");
+		Assert.AreSequenceEqual (
+			new [] { "-no-snapshot-load", "-gpu", "auto" }, bootOptions?.AdditionalArgs, "Extra arguments should be parsed and passed to options");
 	}
 
-	[Test]
+	[TestMethod]
 	public void ExtraArguments_QuotedValuesPreserved ()
 	{
 		var task = new MockBootAndroidEmulator {
@@ -378,13 +377,11 @@ public class BootAndroidEmulatorTests
 		Assert.IsTrue (task.Execute (), "Task should succeed");
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-no-snapshot-load", "-skin", "Nexus 5X" },
-			bootOptions?.AdditionalArgs,
-			"Quoted arguments with spaces should be preserved as a single token");
+		Assert.AreSequenceEqual (
+			new [] { "-no-snapshot-load", "-skin", "Nexus 5X" }, bootOptions?.AdditionalArgs, "Quoted arguments with spaces should be preserved as a single token");
 	}
 
-	[Test]
+	[TestMethod]
 	public void ExtraArguments_EscapedQuotesPreserved ()
 	{
 		var task = new MockBootAndroidEmulator {
@@ -405,13 +402,11 @@ public class BootAndroidEmulatorTests
 		Assert.IsTrue (task.Execute (), "Task should succeed");
 		var bootOptions = task.LastBootOptions;
 		Assert.IsNotNull (bootOptions?.AdditionalArgs, "AdditionalArgs should not be null");
-		CollectionAssert.AreEqual (
-			new[] { "-prop", "persist.sys.timezone=\"America/New_York\"" },
-			bootOptions?.AdditionalArgs,
-			"Escaped quotes inside quoted values should be preserved as literal quotes");
+		Assert.AreSequenceEqual (
+			new [] { "-prop", "persist.sys.timezone=\"America/New_York\"" }, bootOptions?.AdditionalArgs, "Escaped quotes inside quoted values should be preserved as literal quotes");
 	}
 
-	[Test]
+	[TestMethod]
 	public void UnknownError_MapsToXA0144 ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -424,11 +419,13 @@ public class BootAndroidEmulatorTests
 		Assert.IsFalse (task.Execute (), "Task should fail");
 		var error = errors.FirstOrDefault (e => e.Code == "XA0144");
 		Assert.IsNotNull (error, "Unknown errors should map to XA0144");
-		StringAssert.Contains ("Unknown", error?.Message, "Error kind should be included in the message");
-		StringAssert.Contains ("Some unexpected error occurred", error?.Message, "Error message should be included");
+		var message = error.Message;
+		Assert.IsNotNull (message);
+		Assert.Contains ("Unknown", message, "Error kind should be included in the message");
+		Assert.Contains ("Some unexpected error occurred", message, "Error message should be included");
 	}
 
-	[Test]
+	[TestMethod]
 	public void Cancelled_DoesNotFail ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -442,7 +439,7 @@ public class BootAndroidEmulatorTests
 		Assert.IsEmpty (errors, "No errors should be logged for cancellation");
 	}
 
-	[Test]
+	[TestMethod]
 	public async Task CancelStopsPendingBoot ()
 	{
 		var started = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
@@ -465,7 +462,7 @@ public class BootAndroidEmulatorTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void RunnerLoggingStopsWhenTaskReturns ()
 	{
 		using var output = new BootLogWriter ();
@@ -502,7 +499,7 @@ public class BootAndroidEmulatorTests
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void Success_NullSerial_ReturnsError ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -516,7 +513,7 @@ public class BootAndroidEmulatorTests
 		Assert.IsNull (task.ResolvedDevice, "ResolvedDevice should be null");
 	}
 
-	[Test]
+	[TestMethod]
 	public void InvalidTimeout_ReturnsError ()
 	{
 		var task = CreateTask ("Pixel_6_API_33");
@@ -526,7 +523,7 @@ public class BootAndroidEmulatorTests
 		var error = errors.FirstOrDefault (e => e.Code == "XA0145");
 		Assert.IsNotNull (error, "Invalid timeout should produce XA0145 error");
 		var message = error?.Message ?? "";
-		StringAssert.Contains ("Pixel_6_API_33", message, "AVD name should be substituted into the message");
+		Assert.Contains ("Pixel_6_API_33", message, "AVD name should be substituted into the message");
 		Assert.IsFalse (message.Contains ("{0}") || message.Contains ("{1}"), "Message placeholders should be substituted");
 	}
 }

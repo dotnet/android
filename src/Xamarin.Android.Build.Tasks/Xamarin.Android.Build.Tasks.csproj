@@ -11,13 +11,9 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Xamarin.Android.Tasks</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>preview</LangVersion>
-    <!-- Use the property instead of the feature flag: satellite compilation forwards Features but not LangVersion.
-         https://github.com/dotnet/sdk/issues/56839 -->
-    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <OutputPath>$(MicrosoftAndroidSdkOutDir)</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <DefineConstants>$(DefineConstants);TRACE;HAVE_CECIL;MSBUILD</DefineConstants>
+    <DefineConstants>$(DefineConstants);HAVE_CECIL</DefineConstants>
     <NoWarn>8632</NoWarn>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\..\product.snk</AssemblyOriginatorKeyFile>
@@ -113,12 +109,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\build-tools\gradle\gradlew;..\..\build-tools\gradle\gradlew.bat;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.jar;..\..\build-tools\gradle\gradle\wrapper\gradle-wrapper.properties">
+      <Link>gradle\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>gradle\%(Filename)%(Extension)</TargetPath>
+      <TargetPath Condition=" '%(Extension)' == '.jar' Or '%(Extension)' == '.properties' ">gradle\gradle\wrapper\%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Microsoft.Android.Sdk\PreserveLists\*.xml">
       <Link>..\PreserveLists\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Resources\LayoutBinding.cs">
-      <Link>LayoutBinding.cs</Link>
+      <Link>%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Resources\MonoRuntimeProvider.Bundled.java;Resources\NativeAotRuntimeProvider.java;Resources\net.android.init.gradle.kts">
@@ -172,6 +174,10 @@
     <ProjectReference Include="..\bundletool\bundletool.csproj">
       <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
     </ProjectReference>
+    <ProjectReference Include="..\manifestmerger\manifestmerger.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\java-source-utils\java-source-utils.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\Microsoft.Android.Build.BaseTasks\Microsoft.Android.Build.BaseTasks.csproj" />
     <ProjectReference Include="..\Xamarin.Android.Tools.AndroidSdk\Xamarin.Android.Tools.AndroidSdk.csproj" />
     <ProjectReference Include="..\AndroidBuildConfig\AndroidBuildConfig.csproj" />

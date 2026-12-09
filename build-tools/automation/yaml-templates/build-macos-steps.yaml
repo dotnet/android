@@ -9,6 +9,8 @@ parameters:
   testAssembliesArtifactName: $(TestAssembliesArtifactName)
   buildResultArtifactName: Build Results - macOS
   use1ESTemplate: true
+  # Set to false on persistent agents (e.g. AcesShared) that keep $HOME/android-archives between runs
+  useAndroidArchivesCache: true
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -42,12 +44,16 @@ steps:
 - template: /build-tools/automation/yaml-templates/cache-android-archives.yaml
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
+    useCache: ${{ parameters.useAndroidArchivesCache }}
 
 # Prepare and Build everything
 - script: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: make jenkins
   retryCountOnTaskFailure: 1
+  env:
+    # The build agent never boots an emulator; skip the emulator and system image archives
+    AndroidSdkInstallEmulator: false
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

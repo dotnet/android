@@ -11,12 +11,11 @@ using System.Xml.Linq;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class GenerateResourceDesignerAssemblyTests : BaseTest
 {
 	const string DesignerNamespace = "_Microsoft.Android.Resource.Designer";
@@ -38,7 +37,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 	string OutputPath => Path.Combine (DirectoryPath, "_Microsoft.Android.Resource.Designer.dll");
 	string RtxtPath => Path.Combine (DirectoryPath, "R.txt");
 
-	[SetUp]
+	[TestInitialize]
 	public void SetUp ()
 	{
 		Directory.CreateDirectory (DirectoryPath);
@@ -46,7 +45,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 	}
 
 	GenerateResourceDesignerAssembly CreateTask (bool deterministic = true, bool isApplication = true) => new () {
-		BuildEngine = new MockBuildEngine (TestContext.Out),
+		BuildEngine = new MockBuildEngine (Console.Out),
 		RTxtFile = new TaskItem (RtxtPath),
 		OutputFile = new TaskItem (OutputPath),
 		CaseMapFile = Path.Combine (DirectoryPath, "case_map.txt"),
@@ -59,8 +58,9 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		AssemblyName = "TestApp",
 	};
 
-	[TestCase ("ar-SA")]
-	[TestCase ("tr-TR")]
+	[TestMethod]
+	[DataRow ("ar-SA")]
+	[DataRow ("tr-TR")]
 	public void ResourceFormattingUsesInvariantCulture (string cultureName)
 	{
 		var originalCulture = CultureInfo.CurrentCulture;
@@ -88,10 +88,11 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		}
 	}
 
-	[TestCase (true, true)]
-	[TestCase (true, false)]
-	[TestCase (false, true)]
-	[TestCase (false, false)]
+	[TestMethod]
+	[DataRow (true, true)]
+	[DataRow (true, false)]
+	[DataRow (false, true)]
+	[DataRow (false, false)]
 	public void ResourceDesignerAssemblyDeterministic (bool deterministic, bool isApplication)
 	{
 		var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
@@ -101,7 +102,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		File.Delete (OutputPath);
 		Assert.IsTrue (CreateTask (deterministic, isApplication).Execute ());
 		if (deterministic) {
-			CollectionAssert.AreEqual (first, File.ReadAllBytes (OutputPath));
+			Assert.AreSequenceEqual (first, File.ReadAllBytes (OutputPath));
 			Assert.AreEqual (firstMvid, ReadMvid ());
 		} else {
 			Assert.AreNotEqual (firstMvid, ReadMvid ());
@@ -111,9 +112,9 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		if (deterministic)
 			Assert.AreEqual (0, pe.PEHeaders.CoffHeader.TimeDateStamp);
 		else
-			Assert.That ((long) pe.PEHeaders.CoffHeader.TimeDateStamp, Is.InRange (start, DateTimeOffset.UtcNow.ToUnixTimeSeconds ()));
+			Assert.IsInRange (start, DateTimeOffset.UtcNow.ToUnixTimeSeconds (), (long) pe.PEHeaders.CoffHeader.TimeDateStamp);
 		Assert.IsFalse (pe.PEHeaders.CorHeader?.Flags.HasFlag (CorFlags.StrongNameSigned));
-		Assert.That (pe.PEHeaders.CorHeader?.StrongNameSignatureDirectory.Size, Is.EqualTo (128));
+		Assert.AreEqual (128, pe.PEHeaders.CorHeader?.StrongNameSignatureDirectory.Size);
 	}
 
 	Guid ReadMvid ()
@@ -124,7 +125,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		return reader.GetGuid (reader.GetModuleDefinition ().Mvid);
 	}
 
-	[Test]
+	[TestMethod]
 	public void ApplicationPropertiesAndConstants ()
 	{
 		Assert.IsTrue (CreateTask ().Execute ());
@@ -134,7 +135,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			var assembly = context.LoadFromStream (image);
 			File.Delete (OutputPath);
 			Assert.AreEqual (new Version (1, 0, 0, 0), assembly.GetName ().Version);
-			CollectionAssert.AreEqual (Convert.FromHexString ("1e9360d6629057ee"), assembly.GetName ().GetPublicKeyToken ());
+			Assert.AreSequenceEqual (Convert.FromHexString ("1e9360d6629057ee"), assembly.GetName ().GetPublicKeyToken ());
 			var propertyType = assembly.GetType ($"{DesignerNamespace}.Resource+String", throwOnError: true)
 				?? throw new InvalidOperationException ();
 			var constantType = assembly.GetType ($"{DesignerNamespace}.ResourceConstant+String", throwOnError: true)
@@ -151,13 +152,13 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			var property = styleable.GetProperty ("TestView") ?? throw new InvalidOperationException ();
 			var first = (int []) (property.GetValue (null) ?? throw new InvalidOperationException ());
 			var second = (int []) (property.GetValue (null) ?? throw new InvalidOperationException ());
-			CollectionAssert.AreEqual (new [] { 0x01010001, 0x7f030001, -1 }, first);
+			Assert.AreSequenceEqual (new [] { 0x01010001, 0x7f030001, -1 }, first);
 			Assert.AreNotSame (first, second, "Each array getter must allocate a new array.");
 			var constants = assembly.GetType ($"{DesignerNamespace}.ResourceConstant+Styleable") ?? throw new InvalidOperationException ();
 			var field = constants.GetField ("TestView") ?? throw new InvalidOperationException ();
-			CollectionAssert.AreEqual (first, (int []) (field.GetValue (null) ?? throw new InvalidOperationException ()));
+			Assert.AreSequenceEqual (first, (int []) (field.GetValue (null) ?? throw new InvalidOperationException ()));
 			Assert.AreSame (field.GetValue (null), field.GetValue (null), "Constant arrays must be initialized only once.");
-			CollectionAssert.AreEqual (new [] { 0x7f030001 }, (int []) (constants.GetField ("AnotherView")?.GetValue (null) ?? throw new InvalidOperationException ()));
+			Assert.AreSequenceEqual (new [] { 0x7f030001 }, (int []) (constants.GetField ("AnotherView")?.GetValue (null) ?? throw new InvalidOperationException ()));
 			Assert.AreEqual (1, styleable.GetProperty ("TestView_enabled")?.GetValue (null));
 			Assert.IsFalse (constants.Attributes.HasFlag (TypeAttributes.BeforeFieldInit));
 			var resource = assembly.GetType ($"{DesignerNamespace}.Resource") ?? throw new InvalidOperationException ();
@@ -172,12 +173,13 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		}
 	}
 
-	[TestCase (10, true)]
-	[TestCase (10, false)]
-	[TestCase (11, true)]
-	[TestCase (11, false)]
-	[TestCase (12, true)]
-	[TestCase (12, false)]
+	[TestMethod]
+	[DataRow (10, true)]
+	[DataRow (10, false)]
+	[DataRow (11, true)]
+	[DataRow (11, false)]
+	[DataRow (12, true)]
+	[DataRow (12, false)]
 	public void DesignerUsesProjectTargetFramework (int version, bool isApplication)
 	{
 		var task = CreateTask (isApplication: isApplication);
@@ -186,7 +188,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		AssertTargetFramework (version);
 	}
 
-	[Test]
+	[TestMethod]
 	public void RetargetingRegeneratesDesigner ()
 	{
 		var task = CreateTask ();
@@ -199,10 +201,11 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		AssertTargetFramework (11);
 	}
 
-	[TestCase (10, true)]
-	[TestCase (10, false)]
-	[TestCase (12, true)]
-	[TestCase (12, false)]
+	[TestMethod]
+	[DataRow (10, true)]
+	[DataRow (10, false)]
+	[DataRow (12, true)]
+	[DataRow (12, false)]
 	public void DesignTimeTargetRetargetingRegeneratesDesigner (int originalVersion, bool isApplication)
 	{
 		string targets = Path.Combine (NativeAotBootstrapTestTools.FindRepositoryRoot (), "src", "Xamarin.Android.Build.Tasks",
@@ -232,13 +235,13 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 			BuildDesigner (version);
 			AssertTargetFramework (version);
 			var timestamp = File.GetLastWriteTimeUtc (OutputPath);
-			Assert.Less (rtxtTimestamp, timestamp, "The unchanged R.txt must remain older than the designer.");
+			Assert.IsLessThan (timestamp, rtxtTimestamp, "The unchanged R.txt must remain older than the designer.");
 			var image = File.ReadAllBytes (OutputPath);
 			string output = BuildDesigner (version);
-			StringAssert.Contains ("Skipping target \"_GenerateResourceDesignerAssembly\"", output, "An unchanged framework should skip generation.");
+			Assert.Contains ("Skipping target \"_GenerateResourceDesignerAssembly\"", output, "An unchanged framework should skip generation.");
 			AssertTargetFramework (version);
 			Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (OutputPath), "A no-op build should preserve the designer timestamp.");
-			CollectionAssert.AreEqual (image, File.ReadAllBytes (OutputPath), "A no-op build should preserve the designer contents.");
+			Assert.AreSequenceEqual (image, File.ReadAllBytes (OutputPath), "A no-op build should preserve the designer contents.");
 			Assert.AreEqual (rtxtTimestamp, File.GetLastWriteTimeUtc (RtxtPath), "Retargeting should not touch R.txt.");
 		}
 
@@ -256,7 +259,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var reference = reader.GetAssemblyReference (referenceHandle);
 		Assert.AreEqual ("System.Runtime", reader.GetString (reference.Name));
 		Assert.AreEqual (new Version (version, 0, 0, 0), reference.Version);
-		CollectionAssert.AreEqual (Convert.FromHexString ("b03f5f7f11d50a3a"), reader.GetBlobBytes (reference.PublicKeyOrToken));
+		Assert.AreSequenceEqual (Convert.FromHexString ("b03f5f7f11d50a3a"), reader.GetBlobBytes (reference.PublicKeyOrToken));
 		foreach (var handle in reader.TypeReferences)
 			Assert.AreEqual ((EntityHandle) referenceHandle, reader.GetTypeReference (handle).ResolutionScope);
 		var frameworkAttribute = reader.GetAssemblyDefinition ().GetCustomAttributes ().Single (handle => {
@@ -268,7 +271,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		Assert.AreEqual ($".NETCoreApp,Version=v{version}.0", blob.ReadSerializedString ());
 	}
 
-	[Test]
+	[TestMethod]
 	public void LibraryIsReferenceAssembly ()
 	{
 		Assert.IsTrue (CreateTask (isApplication: false).Execute ());
@@ -286,7 +289,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		Assert.IsFalse (attributes.Contains ("InternalsVisibleToAttribute"));
 	}
 
-	[Test]
+	[TestMethod]
 	public void RemappingAndUnchangedOutput ()
 	{
 		File.WriteAllText (Path.Combine (DirectoryPath, "case_map.txt"),
@@ -297,7 +300,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var lastWrite = File.GetLastWriteTimeUtc (OutputPath);
 		File.SetLastWriteTimeUtc (RtxtPath, lastWrite.AddSeconds (1));
 		Assert.IsTrue (CreateTask ().Execute ());
-		CollectionAssert.AreEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreSequenceEqual (original, File.ReadAllBytes (OutputPath));
 		Assert.AreEqual (lastWrite, File.GetLastWriteTimeUtc (OutputPath));
 		using (var stream = File.OpenRead (OutputPath))
 		using (var pe = new PEReader (stream)) {
@@ -307,11 +310,11 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		File.AppendAllText (RtxtPath, "\nint string added 0x7f010003\n");
 		File.SetLastWriteTimeUtc (RtxtPath, lastWrite.AddSeconds (1));
 		Assert.IsTrue (CreateTask ().Execute ());
-		CollectionAssert.AreNotEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreNotSequenceEqual (original, File.ReadAllBytes (OutputPath));
 		Assert.AreNotEqual (originalMvid, ReadMvid ());
 	}
 
-	[Test]
+	[TestMethod]
 	public void TaskCanBeReused ()
 	{
 		var task = CreateTask ();
@@ -319,10 +322,10 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		var original = File.ReadAllBytes (OutputPath);
 		File.Delete (OutputPath);
 		Assert.IsTrue (task.Execute ());
-		CollectionAssert.AreEqual (original, File.ReadAllBytes (OutputPath));
+		Assert.AreSequenceEqual (original, File.ReadAllBytes (OutputPath));
 	}
 
-	[Test]
+	[TestMethod]
 	public void RelativePathsUseProjectDirectories ()
 	{
 		Assert.IsNotNull (typeof (GenerateResourceDesignerAssembly).GetCustomAttribute<MSBuildMultiThreadableTaskAttribute> ());
@@ -360,7 +363,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		}
 	}
 
-	[Test]
+	[TestMethod]
 	public void MissingRtxtProducesEmptyDesigner ()
 	{
 		File.Delete (RtxtPath);
@@ -370,7 +373,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		Assert.AreEqual (3, pe.GetMetadataReader ().TypeDefinitions.Count);
 	}
 
-	[Test]
+	[TestMethod]
 	public void RealResourceSet ()
 	{
 		using (var input = typeof (GenerateResourceDesignerAssemblyTests).Assembly.GetManifestResourceStream ("ResourceDesigner.R.txt")
@@ -402,24 +405,25 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 				var propertyValue = properties.GetProperty (resource.Identifier)?.GetValue (null);
 				var fieldValue = constants.GetField (resource.Identifier)?.GetValue (null);
 				if (resource.Type == Xamarin.Android.Tasks.RType.Array) {
-					CollectionAssert.AreEqual (resource.Ids, (int []) (propertyValue ?? throw new InvalidOperationException ()));
-					CollectionAssert.AreEqual (resource.Ids, (int []) (fieldValue ?? throw new InvalidOperationException ()));
+					Assert.AreSequenceEqual (resource.Ids, (int []) (propertyValue ?? throw new InvalidOperationException ()));
+					Assert.AreSequenceEqual (resource.Ids, (int []) (fieldValue ?? throw new InvalidOperationException ()));
 				} else {
 					Assert.AreEqual (resource.Id, propertyValue, resource.Key);
 					Assert.AreEqual (resource.Id, fieldValue, resource.Key);
 				}
 				count++;
 			}
-			Assert.That (count, Is.GreaterThan (6000));
+			Assert.IsGreaterThan (6000, count);
 		} finally {
 			context.Unload ();
 		}
 	}
 
-	[TestCase ("Xamarin.Android.Common.targets", false)]
-	[TestCase ("MSBuild/Xamarin/Android/Xamarin.Android.Resource.Designer.targets", false)]
-	[TestCase ("Xamarin.Android.Common.targets", true)]
-	[TestCase ("MSBuild/Xamarin/Android/Xamarin.Android.Resource.Designer.targets", true)]
+	[TestMethod]
+	[DataRow ("Xamarin.Android.Common.targets", false)]
+	[DataRow ("MSBuild/Xamarin/Android/Xamarin.Android.Resource.Designer.targets", false)]
+	[DataRow ("Xamarin.Android.Common.targets", true)]
+	[DataRow ("MSBuild/Xamarin/Android/Xamarin.Android.Resource.Designer.targets", true)]
 	public void MetadataTaskRegistration (string relativePath, bool multithreaded)
 	{
 		var repository = new DirectoryInfo (AppContext.BaseDirectory);
@@ -523,7 +527,7 @@ public class GenerateResourceDesignerAssemblyTests : BaseTest
 		return output;
 	}
 
-	[Test]
+	[TestMethod]
 	public void TaskAssemblyDoesNotReferenceCecil ()
 	{
 		Assert.IsFalse (typeof (GenerateResourceDesignerAssembly).Assembly.GetReferencedAssemblies ()

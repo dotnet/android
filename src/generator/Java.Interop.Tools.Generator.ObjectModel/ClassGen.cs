@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
+using generator.SourceWriters;
 using Xamarin.Android.Binder;
 
 namespace MonoDroid.Generation
@@ -207,12 +208,432 @@ namespace MonoDroid.Generation
 		// Kotlin @JvmInline value class support.
 		// When IsKotlinInlineClass is true, the generator emits a `readonly struct`
 		// wrapper around KotlinInlineClassUnderlyingJniType instead of the usual
-		// peer-class binding.
-		public bool IsKotlinInlineClass { get; set; }
+		// peer-class binding. A type named `Value` keeps the peer-class binding,
+		// because the struct's `Value` field cannot have the type's name (CS0542).
+		bool is_kotlin_inline_class;
+		public bool IsKotlinInlineClass {
+			get => is_kotlin_inline_class && Name != "Value";
+			set => is_kotlin_inline_class = value;
+		}
 
 		public string KotlinInlineClassUnderlyingJniType { get; set; }
 
-		public bool NeedsNew { get; set; }
+		// The value class has an `init` block, so the struct constructor calls `constructor-impl`.
+		public bool KotlinInlineClassHasInit { get; set; }
+
+		// A Kotlin `companion object`. The enclosing class forwards its members as static members.
+		public bool IsKotlinCompanion { get; set; }
+
+		// The public Kotlin companions of this class, with the static field that holds each instance.
+		// A `@RestrictTo` companion is not forwarded, so its members keep the XAOBS001 warning.
+		internal IEnumerable<(ClassGen Companion, Field Field)> GetKotlinCompanions ()
+		{
+			foreach (var companion in NestedTypes.OfType<ClassGen> ()) {
+				if (!companion.IsKotlinCompanion || !companion.IsValid || companion.Visibility != "public" || !string.IsNullOrEmpty (companion.AnnotatedVisibility))
+					continue;
+				var name = companion.JavaName.Substring (companion.JavaName.LastIndexOf ('.') + 1);
+				var field = Fields.FirstOrDefault (f => f.IsStatic && f.Visibility == "public" && f.JavaName == name && f.TypeName == companion.JavaName);
+				if (field != null)
+					yield return (companion, field);
+			}
+		}
+
+		internal static bool IsKotlinCompanionForwardable (Property p) =>
+			IsKotlinCompanionForwardable (p.Getter) && (p.Setter == null || IsKotlinCompanionForwardable (p.Setter));
+
+		// Overrides (such as `toString ()`) would hide inherited instance members.
+		internal static bool IsKotlinCompanionForwardable (Method m) =>
+			m.IsValid &&
+			!m.IsStatic &&
+			!m.IsOverride &&
+			m.Visibility == "public" &&
+			string.IsNullOrEmpty (m.ExplicitInterface) &&
+			(m.GenericArguments == null || m.GenericArguments.Count == 0);
+
+		// True when a base class forwards a companion member with this name (and parameter types).
+		internal bool HidesBaseKotlinCompanionMember (string name, string [] paramTypes, CodeGenerationOptions opt)
+		{
+			for (var b = GetBaseGen (opt) as ClassGen; b != null; b = b.GetBaseGen (opt) as ClassGen) {
+				var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (b, opt);
+				bool IsAccessible (string visibility) =>
+					!string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase) &&
+					(b.IsGeneratable || !string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase));
+
+				var names = new HashSet<string> (b.Fields.Where (f => IsAccessible (f.Visibility)).Select (f => f.Name), StringComparer.Ordinal);
+				names.UnionWith (b.Properties.Where (p => string.IsNullOrEmpty (p.ExplicitInterface) && IsAccessible ((p.Setter ?? p.Getter).Visibility)).Select (p => p.AdjustedName));
+				names.UnionWith (b.NestedTypes.Where (t => IsAccessible (t.Visibility)).Select (t => t.Name));
+				var inheritedMethods = b.Methods.Where (m => m.IsValid && string.IsNullOrEmpty (m.ExplicitInterface) && IsAccessible (m.Visibility));
+				if (names.Contains (name) || inheritedMethods.Any (m =>
+					m.AdjustedName == name && (paramTypes == null || GetParameterTypes (m.Parameters, opt, stringOverload: false).SequenceEqual (paramTypes))))
+					return false;
+
+				var methodNames = new HashSet<string> (inheritedMethods.Select (m => m.AdjustedName), StringComparer.Ordinal);
+				var signatures = new HashSet<string> (inheritedMethods.Select (m => GetParameterTypes (m.Parameters, opt, stringOverload: false)
+					.Aggregate (m.AdjustedName, (current, type) => current + "|" + type)), StringComparer.Ordinal);
+
+				foreach (var (companion, field) in b.GetKotlinCompanions ()) {
+					if (!isObsoleteContext && (field.IsDeprecated || SourceWriterExtensions.IsTypeObsolete (companion, opt)))
+						continue;
+
+					foreach (var p in companion.Properties) {
+						if (!IsKotlinCompanionForwardable (p) || SourceWriterExtensions.ReferencesObsoleteType (p, opt))
+							continue;
+						if (names.Contains (p.AdjustedName) || methodNames.Contains (p.AdjustedName))
+							continue;
+						var isShadow = b.RequiresNewForMethod (p.AdjustedName, null, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (p.AdjustedName, null, opt)) {
+							if (p.AdjustedName == name && paramTypes == null)
+								return true;
+							names.Add (p.AdjustedName);
+						}
+					}
+
+					foreach (var m in companion.Methods) {
+						if (!IsKotlinCompanionForwardable (m) || SourceWriterExtensions.ReferencesObsoleteType (m, opt))
+							continue;
+						var methodParamTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
+						var signature = methodParamTypes.Aggregate (m.AdjustedName, (current, type) => current + "|" + type);
+						if (names.Contains (m.AdjustedName) || !signatures.Add (signature))
+							continue;
+						var isShadow = b.RequiresNewForMethod (m.AdjustedName, methodParamTypes, opt);
+						if (!isShadow || b.HidesBaseKotlinCompanionMember (m.AdjustedName, methodParamTypes, opt)) {
+							if (m.AdjustedName == name && (paramTypes == null || methodParamTypes.SequenceEqual (paramTypes)))
+								return true;
+							methodNames.Add (m.AdjustedName);
+						}
+					}
+				}
+			}
+			return false;
+		}
+
+		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
+		public string [] KotlinDataClassComponents { get; set; }
+
+		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
+		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
+			IsKotlinInlineClass &&
+			opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type)?.FullName == underlying.FullName;
+
+		// The value-class struct writer emits no nested types (e.g. `Companion`), so members that use them are skipped.
+		public override void AddNestedType (GenBase gen)
+		{
+			if (!IsKotlinInlineClass)
+				base.AddNestedType (gen);
+		}
+
+		(bool valid, bool supportDim, List<(GenBase owner, Method method, string propertyName, bool isFormatted)> entries) callback_entries_cache;
+
+		internal bool HasEnclosingAncestor (CodeGenerationOptions opt)
+		{
+			for (var anc = GetBaseGen (opt); anc != null; anc = anc.GetBaseGen (opt)) {
+				if (anc.IsEnclosingTypeOf (this))
+					return true;
+			}
+			return false;
+		}
+
+		internal IEnumerable<(GenBase owner, Method method, string propertyName, bool isFormatted)> GetEnclosingAncestorCallbackEntries (CodeGenerationOptions opt)
+		{
+			for (var anc = GetBaseGen (opt); anc != null; anc = anc.GetBaseGen (opt)) {
+				if (anc is ClassGen ancCls && ancCls.IsEnclosingTypeOf (this)) {
+					foreach (var entry in ancCls.GetEmittedCallbackEntries (opt))
+						yield return entry;
+				}
+			}
+		}
+
+		internal IEnumerable<Method> GetMethodsToDeclare (CodeGenerationOptions opt)
+		{
+			if (opt == null || opt.SupportDefaultInterfaceMethods)
+				return Methods;
+
+			// This does not exclude overrides (unlike virtual methods) because we're not sure
+			// if calling the base interface default method via JNI expectedly dispatches to
+			// the derived method.
+			var defaultMethods = GetAllDerivedInterfaces ()
+				.SelectMany (i => i.Methods)
+				.Where (m => m.IsInterfaceDefaultMethod)
+				.Where (m => !ContainsMethod (m, false, false))
+				.ToList ();
+
+			var overrides = defaultMethods.Where (m => m.OverriddenInterfaceMethod != null).ToList ();
+
+			var overridens = defaultMethods.Where (m => overrides.Where (_ => _.Name == m.Name && _.JniSignature == m.JniSignature)
+				.Any (mm => mm.DeclaringType.GetAllDerivedInterfaces ().Contains (m.DeclaringType)));
+
+			return Methods.Concat (defaultMethods.Except (overridens)).Where (m => m.DeclaringType.IsGeneratable);
+		}
+
+		internal IEnumerable<(InterfaceGen iface, Method method)> GetAbstractInterfaceMethods ()
+		{
+			if (!IsAbstract)
+				yield break;
+
+			var seen = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var iface in GetAllDerivedInterfaces ()) {
+				foreach (var m in iface.Methods) {
+					if (m.IsInterfaceDefaultMethod || m.IsStatic)
+						continue;
+					if (SkippedInterfaceMethods.Contains (m.GetSkipInvokerSignature ()))
+						continue;
+					var sig = m.GetSignature ();
+					if (ExplicitlyImplementedInterfaceMethods.Contains (sig) || m.RetVal.IsGeneric)
+						continue;
+					if (!seen.Add (m.Name + "\0" + m.JniSignature))
+						continue;
+					bool alreadyInHierarchy = false;
+					for (var c = this; c != null; c = c.BaseGen) {
+						if (c.ContainsMethod (m, false) || (c != this && ExplicitlyImplementedInterfaceMethods.Contains (sig))) {
+							alreadyInHierarchy = true;
+							break;
+						}
+					}
+					if (!alreadyInHierarchy)
+						yield return (iface, m);
+				}
+			}
+		}
+
+		internal IEnumerable<Property> GetAbstractInterfaceProperties ()
+		{
+			if (!IsAbstract)
+				yield break;
+
+			foreach (var iface in GetAllDerivedInterfaces ()) {
+				foreach (var p in iface.Properties) {
+					if (p.Getter.IsInterfaceDefaultMethod || p.Getter.IsStatic)
+						continue;
+					if (ContainsProperty (p.Name, false))
+						continue;
+					yield return p;
+				}
+			}
+		}
+
+		List<(GenBase owner, Method method, string propertyName, bool isFormatted)> GetEmittedCallbackEntries (CodeGenerationOptions opt)
+		{
+			bool supportDim = opt?.SupportDefaultInterfaceMethods ?? false;
+			if (callback_entries_cache.valid && callback_entries_cache.supportDim == supportDim)
+				return callback_entries_cache.entries;
+
+			var entries = new List<(GenBase owner, Method method, string propertyName, bool isFormatted)> ();
+
+			foreach (var m in GetMethodsToDeclare (opt)) {
+				if (!m.IsValid || m.IsStatic)
+					continue;
+				bool isAbstract = m.IsAbstract && m.OverriddenInterfaceMethod == null && (supportDim || !m.IsInterfaceDefaultMethod);
+				if (isAbstract || (!IsFinal && m.IsVirtual))
+					entries.Add ((this, m, null, m.IsReturnCharSequence));
+			}
+
+			foreach (var p in Properties) {
+				if (p.Getter == null || p.Getter.IsStatic)
+					continue;
+				bool emitsCallback = p.Getter.IsAbstract
+					? BaseSymbol?.GetPropertyByName (p.Name, true) == null
+					: !IsFinal && p.Getter.IsVirtual && (p.Setter == null || p.Setter.IsVirtual);
+				if (emitsCallback) {
+					entries.Add ((this, p.Getter, p.AdjustedName, false));
+					if (p.Setter != null)
+						entries.Add ((this, p.Setter, p.AdjustedName, false));
+				}
+			}
+
+			foreach (var (_, m) in GetAbstractInterfaceMethods ())
+				entries.Add ((this, m, null, m.IsReturnCharSequence));
+
+			foreach (var p in GetAbstractInterfaceProperties ()) {
+				if (BaseSymbol?.GetPropertyByName (p.Name, true) != null)
+					continue;
+				entries.Add ((this, p.Getter, p.AdjustedName, false));
+				if (p.Setter != null)
+					entries.Add ((this, p.Setter, p.AdjustedName, false));
+			}
+
+			callback_entries_cache = (true, supportDim, entries);
+			return entries;
+		}
+
+		bool HasInterfaceConsts ()
+		{
+			var seen = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var f in Fields) {
+				if (!ContainsName (f.Name))
+					seen.Add (f.Name);
+			}
+
+			return GetAllImplementedInterfaces ()
+				.Except (BaseGen?.GetAllImplementedInterfaces () ?? [])
+				.Any (i => i.Fields.Any (f => !i.ContainsName (f.Name) && !seen.Contains (f.Name)));
+		}
+
+		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
+		{
+			if (SystemObjectMembers.Matches (memberName, paramTypes))
+				return true;
+
+			if (InheritsObject && JavaObjectHandwrittenMembers.Matches (memberName, paramTypes))
+				return true;
+
+			if (IsThrowable () && ThrowableMembers.Matches (memberName, paramTypes))
+				return true;
+
+			for (var anc = GetBaseGen (opt); anc != null; anc = anc.GetBaseGen (opt)) {
+				if (anc.HasEmittedMember (memberName, paramTypes, opt, includePrivate: anc.IsEnclosingTypeOf (this)))
+					return true;
+			}
+
+			return false;
+		}
+
+		private protected override void PopulateEmittedMembers (EmittedMemberTable accessible, EmittedMemberTable privateOnly, CodeGenerationOptions opt)
+		{
+			EmittedMemberTable Target (string visibility)
+			{
+				if (string.Equals (visibility, "private", StringComparison.OrdinalIgnoreCase))
+					return privateOnly;
+				if (!IsGeneratable && string.Equals (visibility, "internal", StringComparison.OrdinalIgnoreCase))
+					return null;
+				return accessible;
+			}
+
+			foreach (var f in Fields) {
+				if (ContainsName (f.Name))
+					continue;
+				Target (f.Visibility)?.AddNonMethod (f.Name);
+			}
+
+			if (HasInterfaceConsts ())
+				accessible.AddNonMethod ("InterfaceConsts");
+
+			foreach (var p in Properties) {
+				if (!string.IsNullOrEmpty (p.ExplicitInterface))
+					continue;
+				if (p.Getter.IsAbstract && BaseSymbol?.GetPropertyByName (p.Name, true) is Property bp && bp.Type != p.Getter.Return)
+					continue;
+				var vis = p.Getter.IsAbstract && p.Getter.RetVal.IsGeneric ? "protected" : (p.Setter ?? p.Getter).Visibility;
+				var target = Target (vis);
+				if (target == null)
+					continue;
+				target.AddNonMethod (p.AdjustedName);
+				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
+					target.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
+			}
+
+			foreach (var p in GetAbstractInterfaceProperties ()) {
+				if (!string.IsNullOrEmpty (p.ExplicitInterface))
+					continue;
+				if (BaseSymbol?.GetPropertyByName (p.Name, true) is Property bp && bp.Type != p.Getter.Return)
+					continue;
+				accessible.AddNonMethod (p.AdjustedName);
+				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
+					accessible.AddNonMethod (p.Name);
+				AddFlowPropertyWrapper (p);
+			}
+
+			foreach (var nt in NestedTypes) {
+				Target (nt.Visibility)?.AddNonMethod (nt.Name);
+				if (nt is ClassGen nestedCls && nestedCls.IsAbstract) {
+					if (IsGeneratable)
+						accessible.AddNonMethod (nestedCls.Name + "Invoker");
+				} else if (nt is InterfaceGen nestedIface) {
+					if (IsGeneratable && (opt == null || !nestedIface.IsConstSugar (opt)))
+						accessible.AddNonMethod (nestedIface.Name + "Invoker");
+					if (!nestedIface.NoAlternatives && (nestedIface.Fields.Any () || nestedIface.Methods.Any (m => m.IsStatic))) {
+						var altName = nestedIface.HasManagedName ? nestedIface.Name.Substring (1) + "Consts" : nestedIface.Name.Substring (1);
+						accessible.AddNonMethod (altName);
+						if (!nestedIface.HasManagedName && (opt == null || !opt.SupportInterfaceConstants))
+							accessible.AddNonMethod (nestedIface.Name.Substring (1) + "Consts");
+					}
+					if (nestedIface.IsListener) {
+						foreach (var lm in nestedIface.Methods) {
+							if (lm.EventName == "")
+								continue;
+							if (lm.RetVal.IsVoid || lm.IsEventHandlerWithHandledProperty) {
+								if (!lm.IsSimpleEventHandler || lm.IsEventHandlerWithHandledProperty)
+									accessible.AddNonMethod (nestedIface.GetArgsName (lm));
+							} else {
+								accessible.AddNonMethod (nestedIface.GetEventDelegateName (lm));
+							}
+						}
+					}
+				}
+			}
+
+			var connectorMethods = Methods.Concat (Properties.Where (p => p.Setter != null).Select (p => p.Setter));
+			foreach (var m in connectorMethods) {
+				if (!m.IsListenerConnector || m.EventName == "" || m.ListenerType == null || !m.ListenerType.IsValid)
+					continue;
+				var baseEventName = m.CalculateEventName (ContainsName);
+				if (string.IsNullOrEmpty (baseEventName))
+					continue;
+				var ltype = m.ListenerType;
+				foreach (var lm in ltype.Methods) {
+					if (lm.EventName == "")
+						continue;
+					var nameSpec = ltype.Methods.Count > 1 ? lm.EventName ?? lm.AdjustedName : "";
+					var nameUnique = string.IsNullOrEmpty (nameSpec) ? baseEventName : nameSpec;
+					if (nameUnique.StartsWith ("On", StringComparison.Ordinal))
+						nameUnique = nameUnique.Substring (2);
+					if (ContainsName (nameUnique))
+						nameUnique += "Event";
+					accessible.AddNonMethod (nameUnique);
+				}
+			}
+
+			if (Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence"))
+				accessible.AddMethod ("GetEnumerator", []);
+
+			// Kotlin companion forwarders (see KotlinCompanionMembers). Some may not be emitted
+			// because of a name clash, but then the clashing member has the same name.
+			foreach (var (companion, field) in GetKotlinCompanions ()) {
+				privateOnly.AddNonMethod ("__" + field.Name);
+				foreach (var p in companion.Properties.Where (IsKotlinCompanionForwardable))
+					accessible.AddNonMethod (p.AdjustedName);
+				foreach (var m in companion.Methods.Where (IsKotlinCompanionForwardable))
+					accessible.AddMethod (m.AdjustedName, GetParameterTypes (m.Parameters, opt, stringOverload: false));
+			}
+
+			void AddEmittedMethod (Method m, bool isAbstractDecl, EmittedMemberTable target)
+			{
+				var paramTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
+				target.AddMethod (m.AdjustedName, paramTypes);
+				if (MethodEmitsStringOverload (m, isAbstractDecl))
+					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
+				if (m.Asyncify)
+					target.AddMethod (m.AdjustedName + "Async", paramTypes);
+				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+			}
+
+			void AddFlowPropertyWrapper (Property property)
+			{
+				var target = Target (property.Getter.Visibility);
+				if (target == null || !generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					return;
+				target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
+			}
+
+			foreach (var m in GetMethodsToDeclare (opt)) {
+				if (!m.IsValid || !string.IsNullOrEmpty (m.ExplicitInterface))
+					continue;
+				var target = Target (m.Visibility);
+				if (target == null)
+					continue;
+				bool isAbstractDecl = m.IsAbstract && m.OverriddenInterfaceMethod == null && (opt == null || opt.SupportDefaultInterfaceMethods || !m.IsInterfaceDefaultMethod);
+				AddEmittedMethod (m, isAbstractDecl, target);
+			}
+
+			foreach (var (_, m) in GetAbstractInterfaceMethods ()) {
+				if (!string.IsNullOrEmpty (m.ExplicitInterface))
+					continue;
+				var target = Target (m.Visibility);
+				if (target != null)
+					AddEmittedMethod (m, isAbstractDecl: true, target);
+			}
+		}
 
 		public string PeerConstructorPartialMethod { get; set; }
 
@@ -267,6 +688,7 @@ namespace MonoDroid.Generation
 		public override void ResetValidation ()
 		{
 			validated = false;
+			callback_entries_cache = default;
 			base.ResetValidation ();
 		}
 

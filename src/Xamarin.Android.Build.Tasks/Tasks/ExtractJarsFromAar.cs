@@ -53,8 +53,8 @@ namespace Xamarin.Android.Tasks
 			if (libraries != null) {
 				foreach (var library in libraries) {
 					bool isAar = library.EndsWith (".aar", StringComparison.OrdinalIgnoreCase);
-					var jarOutputDirectory = Path.Combine (outputJarsDirectory, Path.GetFileName (library));
-					var annotationOutputDirectory = Path.Combine (outputAnnotationsDirectory, Path.GetFileName (library));
+					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, Path.GetFileName (library)));
+					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, Path.GetFileName (library)));
 					using (var zip = MonoAndroidHelper.ReadZipFile (library)) {
 						var entries = new List<(ZipArchiveEntry Entry, bool IsAnnotation)> ();
 						foreach (var entry in zip.Entries) {
@@ -75,7 +75,7 @@ namespace Xamarin.Android.Tasks
 							}
 						}
 						foreach (var (entry, isAnnotation) in entries) {
-							var path = Files.GetArchiveExtractionPath (isAnnotation ? annotationOutputDirectory : jarOutputDirectory, entry.FullName);
+							var path = Files.GetArchiveExtractionPath (isAnnotation ? annotationOutputDirectory : jarOutputDirectory, entry.FullName); // CodeQL [SM02729] GetArchiveExtractionPath checks canonical directory containment and rejects linked descendants before extraction.
 							Extract (entry, memoryStream, path);
 							(isAnnotation ? annotations : jars).Add (path);
 						}
@@ -86,13 +86,13 @@ namespace Xamarin.Android.Tasks
 			DeleteUnknownFiles (outputAnnotationsDirectory, annotations);
 		}
 
-		static void Extract (ZipArchiveEntry entry, MemoryStream stream, string destination)
+		static void Extract (ZipArchiveEntry entry, MemoryStream stream, AbsolutePath destination)
 		{
 			stream.SetLength (0); //Reuse the stream
 			using (var source = entry.Open ())
 				source.CopyTo (stream);
 			stream.Position = 0;
-			Files.CopyIfStreamChanged (stream, destination);
+			Files.CopyIfStreamChanged (stream, destination, TaskEnvironment.Fallback);
 		}
 
 		void DeleteUnknownFiles (string directory, HashSet<string> knownFiles)
@@ -104,7 +104,7 @@ namespace Xamarin.Android.Tasks
 				prefix += Path.DirectorySeparatorChar;
 			foreach (var file in Directory.GetFiles (directory, "*", SearchOption.AllDirectories)) {
 				var fullPath = Path.GetFullPath (file);
-				var path = Files.GetArchiveExtractionPath (directory, fullPath.Substring (prefix.Length));
+				var path = Files.GetArchiveExtractionPath (TaskEnvironment.Fallback.GetAbsolutePath (directory), fullPath.Substring (prefix.Length));
 				if (!knownFiles.Contains (path)) {
 					Log.LogDebugMessage ($"Deleting unknown file: {path}");
 					File.Delete (path);

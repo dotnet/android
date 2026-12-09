@@ -4,21 +4,21 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.Generator.Enumification;
 using MonoDroid.Generation;
-using NUnit.Framework;
-using NUnit.Framework.Internal;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
 {
-	[TestFixture]
+	[TestClassAttribute]
 	class EnumGeneratorTests : CodeGeneratorTestBase
 	{
 		protected new EnumGenerator generator;
 
-		[SetUp]
-		public new void SetUp ()
+		[TestInitialize]
+		public void SetUpEnumGenerator ()
 		{
 			builder = new StringBuilder ();
 			writer = new StringWriter (builder);
@@ -26,7 +26,7 @@ namespace generatortests
 			generator = new EnumGenerator (writer);
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteBasicEnum ()
 		{
 			var enu = CreateEnum ();
@@ -34,10 +34,10 @@ namespace generatortests
 
 			generator.WriteEnumeration (new CodeGenerationOptions (), enu, null);
 
-			Assert.AreEqual (GetExpected (nameof (WriteBasicEnum)), writer.ToString ().NormalizeLineEndings ());
+			Assert.AreEqual (GetExpectedEnum (nameof (WriteBasicEnum)), writer.ToString ().NormalizeLineEndings ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteFlagsEnum ()
 		{
 			var enu = CreateEnum ();
@@ -46,10 +46,10 @@ namespace generatortests
 
 			generator.WriteEnumeration (new CodeGenerationOptions (), enu, null);
 
-			Assert.AreEqual (GetExpected (nameof (WriteFlagsEnum)), writer.ToString ().NormalizeLineEndings ());
+			Assert.AreEqual (GetExpectedEnum (nameof (WriteFlagsEnum)), writer.ToString ().NormalizeLineEndings ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void WriteEnumWithGens ()
 		{
 			var enu = CreateEnum ();
@@ -57,10 +57,10 @@ namespace generatortests
 
 			generator.WriteEnumeration (new CodeGenerationOptions (), enu, gens);
 			
-			Assert.AreEqual (GetExpected (nameof (WriteEnumWithGens)), writer.ToString ().NormalizeLineEndings ());
+			Assert.AreEqual (GetExpectedEnum (nameof (WriteEnumWithGens)), writer.ToString ().NormalizeLineEndings ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoletedOSPlatformAttributeSupport ()
 		{
 			var xml = @"<api>
@@ -82,10 +82,10 @@ namespace generatortests
 			generator.WriteEnumeration (options, enu, gens.ToArray ());
 
 			// Ensure [ObsoletedOSPlatform] and [SupportedOSPlatform] are written
-			Assert.True (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute(\"android30.0\")][global::System.Runtime.Versioning.ObsoletedOSPlatform(\"android31.0\")]WithExcluded=1"), writer.ToString ());
+			Assert.IsTrue (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute(\"android30.0\")][global::System.Runtime.Versioning.ObsoletedOSPlatform(\"android31.0\")]WithExcluded=1"), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoleteAttributeSupport ()
 		{
 			var xml = @"<api>
@@ -105,10 +105,32 @@ namespace generatortests
 			generator.WriteEnumeration (options, enu, gens.ToArray ());
 
 			// Ensure [Obsolete] is written
-			Assert.True (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"deprecated\")]WithExcluded=1"), writer.ToString ());
+			Assert.IsTrue (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"deprecated\")]WithExcluded=1"), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
+		public void ExperimentalAttributeSupport ()
+		{
+			// The opt-in markers are on the Java field and on its type (for example, from the package).
+			var api = XDocument.Parse (@"<api>
+			  <package name='android.app' jni-name='android/app'>
+			    <class abstract='false' deprecated='not deprecated' final='false' name='ActivityManager' static='false' visibility='public' jni-signature='Landroid/app/ActivityManager;' kotlin-opt-in='android.app.ExperimentalPackageApi'>
+			      <field deprecated='not deprecated' kotlin-opt-in='android.app.ExperimentalFieldApi' final='true' name='RECENT_IGNORE_UNAVAILABLE' jni-signature='I' static='true' type='int' value='1' visibility='public' />
+			    </class>
+			  </package>
+			</api>");
+
+			// A `keep` row: the enum metadata removes the field from api.xml before the generator reads it.
+			var mappings = new EnumMappings (string.Empty, string.Empty, "30", false);
+			var enums = mappings.ParseFieldMappings (new StringReader ("E,10,android/app/ActivityManager.RECENT_IGNORE_UNAVAILABLE,1,Android.App.RecentTaskFlags,WithExcluded,keep"), [], new AndroidSdkVersion (30), new List<KeyValuePair<string, string>> ());
+			mappings.ReadExperimental (enums, api);
+
+			generator.WriteEnumeration (options, enums.Single (), gens: null);
+
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental(\"ExperimentalFieldApi_AND_ExperimentalPackageApi\")]WithExcluded=1", writer.ToString ().NormalizeLineEndings ());
+		}
+
+		[TestMethodAttribute]
 		public void ObsoleteFieldButNotEnumAttributeSupport ()
 		{
 			var xml = @"<api>
@@ -128,10 +150,10 @@ namespace generatortests
 			generator.WriteEnumeration (options, enu, gens.ToArray ());
 
 			// [Obsolete] should not be written because the value isn't deprecated, just the _field_ is deprecated because we want people to use the enum instead
-			Assert.False (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"deprecated\")]WithExcluded=1"), writer.ToString ());
+			Assert.IsFalse (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"deprecated\")]WithExcluded=1"), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoletedOSPlatformAttributeOverrideSupport ()
 		{
 			var xml = @"<api>
@@ -155,10 +177,10 @@ namespace generatortests
 			generator.WriteEnumeration (options, enu, gens.ToArray ());
 
 			// The field itself is not deprecated, but [ObsoletedOSPlatform] should be written because we set `DeprecatedSince` on the enum map
-			Assert.True (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Runtime.Versioning.ObsoletedOSPlatform(\"android33.0\")]WithExcluded=1"), writer.ToString ());
+			Assert.IsTrue (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Runtime.Versioning.ObsoletedOSPlatform(\"android33.0\")]WithExcluded=1"), writer.ToString ());
 		}
 
-		[Test]
+		[TestMethodAttribute]
 		public void ObsoleteAccidentalAddition ()
 		{
 			var xml = @"<api>
@@ -182,10 +204,10 @@ namespace generatortests
 			generator.WriteEnumeration (options, enu, gens.ToArray ());
 
 			// "-1" is a "magic" API level which adds a message indicating the enum value shouldn't even exist
-			Assert.True (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"Thisvaluewasincorrectlyaddedtotheenumerationandisnotavalidvalue\")]WithExcluded=1"), writer.ToString ());
+			Assert.IsTrue (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"Thisvaluewasincorrectlyaddedtotheenumerationandisnotavalidvalue\")]WithExcluded=1"), writer.ToString ());
 		}
 
-		protected new string GetExpected (string testName)
+		string GetExpectedEnum (string testName)
 		{
 			var root = Path.GetDirectoryName (Assembly.GetExecutingAssembly ().Location);
 

@@ -4,11 +4,14 @@ parameters:
   macTestAgentsUseCleanImages: 
   usePublicSetupTemplate: false
   use1ESTemplate: true
+  dependsOn: mac_build
+  condition: succeeded()
 
 stages:
 - stage: smoke_tests
   displayName: Package Tests
-  dependsOn: mac_build
+  dependsOn: ${{ parameters.dependsOn }}
+  condition: ${{ parameters.condition }}
   jobs:
 # Check - "Xamarin.Android (Package Tests macOS > Tests > APKs .NET)"
   # NOTE: AcesShared pool cannot boot Android emulators, so APK test jobs must use hosted images
@@ -193,7 +196,7 @@ stages:
         artifactSource: bin/Test$(XA.Build.Configuration)/$(DotNetTargetFramework)-android/Xamarin.Android.JcwGen_Tests-Signed.apk
         artifactFolder: $(DotNetTargetFramework)-Default
 
-    - template: /build-tools/automation/yaml-templates/run-nunit-tests.yaml
+    - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Tools.Aidl-Tests - macOS
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Tools.Aidl-Tests.dll

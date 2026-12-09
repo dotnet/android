@@ -8,7 +8,7 @@ cat << 'GUIDANCE'
 Uses of the `!` null-forgiving operator in shipped (`src/`) C# code. The
 repo rule is explicit: **NEVER** use `!` in C# code — always refactor to
 avoid it, e.g. by adding an explicit null check that throws, by changing a
-helper method's return type to be non-null, or (for `[SetUp]`-initialized
+helper method's return type to be non-null, or (for `[TestInitialize]`-initialized
 test fields) by declaring the field as nullable.
 
 ### How to fix
@@ -17,7 +17,7 @@ test fields) by declaring the field as nullable.
   when the owning project targets `net6.0+` — see Phase 2.5).
 - After `Assert.IsNotNull (foo)`: extract a local — `var f = foo; Assert.IsNotNull (f); f.Bar ...` —
   instead of `foo!.Bar`.
-- Fields that the framework guarantees non-null after init (e.g. `[SetUp]`):
+- Fields that the framework guarantees non-null after init (e.g. `[TestInitialize]`):
   declare the field as nullable (`MockBuildEngine? engine;`) instead of `= null!;`.
 - For helpers like `Dictionary.TryGetValue` where the out value is non-null
   on `true`: pattern-match (`if (dict.TryGetValue (k, out var v) && v is not null)`).
@@ -40,10 +40,21 @@ echo "## Scan Data"
 echo "### Postfix null-forgiving operator (\`!.\`, \`![\`, \`!;\`, \`!,\`, \`!)\`) in shipped code (sample)"
 # Match identifier-or-closing-bracket followed by '!' followed by . [ ; , or )
 # This intentionally excludes !=, !foo (prefix), and the start-of-line case.
-grep -rnP '[A-Za-z0-9_\)\]]\!(\.|\[|;|,|\))' \
+CANDIDATES=$(grep -rnP '[A-Za-z0-9_\)\]]\!(\.|\[|;|,|\))' \
     --include='*.cs' \
     --exclude-dir=obj --exclude-dir=bin \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='*.g.cs' \
-    src/ 2>/dev/null \
-  | shuf | head -20 \
-  || echo "None found"
+    src/ 2>/dev/null)
+STATUS=$?
+if [ "$STATUS" -gt 1 ]; then
+    echo "Null-forgiving scan failed (grep exit code $STATUS)" >&2
+    exit "$STATUS"
+fi
+
+if [ -z "$CANDIDATES" ]; then
+    echo "None found"
+    # 78: no candidates; the nightly selector tries another script.
+    exit 78
+fi
+
+printf '%s\n' "$CANDIDATES" | shuf -n 20

@@ -177,8 +177,13 @@ namespace Xamarin.Installer.Build.Tasks
 			var components = new List<AndroidPackage>();
 			foreach (var dependency in Dependencies)
 			{
-				var component = new AndroidPackage (dependency.ItemSpec, dependency.GetMetadata("Version"));
-				if (!component.IsInstalled (sdkPath)) {
+				var versionText = dependency.GetMetadata ("Version");
+				var component = new AndroidPackage (dependency.ItemSpec, versionText);
+				if (component.HasInvalidVersion) {
+					Log.LogCodedError ("XA5311", Resources.XA5311, versionText, dependency.ItemSpec);
+					return null;
+				}
+				if (component.RollForwardMinimum != null || !component.IsInstalled (sdkPath)) {
 					Debug ($"Adding dependency '{component.InstallArgument}'.");
 					components.Add (component);
 				} else {
@@ -202,15 +207,40 @@ namespace Xamarin.Installer.Build.Tasks
 
 			if (components.Count > 0)
 			{
+				var cli = await GetAndroidCliAsync (installationContext.HttpClient, cancellationToken);
+				if (string.IsNullOrEmpty (cli))
+					return false;
+
+				for (int i = 0; i < components.Count; i++) {
+					var minimum = components [i].RollForwardMinimum;
+					if (minimum == null)
+						continue;
+
+					// Stable is the CLI default. Include all versions so a newer major cannot hide this band.
+					var stdout = new StringBuilder ();
+					var (listExitCode, listOutput) = await RunAndroidCliAsync (cli,
+						["--no-metrics", "--sdk=" + sdkPath.Value, "sdk", "list", "--all", "--all-versions", "platform-tools"],
+						cancellationToken, stdout);
+					if (listExitCode != 0) {
+						Log.LogCodedError ("XA5309", Resources.XA5309, messageArgs: [listExitCode, listOutput]);
+						return false;
+					}
+					var selected = SelectPlatformToolsVersion (stdout.ToString (), minimum);
+					if (selected == null) {
+						Log.LogCodedError ("XA5310", Resources.XA5310, minimum, minimum.Major);
+						return false;
+					}
+					components [i] = new AndroidPackage ("platform-tools", selected);
+				}
+				components.RemoveAll (c => c.IsInstalled (sdkPath));
+				if (components.Count == 0) {
+					Debug ("No Android SDK components need to be installed.");
+					return true;
+				}
+
 				if (!AcceptAndroidSDKLicenses)
 				{
 					Error(Resources.License_Not_Accepted);
-					return false;
-				}
-
-				var cli = await GetAndroidCliAsync (installationContext.HttpClient, cancellationToken);
-				if (string.IsNullOrEmpty (cli))
-				{
 					return false;
 				}
 
@@ -219,40 +249,10 @@ namespace Xamarin.Installer.Build.Tasks
 				args.AddRange (components.Select (c => c.InstallArgument));
 				Info ("Installing Android SDK packages to '{0}': {1}", sdkPath.Value, string.Join (" ", components.Select (c => c.InstallArgument)));
 
-				var psi = TaskEnvironment.GetProcessStartInfo ();
-				psi.FileName = cli;
-				psi.UseShellExecute = false;
-				psi.CreateNoWindow = true;
-				psi.RedirectStandardOutput = true;
-				psi.RedirectStandardError = true;
-				foreach (var arg in args)
-					psi.ArgumentList.Add (arg);
-				Debug ("{0} {1}", psi.FileName, string.Join (" ", psi.ArgumentList));
-				const int maximumOutputLength = 4096;
-				var output = new StringBuilder ();
-				int exitCode;
-				// psi comes from TaskEnvironment.GetProcessStartInfo (), so it carries the project's environment and directory.
-#pragma warning disable MSBuildTask0002
-				using (var process = Process.Start (psi)) {
-#pragma warning restore MSBuildTask0002
-					try {
-						// Stream the output so progress output does not use a lot of memory.
-						await foreach (var line in process.ReadAllLinesAsync (cancellationToken)) {
-							output.AppendLine (line.Content);
-							if (output.Length > maximumOutputLength)
-								output.Remove (0, output.Length - maximumOutputLength);
-						}
-						await process.WaitForExitAsync (cancellationToken);
-					} catch {
-						process.Kill (entireProcessTree: true);
-						await process.WaitForExitAsync ();
-						throw;
-					}
-					exitCode = process.ExitCode;
-				}
+				var (exitCode, output) = await RunAndroidCliAsync (cli, args, cancellationToken);
 				if (exitCode != 0)
 				{
-					Log.LogCodedError ("XA5308", Resources.XA5308, messageArgs: [exitCode, output.ToString ().Trim ()]);
+					Log.LogCodedError ("XA5308", Resources.XA5308, messageArgs: [exitCode, output]);
 					return false;
 				}
 			}
@@ -271,6 +271,60 @@ namespace Xamarin.Installer.Build.Tasks
 			}
 
 			return true;
+		}
+
+		async Task<(int ExitCode, string OutputTail)> RunAndroidCliAsync (string cli, IEnumerable<string> args, CancellationToken cancellationToken, StringBuilder stdout = null)
+		{
+			cancellationToken.ThrowIfCancellationRequested ();
+			var psi = TaskEnvironment.GetProcessStartInfo ();
+			psi.FileName = cli;
+			psi.UseShellExecute = false;
+			psi.CreateNoWindow = true;
+			psi.RedirectStandardOutput = true;
+			psi.RedirectStandardError = true;
+			foreach (var arg in args)
+				psi.ArgumentList.Add (arg);
+			Debug ("{0} {1}", psi.FileName, string.Join (" ", psi.ArgumentList));
+
+			const int maximumOutputLength = 4096;
+			var output = new StringBuilder ();
+			// psi comes from TaskEnvironment.GetProcessStartInfo (), so it carries the project's environment and directory.
+#pragma warning disable MSBuildTask0002
+			using var process = Process.Start (psi);
+#pragma warning restore MSBuildTask0002
+			try {
+				// Keep the full stdout only for catalog parsing; progress output needs only a tail.
+				await foreach (var line in process.ReadAllLinesAsync (cancellationToken)) {
+					if (!line.StandardError)
+						stdout?.AppendLine (line.Content);
+					output.AppendLine (line.Content);
+					if (output.Length > maximumOutputLength)
+						output.Remove (0, output.Length - maximumOutputLength);
+				}
+				await process.WaitForExitAsync (cancellationToken);
+			} catch {
+				if (!process.HasExited)
+					process.Kill (entireProcessTree: true);
+				await process.WaitForExitAsync ();
+				throw;
+			}
+			cancellationToken.ThrowIfCancellationRequested ();
+			return (process.ExitCode, output.ToString ().Trim ());
+		}
+
+		/// <summary>
+		/// Selects the newest stable catalog version that is at least <paramref name="minimum"/> and in the same major version.
+		/// </summary>
+		internal static string SelectPlatformToolsVersion (string output, Version minimum)
+		{
+			// The CLI lists installed packages under available packages too, so the installed section is not needed.
+			var (_, available) = SdkPackageListParser.Parse (output);
+			return available
+				.Where (p => p.Path == "platform-tools" && Version.TryParse (p.Version, out var version) &&
+					version.Major == minimum.Major && version >= minimum)
+				.OrderByDescending (p => Version.Parse (p.Version))
+				.Select (p => p.Version)
+				.FirstOrDefault ();
 		}
 
 		async Task<bool> InstallJavaSDKAsync(InstallationContext installationContext, CancellationToken cancellationToken)
@@ -615,6 +669,23 @@ namespace Xamarin.Installer.Build.Tasks
 			return Version.TryParse (text, out var version) ? version : null;
 		}
 
+		static bool IsValidPlatformToolsVersion (string value)
+		{
+			if (string.IsNullOrEmpty (value))
+				return false;
+
+			value = value.Trim ();
+			if (value.Length == 0 || value [0] == '.' || value [value.Length - 1] == '.' || value.Contains (".."))
+				return false;
+
+			foreach (char c in value) {
+				if ((c < '0' || c > '9') && c != '.')
+					return false;
+			}
+
+			return ParseVersion (value) != null;
+		}
+
 		internal static string ReadProperty (AbsolutePath path, string name)
 		{
 			if (!File.Exists (path))
@@ -637,6 +708,13 @@ namespace Xamarin.Installer.Build.Tasks
 
 			public string InstallArgument { get; }
 
+			/// <summary>
+			/// The minimum platform-tools version; the newest catalog version in its major version is installed.
+			/// </summary>
+			public Version RollForwardMinimum { get; }
+
+			public bool HasInvalidVersion { get; }
+
 			public AndroidPackage (string path, string version)
 			{
 				path = path.Replace (';', '/');
@@ -645,6 +723,11 @@ namespace Xamarin.Installer.Build.Tasks
 					path = "ndk/" + version;
 				directory = path;
 				this.version = ParseVersion (version);
+				if (path == "platform-tools") {
+					// Other packages, such as `cmdline-tools/latest`, can use nonnumeric versions.
+					HasInvalidVersion = !string.IsNullOrEmpty (version) && !IsValidPlatformToolsVersion (version);
+					RollForwardMinimum = this.version;
+				}
 
 				var lastSegment = path.Substring (path.LastIndexOf ('/') + 1);
 				InstallArgument = string.IsNullOrEmpty (version) || lastSegment == version ? path : $"{path}@{version}";
@@ -657,8 +740,14 @@ namespace Xamarin.Installer.Build.Tasks
 					return false;
 				if (version == null)
 					return true;
-				var installed = ParseVersion (ReadProperty (properties, "Pkg.Revision"));
-				return installed != null && installed >= version;
+				var revision = ReadProperty (properties, "Pkg.Revision");
+				var installed = ParseVersion (revision);
+				if (installed == null)
+					return false;
+				// A platform-tools preview, such as 37.0.3-rc1, does not satisfy the stable 37.0.3 release.
+				if (RollForwardMinimum != null && installed == version && !IsValidPlatformToolsVersion (revision))
+					return false;
+				return installed >= version;
 			}
 		}
 	}

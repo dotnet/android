@@ -38,10 +38,21 @@ namespace MonoDroid.Generation
 			}
 		}
 
-		readonly SortedSet<string> jni_marshal_delegates = new SortedSet<string> ();
+		readonly SortedSet<string> jni_marshal_delegates = new SortedSet<string> (StringComparer.Ordinal);
 		readonly Lock jni_marshal_delegates_lock = new Lock ();
 
+		// Set when a Kotlin `suspend` function gets a `*Async` wrapper; see KotlinCoroutinesHelper.
+		internal bool UsesKotlinCoroutines { get; set; }
+		internal bool UsesKotlinSuspendLambdas { get; set; }
+
+		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
+		internal bool UsesKotlinFlows { get; set; }
+
+		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
+		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
+
 		public string ApiXmlFile { get; set; }
+		internal ShippedApi CompatibilityApi { get; set; }
 		public bool UseGlobal { get; set; }
 		public bool IgnoreNonPublicType { get; set; }
 		public string AssemblyName { get; set; }
@@ -85,11 +96,20 @@ namespace MonoDroid.Generation
 
 		public List<NamespaceTransform> NamespaceTransforms { get; } = new List<NamespaceTransform> ();
 
+		static bool IsValueTypeEnum (ISymbol symbol) => symbol != null && symbol.IsEnum && !symbol.IsArray;
+
+		internal bool IsNonNullableReferenceType (ReturnValue symbol) =>
+			SupportNullableReferenceTypes &&
+			symbol.NotNull &&
+			!symbol.IsKotlinInlineClass &&
+			!IsValueTypeEnum (symbol.Symbol) &&
+			GetNullable (symbol.FullName).Length > 0;
+
 		public string GetTypeReferenceName (Field field)
 		{
 			var name = GetOutputName (field.Symbol.FullName);
 
-			if (field.NotNull || field.Symbol.IsEnum)
+			if (field.NotNull || IsValueTypeEnum (field.Symbol))
 				return name;
 
 			return name + GetNullable (field.Symbol.FullName);
@@ -99,7 +119,7 @@ namespace MonoDroid.Generation
 		{
 			var name = GetOutputName (symbol.Type);
 
-			if (symbol.NotNull || symbol.Symbol.IsEnum)
+			if (symbol.NotNull || IsValueTypeEnum (symbol.Symbol))
 				return name;
 
 			return name + GetNullable (symbol.Type);
@@ -109,7 +129,7 @@ namespace MonoDroid.Generation
 		{
 			var name = GetOutputName (symbol.FullName);
 
-			if (symbol.NotNull || symbol.Symbol.IsEnum)
+			if (symbol.NotNull || IsValueTypeEnum (symbol.Symbol))
 				return name;
 
 			return name + GetNullable (symbol.FullName);
@@ -126,7 +146,9 @@ namespace MonoDroid.Generation
 
 		public string GetNullForgiveness (Field field)
 		{
-			if (field.NotNull || field.Symbol.IsEnum)
+			if (field.Symbol is KotlinInlineClassBoxedSymbol)
+				return string.Empty;
+			if (field.NotNull || IsValueTypeEnum (field.Symbol))
 				return NullForgivingOperator;
 
 			return string.Empty;
@@ -134,7 +156,9 @@ namespace MonoDroid.Generation
 
 		public string GetNullForgiveness (ReturnValue symbol)
 		{
-			if (symbol.NotNull || symbol.Symbol.IsEnum)
+			if (symbol.IsKotlinInlineClass)
+				return string.Empty;
+			if (symbol.NotNull || IsValueTypeEnum (symbol.Symbol))
 				return NullForgivingOperator;
 
 			return string.Empty;
@@ -142,7 +166,9 @@ namespace MonoDroid.Generation
 
 		public string GetNullForgiveness (Parameter symbol)
 		{
-			if (symbol.NotNull || symbol.Symbol.IsEnum)
+			if (symbol.IsKotlinInlineClass)
+				return string.Empty;
+			if (symbol.NotNull || IsValueTypeEnum (symbol.Symbol))
 				return NullForgivingOperator;
 
 			return string.Empty;
@@ -150,6 +176,10 @@ namespace MonoDroid.Generation
 
 		string GetNullable (string s)
 		{
+			// Already nullable, e.g. a boxed Kotlin value class `Foo?`.
+			if (s.EndsWith ("?", StringComparison.Ordinal))
+				return string.Empty;
+
 			switch (s) {
 				case "void":
 				case "int":
@@ -313,5 +343,79 @@ namespace MonoDroid.Generation
 		{
 			return "CharSequence.ArrayFromStringArray";
 		}
+	}
+
+	internal sealed class ShippedApi
+	{
+		readonly HashSet<string> types = new HashSet<string> (StringComparer.Ordinal);
+		readonly HashSet<string> members = new HashSet<string> (StringComparer.Ordinal);
+		readonly HashSet<string> virtualMembers = new HashSet<string> (StringComparer.Ordinal);
+
+		public ShippedApi (IEnumerable<string> lines)
+		{
+			foreach (var line in lines) {
+				if (line.Length == 0 || line [0] == '#' || line.StartsWith ("*REMOVED*", StringComparison.Ordinal))
+					continue;
+				var arrow = line.IndexOf (" -> ", StringComparison.Ordinal);
+				if (arrow < 0) {
+					types.Add (line.Substring (line.LastIndexOf (' ') + 1));
+					continue;
+				}
+				var declaration = line.Substring (0, arrow);
+				var open = declaration.IndexOf ('(');
+				var nameEnd = open < 0 ? declaration.Length : open;
+				var nameStart = declaration.LastIndexOf (' ', nameEnd - 1) + 1;
+				var key = declaration.Substring (nameStart, nameEnd - nameStart);
+				if (open >= 0)
+					key += "(" + NormalizeParameters (declaration.Substring (open + 1, declaration.Length - open - 2)) + ")";
+				members.Add (key);
+				var modifiers = declaration.Substring (0, nameStart);
+				if ((modifiers.Contains ("virtual ") || modifiers.Contains ("override ") || modifiers.Contains ("abstract ")) &&
+						!modifiers.Contains ("sealed "))
+					virtualMembers.Add (key);
+			}
+		}
+
+		static string NormalizeParameters (string value)
+		{
+			var parameters = new List<string> ();
+			int start = 0, depth = 0;
+			for (int i = 0; i <= value.Length; i++) {
+				if (i < value.Length) {
+					if (value [i] == '<' || value [i] == '[' || value [i] == '(')
+						depth++;
+					else if (value [i] == '>' || value [i] == ']' || value [i] == ')')
+						depth--;
+				}
+				if (i != value.Length && (value [i] != ',' || depth != 0))
+					continue;
+				var parameter = value.Substring (start, i - start).Trim ();
+				if (parameter.Length > 0) {
+					var lastSpace = parameter.LastIndexOf (' ');
+					if (lastSpace >= 0)
+						parameter = parameter.Substring (0, lastSpace);
+					if (parameter.StartsWith ("params ", StringComparison.Ordinal))
+						parameter = parameter.Substring (7);
+					parameters.Add (NormalizeType (parameter));
+				}
+				start = i + 1;
+			}
+			return string.Join (",", parameters);
+		}
+
+		static string NormalizeType (string value) =>
+			value.Replace ("?", "").Replace ("!", "").Replace (" ", "").Replace ("global::", "");
+
+		static string MethodKey (GenBase type, Method method) =>
+			type.FullName + "." + method.AdjustedName + "(" +
+			string.Join (",", method.Parameters.Select (p => NormalizeType (p.Type))) + ")";
+
+		static string PropertyKey (GenBase type, Property property) => type.FullName + "." + property.AdjustedName + ".get";
+
+		public bool ContainsType (GenBase type) => types.Contains (type.FullName);
+		public bool ContainsMethod (GenBase type, Method method) => members.Contains (MethodKey (type, method));
+		public bool ContainsVirtualMethod (GenBase type, Method method) => virtualMembers.Contains (MethodKey (type, method));
+		public bool ContainsProperty (GenBase type, Property property) => members.Contains (PropertyKey (type, property));
+		public bool ContainsVirtualProperty (GenBase type, Property property) => virtualMembers.Contains (PropertyKey (type, property));
 	}
 }

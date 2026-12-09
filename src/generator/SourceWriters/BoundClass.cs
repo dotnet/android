@@ -14,6 +14,9 @@ namespace generator.SourceWriters
 	{
 		readonly CodeGenerationOptions opt;
 		readonly List<TypeWriter> sibling_types = new List<TypeWriter> ();
+		bool suppress_obsolete_signature;
+
+		internal IReadOnlyList<TypeWriter> SiblingTypes => sibling_types;
 
 		public BoundClass (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context, GenerationInfo generationInfo)
 		{
@@ -30,7 +33,6 @@ namespace generator.SourceWriters
 			Name = klass.Name;
 
 			SetVisibility (klass.Visibility);
-			IsShadow = klass.NeedsNew;
 			IsAbstract = klass.IsAbstract;
 			IsSealed = klass.IsFinal;
 			IsPartial = true;
@@ -43,6 +45,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// Metadata.xml XPath class reference: path=\"{klass.MetadataXPathReference}\"");
 
 			SourceWriterExtensions.AddObsolete (Attributes, klass.DeprecatedComment, opt, forceDeprecate: klass.IsDeprecated, deprecatedSince: klass.DeprecatedSince);
+			SourceWriterExtensions.AddExperimental (Attributes, klass);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, klass.AnnotatedVisibility, true, opt);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, klass, opt);
@@ -69,6 +72,9 @@ namespace generator.SourceWriters
 			if (klass.InheritsObject && obj_type != null)
 				Inherits = obj_type;
 
+			if (!SourceWriterExtensions.IsTypeObsolete (klass, opt) && klass.InheritsObject && SourceWriterExtensions.IsSymbolObsolete (klass.base_symbol, opt))
+				suppress_obsolete_signature = true;
+
 			// Handle fields
 			var seen = new HashSet<string> ();
 
@@ -76,14 +82,22 @@ namespace generator.SourceWriters
 
 			var ic = new InterfaceConstsClass (klass, seen, opt, context);
 
-			if (ic.ShouldGenerate)
+			if (ic.ShouldGenerate) {
+				if (klass.RequiresNewForMemberName (ic.Name, opt))
+					ic.IsShadow = true;
 				NestedTypes.Add (ic);
+			}
 
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
+
+				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
+					var unsignedReceivers = AddUnsignedExtensionReceivers (klass, opt, context);
+					sibling_types.Add (new KotlinExtensionsClass (klass, opt, unsignedReceivers));
+				}
 			}
 
 			if (klass.IsAbstract)
@@ -96,15 +110,45 @@ namespace generator.SourceWriters
 			AddMethods (klass, opt, context);
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
+			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
+			KotlinDataClassDeconstruct.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
+			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
+			KotlinOperators.Add (this, klass, opt);
 
 			context.ContextGeneratedMethods.Clear ();
 			context.ContextTypes.Pop ();
 		}
 
+		Dictionary<Method, (Method Method, string Name)> AddUnsignedExtensionReceivers (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
+		{
+			var helpers = new Dictionary<Method, (Method Method, string Name)> ();
+			var index = 0;
+			foreach (var method in klass.Methods.Where (m => m.IsKotlinExtension && m.IsStatic && m.IsValid && m.Visibility == "public" && m.Parameters.Count > 0 && m.KotlinExtensionReceiverType != null)) {
+				string name;
+				do {
+					name = $"__KotlinUnsignedReceiver{index++}";
+				} while (klass.ContainsName (name));
+
+				// Keep the signed binding for existing callers; marshal the unsigned receiver separately.
+				var projected = method.Clone (klass);
+				projected.Parameters.Replace (0, method.Parameters [0].CloneWithType (method.KotlinExtensionReceiverType));
+				projected.Visibility = "internal";
+				if (!projected.Validate (opt, new GenericParameterDefinitionList (), context))
+					throw new InvalidOperationException ($"Unable to generate unsigned receiver for {klass.FullName}.{method.Name}.");
+
+				Methods.Add (new BoundMethod (klass, projected, opt, false) { Name = name });
+				helpers.Add (method, (projected, name));
+			}
+			return helpers;
+		}
+
 		void AddBindingInfrastructure (ClassGen klass, CodeGenerationOptions opt)
 		{
-			Fields.Add (new PeerMembersField (opt, klass.RawJniName, klass.Name, false));
+			var membersField = new PeerMembersField (opt, klass.RawJniName, klass.Name, false) {
+				IsShadow = klass.HasEnclosingAncestor (opt),
+			};
+			Fields.Add (membersField);
 
 			if (klass.BaseGen != null && klass.InheritsObject) {
 				Properties.Add (new JniPeerMembersGetter ());
@@ -156,36 +200,47 @@ namespace generator.SourceWriters
 				if (ctor.Parameters.HasCharSequence && !klass.ContainsCtor (ctor.JniSignature.Replace ("java/lang/CharSequence", "java/lang/String")))
 					Constructors.Add (new StringOverloadConstructor(klass, ctor, klass.InheritsObject, opt, context));
 			}
+
+			KotlinDefaultArguments.AddConstructors (this, klass, opt, context);
 		}
 
 		void AddCharSequenceEnumerator (ClassGen klass)
 		{
 			if (klass.Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence")) {
 				Methods.Add (new CharSequenceEnumeratorMethod ());
-				Methods.Add (new CharSequenceGenericEnumeratorMethod ());
+				var genericEnum = new CharSequenceGenericEnumeratorMethod {
+					IsShadow = klass.RequiresNewForMethod ("GetEnumerator", [], opt),
+				};
+				Methods.Add (genericEnum);
 			}
 		}
 
 		void AddImplementedInterfaces (ClassGen klass)
 		{
+			var classIsObsolete = SourceWriterExtensions.IsTypeObsolete (klass, opt);
 			foreach (var isym in klass.Interfaces) {
 				if ((!(isym is GenericSymbol gs) ? isym : gs.Gen) is InterfaceGen gen && (gen.IsConstSugar (opt) || gen.RawVisibility != "public"))
 					continue;
 
 				Implements.Add (opt.GetOutputName (isym.FullName));
+				if (!classIsObsolete && SourceWriterExtensions.IsSymbolObsolete (isym, opt))
+					suppress_obsolete_signature = true;
 			}
 		}
 
 		void AddExplicitGenericInterfaceMembers (ClassGen klass, CodeGenerationOptions opt)
 		{
 			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete)) {
+				var mappings = new Dictionary<string, string> ();
+				for (var i = 0; i < gs.TypeParams.Length; i++)
+					mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
 
 				// FIXME: not sure if excluding default methods is a valid idea...
 				foreach (var m in gs.Gen.Methods) {
 					if (m.IsInterfaceDefaultMethod || m.IsStatic)
 						continue;
 					if (m.IsGeneric)
-						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, opt));
+						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), opt));
 				}
 
 				foreach (var p in gs.Gen.Properties) {
@@ -196,21 +251,32 @@ namespace generator.SourceWriters
 						continue;
 
 					if (p.IsGeneric) {
-						var mappings = new Dictionary<string, string> ();
-						for (var i = 0; i < gs.TypeParams.Length; i++)
-							mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
-
 						//If the property type is Java.Lang.Object, we don't need to generate an explicit implementation
 						if (p.Getter?.RetVal.GetGenericType (mappings) == "Java.Lang.Object")
 							return;
 						if (p.Setter?.Parameters [0].GetGenericType (mappings) == "Java.Lang.Object")
 							return;
 
-						Properties.Add (new GenericExplicitInterfaceImplementationProperty (p, gs, gs.Gen.AssemblyQualifiedName + "Invoker", mappings, opt));
+						Properties.Add (new GenericExplicitInterfaceImplementationProperty (p, gs, klass.GetPropertyByName (p.Name, false), gs.Gen.AssemblyQualifiedName + "Invoker", mappings, opt));
 					}
 				}
 			}
 
+		}
+
+		static Method FindConcreteMethod (ClassGen klass, Method method, Dictionary<string, string> mappings, CodeGenerationOptions opt)
+		{
+			for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+				var implementation = gen.GetAllMethods ().FirstOrDefault (candidate =>
+					candidate.Name == method.Name &&
+					candidate.Parameters.Count == method.Parameters.Count &&
+					candidate.Parameters.Select ((parameter, index) =>
+						parameter.Type == method.Parameters [index].GetGenericType (mappings) ||
+						parameter.Type == method.Parameters [index].Type).All (matches => matches));
+				if (implementation != null)
+					return implementation;
+			}
+			return null;
 		}
 
 		void AddAbstractMembers (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
@@ -256,24 +322,7 @@ namespace generator.SourceWriters
 
 		void AddMethods (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
-			var methodsToDeclare = klass.Methods.AsEnumerable ();
-
-			// This does not exclude overrides (unlike virtual methods) because we're not sure
-			// if calling the base interface default method via JNI expectedly dispatches to
-			// the derived method.
-			var defaultMethods = klass.GetAllDerivedInterfaces ()
-				.SelectMany (i => i.Methods)
-				.Where (m => m.IsInterfaceDefaultMethod)
-				.Where (m => !klass.ContainsMethod (m, false, false));
-
-			var overrides = defaultMethods.Where (m => m.OverriddenInterfaceMethod != null);
-
-			var overridens = defaultMethods.Where (m => overrides.Where (_ => _.Name == m.Name && _.JniSignature == m.JniSignature)
-				.Any (mm => mm.DeclaringType.GetAllDerivedInterfaces ().Contains (m.DeclaringType)));
-
-			methodsToDeclare = opt.SupportDefaultInterfaceMethods ? methodsToDeclare : methodsToDeclare.Concat (defaultMethods.Except (overridens)).Where (m => m.DeclaringType.IsGeneratable);
-
-			foreach (var m in methodsToDeclare) {
+			foreach (var m in klass.GetMethodsToDeclare (opt)) {
 				var virt = m.IsVirtual;
 				m.IsVirtual = !klass.IsFinal && virt;
 
@@ -300,11 +349,21 @@ namespace generator.SourceWriters
 		{
 			Methods.Add (new BoundMethodAbstractDeclaration (iface, method, opt, klass));
 
-			if (method.IsReturnCharSequence || method.Parameters.HasCharSequence)
-				Methods.Add (new BoundMethodStringOverload (method, opt));
+			if (klass.MethodEmitsStringOverload (method, isAbstractDecl: true))
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
 
 			if (method.Asyncify)
-				Methods.Add (new MethodAsyncWrapper (method, opt));
+				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+
+			if (!(iface != null && method.RetVal.IsGeneric))
+				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
+					Methods.Add (overload);
 		}
 
 		void AddMethod (GenBase klass, Method method, CodeGenerationOptions opt)
@@ -314,14 +373,20 @@ namespace generator.SourceWriters
 
 			Methods.Add (new BoundMethod(klass, method, opt, true));
 
-			var name_and_jnisig = method.JavaName + method.JniSignature.Replace ("java/lang/CharSequence", "java/lang/String");
-			var gen_string_overload = !method.IsOverride && method.Parameters.HasCharSequence && !klass.ContainsMethod (name_and_jnisig);
-
-			if (gen_string_overload  || method.IsReturnCharSequence)
-				Methods.Add (new BoundMethodStringOverload (method, opt));
+			if (klass.MethodEmitsStringOverload (method))
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
 
 			if (method.Asyncify)
-				Methods.Add (new MethodAsyncWrapper (method, opt));
+				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
+
+			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
+
+			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+
+			foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
+				Methods.Add (overload);
 		}
 
 		void AddProperties (ClassGen klass, CodeGenerationOptions opt)
@@ -353,12 +418,21 @@ namespace generator.SourceWriters
 			Properties.Add (bound_property);
 
 			if (property.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && !bound_property.IsOverride)
-				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property));
+				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property, klass));
+
+			AddFlowPropertyWrapper (klass, property, bound_property);
+		}
+
+		void AddFlowPropertyWrapper (ClassGen klass, Property property, PropertyWriter boundProperty)
+		{
+			if (!boundProperty.IsOverride && KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
+				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
 		}
 
 		void AddAbstractPropertyDeclaration (ClassGen klass, Property property, CodeGenerationOptions opt)
 		{
-			var baseProp = klass.BaseSymbol?.GetPropertyByName (property.Name, true);
+			var isForcedNew = string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "new", StringComparison.OrdinalIgnoreCase);
+			var baseProp = isForcedNew ? null : klass.BaseSymbol?.GetPropertyByName (property.Name, true);
 
 			if (baseProp != null) {
 				if (baseProp.Type != property.Getter.Return) {
@@ -372,17 +446,43 @@ namespace generator.SourceWriters
 			Properties.Add (bound_property);
 
 			if (property.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
-				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property));
+				Properties.Add (new BoundPropertyStringVariant (property, opt, bound_property, klass));
+
+			AddFlowPropertyWrapper (klass, property, bound_property);
 		}
 
 		void AddNestedTypes (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context, GenerationInfo genInfo)
 		{
 			foreach (var nest in klass.NestedTypes) {
-				if (klass.BaseGen?.ContainsNestedType (nest) == true && nest is ClassGen c)
-					c.NeedsNew = true;
+				var nestedWriter = SourceWriterExtensions.BuildManagedTypeModel (nest, opt, context, genInfo);
+				if (klass.RequiresNewForMemberName (nestedWriter.Name, opt))
+					nestedWriter.IsShadow = true;
 
-				NestedTypes.Add (SourceWriterExtensions.BuildManagedTypeModel (nest, opt, context, genInfo));
+				if (nestedWriter is BoundClass nestedClass) {
+					foreach (var sibling in nestedClass.SiblingTypes) {
+						if (klass.RequiresNewForMemberName (sibling.Name, opt))
+							sibling.IsShadow = true;
+					}
+				} else if (nestedWriter is BoundInterface nestedIface) {
+					foreach (var sibling in nestedIface.PreSiblingTypes) {
+						if (klass.RequiresNewForMemberName (sibling.Name, opt))
+							sibling.IsShadow = true;
+					}
+					foreach (var sibling in nestedIface.PostSiblingTypes) {
+						if (sibling is TypeWriter tw && klass.RequiresNewForMemberName (tw.Name, opt))
+							tw.IsShadow = true;
+						else if (sibling is DelegateWriter dw && klass.RequiresNewForMemberName (dw.Name, opt))
+							dw.IsShadow = true;
+					}
+				}
+
+				NestedTypes.Add (nestedWriter);
 			}
+		}
+
+		public override void WriteSignature (CodeWriter writer)
+		{
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_signature, "0618", () => base.WriteSignature (writer));
 		}
 
 		public override void Write (CodeWriter writer)

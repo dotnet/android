@@ -1,29 +1,35 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
 using Microsoft.Android.Build.Tasks;
-using TPL = System.Threading.Tasks;
-using System.Threading;
 
 namespace Xamarin.Android.Build.Tests
 {
-	[TestFixture]
+	[TestClass]
 	public class RemoveDirTests : BaseTest
 	{
 		List<BuildMessageEventArgs> messages;
 		string tempDirectory;
 
-		[SetUp]
+		[TestInitialize]
 		public void Setup ()
 		{
 			messages = new List<BuildMessageEventArgs> ();
 			tempDirectory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
 			Directory.CreateDirectory (tempDirectory);
+		}
+
+		[TestCleanup]
+		public void TearDown ()
+		{
+			if (Directory.Exists (tempDirectory))
+				Directory.Delete (tempDirectory, recursive: true);
 		}
 
 		string NewFile (string fileName = "")
@@ -41,18 +47,18 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		RemoveDirFixed CreateTask () => new RemoveDirFixed {
-			BuildEngine = new MockBuildEngine (TestContext.Out, messages: messages),
+			BuildEngine = new MockBuildEngine (Console.Out, messages: messages),
 			Directories = new [] { new TaskItem (tempDirectory) },
 		};
 
 		RemoveDirFixed CreateTaskWithRetry (int retryAttempts, int retryDelayMs) => new RemoveDirFixed {
-			BuildEngine = new MockBuildEngine (TestContext.Out, messages: messages),
+			BuildEngine = new MockBuildEngine (Console.Out, messages: messages),
 			Directories = new [] { new TaskItem (tempDirectory) },
 			RetryAttempts = retryAttempts,
 			RetryDelayMs = retryDelayMs,
 		};
 
-		[Test]
+		[TestMethod]
 		public void NormalDelete ()
 		{
 			NewFile ();
@@ -61,20 +67,20 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
 			Assert.AreEqual (tempDirectory, task.RemovedDirectories [0].ItemSpec);
 			Assert.IsEmpty (messages, "RemovedDirectories should not be dumped to the log.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void NoExist ()
 		{
 			Directory.Delete (tempDirectory);
 			var task = CreateTask ();
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (0, task.RemovedDirectories.Length, "No changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void ReadonlyFile ()
 		{
 			var file = NewFile ();
@@ -82,24 +88,24 @@ namespace Xamarin.Android.Build.Tests
 			var task = CreateTask ();
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void LongPath ()
 		{
 			var file = NewFile (fileName: "foo".PadRight (MaxFileName, 'N'));
 			var task = CreateTask ();
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void LongPathWithTrailingDirectorySeparator ()
 		{
 			if (!IsWindows) {
-				Assert.Ignore ("MAX_PATH only applies on Windows.");
+				Assert.Inconclusive ("MAX_PATH only applies on Windows.");
 				return;
 			}
 
@@ -121,14 +127,15 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (3, deletedPaths.Count, "Delete should have been attempted three times.");
 			Assert.AreEqual (Files.ToLongPath (tempDirectory), deletedPaths [1], "Long path should not have a trailing directory separator.");
 			Assert.AreEqual (deletedPaths [1], deletedPaths [2], "Long path should not be prefixed more than once.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test, Category ("SmokeTests")]
+		[TestMethod]
+		[TestCategory ("SmokeTests")]
 		public void DirectoryInUse ()
 		{
 			if (OS.IsMac) {
-				Assert.Ignore ("This is not an issue on macos.");
+				Assert.Inconclusive ("This is not an issue on macos.");
 				return;
 			}
 			var file = NewFile ();
@@ -136,44 +143,55 @@ namespace Xamarin.Android.Build.Tests
 			using (var f = File.OpenWrite (file)) {
 				Assert.IsFalse (task.Execute (), "task.Execute() should have failed.");
 				Assert.AreEqual (0, task.RemovedDirectories.Length, "Changes should not have been made.");
-				DirectoryAssert.Exists (tempDirectory);
+				Assert.IsTrue (Directory.Exists (tempDirectory));
 			}
 		}
 
-		[Test, Category ("SmokeTests")]
-		public async TPL.Task DirectoryInUseWithRetry ()
+		[TestMethod]
+		[TestCategory ("SmokeTests")]
+		public void DirectoryInUseWithRetry ()
 		{
-			if (OS.IsMac) {
-				Assert.Ignore ("This is not an issue on macos.");
+			if (!IsWindows) {
+				Assert.Inconclusive ("An open file only prevents directory deletion on Windows.");
 				return;
 			}
-			var file = NewFile ();
+			using var locked = File.OpenWrite (NewFile ());
 			var task = CreateTask ();
-			var ev = new ManualResetEvent (false);
-			var t = TPL.Task.Run (async () => {
-				using (var f = File.OpenWrite (file)) {
-					ev.Set ();
-					await TPL.Task.Delay (2500);
+			task.RetryDelayMs = 0;
+			int attempts = 0;
+			bool firstAttemptFailed = false;
+			task.DeleteDirectory = (path, recursive) => {
+				attempts++;
+				if (attempts > 1) {
+					Directory.Delete (path, recursive);
+					return;
 				}
-			});
-			ev.WaitOne ();
+				try {
+					Directory.Delete (path, recursive);
+				} catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+					firstAttemptFailed = true;
+					locked.Dispose ();
+					throw;
+				}
+			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
+			Assert.IsTrue (firstAttemptFailed, "The first attempt should fail because the file is locked.");
+			Assert.AreEqual (2, attempts, "Deletion should succeed on the first retry after the lock is released.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
-			await t;
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void CustomRetryAttempts ()
 		{
 			NewFile ();
 			var task = CreateTaskWithRetry (retryAttempts: 3, retryDelayMs: 100);
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
+		[TestMethod]
 		public void DefaultRetryBehavior ()
 		{
 			NewFile ();
@@ -181,31 +199,41 @@ namespace Xamarin.Android.Build.Tests
 			// Verify default behavior still works
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
 
-		[Test]
-		public async TPL.Task DirectoryInUseWithCustomRetry ()
+		[TestMethod]
+		public void DirectoryInUseWithCustomRetry ()
 		{
-			if (!OS.IsWindows) {
-				Assert.Ignore ("This is not an issue on non-Windows platforms.");
-				return;
-			}
-			var file = NewFile ();
-			// Test with default retry behavior 
-			var task = CreateTask ();
-			var ev = new ManualResetEvent (false);
-			var t = TPL.Task.Run (async () => {
-				using (var f = File.OpenWrite (file)) {
-					ev.Set ();
-					await TPL.Task.Delay (800); // Should succeed on first retry with default timing
-				}
-			});
-			ev.WaitOne ();
+			var task = CreateTaskWithRetry (retryAttempts: 3, retryDelayMs: 0);
+			int attempts = 0;
+			task.DeleteDirectory = (path, recursive) => {
+				if (++attempts <= 3)
+					throw SharingViolation ();
+				Directory.Delete (path, recursive);
+			};
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
+			Assert.AreEqual (4, attempts, "Deletion should be retried three times.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			DirectoryAssert.DoesNotExist (tempDirectory);
-			await t;
+			Assert.IsFalse (Directory.Exists (tempDirectory));
 		}
+
+		[TestMethod]
+		public void DirectoryInUseWithNoRetry ()
+		{
+			var task = CreateTaskWithRetry (retryAttempts: 0, retryDelayMs: 0);
+			int attempts = 0;
+			task.DeleteDirectory = (path, recursive) => {
+				attempts++;
+				throw SharingViolation ();
+			};
+			Assert.IsFalse (task.Execute (), "task.Execute() should have failed.");
+			Assert.AreEqual (1, attempts, "Deletion should not be retried.");
+			Assert.AreEqual (0, task.RemovedDirectories.Length, "Changes should not have been made.");
+			Assert.IsTrue (Directory.Exists (tempDirectory));
+		}
+
+		static IOException SharingViolation () =>
+			new IOException ("Simulated sharing violation.", unchecked ((int) 0x80070020));
 	}
 }

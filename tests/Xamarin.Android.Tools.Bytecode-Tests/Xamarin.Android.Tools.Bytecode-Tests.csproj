@@ -3,26 +3,22 @@
   <PropertyGroup>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Version>11.0.0</Version>
-    <LangVersion>13.0</LangVersion>
     <TargetFramework>$(DotNetStableTargetFramework)</TargetFramework>
     <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <Import Project="..\..\Configuration.props" />
+  <Import Project="..\..\build-tools\scripts\MSTestReferences.projitems" />
+  <Import Project="kotlin-gradle.targets" />
 
   <PropertyGroup>
     <OutputPath>$(TestOutputDirectory)$(DotNetStableTargetFramework)\</OutputPath>
+    <TestKotlinGradleResourcePrefix>Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.</TestKotlinGradleResourcePrefix>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
-    <PackageReference Include="nunit" Version="3.14.0" />
-    <PackageReference Include="NUnit.ConsoleRunner" Version="3.22.0" />
-    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <ProjectReference Include="..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" ReferenceOutputAssembly="False" />
     <ProjectReference Include="..\..\src\Xamarin.Android.Tools.Bytecode\Xamarin.Android.Tools.Bytecode.csproj" />
   </ItemGroup>
 
@@ -31,15 +27,9 @@
     <EmbeddedResource Include="kotlin\**\*.class" />
     <EmbeddedResource Include="kotlin-ThirdParty\**\*.class" />
 
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Widgets.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.Widgets.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyColor.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyColor.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyAlpha.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyAlpha.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\MyDp.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.MyDp.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\Nullability.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.Nullability.class" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)kotlin-gradle\classes\xat\bytecode\tests\AmbiguousOverloads.class" LogicalName="Xamarin.Android.Tools.BytecodeTests.kotlin-gradle.AmbiguousOverloads.class" />
-
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\NotNullClass.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\IJavaInterface.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\DeprecatedForRemoval.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\jspecifytest\package-info.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\jspecifytest\JSpecifyPackageMarked.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\jspecifytest\JSpecifyClassMarked.class" />
@@ -64,9 +54,14 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\android\animation\TypeEvaluator.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\module-info.class" />
     <EmbeddedResource Include="$(IntermediateOutputPath)classes\NonGenericGlobalType.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\ExperimentalJavaApi.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\JavaOptIn.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\JavaOptIn%24ExperimentalNested.class" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\pkg\PackageOptIn.class" />
+    <!-- Unique name: JSpecifyAnnotationTests loads `com\jspecifytest\package-info.class` by the `package-info.class` suffix. -->
+    <EmbeddedResource Include="$(IntermediateOutputPath)classes\com\xamarin\optin\pkg\package-info.class" LogicalName="optin-package-info.class" />
   </ItemGroup>
 
   <Import Project="Xamarin.Android.Tools.Bytecode-Tests.targets" />
-  <Import Project="kotlin-gradle.targets" />
 
 </Project>

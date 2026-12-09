@@ -121,6 +121,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
 				ParseTypeParameters (model.TypeParameters, tp);
@@ -160,6 +161,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
 				ParseTypeParameters (model.TypeParameters, tp);
@@ -215,6 +217,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				method.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				method.PropertyBag.Add ("deprecated-since", dep);
+			if (element.XGetAttribute ("managedName") is string managedName && managedName.HasValue ())
+				method.PropertyBag.Add ("managedName", managedName);
+			CopyKotlinAttributes (element, method.PropertyBag);
 
 			return method;
 		}
@@ -247,6 +252,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				method.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				method.PropertyBag.Add ("deprecated-since", dep);
+			if (element.XGetAttribute ("managedName") is string managedName && managedName.HasValue ())
+				method.PropertyBag.Add ("managedName", managedName);
+			CopyKotlinAttributes (element, method.PropertyBag);
 
 			return method;
 		}
@@ -274,6 +282,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				field.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				field.PropertyBag.Add ("deprecated-since", dep);
+			CopyKotlinAttributes (element, field.PropertyBag);
 
 			return field;
 		}
@@ -309,8 +318,19 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				jniType: element.XGetAttribute ("jni-type"),
 				isNotNull: element.XGetAttributeAsBool ("not-null")
 			);
+			CopyKotlinAttributes (element, parameter.PropertyBag);
 
 			return parameter;
+		}
+
+		// Keep every class-parse "kotlin-*" attribute so the generator can read it after adjustment.
+		internal static bool IsKotlinAttribute (string name) => name.StartsWith ("kotlin-", StringComparison.Ordinal);
+
+		static void CopyKotlinAttributes (XElement element, Dictionary<string, string> bag)
+		{
+			foreach (var attribute in element.Attributes ())
+				if (attribute.Name.Namespace == XNamespace.None && IsKotlinAttribute (attribute.Name.LocalName) && attribute.Value.HasValue ())
+					bag [attribute.Name.LocalName] = attribute.Value;
 		}
 
 		public static void ParseTypeParameters (JavaTypeParameters parameters, XElement element)

@@ -5,8 +5,6 @@ variables:
   value: Release
 - name: NuGetArtifactName
   value: nuget-unsigned
-- name: LinuxNuGetArtifactName
-  value: nuget-linux-unsigned
 - name: InstallerArtifactName
   value: installers-unsigned
 - name: TestAssembliesArtifactName
@@ -15,14 +13,10 @@ variables:
   value: 0.0.17
 - name: BootsToolVersion
   value: 1.1.0.36
-- name: NUnitConsoleVersion
-  value: 3.16.3
-- name: NUnit.NumberOfTestWorkers
-  value: -1
 - name: MSBuildEmulatorTestAgentCount
   value: 11
 - name: DotNetSdkVersion
-  value: 11.0.100-rc.3.26522.148
+  value: 11.0.100
 - name: DotNetSdkChannel
   value: 11.0
 - name: GitHub.Token
@@ -64,8 +58,17 @@ variables:
   value: 25
 - name: ExcludedNightlyTestCategories
   value: 'TestCategory!=SystemApplication&TestCategory!=TimeZoneInfo&TestCategory!=Localization'
+# Only scheduled main builds run the expensive NightlyOnly build tests.
+- name: BuildTestFilter
+  value: $[iif(and(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main')), '', 'TestCategory!=NightlyOnly')]
+- name: BuildTestFilterSuffix
+  value: $[iif(and(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main')), '', '&TestCategory!=NightlyOnly')]
 - name: RunMAUITestJob
   value: true
+# Avoid macOS PowerShell startup failures: https://github.com/dotnet/android/issues/12652
+# Same workaround as https://github.com/dotnet/maui/pull/35724
+- name: __PWSH_LOGIN_CHECKED
+  value: '1'
 - name: DOTNET_SYSTEM_NET_SECURITY_NOREVOCATIONCHECKBYDEFAULT
   value: true
 - name: DOTNET_CLI_TELEMETRY_OPTOUT
@@ -87,3 +90,11 @@ variables:
   value: 'true'
 - name: NuGetAudit
   value: 'false'
+# Run MSBuild in multithreaded mode (-mt) by default. An explicit -mt:false still turns it off.
+# Signing steps set this to '0'; see the dotnet_prepare_release stages and the macOS entitlements step.
+- name: MSBUILDENABLEMULTITHREADED
+  value: '1'
+# CodeQL fails the Kotlin build of tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle when the
+# Kotlin version is newer than the CodeQL release supports. We don't need Kotlin analyzed.
+- name: CODEQL_EXTRACTOR_JAVA_AGENT_DISABLE_KOTLIN
+  value: 'true'

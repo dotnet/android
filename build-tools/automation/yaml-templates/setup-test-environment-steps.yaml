@@ -11,6 +11,10 @@ parameters:
   installApkDiff: true
   androidSdkPlatforms: $(DefaultTestSdkPlatforms)
   use1ESTemplate: true
+  # Set to false for jobs that never boot an emulator; skips the emulator and system image archives
+  installEmulator: true
+  # Set to false on persistent agents (e.g. AcesShared) that keep $HOME/android-archives between runs
+  useAndroidArchivesCache: true
 
 steps:
 - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
@@ -35,6 +39,8 @@ steps:
   parameters:
     xaSourcePath: ${{ parameters.xaSourcePath }}
     condition: and(succeeded(), eq(variables['agent.os'], 'Darwin'))
+    useCache: ${{ parameters.useAndroidArchivesCache }}
+    scope: test-emulator-${{ parameters.installEmulator }}
 
 - pwsh: |
     & "${{ parameters.xaSourcePath }}/eng/install-dotnet.ps1" -configuration ${{ parameters.configuration }}
@@ -72,6 +78,9 @@ steps:
     retryCountOnTaskFailure: 2
     env:
       AndroidSdkPlatforms: ${{ parameters.androidSdkPlatforms }}
+      # Test agents use a pre-built SDK, so they do not need the docs, m2repository, and sources archives
+      AndroidSdkInstallBuildDependencies: false
+      AndroidSdkInstallEmulator: ${{ parameters.installEmulator }}
 
 # Download and install .NET nupkgs
 - task: DownloadPipelineArtifact@2
@@ -79,11 +88,6 @@ steps:
     artifactName: $(NuGetArtifactName)
     downloadPath: ${{ parameters.xaSourcePath }}/bin/Build${{ parameters.configuration }}/nuget-unsigned
 
-- task: DownloadPipelineArtifact@2
-  inputs:
-    artifactName: $(LinuxNuGetArtifactName)
-    downloadPath: ${{ parameters.xaSourcePath }}/bin/Build${{ parameters.configuration }}/nuget-unsigned
-  condition: and(succeeded(), eq(variables['agent.os'], 'Linux'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:

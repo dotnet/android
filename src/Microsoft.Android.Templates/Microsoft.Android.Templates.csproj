@@ -2,8 +2,6 @@
 
   <PropertyGroup>
     <TargetFramework>$(DotNetTargetFramework)</TargetFramework>
-    <LangVersion>preview</LangVersion>
-    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <PackageType>Template</PackageType>
     <PackageId>Microsoft.Android.Templates</PackageId>
     <Title>.NET for Android Templates</Title>
@@ -31,5 +29,29 @@
   <ItemGroup Condition=" '$(LocalizeTemplates)' == 'true' ">
     <PackageReference Include="Microsoft.TemplateEngine.Authoring.Tasks" Version="$(MicrosoftTemplateEngineAuthoringTasksPackageVersion)" PrivateAssets="all" IsImplicitlyDefined="true" />
   </ItemGroup>
+
+  <UsingTask AssemblyFile="$(PrepTasksAssembly)" TaskName="Xamarin.Android.BuildTools.PrepTasks.ReplaceFileContents" TaskFactory="TaskHostFactory" Runtime="NET" />
+
+  <!-- Projects and file-based apps created from the templates reference the Microsoft.Android NuGet with the version of the templates. -->
+  <Target Name="_ReplaceMicrosoftAndroidPackageVersion"
+      BeforeTargets="_GetPackageFiles"
+      DependsOnTargets="_GetDefaultPackageVersion">
+    <ItemGroup>
+      <_TemplateFile Include="@(Content)" Condition=" '%(Extension)' == '.csproj' or '%(Extension)' == '.cs' ">
+        <ReplacedPath>$(IntermediateOutputPath)templates\%(Identity)</ReplacedPath>
+        <PackagePath>content\%(RelativeDir)</PackagePath>
+      </_TemplateFile>
+    </ItemGroup>
+    <MakeDir Directories="@(_TemplateFile->'%(ReplacedPath)'->'%(RootDir)%(Directory)')" />
+    <ReplaceFileContents
+        SourceFile="%(_TemplateFile.Identity)"
+        DestinationFile="%(_TemplateFile.ReplacedPath)"
+        Replacements="MICROSOFT_ANDROID_PACKAGE_VERSION=$(PackageVersion)"
+    />
+    <ItemGroup>
+      <Content Remove="@(_TemplateFile)" />
+      <Content Include="@(_TemplateFile->'%(ReplacedPath)')" />
+    </ItemGroup>
+  </Target>
 
 </Project>

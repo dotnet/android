@@ -77,6 +77,12 @@ namespace Java.InteropTests
 				result = manager.GetType (signature);
 			}
 
+			// CoreCLR and NativeAOT share a GC whose GetAllocatedBytesForCurrentThread subtracts
+			// the unused tail of the thread's allocation context. A concurrent background GC can
+			// void that context without accounting for the tail, inflating the counter even though
+			// this thread allocated nothing. A blocking GC retires the context first.
+			// See https://github.com/dotnet/android/issues/13726
+			GC.Collect (GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
 			long before = GC.GetAllocatedBytesForCurrentThread ();
 			for (int i = 0; i < iterationCount; i++) {
 				result = manager.GetType (signature);
@@ -153,7 +159,7 @@ namespace Java.InteropTests
 			cache [jniName] = new object ();
 			try {
 				var exception = Assert.ThrowsExactly<InvalidOperationException> (() => instance.TryGetTargetType (jniName, out _));
-				StringAssert.Contains (exception?.Message, "Unexpected JNI proxy cache entry type");
+				Assert.Contains ("Unexpected JNI proxy cache entry type", exception?.Message);
 			} finally {
 				cache.TryRemove (jniName, out _);
 			}
@@ -473,16 +479,16 @@ namespace Java.InteropTests
 		public void BuildRuntimeArrayTypes_ReferenceLeaf_ReturnsProxyContract ()
 		{
 			var rank1 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (Java.Lang.Object), rank: 1);
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				new [] {
 					typeof (JavaObjectArray<Java.Lang.Object>),
 					typeof (Java.Interop.JavaArray<Java.Lang.Object>),
 					typeof (Java.Lang.Object[]),
 				},
-				rank1.ToArray ());
+				rank1.ToArray (), SequenceOrder.InAnyOrder);
 
 			var rank2 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (Java.Lang.Object), rank: 2);
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				new [] {
 					typeof (JavaObjectArray<JavaObjectArray<Java.Lang.Object>>),
 					typeof (JavaObjectArray<Java.Lang.Object>[]),
@@ -491,24 +497,24 @@ namespace Java.InteropTests
 					typeof (JavaObjectArray<Java.Lang.Object[]>),
 					typeof (Java.Lang.Object[][]),
 				},
-				rank2.ToArray ());
+				rank2.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
 		public void BuildRuntimeArrayTypes_PrimitiveLeaf_ReturnsProxyContract ()
 		{
 			var rank1 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (sbyte), rank: 1);
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				new [] {
 					typeof (sbyte[]),
 					typeof (Java.Interop.JavaArray<sbyte>),
 					typeof (JavaPrimitiveArray<sbyte>),
 					typeof (JavaSByteArray),
 				},
-				rank1.ToArray ());
+				rank1.ToArray (), SequenceOrder.InAnyOrder);
 
 			var rank2 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (sbyte), rank: 2);
-			CollectionAssert.AreEquivalent (
+			Assert.AreSequenceEqual (
 				new [] {
 					typeof (JavaObjectArray<sbyte[]>),
 					typeof (sbyte[][]),
@@ -519,7 +525,7 @@ namespace Java.InteropTests
 					typeof (JavaObjectArray<JavaSByteArray>),
 					typeof (JavaSByteArray[]),
 				},
-				rank2.ToArray ());
+				rank2.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		[TestMethod]
@@ -528,10 +534,10 @@ namespace Java.InteropTests
 			// Nullable primitives have no array proxy and no AOT-safe Java.Interop array wrapper, so the
 			// fallback returns just the exact rooted vector (int?[]) rather than an unrooted value generic.
 			var rank1 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (int?), rank: 1);
-			CollectionAssert.AreEquivalent (new [] { typeof (int?[]) }, rank1.ToArray ());
+			Assert.AreSequenceEqual (new [] { typeof (int?[]) }, rank1.ToArray (), SequenceOrder.InAnyOrder);
 
 			var rank2 = TrimmableTypeMapTypeManager.BuildRuntimeArrayTypes (typeof (int?), rank: 2);
-			CollectionAssert.AreEquivalent (new [] { typeof (int?[][]) }, rank2.ToArray ());
+			Assert.AreSequenceEqual (new [] { typeof (int?[][]) }, rank2.ToArray (), SequenceOrder.InAnyOrder);
 		}
 
 		static ConcurrentDictionary<Type, JavaPeerProxy> GetProxyCache (TrimmableTypeMap instance)
@@ -577,10 +583,13 @@ namespace Java.InteropTests
 
 		static IntPtr noPinActionPointer;
 
-		static unsafe void NoPinActionHelper (int depth, Action action)
+		static void NoPinActionHelper (int depth, Action action)
 		{
-			int* values = stackalloc int [20];
-			noPinActionPointer = new IntPtr (values);
+			// SAFETY: Only the address is retained for conservative-stack testing; it is never dereferenced.
+			unsafe {
+				int* values = stackalloc int [20];
+				noPinActionPointer = new IntPtr (values);
+			}
 
 			if (depth <= 0) {
 				new object ();
@@ -603,8 +612,51 @@ namespace Java.InteropTests
 
 		class OpenT<T> { }
 		class OpenT2<T1, T2> { }
+		class DerivedOpenT<T> : OpenT<T> { }
 		class ClosedOfIntOpenT : OpenT<int> { }
 		class DeepClosedOfOpenT : ClosedOfIntOpenT { }
+
+		[TestMethod]
+		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
+		public void TryGetProxy_GenericAlias_PrefersExactTarget ()
+		{
+			var typeMap = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> {
+					["base"] = typeof (BaseGenericAliasProxy),
+					["derived"] = typeof (DerivedGenericAliasProxy),
+				},
+				new Dictionary<Type, Type> {
+					[typeof (DerivedOpenT<>)] = typeof (GenericAliasHolder),
+				});
+
+			Assert.IsTrue (typeMap.TryGetProxy (typeof (DerivedOpenT<>), out var proxy));
+			Assert.IsInstanceOfType<DerivedGenericAliasProxy> (proxy);
+		}
+
+		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
+		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
+		[TestCategory ("NativeAOTTrimmable")]
+		public void JniProxyCacheBuilder_PrefersNonGenericAcrossUniverses (bool reverseOrder)
+		{
+			var genericUniverse = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> { ["test"] = typeof (BaseGenericAliasProxy) },
+				new Dictionary<Type, Type> ());
+			var nonGenericUniverse = new SingleUniverseTypeMap (
+				new Dictionary<string, Type> { ["test"] = typeof (NonGenericAliasProxy) },
+				new Dictionary<Type, Type> ());
+			var typeMap = new AggregateTypeMap (reverseOrder
+				? [nonGenericUniverse, genericUniverse]
+				: [genericUniverse, nonGenericUniverse]);
+			var builder = new JniProxyCacheBuilder ();
+			typeMap.CollectProxyTypes ("test", ref builder);
+			var proxies = TrimmableTypeMap.GetProxyArrayCacheEntry (builder.Build ());
+
+			Assert.AreEqual (2, proxies.Length, "Both bindings must remain available.");
+			Assert.AreEqual (typeof (object), proxies [0].TargetType, "Untyped lookup must not select an open generic.");
+			Assert.AreEqual (typeof (OpenT<>), proxies [1].TargetType, "Closed-generic lookup still needs its proxy.");
+		}
 
 		[TestMethod]
 		public void TargetTypeMatches_DirectAssignable_ReturnsTrue ()
@@ -646,6 +698,33 @@ namespace Java.InteropTests
 		public void TargetTypeMatches_UnrelatedNonGeneric_ReturnsFalse ()
 		{
 			Assert.IsFalse (TrimmableTypeMap.TargetTypeMatches (typeof (string), typeof (int)));
+		}
+
+		[JavaPeerAliases ("base", "derived")]
+		sealed class GenericAliasHolder { }
+
+		[BaseGenericAliasProxy]
+		sealed class BaseGenericAliasProxy : JavaPeerProxy
+		{
+			public BaseGenericAliasProxy () : base ("test", typeof (OpenT<>)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
+		}
+
+		[DerivedGenericAliasProxy]
+		sealed class DerivedGenericAliasProxy : JavaPeerProxy
+		{
+			public DerivedGenericAliasProxy () : base ("test", typeof (DerivedOpenT<>)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
+		}
+
+		[NonGenericAliasProxy]
+		sealed class NonGenericAliasProxy : JavaPeerProxy
+		{
+			public NonGenericAliasProxy () : base ("test", typeof (object)) { }
+
+			public override IJavaPeerable? CreateInstance (IntPtr handle, JniHandleOwnership transfer) => null;
 		}
 	}
 

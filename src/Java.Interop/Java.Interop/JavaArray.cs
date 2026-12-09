@@ -5,7 +5,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 
 namespace Java.Interop
@@ -31,7 +30,11 @@ namespace Java.Interop
 		}
 
 		public int Length {
-			get {return JniEnvironment.Arrays.GetArrayLength (PeerReference);}
+			get {
+				int length = JniEnvironment.Arrays.GetArrayLength (PeerReference);
+				GC.KeepAlive (this);
+				return length;
+			}
 		}
 
 		[MaybeNull]
@@ -108,7 +111,7 @@ namespace Java.Interop
 			ArgumentNullException.ThrowIfNull (value);
 			if (value is IList<T> list)
 				return list;
-			return value.ToList ();
+			return new List<T> (value);
 		}
 
 		internal IList<T> ToTargetType (Type? targetType, bool dispose)
@@ -314,16 +317,20 @@ namespace Java.Interop
 		void* elements;
 		int elementCount;
 		int sizeOfElement;
+		IJavaPeerable? owner;
 
 		/// <safety>
-		/// Supply a live JNI acquisition with a non-negative count within its extent and the matching
-		/// primitive element size; only null is checked. Keep its Java reference valid through release,
-		/// use this owner for release, and exclude conflicting alias access or concurrent disposal.
-		/// JNI operations require a thread attached to the same JVM. On construction failure,
-		/// the caller remains responsible for the acquisition.
+		/// Supply a live JNI acquisition with a non-negative count within its extent, the matching
+		/// primitive element size, and its owning peer wrapper; only null is checked. Keep the Java
+		/// array peer valid (not disposed externally) through release, use this owner for release,
+		/// and exclude conflicting alias access or concurrent disposal. This owner roots
+		/// <paramref name="owner"/> until <see cref="Release"/> succeeds. JNI operations require a
+		/// thread attached to the same JVM. On construction failure, the caller remains responsible
+		/// for the acquisition.
 		/// </safety>
-		internal unsafe JniArrayElements (void* elements, int elementCount, int sizeOfElement)
+		internal unsafe JniArrayElements (void* elements, int elementCount, int sizeOfElement, IJavaPeerable owner)
 		{
+			ArgumentNullException.ThrowIfNull (owner);
 			unsafe {
 				// SAFETY: The caller supplies the JNI extent and ABI; only the address is checked and stored.
 				if (elements == null)
@@ -332,6 +339,7 @@ namespace Java.Interop
 			}
 			this.elementCount = elementCount;
 			this.sizeOfElement = sizeOfElement;
+			this.owner = owner;
 		}
 
 		// SAFETY: Sentinel comparison does not read the buffer.
@@ -363,16 +371,26 @@ namespace Java.Interop
 
 		public void CopyToJava ()
 		{
-			Synchronize (JniReleaseArrayElementsMode.Commit);
+			try {
+				Synchronize (JniReleaseArrayElementsMode.Commit);
+			} finally {
+				GC.KeepAlive (owner);
+			}
 		}
 
 		public void Release (JniReleaseArrayElementsMode releaseMode)
 		{
 			ObjectDisposedException.ThrowIf (IsDisposed, this);
-			Synchronize (releaseMode);
-			unsafe {
-				// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
-				elements = null;
+			var owner = this.owner;
+			try {
+				Synchronize (releaseMode);
+				unsafe {
+					// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
+					elements = null;
+				}
+				this.owner = null;
+			} finally {
+				GC.KeepAlive (owner);
 			}
 		}
 
@@ -438,9 +456,18 @@ namespace Java.Interop
 
 		internal static T[] ToArray (IEnumerable<T> value)
 		{
+			ArgumentNullException.ThrowIfNull (value, "source");
 			if (value is T [] array)
 				return array;
-			return value.ToArray ();
+			if (value is ICollection<T> collection) {
+				int count = collection.Count;
+				if (count == 0)
+					return [];
+				var result = new T [count];
+				collection.CopyTo (result, 0);
+				return result;
+			}
+			return new List<T> (value).ToArray ();
 		}
 	}
 }

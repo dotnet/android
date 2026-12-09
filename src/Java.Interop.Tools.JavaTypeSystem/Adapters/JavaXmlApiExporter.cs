@@ -86,6 +86,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (cls.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
+			WriteKotlinAttributes (writer, cls.PropertyBag);
 
 			SaveTypeParameters (cls.TypeParameters, writer);
 
@@ -321,6 +322,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (m.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
+			if (m.PropertyBag.TryGetValue ("managedName", out var managedName))
+				writer.WriteAttributeString ("managedName", managedName);
+			WriteKotlinAttributes (writer, m.PropertyBag);
 
 			if (notNull.GetValueOrDefault () && !(m is JavaFieldModel))
 				writer.WriteAttributeString (m is JavaFieldModel ? "not-null" : "return-not-null", "true");
@@ -337,6 +341,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 
 					if (p.IsNotNull == true)
 						writer.WriteAttributeString ("not-null", "true");
+					WriteKotlinAttributes (writer, p.PropertyBag);
 
 					WriteFullEndElement (writer);
 				}
@@ -352,6 +357,13 @@ namespace Java.Interop.Tools.JavaTypeSystem
 			}
 
 			WriteFullEndElement (writer);
+		}
+
+		static void WriteKotlinAttributes (XmlWriter writer, Dictionary<string, string> bag)
+		{
+			foreach (var attribute in bag)
+				if (JavaXmlApiImporter.IsKotlinAttribute (attribute.Key))
+					writer.WriteAttributeString (attribute.Key, attribute.Value);
 		}
 
 		static void WriteFullEndElement (XmlWriter writer) => writer.WriteEndElement ();

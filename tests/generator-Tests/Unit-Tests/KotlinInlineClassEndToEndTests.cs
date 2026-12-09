@@ -1,78 +1,79 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Java.Interop.Tools.Generator;
 using MonoDroid.Generation;
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tools.Bytecode;
 
 namespace generatortests
 {
 	// dotnet/java-interop#1431 (Phase 2): end-to-end test that drives real
 	// Kotlin .class files (compiled by tests/Xamarin.Android.Tools.Bytecode-Tests/
-	// kotlin-gradle/) through KotlinFixups -> XmlClassDeclarationBuilder ->
+	// kotlin-gradle/) through KotlinFixups -> XmlClassDeclarationBuilder -> JavaTypeSystem adjuster ->
 	// XmlApiImporter -> JavaInteropCodeGenerator and asserts the projected C#
 	// output uses the generated `readonly partial struct` wrapper types in
 	// method signatures while keeping the JNI marshaling on the underlying
 	// primitive.
-	[TestFixture]
+	[TestClassAttribute]
 	public class KotlinInlineClassEndToEndTests
 	{
-		[Test]
+		[TestMethodAttribute]
 		public void GeneratorProjectsRealKotlinInlineClassesAsStructs ()
 		{
 			var apiXml = BuildApiXmlFromKotlinFixture ();
 
 			// Sanity: api.xml carries the Phase 2 attributes class-parse emits.
-			StringAssert.Contains ("kotlin-inline-class=\"true\"", apiXml);
-			StringAssert.Contains ("kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"", apiXml);
-			StringAssert.Contains ("kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"", apiXml);
+			Assert.Contains ("kotlin-inline-class=\"true\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-jni-type=\"Lxat/bytecode/tests/MyColor;\"", apiXml);
+			Assert.Contains ("kotlin-inline-class-return-jni-type=\"Lxat/bytecode/tests/MyDp;\"", apiXml);
 
-			var output = GenerateCSharp (apiXml, out var gens);
+			var (output, gens) = GenerateCSharp (apiXml);
 
 			// MyColor / MyAlpha / MyDp must be projected as readonly partial structs.
-			StringAssert.Contains ("readonly partial struct MyColor", output);
-			StringAssert.Contains ("readonly partial struct MyAlpha", output);
-			StringAssert.Contains ("readonly partial struct MyDp", output);
+			Assert.Contains ("readonly partial struct MyColor", output);
+			Assert.Contains ("readonly partial struct MyAlpha", output);
+			Assert.Contains ("readonly partial struct MyDp", output);
 
 			// Underlying-primitive marshaling: MyColor/MyAlpha back J (long),
 			// MyDp backs F (float).
-			StringAssert.Contains ("public static implicit operator long (MyColor", output);
-			StringAssert.Contains ("public static implicit operator MyColor (long", output);
-			StringAssert.Contains ("public static implicit operator float (MyDp", output);
-			StringAssert.Contains ("public static implicit operator MyDp (float", output);
+			Assert.Contains ("public static implicit operator long (MyColor", output);
+			Assert.Contains ("public static implicit operator MyColor (long", output);
+			Assert.Contains ("public static implicit operator float (MyDp", output);
 
 			// Widgets.tint(MyColor) / tint(MyAlpha) / tint(MyDp) overloads must
 			// project the inline-class param in the C# signature. The Kotlin
 			// compiler mangles the JVM names for inline-class binary compat
 			// (e.g. `tint-Rn_QMJI`); we recover the unmangled name so they
 			// emit as plain C# overloads distinguished by struct type.
-			StringAssert.Contains ("Tint (Xat.Bytecode.Tests.MyColor color)", output);
-			StringAssert.Contains ("Tint (Xat.Bytecode.Tests.MyAlpha alpha)", output);
-			StringAssert.Contains ("Tint (Xat.Bytecode.Tests.MyDp dp)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyColor color)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyAlpha alpha)", output);
+			Assert.Contains ("Tint (Xat.Bytecode.Tests.MyDp dp)", output);
 
 			// Widgets.pad(MyDp): MyDp -> the return type uses MyDp.
-			StringAssert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)", output);
-			StringAssert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyDp Pad (Xat.Bytecode.Tests.MyDp dp1, Xat.Bytecode.Tests.MyDp dp2)", output);
 
 			// Widgets.tintColor: MyColor -> a Kotlin `var` typed as an inline
 			// class projects as a C# property typed as the wrapper struct, with
 			// the getter/setter still marshaling the underlying primitive (long)
 			// across JNI. This exercises the KotlinFixups.FixupProperty path.
-			StringAssert.Contains ("Xat.Bytecode.Tests.MyColor TintColor", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor TintColor", output);
 
 			// And the JVM-mangled hash-suffix names must NOT leak into the
 			// generated C# (regression guard for the unmangling path).
-			StringAssert.DoesNotContain ("Tint_", output);
-			StringAssert.DoesNotContain ("Pad_", output);
+			Assert.DoesNotContain ("Tint_", output, StringComparison.Ordinal);
+			Assert.DoesNotContain ("Pad_", output, StringComparison.Ordinal);
 
 			// And no `Java.Lang.Object`-derived peer class for the inline classes
 			// (the wrapper struct fully replaces the peer-class binding).
-			StringAssert.DoesNotContain ("public partial class MyColor", output);
-			StringAssert.DoesNotContain ("public partial class MyAlpha", output);
-			StringAssert.DoesNotContain ("public partial class MyDp", output);
+			Assert.DoesNotContain ("public partial class MyColor", output, StringComparison.Ordinal);
+			Assert.DoesNotContain ("public partial class MyAlpha", output, StringComparison.Ordinal);
+			Assert.DoesNotContain ("public partial class MyDp", output, StringComparison.Ordinal);
 
 			// All three inline classes survived as ClassGen entries with the
 			// IsKotlinInlineClass flag set.
@@ -80,17 +81,160 @@ namespace generatortests
 				$"Expected at least 3 inline-class ClassGens, generator output was:\n{output}");
 		}
 
-		// Run the four kotlin-gradle .class files through KotlinFixups and
+		[TestMethodAttribute]
+		public void GeneratorMarshalsBoxedKotlinInlineClasses ()
+		{
+			var output = GenerateCSharp (BuildApiXmlFromKotlinFixture (), nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("\"box-impl\", \"(J)Lxat/bytecode/tests/MyColor;\"", output);
+			Assert.Contains ("\"unbox-impl\", \"()J\"", output);
+
+			// Only MyDp has an `init` block, so only its constructor calls `constructor-impl`,
+			// and its conversion from the primitive is explicit.
+			Assert.Contains ("public MyDp (float value) { Value = ConstructorImpl (value); }", output);
+			Assert.Contains ("\"constructor-impl\", \"(F)F\"", output);
+			Assert.Contains ("public static explicit operator MyDp (float value)", output);
+			Assert.Contains ("public MyColor (long value) { Value = value; }", output);
+			Assert.DoesNotContain ("\"constructor-impl\", \"(J)J\"", output);
+
+			// Values from Java skip the `init` block, which Kotlin already ran.
+			Assert.Contains ("return Xat.Bytecode.Tests.MyDp.FromJniValue (__rm);", output);
+
+			// Kotlin `MyColor?` is passed boxed.
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor? MaybeColor (Xat.Bytecode.Tests.MyColor? color)", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor.ToLocalJniHandle (color)", output);
+			Assert.DoesNotContain ("color!", output);
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor.FromJniHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef);", output);
+
+			// Java calls back into C# with a boxed value.
+			Assert.Contains ("Xat.Bytecode.Tests.MyColor.ToLocalJniHandle (__this.OnColor (color))", output);
+			Assert.Contains ("var dp = Xat.Bytecode.Tests.MyDp.FromJniValue (native_dp);", output);
+			Assert.Contains ("return __this.OnDp (dp);", output);
+
+			Assert.Contains ("IList<Xat.Bytecode.Tests.MyColor> Colors (System.Collections.Generic.IList<Xat.Bytecode.Tests.MyColor> colors)", output);
+			Assert.Contains ("MyColor.ToLocalJniListHandle (colors)", output);
+			Assert.Contains ("MyColor.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
+
+			// @JvmName: C# uses the Kotlin name, and JNI uses the @JvmName.
+			Assert.MatchesRegex (@"Register \(""computeUInt"", ""\(I\)V"", """"\)\]\s+public void Compute \(uint x\)", output);
+			Assert.MatchesRegex (@"Register \(""compute"", ""\(I\)V"", """"\)\]\s+public void Compute \(int x\)", output);
+			Assert.MatchesRegex (@"Register \(""tintColor"", ""\(J\)V"", """"\)\]\s+public void TintWith \(Xat.Bytecode.Tests.MyColor color\)", output);
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorMarshalsValueClassLists ()
+		{
+			var api = BuildApiXmlFromKotlinFixture ("ListItem.class", "ValueClassLists.class", "ValueClassListCallback.class");
+			var output = GenerateCSharp (api, nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("IList<Xat.Bytecode.Tests.ListItem> Echo (System.Collections.Generic.IList<Xat.Bytecode.Tests.ListItem>", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (values)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef)", output);
+			Assert.Contains ("ListItem.FromJniListHandle (native_values, JniHandleOwnership.DoNotTransfer)", output);
+			Assert.Contains ("ListItem.ToLocalJniListHandle (__this.Echo (", output);
+			Assert.Contains ("IList<System.Collections.Generic.IList<Java.Lang.Object>> Nested", output);
+			Assert.Contains ("IList<Java.Lang.Object>[] Array", output);
+			Assert.Contains ("ICollection<Java.Lang.Object> Collection", output);
+			AssertCompiles ("delegate global::System.IntPtr _JniMarshal_PPL_L (global::System.IntPtr env, global::System.IntPtr self, global::System.IntPtr values);\n" + output, "Xat.Bytecode.Tests");
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorHandlesNestedFieldAndArrayKotlinInlineClasses ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Outer' static='false' visibility='public' jni-signature='Lcom/example/Outer;'>
+				      <field deprecated='not deprecated' final='false' name='color' jni-signature='Lcom/example/Outer$Inner;' static='false' transient='false' type='com.example.Outer.Inner' visibility='public' volatile='false' />
+				      <method abstract='false' deprecated='not deprecated' final='true' name='maybe' jni-signature='(Lcom/example/Outer$Inner;)Lcom/example/Outer$Inner;' native='false' return='com.example.Outer.Inner' jni-return='Lcom/example/Outer$Inner;' static='false' synchronized='false' visibility='public'>
+				        <parameter name='value' type='com.example.Outer.Inner' jni-type='Lcom/example/Outer$Inner;' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='all' jni-signature='([Lcom/example/Outer$Inner;)V' native='false' return='void' jni-return='V' static='false' synchronized='false' visibility='public'>
+				        <parameter name='values' type='com.example.Outer.Inner[]' jni-type='[Lcom/example/Outer$Inner;' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='unsigned' jni-signature='()I' native='false' return='uint' jni-return='I' static='false' synchronized='false' visibility='public' kotlin-inline-class-return-jni-type='Lcom/example/Outer$Inner;' />
+				      <method abstract='false' deprecated='not deprecated' final='true' name='companion' jni-signature='()Lcom/example/Outer$Inner$Companion;' native='false' return='com.example.Outer.Inner.Companion' jni-return='Lcom/example/Outer$Inner$Companion;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Outer.Inner' static='true' visibility='public' jni-signature='Lcom/example/Outer$Inner;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Outer.Inner.Companion' static='true' visibility='public' jni-signature='Lcom/example/Outer$Inner$Companion;' />
+				  </package>
+				</api>
+				""", nullableReferenceTypes: true).Output;
+
+			// A nested value class is a struct too.
+			Assert.Contains ("readonly partial struct Inner", output);
+			Assert.Contains ("Com.Example.Outer.Inner? Maybe (Com.Example.Outer.Inner? value)", output);
+
+			// A Java field of a value-class type is marshaled through the boxing helpers.
+			Assert.Contains ("Com.Example.Outer.Inner.FromJniHandle (__v.Handle, JniHandleOwnership.TransferLocalRef);", output);
+			Assert.DoesNotContain ("GetObject<Com.Example.Outer.Inner>", output);
+
+			// Arrays of value classes can't be marshaled, so the member is skipped.
+			Assert.DoesNotContain (" All (", output);
+
+			// A `uint` (for example from Metadata.xml) is not the struct's `int`, so it is not projected.
+			Assert.Contains ("uint Unsigned ()", output);
+
+			// The struct writer emits no nested types, so members that use them are skipped.
+			Assert.DoesNotContain ("Companion", output);
+
+			AssertCompiles (output);
+		}
+
+		[TestMethodAttribute]
+		public void GeneratorFallsBackWhenKotlinInlineClassCannotBeProjected ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Value' static='false' visibility='public' jni-signature='Lcom/example/Value;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Color' static='false' visibility='public' jni-signature='Lcom/example/Color;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Alpha' static='false' visibility='public' jni-signature='Lcom/example/Alpha;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Widgets' static='false' visibility='public' jni-signature='Lcom/example/Widgets;'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='tint-aaaaaaa' jni-signature='(J)V' native='false' return='void' jni-return='V' static='false' synchronized='false' visibility='public'>
+				        <parameter name='color' type='long' jni-type='J' kotlin-inline-class-jni-type='Lcom/example/Color;' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='tint-bbbbbbb' jni-signature='(J)V' native='false' return='void' jni-return='V' static='false' synchronized='false' visibility='public'>
+				        <parameter name='alpha' type='long' jni-type='J' kotlin-inline-class-jni-type='Lcom/example/Alpha;' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""", nullableReferenceTypes: true).Output;
+
+			// A struct named `Value` cannot have a `Value` field (CS0542), so it stays a class.
+			Assert.Contains ("public sealed partial class Value", output);
+
+			// `Color` and `Alpha` are classes, as from an older binding, so the parameters stay
+			// `long`, and the colliding mangled overload is removed as without value classes.
+			Assert.AreEqual (1, Regex.Matches (output, @"void Tint \(long").Count, output);
+
+			AssertCompiles (output);
+		}
+
+		// The test output has no file headers, so add what generated files start with.
+		internal static void AssertCompiles (string output, string ns = "Com.Example")
+		{
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace " + ns + " {\n" + output + "\n}";
+			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
+			Assert.IsFalse (hasErrors, errors);
+		}
+
+		// Run the kotlin-gradle .class files through KotlinFixups and
 		// XmlClassDeclarationBuilder to produce the same api.xml the generator
 		// would normally consume off disk.
 		static string BuildApiXmlFromKotlinFixture ()
+			=> BuildApiXmlFromKotlinFixture ("MyColor.class", "MyAlpha.class", "MyDp.class", "Widgets.class", "ColorCallback.class");
+
+		internal static string BuildApiXmlFromKotlinFixture (params string [] resources)
 		{
-			var classes = new List<ClassFile> {
-				LoadClassFile ("MyColor.class"),
-				LoadClassFile ("MyAlpha.class"),
-				LoadClassFile ("MyDp.class"),
-				LoadClassFile ("Widgets.class"),
-			};
+			var classes = resources.Select (LoadClassFile).ToList ();
 			Xamarin.Android.Tools.Bytecode.KotlinFixups.Fixup (classes);
 
 			var classPath = new ClassPath { ApiSource = "class-parse" };
@@ -109,7 +253,42 @@ namespace generatortests
 				"<package name='java.lang' jni-name='java/lang'>" +
 				"<class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />" +
 				"</package>"));
-			return doc.ToString ();
+
+			// Like CodeGenerator, run class-parse output through the JavaTypeSystem adjuster.
+			// These reference types come from the reference API and assemblies in a real build.
+			var references = Java.Interop.Tools.JavaTypeSystem.JavaXmlApiImporter.ParseString (
+				"<api><package name='java.lang' jni-name='java/lang'>" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />" +
+				"<interface deprecated='not deprecated' name='CharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Integer' static='false' visibility='public' jni-signature='Ljava/lang/Integer;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='StringBuilder' static='false' visibility='public' jni-signature='Ljava/lang/StringBuilder;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Long' static='false' visibility='public' jni-signature='Ljava/lang/Long;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Boolean' static='false' visibility='public' jni-signature='Ljava/lang/Boolean;' />" +
+				"</package><package name='kotlin.jvm.functions' jni-name='kotlin/jvm/functions'>" +
+				"<interface deprecated='not deprecated' name='Function0' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function0;'><typeParameters><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function1' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function1;'><typeParameters><typeParameter name='P1' /><typeParameter name='R' /></typeParameters></interface>" +
+				"<interface deprecated='not deprecated' name='Function2' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function2;'><typeParameters><typeParameter name='P1' /><typeParameter name='P2' /><typeParameter name='R' /></typeParameters></interface>" +
+				"</package><package name='java.util' jni-name='java/util'>" +
+				"<interface deprecated='not deprecated' name='List' static='false' visibility='public' jni-signature='Ljava/util/List;'>" +
+				"<typeParameters><typeParameter name='E' /></typeParameters>" +
+				"</interface>" +
+				"<interface deprecated='not deprecated' name='Collection' static='false' visibility='public' jni-signature='Ljava/util/Collection;'>" +
+				"<typeParameters><typeParameter name='E' /></typeParameters>" +
+				"</interface></package><package name='kotlin' jni-name='kotlin'>" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' />" +
+				"</package><package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
+				"<interface deprecated='not deprecated' name='Continuation' static='false' visibility='public' jni-signature='Lkotlin/coroutines/Continuation;'>" +
+				"<typeParameters><typeParameter name='T' /></typeParameters>" +
+				"</interface></package></api>");
+			var types = new Java.Interop.Tools.JavaTypeSystem.Models.JavaTypeCollection ();
+			foreach (var reference in references.TypesFlattened.Values)
+				types.AddReferencedType (reference);
+			Java.Interop.Tools.JavaTypeSystem.JavaXmlApiImporter.ParseString (doc.ToString (), types);
+			types.ResolveCollection ();
+			var adjusted = new StringWriter ();
+			using (var xw = System.Xml.XmlWriter.Create (adjusted))
+				Java.Interop.Tools.JavaTypeSystem.JavaXmlApiExporter.Save (types, xw);
+			return adjusted.ToString ();
 		}
 
 		static ClassFile LoadClassFile (string resource)
@@ -124,18 +303,28 @@ namespace generatortests
 
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
-		static string GenerateCSharp (string apiXml, out List<GenBase> gens)
+		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null)
 		{
-			var options = new CodeGenerationOptions ();
+			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
+			if (shippedApi != null)
+				options.CompatibilityApi = new ShippedApi (shippedApi);
 			var sb = new System.Text.StringBuilder ();
 			var writer = new StringWriter (sb);
 			var generator = new JavaInteropCodeGenerator (writer, options);
 
 			var doc = XDocument.Parse (apiXml);
-			gens = XmlApiImporter.Parse (doc, options);
+			var gens = XmlApiImporter.Parse (doc, options);
 
-			foreach (var gen in gens)
+			// Like CodeGenerator.AddTypeToTable, include nested types.
+			void AddType (GenBase gen)
+			{
 				options.SymbolTable.AddType (gen);
+				foreach (var nested in gen.NestedTypes)
+					AddType (nested);
+			}
+			foreach (var gen in gens)
+				AddType (gen);
 
 			foreach (var gen in gens)
 				gen.FixupAccessModifiers (options);
@@ -146,7 +335,7 @@ namespace generatortests
 			// (including RemoveCollidingSiblings) before Validate. Without
 			// this, the test would mask the interaction between Phase 1's
 			// mangled-name dedup and Phase 2's inline-class projection.
-			Java.Interop.Tools.Generator.Transformation.KotlinFixups.Fixup (gens);
+			Java.Interop.Tools.Generator.Transformation.KotlinFixups.Fixup (gens, options);
 
 			foreach (var gen in gens)
 				gen.Validate (options, new GenericParameterDefinitionList (), generator.Context);
@@ -164,7 +353,7 @@ namespace generatortests
 				generator.Context.ContextTypes.Pop ();
 			}
 
-			return sb.ToString ();
+			return (sb.ToString (), gens);
 		}
 	}
 }

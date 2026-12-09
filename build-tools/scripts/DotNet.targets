@@ -9,7 +9,15 @@
     <MauiWorkloadToInstall Condition=" '$(MauiWorkloadToInstall)' == '' ">maui-android</MauiWorkloadToInstall>
   </PropertyGroup>
 
-  <Target Name="PrepareOpenJDK">
+  <Target Name="_AndroidBuildBootstrapTasks">
+    <!-- Downloads need BootstrapTasks even when CI invokes PrepareOpenJDK directly. -->
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(_Root)build-tools\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj&quot; -p:Configuration=$(Configuration) -bl:$(_BinlogPathPrefix)-bootstrap-tasks.binlog"
+        WorkingDirectory="$(_Root)"
+    />
+  </Target>
+
+  <Target Name="PrepareOpenJDK" DependsOnTargets="_AndroidBuildBootstrapTasks">
     <!-- Build out of process so NuGet-generated props are evaluated after restore. -->
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(_Root)src\openjdk\openjdk.csproj&quot; -p:Configuration=$(Configuration) -bl:$(_BinlogPathPrefix)-openjdk.binlog"
@@ -25,14 +33,19 @@
     <MSBuild Projects="$(_Root)build-tools\create-packs\Microsoft.Android.Sdk.proj" Targets="ConfigureLocalWorkload" />
   </Target>
 
-  <!-- Build Mono.Android.dll for additional API levels if necessary -->
+  <!-- Build Mono.Android.dll for additional API levels if necessary, in parallel -->
   <Target Name="BuildExtraApiLevels"
       Inputs="@(AndroidBuildApiLevel)"
-      Outputs="$(_MonoAndroidNETOutputRoot)%(AndroidBuildApiLevel.Identity)\Mono.Android.dll">
+      Outputs="@(AndroidBuildApiLevel->'$(_MonoAndroidNETOutputRoot)%(Identity)\Mono.Android.dll')">
+    <ItemGroup>
+      <_ExtraApiLevel Include="@(AndroidBuildApiLevel)" Exclude="$(AndroidApiLevel)" />
+      <_ExtraApiLevelProject Include="$(_Root)src\Mono.Android\Mono.Android.csproj" Condition=" '@(_ExtraApiLevel)' != '' ">
+        <AdditionalProperties>_BuildingExtraApiLevel=true;AndroidApiLevel=%(_ExtraApiLevel.Identity);AndroidPlatformId=%(_ExtraApiLevel.PlatformId);AndroidFrameworkVersion=%(_ExtraApiLevel.FrameworkVersion);IsUnstableVersion=%(_ExtraApiLevel.Unstable)</AdditionalProperties>
+      </_ExtraApiLevelProject>
+    </ItemGroup>
     <MSBuild
-         Condition=" '%(AndroidBuildApiLevel.Identity)' != '$(AndroidApiLevel)' "
-         Projects="$(_Root)src\Mono.Android\Mono.Android.csproj"
-         Properties="AndroidApiLevel=%(AndroidBuildApiLevel.Identity);AndroidPlatformId=%(AndroidBuildApiLevel.PlatformId);AndroidFrameworkVersion=%(AndroidBuildApiLevel.FrameworkVersion);IsUnstableVersion=%(AndroidBuildApiLevel.Unstable)"
+         Projects="@(_ExtraApiLevelProject)"
+         BuildInParallel="true"
     />
   </Target>
 

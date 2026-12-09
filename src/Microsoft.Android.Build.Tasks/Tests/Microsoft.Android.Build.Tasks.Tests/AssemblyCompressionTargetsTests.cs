@@ -3,18 +3,18 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
-using NUnit.Framework;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Build.Tests;
 
-[TestFixture]
-[Parallelizable (ParallelScope.Children)]
+[TestClass]
 public class AssemblyCompressionTargetsTests : BaseTest
 {
-	[TestCase ("none")]
-	[TestCase ("mixed")]
-	[TestCase ("all")]
-	[TestCase ("case-insensitive")]
+	[TestMethod]
+	[DataRow ("none")]
+	[DataRow ("mixed")]
+	[DataRow ("all")]
+	[DataRow ("case-insensitive")]
 	public void FailedAssembliesLoseOnlyCompressionMetadata (string failures)
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
@@ -70,7 +70,6 @@ public class AssemblyCompressionTargetsTests : BaseTest
 		var expected = assemblies.Select (assembly => string.Join ("|",
 			assembly.Group, assembly.Identity, failed.Contains (assembly) ? "" : "compressed/" + assembly.Identity,
 			assembly.Abi, assembly.Culture, assembly.DestinationSubPath, "preserved-" + assembly.Identity)).ToArray ();
-		CollectionAssert.AreEquivalent (expected, actual,
-			"Every input must appear exactly once in its original group, with only failed items losing CompressedAssembly.");
+		Assert.AreSequenceEqual (expected, actual, SequenceOrder.InAnyOrder, "Every input must appear exactly once in its original group, with only failed items losing CompressedAssembly.");
 	}
 }

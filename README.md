@@ -43,6 +43,21 @@ See the [.NET workload documentation][workload-documentation] for additional ins
 
 While no longer supported, Classic Xamarin.Android installers are still available [here](Documentation/previous-releases.md).
 
+# File-based apps
+
+With .NET 12, create and run a console-style Android app from a single C# file.
+File-based apps currently select the first available device without prompting;
+set the `Device` MSBuild property to an ADB serial to choose another device.
+
+```sh
+dotnet new android-console -n HelloAndroid
+dotnet run --file HelloAndroid.cs
+```
+
+For an in-process BenchmarkDotNet app, use `dotnet new android-benchmark -n Benchmarks`
+and `dotnet run --file Benchmarks.cs -c Release`. See the
+[Android benchmarks guide](tests/Android.Benchmarks/README.md#console-projects) for details.
+
 # Contributing
 
 If you are interested in fixing issues and contributing directly to the code base, please see the following:

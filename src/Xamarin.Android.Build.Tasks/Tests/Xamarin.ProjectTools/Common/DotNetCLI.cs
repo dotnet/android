@@ -24,6 +24,8 @@ namespace Xamarin.ProjectTools
 
 		readonly string projectOrSolution;
 
+		bool IsFileBasedApp => projectOrSolution.EndsWith (".cs", StringComparison.OrdinalIgnoreCase);
+
 		public DotNetCLI (string projectOrSolution)
 		{
 			this.projectOrSolution = projectOrSolution;
@@ -158,7 +160,7 @@ namespace Xamarin.ProjectTools
 			}
 		}
 
-		public bool New (string template, string output = null, bool noRestore = false, string framework = null)
+		public bool New (string template, string output = null, bool noRestore = false, string framework = null, string name = null)
 		{
 			Directory.CreateDirectory (ProjectDirectory);
 			var nugetConfig = Path.Combine (ProjectDirectory, "NuGet.config");
@@ -178,6 +180,10 @@ namespace Xamarin.ProjectTools
 				arguments.Add ("--framework");
 				arguments.Add (framework);
 			}
+			if (!string.IsNullOrEmpty (name)) {
+				arguments.Add ("--name");
+				arguments.Add ($"\"{name}\"");
+			}
 			return Execute (arguments.ToArray ());
 		}
 
@@ -192,6 +198,8 @@ namespace Xamarin.ProjectTools
 			var arguments = GetDefaultCommandLineArgs ("build", target, runtimeIdentifier, parameters, msbuildArguments);
 			return Execute (arguments.ToArray ());
 		}
+
+		public bool BuildFileBased () => Execute ("build", $"\"{projectOrSolution}\"");
 
 		public bool Pack (string target = null, string runtimeIdentifier = null, string [] parameters = null, string [] msbuildArguments = null)
 		{
@@ -249,6 +257,11 @@ namespace Xamarin.ProjectTools
 			}
 
 			return ExecuteProcess (arguments.ToArray ());
+		}
+
+		public Process StartFileBasedRun ()
+		{
+			return ExecuteProcess (["run", "--file", $"\"{projectOrSolution}\""], workingDirectory: ProjectDirectory);
 		}
 
 		/// <summary>
@@ -315,13 +328,17 @@ namespace Xamarin.ProjectTools
 			var arguments = new List<string> {
 				verb,
 				$"\"{projectOrSolution}\"",
-				"/noconsolelogger",
-				$"/flp1:LogFile=\"{BuildLogFile}\";Encoding=UTF-8;Verbosity={Verbosity}",
-				$"/bl:\"{Path.Combine (testDir, $"{(string.IsNullOrEmpty (target) ? "msbuild" : target)}.binlog")}\"",
-				"-m:1",
-				"-nodeReuse:false",
-				"/p:_DisableParallelAot=true",
 			};
+			// File-based apps (`dotnet build App.cs`) reject file loggers and node options; their console output
+			// goes to ProcessLogFile instead of BuildLogFile.
+			if (!IsFileBasedApp) {
+				arguments.Add ("/noconsolelogger");
+				arguments.Add ($"/flp1:LogFile=\"{BuildLogFile}\";Encoding=UTF-8;Verbosity={Verbosity}");
+				arguments.Add ("-m:1");
+				arguments.Add ("-nodeReuse:false");
+			}
+			arguments.Add ($"/bl:\"{Path.Combine (testDir, $"{(string.IsNullOrEmpty (target) ? "msbuild" : target)}.binlog")}\"");
+			arguments.Add ("/p:_DisableParallelAot=true");
 			if (!string.IsNullOrEmpty (target)) {
 				arguments.Add ($"/t:{target}");
 			}

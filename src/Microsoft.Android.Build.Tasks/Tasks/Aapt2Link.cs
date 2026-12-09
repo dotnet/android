@@ -84,7 +84,7 @@ namespace Microsoft.Android.Tasks {
 
 		AssemblyIdentityMap assemblyMap = new AssemblyIdentityMap ();
 		List<string> tempFiles = new List<string> ();
-		SortedSet<string> rulesFiles = new SortedSet<string> ();
+		SortedSet<string> rulesFiles = new SortedSet<string> (StringComparer.Ordinal);
 		Dictionary<string, long> apks = new Dictionary<string, long> ();
 		string? resourceSymbolsTextFileTemp;
 		AndroidVersions? supportedVersions;
@@ -123,7 +123,7 @@ namespace Microsoft.Android.Tasks {
 						if (File.Exists (tmpfile)) {
 							if (aaptResult) {
 								LogDebugMessage ($"Copying {tmpfile} to {currentResourceOutputFile}");
-								Files.CopyIfZipChanged (tmpfile, currentResourceOutputFile);
+								Files.CopyIfZipChanged (TaskEnvironment.Fallback.GetAbsolutePath (tmpfile), TaskEnvironment.Fallback.GetAbsolutePath (currentResourceOutputFile));
 							}
 							File.Delete (tmpfile);
 						}
@@ -145,10 +145,10 @@ namespace Microsoft.Android.Tasks {
 								sb.AppendLine (line);
 						}
 					}
-					Files.CopyIfStringChanged (sb.ToString (), GetFullPath (ProguardRuleOutput));
+					Files.CopyIfStringChanged (sb.ToString (), TaskEnvironment.Fallback.GetAbsolutePath (GetFullPath (ProguardRuleOutput)));
 				}
 				if (!ResourceSymbolsTextFile.IsNullOrEmpty ())
-					Files.CopyIfChanged (resourceSymbolsTextFileTemp, GetFullPath (ResourceSymbolsTextFile));
+					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (resourceSymbolsTextFileTemp), TaskEnvironment.Fallback.GetAbsolutePath (GetFullPath (ResourceSymbolsTextFile)), TaskEnvironment.Fallback);
 			} finally {
 				lock (tempFiles) {
 					foreach (var temp in tempFiles) {

@@ -504,6 +504,11 @@ In this message, "root element" refers to the root element of an XML file.
 {0} - The native library file path
 {1} - Either the name of the NuGet package or a path to the native library</comment>
   </data>
+  <data name="XA4301_ABI_Project" xml:space="preserve">
+    <value>Cannot determine ABI of native library '{0}'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project.</value>
+    <comment>The following are literal names and should not be translated: ABI, 'libs/armeabi-v7a/', 'Abi'
+{0} - The file path</comment>
+  </data>
   <data name="XA4301_ABI_Ignoring" xml:space="preserve">
     <value>Could not determine ABI of some native libraries. Ignoring those: {0}</value>
     <comment>The abbreviation "ABI" should not be translated.
@@ -1113,9 +1118,13 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
 {0} - The unsupported AndroidRuntime task parameter value.</comment>
   </data>
   <data name="XAGRDL1000" xml:space="preserve">
-    <value>Executable 'gradlew' not found in project directory '{0}'. Please ensure the path to your Gradle project folder is correct, and that it contains Gradle Wrapper scripts.</value>
+    <value>No Gradle Wrapper was found for '{0}'. Check the explicit wrapper directory, project-local wrapper, and SDK tools/gradle directory.</value>
     <comment>The following are literal names and should not be translated: gradlew, Gradle, Gradle Wrapper
 {0} - The value of the AndroidGradleProject item</comment>
+  </data>
+  <data name="XAGRDL1001" xml:space="preserve">
+    <value>Gradle task '{0}' failed with exit code {1}. See the Gradle output for details.</value>
+    <comment>{0} - Gradle task name; {1} - process exit code</comment>
   </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>

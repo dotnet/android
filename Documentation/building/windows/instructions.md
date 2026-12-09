@@ -22,19 +22,33 @@ be available within the Command-Line environment.
 
         dotnet msbuild Microsoft.Android.slnx -t:Prepare
 
-    This will ensure that the build dependencies are installed, perform
-    `git submodule update`, download NuGet dependencies, and other
-    "preparatory" and pre-build tasks that need to be performed.
+    This will ensure that the build dependencies are installed, initialize
+    the `external/android-api-docs` submodule, download NuGet dependencies,
+    and perform other "preparatory" and pre-build tasks that need to be
+    performed. The submodule uses a shallow clone because the build only needs
+    its checked-out files.
 
  6. Build the project:
 
         dotnet-local.cmd build Microsoft.Android.slnx
 
- 7. Configure local `android` workload:
+ 7. Build `Mono.Android.dll` for the additional API levels:
+
+        dotnet-local.cmd build Microsoft.Android.slnx -t:BuildExtraApiLevels
+
+ 8. Configure local `android` workload:
 
         dotnet-local.cmd build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload
 
+`build.cmd` runs steps 5 to 8 in a Developer Command Prompt environment.
+It is the Windows equivalent of [`make jenkins`](../unix/instructions.md).
+
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
+
+`ConfigureLocalWorkload` installs prerequisite workloads, then packs the
+library packs and templates in parallel. It skips `WorkloadDependencies.json`,
+which describes JDK and Android SDK requirements for external tools.
+`PackDotNet` still includes this file in the workload manifest package.
 
 Once an initial build succeeds, for incremental builds, you can simply do:
 
@@ -104,6 +118,7 @@ Once `dotnet msbuild Microsoft.Android.slnx -t:Prepare` is complete,
     dotnet-local.cmd build Microsoft.Android.slnx -t:BuildDotNet,PackDotNet
 
 Several `.nupkg` files will be output in `.\bin\Build$(Configuration)\nuget-unsigned`.
+`build.cmd Pack` runs the `PackDotNet` target after a build.
 
 ## Building Unit Tests
 
@@ -116,36 +131,25 @@ Note that the `Debug` in `bin\Debug` must match the Configuration
 which was built.  If dotnet/android was built with `-c Release`, then
 this should be `bin\Release`, not `bin\Debug`.
 
-*NOTE*: There is currently no equivalent to [`make
-jenkins`](../unix/instructions.md) on Windows.
-
 *Troubleshooting*: Ensure you check your .NET version (`dotnet --version`)
 and path for the proper version of `dotnet`.
 
 ## Running Unit Tests
 
-All NUnit-based unit tests can be executed via
+Host test projects are MSTest apps on Microsoft.Testing.Platform; the
+repository `global.json` selects it for `dotnet test`. Run a built test
+assembly with `dotnet-local.cmd`:
 
-    dotnet-local.cmd build Microsoft.Android.slnx /t:RunNUnitTests
+    dotnet-local.cmd test --test-modules bin\TestRelease\net11.0\Xamarin.Android.Build.Tests.dll
 
-### Listing NUnit Tests
+List the tests with `--list-tests`, and select tests with `--filter`:
 
-In order to get a list of the tests you can use the `ListNUnitTests` target
-
-    dotnet-local.cmd build Microsoft.Android.slnx /t:ListNUnitTests
-
-This will produce a list of the tests in all of the test assemblies.
-
-### Running Specific NUnit Tests
-
-You can run then a single (or a group) of tests using the `$(TEST)` MSBuild property.
-
-    dotnet-local.cmd build Microsoft.Android.slnx /t:RunNUnitTests /p:TEST=Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile
+    dotnet-local.cmd test --test-modules bin\TestRelease\net11.0\Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile"
 
 ## Running On-Device Tests
 
 The on-device test apps are ordinary `dotnet test` projects that run their
-NUnit tests inside an Android instrumentation. Install the app, then run the
+MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
     dotnet-local.cmd build -t:Install -c Release tests\Mono.Android-Tests\Mono.Android-Tests\Mono.Android.NET-Tests.csproj
@@ -172,7 +176,7 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 
 ### Running On-Device Tests with Include/Exclude
 
-If an on-device test uses the NUnit `[Category]` custom attribute, then those
+If an on-device test uses the MSTest `[TestCategory]` attribute, then those
 tests can be explicitly included or excluded from execution by setting the
 `$(IncludeCategories)` or `$(ExcludeCategories)` MSBuild properties when
 building the test app. These flow to the on-device instrumentation through
