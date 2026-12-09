@@ -3,9 +3,11 @@
 # Runs DevSkim over the source trees of the product and fails on every result
 # tagged API.DangerousAPI.BannedFunction. See Documentation/workflow/DevSkim.md.
 #
-# The scan doesn't need a build, so the stage has no dependencies. Add it as the
-# last stage of a pipeline: a stage without an explicit `dependsOn` waits for the
-# stage before it, so any stage after this one would wait for it.
+# The scan doesn't need a build, so by default the stage doesn't wait for any other stage.
+# A pipeline can pass `dependsOn` and `condition` to make the stage follow its own conditions:
+# the public pipeline skips it, like the builds, for documentation-only changes. Add it as the
+# last stage of a pipeline: a stage without an explicit `dependsOn` waits for the stage before
+# it, so any stage after this one would wait for it.
 #
 # Referenced from:
 #   - build-tools/automation/azure-pipelines.yaml          (official / 1ES)
@@ -15,6 +17,12 @@
 parameters:
 - name: pool
   type: object
+- name: dependsOn
+  type: object
+  default: []
+- name: condition
+  type: string
+  default: succeeded()
 - name: use1ESTemplate
   type: boolean
   default: false
@@ -22,7 +30,8 @@ parameters:
 stages:
 - stage: devskim
   displayName: DevSkim
-  dependsOn: []
+  dependsOn: ${{ parameters.dependsOn }}
+  condition: ${{ parameters.condition }}
   jobs:
   # Check - "Xamarin.Android (DevSkim Scan for banned APIs)"
   - job: devskim

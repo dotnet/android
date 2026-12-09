@@ -19,8 +19,11 @@ It is the last stage of these pipelines:
 | `build-tools/automation/azure-pipelines.yaml`          | CI builds on DevDiv                            |
 | `build-tools/automation/azure-pipelines-internal.yaml` | CI builds and pull requests on dnceng/internal |
 
-The scan needs no build, so the stage has no dependencies. It runs on a Linux
-agent next to the build stages, and doesn't hold up packing or publishing.
+The scan needs no build, so the stage doesn't wait for the build stages. It runs on
+a Linux agent next to them, and doesn't hold up packing or publishing. The public
+pipeline only makes it wait for the `classify_changes` stage, and skips it, like the
+builds, for changes that only touch documentation, agent guidance or GitHub Actions
+files.
 
 ## What is scanned
 

@@ -813,6 +813,9 @@ stages:
 # DevSkim Banned API Stage
 - template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
   parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
     pool:
       name: $(NetCorePublicPoolName)
       demands:
