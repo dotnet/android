@@ -43,6 +43,8 @@ namespace Xamarin.Android.Build.Tests
 			var dp = File.ReadAllText (unitBuilder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Compose.UI.Unit.Dp.cs")));
 			Assert.Contains ("readonly partial struct Dp", dp);
 			Assert.Contains ("[global::Android.Runtime.Register (\"androidx/compose/ui/unit/Dp\", DoNotGenerateAcw=true)]", dp);
+			Assert.Contains ("int CompareTo (global::Androidx.Compose.UI.Unit.Dp other)", dp);
+			Assert.Contains ("Dp Plus (global::Androidx.Compose.UI.Unit.Dp other)", dp);
 
 			var dpKt = File.ReadAllText (unitBuilder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Compose.UI.Unit.DpKt.cs")));
 			Assert.Contains ("Dp CoerceAtLeast (global::Androidx.Compose.UI.Unit.Dp obj, global::Androidx.Compose.UI.Unit.Dp minimumValue)", dpKt);
