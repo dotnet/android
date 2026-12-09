@@ -83,6 +83,11 @@ namespace Xamarin.Android.Build.Tests
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "The CoreCLR AAB build should succeed without symbols.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in new [] { "libcoreclr.so", "libclrjit.so", "libmonodroid.so" })
+					Assert.IsNull (archive.GetEntry ($"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/{name}.dbg"),
+						$"CoreCLR should omit '{name}.dbg' when AndroidPackageNativeDebugSymbols is unset.");
+			}
 			string fixtures = Path.Combine (Root, builder.ProjectDirectory, "symbol-fixtures");
 			Directory.CreateDirectory (fixtures);
 

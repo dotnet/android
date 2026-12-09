@@ -1,11 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using ELFSharp.ELF;
 using ELFSharp.ELF.Sections;
 using Microsoft.Android.Build.Tasks;
@@ -18,11 +15,17 @@ using Properties = Xamarin.Android.Tasks.Properties;
 namespace Microsoft.Android.Tasks;
 
 [MSBuildMultiThreadableTask]
-public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidTask, ICancelableTask
+public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidToolTask
 {
-	readonly CancellationTokenSource cancellation = new ();
+	readonly List<string> toolOutput = [];
+	string currentAbi = "";
+	string currentOutputDirectory = "";
+	string [] currentLibraries = [];
+	bool canceled;
 
 	public override string TaskPrefix => "CCDS";
+
+	protected override string ToolName => OperatingSystem.IsWindows () ? "dotnet.exe" : "dotnet";
 
 	[Required]
 	public ITaskItem [] NativeFiles { get; set; } = [];
@@ -40,10 +43,15 @@ public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidTask, ICanc
 	[Output]
 	public ITaskItem [] MetadataFiles { get; set; } = [];
 
-	public void Cancel () => cancellation.Cancel ();
+	public override void Cancel ()
+	{
+		canceled = true;
+		base.Cancel ();
+	}
 
 	public override bool RunTask ()
 	{
+		YieldDuringToolExecution = true;
 		var metadata = new List<ITaskItem> ();
 		var downloads = new Dictionary<string, List<(string Library, string Symbols, byte [] BuildId)>> (StringComparer.Ordinal);
 		foreach (var file in NativeFiles) {
@@ -85,18 +93,18 @@ public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidTask, ICanc
 		}
 
 		foreach (var (abi, pending) in downloads) {
-			var output = Path.GetDirectoryName (pending [0].Symbols) ?? throw new InvalidOperationException ("Missing symbol output directory.");
-			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (output));
-			var arguments = new List<string> {
-				"tool", "run", "dotnet-symbol", "--allow-roll-forward", "--", "--symbols", "--overwrite", "--output", output,
-			};
-			arguments.AddRange (pending.Select (item => item.Library));
-			try {
-				if (!DownloadSymbols (abi, arguments))
-					return false;
-			} catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+			currentAbi = abi;
+			currentOutputDirectory = Path.GetDirectoryName (pending [0].Symbols) ?? throw new InvalidOperationException ("Missing symbol output directory.");
+			currentLibraries = pending.Select (item => item.Library).ToArray ();
+			toolOutput.Clear ();
+			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (currentOutputDirectory));
+			bool succeeded = base.RunTask ();
+			if (canceled)
 				return !Log.HasLoggedErrors;
-			}
+			if (!succeeded)
+				return false;
+			foreach (string line in toolOutput)
+				Log.LogMessage (MessageImportance.Low, "{0}", line);
 
 			foreach (var (library, symbols, buildId) in pending) {
 				if (!Matches (symbols, buildId))
@@ -113,35 +121,51 @@ public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidTask, ICanc
 		}
 	}
 
-	bool DownloadSymbols (string abi, List<string> arguments)
+	protected override string GenerateFullPathToTool ()
 	{
-		var startInfo = TaskEnvironment.GetProcessStartInfo ();
-		string? dotnetHostPath = DotNetHostPath;
-		if (string.IsNullOrEmpty (dotnetHostPath) && !string.IsNullOrEmpty (NetCoreRoot)) {
+		if (!string.IsNullOrEmpty (DotNetHostPath))
+			return DotNetHostPath;
+
+		if (!string.IsNullOrEmpty (NetCoreRoot)) {
 			string hostName = OperatingSystem.IsWindows () ? "dotnet.exe" : "dotnet";
 			string candidate = Path.Combine (NetCoreRoot, hostName);
 			if (File.Exists (TaskEnvironment.GetAbsolutePath (candidate)))
-				dotnetHostPath = TaskEnvironment.GetAbsolutePath (candidate).Value;
+				return TaskEnvironment.GetAbsolutePath (candidate).Value;
 		}
-		startInfo.FileName = string.IsNullOrEmpty (dotnetHostPath) ? "dotnet" : dotnetHostPath;
-		startInfo.RedirectStandardError = true;
-		startInfo.RedirectStandardOutput = true;
-		foreach (string argument in arguments)
-			startInfo.ArgumentList.Add (argument);
 
-		var engine = BuildEngine as IBuildEngine3;
-		engine?.Yield ();
-		try {
-			var result = Process.RunAndCaptureTextAsync (startInfo, cancellation.Token).GetAwaiter ().GetResult ();
-			if (result.ExitStatus.ExitCode != 0)
-				return ReportError (abi, $"{result.StandardOutput}{result.StandardError}".Trim ());
-			Log.LogMessage (MessageImportance.Low, "{0}{1}", result.StandardOutput, result.StandardError);
-			return true;
-		} catch (Win32Exception e) {
-			return ReportError (abi, e.Message);
-		} finally {
-			engine?.Reacquire ();
-		}
+		return ToolExe;
+	}
+
+	protected override string GenerateCommandLineCommands ()
+	{
+		var command = new CommandLineBuilder ();
+		command.AppendSwitch ("tool");
+		command.AppendSwitch ("run");
+		command.AppendFileNameIfNotNull ("dotnet-symbol");
+		command.AppendSwitch ("--allow-roll-forward");
+		command.AppendSwitch ("--");
+		command.AppendSwitch ("--symbols");
+		command.AppendSwitch ("--overwrite");
+		command.AppendSwitchIfNotNull ("--output ", currentOutputDirectory);
+		foreach (string library in currentLibraries)
+			command.AppendFileNameIfNotNull (library);
+		return command.ToString ();
+	}
+
+	protected override void LogEventsFromTextOutput (string singleLine, MessageImportance messageImportance)
+	{
+		toolOutput.Add (singleLine);
+	}
+
+	protected override bool HandleTaskExecutionErrors ()
+	{
+		if (canceled)
+			return !Log.HasLoggedErrors;
+
+		string detail = string.Join (Environment.NewLine, toolOutput);
+		if (string.IsNullOrWhiteSpace (detail))
+			detail = $"dotnet-symbol exited with code {ExitCode}.";
+		return ReportError (currentAbi, detail);
 	}
 
 	bool ReportError (string path, string detail)

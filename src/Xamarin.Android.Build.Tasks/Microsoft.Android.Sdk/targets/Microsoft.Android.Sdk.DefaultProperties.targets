@@ -33,6 +33,8 @@
     <!-- PublishAot enables analyzers for every build, but NativeAOT compilation only applies to publish or optimized builds. -->
     <_AndroidRuntime Condition=" '$(_AndroidRuntime)' == '' and '$(PublishAot)' == 'true' and ('$(_IsPublishing)' == 'true' or '$(Optimize)' == 'true') ">NativeAOT</_AndroidRuntime>
     <_AndroidRuntime Condition=" '$(_AndroidRuntime)' == '' ">CoreCLR</_AndroidRuntime>
+    <AndroidPackageNativeDebugSymbols Condition=" '$(AndroidPackageNativeDebugSymbols)' == '' and '$(_AndroidRuntime)' == 'NativeAOT' ">true</AndroidPackageNativeDebugSymbols>
+    <AndroidPackageNativeDebugSymbols Condition=" '$(AndroidPackageNativeDebugSymbols)' == '' ">false</AndroidPackageNativeDebugSymbols>
     <NativeCompilationDuringPublish Condition=" '$(NativeCompilationDuringPublish)' == '' and '$(PublishAot)' == 'true' and '$(_AndroidRuntime)' != 'NativeAOT' ">false</NativeCompilationDuringPublish>
     <PublishAotUsingRuntimePack Condition=" '$(PublishAotUsingRuntimePack)' == '' and '$(_AndroidRuntime)' == 'NativeAOT' ">true</PublishAotUsingRuntimePack>
 
