@@ -69,5 +69,84 @@ namespace Xamarin.Android.Build.Tests
 				return new TaskItem (aar);
 			}
 		}
+
+		[TestMethod]
+		public void CaseVariantAarPathsShareExtraction ()
+		{
+			var path = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+			TestOutputDirectories [TestId] = path;
+			var directory = Path.Combine (path, "document");
+			Directory.CreateDirectory (directory);
+			var aar = Path.Combine (directory, "api.aar");
+			using (var archive = ZipFile.Open (aar, ZipArchiveMode.Create)) {
+				using (var stream = archive.CreateEntry ("classes.jar").Open ())
+				using (var jar = new ZipArchive (stream, ZipArchiveMode.Create)) {
+					jar.CreateEntry ("document");
+				}
+				using var resource = new StreamWriter (archive.CreateEntry ("res/values/strings.xml").Open ());
+				resource.Write ("document");
+			}
+			var alias = Path.Combine (path, "DOCUMENT", "api.aar");
+			if (!File.Exists (alias))
+				Assert.Inconclusive ("The filesystem does not resolve case-variant directory paths.");
+
+			var imports = Path.Combine (path, "lp");
+			var task = new ResolveLibraryProjectImports {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				AarLibraries = [new TaskItem (aar), new TaskItem (alias)],
+				AssemblyIdentityMapFile = Path.Combine (imports, "map.cache"),
+				ImportsDirectory = "jl",
+				NativeImportsDirectory = "native",
+				OutputDirectory = path,
+				OutputImportDirectory = imports,
+			};
+
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual (1, task.Jars?.Length, "The same AAR reached by a case-variant path must contribute one JAR.");
+			Assert.AreEqual (1, task.ResolvedResourceDirectories?.Length, "The same AAR reached by a case-variant path must contribute one resource directory.");
+		}
+
+		[TestMethod]
+		public void CaseDistinctAarPathsKeepSeparateOnCaseSensitiveFilesystems ()
+		{
+			var path = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+			TestOutputDirectories [TestId] = path;
+			var lowerDirectory = Path.Combine (path, "document");
+			var upperDirectory = Path.Combine (path, "DOCUMENT");
+			Directory.CreateDirectory (lowerDirectory);
+			Directory.CreateDirectory (upperDirectory);
+			var directories = Directory.EnumerateDirectories (path).Select (Path.GetFileName).ToArray ();
+			if (!directories.Contains ("document", StringComparer.Ordinal) || !directories.Contains ("DOCUMENT", StringComparer.Ordinal))
+				Assert.Inconclusive ("The filesystem does not support case-distinct directories.");
+
+			ITaskItem CreateAar (string directory, string name)
+			{
+				var aar = Path.Combine (directory, "api.aar");
+				using (var archive = ZipFile.Open (aar, ZipArchiveMode.Create)) {
+					using (var stream = archive.CreateEntry ("classes.jar").Open ())
+					using (var jar = new ZipArchive (stream, ZipArchiveMode.Create)) {
+						jar.CreateEntry (name);
+					}
+					using var resource = new StreamWriter (archive.CreateEntry ("res/values/strings.xml").Open ());
+					resource.Write (name);
+				}
+				return new TaskItem (aar);
+			}
+
+			var imports = Path.Combine (path, "lp");
+			var task = new ResolveLibraryProjectImports {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				AarLibraries = [CreateAar (lowerDirectory, "document"), CreateAar (upperDirectory, "face")],
+				AssemblyIdentityMapFile = Path.Combine (imports, "map.cache"),
+				ImportsDirectory = "jl",
+				NativeImportsDirectory = "native",
+				OutputDirectory = path,
+				OutputImportDirectory = imports,
+			};
+
+			Assert.IsTrue (task.Execute ());
+			Assert.AreEqual (2, task.Jars?.Length, "Distinct AAR paths must keep separate extraction directories.");
+			Assert.AreEqual (2, task.ResolvedResourceDirectories?.Length, "Distinct AAR paths must keep separate resource directories.");
+		}
 	}
 }
