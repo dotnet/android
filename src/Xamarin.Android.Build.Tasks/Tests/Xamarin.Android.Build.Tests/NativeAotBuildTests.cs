@@ -287,8 +287,18 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetRuntimeIdentifiers ([abi]);
 			proj.SetProperty ("AndroidPackageFormat", "aab");
 			proj.SetProperty ("DebugSymbols", "false");
+			var directoryBuildTargets = proj.Imports.Single (import => import.Project () == "Directory.Build.targets");
+			var originalTargets = directoryBuildTargets.TextContent;
+			directoryBuildTargets.TextContent = () => originalTargets ().Replace ("</Project>", """
+				  <PropertyGroup Condition=" '$(SetNativeAotSymbolsFalse)' == 'true' ">
+				    <AndroidPackageNativeDebugSymbols>false</AndroidPackageNativeDebugSymbols>
+				  </PropertyGroup>
+				</Project>
+				""");
 
 			using var builder = CreateApkBuilder ();
+			proj.Touch ("MainActivity.cs");
+			builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false);
 			Assert.IsTrue (builder.Build (proj), "First NativeAOT AAB build should succeed.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
 			string symbolsEntryName = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/lib{proj.ProjectName}.so.dbg";
@@ -296,10 +306,10 @@ namespace Xamarin.Android.Build.Tests
 			using (var archive = ZipHelper.OpenZip (bundle))
 				Assert.IsNotNull (archive.GetEntry (symbolsEntryName), "The stripped build must include separate debug symbols.");
 
-			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["AndroidPackageNativeDebugSymbols=false"]),
-				"Disabling bundle symbol packaging should not prevent the build.");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["SetNativeAotSymbolsFalse=true"]),
+				"Disabling bundle symbol packaging in Directory.Build.targets should not prevent the build.");
 			using (var archive = ZipHelper.OpenZip (bundle))
-				Assert.IsNull (archive.GetEntry (symbolsEntryName), "Disabling symbol packaging must remove the symbol entry from an existing bundle.");
+				Assert.IsNull (archive.GetEntry (symbolsEntryName), "Disabling bundle symbol packaging in Directory.Build.targets must remove the symbol entry from an existing bundle.");
 
 			// $(AndroidIncludeDebugSymbols) is computed; this keeps Optimize=true so NativeAOT stays selected.
 			proj.SetProperty ("DebugSymbols", "true");
