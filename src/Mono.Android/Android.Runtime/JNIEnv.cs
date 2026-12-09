@@ -26,6 +26,29 @@ namespace Android.Runtime {
 
 		public static IntPtr Handle => JniEnvironment.EnvironmentPointer;
 
+		// The generated Call*Method forwarders take raw method IDs, but Java.Interop takes a JniMethodInfo.
+		// A JniMethodInfo built from an ID holds only that ID, so the forwarders reuse them from small
+		// direct-mapped caches instead of allocating one per call; a collision only costs that allocation.
+		const int MethodInfoCacheBits = 8;
+		static readonly JniMethodInfo?[] instanceMethodInfos = new JniMethodInfo? [1 << MethodInfoCacheBits];
+		static readonly JniMethodInfo?[] staticMethodInfos = new JniMethodInfo? [1 << MethodInfoCacheBits];
+
+		static JniMethodInfo GetInstanceMethodInfo (IntPtr methodID) => GetMethodInfo (instanceMethodInfos, methodID, isStatic: false);
+
+		static JniMethodInfo GetStaticMethodInfo (IntPtr methodID) => GetMethodInfo (staticMethodInfos, methodID, isStatic: true);
+
+		static JniMethodInfo GetMethodInfo (JniMethodInfo?[] cache, IntPtr methodID, bool isStatic)
+		{
+			// Fibonacci hashing spreads both pointer and index method IDs across the table.
+			int index = (int) (unchecked ((ulong) (long) methodID * 0x9E3779B97F4A7C15UL) >> (64 - MethodInfoCacheBits));
+			var info = cache [index];
+			if (info == null || info.ID != methodID) {
+				info = new JniMethodInfo (methodID, isStatic);
+				cache [index] = info;
+			}
+			return info;
+		}
+
 		static Array ArrayCreateInstance (Type elementType, int length)
 		{
 			if (System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported) {
@@ -1836,13 +1859,27 @@ namespace Android.Runtime {
 				return Array.Empty<object> ();
 
 			var converter = GetConverter (NativeArrayElementToManaged, null, array_ptr);
+			bool objectArray = converter == NativeArrayElementToManaged [typeof (IJavaObject)];
 
 			object?[] ret = new object [cnt];
 
 			for (int i = 0; i < cnt; i++) {
 				Type? targetType	= (element_types != null && i < element_types.Length) ? element_types [i] : null;
-				object? value    = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
-						array_ptr, i);
+				// Boxed primitives in object arrays are read without creating peers.
+				var boxedPrimitiveConverter = objectArray && targetType != null
+					? JavaConvert.GetBoxedPrimitiveConverter (targetType)
+					: null;
+				object? value;
+				if (boxedPrimitiveConverter != null) {
+					unsafe {
+						// SAFETY: the caller retains this live object array and i is within its length; the new local transfers to the converter.
+						IntPtr elem = GetObjectArrayElement (array_ptr, i);
+						value = elem == IntPtr.Zero ? null : boxedPrimitiveConverter (elem, JniHandleOwnership.TransferLocalRef);
+					}
+				} else {
+					value = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
+							array_ptr, i);
+				}
 
 				ret [i] = value;
 				ret [i] = targetType == null || targetType.IsInstanceOfType (value)
