@@ -105,7 +105,8 @@ namespace Xamarin.Android.Build.Tests
 					Assert.IsTrue (installSucceeded, $"InstallAndroidDependencies should have succeeded within {maxInstallAttempts} attempts. Please check the task output in 'install-deps-*.log'.");
 					string installLog = b.BuildLogFile;
 
-					Assert.IsTrue (File.Exists (Path.Combine (sdkPath, "cmdline-tools", "21.0", "source.properties")));
+					string commandLineToolsVersion = GetExpectedCommandLineToolsVersion ();
+					Assert.IsTrue (File.Exists (Path.Combine (sdkPath, "cmdline-tools", commandLineToolsVersion, "source.properties")));
 
 					// When a package is not installed, a warning is present in the build output:
 					//    The Android CLI did not install Android SDK package `platform-tools` into `...`.
@@ -280,6 +281,15 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		static readonly XNamespace MSBuildXmlns = "http://schemas.microsoft.com/developer/msbuild/2003";
+
+		static string GetExpectedCommandLineToolsVersion ()
+		{
+			string propsPath = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Installer.Build.Tasks", "Xamarin.Installer.Common.props");
+			var doc = XDocument.Load (propsPath);
+			string version = doc.Descendants (MSBuildXmlns + "AndroidCommandLineToolsVersion").FirstOrDefault ()?.Value?.Trim () ?? "";
+			Assert.IsFalse (string.IsNullOrEmpty (version), $"AndroidCommandLineToolsVersion was not found in '{propsPath}'.");
+			return version;
+		}
 
 		static string GetExpectedBuildToolsVersion ()
 		{
