@@ -95,6 +95,28 @@ namespace Com.Mypackage
 		[Register ("echo-abc", "(Ljava/io/InputStream;)Ljava/io/InputStream;", "")]
 		public MyStream Echo (MyStream value) => value;
 	}
+
+	// Kotlin `fun interface`s from another binding assembly. A value class parameter mangles the JVM name.
+	[Register ("com/mypackage/DpAction", "", "")]
+	public interface IDpAction {
+		[Register ("accept-abc12345", "(F)V", "")]
+		void Accept (MyDp dp);
+	}
+
+	[Register ("com/mypackage/IntAction", "", "")]
+	public interface IIntAction {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	[Register ("com/mypackage/ActionUser")]
+	public class ActionUser : Java.Lang.Object {
+		[Register ("runDp", "(Lcom/mypackage/DpAction;)V", "")]
+		public void RunDp (IDpAction action) { }
+
+		[Register ("runInt", "(Lcom/mypackage/IntAction;)V", "")]
+		public void RunInt (IIntAction action) { }
+	}
 #nullable disable
 
 }
@@ -229,6 +251,24 @@ namespace generatortests
 			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.Parameters [0].Type);
 			Assert.AreEqual ("Ljava/io/InputStream;", streamEcho.Parameters [0].JniType);
 			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.RetVal.FullName);
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedFunctionalInterfaceWithMangledNameGetsNoAdapter ()
+		{
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyDp"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IDpAction"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IIntAction"), options));
+			var @class = CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.ActionUser"), options);
+			Assert.IsTrue (@class.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()), "@class.Validate failed!");
+
+			// `accept-abc12345` is not a Java identifier, so the adapter's Java peer could not declare it.
+			var dp = @class.Methods.Single (m => m.Name == "RunDp").Parameters [0];
+			Assert.IsTrue (dp.NotNull);
+			Assert.IsNull (generator.SourceWriters.FunctionalInterfaceAdapter.Create (dp, options));
+
+			var ok = @class.Methods.Single (m => m.Name == "RunInt").Parameters [0];
+			Assert.IsNotNull (generator.SourceWriters.FunctionalInterfaceAdapter.Create (ok, options));
 		}
 
 		[TestMethodAttribute]

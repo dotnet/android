@@ -432,7 +432,7 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null, bool includeKotlinFunInterfaceAdapters = false, Action<CodeGenerationOptions> addReferences = null)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null, bool includeFunctionalInterfaceAdapters = false, Action<CodeGenerationOptions> addReferences = null)
 		{
 			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
 			if (shippedApi != null)
@@ -482,12 +482,12 @@ namespace generatortests
 				generator.Context.ContextTypes.Pop ();
 			}
 
-			if (includeKotlinFunInterfaceAdapters && options.KotlinFunInterfaces.Count > 0) {
-				var path = Path.Combine (Path.GetTempPath (), $"KotlinFunInterfaceTests-{Guid.NewGuid ():N}");
+			if (includeFunctionalInterfaceAdapters && options.FunctionalInterfaces.Count > 0) {
+				var path = Path.Combine (Path.GetTempPath (), $"FunctionalInterfaceTests-{Guid.NewGuid ():N}");
 				try {
 					var adapterInfo = new GenerationInfo (path, "", "MyAssembly");
-					KotlinFunInterfaceAdapter.Generate (options, adapterInfo);
-					sb.AppendLine (File.ReadAllText (Path.Combine (path, options.GetFileName ("__KotlinFunInterfaces__") + ".cs")));
+					FunctionalInterfaceAdapter.Generate (options, adapterInfo);
+					sb.AppendLine (File.ReadAllText (Path.Combine (path, options.GetFileName ("__FunctionalInterfaces__") + ".cs")));
 				} finally {
 					if (Directory.Exists (path))
 						Directory.Delete (path, recursive: true);

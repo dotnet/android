@@ -215,6 +215,24 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		[DataRow (JniObjectReferenceOptions.Copy, true)]
+		[DataRow (JniObjectReferenceOptions.CopyAndDispose, false)]
+		public void ValueManagerRejectsMismatchedPrimitiveAndHonorsOwnership (
+			JniObjectReferenceOptions options,
+			bool remainsValid)
+		{
+			// The java.lang.String is not a java.lang.Number, so conversion reads it through a peer and then throws.
+			var reference = new JniObjectReference (JNIEnv.NewString ("not a number"), JniObjectReferenceType.Local);
+			try {
+				Assert.ThrowsExactly<InvalidCastException> (() =>
+					JniEnvironment.Runtime.ValueManager.GetValue<int> (ref reference, options));
+				Assert.AreEqual (remainsValid, reference.IsValid);
+			} finally {
+				JniObjectReference.Dispose (ref reference);
+			}
+		}
+
+		[TestMethod]
 		public void ValueManagerRejectsMismatchedPrimitiveArrayAndDisposesReference ()
 		{
 			var reference = new JniObjectReference (JNIEnv.NewArray (new [] { 1, 2 }), JniObjectReferenceType.Local);

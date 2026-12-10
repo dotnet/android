@@ -28,6 +28,7 @@
   * [Java and managed interoperability](guides/internals/JavaJNI_Interop.md)
   * [Java futures as `Task`](JavaFutureBindings.md)
   * [Kotlin library bindings](KotlinBindings.md)
+  * [Java library bindings](JavaBindings.md)
   * [Profiling Startup](guides/profiling.md)
 
 

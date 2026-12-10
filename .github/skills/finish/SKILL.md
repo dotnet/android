@@ -7,9 +7,11 @@ description: >-
 
 # Finish a change
 
-Do these steps in order. Work on the full change against the base branch, including uncommitted and untracked files: `git fetch origin <base>`, `git status`, `git add -A`, then `git diff --cached $(git merge-base origin/<base> HEAD)`. If `git status` shows changes that are not part of the task, ask before you stage them.
+For stacked PRs, use the `gh-stack` skill to manage the stack as a whole; its sync and push commands act on all active branches. If a lower PR merged or was squashed, sync/rebase the remaining layers before starting this workflow; otherwise diffs and squashes can include lower-layer commits. Sync needs a clean worktree and may rewrite and push branches. If the worktree is dirty or branches are already on `origin`, stop and ask before syncing. After sync, update submodules and verify `git status --short -- external` is empty.
 
-For stacked PRs, use the `gh-stack` skill for steps 5–6 of each layer.
+Do these steps in order. Set `<base-ref>` before using it: for a single PR or the bottom layer of a stack, set it to `<base-remote>/<base>`; for an upper stack layer, set it to its local parent branch. For a single PR or the bottom stack layer, use the PR's base branch (`<base>`) and a remote for the base repository (`<base-remote>`), which may differ from push remote `origin` for a fork. Verify that remote points to the base repository, then fetch with an explicit refspec: `git fetch <base-remote> "+refs/heads/<base>:refs/remotes/<base-remote>/<base>"`. For an upper stack layer, do not use trunk or a stale remote-tracking parent. Work on the full change, including uncommitted and untracked files: `git status`, then check submodules before staging. If `git status` shows changes that are not part of the task, ask before you stage them.
+
+`git add -A` also stages submodule checkouts. Before staging, run `git status --short -- external`. A changed pin that the task does not change is stale, often after a merge or rebase: run `git submodule update --init --recursive -- <path>`. If a stale pin is already staged or committed, restore it with `git restore --staged --worktree --source=$(git merge-base <base-ref> HEAD) -- <path>`, then run `git submodule update --init --recursive -- <path>`. Then run `git add -A` and check `git diff --cached $(git merge-base <base-ref> HEAD) -- external`; it must show only pins that the task changes.
 
 ```
 - [ ] 1. Simplify and remove AI slop
@@ -40,11 +42,13 @@ Always do this step, also for small changes. Run the `task` tool with `agent_typ
 
 Never use `git commit --amend`. If the branch is already on `origin`, ask before you squash; if the user says no, add a new commit and `git push`.
 
+Do not run these squash and push steps separately for each stack layer. Finish and squash stack layers bottom-up using the `gh-stack` skill; rebase upper layers onto each new lower-layer commit and update submodules before staging them. Stack push/submit acts on all active layers, so publish only when the full stack is ready. Ask first if the operation rewrites branches already on `origin`.
+
 Write the message in the `pull-request` skill format (title `[Component] Imperative summary`) to a file outside the repository, then push once:
 
 ```
 git add -A
-git reset --soft $(git merge-base origin/<base> HEAD)
+git reset --soft $(git merge-base <base-ref> HEAD)
 git commit -F <message-file>
 git push -u origin HEAD    # use --force-with-lease if the user approved a rewrite
 ```

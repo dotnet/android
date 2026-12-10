@@ -21,6 +21,8 @@ Copyright (C) 2011-2012 Xamarin. All rights reserved.
 <UsingTask TaskName="Microsoft.Android.Tasks.PrepareAndroidGradleProjects" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 <UsingTask TaskName="Microsoft.Android.Tasks.RunAndroidGradle" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
 <UsingTask TaskName="Microsoft.Android.Tasks.RunAndroidGradle" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
+<UsingTask TaskName="Microsoft.Android.Tasks.ResolveAndroidGradleOutputs" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
+<UsingTask TaskName="Microsoft.Android.Tasks.ResolveAndroidGradleOutputs" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 <UsingTask TaskName="Xamarin.Android.Tasks.AndroidComputeResPaths" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
 <UsingTask TaskName="Xamarin.Android.Tasks.AndroidSignPackage" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
 <UsingTask TaskName="Xamarin.Android.Tasks.AndroidCreateDebugKey" AssemblyFile="Xamarin.Android.Build.Tasks.dll" />
@@ -2034,12 +2036,16 @@ because xbuild doesn't support framework reference assemblies.
       Condition=" '$(_AndroidRuntime)' != 'NativeAOT' "
       IntermediateOutputPath="$(IntermediateOutputPath)"
       ResolvedAssemblies="@(_BuildApkAssembliesToAddToArchive)">
-    <Output TaskParameter="WrappedAssemblies" ItemName="FilesToAddToArchive" />
+    <Output TaskParameter="WrappedAssemblies" ItemName="_AndroidWrappedAssemblyStore" />
     <Output TaskParameter="WrappedAssemblies" ItemName="FileWrites" />
     <Output TaskParameter="DirectoriesToDelete" ItemName="DSODirectoriesToDelete" />
   </WrapAssemblyStoresAsSharedLibraries>
 
   <ItemGroup>
+    <!-- Debug stores contain uncompressed assemblies and change on every code change: deflate them quickly. -->
+    <_AndroidWrappedAssemblyStore Condition=" '$(AndroidIncludeDebugSymbols)' == 'true' " Compression="Fastest" />
+    <FilesToAddToArchive Include="@(_AndroidWrappedAssemblyStore)" />
+    <_AndroidWrappedAssemblyStore Remove="@(_AndroidWrappedAssemblyStore)" />
     <FilesToAddToArchive Include="@(_AndroidBinaryBlobLibrary)" />
   </ItemGroup>
 

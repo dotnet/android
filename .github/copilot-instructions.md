@@ -62,6 +62,7 @@ Reference official Android documentation where helpful:
 
 **MSBuild Tasks:** ALL NEW MSBuild tasks must support multithreaded execution and declare `[MSBuildMultiThreadableTask]` directly on each concrete task class. The attribute is not inherited; implementing `IMultiThreadableTask` alone does not enable in-process MT execution.
 
+- In `src/Microsoft.Android.Build.Tasks/`, use the .NET regex source generator (`[GeneratedRegex]`) for fixed regular-expression patterns instead of constructing `Regex` instances. The containing type must be `partial`. A runtime-built pattern is the exception because it cannot be source-generated.
 - Use `MultithreadedAndroidTask` for new managed tasks, or `MultithreadedAndroidToolTask` for tasks that run an external tool. Do not derive new tasks from `AndroidTask`, `AsyncTask`, or `AndroidToolTask`, whose constructors capture the process working directory.
 - Use the engine-supplied `TaskEnvironment` for project-relative paths, environment access, and child processes. Keep constructors free of process-state dependencies; initialize `TaskEnvironment` to `Fallback` when implementing the interface directly so direct instantiation also works.
 - Before adding wrappers or workarounds, check the public APIs in the pinned dependency's reference assembly. XML documentation can include internal methods.
