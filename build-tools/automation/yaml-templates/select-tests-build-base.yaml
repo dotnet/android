@@ -41,9 +41,25 @@ steps:
     restore() {
       git read-tree --reset -u HEAD && git submodule update --init --recursive --force
     }
+    run_build() {
+      (
+        if [[ "$AGENT_OS" == "Windows_NT" ]]; then
+          # Keep MSYS tar out of the PATH inherited by PowerShell and dotnet.
+          local path_entry build_path=''
+          local -a path_entries
+          IFS=: read -r -a path_entries <<< "$PATH"
+          for path_entry in "${path_entries[@]}"; do
+            case "$path_entry" in /usr/bin|*/usr/bin|/bin) continue ;; esac
+            build_path="${build_path:+$build_path:}$path_entry"
+          done
+          export PATH="$build_path"
+        fi
+        ${{ parameters.buildCommand }}
+      )
+    }
     built=false
     if git read-tree --reset -u "$base" && git submodule update --init --recursive &&
-        ( ${{ parameters.buildCommand }} ) &&
+        run_build &&
         dotnet run "$state/select-test-stages.cs" hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/base-outputs.txt"; then
       built=true
     else
