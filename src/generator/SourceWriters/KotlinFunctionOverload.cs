@@ -6,9 +6,9 @@ using Xamarin.SourceWriter;
 
 namespace generator.SourceWriters
 {
-	// Adds an overload that takes C# delegates for the Kotlin function type (`IFunctionN`) parameters of a method.
+	// Adds C# delegate overloads for Kotlin function type (`IFunctionN`) and functional interface parameters.
 	// For a `suspend` function, the overload is added to the `*Async` method from KotlinSuspendMethodWrapper.
-	// The generated `__KotlinFunctions` adapters (see KotlinFunctionsHelper) wrap the delegates.
+	// The generated `__KotlinFunctions` and `__FunctionalInterfaces` adapters wrap the delegates.
 	public class KotlinFunctionOverload : MethodWriter
 	{
 		// `Func<>` takes at most 16 parameters; the `FunctionN` adapter uses one `Func<>`.
@@ -52,7 +52,7 @@ namespace generator.SourceWriters
 			var parameters = method.Parameters.Take (method.Parameters.Count - (is_async ? 1 : 0));
 			var signature = method.AdjustedName + (is_async ? "Async" : "") + " (" +
 				string.Join (", ", parameters.Select (p => GetFunction (p, opt, asyncCallbacks)?.DelegateType ?? opt.GetTypeReferenceName (p))) + ")";
-			return signature.Replace ("?", "").Replace ("params ", "");
+			return signature.Replace ("?", "").Replace ("params ", "").Replace ("global::", "");
 		}
 
 		public KotlinFunctionOverload (Method method, CodeGenerationOptions opt, string selfType = null, bool asyncCallbacks = false)
@@ -87,6 +87,7 @@ namespace generator.SourceWriters
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 
 			var args = new List<string> ();
+			var references_obsolete_types = SourceWriterExtensions.ReferencesObsoleteType (method, opt);
 			foreach (var p in parameters) {
 				var name = opt.GetSafeIdentifier (p.Name);
 				var function = GetFunction (p, opt, asyncCallbacks);
@@ -99,6 +100,17 @@ namespace generator.SourceWriters
 				}
 
 				Parameters.Add (new MethodParameterWriter (name, new TypeReferenceWriter (function.DelegateType)));
+				if (function.FunInterface != null) {
+					var adapter = function.FunInterface;
+					references_obsolete_types |= SourceWriterExtensions.ReferencesObsoleteType (adapter.Method, opt);
+					if (!opt.FunctionalInterfaces.TryGetValue (adapter.Interface, out var registered)) {
+						registered = adapter;
+						registered.Name = "Interface" + opt.FunctionalInterfaces.Count;
+						opt.FunctionalInterfaces.Add (adapter.Interface, registered);
+					}
+					args.Add ($"({opt.GetOutputName (adapter.Interface.FullName)}) global::__FunctionalInterfaces.{registered.Name}.From ({name})");
+					continue;
+				}
 				opt.KotlinFunctionArities.Add (function.Arity);
 
 				var lambda_parameters = Enumerable.Range (0, function.Arity).Select (i => GetFreeName ($"__p{i}")).ToList ();
@@ -148,7 +160,7 @@ namespace generator.SourceWriters
 			Body.Add (ReturnType.Name == "void" && ReturnType.Namespace == null ? invoke : "return " + invoke);
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
-				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
+				references_obsolete_types;
 		}
 
 		public override void Write (CodeWriter writer)
@@ -164,12 +176,16 @@ namespace generator.SourceWriters
 			public string [] Parameters;
 			public string Return;
 			public bool IsSuspend;
+			public FunctionalInterfaceAdapter FunInterface;
 		}
 
 		// Parses `Parameter.KotlinFunctionType`, e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit` or `suspend (kotlin/Long) -> kotlin/Boolean`.
 		// Keep the synchronous delegate; the async delegate adds a token to separate the lambda arities.
 		static Function GetFunction (Parameter p, CodeGenerationOptions opt, bool asyncCallbacks)
 		{
+			if (FunctionalInterfaceAdapter.Create (p, opt) is { } adapter)
+				return new Function { DelegateType = adapter.DelegateType, FunInterface = adapter };
+
 			const string suspend = "suspend ";
 			const string arrow = ") -> ";
 

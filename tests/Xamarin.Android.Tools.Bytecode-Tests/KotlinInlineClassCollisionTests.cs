@@ -14,6 +14,78 @@ namespace Xamarin.Android.Tools.BytecodeTests
 	public class KotlinInlineClassCollisionTests : ClassFileFixture
 	{
 		[TestMethod]
+		public void ReferenceBackedValueClasses ()
+		{
+			var id = LoadClassFile ("UserId.class");
+			var maybe = LoadClassFile ("MaybeName.class");
+			var values = LoadClassFile ("ReferenceValues.class");
+			KotlinFixups.Fixup (new [] { id, maybe, values });
+			Assert.AreEqual ("Ljava/lang/String;", id.KotlinInlineClassUnderlyingJniType);
+			Assert.IsTrue (id.KotlinInlineClassHasInit);
+			var nullable = values.Methods.Single (m => m.Name.StartsWith ("nullable-", StringComparison.Ordinal));
+			Assert.AreEqual ("Lxat/bytecode/tests/UserId;", nullable.KotlinInlineClassReturnJniType);
+			Assert.IsTrue (nullable.KotlinInlineClassReturnNullable);
+			Assert.IsTrue (nullable.GetParameters ().Single ().KotlinInlineClassNullable);
+			var containingNull = values.Methods.Single (m => m.Name.StartsWith ("maybe-", StringComparison.Ordinal));
+			Assert.IsFalse (containingNull.KotlinInlineClassReturnNullable);
+		}
+
+		[TestMethod]
+		public void GenericBackedValueClassesKeepPeerBindings ()
+		{
+			var names = LoadClassFile ("Names.class");
+			var values = LoadClassFile ("ReferenceValues.class");
+			var hiddenGetter = values.Methods.Single (m => m.Name.StartsWith ("getHiddenNames-", StringComparison.Ordinal));
+			var hiddenSetter = values.Methods.Single (m => m.Name.StartsWith ("setHiddenNames-", StringComparison.Ordinal));
+			Assert.IsTrue (hiddenGetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			Assert.IsTrue (hiddenSetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+
+			KotlinFixups.Fixup (new [] { names, values });
+
+			Assert.IsNull (names.KotlinInlineClassUnderlyingJniType);
+			var echo = values.Methods.Single (m => m.Name.StartsWith ("names-", StringComparison.Ordinal));
+			Assert.IsNull (echo.KotlinInlineClassReturnJniType);
+			Assert.IsNull (echo.GetParameters ().Single ().KotlinInlineClassJniType);
+			Assert.IsFalse (hiddenGetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			Assert.IsFalse (hiddenSetter.AccessFlags.HasFlag (MethodAccessFlags.Public));
+			var nullableGetter = values.Methods.Single (m => m.Name.StartsWith ("getNullableNames-", StringComparison.Ordinal));
+			var nullableSetter = values.Methods.Single (m => m.Name.StartsWith ("setNullableNames-", StringComparison.Ordinal));
+			Assert.IsTrue (nullableGetter.KotlinInlineClassReturnNullable);
+			Assert.IsTrue (nullableSetter.GetParameters ().Single ().KotlinInlineClassNullable);
+			Assert.IsNull (nullableGetter.KotlinInlineClassReturnJniType);
+			Assert.IsNull (nullableSetter.GetParameters ().Single ().KotlinInlineClassJniType);
+		}
+
+		[TestMethod]
+		public void OrdinaryReferencesAreNotValueClasses ()
+		{
+			var nested = LoadClassFile ("ReferenceValues$Nested.class");
+			var values = LoadClassFile ("ReferenceValues.class");
+			KotlinFixups.Fixup (new [] { nested, values });
+			var ordinary = values.Methods.Single (m => m.Name == "ordinary");
+			Assert.IsNull (ordinary.KotlinInlineClassReturnJniType);
+			foreach (var p in ordinary.GetParameters ())
+				Assert.IsNull (p.KotlinInlineClassJniType, p.Name);
+			var nestedEcho = values.Methods.Single (m => m.Name.StartsWith ("nested-", StringComparison.Ordinal));
+			Assert.AreEqual ("Lxat/bytecode/tests/ReferenceValues$Nested;", nestedEcho.KotlinInlineClassReturnJniType);
+		}
+
+		[TestMethod]
+		public void Fixup_PreservesSourceDeclaredValueClassMembers ()
+		{
+			var klass = LoadClassFile ("MemberLength.class");
+			KotlinFixups.Fixup (new List<ClassFile> { klass });
+
+			var doubled = klass.Methods.Single (m => m.Name.StartsWith ("doubled-"));
+			Assert.IsTrue (doubled.IsPubliclyVisible);
+			Assert.IsTrue (doubled.AccessFlags.HasFlag (MethodAccessFlags.Static));
+			Assert.AreEqual ("Lxat/bytecode/tests/MemberLength;", doubled.KotlinInlineClassReturnJniType);
+			Assert.IsTrue (klass.Methods.Single (m => m.Name == "isZero-impl").IsPubliclyVisible);
+			Assert.IsFalse (klass.Methods.Single (m => m.Name == "box-impl").IsPubliclyVisible);
+			Assert.IsFalse (klass.Methods.Single (m => m.Name.StartsWith ("hidden-")).IsPubliclyVisible);
+		}
+
+		[TestMethod]
 		public void Widgets_HasCollidingHashMangledSiblings ()
 		{
 			var klass = LoadClassFile ("Widgets.class");

@@ -111,7 +111,7 @@ projects.
 
   <Target Name="_ExtractAar"
       DependsOnTargets="_CategorizeAndroidLibraries"
-      Inputs="@(LibraryProjectZip);@(_AndroidReferenceLibraryProjectZip);@(_AndroidMSBuildAllProjects)"
+      Inputs="@(LibraryProjectZip);@(_AndroidReferenceLibraryProjectZip);@(_AndroidMSBuildAllProjects);@(_AndroidGradleResultsFile)"
       Outputs="$(_AndroidStampDirectory)_ExtractAar.stamp">
     <ExtractJarsFromAar
         OutputJarsDirectory="$(IntermediateOutputPath)library_project_jars"

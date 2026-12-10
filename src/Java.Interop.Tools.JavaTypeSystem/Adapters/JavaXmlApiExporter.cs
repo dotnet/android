@@ -86,6 +86,8 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (cls.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
+			if (cls.PropertyBag.TryGetValue ("record-components", out var components))
+				writer.WriteAttributeString ("record-components", components);
 			WriteKotlinAttributes (writer, cls.PropertyBag);
 
 			SaveTypeParameters (cls.TypeParameters, writer);
@@ -362,7 +364,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 		static void WriteKotlinAttributes (XmlWriter writer, Dictionary<string, string> bag)
 		{
 			foreach (var attribute in bag)
-				if (JavaXmlApiImporter.IsKotlinAttribute (attribute.Key))
+				if (JavaXmlApiImporter.IsClassParseAttribute (attribute.Key))
 					writer.WriteAttributeString (attribute.Key, attribute.Value);
 		}
 

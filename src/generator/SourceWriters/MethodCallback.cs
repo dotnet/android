@@ -176,7 +176,7 @@ namespace generator.SourceWriters
 					contract = contract.OverriddenInterfaceMethod;
 				arguments = string.Join (", ", method.Parameters.Select ((p, index) => {
 					var argument = opt.GetSafeIdentifier (p.Name);
-					if (p.NativeType != "IntPtr" || p.Type == "IntPtr" || p.Symbol.IsEnum)
+					if (p.NativeType != "IntPtr" || p.Type == "IntPtr" || p.Symbol.IsEnum || p.IsKotlinInlineClass)
 						return argument;
 					// Dispatch binds to the original interface signature, but a DIM may explicitly accept null.
 					return argument + (p.NotNull

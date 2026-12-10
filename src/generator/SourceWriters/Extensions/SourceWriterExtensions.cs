@@ -44,7 +44,14 @@ namespace generator.SourceWriters
 				tw.Fields.Add (new BoundField (type, field, opt, isShadow));
 		}
 
-		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		internal static bool IsShadowedInterfaceField (GenBase existingOwner, GenBase currentOwner)
+		{
+			return existingOwner != currentOwner &&
+				currentOwner is InterfaceGen currentIface &&
+				existingOwner.GetAllImplementedInterfaces ().Contains (currentIface);
+		}
+
+		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context, GenBase enclosingType = null)
 		{
 			var needsProperty = false;
 
@@ -54,14 +61,15 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen != null && seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
+				if (seen != null && seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!IsShadowedInterfaceField (existingOwner, gen) && !(enclosingType ?? gen).IsWarningSuppressed ("BG8402"))
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, gen.TypeParameters, context)) {
 					if (seen != null)
-						seen.Add (f.Name);
+						seen [f.Name] = gen;
 
 					needsProperty = needsProperty || f.NeedsProperty;
 					AddField (tw, gen, f, opt);
@@ -272,9 +280,10 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false)
+		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false, string invokeExpression = null)
 		{
-			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			if (invokeExpression == null)
+				body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
 			body.Add ("unsafe {");
 			var unsafeBodyStart = body.Count;
 			body.Add (JniCallSafetyComment);
@@ -289,7 +298,7 @@ namespace generator.SourceWriters
 			if (needsTry)
 				body.Add ("try {");
 
-			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull);
+			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull, invokeExpression: invokeExpression);
 
 			if (method.IsCompatVirtualMethod) {
 				if (!needsFinally) {
@@ -388,7 +397,7 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false)
+		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false, string invokeExpression = null)
 		{
 			AddParameterListCallArgs (body, method.Parameters, opt, indent);
 			var indentation = indent ? "\t" : "";
@@ -409,7 +418,7 @@ namespace generator.SourceWriters
 			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
 
 			// Example: var __rm = _members.InstanceMethods.InvokeVirtualObjectMethod (__id, this, __args);
-			body.Add ($"{indentation}{return_var}{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param});");
+			body.Add ($"{indentation}{return_var}{invokeExpression ?? $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})"};");
 
 			if (!method.IsVoid) {
 				var r = "__rm";
@@ -417,7 +426,7 @@ namespace generator.SourceWriters
 					r += ".Handle";
 				}
 				var returnCheck = opt.SupportNullableReferenceTypes && method.IsInterfaceDefaultMethod &&
-					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && invokeType == "Object"
+					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && !method.RetVal.IsKotlinInlineClass && invokeType == "Object"
 						? " ?? throw new global::Java.Lang.NullPointerException ()"
 						: (forceReturnNotNull ? opt.NullForgivingOperator : opt.GetNullForgiveness (method.RetVal));
 				body.Add ($"{indentation}{(deferReturn ? "var __result = " : "return ")}{method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false) + returnCheck};");
@@ -744,6 +753,9 @@ namespace generator.SourceWriters
 
 		public static void WarnIfTypeNameMatchesNamespace (TypeWriter type, GenBase gen)
 		{
+			if (gen.IsWarningSuppressed ("BG8403"))
+				return;
+
 			// We only care about the last part of a namespace
 			// eg: android.graphics.drawable -> drawable
 			var ns = gen.Namespace?.LastSubset ('.');

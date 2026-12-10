@@ -42,6 +42,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// JVM signature is `()J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?             KotlinInlineClassReturnJniType { get; set; }
+		public  bool                KotlinInlineClassReturnNullable { get; set; }
 
 		// Unmangled Kotlin source-level method name when it differs from the
 		// JVM-level `Name`. Populated for methods that the Kotlin compiler
@@ -427,6 +428,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose JVM type is `J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
+		public  bool        KotlinInlineClassNullable;
 
 		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
 		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.

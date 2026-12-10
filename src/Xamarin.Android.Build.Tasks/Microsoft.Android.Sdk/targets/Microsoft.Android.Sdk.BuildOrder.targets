@@ -183,6 +183,7 @@ properties that determine build ordering.
       _SetupMSBuildAllProjects;
       _SetupDesignTimeBuildForCompile;
       AndroidPrepareForBuild;
+      _BuildAndroidGradleProjects;
       _IncludeLayoutBindingSources;
       AddLibraryJarsToBind;
       _CollectLibrariesToBind;
