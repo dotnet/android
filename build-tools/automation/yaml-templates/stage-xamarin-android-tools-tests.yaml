@@ -69,6 +69,11 @@ stages:
     - checkout: self
       clean: true
 
+    - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
+      parameters:
+        jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
+        useAgentJdkPath: true
+
     - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 
     - pwsh: |
@@ -134,6 +139,11 @@ stages:
     steps:
     - checkout: self
       clean: true
+
+    - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
+      parameters:
+        jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
+        useAgentJdkPath: true
 
     - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 

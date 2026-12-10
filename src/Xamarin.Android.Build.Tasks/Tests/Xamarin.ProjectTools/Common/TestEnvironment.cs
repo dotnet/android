@@ -123,7 +123,24 @@ namespace Xamarin.ProjectTools
 		/// </summary>
 		public static string AndroidMSBuildDirectory => Path.Combine (DotNetPreviewAndroidSdkDirectory, "tools");
 
-		public static string DotNetPreviewDirectory => Path.Combine (XABuildPaths.PrefixDirectory, "dotnet");
+		public static string DotNetPreviewDirectory {
+			get {
+				var hostPath = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH");
+				if (!string.IsNullOrEmpty (hostPath)) {
+					var hostDirectory = Path.GetDirectoryName (hostPath);
+					if (!string.IsNullOrEmpty (hostDirectory) && File.Exists (Path.Combine (hostDirectory, IsWindows ? "dotnet.exe" : "dotnet"))) {
+						return hostDirectory;
+					}
+				}
+
+				var dotnetRoot = Environment.GetEnvironmentVariable ("DOTNET_ROOT");
+				if (!string.IsNullOrEmpty (dotnetRoot) && File.Exists (Path.Combine (dotnetRoot, IsWindows ? "dotnet.exe" : "dotnet"))) {
+					return dotnetRoot;
+				}
+
+				return Path.Combine (XABuildPaths.PrefixDirectory, "dotnet");
+			}
+		}
 
 		/// <summary>
 		/// The installed Microsoft.Android.[net] library pack, which contains the MSBuild targets, tasks, and native runtimes.
