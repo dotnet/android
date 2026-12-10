@@ -22,6 +22,7 @@ on:
         - "06-completely-dead-code"
         - "07-multithreaded-task-migration"
         - "08-string-literal-error-messages"
+        - "09-modern-dotnet-task-migration"
         required: true
         type: choice
   # nightly-fix-finder-all.yml calls this workflow once per category from a
@@ -77,6 +78,7 @@ safe-outputs:
     - Documentation/**
     - README.md
     auto-close-issue: false
+    auto-merge: squash
     draft: false
     fallback-as-issue: false
     labels:
@@ -225,6 +227,8 @@ Before changing code, locate the **owning `*.csproj`** for the file you intend t
 
 If **any** TFM in the owning project is below the required floor for an API you wanted to use, **use the fallback instead**. If the project multi-targets, the code must compile against the *lowest* TFM. When in doubt, prefer the explicit two-line form — it works on every TFM.
 
+For `09-modern-dotnet-task-migration`, check the destination project for moved code. Any code still compiled into the legacy project, including linked sources, must remain compatible with `netstandard2.0`.
+
 This step exists because PR #11455 emitted `ArgumentNullException.ThrowIfNull` into a `netstandard2.0` project and broke the build. Do not repeat that mistake.
 
 ## Phase 3: Score Against Confidence Rubric
@@ -250,6 +254,14 @@ from the scan data, keeps its parameters, outputs, messages, and `.targets`
 usage the same, and builds with no task analyzer errors, scores at least 6 for
 safety. Score below 6 if the task calls a helper in another assembly that you
 could not confirm is thread-safe.
+
+For `09-modern-dotnet-task-migration`, score at least 7 for scope when one
+eligible task can be moved with its required registrations, project entries,
+and existing tests as one cohesive change. Score safety at least 7 when the
+task's behavior, thread safety, and .NET/Core and Full MSBuild registrations
+are verified. Score below 6 for safety if any of these remain unverified. Do
+not apply these scores when the task needs broad helper, packaging, or
+behavior changes.
 
 If the proposal scores below either bar, call `noop` with a message that includes the score breakdown and why you declined. Do not modify files.
 
