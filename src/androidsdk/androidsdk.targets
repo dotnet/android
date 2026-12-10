@@ -266,17 +266,6 @@
                       $(_RequestedApiLevels.Contains(';%(_PlatformPackage.ApiLevel);')) ">
         <Hash>%(_PlatformPackage.Hash)</Hash>
         <Destination>$(AndroidSdkFullPath)\platforms\android-%(_PlatformPackage.ApiLevel)</Destination>
-        <GeneratePlatformPackageXml>true</GeneratePlatformPackageXml>
-        <PkgPath>platforms;android-%(_PlatformPackage.ApiLevel)</PkgPath>
-        <PkgDesc>Android SDK Platform %(_PlatformPackage.ApiLevel)</PkgDesc>
-        <PkgRevision>$([System.Text.RegularExpressions.Regex]::Match('%(_PlatformPackage.Identity)', '_r([0-9]+)$').Groups[1].Value).0.0</PkgRevision>
-        <PkgApiLevel>%(_PlatformPackage.ApiLevel)</PkgApiLevel>
-        <PkgExtensionLevel Condition=" '%(_PlatformPackage.ExtensionLevel)' != '' ">%(_PlatformPackage.ExtensionLevel)</PkgExtensionLevel>
-        <PkgExtensionLevel Condition=" '%(_PlatformPackage.ExtensionLevel)' == '' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(_PlatformPackage.Identity)', '-ext[0-9]+_')) ">$([System.Text.RegularExpressions.Regex]::Match('%(_PlatformPackage.Identity)', '-ext([0-9]+)_').Groups[1].Value)</PkgExtensionLevel>
-        <PkgExtensionLevel Condition=" '%(_PlatformPackage.ExtensionLevel)' == '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_PlatformPackage.Identity)', '-ext[0-9]+_')) ">0</PkgExtensionLevel>
-        <PkgBaseExtension Condition=" $([System.Text.RegularExpressions.Regex]::IsMatch('%(_PlatformPackage.Identity)', '-ext[0-9]+_')) ">false</PkgBaseExtension>
-        <PkgBaseExtension Condition=" !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_PlatformPackage.Identity)', '-ext[0-9]+_')) ">true</PkgBaseExtension>
-        <PkgLayoutlibApi>15</PkgLayoutlibApi>
       </_AndroidSdkPackage>
     </ItemGroup>
   </Target>
@@ -482,17 +471,9 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_AddGeneratedPlatformPackageXmls">
-    <ItemGroup>
-      <_GeneratedPlatformPackageXml Remove="@(_GeneratedPlatformPackageXml)" />
-      <_GeneratedPlatformPackageXml Include="@(_AndroidSdkPackage)"
-          Condition=" '%(_AndroidSdkPackage.GeneratePlatformPackageXml)' == 'true' " />
-    </ItemGroup>
-  </Target>
-
   <Target Name="_GenerateAndroidPackageXmls"
       DependsOnTargets="_ExtractAndroidSdkPackages;_AddGeneratedPackageXmls"
-      Inputs="$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)package.xml.in;@(_GeneratedPackageXml->'%(Destination)\source.properties')"
+      Inputs="$(MSBuildThisFileDirectory)package.xml.in;@(_GeneratedPackageXml->'%(Destination)\source.properties')"
       Outputs="@(_GeneratedPackageXml->'%(Destination)\package.xml')">
     <WriteLinesToFile
         File="%(_GeneratedPackageXml.Destination)\package.xml"
@@ -501,20 +482,9 @@
     />
   </Target>
 
-  <Target Name="_GeneratePlatformPackageXmls"
-      DependsOnTargets="_ExtractAndroidSdkPackages;_AddGeneratedPlatformPackageXmls"
-      Inputs="$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)platform-package.xml.in;@(_GeneratedPlatformPackageXml->'%(Destination)\source.properties')"
-      Outputs="@(_GeneratedPlatformPackageXml->'%(Destination)\package.xml')">
-    <WriteLinesToFile
-        File="%(_GeneratedPlatformPackageXml.Destination)\package.xml"
-        Lines="$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)platform-package.xml.in').Replace('@PKG_PATH@', '%(_GeneratedPlatformPackageXml.PkgPath)').Replace('@PKG_DESC@', '%(_GeneratedPlatformPackageXml.PkgDesc)').Replace('@PKG_REVISION_MAJOR@', $([System.Version]::Parse('%(_GeneratedPlatformPackageXml.PkgRevision)').Major.ToString())).Replace('@PKG_REVISION_MINOR@', $([System.Version]::Parse('%(_GeneratedPlatformPackageXml.PkgRevision)').Minor.ToString())).Replace('@PKG_REVISION_MICRO@', $([System.Version]::Parse('%(_GeneratedPlatformPackageXml.PkgRevision)').Build.ToString())).Replace('@PKG_API_LEVEL@', '%(_GeneratedPlatformPackageXml.PkgApiLevel)').Replace('@PKG_EXTENSION_LEVEL@', '%(_GeneratedPlatformPackageXml.PkgExtensionLevel)').Replace('@PKG_BASE_EXTENSION@', '%(_GeneratedPlatformPackageXml.PkgBaseExtension)').Replace('@PKG_LAYOUTLIB_API@', '%(_GeneratedPlatformPackageXml.PkgLayoutlibApi)'))"
-        Overwrite="true"
-    />
-  </Target>
-
   <Target Name="_InstallAndroidSdkComponents"
       BeforeTargets="Build"
-      DependsOnTargets="_ExtractAndroidSdkPackages;_GenerateAndroidPackageXmls;_GeneratePlatformPackageXmls"
+      DependsOnTargets="_ExtractAndroidSdkPackages;_GenerateAndroidPackageXmls"
   />
 
   <Target Name="_AcceptAndroidSdkLicenses"
