@@ -295,6 +295,12 @@ stages:
   # Linux tests use the macOS SDK packs plus the Linux-built Microsoft.Android.Sdk.Linux pack,
   # so they are skipped only when neither build's outputs select them.
   condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), or(ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'), ne(dependencies.linux_build.outputs['linux_build_create_sdk_pack.select_tests.RunMSBuildTests'], 'false')))
+  variables:
+    # Both builds see the same changed paths. Narrow only if both produced the same decision.
+    HostCategoryFilter: >-
+      $[ iif(eq(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.HostCategoryFilter'],
+               stageDependencies.linux_build.linux_build_create_sdk_pack.outputs['select_tests.HostCategoryFilter']),
+             stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.HostCategoryFilter'], 'all') ]
   jobs:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
@@ -322,6 +328,7 @@ stages:
         testRunTitle: Xamarin.Android.Build.Tests - Linux BuildTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: ClassName=Xamarin.Android.Build.Tests.BuildTest$(BuildTestFilterSuffix)
+        categoryFilter: $(HostCategoryFilter)
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -357,18 +364,21 @@ stages:
         testRunTitle: Xamarin.Android.Build.Tests - Linux PackagingTest
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: ClassName=Xamarin.Android.Build.Tests.PackagingTest$(BuildTestFilterSuffix)
+        categoryFilter: $(HostCategoryFilter)
 
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux XASdkTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: ClassName=Xamarin.Android.Build.Tests.XASdkTests$(BuildTestFilterSuffix)
+        categoryFilter: $(HostCategoryFilter)
 
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Build.Tests - Linux AndroidDependenciesTests
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: ClassName=Xamarin.Android.Build.Tests.AndroidDependenciesTests$(BuildTestFilterSuffix)
+        categoryFilter: $(HostCategoryFilter)
 
     - task: ShellScript@2
       displayName: Test dotnet-local.sh
@@ -396,6 +406,8 @@ stages:
   - mac_build
   # Both the macOS and Windows jobs test the macOS-built packs and test assemblies.
   condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'))
+  variables:
+    HostCategoryFilter: $[ stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.HostCategoryFilter'] ]
   jobs:
   - job: mac_msbuild_tests
     strategy:
@@ -431,6 +443,7 @@ stages:
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: $(BuildTestFilter)
+        categoryFilter: $(HostCategoryFilter)
         testRunTitle: Xamarin.Android.Build.Tests - macOS
         xaSourcePath: $(System.DefaultWorkingDirectory)
         sliceTests: true
@@ -483,6 +496,7 @@ stages:
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Build.Tests.dll
         testFilter: $(BuildTestFilter)
+        categoryFilter: $(HostCategoryFilter)
         testRunTitle: Xamarin.Android.Build.Tests - Windows
         xaSourcePath: $(System.DefaultWorkingDirectory)
         sliceTests: true
@@ -507,9 +521,13 @@ stages:
   variables:
     RunMSBuildDeviceIntegrationTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunMSBuildDeviceIntegrationTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunMSBuildDeviceIntegrationTests'], 'false')) ]
     RunTrimmingTests: $[ and(ne(stageDependencies.classify_changes.classify.outputs['detect.RunTrimmingTests'], 'false'), ne(stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunTrimmingTests'], 'false')) ]
+    DeviceCategoryFilter: $[ stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.DeviceCategoryFilter'] ]
+    RunCoreClrFullTrimming: $[ stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunCoreClrFullTrimming'] ]
+    RunNativeAotTrimming: $[ stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunNativeAotTrimming'] ]
+    RunPartialTrimming: $[ stageDependencies.mac_build.mac_build_create_installers.outputs['select_tests.RunPartialTrimming'] ]
   jobs:
   - job: mac_dotnetdevice_tests
-    condition: and(succeeded(), ne(variables['RunMSBuildDeviceIntegrationTests'], 'false'))
+    condition: and(succeeded(), ne(variables['RunMSBuildDeviceIntegrationTests'], 'false'), ne(variables['DeviceCategoryFilter'], 'none'))
     strategy:
       parallel: ${{ variables.MSBuildEmulatorTestAgentCount }}
     displayName: "macOS > Tests > MSBuild+Emulator"
@@ -549,6 +567,7 @@ stages:
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
         testFilter: $(ExcludedNightlyTestCategories)
+        categoryFilter: $(DeviceCategoryFilter)
         testRunTitle: MSBuildDeviceIntegration On Device - macOS
         sliceTests: true
         retryFailedTests: 1
@@ -574,13 +593,16 @@ stages:
         CoreClrFullTrimming:
           TrimmingConfiguration: CoreClrFullTrimming
           TrimmingTestFilter: Name~CoreClrFullTrimming
+          TrimmingSelectionVariable: RunCoreClrFullTrimming
         NativeAot:
           TrimmingConfiguration: NativeAot
           TrimmingTestFilter: Name~NativeAot
+          TrimmingSelectionVariable: RunNativeAotTrimming
         # Also runs the tests that don't take a configuration.
         CoreClrPartialTrimming:
           TrimmingConfiguration: CoreClrPartialTrimming
           TrimmingTestFilter: Name!~CoreClrFullTrimming&Name!~NativeAot
+          TrimmingSelectionVariable: RunPartialTrimming
     pool:
       name: Azure Pipelines
       vmImage: $(HostedMacImageWithEmulator)
@@ -616,6 +638,7 @@ stages:
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/TrimmingTests/$(DotNetStableTargetFramework)/TrimmingTests.dll
         testFilter: $(TrimmingTestFilter)
+        condition: and(succeeded(), ne(variables[variables['TrimmingSelectionVariable']], 'false'))
         testRunTitle: TrimmingTests On Device - macOS - $(TrimmingConfiguration)
         timeoutInMinutes: 120
 

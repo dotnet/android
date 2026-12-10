@@ -9,7 +9,7 @@
 // emits `RunXxxTests` output variables for the `classify_changes` stage. Paths
 // without a rule select every stage (fail open).
 //
-// The mac build additionally builds the PR base, then the PR incrementally, and
+// Platform builds additionally build the PR base, then the PR incrementally, and
 // uses the `hash` and `outputs` modes to select stages from the build outputs
 // that actually changed. Test projects run only when both selections ask for them.
 // Only explicit false selections skip projects; stage gates also skip empty stages.
@@ -20,6 +20,10 @@
 //   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs
 //   dotnet run build-tools/automation/select-test-stages.cs hash bin Release TestRelease > base.txt
 //   git diff --name-only -z HEAD^1 HEAD | dotnet run build-tools/automation/select-test-stages.cs outputs base.txt head.txt
+//
+// `units` mode reads JSON lines ({"id": ..., "paths": [...]}) and writes the selected
+// test units (see test-selection/units.json) for each; test-selection/score.cs uses it.
+// `outputs ... --categories` also emits category filters for the existing CI test lanes.
 
 using System.Text;
 
@@ -153,7 +157,7 @@ string[] none = [];
 	("src/r8/", heavy, "d8/r8 tooling used in app builds"),
 	("src/manifestmerger/", heavy, "manifest merger used in app builds"),
 	("src/java-source-utils/", heavy, "Java tool used in Mono.Android and binding builds"),
-	("src/aapt2/", heavy, "aapt2 provisioning"),
+	("src/aapt2/", [B, .. heavy], "aapt2 provisioning; MABT includes Aapt2Tests"),
 	("src/bundletool/", heavy, "bundletool provisioning"),
 	("src/androidsdk/", [B, .. heavy], "Android SDK/NDK provisioning"),
 	("src/openjdk/", [B, .. heavy], "JDK provisioning"),
@@ -297,6 +301,8 @@ return args switch {
 	[] => SelectFromPaths (ReadPaths (), includeAll: true, outputs: null),
 	["hash", var root, .. var dirs] when dirs.Length > 0 => Hash (root, dirs),
 	["outputs", var baseHashes, var headHashes] => SelectFromPaths (ReadPaths (), includeAll: false, outputs: DiffOutputs (baseHashes, headHashes)),
+	["outputs", var baseHashes, var headHashes, "--categories"] => SelectFromBuild (ReadPaths (), DiffOutputs (baseHashes, headHashes)),
+	["units"] => SelectUnits (),
 	_ => Usage (),
 };
 
@@ -306,7 +312,8 @@ int Usage ()
 		Usage:
 		  select-test-stages.cs < changed-paths
 		  select-test-stages.cs hash <bin-dir> <subdir>... > hashes.txt
-		  select-test-stages.cs outputs <base-hashes.txt> <head-hashes.txt> < changed-paths
+		  select-test-stages.cs outputs <base-hashes.txt> <head-hashes.txt> [--categories] < changed-paths
+		  select-test-stages.cs units < requests.jsonl
 		""");
 	return 2;
 }
@@ -403,17 +410,7 @@ List<string> DiffOutputs (string baseHashes, string headHashes)
 
 int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
 {
-	var reasons = new Dictionary<string, List<string>> ();
-	foreach (var path in paths) {
-		if (outputs is not null && IsOutputOnlySource (path) && Classify (path, rules).Prefix is not null)
-			continue;
-		var (prefix, targets, reason) = Classify (path, rules);
-		Add (targets, prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]");
-	}
-	foreach (var output in outputs ?? []) {
-		var (prefix, targets, reason) = Classify (output, outputRules);
-		Add (targets, prefix is null ? $"bin/{output}: unknown build output: fail open" : $"bin/{output}: {reason} [{prefix}]");
-	}
+	var reasons = SelectTargets (paths, outputs);
 
 	Console.WriteLine ($"Selected test targets for {paths.Length} changed path(s)" + (outputs is null ? ":" : $" and {outputs.Count} changed build output(s):"));
 	foreach (var target in all) {
@@ -436,6 +433,22 @@ int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
 		Console.WriteLine ($"{variable}={run}: {description}");
 		Console.WriteLine ($"##vso[task.setvariable variable={variable};isOutput=true]{run}");
 	}
+}
+
+Dictionary<string, List<string>> SelectTargets (string[] paths, List<string>? outputs)
+{
+	var reasons = new Dictionary<string, List<string>> ();
+	foreach (var path in paths) {
+		if (outputs is not null && IsOutputOnlySource (path) && Classify (path, rules).Prefix is not null)
+			continue;
+		var (prefix, targets, reason) = Classify (path, rules);
+		Add (targets, prefix is null ? $"{path}: {reason}" : $"{path}: {reason} [{prefix}]");
+	}
+	foreach (var output in outputs ?? []) {
+		var (prefix, targets, reason) = Classify (output, outputRules);
+		Add (targets, prefix is null ? $"bin/{output}: unknown build output: fail open" : $"bin/{output}: {reason} [{prefix}]");
+	}
+	return reasons;
 
 	void Add (string[] targets, string why)
 	{
@@ -446,6 +459,397 @@ int SelectFromPaths (string[] paths, bool includeAll, List<string>? outputs)
 				list.Add (why);
 		}
 	}
+}
+
+int SelectFromBuild (string[] paths, List<string> outputs)
+{
+	// Unknown artifacts are evidence the path rules may not describe the change.
+	var categoryOutputs = paths.Length > 0 && outputs.All (o => Classify (o, outputRules).Prefix is not null)
+		? CreateUnitSelector ().ForPaths (paths)
+		: [];
+	if (categoryOutputs.Count > 0) {
+		foreach (var (name, value) in categoryOutputs) {
+			Console.WriteLine ($"##vso[task.setvariable variable={name};isOutput=true]{value}");
+		}
+	} else {
+		Console.WriteLine ("No category filters applied: missing changed paths or unrecognized build outputs.");
+	}
+	return SelectFromPaths (paths, includeAll: false, outputs);
+}
+
+int SelectUnits ()
+{
+	var (select, _) = CreateUnitSelector ();
+	string? line;
+	while ((line = Console.In.ReadLine ()) is not null) {
+		if (string.IsNullOrWhiteSpace (line))
+			continue;
+		if (System.Text.Json.Nodes.JsonNode.Parse (line) is not System.Text.Json.Nodes.JsonObject request ||
+				request ["id"]?.GetValue<string> () is not string id ||
+				request ["paths"] is not System.Text.Json.Nodes.JsonArray paths)
+			throw new InvalidDataException ($"invalid request: {line}");
+		var selected = select (paths.Select (p => p?.GetValue<string> () ?? ""));
+		var result = new System.Text.Json.Nodes.JsonObject {
+			["id"] = id,
+			["units"] = new System.Text.Json.Nodes.JsonArray (selected.Order (StringComparer.Ordinal)
+				.Select (u => System.Text.Json.Nodes.JsonValue.Create (u)).ToArray<System.Text.Json.Nodes.JsonNode?> ()),
+		};
+		Console.WriteLine (result.ToJsonString ());
+	}
+	return 0;
+}
+
+// Selection units are test projects, or categories of the heavy test projects.
+(Func<IEnumerable<string>, HashSet<string>> Select, Func<string[], List<(string, string)>> ForPaths) CreateUnitSelector ()
+{
+	string[] managedRuntime = [
+		R, J, W,
+		"trimming.*",
+		"device.install_run", "device.r8",
+		"host.build_release", "host.nativeaot",
+	];
+	string[] nativeRuntime = [
+		.. managedRuntime,
+		"device.install", "device.debugging",
+	];
+	// The managed HTTP handler runs inside apps; it does not change R8 shrinking/remapping.
+	string[] managedNetworking = managedRuntime.Where (u => u != "device.r8").ToArray ();
+	// Hand-written Android.* API partials (outside Android.Runtime) and the binding metadata
+	// that shapes the generated Android API are ordinary binding surface used by apps; R8
+	// remapping, obfuscation and scoped typemaps live in the runtime/interop layers, so R8
+	// categories are not semantic consumers of them.
+	string[] managedApiSurface = managedNetworking;
+	// The trimmable typemap generator only runs when that typemap implementation is
+	// selected: its dedicated build tests, the runtime/trimming/R8 lanes that execute
+	// generated typemaps and JCWs, and the build categories that inspect its outputs.
+	string[] typeMapGenerator = [
+		B, .. managedRuntime,
+		"host.typemap", "host.build_core", "host.manifest", "host.packaging", "host.linker_dex",
+	];
+	// Build task message text is only asserted by build-output tests, not by trimming or on-device app behavior.
+	string[] taskMessages = [B, H, D];
+	// The Gradle wrapper drives Kotlin/Java test inputs for bytecode and generator tests and app/binding builds.
+	string[] gradleWrapper = ["bytecode", "generator", B, .. heavy];
+	string[] hostUnits = [
+		"host.build_core", "host.build_release", "host.incremental", "host.packaging",
+		"host.resources", "host.codebehind", "host.bindings", "host.manifest",
+		"host.typemap", "host.nativeaot", "host.library", "host.sdk_config",
+		"host.device_tasks", "host.linker_dex", "host.task_utils",
+	];
+	string[] deviceUnits = ["device.install_run", "device.install", "device.r8", "device.debugging"];
+	// Mocked-engine unit tests of build task code: only task sources, task
+	// infrastructure, provisioning and global configuration can change them.
+	string[] taskUnitTests = ["host.device_tasks", "host.task_utils"];
+	// Independently runnable tool/library test projects that never consume SDK packs.
+	string[] lightUnits = [
+		"base_tasks", "android_sdk_tools", "sdk_analysis", "aidl",
+		"generator", "generator_tools", "bytecode", "api_xml_adjuster", "java_type_system",
+		"java_source", "java_callable_wrappers", "source_writer", "maven",
+	];
+
+	// Binding tools and Mono.Android API generators are run as tools while building
+	// Mono.Android and binding projects; they are not referenced by the task assemblies,
+	// and they do not drive the linker/d8/r8 task tests.
+	string[] bindingToolPrefixes = [
+		"src/Xamarin.SourceWriter/",
+		"src/Xamarin.Android.Tools.Bytecode/",
+		"src/class-parse/",
+		"src/Xamarin.Android.Tools.ApiXmlAdjuster/",
+		"src/Java.Interop.Tools.JavaSource/",
+		"src/Java.Interop.Tools.JavaTypeSystem/",
+		"src/Java.Interop.Tools.Generator/",
+		"src/Xamarin.Android.Tools.AnnotationSupport/",
+		"src/generator/",
+		"build-tools/api-xml-adjuster/",
+		"build-tools/create-android-api/",
+		"build-tools/api-merge/",
+		"build-tools/jnienv-gen/",
+		"build-tools/enumification-helpers/",
+		"build-tools/mono-android-docs/",
+		"tests/api-compatibility/",
+	];
+	// SDK contents, app inputs and tools consumed by app builds but never by the
+	// mocked-engine task unit tests.
+	string[] appContentPrefixes = [
+		"src/Microsoft.Android.Runtime.NativeAOT/",
+		"src/Microsoft.Android.TypeMaps.Ref/",
+		"src/manifestmerger/",
+		"src/java-source-utils/",
+		"src/Microsoft.Android.Sdk.Analysis/",
+		"build-tools/android-platform-support/",
+		"src/Microsoft.Android.Templates/",
+		"src/Microsoft.Android.Sdk.ILLink/",
+		"src/proguard-android/",
+		"src/r8/",
+		"src/Java.Interop.Tools.Maven/",
+		"src/Xamarin.Android.Tools.Aidl/",
+		"samples/",
+		"samples/HelloWorld/",
+	];
+	// SDK packaging/installer inputs: shipped in packs, not consumed by the
+	// independently runnable tool and library test projects.
+	string[] sdkPackagingPrefixes = [
+		"build-tools/installers/",
+		"build-tools/create-packs/",
+		"build-tools/debian-metadata/",
+	];
+	// Submodules compiled only into the native runtime.
+	string[] nativeSubmodules = [
+		"external/lz4",
+		"external/xxHash",
+		"external/constexpr-xxh3",
+		"external/robin-map",
+		"external/libunwind",
+		"external/mman-win32",
+	];
+	const string projectTemplates = "src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Resources/";
+	const string taskMessageResources = "src/Xamarin.Android.Build.Tasks/Properties/Resources";
+	const string managedNetworkingSources = "src/Mono.Android/Xamarin.Android.Net/";
+	const string monoAndroidSources = "src/Mono.Android/";
+	const string buildTasksSources = "src/Xamarin.Android.Build.Tasks/";
+
+	// Individual MSBuild task sources: specialised categories run only when the task
+	// name (or its folder) mentions their subsystem. Keyword lists are deliberately broad.
+	// Core build, release, incremental, packaging, library, linker/dex, NativeAOT, task
+	// utilities, trimming and the on-device app lanes always stay selected.
+	(string Unit, string[] Keywords)[] specialisedTaskUnits = [
+		("host.codebehind", ["Layout", "CodeBehind", "Binding", "Res", "Widget", "Xml", "Designer", "Aapt"]),
+		("host.resources", ["Res", "Aapt", "Layout", "Drawable", "Designer", "Case", "Asset", "Library", "Libraries", "Aar", "Xml", "Png", "Image", "Crunch", "Values", "Style", "Manifest", "Compile", "Link", "Flat", "Java", "Dir"]),
+		("host.sdk_config", ["Sdk", "Jdk", "Ndk", "Java", "Resolve", "Validate", "Version", "Dependenc", "NuGet", "Workload", "Tool", "Platform", "Api", "Config", "Check", "Requirement", "Runtime", "Target", "Framework", "Propert", "Env"]),
+		("host.manifest", ["Manifest", "Wear", "Permission", "Application", "Activity", "Intent", "Package", "Version", "Api", "Merge", "Provider", "Service", "Receiver", "Attribute", "Xml", "Acw", "Jcw", "Type", "Generate"]),
+		("host.bindings", ["Bind", "Jar", "Aar", "Java", "Class", "Api", "Aidl", "Gradle", "Maven", "Remap", "Library", "Libraries", "Import", "Generator", "Dependenc", "Kotlin", "Javac", "Proguard", "Extract", "Duplicate", "Download", "Xml", "Annotation", "Doc", "Metadata", "Transform", "Compile"]),
+		("host.typemap", ["TypeMap", "Jcw", "Callable", "Acw", "Marshal", "Native", "Assembl", "Generate", "Java", "Type", "Scan", "Trimm", "Peer", "Register", "Llvm", "Application", "Manifest", "Link", "Aot", "Runtime", "Proguard", "R8", "Dex", "Jni", "Class"]),
+		("host.device_tasks", ["Device", "Emulator", "Adb", "Run", "Debug", "Launch", "Install", "Deploy", "Avd", "Boot", "App", "Dotnet", "Tool", "Detect", "Start", "Process", "Logcat", "Wait"]),
+		("device.debugging", ["Debug", "Deploy", "Install", "Fast", "Run", "Adb", "Device", "Symbol", "Pdb", "Runtime", "Environment", "Native", "Assembl", "Apk", "Package", "Sign", "Launch", "Start", "Upload", "Copy", "Strip", "Abi", "Config"]),
+		("device.install", ["Install", "Deploy", "Fast", "Bundle", "Aab", "Apk", "Adb", "Device", "Sign", "Package", "Zip", "Split", "Abi", "Upload", "Assembl", "Native", "Asset", "Build", "Align", "Key", "Copy"]),
+		("device.r8", ["R8", "D8", "Dex", "Proguard", "Desugar", "Multi", "Remap", "Mapping", "Java", "Jar", "Class", "TypeMap", "Jcw", "Callable", "Acw", "Obfusc", "Keep", "Compile", "Scoped", "Link", "Trim", "Aot", "Marshal", "Type"]),
+	];
+	// Shared task infrastructure: base classes and helpers used by many tasks.
+	string[] taskInfrastructureMarkers = [
+		"Base", "Helper", "Util", "Common", "Abstract", "Extension", "ToolTask", "Shared",
+		"Wrapper", "Cache", "Log", "Interface", "Context", "Settings", "Options",
+	];
+	// Specialised subsystem .targets files are narrowed like task sources. Generic or
+	// pipeline-wide targets keep every category.
+	string[] targetsGenericMarkers = [
+		"Common", "Default", "Before", "After", "Import", "Core", "BuildOrder", "Legacy",
+		"Tasks", "Versions", "Props", "Shared", "Sdk",
+	];
+	// Resource processing and layout code-behind generation are wired into the design-time
+	// and build pipelines through many targets files, so any targets change keeps them.
+	string[] targetsAlwaysKept = ["host.resources", "host.codebehind"];
+
+	// Test classes owned by one category: editing only that class's file cannot
+	// change what other categories test. Unknown files keep the whole project.
+	var hostClasses = new Dictionary<string, string> (StringComparer.Ordinal);
+	AddClasses (hostClasses, "host.build_core", "BuildTest", "BuildTest3", "ApplicationBuildTests", "BuildOrderTests", "DeferredBuildTest", "SingleProjectTest");
+	AddClasses (hostClasses, "host.build_release", "BuildTest2");
+	AddClasses (hostClasses, "host.incremental", "IncrementalBuildTest");
+	AddClasses (hostClasses, "host.packaging", "PackagingTest", "PackagingUtilsTests", "DexUtilsTests", "AssetPackTests", "BuildAssetsTest");
+	AddClasses (hostClasses, "host.resources", "AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests");
+	AddClasses (hostClasses, "host.codebehind", "CodeBehindTests");
+	AddClasses (hostClasses, "host.bindings", "BindingBuildTest", "AndroidGradleProjectTests", "AidlTest", "ExtractJarsFromAarTests", "MergeRemapXmlTests", "CheckDuplicateJavaLibrariesTests", "MavenDownloadTests", "GetDependenciesTest", "ReadImportedLibrariesCacheTests");
+	AddClasses (hostClasses, "host.manifest", "ManifestTest", "WearTests");
+	AddClasses (hostClasses, "host.typemap", "TrimmableTypeMapBuildTests");
+	AddClasses (hostClasses, "host.nativeaot", "NativeAotBuildTests");
+	AddClasses (hostClasses, "host.library", "BuildWithLibraryTests");
+	AddClasses (hostClasses, "host.sdk_config", "XASdkTests", "InvalidConfigTests", "AndroidDependenciesTests", "ResolveSdksTaskTests", "ResolveMonoAndroidSdksTests", "ValidateJavaVersionTests", "OpenJdkSignatureTests", "GoogleSdkRequirementsTests", "GetMicrosoftNuGetPackagesMapTests", "AndroidNdkToolsTests");
+	AddClasses (hostClasses, "host.device_tasks", "GetAvailableAndroidDevicesTests", "BootAndroidEmulatorTests", "AppDetectionTests", "ComputeRunArgumentsDiscoveryTests", "AndroidDotnetToolTests", "DebuggingTasksTests");
+	AddClasses (hostClasses, "host.linker_dex", "LinkerTests", "R8Tests", "D8Tests", "ProcessAssembliesTests", "FilterAssembliesTests", "ProcessNativeLibrariesTests");
+	AddClasses (hostClasses, "host.task_utils", "RemoveDirTests", "CopyIfChangedTests", "MultiThreadedMigrationTests", "MonoAndroidHelperTests", "SymbolicLinkTests", "JsonExtensionsTests", "JavaToolTaskTests", "AndroidRegExTests", "CollectNonEmptyDirectoriesTests", "ZipAlignTests", "BundleToolTaskTests", "AndroidCreateDebugKeyTests");
+
+	var deviceClasses = new Dictionary<string, string> (StringComparer.Ordinal);
+	AddClasses (deviceClasses, "device.install_run", "InstallAndRunTests", "UncaughtExceptionTests", "NativeLibraryLoadTests", "ExportAttributeBuildTest", "WebViewJavascriptInterfaceTests", "InterfaceCollectionTests", "KotlinSuspendTests");
+	AddClasses (deviceClasses, "device.install", "InstallTests", "BundleToolTests", "BundleToolNoAbiSplitTests", "FastDevTest");
+	AddClasses (deviceClasses, "device.r8", "R8RuntimeRemappingBuildTests", "R8RuntimeRemappingTests", "ScopedTypeMapR8Tests", "R8ObfuscationTests");
+	AddClasses (deviceClasses, "device.debugging", "DebuggingTest");
+
+	return (Select, ForPaths);
+
+	HashSet<string> Select (IEnumerable<string> paths)
+	{
+		var selected = new HashSet<string> (StringComparer.Ordinal);
+		foreach (var path in paths) {
+			var normalized = path.Replace ('\\', '/').TrimStart ('/');
+			var (prefix, targets, _) = Classify (path, rules);
+
+			// SDK compilation still runs; select semantic runtime consumers rather
+			// than every test category that builds against the runtime assemblies.
+			string[] units = prefix switch {
+				"src/Mono.Android/" when normalized.StartsWith (managedNetworkingSources, StringComparison.Ordinal) => managedNetworking,
+				"src/Mono.Android/" when IsMonoAndroidApiSurface (normalized) => managedApiSurface,
+				"src/Mono.Android/" => managedRuntime,
+				"src/Java.Interop/" => ["generator", "java_callable_wrappers", .. managedRuntime],
+				"src/native/" or "src/java-runtime/" => [B, .. nativeRuntime],
+				"src/Microsoft.Android.Sdk.TrimmableTypeMap/" => typeMapGenerator,
+				"src/Xamarin.Android.Build.Tasks/" when normalized.StartsWith (taskMessageResources, StringComparison.Ordinal) => taskMessages,
+				"src/Xamarin.Android.Build.Tasks/" when TargetsSubsystem (normalized) is string subsystem => TaskUnits (targets, subsystem, targetsAlwaysKept),
+				"src/Xamarin.Android.Build.Tasks/" or "src/Microsoft.Android.Build.Tasks/" when TaskSource (normalized) is string task => TaskUnits (targets, task, []),
+				"build-tools/gradle/" => gradleWrapper,
+				"src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/" => OwningUnit (normalized, hostClasses) ?? targets,
+				"tests/MSBuildDeviceIntegration/" => OwningUnit (normalized, deviceClasses) ?? targets,
+				"src/Xamarin.Android.Build.Tasks/Tests/" when normalized.StartsWith (projectTemplates, StringComparison.Ordinal) => Without (targets, taskUnitTests),
+				"external/" when IsUnder (normalized, "external/android-api-docs") => Without (heavy, [.. taskUnitTests, "host.linker_dex"]),
+				"external/" when nativeSubmodules.Any (s => IsUnder (normalized, s)) => [B, .. nativeRuntime],
+				string p when bindingToolPrefixes.Contains (p) => Without (targets, [.. taskUnitTests, "host.linker_dex"]),
+				string p when appContentPrefixes.Contains (p) => Without (targets, taskUnitTests),
+				string p when sdkPackagingPrefixes.Contains (p) => Without (targets, lightUnits),
+				_ => targets,
+			};
+			if (IsInertDocument (normalized))
+				units = none;
+			foreach (var unit in units) {
+				selected.Add (unit switch {
+					H => "host.*",
+					D => "device.*",
+					T => "trimming.*",
+					_ => unit,
+				});
+			}
+		}
+
+		return selected;
+	}
+
+	List<(string, string)> ForPaths (string[] paths)
+	{
+		var selected = Select (paths);
+		Console.WriteLine ($"Selected test units: {string.Join (", ", selected.Order (StringComparer.Ordinal))}");
+		return [
+			("HostCategoryFilter", ClassFilter ("host.*", hostUnits, hostClasses)),
+			("DeviceCategoryFilter", ClassFilter ("device.*", deviceUnits, deviceClasses)),
+			("RunCoreClrFullTrimming", RunTrimming ("trimming.coreclr_full")),
+			("RunNativeAotTrimming", RunTrimming ("trimming.nativeaot")),
+			("RunPartialTrimming", RunTrimming ("trimming.partial")),
+		];
+
+		string RunTrimming (string unit) => selected.Contains ("trimming.*") || selected.Contains (unit) ? "true" : "false";
+
+		string ClassFilter (string wildcard, string[] projectUnits, Dictionary<string, string> classes)
+		{
+			if (selected.Contains (wildcard) || projectUnits.All (selected.Contains))
+				return "all";
+			var classNames = classes.Where (p => selected.Contains (p.Value)).Select (p => p.Key).Order (StringComparer.Ordinal).ToArray ();
+			if (classNames.Length == 0)
+				return "none";
+			return string.Join ('|', classNames.SelectMany (name => new [] {
+				$"ClassName=Xamarin.Android.Build.Tests.{name}",
+				$"ClassName=Xamarin.Android.Build.Tests.Tasks.{name}",
+			}));
+		}
+	}
+
+	static void AddClasses (Dictionary<string, string> map, string unit, params string[] classes)
+	{
+		foreach (var c in classes)
+			map [c] = unit;
+	}
+
+	// Maps a test source file (Name.cs or Name.Part.cs) to the category owning that class.
+	static string[]? OwningUnit (string path, Dictionary<string, string> classes)
+	{
+		if (!path.EndsWith (".cs", StringComparison.Ordinal))
+			return null;
+		var name = path [(path.LastIndexOf ('/') + 1)..];
+		name = name [..name.IndexOf ('.')];
+		if (classes.TryGetValue (name, out var unit))
+			return [unit];
+		return null;
+	}
+
+	// Returns the path of a C# task source relative to a build task assembly's Tasks/ folder.
+	static string? TaskSource (string path)
+	{
+		foreach (var root in new [] { "src/Xamarin.Android.Build.Tasks/Tasks/", "src/Microsoft.Android.Build.Tasks/Tasks/" }) {
+			if (path.StartsWith (root, StringComparison.Ordinal) && path.EndsWith (".cs", StringComparison.Ordinal))
+				return path [root.Length..];
+		}
+		return null;
+	}
+
+	// Returns the subsystem name of a specialised .targets file shipped by Xamarin.Android.Build.Tasks,
+	// or null for generic, pipeline-wide or non-targets files.
+	string? TargetsSubsystem (string path)
+	{
+		const string extension = ".targets";
+		if (!path.StartsWith (buildTasksSources, StringComparison.Ordinal) ||
+				!path.EndsWith (extension, StringComparison.Ordinal) ||
+				path.Contains ("/Tests/", StringComparison.Ordinal))
+			return null;
+		var name = path [(path.LastIndexOf ('/') + 1)..];
+		name = name [..(name.Length - extension.Length)];
+		if (name == "Microsoft.Android.Sdk")
+			return null;
+		foreach (var p in new [] { "Microsoft.Android.Sdk.", "Xamarin.Android." }) {
+			if (name.StartsWith (p, StringComparison.Ordinal)) {
+				name = name [p.Length..];
+				break;
+			}
+		}
+		if (name.Length == 0 || targetsGenericMarkers.Any (m => name.Contains (m, StringComparison.OrdinalIgnoreCase)))
+			return null;
+		return name;
+	}
+
+	static bool IsUnder (string path, string dir) =>
+		path == dir || path.StartsWith (dir + "/", StringComparison.Ordinal);
+
+	// C# sources in Mono.Android's hand-written Android.* API namespaces, excluding the
+	// Android.Runtime interop layer (JNIEnv, type manager, remapping), plus the binding
+	// metadata (transforms, enum/method maps, public API baselines) that shapes the API.
+	static bool IsMonoAndroidApiSurface (string path)
+	{
+		if (!path.StartsWith (monoAndroidSources, StringComparison.Ordinal))
+			return false;
+		var rest = path [monoAndroidSources.Length..];
+		if (IsMonoAndroidApiMetadata (rest))
+			return true;
+		if (!rest.EndsWith (".cs", StringComparison.Ordinal))
+			return false;
+		var slash = rest.IndexOf ('/');
+		if (slash <= 0)
+			return false;
+		var dir = rest [..slash];
+		return dir.StartsWith ("Android.", StringComparison.Ordinal) && dir != "Android.Runtime";
+	}
+
+	// Binding metadata files relative to src/Mono.Android/: API transforms, root-level
+	// enum/method mapping tables and public API baseline files.
+	static bool IsMonoAndroidApiMetadata (string rest)
+	{
+		if (rest.StartsWith ("Transforms/", StringComparison.Ordinal) || rest.Contains ("PublicAPI", StringComparison.Ordinal))
+			return true;
+		if (rest.Contains ('/'))
+			return false;
+		return rest.EndsWith (".csv", StringComparison.Ordinal) || rest == "metadata";
+	}
+
+	// Drops specialised categories whose subsystem keywords the task source or targets name does not mention.
+	string[] TaskUnits (string[] targets, string task, string[] alwaysKept)
+	{
+		if (taskInfrastructureMarkers.Any (m => task.Contains (m, StringComparison.OrdinalIgnoreCase)))
+			return targets;
+		var dropped = specialisedTaskUnits
+			.Where (s => !alwaysKept.Contains (s.Unit))
+			.Where (s => !s.Keywords.Any (k => task.Contains (k, StringComparison.OrdinalIgnoreCase)))
+			.Select (s => s.Unit)
+			.ToArray ();
+		if (dropped.Length == 0)
+			return targets;
+		return targets.SelectMany (t => t == H ? hostUnits : t == D ? deviceUnits : new [] { t })
+			.Where (t => !dropped.Contains (t))
+			.ToArray ();
+	}
+
+	// Expands the Xamarin.Android.Build.Tests target into its categories and drops excluded units.
+	string[] Without (string[] targets, string[] excluded) =>
+		targets.SelectMany (t => t == H ? hostUnits : new [] { t })
+			.Where (t => !excluded.Contains (t))
+			.ToArray ();
+
+	bool IsInertDocument (string path) =>
+		path.EndsWith (".md", StringComparison.OrdinalIgnoreCase) &&
+		!nonInertMarkers.Any (m => (path + "/").Contains (m, StringComparison.Ordinal));
 }
 
 bool IsOutputOnlySource (string path)

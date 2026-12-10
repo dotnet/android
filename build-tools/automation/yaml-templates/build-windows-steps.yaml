@@ -109,6 +109,7 @@ steps:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
     testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+    categoryFilter: $(select_tests.HostCategoryFilter)
     # PathSelectsMSBuildTests is set by pipelines that classify changed paths.
     condition: and(succeeded(), ne(variables['select_tests.RunMSBuildTests'], 'false'), ne(variables['PathSelectsMSBuildTests'], 'false'))
 

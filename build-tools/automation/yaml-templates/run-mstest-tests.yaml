@@ -2,6 +2,7 @@ parameters:
   testRunTitle: Xamarin Android Tests
   testAssembly: ''        # MSTest (Microsoft.Testing.Platform) test assembly to run
   testFilter: ''          # MSTest filter expression, e.g. 'TestCategory=SmokeTests'
+  categoryFilter: ''      # Optional post-build selection: all, none, or OR-separated ClassName clauses
   sliceTests: false       # Run only this job's share of the tests, based on $(System.JobPositionInPhase) and $(System.TotalJobsInPhase)
   retryFailedTests: 0     # Number of times to retry failed tests
   xaSourcePath: $(System.DefaultWorkingDirectory)
@@ -12,25 +13,50 @@ parameters:
 steps:
 - pwsh: |
     $assembly = "${{ parameters.testAssembly }}"
-    $filter = "${{ parameters.testFilter }}"
-    $resultsDirectory = Join-Path "$(Agent.TempDirectory)" "TestResults-$([guid]::NewGuid())"
-    Write-Host "##vso[task.setvariable variable=MSTestResultsDirectory]$resultsDirectory"
+    $filter = $env:MSTEST_BASE_FILTER
+    $category = $env:MSTEST_CATEGORY_FILTER
+    Write-Host "##vso[task.setvariable variable=MSTestResultsDirectory]"
+    if ($category -ceq "none") {
+      Write-Host "No test categories selected for this assembly."
+      exit 0
+    }
 
+    $narrowed = $category -cmatch '\AClassName=[A-Za-z0-9_.]+(?:\|ClassName=[A-Za-z0-9_.]+)*\z'
+    if ($narrowed) {
+      Write-Host "Selected category filter: $category"
+      $filter = if ($filter) { "($filter)&($category)" } else { $category }
+    } elseif ($category -and $category -cne "all") {
+      Write-Host "No valid post-build category filter; using the existing filter."
+    }
     $testArgs = @()
     if ($filter) {
       $testArgs += "--filter", $filter
     }
-    if ([System.Convert]::ToBoolean("${{ parameters.sliceTests }}")) {
-      $slice = [int] "$(System.JobPositionInPhase)" - 1
-      $totalSlices = [int] "$(System.TotalJobsInPhase)"
+    $sliced = [System.Convert]::ToBoolean("${{ parameters.sliceTests }}")
+    if ($sliced -or $narrowed) {
+      $slice = 0
+      $totalSlices = 1
+      if ($sliced) {
+        $slice = [int] "$(System.JobPositionInPhase)" - 1
+        $totalSlices = [int] "$(System.TotalJobsInPhase)"
+      }
       $listOutput = @(& dotnet $assembly --list-tests json @testArgs)
-      if ($LASTEXITCODE -ne 0) {
-        Write-Host "##vso[task.logissue type=error]Listing tests failed with exit code $LASTEXITCODE."
-        exit $LASTEXITCODE
+      $listExitCode = $LASTEXITCODE
+      # MTP returns 8 for an empty list, which is valid after intersecting filters.
+      if ($listExitCode -ne 0 -and -not ($narrowed -and $listExitCode -eq 8)) {
+        Write-Host "##vso[task.logissue type=error]Listing tests failed with exit code $listExitCode."
+        exit $listExitCode
       }
       # Test data sources may write to stdout during discovery, before the JSON document.
       $jsonStart = [array]::IndexOf($listOutput, "{")
-      $tests = @(($listOutput[$jsonStart..($listOutput.Count - 1)] | Out-String | ConvertFrom-Json).tests | Sort-Object -Property uid)
+      if ($jsonStart -lt 0) {
+        throw "Test discovery did not return JSON."
+      }
+      $discovery = $listOutput[$jsonStart..($listOutput.Count - 1)] | Out-String | ConvertFrom-Json -ErrorAction Stop
+      if ($null -eq $discovery.tests -or ($listExitCode -eq 8 -and $discovery.tests.Count -ne 0)) {
+        throw "Invalid test discovery result (exit code $listExitCode)."
+      }
+      $tests = @($discovery.tests | Sort-Object -Property uid)
       $uids = @(for ($i = $slice; $i -lt $tests.Count; $i += $totalSlices) { $tests[$i].uid })
       Write-Host "Running $($uids.Count) of $($tests.Count) tests in slice $($slice + 1) of $totalSlices"
       if ($uids.Count -eq 0) {
@@ -44,6 +70,8 @@ steps:
       $testArgs += "--retry-failed-tests", "${{ parameters.retryFailedTests }}"
     }
 
+    $resultsDirectory = Join-Path "$(Agent.TempDirectory)" "TestResults-$([guid]::NewGuid())"
+    Write-Host "##vso[task.setvariable variable=MSTestResultsDirectory]$resultsDirectory"
     & dotnet $assembly @testArgs --report-trx --results-directory $resultsDirectory --progress off
     $testExitCode = $LASTEXITCODE
 
@@ -94,6 +122,9 @@ steps:
       exit $testExitCode
     }
   displayName: run ${{ parameters.testRunTitle }}
+  env:
+    MSTEST_BASE_FILTER: ${{ parameters.testFilter }}
+    MSTEST_CATEGORY_FILTER: ${{ parameters.categoryFilter }}
   workingDirectory: ${{ parameters.xaSourcePath }}
   condition: ${{ parameters.condition }}
   continueOnError: true
