@@ -91,7 +91,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt, nestedIface.DeclaringType))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {

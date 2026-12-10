@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Linq;
 using Java.Interop.Tools.Generator;
 using MonoDroid.Generation;
@@ -11,19 +12,20 @@ namespace generator.SourceWriters
 	{
 		bool suppress_obsolete_warning;
 
-		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt) =>
+		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, string? emittedTypeName = null) =>
 			method.IsValid && !method.IsOverride && !method.IsPropertyAccessor &&
 			method.RetVal?.Symbol?.JavaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble" &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
+			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
 			!type.ContainsName (method.AdjustedName + "OrNull") &&
 			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
 			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
 
-		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt) =>
-			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt));
+		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
+			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, InterfaceExtensionsClass.GetName (iface, declaringTypeName)));
 
-		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool? isShadow = null)
+		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool? isShadow = null, string? callTarget = null)
 		{
 			Name = method.AdjustedName + "OrNull";
 			IsStatic = method.IsStatic || selfType != null;
@@ -53,7 +55,12 @@ namespace generator.SourceWriters
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			this.AddMethodParameters (method.Parameters, opt);
-			Body.Add ($"var {optional} = {(selfType != null ? self + "." : "")}{method.AdjustedName} ({method.Parameters.GetCall (opt)});");
+			var target = selfType != null
+				? self
+				: method.IsStatic
+					? GetGlobalTypeName (opt, callTarget ?? owner.FullName)
+					: "this";
+			Body.Add ($"var {optional} = {target}.{method.AdjustedName} ({method.Parameters.GetCall (opt)});");
 			Body.Add ($"if ({optional} == null || !{optional}.IsPresent)");
 			Body.Add ("\treturn null;");
 
@@ -97,10 +104,24 @@ namespace generator.SourceWriters
 			_ => false,
 		};
 
-		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt) => element switch {
-			SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
-			_ => CanMarshalElement (element, opt),
+		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt) =>
+			!IsAdapterBacked (element) && element switch {
+				SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
+				_ => CanMarshalElement (element, opt),
+			};
+
+		static bool IsAdapterBacked (ISymbol element) => element switch {
+			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol or CollectionSymbol => true,
+			GenericSymbol generic => IsAdapterBacked (generic.Gen),
+			ArraySymbol array => IsAdapterBacked (array.ElementSymbol),
+			_ => false,
 		};
+
+		static string GetGlobalTypeName (CodeGenerationOptions opt, string typeName)
+		{
+			var outputName = opt.GetOutputName (typeName);
+			return outputName.StartsWith ("global::", StringComparison.Ordinal) ? outputName : $"global::{outputName}";
+		}
 
 		public override void Write (CodeWriter writer)
 		{

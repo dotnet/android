@@ -22,12 +22,18 @@ namespace Xamarin.Android.Build.Tests
 							public final class Values {
 								public interface Marker { }
 								@Deprecated public static class OldValue { }
+								public static final class FindOrNull {
+									public Optional<String> find() { return Optional.of("name"); }
+								}
 								public Optional<String> name() { return Optional.of("name"); }
 								public Optional<Values> peer() { return Optional.of(this); }
 								public Optional<Marker> marker() { return Optional.empty(); }
 								public Optional<OldValue> oldValue() { return Optional.empty(); }
 								public Optional<Secret[]> secrets() { return Optional.empty(); }
 								public Optional<List<Secret>> secretList() { return Optional.empty(); }
+								public Optional<java.io.InputStream[]> inputArray() { return Optional.empty(); }
+								public Optional<List<String>[]> listArray() { return Optional.empty(); }
+								public Optional<org.xmlpull.v1.XmlPullParser[]> parserArray() { return Optional.empty(); }
 								public Optional<? super String> lowerBound() { return Optional.empty(); }
 								public Optional<List<? super String>> lowerList() { return Optional.empty(); }
 								public Optional<byte[]> bytes() { return Optional.empty(); }
@@ -36,10 +42,22 @@ namespace Xamarin.Android.Build.Tests
 								public OptionalInt collision() { return OptionalInt.empty(); }
 								public static final int COLLISION_OR_NULL = 1;
 								public OptionalInt count() { return OptionalInt.of(42); }
+								public OptionalInt count(int Count) { return OptionalInt.of(Count); }
 								public OptionalLong distance() { return OptionalLong.empty(); }
 								public OptionalDouble ratio() { return OptionalDouble.of(0.5); }
 							}
 							class Secret { }
+							""",
+						Metadata = { { "Bind", "True" } },
+					},
+					new AndroidItem.AndroidJavaSource ("IFindOrNull.java") {
+						Encoding = Encoding.ASCII,
+						TextContent = () => """
+							package com.example;
+							import java.util.OptionalInt;
+							public interface IFindOrNull {
+								static OptionalInt find() { return OptionalInt.empty(); }
+							}
 							""",
 						Metadata = { { "Bind", "True" } },
 					},
@@ -52,9 +70,12 @@ namespace Xamarin.Android.Build.Tests
 			Assert.Contains ("string NameOrNull ()", code);
 			Assert.Contains ("global::Com.Example.Values PeerOrNull ()", code);
 			Assert.Contains ("global::Com.Example.Values.IMarker MarkerOrNull ()", code);
-			Assert.Contains ("OldValue OldValueOrNull ()", code);
+			Assert.Contains ("global::Com.Example.Values.OldValue InvokeOldValueOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object SecretsOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object SecretListOrNull ()", code);
+			Assert.Contains ("global::Java.Lang.Object InputArrayOrNull ()", code);
+			Assert.Contains ("global::Java.Lang.Object ListArrayOrNull ()", code);
+			Assert.Contains ("global::Java.Lang.Object ParserArrayOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object LowerBoundOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object LowerListOrNull ()", code);
 			Assert.Contains ("byte[] BytesOrNull ()", code);
@@ -64,6 +85,8 @@ namespace Xamarin.Android.Build.Tests
 			Assert.Contains ("int? CountOrNull ()", code);
 			Assert.Contains ("long? DistanceOrNull ()", code);
 			Assert.Contains ("double? RatioOrNull ()", code);
+			Assert.Contains ("this.Count (p0)", code);
+			Assert.DoesNotContain ("string FindOrNull ()", code);
 		}
 	}
 }

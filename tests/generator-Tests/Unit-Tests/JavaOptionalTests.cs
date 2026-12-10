@@ -32,6 +32,9 @@ namespace generatortests
 						</method>
 						<method name='raw' return='java.util.Optional' visibility='public' static='true' final='true' />
 						<method name='count' return='java.util.OptionalInt' visibility='public' static='false' final='true' />
+						<method name='count' return='java.util.OptionalInt' visibility='public' static='false' final='true'>
+							<parameter name='Count' type='int' />
+						</method>
 						<method name='distance' return='java.util.OptionalLong' visibility='public' static='false' final='true' />
 						<method name='ratio' return='java.util.OptionalDouble' visibility='public' static='false' final='true' api-since='35' />
 						<method name='getProperty' return='java.util.OptionalInt' visibility='public' static='false' final='true' />
@@ -65,12 +68,13 @@ namespace generatortests
 				""", nullableReferenceTypes: true).Output;
 
 			Assert.Contains ("public string? NameOrNull (int __optional)", output);
-			Assert.Contains ("var ___optional = Name (__optional);", output);
+			Assert.Contains ("var ___optional = this.Name (__optional);", output);
 			Assert.Contains ("JNIEnv.GetString (__value.Handle, JniHandleOwnership.DoNotTransfer)", output);
 			Assert.Contains ("JniObjectReference.Dispose (ref __value);", output);
 			Assert.Contains ("public static Java.Lang.Object? RawOrNull ()", output);
 			Assert.Contains ("public int? CountOrNull ()", output);
 			Assert.Contains ("return __optional.AsInt;", output);
+			Assert.Contains ("var __optional = this.Count (Count);", output);
 			Assert.Contains ("public long? DistanceOrNull ()", output);
 			Assert.Contains ("public double? RatioOrNull ()", output);
 			Assert.Contains ("public static string? FindOrNull (this Example.ISource self)", output);
