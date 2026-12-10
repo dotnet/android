@@ -63,7 +63,10 @@ namespace Xamarin.Android.Build.Tests
 						new XAttribute ("Text", "The waiter returned before the package query deleted the flag."))));
 			var log = await RunMSBuild (detection, project, multithreaded, waitForQuery: true, "-warnaserror:MSB4286,MSB4287,MSB4288");
 			Assert.DoesNotContain ("TaskHostFactory", log);
-			Assert.Contains ("--user 10", File.ReadAllText (Path.Combine (detection.Directory, "query-arguments")));
+			var queryArguments = File.ReadAllText (Path.Combine (detection.Directory, "query-arguments"));
+			Assert.Contains ("sh 'com.example.app' '10'", queryArguments);
+			Assert.AreEqual (1, File.ReadAllLines (Path.Combine (detection.Directory, "query-invocations")).Length,
+				"Package detection and FastDeploy-file detection must use one adb shell invocation.");
 		}
 
 		[TestMethod]
@@ -161,8 +164,9 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (cache), "A cache hit must not rewrite the file.");
 				Assert.AreEqual (3, File.ReadAllLines (Path.Combine (detection.Directory, "property-arguments")).Length,
 					"The second call must use the XML cache.");
-				Assert.Contains (Path.Combine (detection.Directory, "temp"),
-					File.ReadAllText (Path.Combine (detection.Directory, "property-directory")).Trim ());
+				Assert.AreEqual (Path.Combine (detection.Directory, "temp"),
+					File.ReadAllText (Path.Combine (detection.Directory, "property-directory")).Trim (),
+					ignoreCase: OperatingSystem.IsWindows ());
 			}
 		}
 
@@ -261,8 +265,25 @@ namespace Xamarin.Android.Build.Tests
 			var failure = messages.Single (m => m.Message?.StartsWith ("DetectIfAppWasUninstalled failed with", StringComparison.Ordinal) == true);
 			Assert.IsNotNull (failure.Message);
 			Assert.Contains ("Package manager unavailable", failure.Message);
-			Assert.Contains (Path.Combine (detection.Directory, "temp"),
-				File.ReadAllText (Path.Combine (detection.Directory, "query-directory")).Trim ());
+			Assert.AreEqual (Path.Combine (detection.Directory, "temp"),
+				File.ReadAllText (Path.Combine (detection.Directory, "query-directory")).Trim (),
+				ignoreCase: OperatingSystem.IsWindows ());
+		}
+
+		[TestMethod]
+		public void FastDeployProbeErrorPreservesFlag ()
+		{
+			using var detection = new Detection ("probe-fail");
+			var messages = new List<BuildMessageEventArgs> ();
+			var engine = new MockBuildEngine (Console.Out, messages: messages);
+			var producer = detection.CreateProducer (engine);
+			Assert.IsTrue (producer.Execute ());
+			detection.Release ();
+			Assert.IsTrue (new WaitForAppDetection { BuildEngine = engine, TaskEnvironment = producer.TaskEnvironment }.Execute ());
+			Assert.IsTrue (File.Exists (detection.Flag));
+			var failure = messages.Single (m => m.Message?.StartsWith ("DetectIfAppWasUninstalled failed with", StringComparison.Ordinal) == true);
+			Assert.IsNotNull (failure.Message);
+			Assert.Contains ("FastDeploy files could not be checked", failure.Message);
 		}
 
 		[TestMethod]
@@ -398,6 +419,7 @@ namespace Xamarin.Android.Build.Tests
 					    exit /b 0
 					)
 					echo %* > "%WAIT_TEST_ROOT%\query-arguments"
+					echo shell >> "%WAIT_TEST_ROOT%\query-invocations"
 					echo %CD% > "%WAIT_TEST_ROOT%\query-directory"
 					echo started > "%WAIT_TEST_ROOT%\query-started"
 					:wait
@@ -406,8 +428,11 @@ namespace Xamarin.Android.Build.Tests
 					    echo Package manager unavailable 1>&2
 					    exit /b 42
 					)
-					if "%WAIT_TEST_RESULT%"=="installed" echo package:com.example.app
-					if "%WAIT_TEST_RESULT%"=="switching" if "%2"=="emulator-5556" echo package:com.example.app
+					if "%WAIT_TEST_RESULT%"=="probe-fail" echo 3
+					if "%WAIT_TEST_RESULT%"=="installed" echo 0
+					if "%WAIT_TEST_RESULT%"=="switching" if "%2"=="emulator-5556" echo 0
+					if "%WAIT_TEST_RESULT%"=="switching" if not "%2"=="emulator-5556" echo 1
+					if not "%WAIT_TEST_RESULT%"=="installed" if not "%WAIT_TEST_RESULT%"=="switching" if not "%WAIT_TEST_RESULT%"=="probe-fail" echo 1
 					exit /b 0
 					""" : """
 					#!/bin/sh
@@ -444,6 +469,7 @@ namespace Xamarin.Android.Build.Tests
 					    exit 0
 					fi
 					echo "$*" > "$WAIT_TEST_ROOT/query-arguments"
+					echo shell >> "$WAIT_TEST_ROOT/query-invocations"
 					echo "$PWD" > "$WAIT_TEST_ROOT/query-directory"
 					echo started > "$WAIT_TEST_ROOT/query-started"
 					while [ ! -f "$WAIT_TEST_ROOT/release" ]; do sleep 0.05; done
@@ -451,8 +477,11 @@ namespace Xamarin.Android.Build.Tests
 					    echo "Package manager unavailable" >&2
 					    exit 42
 					fi
-					if [ "$WAIT_TEST_RESULT" = installed ]; then echo "package:com.example.app"; fi
-					if [ "$WAIT_TEST_RESULT" = switching ] && [ "$2" = emulator-5556 ]; then echo "package:com.example.app"; fi
+					if [ "$WAIT_TEST_RESULT" = probe-fail ]; then echo 3; exit 0; fi
+					if [ "$WAIT_TEST_RESULT" = installed ]; then echo 0; exit 0; fi
+					if [ "$WAIT_TEST_RESULT" = switching ] && [ "$2" = emulator-5556 ]; then echo 0; exit 0; fi
+					if [ "$WAIT_TEST_RESULT" = switching ]; then echo 1; exit 0; fi
+					echo 1
 					exit 0
 					""");
 				if (!OperatingSystem.IsWindows ())
