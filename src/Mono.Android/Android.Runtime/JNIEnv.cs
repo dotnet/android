@@ -1855,18 +1855,35 @@ namespace Android.Runtime {
 
 			for (int i = 0; i < cnt; i++) {
 				Type? targetType	= (element_types != null && i < element_types.Length) ? element_types [i] : null;
-				// Boxed primitives in object arrays are read without creating peers.
-				var boxedPrimitiveConverter = objectArray && targetType != null
+				// Boxed primitives in object arrays are read without creating peers. Only exact boxes take this path:
+				// other values keep the peer's IConvertible results (e.g. Double read as int rounds instead of
+				// truncating), as does byte, whose Java.Lang.Byte conversion is checked.
+				var boxedPrimitiveConverter = objectArray && targetType != null && targetType != typeof (byte)
 					? JavaConvert.GetBoxedPrimitiveConverter (targetType)
 					: null;
-				object? value;
+				object? value = null;
+				bool converted = false;
 				if (boxedPrimitiveConverter != null) {
 					unsafe {
-						// SAFETY: the caller retains this live object array and i is within its length; the new local transfers to the converter.
+						// SAFETY: the caller retains this live object array and i is within its length; the new local
+						// is borrowed by GetPrimitiveType and then either transfers to the converter or is deleted.
 						IntPtr elem = GetObjectArrayElement (array_ptr, i);
-						value = elem == IntPtr.Zero ? null : boxedPrimitiveConverter (elem, JniHandleOwnership.TransferLocalRef);
+						bool exactBox;
+						try {
+							exactBox = elem != IntPtr.Zero && JniBoxedValue.GetPrimitiveType (new JniObjectReference (elem)) == targetType;
+						} catch {
+							DeleteLocalRef (elem);
+							throw;
+						}
+						if (exactBox) {
+							value = boxedPrimitiveConverter (elem, JniHandleOwnership.TransferLocalRef);
+							converted = true;
+						} else {
+							DeleteLocalRef (elem);
+						}
 					}
-				} else {
+				}
+				if (!converted) {
 					value = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
 							array_ptr, i);
 				}
