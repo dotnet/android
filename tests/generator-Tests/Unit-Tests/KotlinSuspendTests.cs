@@ -14,6 +14,36 @@ namespace generatortests
 		const string Call = "global::__KotlinCoroutines.InvokeAsync";
 		const string Token = "global::System.Threading.CancellationToken cancellationToken = default";
 
+		[TestMethod]
+		public void GeneratesAsyncImplementationBaseForSuspendInterfaces ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class", "DerivedSuspendSource.class", "AsyncNamedSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), nullableReferenceTypes: true).Output;
+
+			Assert.Contains ("public abstract partial class ISuspendSourceAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.ISuspendSource", output);
+			Assert.Contains ($"public abstract global::System.Threading.Tasks.Task<string?> LoadAsync (string id, {Token});", output);
+			Assert.Contains ("Java.Lang.Object? Xat.Bytecode.Tests.ISuspendSource.Load (string id, Kotlin.Coroutines.IContinuation p1)", output);
+			Assert.Contains ("global::__KotlinCoroutines.InvokeSuspend (p1, async cancellationToken => { var __result = await LoadAsync (id, cancellationToken).ConfigureAwait (false); return (global::Java.Lang.Object?) __result; });", output);
+			Assert.Contains ("Task<int> CountAsync (int cancellationToken, global::System.Threading.CancellationToken _cancellationToken = default)", output);
+			Assert.Contains ("await SaveAsync (cancellationToken).ConfigureAwait (false); return global::Kotlin.Unit.Instance;", output);
+			Assert.Contains ("public abstract string Label {", output);
+			Assert.Contains ("public abstract void Reset ();", output);
+			// The callback copies arrays back to Java before the Task runs, so these methods stay unadapted.
+			Assert.Contains ("public abstract Java.Lang.Object? Read (byte[] buffer, Kotlin.Coroutines.IContinuation p1);", output);
+			Assert.DoesNotContain ("abstract global::System.Threading.Tasks.Task<int> ReadAsync", output);
+			Assert.Contains ("public override abstract string ToString ();", output);
+			Assert.Contains ("public abstract partial class IDerivedSuspendSourceAsync", output);
+			Assert.Contains ("Task<bool> ReadyAsync", output);
+			Assert.AreEqual (2, output.Split ("public abstract global::System.Threading.Tasks.Task<string?> LoadAsync").Length - 1);
+			Assert.AreEqual (2, output.Split ("Xat.Bytecode.Tests.ISuspendSource.Load (").Length - 1);
+			Assert.Contains ("Xat.Bytecode.Tests.IDerivedSuspendSource.Load (", output);
+			Assert.Contains ("public abstract Java.Lang.Object? Load (string id, Kotlin.Coroutines.IContinuation p1);", output);
+			// JNI registration stays on the interface, including the continuation parameter.
+			Assert.Contains ("[Register (\"load\", \"(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;\"", output);
+		}
+
 		// In a real build, these types come from the Kotlin standard library binding.
 		internal const string KotlinStdLib =
 			"<package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +

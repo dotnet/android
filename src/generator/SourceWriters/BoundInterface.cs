@@ -86,6 +86,9 @@ namespace generator.SourceWriters
 
 			post_sibling_types.Add (new InterfaceInvokerClass (iface, opt));
 
+			if (KotlinSuspendInterfaceClass.ShouldGenerate (iface, opt))
+				post_sibling_types.Add (new KotlinSuspendInterfaceClass (iface, opt));
+
 			AddInterfaceEventHandler (iface, opt, context);
 
 			context.ContextTypes.Pop ();

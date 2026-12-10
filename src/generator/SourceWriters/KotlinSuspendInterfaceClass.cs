@@ -1,0 +1,167 @@
+#nullable enable
+
+using System.Collections.Generic;
+using System.Linq;
+using MonoDroid.Generation;
+using Xamarin.SourceWriter;
+
+namespace generator.SourceWriters
+{
+	// A managed implementation, not a binding of a Java base class. The interface supplies the JNI registrations.
+	internal sealed class KotlinSuspendInterfaceClass : ClassWriter
+	{
+		readonly bool suppress_obsolete_warning;
+
+		// The bound interface does not implement a non-public base; FixupAccessModifiers copies its methods instead.
+		static IEnumerable<InterfaceGen> Interfaces (InterfaceGen iface, CodeGenerationOptions opt) =>
+			new [] { iface }.Concat (iface.GetAllDerivedInterfaces ().Where (i => !i.IsConstSugar (opt) && i.RawVisibility == "public"));
+
+		static string Signature (Method method, CodeGenerationOptions opt) =>
+			method.AdjustedName + "(" + string.Join (",", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)) + ")";
+
+		// The callback copies array arguments back to Java when the method returns, before the Task runs.
+		static bool CanAdapt (Method method, InterfaceGen owner, CodeGenerationOptions opt) =>
+			KotlinSuspendMethodWrapper.ShouldGenerate (method, method.DeclaringType, opt) &&
+			!method.Parameters.Any (p => p.Symbol is ArraySymbol) &&
+			!Interfaces (owner, opt).Any (i => i.ContainsName (method.AdjustedName + "Async"));
+
+		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			if (iface.IsGeneric || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
+				return false;
+			// The class's Java peer is in another package, so it can only implement a public interface.
+			for (GenBase type = iface; type != null; type = type.DeclaringType)
+				if (type.Visibility != "public")
+					return false;
+			var interfaces = Interfaces (iface, opt).ToList ();
+			// The Java peer declares every instance method; a Kotlin name such as `load-WZ4Q5Ns` is not a Java identifier.
+			// `ICharSequence` also implements `IEnumerable<char>`, which this class does not.
+			if (interfaces.Any (i => i.FullName == "Java.Lang.ICharSequence" ||
+					i.Methods.Any (m => !m.IsStatic && m.JavaName.Contains ('-')) ||
+					i.Properties.Any (p => p.Getter.JavaName.Contains ('-') || (p.Setter?.JavaName.Contains ('-') ?? false))))
+				return false;
+			var methods = interfaces.SelectMany (i => i.Methods).Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod).ToList ();
+			var properties = interfaces.SelectMany (i => i.Properties).Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod).ToList ();
+			// Leave unusual interface conflicts to the existing interface API rather than adding an invalid class.
+			if (methods.Any (m => !string.IsNullOrEmpty (m.ExplicitInterface) || m.AdjustedName == iface.Name + "Async") ||
+					properties.Any (p => !string.IsNullOrEmpty (p.ExplicitInterface) || p.AdjustedName == iface.Name + "Async" || methods.Any (m => m.AdjustedName == p.AdjustedName)) ||
+					properties.GroupBy (p => p.AdjustedName).Any (g => g.Select (p => p.Type).Distinct ().Count () > 1) ||
+					methods.GroupBy (m => Signature (m, opt)).Any (g => g.Select (m => (m.RetVal.FullName, m.KotlinSuspendReturnType)).Distinct ().Count () > 1))
+				return false;
+			return methods.Any (m => CanAdapt (m, iface, opt)) &&
+				methods.All (m => m.KotlinSuspendReturnType != "kotlin/Unit" || KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit") != null);
+		}
+
+		public KotlinSuspendInterfaceClass (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			Name = iface.Name + "Async";
+			IsPublic = true;
+			IsAbstract = true;
+			IsPartial = true;
+			Inherits = "global::Java.Lang.Object";
+			Implements.Add (opt.GetOutputName (iface.FullName));
+			SourceWriterExtensions.AddObsolete (Attributes, iface.DeprecatedComment, opt, iface.IsDeprecated, deprecatedSince: iface.DeprecatedSince);
+			SourceWriterExtensions.AddExperimental (Attributes, iface);
+			suppress_obsolete_warning = Interfaces (iface, opt).Any (i => SourceWriterExtensions.IsTypeObsolete (i, opt) ||
+				i.Methods.Any (m => SourceWriterExtensions.ReferencesObsoleteType (m, opt)) ||
+				i.Properties.Any (p => SourceWriterExtensions.ReferencesObsoleteType (p, opt)));
+
+			// Interfaces come before their bases, so a default method skips the abstract base member that it implements.
+			var members = new HashSet<string> ();
+			var defaults = new HashSet<string> ();
+			foreach (var i in Interfaces (iface, opt)) {
+				foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && p.Getter.IsInterfaceDefaultMethod))
+					members.Add (property.AdjustedName);
+				foreach (var method in i.Methods.Where (m => !m.IsStatic && m.IsInterfaceDefaultMethod))
+					defaults.Add (Signature (method, opt));
+				foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod)) {
+					if (!members.Add (property.AdjustedName))
+						continue;
+					var declaration = new PropertyWriter {
+						Name = property.AdjustedName,
+						PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property)),
+						IsPublic = true,
+						IsAbstract = true,
+						IsShadow = GenBase.RequiresNewForJavaObject (property.AdjustedName, null, opt),
+						HasGet = true,
+						HasSet = Interfaces (iface, opt).SelectMany (i => i.Properties).Any (p => p.AdjustedName == property.AdjustedName && p.Setter != null),
+					};
+					SourceWriterExtensions.AddAllowNull (declaration.Attributes, property, opt);
+					SourceWriterExtensions.AddExperimental (declaration.Attributes, property);
+					SourceWriterExtensions.AddObsoleteIfError (declaration.GetterAttributes, property.Getter, opt);
+					SourceWriterExtensions.AddObsoleteIfError (declaration.SetterAttributes, property.Setter, opt);
+					Properties.Add (declaration);
+				}
+				foreach (var method in i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod)) {
+					var signature = Signature (method, opt);
+					var adapt = CanAdapt (method, iface, opt);
+					var first = members.Add (signature);
+					if (defaults.Contains (signature) || (!first && !adapt))
+						continue;
+					var declaration = new MethodWriter {
+						Name = method.AdjustedName,
+						ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal)),
+						IsPublic = true,
+						IsAbstract = true,
+					};
+					declaration.AddMethodParameters (method.Parameters, opt);
+					SourceWriterExtensions.AddObsolete (declaration.Attributes, method, opt);
+					SourceWriterExtensions.AddExperimental (declaration.Attributes, method);
+					if (adapt) {
+						AddSuspendMethod (method, i, declaration, opt, first);
+					} else {
+						declaration.IsOverride = GenBase.CanOverrideJavaObjectMethod (declaration.Name, method, opt);
+						declaration.IsShadow = !declaration.IsOverride && GenBase.RequiresNewForJavaObjectMethod (declaration.Name, method, opt);
+						var baseMethod = GenBase.FindOverriddenJavaObjectMethod (declaration.Name, method, opt);
+						if (declaration.IsOverride && opt.SupportNullableReferenceTypes && baseMethod != null && baseMethod.RetVal.NotNull && !method.RetVal.NotNull)
+							declaration.ReturnType = new TypeReferenceWriter (opt.GetOutputName (method.RetVal.FullName));
+						Methods.Add (declaration);
+					}
+				}
+			}
+		}
+
+		void AddSuspendMethod (Method method, InterfaceGen iface, MethodWriter bridge, CodeGenerationOptions opt, bool addDeclaration)
+		{
+			opt.UsesKotlinCoroutines = true;
+			opt.UsesKotlinSuspendInterfaces = true;
+
+			var parameters = new ParameterList ();
+			foreach (var parameter in method.Parameters.Take (method.Parameters.Count - 1))
+				parameters.Add (parameter);
+			var names = KotlinSuspendMethodWrapper.GetNameAllocator (method.Parameters, opt);
+			var token = names ("cancellationToken");
+			var value = names ("__result");
+			var result = KotlinSuspendMethodWrapper.GetResult (method.KotlinSuspendReturnType, value, opt);
+			var implementation = new MethodWriter {
+				Name = method.AdjustedName + "Async",
+				ReturnType = new TypeReferenceWriter (result.Type == null ? "global::System.Threading.Tasks.Task" : $"global::System.Threading.Tasks.Task<{result.Type}>"),
+				IsPublic = true,
+				IsAbstract = true,
+			};
+			implementation.AddMethodParameters (parameters, opt);
+			implementation.Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
+			SourceWriterExtensions.AddObsolete (implementation.Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (implementation.Attributes, method);
+			if (addDeclaration)
+				Methods.Add (implementation);
+
+			bridge.IsAbstract = false;
+			bridge.IsPublic = false;
+			bridge.ExplicitInterfaceImplementation = opt.GetOutputName (iface.FullName);
+			var args = string.Join (", ", parameters.Select (p => opt.GetSafeIdentifier (p.Name)).Append (token));
+			var call = $"await {implementation.Name} ({args}).ConfigureAwait (false)";
+			var body = result.Type == null
+				? $"{{ {call}; return {KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit")}.Instance; }}"
+				: $"{{ var {value} = {call}; return {result.ToJava}; }}";
+			var continuation = opt.GetSafeIdentifier (method.Parameters.Last ().Name);
+			bridge.Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.InvokeSuspend ({continuation}, async {token} => {body});");
+			Methods.Add (bridge);
+		}
+
+		public override void Write (CodeWriter writer)
+		{
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+		}
+	}
+}
