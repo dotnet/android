@@ -204,6 +204,52 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void NativeAotIncludesRuntimeHostConfigurationOptionsFromTargets ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.NativeAOT);
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
+			// The outer build runs this target; the inner build that runs ILC does not.
+			proj.Imports.Add (new Import ("RuntimeHostConfigurationOption.targets") {
+				TextContent = () => """
+					<Project>
+					  <ItemGroup>
+					    <RuntimeHostConfigurationOption Include="TestOverride" Value="Original" />
+					    <RuntimeHostConfigurationOption Include="TestRemoved" Value="true" Trim="true" />
+					  </ItemGroup>
+					  <Target Name="_AddTestRuntimeHostConfigurationOption" BeforeTargets="CoreCompile">
+					    <ItemGroup>
+					      <RuntimeHostConfigurationOption Include="TestVar" Value="A" />
+					      <RuntimeHostConfigurationOption Remove="TestOverride" />
+					      <RuntimeHostConfigurationOption Include="TestOverride" Value="Updated" />
+					      <RuntimeHostConfigurationOption Remove="TestRemoved" />
+					      <RuntimeHostConfigurationOption Include="TestFeature" Value="true" Trim="true" />
+					    </ItemGroup>
+					  </Target>
+					</Project>
+					""",
+			});
+
+			using var builder = CreateApkBuilder ();
+			var parameters = new [] { "BuildingInsideVisualStudio=true" };
+			Assert.IsTrue (builder.RunTarget (proj, "Build", parameters: parameters), "Build should have succeeded.");
+			Assert.IsTrue (builder.RunTarget (proj, "SignAndroidPackage", doNotCleanupOnUpdate: true, parameters: parameters, saveProject: false), "SignAndroidPackage should have succeeded.");
+
+			string intermediateDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
+			string responseFile = Directory.GetFiles (intermediateDirectory, "*.ilc.rsp", SearchOption.AllDirectories).Single ();
+			Assert.Contains ("--runtimeknob:TestVar=A", File.ReadAllLines (responseFile));
+			var responseFileLines = File.ReadAllLines (responseFile);
+			Assert.Contains ("--runtimeknob:TestOverride=Updated", responseFileLines);
+			Assert.DoesNotContain ("--runtimeknob:TestOverride=Original", responseFileLines);
+			Assert.DoesNotContain ("--runtimeknob:TestRemoved=true", responseFileLines);
+			Assert.DoesNotContain ("--feature:TestRemoved=true", responseFileLines);
+			Assert.Contains ("--runtimeknob:TestFeature=true", responseFileLines);
+			Assert.Contains ("--feature:TestFeature=true", responseFileLines);
+		}
+
+		[TestMethod]
 		[DoNotParallelize]
 		public void BootstrapUpdatesForCommandLineFlavorChanges ()
 		{
