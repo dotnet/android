@@ -65,6 +65,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), which the JVM erases.
 		public  string?             KotlinFlowElementType { get; set; }
+		public  string?             KotlinChannelElementType { get; set; }
 
 		// A static Kotlin extension function or property accessor (e.g. `fun Foo.bar()`),
 		// whose first parameter is the receiver.
