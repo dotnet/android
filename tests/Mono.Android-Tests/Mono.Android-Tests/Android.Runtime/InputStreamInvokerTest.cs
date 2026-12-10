@@ -21,6 +21,26 @@ namespace Android.RuntimeTests
 			invoker.Dispose ();
 		}
 
+		[TestMethod]
+		public void Read_And_Write_Copy_Only_The_Requested_Range ()
+		{
+			var javaOutput = new Java.IO.ByteArrayOutputStream ();
+			using (var output = new OutputStreamInvoker (javaOutput)) {
+				output.Write (new byte [] { 9, 1, 2, 3, 9 }, 1, 3);
+				output.Write (new byte [] { 4 }.AsSpan ());
+				Assert.AreEqual ("1,2,3,4", string.Join (",", javaOutput.ToByteArray () ?? []));
+			}
+
+			var buffer = new byte [] { 9, 9, 9, 9, 9, 9 };
+			using (var input = new InputStreamInvoker (new Java.IO.ByteArrayInputStream (new byte [] { 1, 2, 3 }))) {
+				Assert.AreEqual (2, input.Read (buffer, 1, 2));
+				// Only one byte remains; the rest of the requested range must keep its contents.
+				Assert.AreEqual (1, input.Read (buffer.AsSpan (3)));
+				Assert.AreEqual (0, input.Read (buffer, 0, buffer.Length));
+			}
+			Assert.AreEqual ("9,1,2,3,9,9", string.Join (",", buffer));
+		}
+
                 [TestMethod]
                 public void InputStreamTest ()
                 {

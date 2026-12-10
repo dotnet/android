@@ -12927,3 +12927,5 @@ override Java.Util.Concurrent.ForkJoinPool.Submit(Java.Lang.IRunnable? task) -> 
 override Java.Util.Concurrent.ForkJoinPool.Submit(Java.Util.Concurrent.ICallable? task) -> Java.Util.Concurrent.IFuture?
 virtual Android.Widget.EditText.GetText() -> Android.Text.IEditable?
 virtual Java.Util.Concurrent.ConcurrentSkipListMap.KeySetTyped() -> Java.Util.INavigableSet?
+override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
+override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

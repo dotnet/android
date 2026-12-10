@@ -11705,3 +11705,5 @@ static Android.Runtime.JNIEnv.NewArray(uint[]? array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ulong[]? array) -> nint
 *REMOVED*static Android.Runtime.JNIEnv.NewArray(ushort[]! array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ushort[]? array) -> nint
+override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
+override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

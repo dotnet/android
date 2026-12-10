@@ -6050,3 +6050,5 @@ static Java.Interop.JniMarshalTyped.Invoke_X<TPeer>(nint jnienv, nint self, dele
 *REMOVED*override Android.Graphics.ColorValueMarshaler.CreateReturnValueFromManagedExpression(Java.Interop.Expressions.JniValueMarshalerContext! context, System.Linq.Expressions.ParameterExpression! sourceValue) -> System.Linq.Expressions.Expression!
 *REMOVED*override Android.Graphics.ColorValueMarshaler.DestroyGenericArgumentState(Android.Graphics.Color value, ref Java.Interop.JniValueMarshalerState state, System.Reflection.ParameterAttributes synchronize) -> void
 *REMOVED*override Android.Graphics.ColorValueMarshaler.MarshalType.get -> System.Type!
+override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
+override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Java.Interop;
 
 namespace Android.Runtime
 {
@@ -9,11 +10,15 @@ namespace Android.Runtime
 
 		protected Java.Nio.Channels.FileChannel? BaseFileChannel {get; private set;}
 
+		// False for C# subclasses of Java.IO.InputStream, whose Read () overrides must keep being called directly.
+		readonly bool isBoundPeer;
+
 		public InputStreamInvoker (Java.IO.InputStream stream)
 		{
 			ArgumentNullException.ThrowIfNull (stream);
 
 			BaseInputStream = stream;
+			isBoundPeer = stream.GetType () == stream.JniPeerMembers.ManagedPeerType;
 
 			Java.IO.FileInputStream? fileStream = stream as Java.IO.FileInputStream;
 			if (fileStream != null)
@@ -80,6 +85,11 @@ namespace Android.Runtime
 		//
 		public override int Read (byte[] buffer, int offset, int count)
 		{
+			if (isBoundPeer) {
+				ValidateBufferArguments (buffer, offset, count);
+				return Read (buffer.AsSpan (offset, count));
+			}
+
 			int res;
 
 			try {
@@ -91,6 +101,50 @@ namespace Android.Runtime
 			if (res == -1)
 				return 0;
 			return res;
+		}
+
+		public override int Read (Span<byte> buffer)
+		{
+			if (!isBoundPeer)
+				return base.Read (buffer);
+
+			int res;
+
+			try {
+				res = ReadFromJava (buffer);
+			} catch (Java.IO.IOException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new IOException (ex.Message, ex);
+			}
+
+			if (res == -1)
+				return 0;
+			return res;
+		}
+
+		// The generated `InputStream.Read (byte[], int, int)` copies the whole managed array to Java and back.
+		// Read into a Java array of buffer.Length bytes instead, and copy back only the bytes that were read.
+		int ReadFromJava (Span<byte> buffer)
+		{
+			var array = JniEnvironment.Arrays.NewByteArray (buffer.Length);
+			try {
+				unsafe {
+					// SAFETY: read.([BII)I matches the initialized stack arguments, and the local array reference stays live on
+					// this thread until the finally block. Java rejects results beyond its buffer.Length-element array, so
+					// GetByteArrayRegion copies at most buffer.Length bytes into the pinned span.
+					JniArgumentValue* args = stackalloc JniArgumentValue [3];
+					args [0] = new JniArgumentValue (array);
+					args [1] = new JniArgumentValue (0);
+					args [2] = new JniArgumentValue (buffer.Length);
+					int read = BaseInputStream.JniPeerMembers.InstanceMethods.InvokeVirtualInt32Method ("read.([BII)I", BaseInputStream, args);
+					if (read > 0) {
+						fixed (byte* p = buffer)
+							JniEnvironment.Arrays.GetByteArrayRegion (array, 0, read, (sbyte*) p);
+					}
+					return read;
+				}
+			} finally {
+				JniObjectReference.Dispose (ref array);
+			}
 		}
 
 		public override long Seek (long offset, SeekOrigin origin)
