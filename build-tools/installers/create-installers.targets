@@ -42,6 +42,7 @@
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)Java.Interop.Tools.Maven.dll" />
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)Java.Interop.Tools.Maven.pdb" />
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)java-source-utils.jar" />
+    <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)kotlin-metadata-extractor.jar" />
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)LayoutBinding.cs" />
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)net\AndroidConsoleInstrumentation.cs" />
     <_MSBuildFiles Include="$(MicrosoftAndroidSdkOutDir)MonoRuntimeProvider.Bundled.java" />
