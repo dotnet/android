@@ -308,7 +308,7 @@ in the project directory is an AndroidGradleProject by default.
     <ItemGroup>
       <_AndroidGradleProjectReferenceOutputs Include="@(AndroidLibrary)"
           Condition=" '%(AndroidLibrary._AndroidGradleDependency)' == 'true' ">
-        <_AndroidGradleDependency></_AndroidGradleDependency>
+        <_AndroidGradleDependency>ProjectReference</_AndroidGradleDependency>
         <_AndroidGradleBindingOnly Condition=" '%(AndroidLibrary.Bind)' == 'true' ">true</_AndroidGradleBindingOnly>
         <Bind>false</Bind>
         <Pack>false</Pack>

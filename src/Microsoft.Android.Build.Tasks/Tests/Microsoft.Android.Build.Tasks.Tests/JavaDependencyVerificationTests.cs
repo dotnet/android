@@ -287,6 +287,7 @@ public class JavaDependencyVerificationTests
 			],
 			IgnoredDependencies = [
 				CreateAndroidLibraryTaskItem ("com.google.android:material-core:1.0"),
+				CreateAndroidLibraryTaskItem ("com.google.android:material-core:1.0:extra"),
 				CreateAndroidLibraryTaskItem ("org.jetbrains.kotlin:kotlin-stdlib:2.0.0\r\ncom.google.android:material-foo:1.0"),
 			],
 		};

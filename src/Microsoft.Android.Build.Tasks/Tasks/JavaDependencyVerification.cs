@@ -115,6 +115,7 @@ public class JavaDependencyVerification : AndroidTask
 class DependencyResolver
 {
 	readonly Dictionary<string, Artifact> artifacts = new ();
+	readonly Dictionary<string, HashSet<string>> ignoredVersions = new ();
 
 	readonly NuGetPackageVersionFinder? finder;
 	readonly TaskLoggingHelper log;
@@ -220,7 +221,11 @@ class DependencyResolver
 			if (MavenExtensions.TryParseArtifacts (id, log, out var parsed)) {
 				foreach (var art in parsed) {
 					log.LogMessage ("Ignoring Java dependency '{0}'", art.VersionedArtifactString);
-					artifacts.Add (art.ArtifactString, art);
+					if (!ignoredVersions.TryGetValue (art.ArtifactString, out var versions)) {
+						versions = new HashSet<string> (StringComparer.Ordinal);
+						ignoredVersions.Add (art.ArtifactString, versions);
+					}
+					versions.Add (art.Version);
 				}
 			}
 		}
@@ -228,15 +233,18 @@ class DependencyResolver
 
 	bool TrySatisfyDependency (ResolvedDependency dependency)
 	{
+		ignoredVersions.TryGetValue (dependency.ArtifactString, out var versions);
 		if (!dependency.Version.HasValue ())
-			return artifacts.ContainsKey (dependency.ArtifactString);
+			return artifacts.ContainsKey (dependency.ArtifactString) || versions is not null;
 
 		var dep_versions = MavenVersionRange.Parse (dependency.Version);
 
-		if (artifacts.TryGetValue (dependency.ArtifactString, out var artifact))
-			return dep_versions.Any (r => r.ContainsVersion (MavenVersion.Parse (artifact.Version)));
+		if (artifacts.TryGetValue (dependency.ArtifactString, out var artifact) && ContainsVersion (artifact.Version))
+			return true;
 
-		return false;
+		return versions?.Any (ContainsVersion) == true;
+
+		bool ContainsVersion (string version) => dep_versions.Any (r => r.ContainsVersion (MavenVersion.Parse (version)));
 	}
 }
 

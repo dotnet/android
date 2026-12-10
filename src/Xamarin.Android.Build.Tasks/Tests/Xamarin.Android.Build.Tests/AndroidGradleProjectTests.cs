@@ -389,6 +389,30 @@ namespace Xamarin.Android.Build.Tests
 			var projectReferenceApp = new XamarinAndroidApplicationProject { ProjectName = "GradleProjectReferenceConsumer" };
 			projectReferenceApp.References.Add (new BuildItem.ProjectReference (
 				@"..\GradleBinding\GradleBinding.csproj", library.ProjectName, library.ProjectGuid));
+			projectReferenceApp.OtherBuildItems.Add (new BuildItem.NoActionResource ("consumer.pom") {
+				TextContent = () => """
+					<project>
+					  <modelVersion>4.0.0</modelVersion>
+					  <groupId>example</groupId>
+					  <artifactId>consumer</artifactId>
+					  <version>1.0</version>
+					  <dependencies>
+					    <dependency>
+					      <groupId>org.jetbrains.kotlin</groupId>
+					      <artifactId>kotlin-stdlib</artifactId>
+					      <version>2.4.21</version>
+					    </dependency>
+					  </dependencies>
+					</project>
+					""",
+			});
+			projectReferenceApp.OtherBuildItems.Add (new BuildItem ("AndroidLibrary", "consumer.jar") {
+				TestResourceFileName = "gson-2.7.jar",
+				Metadata = {
+					{ "Manifest", "consumer.pom" },
+					{ "Bind", "false" },
+				},
+			});
 			projectReferenceApp.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
 			using var projectReferenceBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, projectReferenceApp.ProjectName));
 			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp), "A project reference must restore the library's Maven payload.");
@@ -1021,6 +1045,7 @@ public class FacebookSdk {{
 					new BuildItem (KnownProperties.AndroidGradleProject, gradleProject.BuildFilePath) {
 						Metadata = {
 							{ "ModuleName", moduleName },
+							{ "ResolveDependencies", "false" },
 						},
 					},
 				},

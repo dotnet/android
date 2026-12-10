@@ -26,14 +26,15 @@ that Java binding dependencies are satisfied.
     
     <!-- Use downloaded POM files to ensure all Java dependencies are met. -->
     <ItemGroup>
-      <_AndroidLibrariesToVerify Include="@(AndroidLibrary)" Condition=" '%(AndroidLibrary._AndroidGradleDependency)' != 'true' " />
+      <_AndroidLibrariesToVerify Include="@(AndroidLibrary)" Condition=" '%(AndroidLibrary._AndroidGradleDependency)' == '' " />
+      <_AndroidGradleReferencedLibraries Include="@(AndroidLibrary)" Condition=" '%(AndroidLibrary._AndroidGradleDependency)' == 'ProjectReference' " />
     </ItemGroup>
     <JavaDependencyVerification
         AndroidLibraries="@(_AndroidLibrariesToVerify)"
         AdditionalManifests="@(AndroidAdditionalJavaManifest)"
         PackageReferences="@(PackageReference)"
         ProjectReferences="@(ProjectReference)"
-        IgnoredDependencies="@(AndroidIgnoredJavaDependency);@(_AndroidGradleIgnoredJavaDependencies)"
+        IgnoredDependencies="@(AndroidIgnoredJavaDependency);@(_AndroidGradleIgnoredJavaDependencies);@(_AndroidGradleReferencedLibraries->'%(JavaArtifact):%(JavaVersion)')"
         MicrosoftPackagesFile="$(_ResolvedPackageMap)"
         ProjectAssetsLockFile="$(ProjectAssetsFile)"
     />
