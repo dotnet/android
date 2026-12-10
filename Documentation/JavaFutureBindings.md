@@ -148,6 +148,7 @@ do not need to add ProGuard or R8 rules for it. Its listener implements
 #nullable disable
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -212,6 +213,9 @@ static class __JavaFutures
 		public void Accept (global::Java.Lang.Object result, global::Java.Lang.Object exception) => Complete ();
 
 		// The future is done, so `get` does not block.
+		// A catch clause keeps the type, but JNI also needs its activation constructor.
+		[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.ExecutionException))]
+		[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.CancellationException))]
 		void Complete ()
 		{
 			try {
@@ -248,7 +252,8 @@ static class __JavaFutures
     the listener calls `get ()`, which does not block. The `Task` continuations
     run asynchronously, not on the Java thread.
   * A failed future throws `ExecutionException`; the `Task` fails with its
-    cause, for example `Java.Lang.IllegalStateException`.
+    cause, for example `Java.Lang.IllegalStateException`. If trimming removes the
+    cause's managed binding, the `Task` can report a less specific exception type.
   * When the `CancellationToken` is canceled, the `Task` is canceled at once,
     and then the wrapper calls `future.cancel (true)`. If `cancel` throws, the
     exception is ignored; it does not escape from

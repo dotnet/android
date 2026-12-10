@@ -70,6 +70,7 @@ namespace generator.SourceWriters
 				#nullable disable
 
 				using System;
+				using System.Diagnostics.CodeAnalysis;
 				using System.Threading;
 				using System.Threading.Tasks;
 
@@ -114,6 +115,9 @@ namespace generator.SourceWriters
 						public void Execute (global::Java.Lang.IRunnable command) => command.Run ();{{accept}}
 
 						// The future is done, so `get` does not block.
+						// A catch clause keeps the type, but JNI also needs its activation constructor.
+						[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.ExecutionException))]
+						[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.CancellationException))]
 						void Complete ()
 						{
 							try {
