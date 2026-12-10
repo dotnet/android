@@ -37,20 +37,63 @@ namespace Xamarin.Android.Build.Tests
 
 							static class Usage
 							{
-								static bool Property (ICoroutineScope scope) => scope.IsActive;
 								static bool Method (ICoroutineScope scope) => CoroutineScopeKt.IsActive (scope);
 							}
 							""",
 					},
 				},
 			};
+			proj.SetProperty ("LangVersion", "14.0");
 
 			using var builder = CreateDllBuilder ();
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 
 			var cs_file = builder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Kotlinx.Coroutines.CoroutineScopeKt.cs"));
 			var code = File.ReadAllText (cs_file);
-			Assert.Contains ("extension (global::Kotlinx.Coroutines.ICoroutineScope obj) {", code);
+			Assert.Contains ("extension (global::Kotlinx.Coroutines.ICoroutineScope obj)", code);
+			Assert.Contains ("public bool IsActive {", code);
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "The unchanged build should succeed.");
+			builder.Output.AssertTargetIsSkipped ("GenerateBindings");
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["LangVersion=13.0"]),
+				"Binding generation with C# 13 should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
+			Assert.DoesNotContain ("extension (", code);
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["LangVersion=14.0"]),
+				"Binding generation with C# 14 should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
+			Assert.Contains ("public bool IsActive {", code);
+
+			Assert.IsTrue (builder.DesignTimeBuild (proj, target: "Compile", doNotCleanupOnUpdate: true, parameters: ["LangVersion=13.0"]),
+				"Design-time binding generation with C# 13 should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
+			Assert.DoesNotContain ("extension (", code);
+
+			Assert.IsTrue (builder.RunTarget (proj, "Compile", doNotCleanupOnUpdate: true, parameters: ["LangVersion=13.0", "DesignTimeBuild=True", "SkipCompilerExecution=true"], saveProject: false),
+				"The unchanged design-time C# 13 generation should succeed.");
+			builder.Output.AssertTargetIsSkipped ("GenerateBindings");
+
+			Assert.IsTrue (builder.DesignTimeBuild (proj, target: "Compile", doNotCleanupOnUpdate: true, parameters: ["LangVersion=14.0"]),
+				"Design-time binding generation with C# 14 should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
+			Assert.Contains ("public bool IsActive {", code);
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["LangVersion=13.0"]),
+				"Switching from design-time C# 14 to a C# 13 build should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
+			Assert.DoesNotContain ("extension (", code);
+
+			Assert.IsTrue (builder.DesignTimeBuild (proj, target: "Compile", doNotCleanupOnUpdate: true, parameters: ["LangVersion=14.0"]),
+				"Switching from a C# 13 build to design-time C# 14 should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("GenerateBindings");
+			code = File.ReadAllText (cs_file);
 			Assert.Contains ("public bool IsActive {", code);
 		}
 	}
