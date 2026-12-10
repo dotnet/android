@@ -9,6 +9,13 @@ Rules for authoring MSBuild targets, wherever they live — `.targets`, `.props`
 targets under `src/Xamarin.Android.Build.Tasks/Microsoft.Android.Sdk/targets/` and
 `src/Xamarin.Android.Build.Tasks/Xamarin.Android.Common.targets`, which ship to customers.
 
+## Regexes in modern MSBuild tasks
+
+For fixed regular-expression patterns in `src/Microsoft.Android.Build.Tasks/`, use the .NET regex
+source generator with `[GeneratedRegex]` instead of constructing `Regex` instances. Mark the
+containing type `partial` as required by the generator. Runtime-built patterns are the exception
+because they cannot be source-generated.
+
 ## Make file-producing targets incremental when appropriate
 
 When a target has complete, stable file inputs and outputs and can be skipped without losing

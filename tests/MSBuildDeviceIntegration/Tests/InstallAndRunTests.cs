@@ -1104,6 +1104,60 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity MainActivityAlias should have started.");
 		}
 
+		// https://github.com/dotnet/android/issues/9334
+		[TestMethod]
+		[CombinatorialData]
+		public void ApplicationOverridesContextMembers ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
+		{
+			var (isRelease, runtime) = configuration;
+
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
+				IsRelease = isRelease,
+			};
+			proj.SetRuntime (runtime);
+			proj.Sources.Add (new BuildItem.Source ("MainApplication.cs") {
+				TextContent = () => """
+#nullable enable
+using System;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.Runtime;
+
+public class ApplicationBase : Application
+{
+	public ApplicationBase (IntPtr handle, JniHandleOwnership transfer)
+		: base (handle, transfer)
+	{
+	}
+}
+
+[Application]
+public class MainApplication : ApplicationBase
+{
+	public MainApplication (IntPtr handle, JniHandleOwnership transfer)
+		: base (handle, transfer)
+	{
+	}
+
+	public override ApplicationInfo? ApplicationInfo => base.ApplicationInfo;
+	// This property overrides the Java ContextWrapper.getBaseContext() method.
+	public override Context? BaseContext => base.BaseContext;
+	public override Java.IO.File? CacheDir => base.CacheDir;
+	public override Java.IO.File? FilesDir => base.FilesDir;
+
+	public override Intent? RegisterReceiver (BroadcastReceiver? receiver, IntentFilter? filter) =>
+		base.RegisterReceiver (receiver, filter);
+}
+""",
+			});
+			builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			RunProjectAndAssert (proj, builder);
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
+		}
+
 		[TestMethod]
 		[CombinatorialData]
 		public void NativeAssemblyCacheWithSatelliteAssemblies ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
