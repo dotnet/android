@@ -25,11 +25,47 @@ namespace Java.Interop {
 			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive<long> (handle, transfer)) },
 			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive<float> (handle, transfer)) },
 			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive<double> (handle, transfer)) },
-			{ typeof (string), (handle, transfer) => {
-				using (var value = new Java.Lang.String (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.ToString ();
-			} },
+			{ typeof (string), (handle, transfer) => unsafe (FromJavaString (handle, transfer)) },
 		};
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed, even if conversion throws.
+		/// </safety>
+		static unsafe string? FromJavaString (IntPtr handle, JniHandleOwnership transfer)
+			// SAFETY: the caller's contract covers handle and transfer.
+			=> unsafe (ReadJavaString (handle, transfer, IsJavaString (handle)));
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread, and a
+		/// java.lang.String when <paramref name="isString"/> is set. Own the indicated <paramref name="transfer"/>;
+		/// it is consumed, even if conversion throws.
+		/// </safety>
+		static unsafe string? ReadJavaString (IntPtr handle, JniHandleOwnership transfer, bool isString)
+		{
+			try {
+				// SAFETY: the caller keeps handle live until the finally below and only sets isString for a String.
+				unsafe {
+					if (isString)
+						return JniEnvironment.Strings.ToString (new JniObjectReference (handle));
+					// Any other object (e.g. a CharSequence stored in a JavaList<string>) converts through
+					// toString (), as the Java.Lang.String peer this replaces did.
+					return JNIEnv.GetCharSequence (handle, JniHandleOwnership.DoNotTransfer);
+				}
+			} finally {
+				// SAFETY: the caller's transfer contract covers handle, which nothing above consumed.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+			}
+		}
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// </safety>
+		static unsafe bool IsJavaString (IntPtr handle)
+			// SAFETY: the caller keeps handle live; Class.String is a retained global class reference.
+			=> unsafe (JNIEnv.IsInstanceOf (handle, Java.Lang.Class.String));
 
 		/// <safety>
 		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
@@ -318,6 +354,15 @@ namespace Java.Interop {
 			if (typeof (T).IsValueType && unsafe (TryFromBoxedPrimitive (handle, transfer, out T? primitive))) {
 				set = true;
 				return primitive;
+			}
+
+			// A java.lang.String reads to the same string whether or not it has an interned peer, so skip the peer
+			// lookup. Other objects in a string collection still go through it: a cached JavaObject peer converts its
+			// managed instance rather than calling toString ().
+			// SAFETY: the caller's contract covers handle and transfer; the read consumes the transfer.
+			if (typeof (T) == typeof (string) && unsafe (IsJavaString (handle))) {
+				set = true;
+				return (T?) (object?) unsafe (ReadJavaString (handle, transfer, isString: true));
 			}
 
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
