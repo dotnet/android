@@ -91,7 +91,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || EnumerableMethodWrapper.HasExtensions (nestedIface.Type, opt))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
@@ -358,8 +358,8 @@ namespace generator.SourceWriters
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (EnumerableMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new EnumerableMethodWrapper (method, opt, ownerType: klass));
 
 			if (!(iface != null && method.RetVal.IsGeneric))
 				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
@@ -382,8 +382,8 @@ namespace generator.SourceWriters
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (EnumerableMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new EnumerableMethodWrapper (method, opt, ownerType: klass));
 
 			foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
 				Methods.Add (overload);
@@ -425,8 +425,8 @@ namespace generator.SourceWriters
 
 		void AddFlowPropertyWrapper (ClassGen klass, Property property, PropertyWriter boundProperty)
 		{
-			if (!boundProperty.IsOverride && KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
-				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
+			if (!boundProperty.IsOverride && EnumerableMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
+				Methods.Add (new EnumerableMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
 		}
 
 		void AddAbstractPropertyDeclaration (ClassGen klass, Property property, CodeGenerationOptions opt)

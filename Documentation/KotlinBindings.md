@@ -31,6 +31,7 @@ features add new members next to them.
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [`Sequence<T>`](#sequencet) | `*AsEnumerable` methods that return `IEnumerable<T>` | `Xamarin.Kotlin.StdLib` |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
@@ -39,10 +40,11 @@ them. If the binding does not reference them, the generator does not add the
 new members.
 
 Some features add internal helper classes to the binding assembly:
-`__KotlinCoroutines` (for `suspend` functions and flows) and
-`__KotlinFunctions` (for function types), and `__FunctionalInterfaces` (for
-`fun interface` and Java functional interface parameters). They are not public
-API, and `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
+`__KotlinCoroutines` (for `suspend` functions and flows),
+`__KotlinFunctions` (for function types), `__FunctionalInterfaces` (for
+`fun interface` and Java functional interface parameters), and `__Enumerables`
+(for sequences). They are not public API, and `Mono.Android.dll` does not
+have them. You do not need to add ProGuard or R8
 rules for them.
 
 ## Basic Kotlin support
@@ -1919,6 +1921,120 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
   * The wrappers are generated only when the binding can see the
     `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
     (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+
+## `Sequence<T>`
+
+Kotlin APIs can return a lazy `kotlin.sequences.Sequence<T>`, for example
+`ViewGroup.children: Sequence<View>` in `androidx.core:core-ktx`. The binding
+gives an `ISequence`, and before, you had to call `Iterator ()`, `HasNext` and
+`Next ()` yourself.
+
+For each method or property that returns a non-null `Sequence`, the binding now
+adds a `*AsEnumerable` method. It returns `IEnumerable<T>`, so you can use
+`foreach` and LINQ.
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+class Sequences {
+    val names: Sequence<String> =
+        sequenceOf("a", "b", "c")
+
+    fun numbers(start: Int): Sequence<Int> =
+        generateSequence(start) { it + 1 }
+}
+```
+
+</td><td>
+
+```csharp
+var sequences = new Sequences ();
+
+foreach (string name in sequences.NamesAsEnumerable ())
+    Console.WriteLine (name);
+
+// The sequence is infinite; LINQ is lazy.
+var first = sequences.NumbersAsEnumerable (5)
+    .Take (3)
+    .ToList (); // [5, 6, 7]
+```
+
+</td></tr>
+</table>
+
+### Generated code
+
+This is the generator output for `ViewGroupKt` in `androidx.core:core-ktx`:
+
+```csharp
+public static global::System.Collections.Generic.IEnumerable<global::Android.Views.View> GetChildrenAsEnumerable (global::Android.Views.ViewGroup obj)
+{
+	return global::__Enumerables.AsEnumerable<global::Android.Views.View> (GetChildren (obj), __value => global::Android.Runtime.Extensions.JavaCast<global::Android.Views.View> (__value));
+}
+```
+
+Interface members become extension methods, as for [`Flow<T>`](#flowt). The
+internal `__Enumerables` class reads the items:
+
+```csharp
+static class __Enumerables
+{
+	// Each enumeration calls `iterator ()` again. Some sequences can be enumerated only once.
+	public static IEnumerable<T> AsEnumerable<T> (global::Kotlin.Sequences.ISequence sequence, Func<global::Java.Lang.Object, T> convert)
+	{
+		using var iterator = sequence.Iterator ();
+		while (iterator.HasNext)
+			yield return convert (iterator.Next ());
+	}
+}
+```
+
+### Behavior
+
+  * The element type `T` comes from the Kotlin metadata. When `T` is a type
+    parameter, `Unit`, a generic type, or an `in` projection, the element type
+    is `Java.Lang.Object`.
+  * The method that returns the sequence runs when you call the
+    `*AsEnumerable` method. The items are read lazily, one at a time, while you
+    enumerate.
+  * A `Sequence` can be enumerated more than one time. Each enumeration calls
+    `iterator ()` again. A sequence that can be iterated only once, for example
+    one from `constrainOnce ()`, throws `Java.Lang.IllegalStateException` the
+    second time.
+
+### Java `Stream<T>`
+
+The generator has the same support for `java.util.stream.Stream<T>`, but
+`Mono.Android.dll` does not bind `java.util.stream.Stream`. Thus a Java or
+Kotlin method that returns a `Stream` is not bound (warning `BG8701`), and it
+gets no wrapper. If a binding binds `java.util.stream.Stream` itself, its
+`Stream` members get `*AsEnumerable` wrappers:
+
+  * The element type comes from the Kotlin metadata, or from the Java generic
+    return type. Java elements can be null: `Stream<String>` becomes
+    `IEnumerable<string?>`, and `Stream<Integer>` becomes `IEnumerable<int?>`.
+    Type parameters, wildcards, generic types, and arrays become
+    `Java.Lang.Object`.
+  * A Java `Stream` can be iterated only one time. Thus each enumeration calls
+    the Java method again to get a new stream. The Java method runs when the
+    enumeration starts, not when you call the `*AsEnumerable` method.
+  * When the Java method returns null, the enumeration is empty.
+  * When the enumeration ends, also with `break` or an exception, the stream is
+    closed. This releases the resources of a stream that reads from a file or
+    other I/O source.
+
+### Limitations
+
+  * Nullable sequences (`Sequence<T>?`) get no wrapper. A Java method that
+    returns a Kotlin `Sequence` gets no wrapper, because it can return null.
+  * No wrapper is added for overrides, explicit interface implementations, or
+    when a member with the `*AsEnumerable` name already exists.
+  * Default interface members get no wrapper when default interface methods
+    are disabled.
+  * The wrappers are generated only when the binding references the
+    `Xamarin.Kotlin.StdLib` binding, which has `Sequence`.
 
 ## Annotations
 

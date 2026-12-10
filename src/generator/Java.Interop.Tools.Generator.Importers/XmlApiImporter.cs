@@ -433,6 +433,7 @@ namespace MonoDroid.Generation
 				KotlinInlineClassReturnNullable = elem.XGetAttribute ("kotlin-inline-class-return-nullable") == "true",
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
+				KotlinSequenceElementType = elem.Attribute ("kotlin-sequence-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
 				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,
