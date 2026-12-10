@@ -455,6 +455,7 @@ class ManifestGenerator
 			if (reader.ReadToFollowing ("application") &&
 				reader.GetAttribute ("process", AndroidNs.NamespaceName) is string process) {
 				defaultProcess = ReplacePlaceholders (process, replacements);
+				break;
 			}
 		}
 

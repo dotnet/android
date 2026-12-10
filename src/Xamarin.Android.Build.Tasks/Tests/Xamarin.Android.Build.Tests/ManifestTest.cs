@@ -1025,12 +1025,23 @@ public class TestActivity2 : FragmentActivity {
 					public class ManagedMainProcessService : Service {
 						public override IBinder OnBind (Intent intent) { return null; }
 					}
+					[Service (Process = ":worker")]
+					public class ManagedWorkerProcessService : Service {
+						public override IBinder OnBind (Intent intent) { return null; }
+					}
 					""",
 			});
-			proj.OtherBuildItems.Add (new BuildItem ("AndroidManifestOverlay", "ManifestOverlay.xml") {
+			proj.OtherBuildItems.Add (new BuildItem ("AndroidManifestOverlay", "ManifestOverlay1.xml") {
+				TextContent = () => """
+					<manifest xmlns:android='http://schemas.android.com/apk/res/android' xmlns:tools='http://schemas.android.com/tools'>
+					    <application android:process=':main' tools:replace='android:process' />
+					</manifest>
+					""",
+			});
+			proj.OtherBuildItems.Add (new BuildItem ("AndroidManifestOverlay", "ManifestOverlay2.xml") {
 				TextContent = () => """
 					<manifest xmlns:android='http://schemas.android.com/apk/res/android'>
-					    <application android:process=':main' />
+					    <application android:process=':worker' />
 					</manifest>
 					""",
 			});
@@ -1065,7 +1076,9 @@ public class TestActivity2 : FragmentActivity {
 			XNamespace android = "http://schemas.android.com/apk/res/android";
 			XElement? provider = null;
 			bool mainProcessHasProvider = false;
+			bool workerProcessHasProvider = false;
 			int placeholderRemoteProviderCount = 0;
+			Assert.AreEqual (":main", (string?) manifest.Root?.Element ("application")?.Attribute (android + "process"), "The first overlay must win when overlays specify different application processes.");
 			foreach (var element in manifest.Root?.Element ("application")?.Elements ("provider") ?? []) {
 				if ((string?) element.Attribute (android + "process") == ":remote" &&
 					((string?) element.Attribute (android + "authorities"))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
@@ -1074,6 +1087,9 @@ public class TestActivity2 : FragmentActivity {
 				if ((string?) element.Attribute (android + "process") == proj.PackageName) {
 					mainProcessHasProvider = true;
 				}
+				if ((string?) element.Attribute (android + "process") == ":worker") {
+					workerProcessHasProvider = true;
+				}
 				if ((string?) element.Attribute (android + "process") == $"{proj.PackageName}.remote") {
 					placeholderRemoteProviderCount++;
 				}
@@ -1081,6 +1097,7 @@ public class TestActivity2 : FragmentActivity {
 			Assert.IsNotNull (provider, "The ':remote' process declared by the library manifest must have a runtime provider.");
 			Assert.AreEqual ("true", (string?) provider.Attribute (android + "directBootAware"), "The provider must be available before user unlock when the library service is direct-boot-aware.");
 			Assert.IsTrue (mainProcessHasProvider, "The app's explicit package-name process must have a runtime provider when an overlay moves the default provider.");
+			Assert.IsTrue (workerProcessHasProvider, "The explicit ':worker' process must have a runtime provider when a higher-priority overlay selects ':main'.");
 			Assert.AreEqual (1, placeholderRemoteProviderCount, "Equivalent generated-component and library processes must share one runtime provider.");
 
 			var providerName = (string) provider.Attribute (android + "name");
