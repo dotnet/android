@@ -27,11 +27,13 @@ Set `PR` to a number to select a PR; if it is unset, `gh pr view` selects the PR
 PR=${PR:-$(gh pr view --json number --jq .number)}
 PR_HEAD_BRANCH=$(gh pr view "$PR" --repo dotnet/android --json headRefName --jq .headRefName)
 PR_HEAD_REPO=$(gh pr view "$PR" --repo dotnet/android --json headRepositoryOwner,headRepository --jq 'if .headRepository then "\(.headRepositoryOwner.login)/\(.headRepository.name)" else "" end')
+PR_HEAD_SHA=$(gh pr view "$PR" --repo dotnet/android --json headRefOid --jq .headRefOid)
 CURRENT_BRANCH=$(git branch --show-current)
 PUSH_URL=$(git remote get-url --push origin)
 PUSH_REPO=$(printf '%s\n' "$PUSH_URL" | sed -E 's#^(https?://github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##')
 test "$CURRENT_BRANCH" = "$PR_HEAD_BRANCH" || { echo "Checkout does not match PR head branch" >&2; exit 1; }
 test "$PUSH_REPO" = "$PR_HEAD_REPO" || { echo "origin push URL does not match PR head repository" >&2; exit 1; }
+test "$(git rev-parse HEAD)" = "$PR_HEAD_SHA" || { echo "Local branch has unpublished commits; inspect before proceeding" >&2; exit 1; }
 gh api graphql --paginate -F n=$PR -f query='
 query($n:Int!,$endCursor:String){repository(owner:"dotnet",name:"android"){pullRequest(number:$n){
   reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
@@ -103,7 +105,6 @@ test "$PUSH_REPO" = "$PR_HEAD_REPO" || { echo "origin push URL does not match PR
 if ! git diff --cached --quiet; then
   git commit -m "<summary of fixes>" || exit 1
 fi
-PR_HEAD_SHA=$(gh pr view "$PR" --repo dotnet/android --json headRefOid --jq .headRefOid)
 if test "$(git rev-parse HEAD)" != "$PR_HEAD_SHA"; then
   git push origin "HEAD:$PR_HEAD_BRANCH" &&
     test "$(git rev-parse HEAD)" = "$(gh pr view "$PR" --repo dotnet/android --json headRefOid --jq .headRefOid)" ||
