@@ -283,9 +283,9 @@ namespace Xamarin.Android.Tasks
 			if (string.Equals (obfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase)) {
 				// Keep names used by bootstrap JNI and resource/interface lookups that do not
 				// pass through the generated member-remapping tables.
-				writer.WriteLine ("-keep class mono.NativeLibraryHelper { *; <init>(...); }");
-				writer.WriteLine ("-keep class mono.android.Runtime { *; }");
-				writer.WriteLine ("-keep class mono.android.GCUserPeer { <init>(); }");
+				writer.WriteLine ("-keep class net.dot.android.NativeLibraryHelper { *; <init>(...); }");
+				writer.WriteLine ("-keep class net.dot.android.Runtime { *; }");
+				writer.WriteLine ("-keep class net.dot.android.GCUserPeer { <init>(); }");
 				writer.WriteLine ("-keepclassmembernames interface * { *; }");
 				writer.WriteLine ("-keepclassmembernames,includedescriptorclasses class * { native <methods>; }");
 				// Inherited field lookups try the original name before base remaps. A renamed
@@ -328,9 +328,12 @@ namespace Xamarin.Android.Tasks
 				}
 			}
 			// Static members of interfaces are bound on a companion class registered as
-			// "mono/internal/<interface>"; it finds the real interface by name.
+			// "net/dot/android/internal/<interface>" (or the legacy "mono/internal/<interface>" in
+			// bindings built by older generators); it finds the real interface by name.
 			foreach (var name in new List<string> (peerTypes.Keys)) {
-				if (name.StartsWith ("mono.internal.", StringComparison.Ordinal)) {
+				if (name.StartsWith ("net.dot.android.internal.", StringComparison.Ordinal)) {
+					peerTypes [name.Substring ("net.dot.android.internal.".Length)] = true;
+				} else if (name.StartsWith ("mono.internal.", StringComparison.Ordinal)) {
 					peerTypes [name.Substring ("mono.internal.".Length)] = true;
 				}
 			}

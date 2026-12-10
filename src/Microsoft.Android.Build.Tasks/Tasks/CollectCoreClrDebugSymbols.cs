@@ -60,7 +60,7 @@ public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidToolTask
 				continue;
 			var abi = archivePath [1];
 			var name = archivePath [2];
-			if (name is not ("libcoreclr.so" or "libclrjit.so" or "libmonodroid.so"))
+			if (name is not ("libcoreclr.so" or "libclrjit.so" or "libdotnet-android.so"))
 				continue;
 
 			var library = TaskEnvironment.GetAbsolutePath (file.ItemSpec).Value;
@@ -68,7 +68,7 @@ public sealed class CollectCoreClrDebugSymbols : MultithreadedAndroidToolTask
 			if (buildId is null)
 				return ReportError (library, "The native library has no readable ELF build ID.");
 
-			if (name == "libmonodroid.so") {
+			if (name == "libdotnet-android.so") {
 				var host = FrameworkNativeLibraries.FirstOrDefault (item =>
 					item.GetMetadata ("ArchiveFileName") == name && AndroidRidAbiHelper.GetNativeLibraryAbi (item, TaskEnvironment) == abi);
 				if (host is null)

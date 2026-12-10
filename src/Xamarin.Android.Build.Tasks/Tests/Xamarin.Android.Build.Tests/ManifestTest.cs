@@ -416,7 +416,7 @@ namespace Bug12935
 
 				string providerName = runtime switch {
 					AndroidRuntime.NativeAOT => "net.dot.jni.nativeaot.NativeAotRuntimeProvider",
-					_ => "mono.MonoRuntimeProvider"
+					_ => "net.dot.android.CoreClrRuntimeProvider"
 				};
 				Assert.IsTrue (doc.XPathSelectElements ($"//provider[@android:name='{providerName}' and @android:directBootAware='true']", nsResolver).Any (),
 						   "'provider' element is not generated as expected.");
@@ -1081,7 +1081,7 @@ public class TestActivity2 : FragmentActivity {
 			Assert.AreEqual (":main", (string?) manifest.Root?.Element ("application")?.Attribute (android + "process"), "The first overlay must win when overlays specify different application processes.");
 			foreach (var element in manifest.Root?.Element ("application")?.Elements ("provider") ?? []) {
 				if ((string?) element.Attribute (android + "process") == ":remote" &&
-					((string?) element.Attribute (android + "authorities"))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
+					((string?) element.Attribute (android + "authorities"))?.EndsWith (".__dotnet_init__", StringComparison.Ordinal) == true) {
 					provider = element;
 				}
 				if ((string?) element.Attribute (android + "process") == proj.PackageName) {

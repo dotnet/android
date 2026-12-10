@@ -214,7 +214,7 @@ namespace Xamarin.ProjectTools
 		{
 			var runtimeInfo = new List<RuntimeInfo> ();
 			var runtimeDir = Path.Combine (TestEnvironment.DotNetPreviewAndroidSdkDirectory, "native", "CoreCLR");
-			foreach (var file in Directory.EnumerateFiles (runtimeDir, "libnet-android.*.so", SearchOption.AllDirectories)) {
+			foreach (var file in Directory.EnumerateFiles (runtimeDir, "libdotnet-android.*.so", SearchOption.AllDirectories)) {
 				string fullFilePath = Path.GetFullPath (file);
 				DirectoryInfo parentDir = Directory.GetParent (fullFilePath);
 				if (parentDir == null)
@@ -224,7 +224,7 @@ namespace Xamarin.ProjectTools
 					continue;
 				var fi = new FileInfo (fullFilePath);
 				runtimeInfo.Add (new RuntimeInfo () {
-					Name = "libmonodroid.so",
+					Name = "libdotnet-android.so",
 					Runtime = items [1], // release|debug
 					Abi = parentDir.Name, // android-arm64|android-x64
 					Size = (int)fi.Length, // int

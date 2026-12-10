@@ -183,9 +183,9 @@ public class ScopedTypeMapR8Tests : DeviceTest
 				Path.Combine (projectDirectory, proj.IntermediateOutputPath),
 				"typemap.keys.txt",
 				SearchOption.AllDirectories).SelectMany (File.ReadAllLines).ToArray ();
-			Assert.Contains ("mono/internal/example/InheritedContract", keys);
+			Assert.Contains ("net/dot/android/internal/example/InheritedContract", keys);
 			Assert.Contains ("example/ParentContract", keys);
-			Assert.DoesNotContain ("mono/internal/example/ParentContract", keys);
+			Assert.DoesNotContain ("net/dot/android/internal/example/ParentContract", keys);
 			Assert.Contains ("example/LegacyInheritedContract", keys);
 			Assert.Contains ("mono/internal/example/LegacyInheritedContract", keys);
 			Assert.DoesNotContain ("example/LegacyParentContract", keys);

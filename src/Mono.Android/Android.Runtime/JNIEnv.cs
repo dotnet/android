@@ -2079,7 +2079,7 @@ namespace Android.Runtime {
 
 				IntPtr grefArrayElementClass = GetArrayElementClass (values);
 				try {
-					if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (grefArrayElementClass)) == "mono/android/runtime/JavaObject") {
+					if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (grefArrayElementClass)) == "net/dot/android/runtime/JavaObject") {
 						IntPtr objectClass = NewGlobalRef (Java.Lang.Class.Object);
 						DeleteGlobalRef (grefArrayElementClass);
 						grefArrayElementClass = objectClass;

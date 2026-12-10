@@ -48,7 +48,10 @@ public class GenerateTypeMapProguardConfiguration : MultithreadedAndroidTask
 						return !Log.HasLoggedErrors;
 					}
 					// Static-member companions use a synthetic key, but JNI looks up the real interface.
-					if (name.StartsWith ("mono/internal/", StringComparison.Ordinal)) {
+					// Bindings built by older generators use the legacy "mono/internal/" prefix.
+					if (name.StartsWith ("net/dot/android/internal/", StringComparison.Ordinal)) {
+						name = name.Substring ("net/dot/android/internal/".Length);
+					} else if (name.StartsWith ("mono/internal/", StringComparison.Ordinal)) {
 						name = name.Substring ("mono/internal/".Length);
 					}
 					classes.Add (name.Replace ('/', '.'));

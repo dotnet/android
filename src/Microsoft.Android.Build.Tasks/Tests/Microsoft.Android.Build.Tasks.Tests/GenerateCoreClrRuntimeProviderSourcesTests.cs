@@ -15,14 +15,14 @@ public class GenerateCoreClrRuntimeProviderSourcesTests : BaseTest
 		var outputDirectory = Path.Combine (Root, "temp", TestName, "android");
 		var task = new GenerateCoreClrRuntimeProviderSources {
 			BuildEngine = new MockBuildEngine (Console.Out),
-			AdditionalProviderSources = ["MonoRuntimeProvider_1"],
+			AdditionalProviderSources = ["CoreClrRuntimeProvider_1"],
 			OutputDirectory = outputDirectory,
 		};
 
 		Assert.IsTrue (task.Execute (), "The additional provider should be generated.");
-		var provider = Path.Combine (outputDirectory, "src", "mono", "MonoRuntimeProvider_1.java");
+		var provider = Path.Combine (outputDirectory, "src", "net", "dot", "android", "CoreClrRuntimeProvider_1.java");
 		Assert.IsTrue (File.Exists (provider));
-		Assert.Contains ("class MonoRuntimeProvider_1", File.ReadAllText (provider));
+		Assert.Contains ("class CoreClrRuntimeProvider_1", File.ReadAllText (provider));
 	}
 
 	[TestMethod]
@@ -31,20 +31,20 @@ public class GenerateCoreClrRuntimeProviderSourcesTests : BaseTest
 		var outputDirectory = Path.Combine (Root, "temp", TestName, "android");
 		var task = new GenerateCoreClrRuntimeProviderSources {
 			BuildEngine = new MockBuildEngine (Console.Out),
-			AdditionalProviderSources = ["MonoRuntimeProvider_1", "MonoRuntimeProvider_2"],
+			AdditionalProviderSources = ["CoreClrRuntimeProvider_1", "CoreClrRuntimeProvider_2"],
 			OutputDirectory = outputDirectory,
 		};
 
 		Assert.IsTrue (task.Execute ());
-		var sourceDirectory = Path.Combine (outputDirectory, "src", "mono");
-		var first = Path.Combine (sourceDirectory, "MonoRuntimeProvider_1.java");
-		var second = Path.Combine (sourceDirectory, "MonoRuntimeProvider_2.java");
-		var unrelated = Path.Combine (sourceDirectory, "MonoRuntimeProvider_custom.java");
-		var similarName = Path.Combine (sourceDirectory, "MonoRuntimeProvider_1backup.java");
+		var sourceDirectory = Path.Combine (outputDirectory, "src", "net", "dot", "android");
+		var first = Path.Combine (sourceDirectory, "CoreClrRuntimeProvider_1.java");
+		var second = Path.Combine (sourceDirectory, "CoreClrRuntimeProvider_2.java");
+		var unrelated = Path.Combine (sourceDirectory, "CoreClrRuntimeProvider_custom.java");
+		var similarName = Path.Combine (sourceDirectory, "CoreClrRuntimeProvider_1backup.java");
 		File.WriteAllText (unrelated, "unrelated");
 		File.WriteAllText (similarName, "unrelated");
 
-		task.AdditionalProviderSources = ["MonoRuntimeProvider_1"];
+		task.AdditionalProviderSources = ["CoreClrRuntimeProvider_1"];
 		Assert.IsTrue (task.Execute ());
 		Assert.IsTrue (File.Exists (first));
 		Assert.IsFalse (File.Exists (second));

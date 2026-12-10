@@ -402,7 +402,7 @@
       <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" Condition="Exists('$(IntermediateOutputPath)java-interfaces.txt')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" Condition="Exists('$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java" Condition="Exists('$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java')" />
-      <FileWrites Include="$(IntermediateOutputPath)android/src/mono/MonoRuntimeProvider_*.java" />
+      <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/CoreClrRuntimeProvider_*.java" />
     </ItemGroup>
   </Target>
 

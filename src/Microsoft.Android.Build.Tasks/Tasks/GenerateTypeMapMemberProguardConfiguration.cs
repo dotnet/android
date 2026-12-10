@@ -14,7 +14,7 @@ public class GenerateTypeMapMemberProguardConfiguration : GenerateTypeMapProguar
 		writer.WriteLine ("-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }");
 		writer.WriteLine ("-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }");
 		// Java callable wrappers declare private [Export] methods, which JNI can call by name.
-		writer.WriteLine ("-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }");
+		writer.WriteLine ("-keepclassmembers,includedescriptorclasses class * implements net.dot.android.IGCUserPeer { private <methods>; }");
 	}
 
 	// Managed bindings and Java callable wrappers reach only public, protected, and native members by name.

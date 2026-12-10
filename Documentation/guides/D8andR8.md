@@ -107,7 +107,7 @@ write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 ```text
 -keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }
 -keepclassmembers,includedescriptorclasses interface * { public static <fields>; }
--keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }
+-keepclassmembers,includedescriptorclasses class * implements net.dot.android.IGCUserPeer { private <methods>; }
 -keepclassmembers,includedescriptorclasses class android.app.Activity { public protected *; native <methods>; }
 -keepclassmembers,includedescriptorclasses interface android.app.Activity { public protected *; native <methods>; }
 -keepclassmembers,includedescriptorclasses class example.Outer$Inner { public protected *; native <methods>; }

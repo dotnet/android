@@ -1143,7 +1143,7 @@ symbols for Google Play. It does not change APKs, managed PDBs, or R8 mappings.
 - For a CoreCLR bundle that embeds the
   app's assemblies, set the property to `true` to include symbols for
   `libcoreclr.so`, `libclrjit.so` (when packaged), and the .NET for Android host
-  (`libmonodroid.so`). This does not collect symbols for third-party libraries.
+  (`libdotnet-android.so`). This does not collect symbols for third-party libraries.
 
 For CoreCLR, add [`dotnet-symbol`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-symbol)
 to the app repository's local tool manifest with `dotnet tool install dotnet-symbol`.

@@ -27,11 +27,11 @@ public sealed class GenerateCoreClrRuntimeProviderSources : MultithreadedAndroid
 			TaskEnvironment, OutputDirectory, isCoreCLR: true, AdditionalProviderSources);
 		var selected = new HashSet<string> (AdditionalProviderSources, StringComparer.Ordinal);
 		var deleted = new List<string> ();
-		string directory = TaskEnvironment.GetAbsolutePath (Path.Combine (OutputDirectory, "src", "mono"));
+		string directory = TaskEnvironment.GetAbsolutePath (Path.Combine (OutputDirectory, "src", "net", "dot", "android"));
 		if (Directory.Exists (directory)) {
-			foreach (string path in Directory.EnumerateFiles (directory, "MonoRuntimeProvider_*.java")) {
+			foreach (string path in Directory.EnumerateFiles (directory, "CoreClrRuntimeProvider_*.java")) {
 				string name = Path.GetFileNameWithoutExtension (path);
-				if (Regex.IsMatch (name, @"^MonoRuntimeProvider_[0-9]+$") && !selected.Contains (name)) {
+				if (Regex.IsMatch (name, @"^CoreClrRuntimeProvider_[0-9]+$") && !selected.Contains (name)) {
 					File.Delete (TaskEnvironment.GetAbsolutePath (path));
 					deleted.Add (path);
 				}

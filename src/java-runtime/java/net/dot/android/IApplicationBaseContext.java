@@ -1,4 +1,4 @@
-package mono.android;
+package net.dot.android;
 
 /**
  * Provides the framework context needed to initialize the runtime without calling a managed

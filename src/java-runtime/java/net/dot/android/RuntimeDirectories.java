@@ -21,8 +21,8 @@ public class RuntimeDirectories {
 	// Returns null while an Application isn't attached to its base Context yet.
 	public static Context getStartupContext (Context context)
 	{
-		if (context instanceof mono.android.IApplicationBaseContext) {
-			return ((mono.android.IApplicationBaseContext) context).getStartupBaseContext ();
+		if (context instanceof IApplicationBaseContext) {
+			return ((IApplicationBaseContext) context).getStartupBaseContext ();
 		}
 		if (context instanceof ContextWrapper && ((ContextWrapper) context).getBaseContext () == null) {
 			return null;

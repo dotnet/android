@@ -93,7 +93,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.DoesNotContain ("-keepnames class **$*", rules);
 			Assert.Contains ("-keepclassmembernames interface * { *; }", rules);
 			Assert.Contains ("-keepclassmembernames,includedescriptorclasses class * { native <methods>; }", rules);
-			Assert.Contains ("-keep class mono.android.Runtime { *; }", rules);
+			Assert.Contains ("-keep class net.dot.android.Runtime { *; }", rules);
 			Assert.Contains ("-keepclassmembernames class * { <fields>; }", rules);
 			Assert.Contains ("-keepclassmembernames class * { static *** *$default(...); }", rules);
 			Assert.Contains ("-keepclassmembernames,includedescriptorclasses class * { static *** *-* (...); }", rules);
@@ -180,15 +180,15 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (!scopedMembers || obfuscationMode == "disabled", common.Contains ("-dontobfuscate"));
 				Assert.DoesNotContain ("unused.Interface", common);
 				Assert.DoesNotContain ("-keep,allowshrinking,allowoptimization class **", common);
-				Assert.DoesNotContain ("-keep class mono.android.**", common);
+				Assert.DoesNotContain ("-keep class net.dot.android.**", common);
 				Assert.DoesNotContain ("net.dot.jni.ManagedPeer", common);
 				Assert.DoesNotContain ("net.dot.jni.GCUserPeerable", common);
 				Assert.DoesNotContain ("net.dot.jni.internal.JavaProxyObject", common);
 				Assert.DoesNotContain ("net.dot.jni.internal.JavaProxyThrowable", common);
 				if (scopedMembers) {
 					Assert.DoesNotContain ("-keepclassmembers class * {", common);
-					Assert.Contains ("-keep class mono.android.Runtime { *; }", common);
-					Assert.Contains ("-keep interface mono.android.IGCUserPeer { *; }", common);
+					Assert.Contains ("-keep class net.dot.android.Runtime { *; }", common);
+					Assert.Contains ("-keep interface net.dot.android.IGCUserPeer { *; }", common);
 					Assert.Contains ("-keep class kotlin.Result$Failure {", common);
 					Assert.Contains ("java.lang.Throwable exception;", common);
 					Assert.DoesNotContain ("implements", common);

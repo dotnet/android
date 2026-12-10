@@ -517,7 +517,7 @@ class ManifestGenerator
 		foreach (var provider in app.Elements ("provider")) {
 			var name = (string?)provider.Attribute (ManifestConstants.AttName);
 			if (name == runtimeProviderName ||
-				((string?)provider.Attribute (AndroidNs.GetName ("authorities")))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
+				((string?)provider.Attribute (AndroidNs.GetName ("authorities")))?.EndsWith (".__dotnet_init__", StringComparison.Ordinal) == true) {
 				hasRuntimeProvider = true;
 				break;
 			}
@@ -572,7 +572,7 @@ class ManifestGenerator
 		}
 		switch (elementName) {
 		case "provider":
-			if (authorities is not null && authorities.EndsWith (".__mono_init__", StringComparison.Ordinal)) {
+			if (authorities is not null && authorities.EndsWith (".__dotnet_init__", StringComparison.Ordinal)) {
 				return;
 			}
 			break;
@@ -663,7 +663,7 @@ class ManifestGenerator
 			new XAttribute (AndroidNs + "initOrder", initOrder),
 			directBootAware ? new XAttribute (AndroidNs + "directBootAware", "true") : null,
 			processName is not null ? new XAttribute (AndroidNs + "process", processName) : null,
-			new XAttribute (AndroidNs + "authorities", PackageName + "." + name + ".__mono_init__"));
+			new XAttribute (AndroidNs + "authorities", PackageName + "." + name + ".__dotnet_init__"));
 	}
 
 	/// <summary>

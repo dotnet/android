@@ -85,7 +85,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "The CoreCLR AAB build should succeed without symbols.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
 			using (var archive = ZipHelper.OpenZip (bundle)) {
-				foreach (string name in new [] { "libcoreclr.so", "libclrjit.so", "libmonodroid.so" })
+				foreach (string name in new [] { "libcoreclr.so", "libclrjit.so", "libdotnet-android.so" })
 					Assert.IsNull (archive.GetEntry ($"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/{name}.dbg"),
 						$"CoreCLR should omit '{name}.dbg' when AndroidPackageNativeDebugSymbols is blank.");
 			}
@@ -108,7 +108,7 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: ["AndroidPackageNativeDebugSymbols=true"]),
 				"The CoreCLR AAB should build with the local symbol files.");
-			string [] libraries = ["libmonodroid.so", .. runtimeLibraries];
+			string [] libraries = ["libdotnet-android.so", .. runtimeLibraries];
 			using (var archive = ZipHelper.OpenZip (bundle)) {
 				foreach (string name in libraries) {
 					Assert.AreSequenceEqual (
@@ -574,7 +574,7 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow ("aab", true)]
 		public void BuildCoreClrWithNativeLibraryStripping (string packageFormat, bool isRelease)
 		{
-			string fixture = GetInstalledNativeRuntimeFile ("libnet-android.debug.so");
+			string fixture = GetInstalledNativeRuntimeFile ("libdotnet-android.debug.so");
 			byte [] original = File.ReadAllBytes (fixture);
 			byte [] wrapper = Encoding.UTF8.GetBytes ("#!/system/bin/sh\nexec \"$@\"\n");
 			const string nativeLibrary = "native/arm64-v8a/libstrip-input.so";
@@ -753,7 +753,7 @@ namespace Xamarin.Android.Build.Tests
 			string [] retainedLibraries = runtime == AndroidRuntime.NativeAOT ? [
 				"libnaot-android.debug-static-debug.a",
 				"libnaot-android.release-static-release.a",
-			] : ["libnet-android.release.so"];
+			] : ["libdotnet-android.release.so"];
 			foreach (var directory in runtimeDirectories) {
 				Directory.CreateDirectory (directory.Native);
 				Directory.CreateDirectory (directory.Output);
