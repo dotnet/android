@@ -1995,6 +1995,12 @@
       name="managedOverride"
   >none</attr>
 
+  <!-- Fix CS0549 errors about adding new `protected` methods in `sealed` types -->
+  <remove-node
+      api-since="38.0"
+      path="/api/package[@name='android.companion']/class[@final='true']/method[@visibility='protected']"
+  />
+
   <!-- Covariant return type methods need to be emitted as `override` -->
   <attr
       api-since="37"
@@ -2110,6 +2116,10 @@
   <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.0.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.1" path="/api/package[contains(@merge.SourceFile,'api-37.1.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.2.xml.in')]/interface" name="no-alternatives">true</attr>
+  <!-- currently matches no nodes, resulting in error BG8A04
+  <attr api-since="38.0" path="/api/package[contains(@merge.SourceFile,'api-38.0.xml.in')]/interface" name="no-alternatives">true</attr>
+   -->
+  <attr api-since="38.0" path="/api/package/interface[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="no-alternatives">true</attr>
 
   <!-- Set ApiSince based on merge sourcefile. -->
   <attr api-since="22" path="/api//*[contains(@merge.SourceFile,'api-22.xml.in')]" name="api-since">22</attr>
@@ -2131,6 +2141,7 @@
   <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-37.xml.in') or contains(@merge.SourceFile,'api-37.0.xml.in')]" name="api-since">37.0</attr>
   <attr api-since="37.1" path="/api//*[contains(@merge.SourceFile,'api-37.1.xml.in')]" name="api-since">37.1</attr>
   <attr api-since="37.2" path="/api//*[contains(@merge.SourceFile,'api-37.2.xml.in')]" name="api-since">37.2</attr>
+  <attr api-since="38.0" path="/api//*[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="api-since">38.0</attr>
 
   <!-- Erase some 'api-since' attributes (This has to be done after they are set above) -->
 
