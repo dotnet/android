@@ -32,6 +32,8 @@
     <TargetPlatformVersion Condition=" '$(TargetPlatformVersion)' == '' ">@DEFAULT_TARGET_PLATFORM_VERSION@</TargetPlatformVersion>
     <EffectiveTargetPlatformVersion Condition=" '$(EffectiveTargetPlatformVersion)' == '' ">$(TargetPlatformVersion)</EffectiveTargetPlatformVersion>
     <RuntimeIdentifiers Condition=" '$(RuntimeIdentifier)' == '' and '$(RuntimeIdentifiers)' == '' and ('$(AndroidApplication)' == 'true' or ('$(AndroidApplication)' == '' and '$(OutputType)' == 'Exe')) ">android-arm64;android-x64</RuntimeIdentifiers>
+    <UseDefaultPublishRuntimeIdentifier Condition=" '$(UseDefaultPublishRuntimeIdentifier)' == '' ">false</UseDefaultPublishRuntimeIdentifier>
+    <UseCurrentRuntimeIdentifier Condition=" '$(UseCurrentRuntimeIdentifier)' == '' ">false</UseCurrentRuntimeIdentifier>
     <!-- Android uses NativeAOT for optimized builds, not only for 'dotnet publish' -->
     <_IsPublishing Condition=" '$(_IsPublishing)' == '' and '$(PublishAot)' == 'true' and '$(Optimize)' == 'true' ">true</_IsPublishing>
     <_IsPublishing Condition=" '$(_IsPublishing)' == '' and '$(_AndroidRuntime)' == 'NativeAOT' ">true</_IsPublishing>
