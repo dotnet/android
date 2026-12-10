@@ -1,7 +1,9 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Java.Interop.Tools.JavaCallableWrappers;
 using MonoDroid.Generation;
 using Xamarin.SourceWriter;
 
@@ -12,9 +14,32 @@ namespace generator.SourceWriters
 	{
 		readonly bool suppress_obsolete_warning;
 
+		static readonly HashSet<string> java_keywords = new (StringComparer.Ordinal) {
+			"_",
+			"abstract", "assert", "boolean", "break", "byte",
+			"case", "catch", "char", "class", "const", "continue",
+			"default", "do", "double",
+			"else", "enum", "extends",
+			"false", "final", "finally", "float", "for",
+			"goto",
+			"if", "implements", "import", "instanceof", "int", "interface",
+			"long",
+			"native", "new", "null",
+			"package", "private", "protected", "public",
+			"return",
+			"short", "static", "strictfp", "super", "switch", "synchronized",
+			"this", "throw", "throws", "transient", "true", "try",
+			"void", "volatile",
+			"while",
+		};
+
 		// The bound interface does not implement a non-public base; FixupAccessModifiers copies its methods instead.
 		static IEnumerable<InterfaceGen> Interfaces (InterfaceGen iface, CodeGenerationOptions opt) =>
-			new [] { iface }.Concat (iface.GetAllDerivedInterfaces ().Where (i => !i.IsConstSugar (opt) && i.RawVisibility == "public"));
+			new [] { iface }.Concat (iface.GetEmittedBaseInterfaces (opt))
+				.OrderByDescending (i => i.GetAllDerivedInterfaces ().Count ());
+
+		static bool IsValidJavaMethodName (string name) =>
+			IdentifierValidator.IsValidIdentifier (name) && !java_keywords.Contains (name);
 
 		static string Signature (Method method, CodeGenerationOptions opt) =>
 			method.AdjustedName + "(" + string.Join (",", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)) + ")";
@@ -22,6 +47,7 @@ namespace generator.SourceWriters
 		// The callback copies array arguments back to Java when the method returns, before the Task runs.
 		static bool CanAdapt (Method method, InterfaceGen owner, CodeGenerationOptions opt) =>
 			KotlinSuspendMethodWrapper.ShouldGenerate (method, method.DeclaringType, opt) &&
+			method.AdjustedName + "Async" != owner.Name + "Async" &&
 			!method.Parameters.Any (p => p.Symbol is ArraySymbol) &&
 			!Interfaces (owner, opt).Any (i => i.ContainsName (method.AdjustedName + "Async"));
 
@@ -34,11 +60,11 @@ namespace generator.SourceWriters
 				if (type.Visibility != "public")
 					return false;
 			var interfaces = Interfaces (iface, opt).ToList ();
-			// The Java peer declares every instance method; a Kotlin name such as `load-WZ4Q5Ns` is not a Java identifier.
+			// The Java peer declares every instance method; invalid names and Java keywords cannot appear in source.
 			// `ICharSequence` also implements `IEnumerable<char>`, which this class does not.
 			if (interfaces.Any (i => i.FullName == "Java.Lang.ICharSequence" ||
-					i.Methods.Any (m => !m.IsStatic && m.JavaName.Contains ('-')) ||
-					i.Properties.Any (p => p.Getter.JavaName.Contains ('-') || (p.Setter?.JavaName.Contains ('-') ?? false))))
+					i.Methods.Any (m => !m.IsStatic && !IsValidJavaMethodName (m.JavaName)) ||
+					i.Properties.Any (p => !IsValidJavaMethodName (p.Getter.JavaName) || (p.Setter != null && !IsValidJavaMethodName (p.Setter.JavaName)))))
 				return false;
 			var methods = interfaces.SelectMany (i => i.Methods).Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod).ToList ();
 			var properties = interfaces.SelectMany (i => i.Properties).Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod).ToList ();
@@ -70,10 +96,12 @@ namespace generator.SourceWriters
 			var members = new HashSet<string> ();
 			var defaults = new HashSet<string> ();
 			foreach (var i in Interfaces (iface, opt)) {
-				foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && p.Getter.IsInterfaceDefaultMethod))
-					members.Add (property.AdjustedName);
-				foreach (var method in i.Methods.Where (m => !m.IsStatic && m.IsInterfaceDefaultMethod))
-					defaults.Add (Signature (method, opt));
+				if (opt.SupportDefaultInterfaceMethods) {
+					foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && p.Getter.IsInterfaceDefaultMethod))
+						members.Add (property.AdjustedName);
+					foreach (var method in i.Methods.Where (m => !m.IsStatic && m.IsInterfaceDefaultMethod))
+						defaults.Add (Signature (method, opt));
+				}
 				foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod)) {
 					if (!members.Add (property.AdjustedName))
 						continue;

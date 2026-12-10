@@ -1051,13 +1051,14 @@ must observe that token. Without the coroutine binding, the token is
 
 No base class is added when its name already belongs to a bound type, when the
 interface or a type that contains it is not public, or when a JVM method name is
-not a valid Java identifier (for example `load-WZ4Q5Ns` for a value class
-parameter). A method that cannot have a suspend wrapper remains an abstract
-continuation method. Examples are a method whose `*Async` name is already in use
-and a method with an array parameter, because the callback copies the array back
-to Java before the `Task` runs. Interfaces with conflicting inherited C# member
-signatures or explicit-interface metadata use the existing interface API instead
-of an async base class.
+not a valid Java identifier. This includes Kotlin value-class names such as
+`load-WZ4Q5Ns` and reserved words such as `return`. A method that cannot have a
+suspend wrapper remains an abstract continuation method. Examples are a method
+whose `*Async` name is already in use, a method whose generated name would
+collide with the async base class, and a method with an array parameter, because
+the callback copies the array back to Java before the `Task` runs. Interfaces
+with conflicting inherited C# member signatures or explicit-interface metadata
+use the existing interface API instead of an async base class.
 
 ## Data classes
 

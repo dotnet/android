@@ -18,3 +18,31 @@ interface DerivedSuspendSource : SuspendSource {
 interface AsyncNamedSource : SuspendSource {
     val loadAsync: String
 }
+
+interface WorkerMethods {
+    suspend fun iWorker(): String?
+}
+
+interface Worker : WorkerMethods
+
+interface ReservedMethodName {
+    suspend fun `return`(): String?
+}
+
+interface SuspendRoot {
+    suspend fun load(): String?
+    fun reset()
+}
+
+interface SuspendLeft : SuspendRoot
+
+interface SuspendMiddle : SuspendRoot {
+    override suspend fun load(): String? = "right"
+    override fun reset() {}
+}
+
+interface SuspendRight : SuspendMiddle
+
+interface SuspendDiamond : SuspendLeft, SuspendRight {
+    suspend fun ready(): Boolean
+}

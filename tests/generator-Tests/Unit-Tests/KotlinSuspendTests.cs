@@ -44,6 +44,50 @@ namespace generatortests
 			Assert.Contains ("[Register (\"load\", \"(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;\"", output);
 		}
 
+		[TestMethod]
+		public void HandlesSuspendInterfaceNameAndDefaultMethodConflicts ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"WorkerMethods.class", "Worker.class", "ReservedMethodName.class", "SuspendRoot.class", "SuspendLeft.class", "SuspendMiddle.class",
+				"SuspendRight.class", "SuspendDiamond.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			Assert.DoesNotContain ("public abstract partial class IWorkerAsync", output);
+			Assert.DoesNotContain ("public abstract partial class IReservedMethodNameAsync", output);
+
+			var right = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "SuspendMiddle");
+			foreach (var method in right.Elements ("method").Where (e => (string) e.Attribute ("name") is "load" or "reset"))
+				method.SetAttributeValue ("abstract", "false");
+
+			var withDefaultInterfaceMethods = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), defaultInterfaceMethods: true).Output;
+			var diamond = GetGeneratedType (withDefaultInterfaceMethods, "ISuspendDiamondAsync");
+			Assert.DoesNotContain ("LoadAsync", diamond);
+			Assert.DoesNotContain ("Reset", diamond);
+
+			var withoutDefaultInterfaceMethods = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			diamond = GetGeneratedType (withoutDefaultInterfaceMethods, "ISuspendDiamondAsync");
+			Assert.Contains ("LoadAsync", diamond);
+			Assert.Contains ("Reset", diamond);
+		}
+
+		static string GetGeneratedType (string output, string name)
+		{
+			var start = output.IndexOf ($"public abstract partial class {name}", System.StringComparison.Ordinal);
+			Assert.IsTrue (start >= 0, $"Could not find generated type {name}.");
+			var openBrace = output.IndexOf ('{', start);
+			var depth = 0;
+			for (var i = openBrace; i < output.Length; i++) {
+				if (output [i] == '{')
+					depth++;
+				else if (output [i] == '}' && --depth == 0)
+					return output.Substring (start, i - start + 1);
+			}
+			Assert.Fail ($"Could not find the end of generated type {name}.");
+			return "";
+		}
+
 		// In a real build, these types come from the Kotlin standard library binding.
 		internal const string KotlinStdLib =
 			"<package name='kotlin.coroutines' jni-name='kotlin/coroutines'>" +
