@@ -14,8 +14,9 @@ MSBuild properties may be placed in the repository-root
 `Configuration.Override.props` or passed with `-p:Name=Value`.
 
 The repository defaults to C# preview and `MemorySafetyRulesVersion=2` in
-`Directory.Build.props`, including test projects. Use the compiler provisioned
-by `make prepare`; older language modes do not support these rules.
+`Directory.Build.props`, including test projects. Install the pinned SDK with
+`dotnetup sdk install` and run builds with `dotnetup dotnet`; older language
+modes do not support these rules.
 The isolated workload-dependency tool opts in separately because it does not
 import the root props. The shared Arcade package-restore bootstrap keeps its own
 defaults. The template packaging project also uses the repository defaults, but
