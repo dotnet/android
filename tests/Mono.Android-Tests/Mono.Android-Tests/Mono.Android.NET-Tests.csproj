@@ -25,7 +25,9 @@
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
     <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
-    <EventSourceSupport Condition=" '$(PublishAot)' != 'true' ">true</EventSourceSupport>
+    <EventSourceSupport>true</EventSourceSupport>
+    <!-- NativeAOT's generic native-library warning is superseded by this test app's exact EventSource coverage. -->
+    <_SuppressNativeLibEventSourceWarning>true</_SuppressNativeLibEventSourceWarning>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
