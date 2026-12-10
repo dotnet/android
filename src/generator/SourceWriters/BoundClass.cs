@@ -76,7 +76,7 @@ namespace generator.SourceWriters
 				suppress_obsolete_signature = true;
 
 			// Handle fields
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 
 			SourceWriterExtensions.AddFields (this, klass, klass.Fields, seen, opt, context);
 
