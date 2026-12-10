@@ -170,7 +170,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 		}
 
 		if (Path.DirectorySeparatorChar == '/') {
-			link = link!.Replace ('\\', '/');
+			link = link.Replace ('\\', '/');
 		}
 
 		return string.Equals (Path.GetFileName (link), "wrap.sh", StringComparison.Ordinal);
@@ -269,7 +269,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 
 	void AddNativeLibrary (ArchiveFileList files, string path, string abi, string? archiveFileName, ITaskItem? taskItem = null)
 	{
-		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName!;
+		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName;
 		bool needsSonameCheck = AndroidRuntime == "CoreCLR" &&
 			!string.Equals (Path.GetFileName (fileName), "libbinary_blobs.so", StringComparison.Ordinal);
 		bool hasReservedSoname = ELFHelper.AssertValidLibraryAlignment (
