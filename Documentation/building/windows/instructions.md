@@ -1,10 +1,8 @@
 # Building .NET for Android on Windows
 
-Building .NET for Android on Windows requires .NET and the `dotnet` command
-be available within the Command-Line environment.
-(The **Developer Command Prompt** that Visual Studio installs is sufficient.)
-
-.NET 9 SDK or later is required at the time of writing.
+Use the **Developer Command Prompt** that Visual Studio installs so the native
+build tools are available. The existing SDK installer reads the required version
+from `eng/Versions.props`.
 
 ## Building .NET for Android
 
@@ -18,43 +16,45 @@ be available within the Command-Line environment.
 
  4. (Optional) [Configure the build](../configuration.md).
 
- 5. In a [Developer Command Prompt][developer-prompt], prepare the project:
+ 5. In a [Developer Command Prompt][developer-prompt], install the pinned SDK:
 
-        dotnet msbuild Microsoft.Android.slnx -t:Prepare
+        pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug
+        set "PATH=%CD%\bin\Debug\dotnet;%PATH%"
 
-    This will ensure that the build dependencies are installed, initialize
-    the `external/android-api-docs` submodule, download NuGet dependencies,
-    and perform other "preparatory" and pre-build tasks that need to be
-    performed. The submodule uses a shallow clone because the build only needs
-    its checked-out files.
+    SDK binaries, Android packs, and manifests stay worktree-local. Keep the
+    private SDK on `PATH` so nested build tools use the same SDK.
 
  6. Build the project:
 
-        dotnet-local.cmd build Microsoft.Android.slnx
+        dotnet build Microsoft.Android.slnx
 
- 7. Build `Mono.Android.dll` for the additional API levels:
-
-        dotnet-local.cmd build Microsoft.Android.slnx -t:BuildExtraApiLevels
-
- 8. Configure local `android` workload:
-
-        dotnet-local.cmd build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload
-
-`build.cmd` runs steps 5 to 8 in a Developer Command Prompt environment.
-It is the Windows equivalent of [`make jenkins`](../unix/instructions.md).
+    The solution automatically prepares build dependencies, builds the configured
+    Android API levels and ABIs, and configures the local Android workload.
+    Preparation initializes `external/android-api-docs` with a shallow clone
+    because the build only needs its checked-out files.
+    No build wrapper or separate preparation command is needed after SDK
+    installation. For Release, install with `-Configuration Release`,
+    select `bin\Release\dotnet` on `PATH`, and run
+    `dotnet build Microsoft.Android.slnx -c Release`.
 
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
 
-`ConfigureLocalWorkload` installs prerequisite workloads, then generates pack
-lists and packs templates in parallel. It skips `WorkloadDependencies.json`,
+`ConfigureLocalWorkload` installs prerequisite workloads, then packs the
+library packs and templates in parallel. It skips `WorkloadDependencies.json`,
 which describes JDK and Android SDK requirements for external tools.
-`PackDotNet` still includes this file in the workload manifest package.
-
-Once an initial build succeeds, for incremental builds, you can simply do:
-
-    dotnet-local.cmd build Microsoft.Android.slnx
+Solution Pack still includes this file in the workload manifest package.
 
 [developer-prompt]: https://docs.microsoft.com/dotnet/framework/tools/developer-command-prompt-for-vs
+
+## Cleaning build outputs
+
+Clean the selected build configuration with:
+
+    dotnet clean Microsoft.Android.slnx -c Debug
+
+Use `-c Release` to clean Release outputs. Native cleanup does not require
+a configured CMake tree or Ninja. Avoid cleaning shared toolchain projects
+while another build is using them.
 
 ## Windows Build Notes
 
@@ -65,71 +65,52 @@ changes to Xamarin.Android.Build.Tasks, one way to avoid this issue is to open
 outside of the build tasks, then you might prefer to work in an editor like
 Visual Studio Code instead and build via the command-line.
 
-@jonathanpeppers gave a talk at [Xamarin Developer Summit
-2019][xamdevsummit] with a full walkthrough:
-
-[![Build Xamarin.Android](https://img.youtube.com/vi/8qaQleb6Tbk/maxresdefault.jpg)][xamdevsummit]
-
-[xamdevsummit]: https://youtu.be/8qaQleb6Tbk
-
 ## Creating a local .NET for Android Workload
 
-`dotnet msbuild Microsoft.Android.slnx -t:Prepare` provisions a
-specific build of .NET to `bin\$(Configuration)\dotnet`.
-
-Once the prepare target is complete, you can set up a local
-.NET for Android workload install with:
-
-    dotnet-local.cmd build Microsoft.Android.slnx -t:BuildDotNet
-
-Your local `bin\$(Configuration)\lib\packs` directory will be
-populated with a local Android "workload" in
-`Microsoft.Android.Sdk.$(HostOS)` matching your operating system.
+The solution build puts the local Android library packages in
+`bin\$(Configuration)\dotnet\library-packs` and the workload manifest in
+`bin\$(Configuration)\lib\sdk-manifests`.
 
 Create a new project with `dotnet-local.cmd new android`:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net6.0-android</TargetFramework>
+    <TargetFramework>net12.0-android</TargetFramework>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 </Project>
 ```
 
-Build the project in `cmd` with:
+Build the project:
 
     > dotnet-local.cmd build foo.csproj
 
-Or in powershell:
-
-    > dotnet-local.cmd build foo.csproj
-
-Using the `dotnet-local` script will execute the `dotnet` provisioned in
-`bin\$(Configuration)\dotnet` and will use the locally built binaries.
+The `dotnet-local` script sets worktree-local workload overrides and forwards
+commands to the private SDK. It prefers Release whenever `bin\Release\dotnet\dotnet.exe`
+exists, otherwise Debug. `-c` only controls the forwarded build/test command.
 
 See the [One .NET Documentation](../../guides/OneDotNet.md) for further details.
 
 ## Creating installers
 
-Once `dotnet msbuild Microsoft.Android.slnx -t:Prepare` is complete,
-.NET for Android workload packs can be built with:
+.NET for Android workload packs can be built and packaged with:
 
-    dotnet-local.cmd build Microsoft.Android.slnx -t:BuildDotNet,PackDotNet
+    dotnet pack Microsoft.Android.slnx
 
 Several `.nupkg` files will be output in `.\bin\Build$(Configuration)\nuget-unsigned`.
-`build.cmd Pack` runs the `PackDotNet` target after a build.
+Packing defaults to Release. Use `--no-build -c Debug` to package an existing
+Debug build without rebuilding it.
+Install and select the Release SDK first when packing Release.
 
 ## Building Unit Tests
 
-Once `dotnet-local.cmd build Microsoft.Android.slnx` has completed, the unit tests may
+Once `dotnet build Microsoft.Android.slnx` has completed, the unit tests may
 be built with e.g.:
 
     dotnet-local.cmd build Microsoft.Android-Tests.slnx /restore /p:Configuration=Debug /bl:bin\TestDebug\msbuild-build-tests.binlog
 
-Note that the `Debug` in `bin\Debug` must match the Configuration
-which was built.  If dotnet/android was built with `-c Release`, then
-this should be `bin\Release`, not `bin\Debug`.
+For Release tests, install and build the Release SDK first and pass `-c Release`.
 
 *Troubleshooting*: Ensure you check your .NET version (`dotnet --version`)
 and path for the proper version of `dotnet`.
@@ -140,11 +121,11 @@ Host test projects are MSTest apps on Microsoft.Testing.Platform; the
 repository `global.json` selects it for `dotnet test`. Run a built test
 assembly with `dotnet-local.cmd`:
 
-    dotnet-local.cmd test --test-modules bin\TestRelease\net11.0\Xamarin.Android.Build.Tests.dll
+    dotnet-local.cmd test --test-modules bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll
 
 List the tests with `--list-tests`, and select tests with `--filter`:
 
-    dotnet-local.cmd test --test-modules bin\TestRelease\net11.0\Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile"
+    dotnet-local.cmd test --test-modules bin\TestDebug\net11.0\Xamarin.Android.Build.Tests.dll --filter "FullyQualifiedName~Xamarin.Android.Build.Tests.Aapt2Tests.Aapt2Compile"
 
 ## Running On-Device Tests
 
@@ -152,9 +133,10 @@ The on-device test apps are ordinary `dotnet test` projects that run their
 MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
+    set CONFIGURATION=Release
     dotnet-local.cmd build -t:Install -c Release tests\Mono.Android-Tests\Mono.Android-Tests\Mono.Android.NET-Tests.csproj
     pushd tests\Mono.Android-Tests\Mono.Android-Tests
-    ..\..\..\dotnet-local.cmd test Mono.Android.NET-Tests.csproj --no-build -c Release --report-trx --results-directory ..\..\..\bin\TestRelease\TestResults
+    ..\..\..\dotnet-local.cmd test --project Mono.Android.NET-Tests.csproj --no-build -c Release --report-trx --results-directory ..\..\..\bin\TestRelease\TestResults
     popd
 
 The same pattern works for
@@ -172,7 +154,7 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 
 `dotnet test` filtering options apply, for example:
 
-    ..\..\..\dotnet-local.cmd test Mono.Android.NET-Tests.csproj --no-build --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
+    ..\..\..\dotnet-local.cmd test --project Mono.Android.NET-Tests.csproj --no-build --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
 
 ### Running On-Device Tests with Include/Exclude
 
@@ -184,6 +166,7 @@ building the test app. These flow to the on-device instrumentation through
 
 For example, to exclude tests that use the internet (`InetAccess`) category:
 
+    set CONFIGURATION=Release
     dotnet-local.cmd build -t:Install -c Release /p:ExcludeCategories=InetAccess tests\Mono.Android-Tests\Mono.Android-Tests\Mono.Android.NET-Tests.csproj
 
 To specify multiple categories, separate each category with a `:` character.

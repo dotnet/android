@@ -41,6 +41,8 @@ namespace MonoDroid.Generation
 
 		public string ArgsType { get; set; }
 
+		public bool IsFunctionalInterface { get; set; }
+
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
 			return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");

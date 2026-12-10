@@ -10,7 +10,7 @@
     { "id": "host.build_release", "project": "Xamarin.Android.Build.Tests", "minutes": 110, "description": "Release, R8/multidex and .apkdesc size checks", "classes": ["BuildTest2"] },
     { "id": "host.incremental", "project": "Xamarin.Android.Build.Tests", "minutes": 110, "classes": ["IncrementalBuildTest"] },
     { "id": "host.packaging", "project": "Xamarin.Android.Build.Tests", "minutes": 90, "classes": ["PackagingTest", "PackagingUtilsTests", "DexUtilsTests", "AssetPackTests", "BuildAssetsTest"] },
-    { "id": "host.resources", "project": "Xamarin.Android.Build.Tests", "minutes": 90, "classes": ["AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests"] },
+    { "id": "host.resources", "project": "Xamarin.Android.Build.Tests", "minutes": 90, "classes": ["AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests", "ResolveLibraryProjectImportsTests"] },
     { "id": "host.codebehind", "project": "Xamarin.Android.Build.Tests", "minutes": 30, "classes": ["CodeBehindTests"] },
     { "id": "host.bindings", "project": "Xamarin.Android.Build.Tests", "minutes": 140, "classes": ["BindingBuildTest", "AndroidGradleProjectTests", "AidlTest", "ExtractJarsFromAarTests", "MergeRemapXmlTests", "CheckDuplicateJavaLibrariesTests", "MavenDownloadTests", "GetDependenciesTest", "ReadImportedLibrariesCacheTests"] },
     { "id": "host.manifest", "project": "Xamarin.Android.Build.Tests", "minutes": 50, "classes": ["ManifestTest", "WearTests"] },

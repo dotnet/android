@@ -265,7 +265,6 @@ stages:
       parameters:
         buildResultArtifactName: Build Results - Linux
         xaSourcePath: $(System.DefaultWorkingDirectory)/android
-        nugetArtifactName: $(LinuxNuGetArtifactName)
         use1ESTemplate: false
         selectTestsFromOutputs: ${{ not(parameters.forceFullValidation) }}
 
@@ -292,8 +291,7 @@ stages:
   - classify_changes
   - mac_build
   - linux_build
-  # Linux tests use the macOS SDK packs plus the Linux-built Microsoft.Android.Sdk.Linux pack,
-  # so they are skipped only when neither build's outputs select them.
+  # Keep Linux test coverage if either platform's build outputs select it.
   condition: and(succeeded(), ne(variables['SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.SkipTestStages'], 'true'), ne(dependencies.classify_changes.outputs['classify.detect.RunMSBuildTests'], 'false'), or(ne(dependencies.mac_build.outputs['mac_build_create_installers.select_tests.RunMSBuildTests'], 'false'), ne(dependencies.linux_build.outputs['linux_build_create_sdk_pack.select_tests.RunMSBuildTests'], 'false')))
   variables:
     # Both builds see the same changed paths. Narrow only if both produced the same decision.
@@ -500,6 +498,7 @@ stages:
         testRunTitle: Xamarin.Android.Build.Tests - Windows
         xaSourcePath: $(System.DefaultWorkingDirectory)
         sliceTests: true
+        gradleUserHome: $(GRADLE_USER_HOME)
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -866,3 +865,14 @@ stages:
         use1ESTemplate: false
 
     - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml
+
+# DevSkim Banned API Stage
+- template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+  parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(LinuxPoolImageNetCorePublic)

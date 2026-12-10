@@ -54,20 +54,18 @@ namespace SystemTests
 		[DynamicDependency (DynamicallyAccessedMemberTypes.All, "System.Diagnostics.Metrics.Meter", "System.Diagnostics.DiagnosticSource")]
 		[DynamicData (nameof (TestPrivateSwitchesSource))]
 		public void TestPrivateSwitches (
-				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.All)]
 				string className,
 				string propertyName,
 				object expected)
 		{
-			var type = Type.GetType (className, throwOnError: true);
-			var members = type.GetMember (propertyName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-			Assert.AreEqual (1, members.Length);
-			if (members [0] is PropertyInfo property) {
+			const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+			var type = PrivateSwitchHelpers.GetSwitchType (className);
+			if (type.GetProperty (propertyName, flags) is PropertyInfo property) {
 				Assert.AreEqual (expected, property.GetValue (null));
-			} else if (members [0] is FieldInfo field) {
+			} else if (type.GetField (propertyName, flags) is FieldInfo field) {
 				Assert.AreEqual (expected, field.GetValue (null));
 			} else {
-				Assert.Fail($"Unknown member type: {members [0]}");
+				Assert.Fail ($"Unknown member: {className}.{propertyName}");
 			}
 		}
 
@@ -90,5 +88,21 @@ namespace SystemTests
 			string expected = filesDir.AbsolutePath.TrimEnd ('/') + "/";
 			Assert.AreEqual (expected, AppContext.BaseDirectory);
 		}
+	}
+
+	file static class PrivateSwitchHelpers
+	{
+		[return: DynamicallyAccessedMembers (
+			DynamicallyAccessedMemberTypes.PublicProperties |
+			DynamicallyAccessedMemberTypes.NonPublicProperties |
+			DynamicallyAccessedMemberTypes.PublicFields |
+			DynamicallyAccessedMemberTypes.NonPublicFields)]
+		internal static Type GetSwitchType (string className) => className switch {
+			"System.LocalAppContextSwitches, System.Private.CoreLib" =>
+				Type.GetType ("System.LocalAppContextSwitches, System.Private.CoreLib", throwOnError: true),
+			"System.Diagnostics.Metrics.Meter, System.Diagnostics.DiagnosticSource" =>
+				Type.GetType ("System.Diagnostics.Metrics.Meter, System.Diagnostics.DiagnosticSource", throwOnError: true),
+			_ => throw new ArgumentOutOfRangeException (nameof (className), className, "Unexpected private switch type."),
+		};
 	}
 }

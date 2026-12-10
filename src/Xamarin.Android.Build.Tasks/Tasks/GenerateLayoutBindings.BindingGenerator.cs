@@ -272,7 +272,7 @@ namespace Xamarin.Android.Tasks
 				if (state.BindingClassName.IsNullOrEmpty ())
 					return false;
 
-				int dot = state.BindingClassName!.LastIndexOf ('.');
+				int dot = state.BindingClassName.LastIndexOf ('.');
 				if (dot < 0)
 					return false;
 

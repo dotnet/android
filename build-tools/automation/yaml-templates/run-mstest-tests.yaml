@@ -9,6 +9,7 @@ parameters:
   condition: succeeded()
   timeoutInMinutes: 180
   retryCountOnTaskFailure: 0
+  gradleUserHome: ''
 
 steps:
 - pwsh: |
@@ -164,3 +165,5 @@ steps:
 - template: /build-tools/automation/yaml-templates/diagnose-hanging-processes.yaml
 
 - template: /build-tools/automation/yaml-templates/kill-processes.yaml
+  parameters:
+    gradleUserHome: ${{ parameters.gradleUserHome }}

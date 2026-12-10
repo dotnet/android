@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <Import Project="..\..\..\Configuration.props" />
+  <Import Project="..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <_TestKotlinGradleEnabled>true</_TestKotlinGradleEnabled>
+    <!-- A filtered solution can run this fallback alongside a product Gradle build. -->
+    <_TestKotlinGradleUserHome>$(_TestKotlinGradleProjectDir)\build\gradle-home</_TestKotlinGradleUserHome>
+    <_TestKotlinGradleProjectCacheDir>$(_TestKotlinGradleProjectDir)\build\gradle-cache</_TestKotlinGradleProjectCacheDir>
+  </PropertyGroup>
+
+  <!-- The solution's tools composite normally produces these files first. -->
+  <Target Name="BuildKotlinGradleProject"
+      BeforeTargets="Build"
+      DependsOnTargets="_PrepareKotlinGradleProject"
+      Inputs="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)"
+      Outputs="$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)">
+    <Exec
+        Command="&quot;$(GradleWPath)&quot; $(GradleArgs) --project-cache-dir &quot;$(_TestKotlinGradleProjectCacheDir)&quot; -p &quot;$(_TestKotlinGradleProjectDir)&quot; classes"
+        EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);APP_HOME=$(GradleHome);GRADLE_USER_HOME=$(_TestKotlinGradleUserHome)"
+        YieldDuringToolExecution="true"
+    />
+  </Target>
+
+  <Target Name="_CleanKotlinGradleProject" BeforeTargets="Clean">
+    <RemoveDir Directories="$(MSBuildThisFileDirectory)..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle\build" />
+  </Target>
+</Project>

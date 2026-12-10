@@ -53,12 +53,15 @@ steps:
   - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
     parameters:
       xaSourcePath: ${{ parameters.xaSourcePath }}
-      buildCommand: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
+      buildCommand: >-
+        CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh &&
+        PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH"
+        bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }}
 
 # Prepare and Build everything
-- script: make jenkins CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
+- script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
-  displayName: make jenkins
+  displayName: build solution
   retryCountOnTaskFailure: 1
   env:
     # The build agent never boots an emulator; skip the emulator and system image archives
@@ -74,9 +77,9 @@ steps:
     configuration: $(XA.Build.Configuration)
     xaSourcePath: ${{ parameters.xaSourcePath }}
 
-- script: make create-installers CONFIGURATION=$(XA.Build.Configuration) MSBUILD_ARGS='${{ parameters.makeMSBuildArgs }}'
+- script: PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet pack Microsoft.Android.slnx --no-build -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/pack.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
-  displayName: make create-installers
+  displayName: create workload packages
 
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
 

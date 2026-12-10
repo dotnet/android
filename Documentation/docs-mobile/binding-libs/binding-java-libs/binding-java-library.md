@@ -111,6 +111,56 @@ error XA4242: Java dependency 'org.jetbrains.kotlin:kotlin-stdlib:1.9.0' is not 
 Additional information on configuring Java Dependency Verification and how to satisfy dependencies can
 by found in the [documentation](../advanced-concepts/java-dependency-verification.md).
 
+## Deprecated Java APIs
+
+Java members with `@Deprecated` are bound with `[Obsolete]`. C# callers get warning `CS0618`.
+
+Java 9 added `forRemoval` and `since` to `@Deprecated`. When `forRemoval = true`, the `[Obsolete]` message tells C# callers that the API will be removed. It is still a warning, not an error, because the Java member still works.
+
+| Java | C# |
+|---|---|
+| `@Deprecated` | `[Obsolete ("deprecated")]` |
+| `@Deprecated (since = "2.0")` | `[Obsolete ("deprecated")]` |
+| `@Deprecated (forRemoval = true)` | `[Obsolete ("This API will be removed in a future version.")]` |
+| `@Deprecated (forRemoval = true, since = "2.0")` | `[Obsolete ("This API is deprecated since 2.0 and will be removed in a future version.")]` |
+
+For example, this Java class:
+
+```java
+package net.dot.android.test.deprecation;
+
+public final class Deprecations {
+    @Deprecated (forRemoval = true, since = "2.0")
+    public static int removedSum (int a, int b) { return a + b; }
+
+    @Deprecated
+    public static int deprecatedSum (int a, int b) { return a + b; }
+}
+```
+
+generates this C# (method bodies removed):
+
+```csharp
+namespace Net.Dot.Android.Test.Deprecation {
+    public sealed partial class Deprecations : global::Java.Lang.Object {
+        [global::System.Obsolete (@"deprecated")]
+        [Register ("deprecatedSum", "(II)I", "")]
+        public static int DeprecatedSum (int a, int b);
+
+        [global::System.Obsolete (@"This API is deprecated since 2.0 and will be removed in a future version.")]
+        [Register ("removedSum", "(II)I", "")]
+        public static int RemovedSum (int a, int b);
+    }
+}
+```
+
+The message is the `deprecated` attribute in `api.xml`. To change or remove it, use `Metadata.xml`:
+
+```xml
+<attr path="/api/package[@name='net.dot.android.test.deprecation']/class[@name='Deprecations']/method[@name='removedSum']" name="deprecated">Use Add instead.</attr>
+<attr path="/api/package[@name='net.dot.android.test.deprecation']/class[@name='Deprecations']/method[@name='deprecatedSum']" name="deprecated">not deprecated</attr>
+```
+
 ## Next steps
 
 - **Customizing Bindings with Metadata** - The Java library bound in the walkthrough is trivial and the

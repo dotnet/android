@@ -88,6 +88,22 @@ namespace generatortests
 			Assert.Contains ("JavaCast<global::Kotlin.Unit> (__p0)", output);
 		}
 
+		[TestMethod]
+		public void GeneratesAsyncSuspendLambdaOverloads ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("AsyncLambdas.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("MapAsync (global::System.Func<int, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task<string>> block,", output);
+			Assert.Contains ("RunAsync (global::System.Func<global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> block,", output);
+			Assert.Contains ("InvokeSuspend (global::Android.Runtime.Extensions.JavaCast<global::Kotlin.Coroutines.IContinuation> (__p1), async __cancellationToken =>", output);
+			Assert.Contains ("await block (global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__p0).IntValue (), __cancellationToken).ConfigureAwait (false)", output);
+			// Existing one-argument synchronous lambdas keep their overload.
+			Assert.Contains ("MapAsync (global::System.Func<int, string> block,", output);
+			Assert.Contains ("RunAsync (global::System.Action block,", output);
+		}
+
 		static string GenerateOutput ()
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (

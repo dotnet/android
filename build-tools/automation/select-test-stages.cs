@@ -646,7 +646,7 @@ int SelectUnits ()
 	AddClasses (hostClasses, "host.build_release", "BuildTest2");
 	AddClasses (hostClasses, "host.incremental", "IncrementalBuildTest");
 	AddClasses (hostClasses, "host.packaging", "PackagingTest", "PackagingUtilsTests", "DexUtilsTests", "AssetPackTests", "BuildAssetsTest");
-	AddClasses (hostClasses, "host.resources", "AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests");
+	AddClasses (hostClasses, "host.resources", "AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests", "ResolveLibraryProjectImportsTests");
 	AddClasses (hostClasses, "host.codebehind", "CodeBehindTests");
 	AddClasses (hostClasses, "host.bindings", "BindingBuildTest", "AndroidGradleProjectTests", "AidlTest", "ExtractJarsFromAarTests", "MergeRemapXmlTests", "CheckDuplicateJavaLibrariesTests", "MavenDownloadTests", "GetDependenciesTest", "ReadImportedLibrariesCacheTests");
 	AddClasses (hostClasses, "host.manifest", "ManifestTest", "WearTests");

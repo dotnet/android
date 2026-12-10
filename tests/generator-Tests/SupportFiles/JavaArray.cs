@@ -324,6 +324,12 @@ namespace Android.Runtime {
 
 	public sealed class JavaList<T> : Java.Lang.Object, IList<T> {
 
+		public static IList<T> FromJniHandle (IntPtr handle, JniHandleOwnership transfer, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			=> throw new NotImplementedException ();
+
+		public static IntPtr ToLocalJniHandle (IList<T> items, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			=> throw new NotImplementedException ();
+
 		public JavaList (IntPtr handle, JniHandleOwnership transfer)
 			: base (handle, transfer)
 		{
