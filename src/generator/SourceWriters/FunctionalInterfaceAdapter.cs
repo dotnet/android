@@ -36,6 +36,10 @@ namespace generator.SourceWriters
 			var methods = iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !IsObjectMethod (m)).ToList ();
 			if (methods.Count != 1)
 				return null;
+			// The adapter's Java peer declares every instance method of the interface, including default methods.
+			// A Kotlin name such as `accept-V5j3Lk8` (a value class parameter) is not a Java identifier.
+			if (iface.Methods.Any (m => !m.IsStatic && m.JavaName.Contains ('-')))
+				return null;
 
 			var method = methods [0];
 			// A generic interface is fine (`T` binds as `Java.Lang.Object`), but a generic method cannot be a lambda.

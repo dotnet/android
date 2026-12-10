@@ -1800,6 +1800,10 @@ overload only, because `Foo (null)` would otherwise become ambiguous.
 `*Listener` interfaces get no delegate overloads. A `setOnXListener` method
 already gets a C# event.
 
+An interface with a method whose Kotlin name is mangled, for example
+`accept-V5j3Lk8` for a value class parameter, gets no delegate overloads. The
+adapter's Java class cannot declare a method with that name.
+
 `java.lang.Runnable` gets no delegate overloads. `Mono.Android.dll` has its own
 `Action` overloads for it, for example `Handler.Post (Action)`, and
 `Handler.RemoveCallbacks (Action)` only finds the runnables that they create.
