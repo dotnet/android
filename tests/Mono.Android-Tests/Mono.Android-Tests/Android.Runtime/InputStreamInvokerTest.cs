@@ -41,6 +41,41 @@ namespace Android.RuntimeTests
 			Assert.AreEqual ("9,1,2,3,9,9", string.Join (",", buffer));
 		}
 
+		[TestMethod]
+		public void Span_Overloads_Call_Array_Overrides_In_Subclasses ()
+		{
+			using (var input = new CountingInputStreamInvoker (new Java.IO.ByteArrayInputStream (new byte [] { 1, 2 }))) {
+				Assert.AreEqual (2, input.Read (new byte [2].AsSpan ()));
+				Assert.AreEqual (1, input.Calls);
+			}
+			using (var output = new CountingOutputStreamInvoker (new Java.IO.ByteArrayOutputStream ())) {
+				output.Write (new byte [] { 1 }.AsSpan ());
+				Assert.AreEqual (1, output.Calls);
+			}
+		}
+
+		sealed class CountingInputStreamInvoker (Java.IO.InputStream stream) : InputStreamInvoker (stream)
+		{
+			public int Calls;
+
+			public override int Read (byte[] buffer, int offset, int count)
+			{
+				Calls++;
+				return base.Read (buffer, offset, count);
+			}
+		}
+
+		sealed class CountingOutputStreamInvoker (Java.IO.OutputStream stream) : OutputStreamInvoker (stream)
+		{
+			public int Calls;
+
+			public override void Write (byte[] buffer, int offset, int count)
+			{
+				Calls++;
+				base.Write (buffer, offset, count);
+			}
+		}
+
                 [TestMethod]
                 public void InputStreamTest ()
                 {

@@ -11,6 +11,9 @@ namespace Android.Runtime
 		// False for C# subclasses of Java.IO.OutputStream, whose Write () overrides must keep being called directly.
 		readonly bool isBoundPeer;
 
+		// Subclasses of OutputStreamInvoker may override only Write (byte[], int, int), which Stream.Write (ReadOnlySpan<byte>) calls.
+		bool CanWriteSpanToJava => isBoundPeer && GetType () == typeof (OutputStreamInvoker);
+
 		public OutputStreamInvoker (Java.IO.OutputStream stream)
 		{
 			ArgumentNullException.ThrowIfNull (stream);
@@ -110,7 +113,7 @@ namespace Android.Runtime
 		{
 			if (isBoundPeer) {
 				ValidateBufferArguments (buffer, offset, count);
-				Write (new ReadOnlySpan<byte> (buffer, offset, count));
+				WriteCore (new ReadOnlySpan<byte> (buffer, offset, count));
 				return;
 			}
 
@@ -123,11 +126,15 @@ namespace Android.Runtime
 
 		public override void Write (ReadOnlySpan<byte> buffer)
 		{
-			if (!isBoundPeer) {
+			if (!CanWriteSpanToJava) {
 				base.Write (buffer);
 				return;
 			}
+			WriteCore (buffer);
+		}
 
+		void WriteCore (ReadOnlySpan<byte> buffer)
+		{
 			try {
 				WriteToJava (buffer);
 			} catch (Java.IO.IOException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {

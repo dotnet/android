@@ -13,6 +13,9 @@ namespace Android.Runtime
 		// False for C# subclasses of Java.IO.InputStream, whose Read () overrides must keep being called directly.
 		readonly bool isBoundPeer;
 
+		// Subclasses of InputStreamInvoker may override only Read (byte[], int, int), which Stream.Read (Span<byte>) calls.
+		bool CanReadSpanFromJava => isBoundPeer && GetType () == typeof (InputStreamInvoker);
+
 		public InputStreamInvoker (Java.IO.InputStream stream)
 		{
 			ArgumentNullException.ThrowIfNull (stream);
@@ -87,7 +90,7 @@ namespace Android.Runtime
 		{
 			if (isBoundPeer) {
 				ValidateBufferArguments (buffer, offset, count);
-				return Read (buffer.AsSpan (offset, count));
+				return ReadCore (buffer.AsSpan (offset, count));
 			}
 
 			int res;
@@ -105,9 +108,13 @@ namespace Android.Runtime
 
 		public override int Read (Span<byte> buffer)
 		{
-			if (!isBoundPeer)
+			if (!CanReadSpanFromJava)
 				return base.Read (buffer);
+			return ReadCore (buffer);
+		}
 
+		int ReadCore (Span<byte> buffer)
+		{
 			int res;
 
 			try {

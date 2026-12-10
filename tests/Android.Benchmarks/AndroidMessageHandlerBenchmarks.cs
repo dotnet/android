@@ -140,7 +140,12 @@ public class AndroidMessageHandlerBenchmarks
 			thread.Start ();
 		}
 
-		public void Dispose () => listener.Stop ();
+		// Benchmark cleanup disposes the client first, which closes the connections that use the certificate.
+		public void Dispose ()
+		{
+			listener.Stop ();
+			certificate?.Dispose ();
+		}
 
 		void AcceptLoop ()
 		{
