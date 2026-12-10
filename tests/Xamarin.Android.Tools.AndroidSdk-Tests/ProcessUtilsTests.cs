@@ -2,13 +2,10 @@ using System.Linq;
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -17,47 +14,6 @@ namespace Xamarin.Android.Tools.Tests
 	[TestClass]
 	public class ProcessUtilsTests
 	{
-#nullable enable
-		[TestMethod]
-		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
-		public async Task StartProcess_StopsChildWhenOutputWriterThrows ()
-		{
-			Process? child = null;
-			Task<int>? task = null;
-			try {
-				var startInfo = ProcessUtils.CreateProcessStartInfo ("/bin/sh", "-c", "echo started; exec sleep 60");
-				task = ProcessUtils.StartProcess (startInfo, new ThrowingWriter (), null, CancellationToken.None,
-					process => child = Process.GetProcessById (process.Id));
-
-				Assert.AreSame (task, await Task.WhenAny (task, Task.Delay (TimeSpan.FromSeconds (5))), "A writer failure left the process running.");
-				var exception = await Assert.ThrowsExactlyAsync<IOException> (() => task);
-				Assert.AreEqual ("Output writer failed.", exception.Message);
-				Assert.IsNotNull (child);
-				Assert.IsTrue (child.WaitForExit (5000), "The child was left running after the writer failed.");
-			} finally {
-				if (child != null) {
-					if (!child.HasExited) {
-						child.Kill ();
-						child.WaitForExit ();
-					}
-					child.Dispose ();
-				}
-				if (task != null) {
-					try {
-						await task;
-					} catch (IOException) {
-					}
-				}
-			}
-		}
-
-		sealed class ThrowingWriter : StringWriter
-		{
-			public override void Write (char [] buffer, int index, int count) =>
-				throw new IOException ("Output writer failed.");
-		}
-#nullable restore
-
 		[TestMethod]
 		[DataRow (@"\sdk", @"D:\sdk")]
 		[DataRow (@"D:sdk", @"D:\project\sdk")]

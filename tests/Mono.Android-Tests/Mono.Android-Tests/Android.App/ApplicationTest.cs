@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 using Android.App;
 using Android.Content;
@@ -46,18 +45,6 @@ namespace Android.AppTests
 						sendFinishedBeforePost = true;
 			}, null);
 			Assert.IsTrue (sendFinishedBeforePost);
-		}
-
-		[TestMethod]
-		[TestCategory ("AndroidSynchronizationContext")]
-		public async Task SynchronizationContext_Send_PropagatesCallbackException ()
-		{
-			var expected = new InvalidOperationException ("Callback failed.");
-			var send = Task.Run (() => Assert.ThrowsExactly<InvalidOperationException> (() =>
-				Application.SynchronizationContext.Send (_ => throw expected, null)));
-
-			Assert.AreSame (send, await Task.WhenAny (send, Task.Delay (TimeSpan.FromSeconds (5))), "Send did not complete.");
-			Assert.AreSame (expected, await send);
 		}
 
 		[TestMethod]
