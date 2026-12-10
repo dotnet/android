@@ -10,7 +10,6 @@ using Microsoft.Build.Utilities;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class CopyIfChangedTests
 	{
 		string tempDirectory;
@@ -44,6 +43,27 @@ namespace Xamarin.Android.Build.Tests
 		{
 			return new [] { new TaskItem (path) };
 		}
+
+		#nullable enable
+		[TestMethod]
+		public void RelativePathsUseProjectDirectory ()
+		{
+			var src = NewFile ("foo", "source.txt");
+			var dest = Path.Combine (tempDirectory, "output", "destination.txt");
+			var task = new CopyIfChanged {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (tempDirectory, new Dictionary<string, string> ()),
+				SourceFiles = ToArray ("source.txt"),
+				DestinationFiles = ToArray (Path.Combine ("output", "destination.txt")),
+			};
+
+			Assert.IsTrue (task.Execute ());
+			Assert.IsNotNull (task.ModifiedFiles);
+			Assert.AreEqual (1, task.ModifiedFiles.Length);
+			Assert.AreEqual (dest, task.ModifiedFiles [0].ItemSpec);
+			Assert.AreEqual (File.ReadAllText (src), File.ReadAllText (dest));
+		}
+		#nullable restore
 
 		[TestMethod]
 		public void DestinationNoExist ()

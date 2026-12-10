@@ -44,6 +44,7 @@ imports:
     with:
       environment: copilot-pat-pool
   - shared/network-allowlist.md
+  - shared/dotnet-validation.md
 
 environment: copilot-pat-pool
 # This workflow intentionally operates only from main. Manual dispatches from any
@@ -126,7 +127,7 @@ steps:
   - name: Select skill and bootstrap prerequisites
     env:
       INPUT_SKILL: ${{ inputs.skill }}
-      SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
+      SKILL_RUNNER_TEMP: ${{ env.DOTNET_VALIDATION_ROOT }}
     run: |
       mkdir -p /tmp/gh-aw/agent
       SKILL_ROOT=".github/skills"
@@ -156,9 +157,8 @@ steps:
         fi
       else
         # No explicit selection (scheduled run, or manual dispatch left blank):
-        # pick uniformly at random from the eligible skills, same as
-        # nightly-fix-finder does for its scan scripts. With only one skill
-        # registered today this always picks it; once more are added, each
+        # pick uniformly at random from the eligible skills. With only one
+        # skill registered today this always picks it; once more are added, each
         # unselected run picks one at random.
         SKILL_NAME="${ELIGIBLE_SKILLS[$((RANDOM % COUNT))]}"
       fi
@@ -172,21 +172,16 @@ steps:
       echo "✅ Selected skill: $SKILL_NAME ($SKILL_PATH)"
 
       # Keep SDK and package state in this run's writable agent-runtime mount.
-      export DOTNET_CLI_HOME="$SKILL_RUNNER_TEMP/dotnet-cli-home"
-      export NUGET_PACKAGES="$SKILL_RUNNER_TEMP/nuget-packages"
-      export NUGET_HTTP_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-http-cache"
-      export NUGET_PLUGINS_CACHE_PATH="$SKILL_RUNNER_TEMP/nuget-plugins-cache"
-      export NUGET_SCRATCH="$SKILL_RUNNER_TEMP/nuget-scratch"
-      export TMPDIR="$SKILL_RUNNER_TEMP/tmp"
+      export DOTNET_CLI_HOME
+      export NUGET_PACKAGES
+      export NUGET_HTTP_CACHE_PATH
+      export NUGET_PLUGINS_CACHE_PATH
+      export NUGET_SCRATCH
+      export TMPDIR="$DOTNET_VALIDATION_TMP"
       export TEMP="$TMPDIR"
       export TMP="$TMPDIR"
-      export AndroidToolchainCacheDirectory="$SKILL_RUNNER_TEMP/android-archives"
-      export AndroidToolchainDirectory="$SKILL_RUNNER_TEMP/android-toolchain"
-      export AndroidSdkDirectory="$AndroidToolchainDirectory/sdk"
-      export AndroidNdkDirectory="$AndroidToolchainDirectory/ndk"
-      mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$NUGET_HTTP_CACHE_PATH" \
-        "$NUGET_PLUGINS_CACHE_PATH" "$NUGET_SCRATCH" "$TMPDIR" \
-        "$AndroidToolchainCacheDirectory" "$AndroidSdkDirectory" "$AndroidNdkDirectory"
+      export AndroidToolchainCacheDirectory AndroidToolchainDirectory
+      export AndroidSdkDirectory AndroidNdkDirectory
 
       # Skill-specific prerequisite bootstrap. The emulator binary needs
       # libpulse0, and androidsdk.csproj requires the BootstrapTasks assembly to
@@ -200,8 +195,9 @@ steps:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends libpulse0
         CONFIGURATION=Debug bash eng/install-dotnet.sh
+        # Do not leave host-side build servers for the sandboxed agent to reuse.
         DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
-          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
+          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj --disable-build-servers -v:minimal
       fi
 description: Weekly (or on-demand) runner that executes a selectable repository Copilot skill end to end, opens a PR for validated changes, and always reports outcome/errors on a tracking issue
 model: gpt-6.1-sol
@@ -213,20 +209,21 @@ engine:
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
-    SKILL_RUNNER_TEMP: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}
-    DOTNET_CLI_HOME: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/dotnet-cli-home
-    NUGET_PACKAGES: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-packages
-    NUGET_HTTP_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-http-cache
-    NUGET_PLUGINS_CACHE_PATH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-plugins-cache
-    NUGET_SCRATCH: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/nuget-scratch
+    CONFIGURATION: ${{ env.CONFIGURATION }}
+    SKILL_RUNNER_TEMP: ${{ env.DOTNET_VALIDATION_ROOT }}
+    DOTNET_CLI_HOME: ${{ env.DOTNET_CLI_HOME }}
+    NUGET_PACKAGES: ${{ env.NUGET_PACKAGES }}
+    NUGET_HTTP_CACHE_PATH: ${{ env.NUGET_HTTP_CACHE_PATH }}
+    NUGET_PLUGINS_CACHE_PATH: ${{ env.NUGET_PLUGINS_CACHE_PATH }}
+    NUGET_SCRATCH: ${{ env.NUGET_SCRATCH }}
     # Detection runs on a different runner without the bootstrap directories.
-    TMPDIR: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    TEMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    TMP: ${{ github.job == 'agent' && format('/tmp/gh-aw/agent/skill-runner/{0}/tmp', github.run_id) || '/tmp' }}
-    AndroidToolchainCacheDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-archives
-    AndroidToolchainDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain
-    AndroidSdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/sdk
-    AndroidNdkDirectory: /tmp/gh-aw/agent/skill-runner/${{ github.run_id }}/android-toolchain/ndk
+    TMPDIR: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TEMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    AndroidToolchainCacheDirectory: ${{ env.AndroidToolchainCacheDirectory }}
+    AndroidToolchainDirectory: ${{ env.AndroidToolchainDirectory }}
+    AndroidSdkDirectory: ${{ env.AndroidSdkDirectory }}
+    AndroidNdkDirectory: ${{ env.AndroidNdkDirectory }}
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
@@ -267,9 +264,8 @@ and always report the outcome (including no-ops and errors) on a tracking issue.
 
 This workflow is intentionally skill-agnostic. Today it only runs `update-androidsdk-packages`, but
 it is designed to grow: once more than one skill is registered, an unselected run (scheduled, or
-manual dispatch with the dropdown left blank) picks one at random, the same way `nightly-fix-finder`
-randomly picks a scan script. Explicitly picking a skill from the `workflow_dispatch` dropdown always
-runs that one.
+manual dispatch with the dropdown left blank) picks one at random. Explicitly picking a skill from
+the `workflow_dispatch` dropdown always runs that one.
 
 ## Current Context
 
@@ -302,9 +298,12 @@ Each run:
 4. Regardless of whether anything changed, report the outcome on the tracking issue described below.
    This includes genuine no-op runs, and it includes surfacing anything the skill's own rules say must
    always be reported even when nothing else changed (see the skill table below for known examples).
-5. If anything fails (network error, validation failure, ambiguous data, a rule in the skill you
-   cannot satisfy confidently), stop, do not open a broken PR, and report the failure on the tracking
-   issue instead.
+5. If a run-blocking failure occurs (network error, validation failure, a hard rule in the skill
+   you cannot satisfy, or an unresolvable conflict on a change you are trying to make), stop, do
+   not open a broken PR, and report the failure on the tracking issue instead. Routine skips
+   defined by the skill (such as ignoring a non-stable upstream channel or keeping an unchanged
+   pin for one package family while updating others) are not run failures — note them in the PR
+   and tracking issue and continue with all qualifying updates.
 
 ## Known Skills
 
@@ -313,7 +312,7 @@ Consult this table for skill-specific context that supplements (never overrides)
 
 | Skill | SKILL.md | Notes for this workflow |
 |---|---|---|
-| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
+| `update-androidsdk-packages` | `.github/skills/update-androidsdk-packages/SKILL.md` | Refreshes stable Android SDK package pins in `Configuration.props` / `src/androidsdk/androidsdk.targets` for `androidsdk.csproj`. Hard rules: never touch the NDK; require `channel-0` (`stable`) in manifests that publish channel metadata and skip non-zero channels (`beta`/`dev`/`canary`) without blocking other updates; never add a new platform API level to `_PlatformPackage`, but **always** report in the tracking issue when a newer stable platform level exists upstream (e.g. platform 37.1), whether or not anything else changed. Each platform revision bump needs the API diff in the PR description (hard rule 8). Validation must build `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj` before `src/androidsdk/androidsdk.csproj` — already done by the bootstrap step above. |
 
 ## Phase 1: Follow the Selected Skill
 
@@ -325,8 +324,8 @@ those as non-negotiable regardless of how the task otherwise seems to be going.
 ## Phase 2: Validate
 
 Follow the skill's own validation steps in full before committing anything. If validation cannot pass
-(build failure, ambiguous data, network failure, or any other blocker), do not commit or open a PR —
-go straight to Phase 4 and report the failure instead.
+(build failure, network failure, or a blocker affecting the changes being made), do not commit or
+open a PR — go straight to Phase 4 and report the failure instead.
 
 ## Phase 3: Commit and Open the PR (only if changes were made and validated)
 

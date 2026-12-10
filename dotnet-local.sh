@@ -12,5 +12,5 @@ for config in Release Debug ; do
     exec "${ROOT}/bin/${config}/dotnet/dotnet" "$@"
 done
 
-echo "You need to run 'make prepare' first." >&2
+echo "Run 'bash eng/install-dotnet.sh', add bin/Debug/dotnet to PATH, then build Microsoft.Android.slnx." >&2
 exit 1

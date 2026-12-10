@@ -1104,6 +1104,81 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity MainActivityAlias should have started.");
 		}
 
+		// https://github.com/dotnet/android/issues/8982
+		[TestMethod]
+		public void RunAfterClearingAppData ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				EmbedAssembliesIntoApk = false,
+			};
+			using var builder = CreateApkBuilder ();
+			RunProjectAndAssert (proj, builder, logName: "run1.log");
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat1.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
+
+			// Same as "Clear storage" in the app settings: the app stays installed, but files/.__override__ is deleted.
+			Assert.Contains ("Success", RunAdbCommand ($"shell pm clear {proj.PackageName}"));
+			ClearAdbLogcat ();
+
+			RunProjectAndAssert (proj, builder, logName: "run2.log", doNotCleanupOnUpdate: true);
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat2.log"), ActivityStartTimeoutInSeconds), "Activity should have started after clearing app data.");
+		}
+
+		// https://github.com/dotnet/android/issues/9334
+		[TestMethod]
+		[CombinatorialData]
+		public void ApplicationOverridesContextMembers ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
+		{
+			var (isRelease, runtime) = configuration;
+
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
+				IsRelease = isRelease,
+			};
+			proj.SetRuntime (runtime);
+			proj.Sources.Add (new BuildItem.Source ("MainApplication.cs") {
+				TextContent = () => """
+#nullable enable
+using System;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.Runtime;
+
+public class ApplicationBase : Application
+{
+	public ApplicationBase (IntPtr handle, JniHandleOwnership transfer)
+		: base (handle, transfer)
+	{
+	}
+}
+
+[Application]
+public class MainApplication : ApplicationBase
+{
+	public MainApplication (IntPtr handle, JniHandleOwnership transfer)
+		: base (handle, transfer)
+	{
+	}
+
+	public override ApplicationInfo? ApplicationInfo => base.ApplicationInfo;
+	// This property overrides the Java ContextWrapper.getBaseContext() method.
+	public override Context? BaseContext => base.BaseContext;
+	public override Java.IO.File? CacheDir => base.CacheDir;
+	public override Java.IO.File? FilesDir => base.FilesDir;
+
+	public override Intent? RegisterReceiver (BroadcastReceiver? receiver, IntentFilter? filter) =>
+		base.RegisterReceiver (receiver, filter);
+}
+""",
+			});
+			builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
+			RunProjectAndAssert (proj, builder);
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
+		}
+
 		[TestMethod]
 		[CombinatorialData]
 		public void NativeAssemblyCacheWithSatelliteAssemblies ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
@@ -2492,7 +2567,7 @@ namespace UnnamedProject
 				}
 			};
 
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (proj.TargetFramework, apiLevel));
 
 			proj.MainActivity = proj.DefaultMainActivity
 				.Replace ("//${AFTER_ONCREATE}", """
@@ -2539,7 +2614,7 @@ namespace UnnamedProject
 				}
 			};
 			proj.SetRuntime (runtime);
-			proj.Imports.Add (CreateAndroidTargetingPackAssertion (apiLevel));
+			proj.Imports.Add (CreateAndroidReferencePackageAssertion (targetFramework, apiLevel));
 
 			if (enablePreviewFeatures) {
 				proj.SetProperty ("EnablePreviewFeatures", "true");
@@ -2576,18 +2651,24 @@ namespace UnnamedProject
 			Assert.IsTrue(didLaunch, "Activity should have started.");
 		}
 
-		static Import CreateAndroidTargetingPackAssertion (string apiLevel)
+		static Import CreateAndroidReferencePackageAssertion (string targetFramework, string apiLevel)
 		{
+			// net11.0 uses the Microsoft.Android.Ref.[API] targeting pack; net12.0 uses the Microsoft.Android.net12.0.Ref.[API] NuGet
+			string latest = XABuildConfig.LatestDotNetTargetFramework;
+			string packageId = targetFramework.StartsWith (latest, StringComparison.Ordinal) ?
+				$"Microsoft.Android.{latest}.Ref.{apiLevel}" :
+				$"Microsoft.Android.Ref.{apiLevel}";
 			return new Import (() => "Directory.Build.targets") {
 				TextContent = () => $"""
 <Project>
-	<Target Name="_AssertAndroidTargetingPack" BeforeTargets="ResolveFrameworkReferences">
+	<Target Name="_AssertAndroidReferencePackage" AfterTargets="ResolveAssemblyReferences">
 		<ItemGroup>
-			<_AndroidKnownFrameworkReference Include="@(KnownFrameworkReference)" Condition=" '%(Identity)' == 'Microsoft.Android' " />
+			<_MonoAndroidReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Mono.Android' " />
+			<_ExpectedMonoAndroidReference Include="@(_MonoAndroidReference)" Condition=" $([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('{packageId.ToLowerInvariant ()}')) " />
 		</ItemGroup>
 		<Error
-			Condition=" '%(_AndroidKnownFrameworkReference.TargetingPackName)' != 'Microsoft.Android.Ref.{apiLevel}' "
-			Text="Expected Microsoft.Android.Ref.{apiLevel}, but selected '%(_AndroidKnownFrameworkReference.TargetingPackName)'." />
+			Condition=" '@(_ExpectedMonoAndroidReference)' == '' "
+			Text="Expected Mono.Android from {packageId}, but selected '@(_MonoAndroidReference)'." />
 	</Target>
 </Project>
 """
@@ -3052,6 +3133,94 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 				EnableDefaultItems = true,
 			};
 			proj.SetRuntime (runtime);
+			var (logcatOutput, _) = AssertStackTraceContainsLineNumbers (proj);
+
+			Assert.Contains ("FastDev: Found ", logcatOutput, "FastDev assembly discovery should be logged.");
+			Assert.Contains ("Loading assemblies from disk is normal during Fast Deployment.", logcatOutput, "FastDev disk loading should be described as normal.");
+			Assert.DoesNotContain ("not found in FastDev override directory", logcatOutput, "Deferring to CoreCLR's disk loader should not report missing FastDev assemblies.");
+			Assert.DoesNotContain ("Assembly store not registered. Unable to look up assembly", logcatOutput, "A missing assembly store is normal with FastDev.");
+		}
+
+		[TestMethod]
+		public void ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb ()
+		{
+			// In Release, $(DebuggerSupport)=false makes ILLink default to
+			// $(TrimmerRemoveSymbols)=true, which strips the embedded PDB.
+			AndroidRuntime runtime = AndroidRuntime.CoreCLR;
+			if (IgnoreUnsupportedConfiguration (runtime, release: true)) {
+				return;
+			}
+
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
+				ProjectName = nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb),
+				RootNamespace = nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb),
+				IsRelease = true,
+				EnableDefaultItems = true,
+				// With partial trimming, ILLink copies the app assembly and keeps its PDB.
+				TrimModeRelease = TrimMode.Full,
+			};
+			proj.SetRuntime (runtime);
+			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			var directoryBuildTargets = proj.Imports.Single (import => import.Project () == "Directory.Build.targets");
+			var targetsContent = directoryBuildTargets.TextContent ();
+			directoryBuildTargets.TextContent = () => targetsContent.Replace ("</Project>", """
+				<PropertyGroup>
+					<DebugType>embedded</DebugType>
+				</PropertyGroup>
+				</Project>
+				""");
+
+			var library = new XamarinAndroidLibraryProject {
+				ProjectName = $"{nameof (ReleaseStackTraceContainsLineNumbersWithEmbeddedPdb)}.Library",
+				RootNamespace = "StackTraceLibrary",
+				IsRelease = true,
+			};
+			library.SetProperty ("DebugType", "embedded");
+			byte [] libraryImports;
+			using (var stream = new MemoryStream ()) {
+				using (new ZipArchive (stream, ZipArchiveMode.Create, leaveOpen: true)) {
+				}
+				libraryImports = stream.ToArray ();
+			}
+			// Legacy library archives are stripped from assemblies after trimming.
+			library.OtherBuildItems.Add (new BuildItem ("EmbeddedResource", "legacy.zip") {
+				BinaryContent = () => libraryImports,
+				MetadataValues = "LogicalName=__AndroidLibraryProjects__.zip",
+			});
+			library.Sources.Add (new BuildItem.Source ("StackTraceThrower.cs") {
+				TextContent = () => """
+					namespace StackTraceLibrary;
+
+					public static class Thrower
+					{
+						[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+						public static void Throw () => throw new System.InvalidOperationException ("Stack trace test");
+					}
+					""",
+			});
+			proj.AddReference (library);
+
+			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library), "Library should build.");
+
+			var (logcatOutput, stackTrace) = AssertStackTraceContainsLineNumbers (proj, """
+				try {
+					StackTraceLibrary.Thrower.Throw ();
+				} catch (InvalidOperationException e) {
+					Console.WriteLine (e.ToString ());
+				}
+				""");
+			Assert.IsTrue (
+				Regex.IsMatch (stackTrace, @"at\s+StackTraceLibrary\.Thrower\.Throw[^\r\n]*\sin\s+[^\r\n]*StackTraceThrower\.cs:line\s+\d+"),
+				$"Expected StackTraceLibrary.Thrower frame to include file/line info. Logcat:\n{logcatOutput}"
+			);
+		}
+
+		(string Logcat, string StackTrace) AssertStackTraceContainsLineNumbers (
+			XamarinAndroidApplicationProject proj,
+			string stackTraceCode = "Console.WriteLine (Environment.StackTrace);"
+		)
+		{
 			proj.SetDefaultTargetDevice ();
 			// Ignore markers from earlier app launches even if logcat clearing leaves buffered output.
 			var markerId = Guid.NewGuid ().ToString ("N");
@@ -3059,10 +3228,10 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			var endMarker = $"#STACKTRACE-END#{markerId}";
 			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", $$"""
 		Console.WriteLine ("{{beginMarker}}");
-		Console.WriteLine (Environment.StackTrace);
+		{{stackTraceCode}}
 		Console.WriteLine ("{{endMarker}}");
 		""");
-			using var builder = CreateApkBuilder ();
+			using var builder = CreateApkBuilder (packageName: proj.PackageName.Substring ("com.xamarin.".Length));
 			Assert.IsTrue (builder.Install (proj), "App should have installed.");
 			RunProjectAndAssert (proj, builder);
 
@@ -3077,21 +3246,20 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			}
 
 			Assert.Contains (beginMarker, logcatOutput, "Stack trace start marker not found in logcat");
-			Assert.Contains ("FastDev: Found ", logcatOutput, "FastDev assembly discovery should be logged.");
-			Assert.Contains ("Loading assemblies from disk is normal during Fast Deployment.", logcatOutput, "FastDev disk loading should be described as normal.");
-			Assert.DoesNotContain ("not found in FastDev override directory", logcatOutput, "Deferring to CoreCLR's disk loader should not report missing FastDev assemblies.");
-			Assert.DoesNotContain ("Assembly store not registered. Unable to look up assembly", logcatOutput, "A missing assembly store is normal with FastDev.");
+			var start = logcatOutput.IndexOf (beginMarker, StringComparison.Ordinal);
+			var end = logcatOutput.IndexOf (endMarker, start, StringComparison.Ordinal);
+			Assert.IsTrue (end > start, "Stack trace end marker should follow the start marker.");
+			var stackTrace = logcatOutput.Substring (start, end - start);
 
-			// Expect a frame in MainActivity.OnCreate to include
-			// "in <path>MainActivity.cs:line <N>" on a single line.
 			var match = Regex.Match (
-				logcatOutput,
-				@"at\s+\S*MainActivity\.OnCreate.*\sin\s+\S+MainActivity\.cs:line\s+\d+"
+				stackTrace,
+				@"at\s+\S*MainActivity\.OnCreate[^\r\n]*\sin\s+[^\r\n]*MainActivity\.cs:line\s+\d+"
 			);
 			Assert.IsTrue (
 				match.Success,
 				$"Expected MainActivity.OnCreate frame to include file/line info. Logcat:\n{logcatOutput}"
 			);
+			return (logcatOutput, stackTrace);
 		}
 
 		[TestMethod]
@@ -3111,6 +3279,8 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 			builder.Save (proj);
 
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			// `dotnet run` only finds DeployToDevice from the Microsoft.Android NuGet after restore: https://github.com/dotnet/sdk/issues/57403
+			Assert.IsTrue (dotnet.Restore (), "`dotnet restore` should succeed");
 			Assert.IsTrue (dotnet.Run (noBuild: false, parameters: new [] { "-e", "DOTNET_RUN_FOO=TestValue123", "-e", "DOTNET_RUN_BAR=AnotherValue456" }), "`dotnet run` should succeed");
 
 			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
@@ -3710,6 +3880,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				IsRelease = runtime == AndroidRuntime.NativeAOT,
 			};
 			proj.SetProperty ("OutputType", "Exe");
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			proj.SetRuntime (runtime);
 			proj.SetRuntimeIdentifiers ([DeviceAbi]);
 			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
@@ -3882,6 +4053,66 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			project.Touch ("AndroidConsole.cs");
 			builder.Save (project, doNotCleanupOnUpdate: true, saveProject: false);
 			Assert.Contains ("Hello, edited Android!", RunFile ());
+		}
+
+		[TestMethod]
+		public void DotNetRunConsoleBenchmarkDotNet ()
+		{
+			if (IgnoreUnsupportedConfiguration (AndroidRuntime.CoreCLR, release: true))
+				return;
+
+			var proj = new DotNetStandard {
+				ProjectName = nameof (DotNetRunConsoleBenchmarkDotNet),
+				Sdk = "Microsoft.NET.Sdk",
+				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android",
+				IsRelease = true,
+			};
+			proj.SetProperty ("OutputType", "Exe");
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers ([DeviceAbi]);
+			proj.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
+			proj.PackageReferences.Add (new Package { Id = "BenchmarkDotNet", Version = "0.15.8" });
+			proj.Sources.Add (new BuildItem.Source ("Program.cs") {
+				TextContent = () => """
+					using System.Linq;
+					using BenchmarkDotNet.Attributes;
+					using BenchmarkDotNet.Running;
+
+					var summary = BenchmarkRunner.Run<SampleBenchmarks> ();
+					return summary.Reports.Length == 1 &&
+						summary.Reports [0].Success &&
+						!summary.ValidationErrors.Any (error => error.IsCritical) ? 0 : 1;
+
+					[InProcess]
+					public class SampleBenchmarks
+					{
+						[Benchmark]
+						public int Sum ()
+						{
+							int total = 0;
+							for (int i = 0; i < 1000; i++)
+								total += i;
+							return total;
+						}
+					}
+					""",
+			});
+
+			using var builder = CreateApkBuilder ();
+			builder.Save (proj);
+			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Build (parameters: ["Configuration=Release"]), $"`dotnet build` should succeed. See {dotnet.BuildLogFile}.");
+			using var process = dotnet.StartRun (parameters: [
+				"--configuration", "Release", "--device", RunAdbCommand ("get-serialno").Trim (),
+			]);
+			var output = new StringBuilder ();
+			bool completed = process.WaitForExitAndOutput (output, TimeSpan.FromMinutes (5));
+			string logPath = Path.Combine (Root, builder.ProjectDirectory, "dotnet-run-console-benchmarkdotnet.log");
+			File.WriteAllText (logPath, output.ToString ());
+
+			Assert.IsTrue (completed, $"`dotnet run` did not complete in time. See {logPath}.");
+			Assert.AreEqual (0, process.ExitCode, $"`dotnet run` should succeed. See {logPath}.");
+			Assert.Contains ("| Sum", output.ToString (), $"The benchmark summary should reach stdout. See {logPath}.");
 		}
 
 		static int ParseInstrumentationResult (string output, string key)

@@ -217,7 +217,6 @@ extends:
           parameters:
             buildResultArtifactName: Build Results - Linux
             xaSourcePath: $(System.DefaultWorkingDirectory)/android
-            nugetArtifactName: $(LinuxNuGetArtifactName)
             use1ESTemplate: true
 
     # Package Tests Stage
@@ -374,12 +373,6 @@ extends:
               inputs:
                 artifactName: $(NuGetArtifactName)
                 downloadPath: $(Build.StagingDirectory)\unsigned\mac-win
-
-            - task: DownloadPipelineArtifact@2
-              displayName: Download unsigned Linux packages
-              inputs:
-                artifactName: $(LinuxNuGetArtifactName)
-                downloadPath: $(Build.StagingDirectory)\unsigned\linux
 
             - task: UseDotNet@2
               displayName: Install .NET 8 SDK for SwixBuild
@@ -709,7 +702,7 @@ extends:
 
       - job: win_msbuild_tests
         strategy:
-          parallel: 7
+          parallel: 10
         displayName: Windows > Tests > MSBuild
         pool:
           name: $(NetCoreInternalPoolName)
@@ -747,6 +740,7 @@ extends:
             testRunTitle: Xamarin.Android.Build.Tests - Windows
             xaSourcePath: $(System.DefaultWorkingDirectory)
             sliceTests: true
+            gradleUserHome: $(GRADLE_USER_HOME)
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
@@ -997,3 +991,12 @@ extends:
             use1ESTemplate: true
 
         - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml@self
+
+    # DevSkim Banned API Stage
+    - template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+      parameters:
+        use1ESTemplate: true
+        pool:
+          name: $(NetCoreInternalPoolName)
+          image: $(LinuxPoolImageNetCoreInternal)
+          os: linux

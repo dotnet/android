@@ -1,10 +1,20 @@
 <Project>
 
+  <!-- This file is also invoked as a standalone project by the MSBuild task. -->
+  <Import Project="..\..\Directory.Build.props" Condition=" '$(DirectoryBuildPropsImported)' != 'true' " />
+  <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.DownloadFileWithInactivityTimeout" TaskFactory="TaskHostFactory" Runtime="NET" />
+
   <!--
-    Shared download helper. Wraps MSBuild's `<DownloadFile>` task in an outer
+    Shared download helper. Wraps our temporary `<DownloadFileWithInactivityTimeout>` task in an outer
     retry loop and an optional SHA-256 self-heal step.
 
     Why this exists:
+      The BootstrapTasks port of DownloadFile adds the response-body inactivity
+      timeout from https://github.com/dotnet/msbuild/pull/15800. Use the built-in
+      task again once our pinned SDK includes that change. Each read may wait
+      100 seconds (matching the header timeout); progressing downloads have no
+      overall deadline.
+
       MSBuild's built-in `DownloadFile` task has `Retries` /
       `RetryDelayMilliseconds`, but its internal `IsRetriable` check only
       retries when a `HttpRequestException` wraps an inner `IOException`.
@@ -162,52 +172,57 @@
          transient failures don't fail the build; the last lets the error
          propagate. A `Sleep` with escalating backoff precedes each retry so a
          short CDN outage has time to clear before the next attempt. -->
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
+    <DownloadFileWithInactivityTimeout Condition=" !Exists('$(_DownloadPath)') "
         SourceUrl="$(_DownloadUrl)"
         DestinationFolder="$(_DownloadFolder)"
         DestinationFileName="$(_DownloadFileName)"
         Retries="$(_DownloadRetries)"
         RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+        InactivityTimeout="100000"
         ContinueOnError="WarnAndContinue"
     />
 
     <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 1))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
+    <DownloadFileWithInactivityTimeout Condition=" !Exists('$(_DownloadPath)') "
         SourceUrl="$(_DownloadUrl)"
         DestinationFolder="$(_DownloadFolder)"
         DestinationFileName="$(_DownloadFileName)"
         Retries="$(_DownloadRetries)"
         RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+        InactivityTimeout="100000"
         ContinueOnError="WarnAndContinue"
     />
 
     <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 2))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
+    <DownloadFileWithInactivityTimeout Condition=" !Exists('$(_DownloadPath)') "
         SourceUrl="$(_DownloadUrl)"
         DestinationFolder="$(_DownloadFolder)"
         DestinationFileName="$(_DownloadFileName)"
         Retries="$(_DownloadRetries)"
         RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+        InactivityTimeout="100000"
         ContinueOnError="WarnAndContinue"
     />
 
     <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 3))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
+    <DownloadFileWithInactivityTimeout Condition=" !Exists('$(_DownloadPath)') "
         SourceUrl="$(_DownloadUrl)"
         DestinationFolder="$(_DownloadFolder)"
         DestinationFileName="$(_DownloadFileName)"
         Retries="$(_DownloadRetries)"
         RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+        InactivityTimeout="100000"
         ContinueOnError="WarnAndContinue"
     />
 
     <Sleep Condition=" !Exists('$(_DownloadPath)') " Milliseconds="$([MSBuild]::Multiply($(_DownloadBackoffBaseMs), 4))" />
-    <DownloadFile Condition=" !Exists('$(_DownloadPath)') "
+    <DownloadFileWithInactivityTimeout Condition=" !Exists('$(_DownloadPath)') "
         SourceUrl="$(_DownloadUrl)"
         DestinationFolder="$(_DownloadFolder)"
         DestinationFileName="$(_DownloadFileName)"
         Retries="$(_DownloadRetries)"
         RetryDelayMilliseconds="$(_DownloadRetryDelayMilliseconds)"
+        InactivityTimeout="100000"
     />
 
     <!-- Final SHA-256 verification (covers the just-downloaded case). -->

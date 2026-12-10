@@ -61,6 +61,44 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void WriteJavaDeprecatedForRemoval ()
+		{
+			// `deprecated` values as class-parse writes them for Java `@Deprecated (forRemoval = true, …)`
+			var api = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Legacy' static='false' visibility='public' jni-signature='Lcom/example/Legacy;'>
+				      <method abstract='false' deprecated='This API is deprecated since 2.0 and will be removed in a future version.' final='false' name='removed' jni-signature='()V' return='void' static='false' visibility='public' />
+				      <method abstract='false' deprecated='This API will be removed in a future version.' final='false' name='kept' jni-signature='()V' return='void' static='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+			var metadata = """
+				<metadata>
+				  <attr path="/api/package[@name='com.example']/class[@name='Legacy']/method[@name='kept']" name="deprecated">not deprecated</attr>
+				</metadata>
+				""";
+			var apiDocument = new ApiXmlDocument (XDocument.Parse (api), "37", 0);
+			apiDocument.ApplyFixupFile (new FixupXmlDocument (XDocument.Parse (metadata)));
+
+			var gens = ParseApiDefinition (apiDocument.ApiDocument.ToString ());
+			var klass = gens.Single (g => g.Name == "Legacy");
+
+			generator.Context.ContextTypes.Push (klass);
+			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+			generator.Context.ContextTypes.Pop ();
+
+			var source = writer.ToString ();
+			Assert.Contains ("[global::System.Obsolete (@\"This API is deprecated since 2.0 and will be removed in a future version.\")]", source);
+			Assert.DoesNotContain ("[global::System.Obsolete (@\"This API will be removed in a future version.\")]", source);
+			Assert.DoesNotContain ("error: true", source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteKotlinUnsignedTypeMethodsClass ()
 		{
 			var @class = new TestClass ("Object", "java.code.MyClass");
@@ -146,6 +184,186 @@ namespace generatortests
 			generator.Context.ContextTypes.Pop ();
 
 			AssertOriginalTargetExpected (nameof (WriteKotlinUnsignedArrayTypePropertiesClass), writer.ToString ());
+		}
+
+		[TestMethodAttribute]
+		public void CovariantReturn_OverrideOnlyForImplicitReferenceConversion ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Throwable' static='false' visibility='public' jni-signature='Ljava/lang/Throwable;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Closeable' static='false' visibility='public' jni-signature='Lexample/Closeable;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getFailure' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getParent' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='open' native='false' return='example.Closeable' jni-return='Lexample/Closeable;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getFailure' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Loader' static='false' visibility='public' jni-signature='Lexample/Loader;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='load' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Loader' final='false' name='CloseableLoader' static='false' visibility='public' jni-signature='Lexample/CloseableLoader;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Closeable' jni-return='Lexample/Closeable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml).Output;
+
+			// A class return type converts to its base class: C# covariant override.
+			Assert.Contains ("public override Example.Derived Copy ()", output);
+			Assert.Contains ("public override Example.Derived Parent {", output);
+
+			// An interface return type does not convert implicitly to Java.Lang.Object: hide with `new`.
+			Assert.Contains ("public new virtual Example.ICloseable Open ()", output);
+
+			// `new` can not hide an abstract method: override it with the base return type, and keep the Java signature.
+			Assert.Contains ("[Register (\"load\", \"()Lexample/Closeable;\", \"GetLoadHandler\")]", output);
+			Assert.Contains ("public override Java.Lang.Object Load ()", output);
+
+			var (compatible, compatibleGens) = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Copy() -> Example.Base!",
+				"virtual Example.Base.Parent.get -> Example.Base!",
+				"virtual Example.Base.Open() -> Java.Lang.Object!",
+				"virtual Example.Base.Items() -> Java.Lang.Object!",
+				"virtual Example.Base.Failure.get -> Java.Lang.Object!",
+			]);
+			var compatibleDerived = compatibleGens.Single (gen => gen.Name == "Derived");
+			Assert.Contains ("public override Example.Base Copy ()", compatible);
+			Assert.Contains ("public override Example.Base Parent {", compatible);
+			Assert.Contains ("public override Java.Lang.Object Open ()", compatible);
+			Assert.Contains ("public virtual Java.Lang.Throwable ItemsTyped ()", compatible);
+			Assert.Contains ("public virtual Java.Lang.Throwable FailureTyped {", compatible);
+			Assert.AreEqual ("()Lexample/Base;", compatibleDerived.Methods.Single (method => method.JavaName == "copy").JniSignature);
+			Assert.AreEqual ("()Lexample/Base;", compatibleDerived.Properties.Single (property => property.Name == "Parent").Getter.JniSignature);
+			Assert.Contains ("GetObject<Example.ICloseable> (__rm.Handle", compatible);
+			KotlinInlineClassEndToEndTests.AssertCompiles (compatible + """
+
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				public class ExistingSubclass : Example.Derived {
+					public ExistingSubclass () : base (IntPtr.Zero, JniHandleOwnership.DoNotTransfer) {}
+					public override Example.Base Copy () => null;
+					public override Example.Base Parent => null;
+					public override Java.Lang.Object Open () => null;
+					public override Java.Lang.Object Items () => null;
+					public override Java.Lang.Object Failure => null;
+				}
+				""", "Example");
+
+			var newType = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"virtual Example.Base.Copy() -> Example.Base!",
+			]).Output;
+			Assert.Contains ("public override Example.Derived Copy ()", newType);
+
+			var shippedOverride = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Copy() -> Example.Base!",
+				"override Example.Derived.Copy() -> Example.Derived!",
+			]).Output;
+			Assert.Contains ("public override Example.Derived Copy ()", shippedOverride);
+
+			var inheritedCollision = xml.Replace (
+				"<method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object'",
+				"<method abstract='false' deprecated='not deprecated' final='false' name='itemsTyped' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />\n" +
+				"<method abstract='false' deprecated='not deprecated' final='false' name='items' native='false' return='java.lang.Object'");
+			var error = Assert.ThrowsExactly<InvalidOperationException> (() => KotlinInlineClassEndToEndTests.GenerateCSharp (inheritedCollision, shippedApi: [
+				"Example.Base",
+				"Example.Derived",
+				"virtual Example.Base.Items() -> Java.Lang.Object!",
+			]));
+			Assert.Contains ("ItemsTyped already exists", error.Message);
+		}
+
+		[TestMethodAttribute]
+		public void CovariantReturn_AbstractAndInherited ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Throwable' static='false' visibility='public' jni-signature='Ljava/lang/Throwable;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Result' static='false' visibility='public' jni-signature='Lexample/Result;' />
+				    <class abstract='false' deprecated='not deprecated' extends='example.Middle' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lexample/Leaf;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Loader' final='false' name='Middle' static='false' visibility='public' jni-signature='Lexample/Middle;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='load' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Loader' static='false' visibility='public' jni-signature='Lexample/Loader;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='load' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Derived' jni-return='Lexample/Derived;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='copy' native='false' return='example.Base' jni-return='Lexample/Base;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.ErrorBase' final='false' name='ErrorDerived' static='false' visibility='public' jni-signature='Lexample/ErrorDerived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='failure' native='false' return='java.lang.Throwable' jni-return='Ljava/lang/Throwable;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='ErrorBase' static='false' visibility='public' jni-signature='Lexample/ErrorBase;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='failure' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var (output, gens) = KotlinInlineClassEndToEndTests.GenerateCSharp (xml);
+			var derived = gens.Single (g => g.Name == "Derived");
+			var copy = derived.Methods.Single (m => m.Name == "Copy");
+			Assert.IsTrue (copy.IsOverride);
+			Assert.Contains ("public override abstract Example.Derived Copy ()", output);
+			Assert.Contains ("public new virtual Java.Lang.Throwable Failure ()", output);
+			Assert.Contains ("GetObject<Example.IResult> (__rm.Handle", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + "\ndelegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);", "Example");
+		}
+
+		[TestMethodAttribute]
+		public void CovariantReturn_AbstractPropertyWithInterfaceReturn ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='example' jni-name='example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Result' static='false' visibility='public' jni-signature='Lexample/Result;' />
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Base' static='false' visibility='public' jni-signature='Lexample/Base;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' native='false' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='example.Base' final='false' name='Derived' static='false' visibility='public' jni-signature='Lexample/Derived;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' native='false' return='example.Result' jni-return='Lexample/Result;' static='false' synchronized='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml).Output;
+
+			Assert.Contains ("public override Java.Lang.Object Value {", output);
+			Assert.Contains ("GetObject<Example.IResult> (__rm.Handle", output);
+			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace Example {\n" + output + "\ndelegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);\n}";
+			Compiler.CompileSources ([source], out var hasErrors, out var compilerOutput, out _, allowWarnings: true);
+			Assert.IsFalse (hasErrors, compilerOutput);
 		}
 
 		[TestMethodAttribute]
@@ -1200,6 +1418,132 @@ namespace generatortests
 			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"));
 		}
 
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnIfBG8403SuppressedViaNoWarn ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='java.myclass' jni-name='java/myclass'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='MyClass' static='false' visibility='public' jni-signature='Ljava/myclass/MyClass;' noWarn='BG8403' />
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var klass = gens.Single (g => g.Name == "MyClass");
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				generator.Context.ContextTypes.Push (klass);
+				generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"), sb.ToString ());
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnBG8402ForInheritedInterfaceShadowedField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='BaseColumns' static='false' visibility='public' jni-signature='Lcom/example/BaseColumns;'>
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='SubColumns' static='false' visibility='public' jni-signature='Lcom/example/SubColumns;'>
+				      <implements name='com.example.BaseColumns' name-generic-aware='com.example.BaseColumns' jni-type='Lcom/example/BaseColumns;' />
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.SubColumns' name-generic-aware='com.example.SubColumns' jni-type='Lcom/example/SubColumns;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				foreach (var g in gens.Where (g => g.Namespace == "Com.Example")) {
+					generator.Context.ContextTypes.Push (g);
+					generator.WriteType (g, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+					generator.Context.ContextTypes.Pop ();
+				}
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8402"), sb.ToString ());
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void WarnBG8402ForUnrelatedParentInterfacesWithCollidingField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='First' static='false' visibility='public' jni-signature='Lcom/example/First;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Second' static='false' visibility='public' jni-signature='Lcom/example/Second;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Combined' static='false' visibility='public' jni-signature='Lcom/example/Combined;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				      <field deprecated='not deprecated' final='true' name='OWN' jni-signature='I' static='true' transient='false' type='int' value='3' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var combined = gens.Single (g => g.Name == "ICombined");
+			var impl = gens.Single (g => g.Name == "Impl");
+
+			var combinedWarnings = new StringBuilder ();
+			var implWarnings = new StringBuilder ();
+
+			try {
+				Report.OutputDelegate = (t, s) => combinedWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (combined);
+				generator.WriteType (combined, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+
+				Report.OutputDelegate = (t, s) => implWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (impl);
+				generator.WriteType (impl, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.Contains ("warning BG8402", combinedWarnings.ToString ());
+			Assert.Contains ("warning BG8402", implWarnings.ToString ());
+		}
+
 
 		[TestMethodAttribute]
 		public void AvoidNREOnInvalidBaseMethod ()
@@ -2247,7 +2591,7 @@ namespace generatortests
 		[TestMethodAttribute]
 		public void ListenerEventUsesConnectorForSameListener ()
 		{
-			// 'addEventListener' checks the listener type; 'addOtherListener' checks that the shortest overload is used.
+			// 'addEventListener' checks the listener type; 'addOtherListener' checks that the paired one-argument remover is used.
 			var gens = ParseApiDefinition ("""
 				<api>
 				  <package name='java.lang'>
@@ -2271,12 +2615,25 @@ namespace generatortests
 				        <parameter name='listener' type='com.example.FirstListener' />
 				        <parameter name='handler' type='android.os.Handler' />
 				      </method>
-				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalListenerApi' kotlin-opt-in-message='Listener registration is experimental.'>
 				        <parameter name='listener' type='com.example.FirstListener' />
 				        <parameter name='handler' type='android.os.Handler' />
 				      </method>
-				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='addOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' kotlin-opt-in='com.example.ExperimentalListenerApi' kotlin-opt-in-message='Listener registration is experimental.'>
 				        <parameter name='listener' type='com.example.FirstListener' />
+				      </method>
+				      <method name='removeOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='listener' type='com.example.FirstListener' />
+				        <parameter name='handler' type='android.os.Handler' />
+				      </method>
+				      <method name='removeOtherListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Use removeNewListener' kotlin-deprecated-level='ERROR'>
+				        <parameter name='listener' type='com.example.FirstListener' />
+				      </method>
+				      <method name='addWarningListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				        <parameter name='listener' type='com.example.SecondListener' />
+				      </method>
+				      <method name='removeWarningListener' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Deprecated warning remover'>
+				        <parameter name='listener' type='com.example.SecondListener' />
 				      </method>
 				    </class>
 				  </package>
@@ -2287,6 +2644,14 @@ namespace generatortests
 
 			Assert.Contains ($"__CreateIFirstListenerImplementor,{nl}AddEventListener_Event_With_Handler_Helper,{nl}", source);
 			Assert.Contains ($"__CreateIFirstListenerImplementor,{nl}AddOtherListener,{nl}", source);
+			var eventRegionStart = source.IndexOf ("#region \"Event implementation for Com.Example.IFirstListener\"", StringComparison.Ordinal);
+			var eventStart = eventRegionStart < 0 ? -1 : source.IndexOf ("public event", eventRegionStart, StringComparison.Ordinal);
+			Assert.IsTrue (eventStart >= 0, "Generated listener event was not found.");
+			var eventSnippetStart = Math.Max (0, eventStart - 400);
+			var eventSnippet = source.Substring (eventSnippetStart, Math.Min (source.Length - eventSnippetStart, eventStart - eventSnippetStart + 100));
+			Assert.Contains ("[global::System.Obsolete (@\"Use removeNewListener\", error: true)]", eventSnippet);
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental (\"ExperimentalListenerApi\", Message = @\"Listener registration is experimental.\")]", eventSnippet);
+			Assert.Contains ("#pragma warning disable 0618", source);
 		}
 
 		[TestMethodAttribute]
@@ -2306,12 +2671,14 @@ namespace generatortests
 				      <method name='accept' return='void' visibility='public' abstract='true' static='false' deprecated='not deprecated'>
 				        <parameter name='value' type='T' not-null='{{(notNull ? "true" : "false")}}' />
 				      </method>
+				      <method name='getValue' return='T' visibility='public' abstract='true' static='false' deprecated='not deprecated' />
 				    </interface>
 				    <class name='StringSink' extends='java.lang.Object' visibility='public' deprecated='not deprecated'>
 				      <implements name='com.example.Sink' name-generic-aware='com.example.Sink&lt;java.lang.String&gt;' />
-				      <method name='accept' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated'>
+				      <method name='accept' return='void' visibility='public' abstract='false' static='false' final='false' deprecated='Use concrete accept' kotlin-deprecated-level='ERROR'>
 				        <parameter name='value' type='java.lang.String' />
 				      </method>
+				      <method name='getValue' return='java.lang.String' visibility='public' abstract='false' static='false' final='false' deprecated='Use concrete getter' kotlin-deprecated-level='ERROR' />
 				    </class>
 				  </package>
 				</api>
@@ -2320,6 +2687,8 @@ namespace generatortests
 
 			Assert.Contains ("Accept (value?.ToString ()", source);
 			Assert.AreEqual (notNull, source.Contains ("value?.ToString () ?? throw new global::Java.Lang.NullPointerException ()"));
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (source, @"\[global::System\.Obsolete \(@""Use concrete accept"", error: true\)\]").Count);
+			Assert.AreEqual (2, System.Text.RegularExpressions.Regex.Matches (source, @"\[global::System\.Obsolete \(@""Use concrete getter"", error: true\)\]").Count);
 		}
 
 		[TestMethodAttribute]

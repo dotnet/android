@@ -51,6 +51,7 @@ namespace generator.SourceWriters
 			Comments.Add ($"// Metadata.xml XPath interface reference: path=\"{iface.MetadataXPathReference}\"");
 
 			SourceWriterExtensions.AddObsolete (Attributes, iface.DeprecatedComment, opt, iface.IsDeprecated, deprecatedSince: iface.DeprecatedSince);
+			SourceWriterExtensions.AddExperimental (Attributes, iface);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, iface.AnnotatedVisibility, true, opt);
 
 			if (!iface.IsConstSugar (opt)) {
@@ -79,7 +80,7 @@ namespace generator.SourceWriters
 				return;
 
 			if (!iface.AssemblyQualifiedName.Contains ('/')) {
-				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.ShouldGenerate (m, iface, opt)))))
+				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) || KotlinFlowMethodWrapper.HasExtensions (iface, opt))
 					post_sibling_types.Add (new InterfaceExtensionsClass (iface, null, opt));
 			}
 
@@ -181,7 +182,7 @@ namespace generator.SourceWriters
 			if (!opt.SupportInterfaceConstants && !opt.SupportDefaultInterfaceMethods)
 				return;
 
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 			var fields = iface.GetGeneratableFields (opt).ToList ();
 
 			SourceWriterExtensions.AddFields (this, iface, fields, seen, opt, context);
@@ -198,6 +199,9 @@ namespace generator.SourceWriters
 			var dim_properties = iface.Properties.Where (p => p.Getter.IsInterfaceDefaultMethod || p.Getter.IsStatic);
 
 			foreach (var prop in dim_properties) {
+				if (prop.Getter.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
+
 				if (prop.Getter.IsAbstract) {
 					var baseProp = iface.BaseSymbol != null ? iface.BaseSymbol.GetPropertyByName (prop.Name, true) : null;
 					if (baseProp != null) {
@@ -247,8 +251,12 @@ namespace generator.SourceWriters
 				if (method.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-				if (method.IsStatic && KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
-					Methods.Add (new KotlinFunctionOverload (method, opt));
+				if (method.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: iface));
+
+				if (method.IsStatic)
+					foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt))
+						Methods.Add (overload);
 			}
 		}
 

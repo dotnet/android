@@ -103,6 +103,12 @@ Overridable MSBuild properties include:
     check when building Mono.Android if set to `True`. The check is performed
     by default.
 
+  * `$(RunAnalyzersDuringBuild)`: Roslyn analyzers do not run in local
+    command-line builds of Mono.Android, which makes rebuilds faster. CI
+    runs them, including when `DisableApiCompatibilityCheck` is set.
+    Set to `true` to run them locally, for example before you push changes
+    to Mono.Android.
+
   * `$(JavaSdkDirectory)`: The JDK directory.  `$(JavaSdkDirectory)\bin\java`,
     `$(JavaSdkDirectory)\bin\javac`, and `$(JavaSdkDirectory)\bin\jar` must
     exist.
@@ -163,7 +169,7 @@ Existing `CheckAppBundle`, `UniversalApkFromBundleIsIncremental`, and
 `AssetPackTests` in `Xamarin.Android.Build.Tests`, plus `BundleToolTests` and
 `BundleToolNoAbiSplitTests` in `MSBuildDeviceIntegration`, cover bundle creation,
 configuration, signing, APK generation, and installation. Run them against the
-locally built SDK after `PackDotNet`; use `JAVA_TOOL_OPTIONS=-Xverify:all` to also
+locally built SDK after `dotnet build Microsoft.Android.slnx`; use `JAVA_TOOL_OPTIONS=-Xverify:all` to also
 check JVM verification during these integration tests.
 When several devices are connected, set both `ADB_TARGET` (the test harness)
 and `AdbTarget` (MSBuild) to `-s <device-serial>`.

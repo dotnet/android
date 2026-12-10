@@ -17,6 +17,7 @@ namespace MonoDroid.Generation {
 		bool is_enumified;
 		Method owner;
 		bool unboxed_kotlin_inline_class;
+		bool cast_to_managed_type;
 
 		public ReturnValue (Method owner, string java_type, string managed_type, bool isEnumified, bool notNull)
 		{
@@ -36,6 +37,7 @@ namespace MonoDroid.Generation {
 		{
 			return new ReturnValue (owner, java_type, managed_type, is_enumified, NotNull) {
 				unboxed_kotlin_inline_class = unboxed_kotlin_inline_class,
+				cast_to_managed_type = cast_to_managed_type,
 			};
 		}
 
@@ -52,6 +54,13 @@ namespace MonoDroid.Generation {
 			}
 		}
 		
+		// Keeps the Java return type, but declares the C# return type as `managedType`.
+		internal void SetManagedType (string managedType)
+		{
+			managed_type = managedType;
+			cast_to_managed_type = true;
+		}
+
 		public void SetGeneratedEnumType (string enumType)
 		{
 			sym = new GeneratedEnumSymbol (enumType);
@@ -107,6 +116,8 @@ namespace MonoDroid.Generation {
 		{
 			if (unboxed_kotlin_inline_class)
 				return $"{opt.GetOutputName (managed_type)}.FromJniValue ({sym.FromNative (opt, var_name, owned, isMarshal)})";
+			if (cast_to_managed_type)
+				return $"({opt.GetOutputName (managed_type)}{opt.NullableOperator}) {sym.FromNative (opt, var_name, owned, isMarshal)}";
 			if (!string.IsNullOrEmpty (managed_type) && (sym is ClassGen || sym is InterfaceGen)) {
 				return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", 
 				                      opt.GetOutputName (managed_type), var_name, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
@@ -154,21 +165,26 @@ namespace MonoDroid.Generation {
 		void ApplyKotlinInlineClassProjection (CodeGenerationOptions opt, GenericParameterDefinitionList type_params)
 		{
 			var jni = owner?.KotlinInlineClassReturnJniType;
-			if (string.IsNullOrEmpty (jni)) {
-				// The JVM returns a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
-				if (sym is ClassGen { IsKotlinInlineClass: true } gen)
-					sym = new KotlinInlineClassBoxedSymbol (gen);
-				return;
+			if (owner != null && !string.IsNullOrEmpty (jni)) {
+				var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (jni);
+				var wrapper = javaName == null ? null : opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
+				if (wrapper != null && wrapper.IsKotlinInlineClassOf (opt, sym)) {
+					if (sym.NativeType == "IntPtr") {
+						var backing = sym is ClassGen { IsKotlinInlineClass: true } boxed ? new KotlinInlineClassBoxedSymbol (boxed) : sym;
+						sym = new KotlinInlineClassReferenceSymbol (wrapper, backing, owner.KotlinInlineClassReturnNullable);
+						managed_type = null;
+					} else {
+						managed_type = wrapper.FullName;
+						unboxed_kotlin_inline_class = true;
+					}
+					NotNull = true;
+					return;
+				}
+				owner.KotlinInlineClassReturnJniType = null;
 			}
-			var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (jni);
-			if (javaName == null)
-				return;
-			var wrapper = opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
-			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
-				return;
-			managed_type = wrapper.FullName;
-			unboxed_kotlin_inline_class = true;
-			NotNull = true;
+			// The JVM returns a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
+			if (sym is ClassGen { IsKotlinInlineClass: true } gen)
+				sym = new KotlinInlineClassBoxedSymbol (gen);
 		}
 	}
 }

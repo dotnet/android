@@ -233,6 +233,11 @@ static class JavaMarshalRegisteredPeers
 
 			for (int i = peers.Count - 1; i >= 0; i--) {
 				ReferenceTrackingHandle peer = peers [i];
+				// Reading the WeakReference of another peer in the bucket waits while that peer is a candidate of the
+				// GC bridge round in flight, and the wait would hold s_instancesLock and stall every other lookup.
+				// A registration of another peer is skipped by its control block without reading its WeakReference.
+				if (!peer.MayBelongTo (value))
+					continue;
 				IJavaPeerable? target = peer.Target;
 				if (ReferenceEquals (value, target)) {
 					peers.RemoveAt (i);
@@ -372,6 +377,10 @@ static class JavaMarshalRegisteredPeers
 
 		// SAFETY: this only compares stored context addresses; no context memory is accessed.
 		public bool BelongsToContext (HandleContext* context) => unsafe(_context == context);
+
+		// SAFETY: the registered context stays allocated until Dispose or bridge collection, both under s_instancesLock, and only its stored control block address is read.
+		public bool MayBelongTo (IJavaPeerable peer)
+			=> unsafe(_context == null || _context->MayBelongTo (peer));
 
 		public ReferenceTrackingHandle (IJavaPeerable peer)
 		{

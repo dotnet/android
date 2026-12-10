@@ -112,8 +112,10 @@ stages:
               printf 'Changed file: %q\n' "$path"
               # Do not skip arbitrary Markdown: analyzer release notes and package READMEs are build inputs.
               case "$path" in
-                Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml) ;;
+                Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml|Documentation/*/index.yml|Documentation/Java.Interop/LICENSE) ;;
                 .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md) ;;
+                # GitHub Actions workflow files and their action lock are not Azure DevOps build inputs.
+                .github/aw/actions-lock.json|.github/workflows/*) ;;
                 README.md|SECURITY.md|CODE-OF-CONDUCT.md|AGENTS.md) ;;
                 *) docsOnly=false ;;
               esac
@@ -122,7 +124,7 @@ stages:
             if [[ ${#changedFiles[@]} -gt 0 && "$docsOnly" == "true" ]]; then
               runBuildStages=false
               skipTestStages=true
-              reason="only approved documentation or agent guidance changed"
+              reason="only approved documentation, agent guidance, or GitHub Actions configuration changed"
             elif [[ ${#changedFiles[@]} -eq 1 && "${changedFiles[0]}" == "external/android-api-docs" ]] &&
                  [[ "$(git ls-tree HEAD^1 -- external/android-api-docs)" == "160000 commit "* ]] &&
                  [[ "$(git ls-tree HEAD -- external/android-api-docs)" == "160000 commit "* ]]; then
@@ -247,7 +249,6 @@ stages:
       parameters:
         buildResultArtifactName: Build Results - Linux
         xaSourcePath: $(System.DefaultWorkingDirectory)/android
-        nugetArtifactName: $(LinuxNuGetArtifactName)
         use1ESTemplate: false
 
 # Package Tests Stage
@@ -420,7 +421,7 @@ stages:
 
   - job: win_msbuild_tests
     strategy:
-      parallel: 7
+      parallel: 10
     displayName: Windows > Tests > MSBuild
     pool:
       name: $(NetCorePublicPoolName)
@@ -459,6 +460,7 @@ stages:
         testRunTitle: Xamarin.Android.Build.Tests - Windows
         xaSourcePath: $(System.DefaultWorkingDirectory)
         sliceTests: true
+        gradleUserHome: $(GRADLE_USER_HOME)
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -808,3 +810,14 @@ stages:
         use1ESTemplate: false
 
     - template: /build-tools/automation/yaml-templates/fail-on-issue.yaml
+
+# DevSkim Banned API Stage
+- template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+  parameters:
+    dependsOn:
+    - classify_changes
+    condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
+    pool:
+      name: $(NetCorePublicPoolName)
+      demands:
+      - ImageOverride -equals $(LinuxPoolImageNetCorePublic)

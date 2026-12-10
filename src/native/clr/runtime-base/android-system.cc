@@ -1,5 +1,7 @@
+#include <cctype>
 #include <cstdint>
 #include <limits>
+#include <new>
 #include <string_view>
 
 #include <unistd.h>
@@ -17,6 +19,15 @@ using namespace xamarin::android;
 
 using std::operator""sv;
 
+namespace {
+
+struct FreeBuffer {
+	char *value;
+	~FreeBuffer () { std::free (value); }
+};
+
+} // namespace
+
 #if defined(DEBUG)
 auto
 AndroidSystem::find_bundled_property (const char *name) noexcept -> BundledProperty*
@@ -32,70 +43,58 @@ AndroidSystem::find_bundled_property (const char *name) noexcept -> BundledPrope
 
 [[gnu::always_inline]]
 void
-AndroidSystem::add_system_property (const char *name, const char *value) noexcept
+AndroidSystem::add_system_property (std::string_view const& name, std::string_view const& value) noexcept
 {
-	if (name == nullptr || *name == '\0') {
+	if (name.empty ()) {
 		log_warnf (LOG_DEFAULT, "Attempt to add a bundled system property without a valid name");
 		return;
 	}
 
-	if (value == nullptr) {
-		value = "";
-	}
-
-	size_t value_len = strlen (value);
-	char *new_value = strdup (value);
-	if (new_value == nullptr) [[unlikely]] {
-		Helpers::abort_application (LOG_DEFAULT, "Unable to allocate memory for a bundled system property value");
-	}
+	char *new_value = Util::duplicate_string (value);
 
 	// Setting the same property again replaces its value, the name is kept.
-	BundledProperty *p = find_bundled_property (name);
+	BundledProperty *p = find_bundled_property (name.data ());
 	if (p != nullptr) {
 		std::free (p->value);
 		p->value = new_value;
-		p->value_len = value_len;
+		p->value_len = value.length ();
 		return;
 	}
 
 	// The name is stored right after the structure, so that a single allocation covers both.
 	// Bundled properties are never removed, they live for as long as the process does.
-	size_t name_len = strlen (name);
-	size_t alloc_size = Helpers::add_with_overflow_check<size_t> (sizeof (BundledProperty), name_len + 1uz);
+	size_t name_capacity = Helpers::add_with_overflow_check<size_t> (name.length (), 1uz);
+	size_t alloc_size = Helpers::add_with_overflow_check<size_t> (sizeof (BundledProperty), name_capacity);
 	p = static_cast<BundledProperty*> (std::malloc (alloc_size));
 	if (p == nullptr) [[unlikely]] {
 		Helpers::abort_application (LOG_DEFAULT, "Unable to allocate memory for a bundled system property");
 	}
 
 	p->name = reinterpret_cast<char*>(p) + sizeof (BundledProperty);
-	memcpy (p->name, name, name_len);
-	p->name [name_len] = '\0';
+	memcpy (p->name, name.data (), name.length ());
+	p->name [name.length ()] = '\0';
 	p->value = new_value;
-	p->value_len = value_len;
+	p->value_len = value.length ();
 	p->next = bundled_properties;
 	bundled_properties = p;
 }
 
 void
-AndroidSystem::setup_environment (const char *name, const char *value) noexcept
+AndroidSystem::setup_environment (std::string_view const& name, std::string_view const& value) noexcept
 {
-	if (name == nullptr || *name == '\0') {
+	// Both views come from NUL-terminated fields validated by the override-file parser.
+	if (name.empty ()) {
 		return;
 	}
 
-	const char *v = value;
-	if (v == nullptr) {
-		v = "";
-	}
-
-	if (isupper (name [0]) || name [0] == '_') {
-		if (setenv (name, v, 1) < 0) {
-			log_warnf (LOG_DEFAULT, "(Debug) Failed to set environment variable: %s", strerror (errno));
+	if (std::isupper (static_cast<unsigned char>(name [0])) || name [0] == '_') {
+		if (setenv (name.data (), value.data (), 1) < 0) {
+			log_warnf (LOG_DEFAULT, "(Debug) Failed to set environment variable: %s", ErrorMessage (errno).c_str ());
 		}
 		return;
 	}
 
-	add_system_property (name, v);
+	add_system_property (name, value);
 }
 
 void
@@ -105,20 +104,20 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 
 	struct stat sbuf;
 	if (::stat (path, &sbuf) < 0) {
-		log_warnf (LOG_DEFAULT, "Failed to stat the environment override file %s: %s", path, strerror (errno));
+		log_warnf (LOG_DEFAULT, "Failed to stat the environment override file %s: %s", path, ErrorMessage (errno).c_str ());
 		return;
 	}
 
 	int fd = open (path, O_RDONLY);
 	if (fd < 0) {
-		log_warnf (LOG_DEFAULT, "Failed to open the environment override file %s: %s", path, strerror (errno));
+		log_warnf (LOG_DEFAULT, "Failed to open the environment override file %s: %s", path, ErrorMessage (errno).c_str ());
 		return;
 	}
 
 	if (sbuf.st_size < 0 || static_cast<uintmax_t>(sbuf.st_size) > static_cast<uintmax_t>(std::numeric_limits<size_t>::max ())) {
 		log_warnf (LOG_DEFAULT, "Failed to read the environment override file %s: invalid file size", path);
 		if (close (fd) < 0) {
-			log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, strerror (errno));
+			log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, ErrorMessage (errno).c_str ());
 		}
 		return;
 	}
@@ -127,7 +126,7 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	if (file_size == 0) {
 		log_warnf (LOG_DEFAULT, "Failed to read the environment override file %s: file is empty", path);
 		if (close (fd) < 0) {
-			log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, strerror (errno));
+			log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, ErrorMessage (errno).c_str ());
 		}
 		return;
 	}
@@ -139,6 +138,7 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	if (buf == nullptr) [[unlikely]] {
 		Helpers::abort_application (LOG_DEFAULT, "Unable to allocate memory for the environment override file");
 	}
+	FreeBuffer buffer_owner { buf };
 
 	while (nread < file_size) {
 		auto read_count = static_cast<read_count_type>(file_size - nread);
@@ -163,18 +163,16 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	}
 
 	if (close (fd) < 0) {
-		log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, strerror (errno));
+		log_warnf (LOG_DEFAULT, "Failed to close the environment override file %s: %s", path, ErrorMessage (errno).c_str ());
 	}
 
 	if (read_errno != 0) {
-		log_warnf (LOG_DEFAULT, "Failed to read the environment override file %s: %s", path, strerror (read_errno));
-		std::free (buf);
+		log_warnf (LOG_DEFAULT, "Failed to read the environment override file %s: %s", path, ErrorMessage (read_errno).c_str ());
 		return;
 	}
 
 	if (nread == 0) {
 		log_warnf (LOG_DEFAULT, "Failed to read the environment override file %s: unexpected end of file", path);
-		std::free (buf);
 		return;
 	}
 
@@ -196,7 +194,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	// value\0
 	if (nread < Constants::OVERRIDE_ENVIRONMENT_FILE_HEADER_SIZE) {
 		log_warnf (LOG_DEFAULT, "Invalid format of the environment override file %s: malformatted header", path);
-		std::free (buf);
 		return;
 	}
 
@@ -223,7 +220,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	memcpy (name_width_field, buf, header_field_size);
 	if (!is_valid_width_field (name_width_field)) {
 		log_warnf (LOG_DEFAULT, "Malformed header of the environment override file %s: name width has invalid format", path);
-		std::free (buf);
 		return;
 	}
 
@@ -231,7 +227,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	memcpy (value_width_field, buf + header_field_size, header_field_size);
 	if (!is_valid_width_field (value_width_field)) {
 		log_warnf (LOG_DEFAULT, "Malformed header of the environment override file %s: value width has invalid format", path);
-		std::free (buf);
 		return;
 	}
 
@@ -240,7 +235,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	unsigned long name_width_raw = strtoul (name_width_field, &endptr, 16);
 	if (errno == ERANGE || endptr != name_width_field + header_value_size) {
 		log_warnf (LOG_DEFAULT, "Malformed header of the environment override file %s: name width has invalid format", path);
-		std::free (buf);
 		return;
 	}
 
@@ -248,7 +242,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	unsigned long value_width_raw = strtoul (value_width_field, &endptr, 16);
 	if (errno == ERANGE || endptr != value_width_field + header_value_size) {
 		log_warnf (LOG_DEFAULT, "Malformed header of the environment override file %s: value width has invalid format", path);
-		std::free (buf);
 		return;
 	}
 
@@ -256,7 +249,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	    static_cast<uintmax_t>(name_width_raw) > static_cast<uintmax_t>(std::numeric_limits<size_t>::max ()) ||
 	    static_cast<uintmax_t>(value_width_raw) > static_cast<uintmax_t>(std::numeric_limits<size_t>::max ())) {
 		log_warnf (LOG_DEFAULT, "Malformed environment override file %s: invalid data size", path);
-		std::free (buf);
 		return;
 	}
 
@@ -264,7 +256,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	size_t value_width = static_cast<size_t>(value_width_raw);
 	if (name_width > std::numeric_limits<size_t>::max () - value_width) {
 		log_warnf (LOG_DEFAULT, "Malformed environment override file %s: invalid data size", path);
-		std::free (buf);
 		return;
 	}
 
@@ -272,7 +263,6 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	size_t data_size = nread - Constants::OVERRIDE_ENVIRONMENT_FILE_HEADER_SIZE;
 	if (data_width > data_size || data_size % data_width != 0) {
 		log_warnf (LOG_DEFAULT, "Malformed environment override file %s: invalid data size", path);
-		std::free (buf);
 		return;
 	}
 
@@ -280,29 +270,29 @@ AndroidSystem::setup_environment_from_override_file (const char *path) noexcept
 	while (data_size > 0) {
 		if (*name == '\0') {
 			log_warnf (LOG_DEFAULT, "Malformed environment override file %s: name at offset %td is empty", path, name - buf);
-			std::free (buf);
 			return;
 		}
 
 		char *value = name + name_width;
-		if (memchr (name, '\0', name_width) == nullptr) {
+		const char *name_end = static_cast<const char*> (memchr (name, '\0', name_width));
+		if (name_end == nullptr) {
 			log_warnf (LOG_DEFAULT, "Malformed environment override file %s: name at offset %td is not NUL-terminated", path, name - buf);
-			std::free (buf);
 			return;
 		}
-		if (memchr (value, '\0', value_width) == nullptr) {
+		const char *value_end = static_cast<const char*> (memchr (value, '\0', value_width));
+		if (value_end == nullptr) {
 			log_warnf (LOG_DEFAULT, "Malformed environment override file %s: value at offset %td is not NUL-terminated", path, value - buf);
-			std::free (buf);
 			return;
 		}
 
 		log_debugf (LOG_DEFAULT, "Setting environment variable from the override file %s: '%s' = '%s'", path, name, value);
-		setup_environment (name, value);
+		setup_environment (
+			{ name, static_cast<size_t>(name_end - name) },
+			{ value, static_cast<size_t>(value_end - value) }
+		);
 		name += data_width;
 		data_size -= data_width;
 	}
-
-	std::free (buf);
 }
 #endif
 
@@ -323,17 +313,10 @@ AndroidSystem::add_apk_libdir (std::string_view const& apk, size_t &index, std::
 		Helpers::abort_application (LOG_ASSEMBLY, "Unable to allocate memory for an application library directory");
 	}
 
-	int result = snprintf (
-		dir,
-		capacity,
-		"%.*s%.*s%.*s",
-		static_cast<int>(apk.length ()), apk.data (),
-		static_cast<int>(lib_prefix.length ()), lib_prefix.data (),
-		static_cast<int>(abi.length ()), abi.data ()
-	);
+	ssize_t result = Util::format_concatenated (dir, capacity, { apk, lib_prefix, abi });
 	abort_unless (result >= 0 && static_cast<size_t>(result) == dir_length, "Failed to format the application library directory path");
 
-	app_lib_directories [index] = dir;
+	app_lib_directories [index] = { dir, dir_length };
 	log_debugf (LOG_ASSEMBLY, "Added APK DSO lookup location: %s", dir);
 	index++;
 }
@@ -345,16 +328,20 @@ AndroidSystem::setup_apk_directories (unsigned short running_on_cpu, jstring_arr
 	std::string_view const& abi = android_abi_names [running_on_cpu];
 	size_t number_of_added_directories = 0uz;
 
-	const char *base_apk = nullptr;
+	std::string_view base_apk;
 	for (size_t i = 0uz; i < runtimeApks.get_length (); ++i) {
 		jstring_wrapper &e = runtimeApks [i];
-		const char *apk = e.get_cstr ();
+		std::string_view apk = e.get_string_view ();
+		if (apk.data () == nullptr) {
+			abort_unless (have_split_apks, "APK path must not be null");
+			continue;
+		}
 
 		if (have_split_apks) {
-			if (Util::ends_with (apk, Constants::split_config_abi_apk_name.data ())) {
+			if (apk.ends_with (Constants::split_config_abi_apk_name)) {
 				add_apk_libdir (apk, number_of_added_directories, abi);
 				break;
-			} else if (base_apk == nullptr && Util::ends_with (apk, Constants::base_apk_name.data ())) {
+			} else if (base_apk.data () == nullptr && apk.ends_with (Constants::base_apk_name)) {
 				base_apk = apk;
 			}
 		} else {
@@ -365,7 +352,7 @@ AndroidSystem::setup_apk_directories (unsigned short running_on_cpu, jstring_arr
 	// This apparently can happen now... It seems that sometimes (when and why? No idea) when AAB format is used, bundletool
 	// won't put the native libraries in a separate split config file, but it will instead put **all** of the ABIs
 	// in base.apk
-	if (have_split_apks && number_of_added_directories == 0 && base_apk != nullptr) {
+	if (have_split_apks && number_of_added_directories == 0 && base_apk.data () != nullptr) {
 		add_apk_libdir (base_apk, number_of_added_directories, abi);
 	}
 
@@ -384,9 +371,10 @@ AndroidSystem::setup_app_library_directories (jstring_array_wrapper& runtimeApks
 	if (!is_embedded_dso_mode_enabled ()) {
 		log_debugf (LOG_DEFAULT, "Setting up for DSO lookup in app data directories");
 
-		app_lib_directories = std::span<const char*> (single_app_lib_directory);
-		app_lib_directories [0] = Util::duplicate_string (appDirs[Constants::APP_DIRS_DATA_DIR_INDEX].get_cstr ());
-		log_debugf (LOG_ASSEMBLY, "Added filesystem DSO lookup location: %s", app_lib_directories [0]);
+		app_lib_directories = std::span<std::string_view> (single_app_lib_directory);
+		std::string_view directory = appDirs[Constants::APP_DIRS_DATA_DIR_INDEX].get_string_view ();
+		app_lib_directories [0] = { Util::duplicate_string (directory), directory.length () };
+		log_debugf (LOG_ASSEMBLY, "Added filesystem DSO lookup location: %s", app_lib_directories [0].data ());
 		return;
 	}
 
@@ -394,21 +382,24 @@ AndroidSystem::setup_app_library_directories (jstring_array_wrapper& runtimeApks
 	if (have_split_apks) {
 		// If split apks are used, then we will have just a single app library directory. Don't allocate any memory
 		// dynamically in this case
-		AndroidSystem::app_lib_directories = std::span<const char*> (single_app_lib_directory);
+		AndroidSystem::app_lib_directories = std::span<std::string_view> (single_app_lib_directory);
 	} else {
 		size_t app_lib_directories_size = runtimeApks.get_length ();
 		if (app_lib_directories_size == 0uz) [[unlikely]] {
 			// `malloc (0)` is allowed to return `nullptr`, which we would misreport as an allocation
 			// failure. There is nothing to allocate anyway - `setup_apk_directories ()` below aborts
 			// with a more accurate message when no directory ends up being added.
-			AndroidSystem::app_lib_directories = std::span<const char*> ();
+			AndroidSystem::app_lib_directories = std::span<std::string_view> ();
 		} else {
-			size_t alloc_size = Helpers::multiply_with_overflow_check<size_t> (app_lib_directories_size, sizeof (const char*));
-			auto directories = static_cast<const char**> (std::malloc (alloc_size));
+			size_t alloc_size = Helpers::multiply_with_overflow_check<size_t> (app_lib_directories_size, sizeof (std::string_view));
+			auto directories = static_cast<std::string_view*> (std::malloc (alloc_size));
 			if (directories == nullptr) [[unlikely]] {
 				Helpers::abort_application (LOG_ASSEMBLY, "Unable to allocate memory for the application library directories");
 			}
-			AndroidSystem::app_lib_directories = std::span<const char*> (directories, app_lib_directories_size);
+			for (size_t i = 0; i < app_lib_directories_size; i++) {
+				new (&directories [i]) std::string_view {};
+			}
+			AndroidSystem::app_lib_directories = std::span<std::string_view> (directories, app_lib_directories_size);
 		}
 	}
 
@@ -427,7 +418,7 @@ AndroidSystem::setup_environment () noexcept
 	log_debugf (LOG_DEFAULT, "Loading environment from the override directory.");
 
 	char stack_buffer [Util::LocalPathBufferSize];
-	char *env_override_file = Util::join_paths (stack_buffer, sizeof (stack_buffer), get_primary_override_dir (), Constants::OVERRIDE_ENVIRONMENT_FILE_NAME);
+	char *env_override_file = Util::join_paths (stack_buffer, sizeof (stack_buffer), get_primary_override_dir_view (), Constants::OVERRIDE_ENVIRONMENT_FILE_NAME);
 
 	if (Util::file_exists (env_override_file)) {
 		log_debugf (LOG_DEFAULT, "Loading %s", env_override_file);
@@ -443,7 +434,8 @@ void
 AndroidSystem::detect_embedded_dso_mode (jstring_array_wrapper& appDirs) noexcept
 {
 	// appDirs[Constants::APP_DIRS_DATA_DIR_INDEX] points to the native library directory
-	const char *app_data_dir = appDirs[Constants::APP_DIRS_DATA_DIR_INDEX].get_cstr ();
+	std::string_view app_data_dir = appDirs[Constants::APP_DIRS_DATA_DIR_INDEX].get_string_view ();
+	abort_unless (app_data_dir.data () != nullptr, "Application data directory must not be null");
 	char stack_buffer [Util::LocalPathBufferSize];
 	char *libmonodroid_path = Util::join_paths (stack_buffer, sizeof (stack_buffer), app_data_dir, "libmonodroid.so"sv);
 
@@ -452,9 +444,9 @@ AndroidSystem::detect_embedded_dso_mode (jstring_array_wrapper& appDirs) noexcep
 		log_debugf (LOG_ASSEMBLY, "%s not found, assuming application/android:extractNativeLibs == false", libmonodroid_path);
 		set_embedded_dso_mode_enabled (true);
 	} else {
-		log_debugf (LOG_ASSEMBLY, "Native libs extracted to %s, assuming application/android:extractNativeLibs == true", app_data_dir);
+		log_debugf (LOG_ASSEMBLY, "Native libs extracted to %s, assuming application/android:extractNativeLibs == true", app_data_dir.data ());
 		set_embedded_dso_mode_enabled (false);
-		native_libraries_dir = Util::duplicate_string (app_data_dir);
+		native_libraries_dir = { Util::duplicate_string (app_data_dir), app_data_dir.length () };
 	}
 	if (libmonodroid_path != stack_buffer) {
 		std::free (libmonodroid_path);
@@ -476,10 +468,10 @@ AndroidSystem::lookup_system_property (const char *name, size_t &value_len) noex
 	return CoreClrBootstrap::lookup_system_property (name, value_len);
 }
 
-auto AndroidSystem::format_full_dso_path (const char *base_dir, std::string_view const& dso_path, char *buffer, size_t buffer_size) noexcept -> ssize_t
+auto AndroidSystem::format_full_dso_path (std::string_view const& base_dir, std::string_view const& dso_path, char *buffer, size_t buffer_size) noexcept -> ssize_t
 {
 	bool is_rooted = Util::is_path_rooted (dso_path);
-	size_t base_dir_length = base_dir == nullptr ? 0uz : strlen (base_dir);
+	size_t base_dir_length = base_dir.length ();
 	bool prepend_base_dir = base_dir_length > 0 && !is_rooted;
 	bool add_lib_prefix = prepend_base_dir && !Util::path_has_directory_components (dso_path);
 	size_t dso_name_length = Util::get_dso_name_length (dso_path, add_lib_prefix);
@@ -497,7 +489,7 @@ auto AndroidSystem::format_full_dso_path (const char *base_dir, std::string_view
 
 	char *destination = buffer;
 	if (prepend_base_dir) {
-		memcpy (destination, base_dir, base_dir_length);
+		memcpy (destination, base_dir.data (), base_dir_length);
 		destination += base_dir_length;
 		*destination++ = Constants::DIR_SEP [0];
 	}
@@ -514,11 +506,12 @@ auto AndroidSystem::load_dso_from_specified_dirs (TContainer directories, std::s
 		return nullptr;
 	}
 
-	for (const char *dir : directories) {
+	for (std::string_view const& dir : directories) {
 		char stack_buffer [Util::LocalPathBufferSize];
-		char *full_path = get_full_dso_path (dir, dso_name, stack_buffer, sizeof (stack_buffer));
+		size_t path_length = 0uz;
+		char *full_path = get_full_dso_path (dir, dso_name, stack_buffer, sizeof (stack_buffer), path_length);
 
-		std::string_view full_path_view { full_path };
+		std::string_view full_path_view { full_path, path_length };
 		void *handle = DsoLoader::load (full_path_view, dl_flags, is_jni);
 		if (full_path != stack_buffer) {
 			std::free (full_path);
@@ -541,7 +534,7 @@ auto AndroidSystem::load_dso_from_override_dirs (std::string_view const& name, i
 	if constexpr (Constants::is_release_build) {
 		return nullptr;
 	} else {
-		return load_dso_from_specified_dirs (std::span<const char*> { AndroidSystem::override_dirs }, name, dl_flags, is_jni);
+		return load_dso_from_specified_dirs (std::span<std::string_view> { AndroidSystem::override_dirs }, name, dl_flags, is_jni);
 	}
 }
 

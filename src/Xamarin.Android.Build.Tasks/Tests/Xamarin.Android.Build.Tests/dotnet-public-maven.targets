@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <AndroidGradleRepositoryUrl Condition=" '$(AndroidGradleRepositoryUrl)' == '' ">https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-maven/maven/v1</AndroidGradleRepositoryUrl>
+  </PropertyGroup>
   <Target Name="_UseDotNetPublicMaven" BeforeTargets="_MavenRestore">
     <ItemGroup>
       <AndroidMavenLibrary

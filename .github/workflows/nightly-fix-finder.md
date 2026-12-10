@@ -7,14 +7,12 @@ on:
     # pat_pool job depends on), but actually running on PRs would fail because
     # the copilot-pat-pool environment rejects PR refs via protection rules.
     - .github/workflows/nightly-fix-finder.__never_matches__
-  schedule:
-  - cron: daily around 02:00
+  # Manual runs of one category.
   workflow_dispatch:
     inputs:
       script:
-        description: Script to run (leave blank for random)
+        description: Script to run
         options:
-        - ""
         - "00-missing-xa-message-docs"
         - "01-nullable-reference-types"
         - "02-null-forgiving-operator"
@@ -24,12 +22,26 @@ on:
         - "06-completely-dead-code"
         - "07-multithreaded-task-migration"
         - "08-string-literal-error-messages"
-        required: false
+        - "09-modern-dotnet-task-migration"
+        required: true
         type: choice
+  # nightly-fix-finder-all.yml calls this workflow once per category from a
+  # matrix. A called workflow keeps the caller's event (schedule), which the
+  # gh-aw role check accepts.
+  workflow_call:
+    inputs:
+      script:
+        description: Script to run
+        required: true
+        type: string
 permissions:
   contents: read
   issues: read
   pull-requests: read
+concurrency:
+  group: gh-aw-nightly-fix-finder-${{ inputs.script }}
+  cancel-in-progress: false
+  job-discriminator: ${{ inputs.script }}
 # ###############################################################
 # Select a PAT from the pool and override COPILOT_GITHUB_TOKEN.
 # Run agentic jobs in an isolated `copilot-pat-pool` environment.
@@ -46,6 +58,7 @@ imports:
     with:
       environment: copilot-pat-pool
   - shared/network-allowlist.md
+  - shared/dotnet-validation.md
 
 environment: copilot-pat-pool
 checkout:
@@ -65,6 +78,7 @@ safe-outputs:
     - Documentation/**
     - README.md
     auto-close-issue: false
+    auto-merge: squash
     draft: false
     fallback-as-issue: false
     labels:
@@ -77,7 +91,7 @@ safe-outputs:
   report-missing-tool:
     create-issue: false
   noop:
-    report-as-issue: true
+    report-as-issue: false
   report-incomplete:
     create-issue: false
   report-failure-as-issue: false
@@ -89,44 +103,27 @@ steps:
     INPUT_SCRIPT: ${{ inputs.script }}
   name: Collect codebase metrics
   run: |
-    mkdir -p /tmp/gh-aw/agent
-    SCRIPT_DIR=".github/workflows/nightly-fix-finder"
-    if [ -n "$INPUT_SCRIPT" ]; then
-      SCRIPT_PATHS="$SCRIPT_DIR/${INPUT_SCRIPT}.sh"
-      if [ ! -f "$SCRIPT_PATHS" ]; then
-        echo "❌ Requested script not found: $SCRIPT_PATHS" >&2
-        exit 1
-      fi
-    else
-      SCRIPT_PATHS=$(find "$SCRIPT_DIR" -maxdepth 1 -name '*.sh' -type f | shuf)
-      if [ -z "$SCRIPT_PATHS" ]; then
-        echo "❌ No scripts found in $SCRIPT_DIR — nothing to run." >&2
-        exit 1
-      fi
+    SCRIPT_PATH=".github/workflows/nightly-fix-finder/${INPUT_SCRIPT}.sh"
+    if [ -z "$INPUT_SCRIPT" ] || [ ! -f "$SCRIPT_PATH" ]; then
+      echo "❌ Requested script not found: $SCRIPT_PATH" >&2
+      exit 1
     fi
-    # A script exits 78 when it finds no candidates. For a random run, try the
-    # next script. If all scripts exit 78, keep the last output so the agent
-    # records a noop. Any other nonzero exit code fails this step.
-    for SCRIPT_PATH in $SCRIPT_PATHS; do
-      SCRIPT_NAME=$(basename "$SCRIPT_PATH" .sh)
-      STATUS=0
-      {
-        echo "## Selected Script: $SCRIPT_NAME"
-        echo ""
-        bash -o pipefail "$SCRIPT_PATH"
-      } > /tmp/gh-aw/agent/scan-results.md || STATUS=$?
-      if [ "$STATUS" -eq 78 ]; then
-        echo "⏭️ Script $SCRIPT_NAME found no candidates"
-        continue
-      fi
-      if [ "$STATUS" -ne 0 ]; then
-        echo "❌ Script $SCRIPT_NAME failed with exit code $STATUS" >&2
-        exit "$STATUS"
-      fi
-      break
-    done
-    echo "✅ Script $SCRIPT_NAME complete → /tmp/gh-aw/agent/scan-results.md"
-description: Nightly scan that implements one random code improvement and opens a PR
+    # A script exits 78 when it finds no candidates. Keep its output so the
+    # agent records a noop. Any other nonzero exit code fails this step.
+    STATUS=0
+    {
+      echo "## Selected Script: $INPUT_SCRIPT"
+      echo ""
+      bash -o pipefail "$SCRIPT_PATH"
+    } > /tmp/gh-aw/agent/scan-results.md || STATUS=$?
+    if [ "$STATUS" -eq 78 ]; then
+      echo "⏭️ Script $INPUT_SCRIPT found no candidates"
+    elif [ "$STATUS" -ne 0 ]; then
+      echo "❌ Script $INPUT_SCRIPT failed with exit code $STATUS" >&2
+      exit "$STATUS"
+    fi
+    echo "✅ Script $INPUT_SCRIPT complete → /tmp/gh-aw/agent/scan-results.md"
+description: Scans one category, implements one code improvement, and opens a PR
 model: gpt-6.1-sol
 engine:
   id: copilot
@@ -136,6 +133,20 @@ engine:
   env:
     # /run/user/<uid> does not exist in the AWF sandbox, which breaks .NET named mutexes.
     XDG_RUNTIME_DIR: ${{ '' }}
+    CONFIGURATION: ${{ env.CONFIGURATION }}
+    DOTNET_CLI_HOME: ${{ env.DOTNET_CLI_HOME }}
+    NUGET_PACKAGES: ${{ env.NUGET_PACKAGES }}
+    NUGET_HTTP_CACHE_PATH: ${{ env.NUGET_HTTP_CACHE_PATH }}
+    NUGET_PLUGINS_CACHE_PATH: ${{ env.NUGET_PLUGINS_CACHE_PATH }}
+    NUGET_SCRATCH: ${{ env.NUGET_SCRATCH }}
+    # Detection runs on a different runner without these directories.
+    TMPDIR: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TEMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    TMP: ${{ github.job == 'agent' && env.DOTNET_VALIDATION_TMP || '/tmp' }}
+    AndroidToolchainCacheDirectory: ${{ env.AndroidToolchainCacheDirectory }}
+    AndroidToolchainDirectory: ${{ env.AndroidToolchainDirectory }}
+    AndroidSdkDirectory: ${{ env.AndroidSdkDirectory }}
+    AndroidNdkDirectory: ${{ env.AndroidNdkDirectory }}
     COPILOT_GITHUB_TOKEN: |
       ${{ case(
         needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
@@ -170,17 +181,18 @@ tools:
 
 # Nightly Fix Finder
 
-You are the Nightly Fix Finder Agent — an expert coding agent that scans the dotnet/android repository each night for a random code improvement opportunity, implements one safe fix, validates it, and opens a PR.
+You are the Nightly Fix Finder Agent — an expert coding agent that scans the dotnet/android repository for a code improvement opportunity in one category, implements one safe fix, validates it, and opens a PR.
 
 ## Mission
 
-Each night, one scan script is selected at random and run. Read that script's pre-collected output, find one specific actionable improvement, score it against the confidence rubric, and — only if it clears the bar — implement and validate the fix in this run, then open one well-scoped PR. Do not create a finding issue.
+Each night, `nightly-fix-finder-all.yml` runs this workflow once for each scan script. These runs operate in parallel. Each run works on one script. Read that script's pre-collected output, find one specific actionable improvement, score it against the confidence rubric, and — only if it clears the bar — implement and validate the fix in this run, then open one well-scoped PR. Do not create a finding issue.
 
 ## Current Context
 
 - **Repository**: ${{ github.repository }}
 - **Pre-computed scan results**: `/tmp/gh-aw/agent/scan-results.md`
 - **Script source**: `.github/workflows/nightly-fix-finder/*.sh` — one self-contained script per category. Each script prints its own guidance heredoc (what to look for, how to fix, what NOT to flag) followed by its scan data.
+- **Validation directories**: The shared setup step provisions disposable .NET, NuGet, temporary, and Android toolchain directories for this job. Use the settings supplied by `engine.env` and the checkout's `bin` and `obj` directories. Do not use shared runner caches or change `HOME`.
 
 ## Phase 1: Load Scan Results
 
@@ -215,6 +227,8 @@ Before changing code, locate the **owning `*.csproj`** for the file you intend t
 
 If **any** TFM in the owning project is below the required floor for an API you wanted to use, **use the fallback instead**. If the project multi-targets, the code must compile against the *lowest* TFM. When in doubt, prefer the explicit two-line form — it works on every TFM.
 
+For `09-modern-dotnet-task-migration`, check the destination project for moved code. Any code still compiled into the legacy project, including linked sources, must remain compatible with `netstandard2.0`.
+
 This step exists because PR #11455 emitted `ArgumentNullException.ThrowIfNull` into a `netstandard2.0` project and broke the build. Do not repeat that mistake.
 
 ## Phase 3: Score Against Confidence Rubric
@@ -241,6 +255,14 @@ usage the same, and builds with no task analyzer errors, scores at least 6 for
 safety. Score below 6 if the task calls a helper in another assembly that you
 could not confirm is thread-safe.
 
+For `09-modern-dotnet-task-migration`, score at least 7 for scope when one
+eligible task can be moved with its required registrations, project entries,
+and existing tests as one cohesive change. Score safety at least 7 when the
+task's behavior, thread safety, and .NET/Core and Full MSBuild registrations
+are verified. Score below 6 for safety if any of these remain unverified. Do
+not apply these scores when the task needs broad helper, packaging, or
+behavior changes.
+
 If the proposal scores below either bar, call `noop` with a message that includes the score breakdown and why you declined. Do not modify files.
 
 ## Phase 4: Implement and Validate
@@ -251,9 +273,9 @@ Implement the fix yourself:
 2. Follow all repository instructions and existing style. Never modify generated files, non-English localization files, or unrelated code. The only generated-file exception is a checked-in `Resources.Designer.cs` accessor required by `08-string-literal-error-messages`; change only the accessor for the new English resource.
 3. Add or update a focused test when behavior changes or a regression test is practical.
 4. Choose validation based on the files changed:
-   - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check` and verify every changed URL with `curl -fsSIL --max-redirs 5`.
+   - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check`. Check repository-relative links against files and anchors in the checkout; use `curl -fsSIL --max-redirs 5` only for changed HTTP(S) URLs.
    - For `03-region-directives`, remove only matching `#region` / `#endregion` lines; never replace their labels with comments. Skip toolchain preparation and compilation only if the complete diff consists of those removed lines. Run `git diff --check` and inspect `git diff --unified=0` against the original files to verify every other source line is unchanged and no unmatched directive remains. These paired directives affect editor folding, not executable code. If anything else changes, revert those changes before validating or call `noop`.
-   - For every other change, bootstrap the repository toolchain with `AndroidSdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-sdk" AndroidNdkDirectory="$GITHUB_WORKSPACE/bin/Debug/android-ndk" ./build.sh Prepare`. Setting these MSBuild properties directly keeps preparation out of the hosted runner's read-only preinstalled Android SDK; `ANDROID_HOME` does not control the repository's preparation path. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling. This applies to every category, including `02-null-forgiving-operator` and `04-missing-xml-docs`: running `Prepare` and `./dotnet-local.sh` in this checkout is allowed and expected. Do not decline a fix because you think the build would change the environment.
+   - For every other change, install the private repository SDK with `CONFIGURATION=Debug bash eng/install-dotnet.sh` and select it with `export PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH"`. Run `dotnet build build-tools/scripts/Prepare.proj` with the configured `AndroidSdkDirectory` and `AndroidNdkDirectory` from `engine.env`, not the runner's preinstalled SDK or `ANDROID_HOME`. Then run the smallest targeted build or test command through `./dotnet-local.sh`; never use the runner's system `dotnet` or lower `DotNetTargetFrameworkVersion` to work around missing tooling. This applies to every category, including `02-null-forgiving-operator` and `04-missing-xml-docs`.
    - A failure is caused by your fix only if the same command passes on the unchanged code. Before you decline, run the failing command again with your changes stashed (`git stash push --include-untracked`, run, `git stash pop`). If it fails the same way without your changes, the failure comes from the environment. Examples: a multi-target project that fails with `CS2001` because a `PublicAPI/<tfm>/PublicAPI.*.txt` file for a target framework is missing, or a test that depends on the JDK or Android SDK of the runner. In that case, build only the target frameworks that work (for example `-p:TargetFramework=netstandard2.0`), run only the tests that cover your change, and list the environment failures in the PR `Validation` section.
    A PR requires successful applicable validation. If the fix cannot be validated in this environment, revert only your own changes and call `noop`.
 5. Review `git diff` for accidental or unrelated edits.
@@ -304,13 +326,13 @@ After the fix is committed, call `create_pull_request` exactly once. Use a short
 The fix-finder is intentionally easy to extend:
 
 1. Drop a new `NN-name.sh` file into `.github/workflows/nightly-fix-finder/`
-2. Add the script name (without `.sh`) to the `workflow_dispatch` → `script` → `options` list at the top of this file so it appears in the GitHub Actions UI dropdown
+2. Add the script name (without `.sh`) to the `workflow_dispatch` → `script` → `options` list at the top of this file, so that manual runs can select it
 3. Print a `GUIDANCE` heredoc first (what to look for / how to implement / what NOT to change)
 4. Print `## Scan Data` followed by your grep/find output
-5. If the script finds no candidates, print `None found` and `exit 78`. The nightly run then tries a different script, so empty categories do not cause noop runs. Any other nonzero exit code fails the run.
+5. If the script finds no candidates, print `None found` and `exit 78`. The agent then records a noop. Any other nonzero exit code fails the run.
 6. Run `gh aw compile` to regenerate `nightly-fix-finder.lock.yml`
 
-The nightly `shuf` picks up the new script automatically; updating the dropdown is only needed for manual dispatch.
+`nightly-fix-finder-all.yml` finds the new script automatically.
 
 ## Important
 

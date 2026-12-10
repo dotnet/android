@@ -16,6 +16,8 @@ namespace MonoDroid.Generation
 		public bool IsDeprecated { get; set; }
 		public bool IsDeprecatedError { get; set; }
 		public bool IsEnumified { get; set; }
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsStatic { get; set; }
 		public ParameterList SetParameters { get; private set; }

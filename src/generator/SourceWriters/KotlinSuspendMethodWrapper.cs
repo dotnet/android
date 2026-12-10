@@ -39,7 +39,8 @@ namespace generator.SourceWriters
 			SetVisibility (visibility ?? method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
 			var parameters = new ParameterList ();
@@ -47,17 +48,11 @@ namespace generator.SourceWriters
 				parameters.Add (p);
 
 			// The generated names must not collide with Kotlin parameter names.
-			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
-			string GetFreeName (string name)
-			{
-				while (!names.Add (name))
-					name = "_" + name;
-				return name;
-			}
-			var self = GetFreeName ("self");
-			var token = GetFreeName ("cancellationToken");
-			var continuation = GetFreeName ("__continuation");
-			var value = GetFreeName ("__value");
+			var names = GetNameAllocator (parameters, opt);
+			var self = names ("self");
+			var token = names ("cancellationToken");
+			var continuation = names ("__continuation");
+			var value = names ("__value");
 
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
@@ -89,6 +84,17 @@ namespace generator.SourceWriters
 		public override void Write (CodeWriter writer)
 		{
 			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+		}
+
+		// Returns a function that gives names that do not collide with the parameter names, or with each other.
+		internal static Func<string, string> GetNameAllocator (IEnumerable<Parameter> parameters, CodeGenerationOptions opt)
+		{
+			var names = new HashSet<string> (parameters.Select (p => opt.GetSafeIdentifier (p.Name)));
+			return name => {
+				while (!names.Add (name))
+					name = "_" + name;
+				return name;
+			};
 		}
 
 		// Maps a Kotlin type (e.g. `kotlin/Int?`) to a C# type. `Convert` converts the `Java.Lang.Object` named `value`

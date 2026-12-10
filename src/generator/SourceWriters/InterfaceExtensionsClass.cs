@@ -24,8 +24,10 @@ namespace generator.SourceWriters
 				if (method.CanHaveStringOverload) {
 					// TODO: Don't allow obsolete here to match old generator.
 					// Probably should allow this in the future.
+					// Keep error-level obsolete, because the overload calls the obsolete method (CS0619).
 					var deprecated = method.Deprecated;
-					method.Deprecated = null;
+					if (!method.IsDeprecatedError)
+						method.Deprecated = null;
 					Methods.Add (new BoundMethodExtensionStringOverload (method, opt, iface.FullName));
 					method.Deprecated = deprecated;
 				}
@@ -36,8 +38,16 @@ namespace generator.SourceWriters
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt, iface.FullName));
 
-				if (KotlinFunctionOverload.ShouldGenerate (method, iface, opt))
-					Methods.Add (new KotlinFunctionOverload (method, opt, iface.FullName));
+				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName, ownerType: iface));
+
+				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt, iface.FullName))
+					Methods.Add (overload);
+			}
+
+			foreach (var prop in iface.Properties.Where (p => !p.Getter.IsStatic)) {
+				if (KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, iface.FullName, prop, iface));
 			}
 		}
 

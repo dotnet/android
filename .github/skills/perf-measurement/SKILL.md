@@ -33,7 +33,7 @@ Use a microbenchmark to show the changed code is faster or allocates less, and a
 
 - Alternate variants (A, B, A, B, or randomized within each round), not blocks. Give each variant its own package name and an explicit Java activity name (JCW naming can differ between SDKs) so all stay installed and launch identically.
 - Make the runner resumable: USB phones can drop off. Wait for the device, retry failures, skip completed runs, and check thermal status before each run.
-- Run `make prepare` serially across SDK checkouts; parallel runs race on the shared Android SDK.
+- Run full solution builds that provision shared toolchains serially across SDK checkouts; parallel runs can race on the shared Android SDK. `build-tools/scripts/Prepare.proj` alone does not provision the Android SDK or NDK.
 - On a noisy host, rerun an unchanged control to detect drift. Run spread is not a cutoff: pair A/B results by round, compute each B−A delta, and use a paired bootstrap interval for the median delta (or a sign-flip test when order was randomized). Keep raw paired results; gather more runs or report inconclusive if the effect is within noise.
 - Take timings from the final artifact; profiling builds (MIBC collection, tracing) explain causes. Don't sum nested profile regions.
 
