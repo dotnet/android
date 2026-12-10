@@ -189,6 +189,33 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void TypedPrimitivesBecomeJavaBoxes ()
+		{
+			AssertJavaBox (true, "java/lang/Boolean");
+			AssertJavaBox ((byte) 0xFF, "java/lang/Byte");
+			AssertJavaBox ((sbyte) -2, "java/lang/Byte");
+			AssertJavaBox ('c', "java/lang/Character");
+			AssertJavaBox ((short) -3, "java/lang/Short");
+			AssertJavaBox (int.MinValue, "java/lang/Integer");
+			AssertJavaBox (long.MaxValue, "java/lang/Long");
+			AssertJavaBox (1.5f, "java/lang/Float");
+			AssertJavaBox (2.5, "java/lang/Double");
+			AssertJavaBox<double?> (3.5, "java/lang/Double");
+			AssertJavaBox<int?> (null, null);
+		}
+
+		static void AssertJavaBox<T> (T value, string javaClass)
+		{
+			using (var list = new JavaList<T> ())
+			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
+				list.Add (value);
+				Assert.AreEqual (value, list [0], typeof (T).Name);
+				using (var box = boxes [0])
+					Assert.AreEqual (javaClass, box == null ? null : JNIEnv.GetClassNameFromInstance (box.Handle), typeof (T).Name);
+			}
+		}
+
+		[TestMethod]
 		public void ValueManagerConvertsPrimitiveArrayToIList ()
 		{
 			var reference = new JniObjectReference (JNIEnv.NewArray (new [] { true, false }), JniObjectReferenceType.Local);

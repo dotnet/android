@@ -582,44 +582,16 @@ namespace Java.Interop {
 			return new Android.Runtime.JavaObject (value);
 		}
 
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		static Dictionary<Type, Func<object, IntPtr>> LocalJniHandleConverters = new Dictionary<Type, Func<object, IntPtr>> {
-			{ typeof (bool),   value => {
-				using (var v = new Java.Lang.Boolean ((bool) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (byte),   value => {
-				using (var v = new Java.Lang.Byte ((sbyte) (byte) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (sbyte),  value => {
-				using (var v = new Java.Lang.Byte ((sbyte) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (char),   value => {
-				using (var v = new Java.Lang.Character ((char) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (short),  value => {
-				using (var v = new Java.Lang.Short ((short) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (int),    value => {
-				using (var v = new Java.Lang.Integer ((int) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (long),   value => {
-				using (var v = new Java.Lang.Long ((long) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (float),  value => {
-				using (var v = new Java.Lang.Float ((float) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
-			{ typeof (double), value => {
-				using (var v = new Java.Lang.Double ((double) value))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
+			{ typeof (bool),   value => ToLocalJniHandle ((bool) value) },
+			{ typeof (byte),   value => ToLocalJniHandle ((byte) value) },
+			{ typeof (sbyte),  value => ToLocalJniHandle ((sbyte) value) },
+			{ typeof (char),   value => ToLocalJniHandle ((char) value) },
+			{ typeof (short),  value => ToLocalJniHandle ((short) value) },
+			{ typeof (int),    value => ToLocalJniHandle ((int) value) },
+			{ typeof (long),   value => ToLocalJniHandle ((long) value) },
+			{ typeof (float),  value => ToLocalJniHandle ((float) value) },
+			{ typeof (double), value => ToLocalJniHandle ((double) value) },
 			{ typeof (string), value => {
 				if (value == null)
 					return IntPtr.Zero;
@@ -661,6 +633,15 @@ namespace Java.Interop {
 			}
 			Func<object, IntPtr> converter = GetLocalJniHandleConverter (value);
 			return converter (value);
+		}
+
+		// Primitives and their Nullable<T> become Java boxes without a managed box, peer, or converter
+		// lookup; other values take the object path.
+		internal static IntPtr ToLocalJniHandle<T> (T value)
+		{
+			if (JniBoxedValue.TryCreateLocalReference (value, out var reference))
+				return reference.Handle;
+			return ToLocalJniHandle ((object?) value);
 		}
 
 		// Converts values that map to a well-known Java peer (IJavaObject instances, boxed
