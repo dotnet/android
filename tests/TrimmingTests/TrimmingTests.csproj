@@ -30,6 +30,7 @@
   <ItemGroup>
     <Compile Remove="Cases\**" />
     <None Include="Cases\**" Exclude="Cases\**\bin\**;Cases\**\obj\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\eng\MicrosoftAndroidPackageReference.targets" Link="Cases\MicrosoftAndroidPackageReference.targets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

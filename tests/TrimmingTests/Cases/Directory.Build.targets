@@ -7,7 +7,10 @@
   <ItemGroup Condition=" '$(PublishAot)' == 'true' ">
     <IlcArg Include="--codegenopt:JitNoInline=1" />
   </ItemGroup>
-  <Import Project="$(MSBuildThisFileDirectory)..\..\..\eng\MicrosoftAndroidPackageReference.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets"
+      Condition=" Exists('$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets') " />
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\eng\MicrosoftAndroidPackageReference.targets"
+      Condition=" !Exists('$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets') " />
   <!-- A case in its own directory can add MSBuild items (which `#:` directives can't) in a Case.targets file. -->
   <Import Project="$(MSBuildProjectDirectory)/Case.targets" Condition=" Exists('$(MSBuildProjectDirectory)/Case.targets') " />
 </Project>
