@@ -636,6 +636,7 @@ namespace Xamarin.Android.Tools.Bytecode
 					method.KotlinExtension = !IsInlineClassMember (method) && IsStaticExtension (method, receiver);
 					if (method.KotlinExtension) {
 						method.KotlinExtensionReceiverType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+						method.KotlinExtensionProperty = metadata.Name;
 					} else {
 						receiver_parameter.KotlinType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
 					}

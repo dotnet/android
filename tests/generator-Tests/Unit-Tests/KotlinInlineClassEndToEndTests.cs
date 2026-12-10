@@ -432,9 +432,9 @@ namespace generatortests
 		// Drive the parsed api.xml through XmlApiImporter + Validate + the
 		// JavaInteropCodeGenerator to produce the C# binding text.
 		// Returns a tuple rather than using `out`: MSTest.SourceGeneration rejects `out` parameters on members of test classes (AOTSG0005).
-		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null, bool includeFunctionalInterfaceAdapters = false)
+		internal static (string Output, List<GenBase> Gens) GenerateCSharp (string apiXml, bool nullableReferenceTypes = false, bool defaultInterfaceMethods = false, bool useGlobal = false, IEnumerable<string> shippedApi = null, bool includeFunctionalInterfaceAdapters = false, bool extensionMembers = false)
 		{
-			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal };
+			var options = new CodeGenerationOptions { SupportNullableReferenceTypes = nullableReferenceTypes, SupportDefaultInterfaceMethods = defaultInterfaceMethods, UseGlobal = useGlobal, SupportExtensionMembers = extensionMembers };
 			if (shippedApi != null)
 				options.CompatibilityApi = new ShippedApi (shippedApi);
 			var sb = new System.Text.StringBuilder ();

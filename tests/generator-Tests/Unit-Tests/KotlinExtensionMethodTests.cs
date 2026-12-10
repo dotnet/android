@@ -108,6 +108,56 @@ namespace generatortests
 			KotlinInlineClassEndToEndTests.AssertCompiles (output, "Xat.Bytecode.Tests");
 		}
 
+		[TestMethod]
+		public void GeneratesExtensionProperties ()
+		{
+			var api = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class");
+			const string Owner = "Xat.Bytecode.Tests.ExtensionPropertiesKt";
+			const string Target = "Xat.Bytecode.Tests.PropertyTarget";
+
+			// C# 13 and earlier have no extension properties, so only the accessor methods exist.
+			var methodsOnly = KotlinInlineClassEndToEndTests.GenerateCSharp (api, nullableReferenceTypes: true).Output;
+			Assert.Contains ($"public static string GetLabel (this {Target} obj)", methodsOnly);
+			Assert.DoesNotContain ("extension (", methodsOnly);
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, nullableReferenceTypes: true, extensionMembers: true).Output;
+			Assert.Contains ($"public static string GetLabel (this {Target} obj)", output);
+			Assert.Contains ($"extension ({Target} obj) {{", output);
+			Assert.Contains ("public string Label {", output);
+			Assert.Contains ($"get {{ return {Owner}.GetLabel (obj!); }}", output);
+			Assert.Contains ($"set {{ {Owner}.SetLabel (obj!, value!); }}", output);
+			Assert.Contains ($"extension ({Target}? obj) {{", output);
+			Assert.Contains ("extension (Xat.Bytecode.Tests.IPropertyShape obj) {", output);
+			Assert.Contains ("extension (Xat.Bytecode.Tests.MyColor obj) {", output);
+			Assert.Contains ("extension (uint obj) {", output);
+
+			// The `Count ()` extension method and the `Shadowed` member keep their names; a generic receiver keeps only the methods.
+			Assert.DoesNotContain ($"get {{ return {Owner}.GetCount", output);
+			Assert.DoesNotContain ($"get {{ return {Owner}.GetShadowed", output);
+			Assert.DoesNotContain ("Second {", output);
+			// `PropertyTarget.empty` and `PropertyTarget?.isEmpty` have the same CLR receiver and name; CS9326 forbids `PropertyTarget`.
+			Assert.DoesNotContain ("public bool Empty {", output);
+			Assert.DoesNotContain ("public int PropertyTarget {", output);
+			// `private set` gives a read-only property.
+			Assert.DoesNotContain (".SetTitle (obj", output);
+			// Only the deprecated setter is obsolete.
+			Assert.Contains ("[global::System.Obsolete (@\"Use label\", error: true)]\n\t\t\tset {", output.Replace ("\r\n", "\n"));
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
+				public class ExtensionPropertyCalls {
+					public string Read (PropertyTarget target, PropertyTarget? maybe, IPropertyShape shape, MyColor color, uint number) =>
+						$"{target.Label}{target.Size}{target.Enabled}{target.Title}{maybe.NameOrEmpty}{shape.Area}{color.Brightness}{number.UnsignedText}";
+					public void Write (PropertyTarget target, uint number)
+					{
+						target.Label = "label";
+						target.Enabled = false;
+						number.UnsignedText = "text";
+						target.SetLabel (target.GetLabel ());
+					}
+				}
+				""", "Xat.Bytecode.Tests");
+		}
+
 		static string BuildApiXml () =>
 			KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionsKt.class", "ExtensionTarget.class", "ExtensionsKtExtensions.class", "MyColor.class");
 	}

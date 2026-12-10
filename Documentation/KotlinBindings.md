@@ -26,6 +26,7 @@ features add new members next to them.
 | [Data classes](#data-classes) | `Deconstruct` | |
 | [Operator functions](#operator-functions) | C# operators and indexers | |
 | [Extension functions](#extension-functions) | C# extension methods | |
+| [Extension properties](#extension-properties) | C# 14 extension properties | `LangVersion` 14 or later |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
@@ -1180,13 +1181,141 @@ Other rules:
   * A nullable receiver (`fun Greeter?.nameOrEmpty()`) can be called on a
     `null` value.
   * Extension properties (`var Greeter.label: String`) become `GetLabel ()`
-    and `SetLabel (value)` extension methods.
+    and `SetLabel (value)` extension methods. With C# 14 or later, they also
+    become [extension properties](#extension-properties).
   * Value-class receivers use the struct: `new Meters (2).Doubled ()`.
   * Unsigned receivers use the unsigned C# type, for example
     `uint.MaxValue.DescribeUnsigned ()`. The existing signed static methods
     stay.
   * `suspend` extension functions also get `*Async` extension methods.
   * Generic facade classes and non-public functions get no extension methods.
+
+## Extension properties
+
+A Kotlin extension property becomes a C# 14 extension property, so callers can
+use the same syntax as in Kotlin:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+// Greeters.kt
+@file:JvmName("Greeters")
+
+package net.dot.android.test.kotlin
+
+class Greeter(val name: String) {
+    var tag: String = ""
+}
+
+var Greeter.label: String
+    get() = tag
+    set(value) {
+        tag = value
+    }
+
+// ExtensionProperties.kt
+@file:JvmName("ExtensionProperties")
+
+package net.dot.android.test.kotlin
+
+val Greeter?.isAnonymous: Boolean
+    get() = this == null
+
+fun example(greeter: Greeter) {
+    greeter.label = "label"
+    println(greeter.label)
+}
+```
+
+</td><td>
+
+```csharp
+using System;
+using Net.Dot.Android.Test.Kotlin;
+
+var greeter = new Greeter ("Kotlin");
+greeter.Label = "label";
+Console.WriteLine (greeter.Label);
+
+Greeter? nobody = null;
+Console.WriteLine (nobody.Anonymous);  // True
+```
+
+</td></tr>
+</table>
+
+The generator adds `extension` blocks to the `<Facade>Extensions` class. The
+`GetLabel ()` and `SetLabel ()` extension methods stay, so existing code still
+compiles. This is the generated code for the test library
+(`tests/Mono.Android-Tests.Gradle`), with other members removed. That project
+does not enable nullable reference types; with `<Nullable>enable</Nullable>`,
+a nullable receiver gets its own `extension (Greeter? obj)` block.
+
+```csharp
+public static partial class GreetersExtensions {
+	public static string GetLabel (this global::Net.Dot.Android.Test.Kotlin.Greeter obj)
+	{
+		return global::Net.Dot.Android.Test.Kotlin.Greeters.GetLabel (obj);
+	}
+
+	public static void SetLabel (this global::Net.Dot.Android.Test.Kotlin.Greeter obj, string value)
+	{
+		global::Net.Dot.Android.Test.Kotlin.Greeters.SetLabel (obj, value);
+	}
+
+	extension (global::Net.Dot.Android.Test.Kotlin.Greeter obj) {
+		public string Label {
+			get { return global::Net.Dot.Android.Test.Kotlin.Greeters.GetLabel (obj); }
+			set { global::Net.Dot.Android.Test.Kotlin.Greeters.SetLabel (obj, value); }
+		}
+	}
+}
+
+public static partial class ExtensionPropertiesExtensions {
+	public static bool IsAnonymous (this global::Net.Dot.Android.Test.Kotlin.Greeter obj)
+	{
+		return global::Net.Dot.Android.Test.Kotlin.ExtensionProperties.IsAnonymous (obj);
+	}
+
+	extension (global::Net.Dot.Android.Test.Kotlin.Greeter obj) {
+		public bool Anonymous {
+			get { return global::Net.Dot.Android.Test.Kotlin.ExtensionProperties.IsAnonymous (obj); }
+		}
+	}
+}
+```
+
+Rules:
+
+  * C# 14 is necessary. The binding project uses its `$(LangVersion)`. The
+    default for .NET 10 and later is C# 14 or later. With an earlier
+    `$(LangVersion)`, the binding has only the extension methods.
+  * A `val` property, or a `var` property with a `private set`, is read-only.
+  * A Boolean property named `isAnonymous` becomes `Anonymous`, because the
+    `IsAnonymous ()` extension method already uses that name. This is also how
+    Java `isEnabled ()` and `setEnabled ()` become `Enabled`.
+  * Nullable, interface, value-class and unsigned receivers are supported.
+  * There is no extension property when:
+      * The receiver is generic, for example `val <T> List<T>.second: T`.
+      * The receiver type has a member with the same name, because the member
+        hides the extension.
+      * The class has an extension method with the same name, for example
+        `fun Greeter.count()` and `val Greeter.count`. C# cannot select one
+        of the two. The generator checks only the same file facade: if another
+        file in the package has `fun Greeter.count()`, `greeter.Count` gives
+        error CS9339. Use the `GetCount ()` method or the static method on
+        the facade instead.
+      * Two properties have the same name and receiver type in C#, for
+        example `val Box<String>.item` and `val Box<Int>.item`, or
+        `val Greeter.empty` and `val Greeter?.isEmpty`.
+      * The name is the same as the receiver type name, for example
+        `val Greeter.greeter` (error CS9326).
+  * The `propertyName` metadata attribute on the getter renames the property.
+    An empty `propertyName` removes it.
+  * `[Obsolete]` and `[Experimental]` on only the getter or only the setter go
+    on that accessor.
 
 ## Companion objects
 
