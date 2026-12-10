@@ -134,7 +134,7 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
 + XA1017: No longer emitted by current SDKs.
-+ XA1018: Specified AndroidManifest file does not exist: {file}.
++ [XA1018](xa1018.md): Specified AndroidManifest file does not exist: {file}.
 + XA1019: No longer emitted by current SDKs.
 + XA1020: At least one Java library is required for binding. Check that a Java library is included in the project and has the appropriate build action: 'LibraryProjectZip' (for AAR or ZIP), 'EmbeddedJar', 'InputJar' (for JAR), or 'LibraryProjectProperties' (project.properties).
 + XA1021: No longer emitted by current SDKs.
