@@ -656,12 +656,7 @@ namespace Java.Interop {
 			{ typeof (long),   value => ToLocalJniHandle ((long) value) },
 			{ typeof (float),  value => ToLocalJniHandle ((float) value) },
 			{ typeof (double), value => ToLocalJniHandle ((double) value) },
-			{ typeof (string), value => {
-				if (value == null)
-					return IntPtr.Zero;
-				using (var v = new Java.Lang.String (value.ToString ()!))
-					return JNIEnv.ToLocalJniHandle (v);
-			} },
+			{ typeof (string), value => JNIEnv.NewString ((string) value) },
 			{ typeof (Array), value => {
 				return JNIEnv.NewArray ((Array) value);
 			} },
