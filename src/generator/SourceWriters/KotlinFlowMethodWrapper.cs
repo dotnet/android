@@ -16,6 +16,7 @@ namespace generator.SourceWriters
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!type.ContainsName (GetName (method, property)) &&
+			!type.Fields.Any (f => f.Name == GetName (method, property)) &&
 			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase result &&
 			(method.KotlinChannelElementType != null
 				? IsChannel (result) && KotlinCoroutinesHelper.IsChannelSupported (opt)

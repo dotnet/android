@@ -52,6 +52,8 @@ namespace generatortests
 			Assert.Contains ("IAsyncEnumerable<global::Java.Lang.Object> GenericAsAsyncEnumerable", output);
 			Assert.Contains ("IAsyncEnumerable<global::Java.Lang.Object> ProjectedAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableAsAsyncEnumerable", output);
+			Assert.Contains ("EventsAsAsyncEnumerable", output);
+			Assert.DoesNotContain ("IAsyncEnumerable<int> EventsAsAsyncEnumerable", output);
 		}
 	}
 }
