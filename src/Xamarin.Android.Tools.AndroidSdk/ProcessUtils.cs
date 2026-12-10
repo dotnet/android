@@ -124,55 +124,26 @@ namespace Xamarin.Android.Tools
 		/// <summary>
 		/// Executes an Android Sdk tool and returns a result. The result is based on a function of the command output.
 		/// </summary>
-		public static Task<TResult> ExecuteToolAsync<TResult> (string exe, Func<string, TResult> result, CancellationToken token, Action<Process>? onStarted = null)
+		public static async Task<TResult> ExecuteToolAsync<TResult> (string exe, Func<string, TResult> result, CancellationToken token, Action<Process>? onStarted = null)
 		{
-			var tcs = new TaskCompletionSource<TResult> ();
+			using var log = new StringWriter ();
+			using var error = new StringWriter ();
+			var psi = new ProcessStartInfo (exe) {
+				CreateNoWindow = true,
+				RedirectStandardInput = onStarted != null,
+			};
 
-			var log = new StringWriter ();
-			var error = new StringWriter ();
+			int exitCode = await StartProcess (psi, log, error, token, null, onStarted).ConfigureAwait (false);
+			if (exitCode == 0) {
+#pragma warning disable CS8603 // A null converter has historically returned default(TResult).
+				return result != null ? result (log.ToString ()) : default;
+#pragma warning restore CS8603
+			}
 
-			var psi = new ProcessStartInfo (exe);
-			psi.CreateNoWindow = true;
-			psi.RedirectStandardInput = onStarted != null;
-
-			var processTask = ProcessUtils.StartProcess (psi, log, error, token, null, onStarted);
-			var exeName = Path.GetFileName (exe);
-
-			processTask.ContinueWith (t => {
-				var output = log.ToString ();
-				var errorOutput = error.ToString ();
-				log.Dispose ();
-				error.Dispose ();
-
-				if (t.IsCanceled) {
-					tcs.TrySetCanceled ();
-					return;
-				}
-
-				if (t.IsFaulted) {
-					tcs.TrySetException (t.Exception?.Flatten ()?.InnerException ?? t.Exception!);
-					return;
-				}
-
-				if (t.Result == 0) {
-					try {
-#pragma warning disable CS8604 // A null converter has historically returned default(TResult).
-						tcs.TrySetResult (result != null ? result (output) : default);
-#pragma warning restore CS8604
-					} catch (Exception ex) {
-						tcs.TrySetException (ex);
-					}
-				} else {
-					var errorMessage = !string.IsNullOrEmpty (errorOutput) ? errorOutput : output;
-					errorMessage = string.IsNullOrEmpty (errorMessage)
-						? $"`{exeName}` returned non-zero exit code"
-						: $"{t.Result} : {errorMessage}";
-
-					tcs.TrySetException (new InvalidOperationException (errorMessage));
-				}
-			}, TaskContinuationOptions.ExecuteSynchronously);
-
-			return tcs.Task;
+			var message = error.GetStringBuilder ().Length > 0 ? error.ToString () : log.ToString ();
+			throw new InvalidOperationException (string.IsNullOrEmpty (message)
+				? $"`{Path.GetFileName (exe)}` returned non-zero exit code"
+				: $"{exitCode} : {message}");
 		}
 
 		internal static void Exec (ProcessStartInfo processStartInfo, DataReceivedEventHandler output, bool includeStderr = true)

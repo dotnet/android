@@ -198,21 +198,20 @@ namespace Microsoft.Android.Tasks
 
 		private void Aapt2DaemonStart ()
 		{
-			Process? aapt2 = StartAapt2Daemon ();
+			Process? aapt2 = null;
 			try {
 				foreach (var job in pendingJobs.GetConsumingEnumerable (tcs.Token)) {
 					Interlocked.Add (ref jobsRunning, 1);
 					bool errored = false;
-					bool jobStarted = false;
+					Process? activeProcess = null;
 					try {
 						tcs.Token.ThrowIfCancellationRequested ();
 						job.Token.ThrowIfCancellationRequested ();
-						if (aapt2 == null || aapt2.HasExited) {
-							aapt2?.Dispose ();
-							aapt2 = StartAapt2Daemon ();
+						if (aapt2?.HasExited == true) {
+							aapt2.Dispose ();
+							aapt2 = null;
 						}
-						var process = aapt2;
-						jobStarted = true;
+						var process = activeProcess = aapt2 ??= StartAapt2Daemon ();
 						int stopRequested = 0;
 						Action stopProcess = () => {
 							if (Interlocked.Exchange (ref stopRequested, 1) == 0)
@@ -250,8 +249,7 @@ namespace Microsoft.Android.Tasks
 						}
 						tcs.Token.ThrowIfCancellationRequested ();
 						job.Token.ThrowIfCancellationRequested ();
-						if (!completed)
-							errored = true;
+						errored |= !completed;
 						//now processed the output we queued up
 						while (stdError.Count > 0) {
 							line = stdError.Dequeue ();
@@ -272,14 +270,14 @@ namespace Microsoft.Android.Tasks
 					} catch (Exception ex) {
 						errored = true;
 						job.Output.Add (new OutputLine (ex.Message, stdError: true, errored: errored, job.JobId));
-						if (jobStarted && aapt2 != null) {
+						if (activeProcess != null) {
 							try {
-								StopProcess (aapt2);
-								aapt2.WaitForExit ();
+								StopProcess (activeProcess);
+								activeProcess.WaitForExit ();
 							} catch (Exception cleanupException) {
 								job.Output.Add (new OutputLine (cleanupException.Message, stdError: true, errored: true, job.JobId));
 							} finally {
-								aapt2.Dispose ();
+								activeProcess.Dispose ();
 								aapt2 = null;
 							}
 						}
@@ -292,9 +290,10 @@ namespace Microsoft.Android.Tasks
 				// Ignore this error. It occurs when the Task is cancelled.
 			} finally {
 				if (aapt2 != null) {
+					using var process = aapt2;
 					try {
-						aapt2.StandardInput.WriteLine ("quit");
-						aapt2.StandardInput.WriteLine ();
+						process.StandardInput.WriteLine ("quit");
+						process.StandardInput.WriteLine ();
 					} catch (IOException) {
 						// Ignore this error. It occurs when the Build it cancelled.
 						try {
@@ -304,11 +303,10 @@ namespace Microsoft.Android.Tasks
 							// collected.
 						}
 					}
-					if (!aapt2.WaitForExit (TimeSpan.FromSeconds (5))) {
-						StopProcess (aapt2);
-						aapt2.WaitForExit ();
+					if (!process.WaitForExit (TimeSpan.FromSeconds (5))) {
+						StopProcess (process);
+						process.WaitForExit ();
 					}
-					aapt2.Dispose ();
 				}
 			}
 		}

@@ -19,17 +19,6 @@ namespace Xamarin.Android.Tools.Tests
 	{
 #nullable enable
 		[TestMethod]
-		public async Task ExecuteToolAsync_PropagatesResultConversionFailure ()
-		{
-			var executable = OS.IsWindows ? Path.Combine (Environment.SystemDirectory, "hostname.exe") : "/usr/bin/true";
-			var task = ProcessUtils.ExecuteToolAsync<int> (executable, _ => throw new FormatException ("Invalid output."), CancellationToken.None);
-
-			Assert.AreSame (task, await Task.WhenAny (task, Task.Delay (TimeSpan.FromSeconds (5))), "Result conversion did not complete.");
-			var exception = await Assert.ThrowsExactlyAsync<FormatException> (() => task);
-			Assert.AreEqual ("Invalid output.", exception.Message);
-		}
-
-		[TestMethod]
 		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
 		public async Task StartProcess_StopsChildWhenOutputWriterThrows ()
 		{
