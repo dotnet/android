@@ -37,7 +37,11 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, klass, opt);
 
 			var owner = opt.GetOutputName (klass.FullName);
+			// C# 14: `var Foo.label` becomes `foo.Label` instead of `foo.GetLabel ()` and `foo.SetLabel ()`.
+			var propertyAccessors = opt.SupportExtensionMembers ? AddExtensionProperties (klass, opt, owner, unsignedReceivers) : new HashSet<Method> ();
 			foreach (var method in GetMethods (klass)) {
+				if (propertyAccessors.Contains (method))
+					continue;
 				var binding = method;
 				var targetName = method.AdjustedName;
 				if (unsignedReceivers != null && unsignedReceivers.TryGetValue (method, out var helper)) {
@@ -49,18 +53,16 @@ namespace generator.SourceWriters
 				if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (binding, opt, null, owner, targetName, method.Visibility));
 			}
-
-			if (opt.SupportExtensionMembers)
-				AddExtensionProperties (klass, opt, owner, unsignedReceivers);
 		}
 
-		// C# 14: `var Foo.label` also becomes `foo.Label`, next to `GetLabel ()` and `SetLabel ()`.
-		void AddExtensionProperties (ClassGen klass, CodeGenerationOptions opt, string owner, IReadOnlyDictionary<Method, (Method Method, string Name)> unsignedReceivers)
+		// Returns the accessor methods that became properties.
+		HashSet<Method> AddExtensionProperties (ClassGen klass, CodeGenerationOptions opt, string owner, IReadOnlyDictionary<Method, (Method Method, string Name)> unsignedReceivers)
 		{
 			(Method Method, string Name) Binding (Method method) =>
 				unsignedReceivers != null && unsignedReceivers.TryGetValue (method, out var helper) ? helper : (method, method.AdjustedName);
 
-			var accessors = GetMethods (klass)
+			var methods = GetMethods (klass).ToList ();
+			var accessors = methods
 				.Where (m => m.KotlinExtensionProperty != null && (m.GenericArguments == null || m.GenericArguments.Count == 0))
 				.ToList ();
 			// `Foo` and `Foo?` receivers are the same CLR type, so they share the property names.
@@ -70,44 +72,49 @@ namespace generator.SourceWriters
 				var t = opt.GetTypeReferenceName (p);
 				return p.IsKotlinInlineClass ? t : t.TrimEnd ('?');
 			}
-			string PropertyName (Method getter)
-			{
-				if (getter.PropertyNameOverride != null)
-					return getter.PropertyNameOverride;
-				var name = StringRocks.MemberToPascalCase (getter.KotlinExtensionProperty);
-				// Like Java `isEnabled ()` getters, `val Foo.isEnabled` is `Enabled`; the `IsEnabled ()` method already exists.
-				return name.Length > 2 && name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (name [2]) ? name.Substring (2) : name;
-			}
 
 			// Skip a name that two getters on the same CLR receiver use, for example
-			// `val Box<String>.item` and `val Box<Int>.item`, or `val Foo.isEmpty` and `val Foo?.empty`.
+			// `val Box<String>.item` and `val Box<Int>.item`.
 			var getters = accessors.Where (m => !m.IsVoid && m.Parameters.Count == 1)
-				.GroupBy (m => (Key: ReceiverKey (m), Name: PropertyName (m)))
+				.GroupBy (m => (Key: ReceiverKey (m), Name: m.PropertyNameOverride ?? StringRocks.MemberToPascalCase (m.KotlinExtensionProperty)))
 				.Where (g => g.Count () == 1)
 				.Select (g => (Getter: g.Single (), g.Key.Key, g.Key.Name));
-			var blocks = new Dictionary<string, ExtensionBlock> ();
+			var candidates = new List<(Method Getter, Method Setter, string Name)> ();
 
 			foreach (var (getter, key, name) in getters) {
-				var get = Binding (getter);
-				var receiver = opt.GetTypeReferenceName (get.Method.Parameters [0]);
-				var type = opt.GetTypeReferenceName (getter.RetVal);
-				if (!IsIdentifier (name) || name == Name || name == ExtendedTypeName (key) ||
-						Methods.Any (m => m.Name == name || m.Name == "get_" + name || m.Name == "set_" + name) ||
-						HasMember (get.Method.Parameters [0], name))
+				if (!IsIdentifier (name) || name == Name || name == ExtendedTypeName (key) || HasMember (Binding (getter).Method.Parameters [0], name))
 					continue;
-
-				if (!blocks.TryGetValue (receiver, out var block)) {
-					blocks.Add (receiver, block = new ExtensionBlock (receiver));
-					NestedTypes.Add (block);
-				}
-
+				var type = opt.GetTypeReferenceName (getter.RetVal);
 				var setters = accessors.Where (m => m.IsVoid && m.Parameters.Count == 2 &&
 					m.KotlinExtensionProperty == getter.KotlinExtensionProperty && ReceiverKey (m) == key &&
 					(m.PropertyNameOverride == null || m.PropertyNameOverride == getter.PropertyNameOverride) &&
 					opt.GetTypeReferenceName (m.Parameters [1]) == type).ToList ();
-				var setter = setters.Count == 1 ? setters [0] : null;
+				candidates.Add ((getter, setters.Count == 1 ? setters [0] : null, name));
+			}
+
+			// The accessors of a property are not extension methods, so only the other
+			// methods, and their `*Async` wrappers, can clash with its name. A removed
+			// property makes its accessors extension methods again, so repeat.
+			bool Clashes (string method, string property) =>
+				method == property || method == "get_" + property || method == "set_" + property;
+			HashSet<Method> used;
+			do {
+				used = new HashSet<Method> (candidates.SelectMany (c => new [] { c.Getter, c.Setter }).Where (m => m != null));
+			} while (candidates.RemoveAll (c => methods.Any (m => !used.Contains (m) &&
+				(Clashes (m.AdjustedName, c.Name) || (KotlinSuspendMethodWrapper.ShouldGenerate (m, klass, opt) && Clashes (m.AdjustedName + "Async", c.Name))))) > 0);
+
+			var blocks = new Dictionary<string, ExtensionBlock> ();
+			foreach (var (getter, setter, name) in candidates) {
+				var get = Binding (getter);
+				var receiver = opt.GetTypeReferenceName (get.Method.Parameters [0]);
+				if (!blocks.TryGetValue (receiver, out var block)) {
+					blocks.Add (receiver, block = new ExtensionBlock (receiver));
+					NestedTypes.Add (block);
+				}
+				var type = opt.GetTypeReferenceName (getter.RetVal);
 				block.Properties.Add (new ExtensionProperty (klass, name, type, owner, getter, get, setter, setter == null ? default : Binding (setter), opt));
 			}
+			return used;
 		}
 
 		static bool IsIdentifier (string name) =>

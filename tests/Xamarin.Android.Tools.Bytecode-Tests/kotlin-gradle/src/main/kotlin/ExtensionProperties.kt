@@ -19,7 +19,8 @@ var PropertyTarget.title: String
     private set(value) {}
 val PropertyTarget.empty: Boolean
     get() = false
-val PropertyTarget?.isEmpty: Boolean
+@get:JvmName("getNullableEmpty")
+val PropertyTarget?.empty: Boolean
     get() = false
 val PropertyTarget.propertyTarget: Int
     get() = 0
@@ -27,6 +28,10 @@ val PropertyTarget?.nameOrEmpty: String
     get() = ""
 val PropertyShape.area: Int
     get() = 0
+val PropertyShape.isReady: Boolean
+    get() = true
+val PropertyTarget.isReady: Boolean
+    get() = true
 val MyColor.brightness: Int
     get() = 0
 var UInt.unsignedText: String

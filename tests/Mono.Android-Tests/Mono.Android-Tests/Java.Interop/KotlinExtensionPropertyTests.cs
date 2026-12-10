@@ -17,7 +17,7 @@ namespace Java.InteropTests {
 			var greeter = new Greeter ("Kotlin");
 			greeter.Label = "label";
 			Assert.AreEqual ("label", greeter.Label);
-			Assert.AreEqual ("label", greeter.GetLabel ());
+			Assert.AreEqual ("label", Greeters.GetLabel (greeter));
 		}
 
 		[TestMethod]
@@ -30,8 +30,8 @@ namespace Java.InteropTests {
 		public void NullableReceiver ()
 		{
 			Greeter? greeter = null;
-			Assert.IsTrue (greeter.Anonymous);
-			Assert.IsFalse (new Greeter ("Kotlin").Anonymous);
+			Assert.IsTrue (greeter.IsAnonymous);
+			Assert.IsFalse (new Greeter ("Kotlin").IsAnonymous);
 		}
 
 		[TestMethod]
@@ -45,6 +45,7 @@ namespace Java.InteropTests {
 		{
 			uint.MaxValue.UnsignedLabel = "label";
 			Assert.AreEqual ("4294967295", uint.MaxValue.UnsignedLabel);
+			Assert.AreEqual ("4294967295", Greeters.GetUnsignedLabel (-1));
 		}
 	}
 }

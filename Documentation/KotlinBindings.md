@@ -1240,31 +1240,23 @@ greeter.Label = "label";
 Console.WriteLine (greeter.Label);
 
 Greeter? nobody = null;
-Console.WriteLine (nobody.Anonymous);  // True
+Console.WriteLine (nobody.IsAnonymous);  // True
 ```
 
 </td></tr>
 </table>
 
 The generator adds `extension` blocks to the `<Facade>Extensions` class. The
-`GetLabel ()` and `SetLabel ()` extension methods stay, so existing code still
-compiles. This is the generated code for the test library
+property replaces the `GetLabel ()` and `SetLabel ()` extension methods, in
+the same way as a Java `getFoo ()` method becomes a `Foo` property. The static
+methods on the facade class, for example `Greeters.GetLabel (greeter)`, stay.
+This is the generated code for the test library
 (`tests/Mono.Android-Tests.Gradle`), with other members removed. That project
 does not enable nullable reference types; with `<Nullable>enable</Nullable>`,
 a nullable receiver gets its own `extension (Greeter? obj)` block.
 
 ```csharp
 public static partial class GreetersExtensions {
-	public static string GetLabel (this global::Net.Dot.Android.Test.Kotlin.Greeter obj)
-	{
-		return global::Net.Dot.Android.Test.Kotlin.Greeters.GetLabel (obj);
-	}
-
-	public static void SetLabel (this global::Net.Dot.Android.Test.Kotlin.Greeter obj, string value)
-	{
-		global::Net.Dot.Android.Test.Kotlin.Greeters.SetLabel (obj, value);
-	}
-
 	extension (global::Net.Dot.Android.Test.Kotlin.Greeter obj) {
 		public string Label {
 			get { return global::Net.Dot.Android.Test.Kotlin.Greeters.GetLabel (obj); }
@@ -1274,13 +1266,8 @@ public static partial class GreetersExtensions {
 }
 
 public static partial class ExtensionPropertiesExtensions {
-	public static bool IsAnonymous (this global::Net.Dot.Android.Test.Kotlin.Greeter obj)
-	{
-		return global::Net.Dot.Android.Test.Kotlin.ExtensionProperties.IsAnonymous (obj);
-	}
-
 	extension (global::Net.Dot.Android.Test.Kotlin.Greeter obj) {
-		public bool Anonymous {
+		public bool IsAnonymous {
 			get { return global::Net.Dot.Android.Test.Kotlin.ExtensionProperties.IsAnonymous (obj); }
 		}
 	}
@@ -1291,13 +1278,13 @@ Rules:
 
   * C# 14 is necessary. The binding project uses its `$(LangVersion)`. The
     default for .NET 10 and later is C# 14 or later. With an earlier
-    `$(LangVersion)`, the binding has only the extension methods.
+    `$(LangVersion)`, the binding has `GetLabel ()` and `SetLabel (value)`
+    extension methods instead.
+  * The C# name is the Kotlin name in Pascal case: `label` becomes `Label`,
+    and `isAnonymous` becomes `IsAnonymous`.
   * A `val` property, or a `var` property with a `private set`, is read-only.
-  * A Boolean property named `isAnonymous` becomes `Anonymous`, because the
-    `IsAnonymous ()` extension method already uses that name. This is also how
-    Java `isEnabled ()` and `setEnabled ()` become `Enabled`.
   * Nullable, interface, value-class and unsigned receivers are supported.
-  * There is no extension property when:
+  * There is no extension property, only the extension methods, when:
       * The receiver is generic, for example `val <T> List<T>.second: T`.
       * The receiver type has a member with the same name, because the member
         hides the extension.
@@ -1305,11 +1292,10 @@ Rules:
         `fun Greeter.count()` and `val Greeter.count`. C# cannot select one
         of the two. The generator checks only the same file facade: if another
         file in the package has `fun Greeter.count()`, `greeter.Count` gives
-        error CS9339. Use the `GetCount ()` method or the static method on
-        the facade instead.
+        error CS9339. Use the static method on the facade instead.
       * Two properties have the same name and receiver type in C#, for
         example `val Box<String>.item` and `val Box<Int>.item`, or
-        `val Greeter.empty` and `val Greeter?.isEmpty`.
+        `val Greeter.empty` and `val Greeter?.empty`.
       * The name is the same as the receiver type name, for example
         `val Greeter.greeter` (error CS9326).
   * The `propertyName` metadata attribute on the getter renames the property.

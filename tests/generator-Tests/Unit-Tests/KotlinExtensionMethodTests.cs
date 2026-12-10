@@ -121,11 +121,14 @@ namespace generatortests
 			Assert.DoesNotContain ("extension (", methodsOnly);
 
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, nullableReferenceTypes: true, extensionMembers: true).Output;
-			Assert.Contains ($"public static string GetLabel (this {Target} obj)", output);
+			// The property replaces the `GetLabel ()` and `SetLabel ()` extension methods.
+			Assert.DoesNotContain ("GetLabel (this", output);
+			Assert.DoesNotContain ("SetLabel (this", output);
 			Assert.Contains ($"extension ({Target} obj) {{", output);
 			Assert.Contains ("public string Label {", output);
 			Assert.Contains ($"get {{ return {Owner}.GetLabel (obj!); }}", output);
 			Assert.Contains ($"set {{ {Owner}.SetLabel (obj!, value!); }}", output);
+			Assert.Contains ("public bool IsEnabled {", output);
 			Assert.Contains ($"extension ({Target}? obj) {{", output);
 			Assert.Contains ("extension (Xat.Bytecode.Tests.IPropertyShape obj) {", output);
 			Assert.Contains ("extension (Xat.Bytecode.Tests.MyColor obj) {", output);
@@ -135,8 +138,9 @@ namespace generatortests
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetCount", output);
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetShadowed", output);
 			Assert.DoesNotContain ("Second {", output);
-			// `PropertyTarget.empty` and `PropertyTarget?.isEmpty` have the same CLR receiver and name; CS9326 forbids `PropertyTarget`.
+			// `PropertyTarget.empty` and `PropertyTarget?.empty` have the same CLR receiver; CS9326 forbids `PropertyTarget`.
 			Assert.DoesNotContain ("public bool Empty {", output);
+			Assert.Contains ($"public static bool GetEmpty (this {Target} obj)", output);
 			Assert.DoesNotContain ("public int PropertyTarget {", output);
 			// `private set` gives a read-only property.
 			Assert.DoesNotContain (".SetTitle (obj", output);
@@ -146,13 +150,14 @@ namespace generatortests
 			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
 				public class ExtensionPropertyCalls {
 					public string Read (PropertyTarget target, PropertyTarget? maybe, IPropertyShape shape, MyColor color, uint number) =>
-						$"{target.Label}{target.Size}{target.Enabled}{target.Title}{maybe.NameOrEmpty}{shape.Area}{color.Brightness}{number.UnsignedText}";
+						$"{target.Label}{target.Size}{target.IsEnabled}{target.Title}{maybe.NameOrEmpty}{shape.Area}{color.Brightness}{number.UnsignedText}{target.IsReady}{shape.IsReady}";
 					public void Write (PropertyTarget target, uint number)
 					{
 						target.Label = "label";
-						target.Enabled = false;
+						target.IsEnabled = false;
 						number.UnsignedText = "text";
-						target.SetLabel (target.GetLabel ());
+						ExtensionPropertiesKt.SetLabel (target, ExtensionPropertiesKt.GetLabel (target));
+						target.GetCount ();
 					}
 				}
 				""", "Xat.Bytecode.Tests");

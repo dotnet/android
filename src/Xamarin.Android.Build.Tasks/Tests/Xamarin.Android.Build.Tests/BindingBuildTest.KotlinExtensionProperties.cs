@@ -37,8 +37,8 @@ namespace Xamarin.Android.Build.Tests
 
 							static class Usage
 							{
-								static bool Property (ICoroutineScope scope) => scope.Active;
-								static bool Method (ICoroutineScope scope) => scope.IsActive ();
+								static bool Property (ICoroutineScope scope) => scope.IsActive;
+								static bool Method (ICoroutineScope scope) => CoroutineScopeKt.IsActive (scope);
 							}
 							""",
 					},
@@ -49,7 +49,9 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 
 			var cs_file = builder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Kotlinx.Coroutines.CoroutineScopeKt.cs"));
-			Assert.Contains ("extension (global::Kotlinx.Coroutines.ICoroutineScope obj) {", File.ReadAllText (cs_file));
+			var code = File.ReadAllText (cs_file);
+			Assert.Contains ("extension (global::Kotlinx.Coroutines.ICoroutineScope obj) {", code);
+			Assert.Contains ("public bool IsActive {", code);
 		}
 	}
 }
