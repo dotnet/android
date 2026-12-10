@@ -15,6 +15,8 @@ using namespace xamarin::android;
 
 namespace {
 #if defined (RELEASE)
+	ZSTD_DCtx *decompression_context = nullptr;
+
 	auto read_compressed_header (const uint8_t *data, uint32_t size, CompressedAssemblyHeader &header) noexcept -> bool
 	{
 		if (size < sizeof (header)) {
@@ -124,7 +126,13 @@ auto AssemblyStore::get_assembly_data (AssemblyStoreSingleAssemblyRuntimeData &e
 
 			const char *data_start = pointer_add<const char*>(e.image_data, sizeof(CompressedAssemblyHeader));
 			log_debugf (LOG_ASSEMBLY, "Decompressing assembly '%.*s' from the assembly store", static_cast<int>(name.length ()), name.data ());
-			size_t ret = ZSTD_decompress (data_buffer, cad.uncompressed_file_size, data_start, assembly_data_size);
+			if (decompression_context == nullptr) [[unlikely]] {
+				decompression_context = ZSTD_createDCtx ();
+				if (decompression_context == nullptr) [[unlikely]] {
+					Helpers::abort_application (LOG_ASSEMBLY, "Cannot create Zstd decompression context");
+				}
+			}
+			size_t ret = ZSTD_decompressDCtx (decompression_context, data_buffer, cad.uncompressed_file_size, data_start, assembly_data_size);
 
 			if (ZSTD_isError (ret)) {
 				Helpers::abort_applicationf (
