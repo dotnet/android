@@ -41,7 +41,7 @@ namespace MonoDroid.Generation
 
 		public string ArgsType { get; set; }
 
-		public bool IsKotlinFunInterface { get; set; }
+		public bool IsFunctionalInterface { get; set; }
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
