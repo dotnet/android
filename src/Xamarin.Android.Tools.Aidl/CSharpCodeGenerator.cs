@@ -222,8 +222,27 @@ namespace Xamarin.Android.Tools.Aidl
 				w.WriteLine ("}");
 		}
 
+		// Same rules as the Android SDK `aidl` tool.
+		static void ValidateTransactionIds (Interface type)
+		{
+			if (!type.Methods.Any (m => m.TransactionId.HasValue))
+				return;
+			if (type.Methods.Any (m => !m.TransactionId.HasValue))
+				throw new InvalidOperationException ($"Interface '{type.JavaName}': give a transaction ID to all methods or to no methods.");
+			const int MaxTransactionId = 0x00ffffff - 1; // LAST_CALL_TRANSACTION - FIRST_CALL_TRANSACTION
+			var seen = new HashSet<int> ();
+			foreach (var m in type.Methods) {
+				int id = m.TransactionId ?? 0;
+				if (id > MaxTransactionId)
+					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' is larger than {MaxTransactionId}.");
+				if (!seen.Add (id))
+					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' is used more than one time.");
+			}
+		}
+
 		public void GenerateCode (Interface type)
 		{
+			ValidateTransactionIds (type);
 			w.WriteLine ("\tpublic interface " + type.Name + " : global::Android.OS.IInterface");
 			w.WriteLine ("\t{");
 			foreach (var m in type.Methods)
@@ -391,7 +410,7 @@ namespace Xamarin.Android.Tools.Aidl
 			for (int i = 0; i < type.Methods.Length; i++) {
 				var method = type.Methods [i];
 				w.WriteLine (@"
-		internal const int Transaction{0} = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + {1};", method.Name, i);
+		internal const int Transaction{0} = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + {1};", method.Name, method.TransactionId ?? i);
 			}
 			foreach (var method in type.Methods)
 				w.WriteLine (@"

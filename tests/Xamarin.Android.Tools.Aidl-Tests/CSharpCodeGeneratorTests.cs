@@ -144,6 +144,37 @@ parcelable MyData;
 		}
 
 		[TestMethod]
+		public void TransactionIds ()
+		{
+			const string input = """
+				interface Test {
+					int add (int value1, int value2) = 2;
+					oneway void notify (int value) = 0;
+				}
+				""";
+			var compiler = new AidlCompiler ();
+			var results = compiler.Run (input, out var output);
+
+			Assert.IsEmpty (results.LogMessages);
+			Assert.IsNotNull (output);
+			Assert.Contains ("TransactionAdd = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + 2;", output);
+			Assert.Contains ("TransactionNotify = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + 0;", output);
+		}
+
+		[TestMethod]
+		public void TransactionIdsMustBeOnAllMethods ()
+		{
+			const string input = """
+				interface Test {
+					int add (int value1, int value2) = 2;
+					void notify (int value);
+				}
+				""";
+			var compiler = new AidlCompiler ();
+			Assert.ThrowsExactly<InvalidOperationException> (() => compiler.Run (input, out _));
+		}
+
+		[TestMethod]
 		public void ParseErrorIsReported ()
 		{
 			const string input = "this is not valid aidl @@@";
