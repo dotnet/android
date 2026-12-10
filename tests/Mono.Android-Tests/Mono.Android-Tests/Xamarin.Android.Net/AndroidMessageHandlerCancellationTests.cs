@@ -103,17 +103,15 @@ namespace Xamarin.Android.NetTests
 			try {
 				await WaitForSocketOperation (uploadServer.BodyStartedTask, uploadContent.DestinationWriteProbe, "write", sendTask,
 					uploadServer.ReleaseRequestBody, () => {
-						if (!uploadContent.DestinationWritePending)
-							return false;
-						cts.Cancel ();
-						return true;
+						return uploadContent.DestinationWritePending;
 					}).ConfigureAwait (false);
 			} catch {
-				cts.Cancel ();
 				uploadServer.ReleaseRequestBody ();
+				await CancelPromptly (cts, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
 				await ObserveReadTaskAfterRelease (sendTask).ConfigureAwait (false);
 				throw;
 			}
+			await CancelPromptly (cts, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
 			await AssertCanceledPromptly (sendTask, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
 		}
 
@@ -366,6 +364,17 @@ namespace Xamarin.Android.NetTests
 			} catch (Exception ex) {
 				Console.WriteLine ($"Exception after releasing stalled response body: {ex}");
 			}
+		}
+
+		static async Task CancelPromptly (CancellationTokenSource cts, Action releaseBody)
+		{
+			Task cancelTask = Task.Run (cts.Cancel);
+			var completed = await Task.WhenAny (cancelTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			if (completed != cancelTask) {
+				releaseBody ();
+				Assert.Fail ($"Cancellation callbacks did not finish within {PromptCancellationTimeoutMilliseconds}ms.");
+			}
+			await cancelTask.ConfigureAwait (false);
 		}
 
 		sealed class ObservingResponseHandler : DelegatingHandler

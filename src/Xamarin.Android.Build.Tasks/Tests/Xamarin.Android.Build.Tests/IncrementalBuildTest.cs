@@ -353,7 +353,7 @@ namespace Xamarin.Android.Build.Tests
 				replay.TaskStarted += (_, task) => tasks.Add (task.TaskName);
 				replay.Replay (binlog);
 				foreach (var task in new [] { "Csc", "Aapt2Compile", "Aapt2Link", "D8", "R8", "GenerateTrimmableTypeMap",
-					"BuildApk", "BuildAppBundle", "AndroidApkSigner", "AndroidSignPackage" }) {
+					"BuildArchive", "BuildAppBundle", "AndroidApkSigner", "AndroidSignPackage" }) {
 					Assert.IsFalse (tasks.Contains (task), $"An unchanged build should not execute {task}.");
 				}
 				Assert.AreSequenceEqual (hashes, packages.Select (HashFile).ToArray (), "An unchanged build should preserve package contents.");
