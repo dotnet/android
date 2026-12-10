@@ -10,9 +10,11 @@ namespace generator.SourceWriters
 {
 	public class InterfaceExtensionsClass : ClassWriter
 	{
+		internal static string GetName (InterfaceGen iface, string declaringTypeName) => $"{declaringTypeName}{iface.Name}Extensions";
+
 		public InterfaceExtensionsClass (InterfaceGen iface, string declaringTypeName, CodeGenerationOptions opt)
 		{
-			Name = $"{declaringTypeName}{iface.Name}Extensions";
+			Name = GetName (iface, declaringTypeName);
 
 			IsPublic = true;
 			IsStatic = true;
@@ -40,6 +42,8 @@ namespace generator.SourceWriters
 
 				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName, ownerType: iface));
+				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, iface.FullName));
 
 				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt, iface.FullName))
 					Methods.Add (overload);

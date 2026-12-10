@@ -128,6 +128,7 @@
     <Compile Include="Java.Interop\JavaFunctionalInterfaceTests.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
+    <Compile Include="Java.Interop\JavaOptionalTests.cs" />
     <Compile Include="Java.Interop\JavaRecordTests.cs" />
     <Compile Include="Java.Interop\JniRemappingLookupTests.cs" />
     <Compile Include="Java.Interop\JniRuntimeExceptionPolicyTests.cs" />

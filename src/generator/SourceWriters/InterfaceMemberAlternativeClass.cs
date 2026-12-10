@@ -60,6 +60,8 @@ namespace generator.SourceWriters
 
 		void AddMethods (InterfaceGen iface, bool shouldObsolete, CodeGenerationOptions opt)
 		{
+			var callTarget = string.IsNullOrEmpty (iface.Namespace) ? Name : $"{iface.Namespace}.{Name}";
+
 			foreach (var method in iface.Methods.Where (m => m.IsStatic)) {
 				var original = method.Deprecated;
 
@@ -73,6 +75,8 @@ namespace generator.SourceWriters
 
 				if (method.Asyncify)
 					Methods.Add (new MethodAsyncWrapper (method, opt, iface, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName + "Async", method, opt)));
+				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName + "OrNull", method, opt), callTarget: callTarget));
 
 				method.Deprecated = original;
 			}

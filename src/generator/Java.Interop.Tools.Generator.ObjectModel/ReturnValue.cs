@@ -38,6 +38,7 @@ namespace MonoDroid.Generation {
 			return new ReturnValue (owner, java_type, managed_type, is_enumified, NotNull) {
 				unboxed_kotlin_inline_class = unboxed_kotlin_inline_class,
 				cast_to_managed_type = cast_to_managed_type,
+				JavaOptionalElementType = JavaOptionalElementType,
 			};
 		}
 
@@ -156,8 +157,32 @@ namespace MonoDroid.Generation {
 				return false;
 			}
 			ApplyKotlinInlineClassProjection (opt, type_params);
+			ValidateJavaOptionalElement (opt, type_params, context);
 			return true;
 		}
+
+#nullable enable
+		internal ISymbol? JavaOptionalElementType { get; private set; }
+
+		void ValidateJavaOptionalElement (CodeGenerationOptions opt, GenericParameterDefinitionList typeParams, CodeGeneratorContext context)
+		{
+			JavaOptionalElementType = null;
+			if (sym.JavaName != "java.util.Optional")
+				return;
+
+			// Referenced assemblies erase Java generics; use the original Java signature.
+			opt.SymbolTable.GetSymbolInfo (raw_type, out var parameters, out _, out _);
+			if (parameters.Contains ("? super ", StringComparison.Ordinal) ||
+				parameters.Replace ("? extends ", "", StringComparison.Ordinal).Contains ('?'))
+				return;
+			var arguments = GenericParameterList.Parse (parameters);
+			if (arguments.Length != 1)
+				return;
+			var element = opt.SymbolTable.Lookup (arguments [0], typeParams);
+			if (element != null && element.Validate (opt, typeParams, context))
+				JavaOptionalElementType = KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, element);
+		}
+#nullable restore
 
 		// If the owning Method has KotlinInlineClassReturnJniType set, override
 		// managed_type with the wrapper struct's full name so the C# return type

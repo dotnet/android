@@ -332,6 +332,8 @@ namespace MonoDroid.Generation
 				}
 				if (m.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
 					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (m.IsStatic && generator.SourceWriters.JavaOptionalMethodWrapper.ShouldGenerate (m, this, opt))
+					accessible.AddMethod (m.AdjustedName + "OrNull", paramTypes);
 			}
 		}
 

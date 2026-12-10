@@ -1,0 +1,131 @@
+#nullable enable
+
+using System;
+using System.Linq;
+using Java.Interop.Tools.Generator;
+using MonoDroid.Generation;
+using Xamarin.SourceWriter;
+
+namespace generator.SourceWriters
+{
+	public class JavaOptionalMethodWrapper : MethodWriter
+	{
+		bool suppress_obsolete_warning;
+
+		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, string? emittedTypeName = null) =>
+			method.IsValid && !method.IsOverride && !method.IsPropertyAccessor &&
+			method.RetVal?.Symbol?.JavaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble" &&
+			string.IsNullOrEmpty (method.ExplicitInterface) &&
+			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
+			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
+			!type.ContainsName (method.AdjustedName + "OrNull") &&
+			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
+			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
+
+		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
+			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, InterfaceExtensionsClass.GetName (iface, declaringTypeName)));
+
+		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool? isShadow = null, string? callTarget = null)
+		{
+			Name = method.AdjustedName + "OrNull";
+			IsStatic = method.IsStatic || selfType != null;
+			if (selfType == null)
+				IsShadow = isShadow ?? owner.RequiresNewForMethod (Name, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false), opt);
+			SetVisibility (method.Visibility);
+
+			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method.ApiAvailableSince < 24 ? new AndroidSdkVersion (24) : method.ApiAvailableSince, opt);
+			SourceWriterExtensions.AddUnsupportedOSPlatform (Attributes, method.ApiRemovedSince, opt);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			if (selfType == null)
+				SourceWriterExtensions.AddExperimental (Attributes, method);
+			else
+				SourceWriterExtensions.AddExperimental (Attributes, owner, method);
+			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
+			if (selfType != null)
+				SourceWriterExtensions.AddRestrictToWarning (Attributes, owner.AnnotatedVisibility, false, opt);
+			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (owner, opt) &&
+				(SourceWriterExtensions.ReferencesObsoleteType (method, opt) ||
+					(opt.UseRestrictToAttributes && (!string.IsNullOrEmpty (method.AnnotatedVisibility) ||
+						(selfType != null && !string.IsNullOrEmpty (owner.AnnotatedVisibility)))));
+
+			var names = KotlinSuspendMethodWrapper.GetNameAllocator (method.Parameters, opt);
+			var self = names ("self");
+			var optional = names ("__optional");
+			var value = names ("__value");
+			if (selfType != null)
+				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
+			this.AddMethodParameters (method.Parameters, opt);
+			var target = selfType != null
+				? self
+				: method.IsStatic
+					? GetGlobalTypeName (opt, callTarget ?? owner.FullName)
+					: "this";
+			Body.Add ($"var {optional} = {target}.{method.AdjustedName} ({method.Parameters.GetCall (opt)});");
+			Body.Add ($"if ({optional} == null || !{optional}.IsPresent)");
+			Body.Add ("\treturn null;");
+
+			var primitive = method.RetVal.JavaName switch {
+				"java.util.OptionalInt" => ("int?", "AsInt"),
+				"java.util.OptionalLong" => ("long?", "AsLong"),
+				"java.util.OptionalDouble" => ("double?", "AsDouble"),
+				_ => default,
+			};
+			if (primitive.Item1 != null) {
+				ReturnType = new TypeReferenceWriter (primitive.Item1);
+				Body.Add ($"return {optional}.{primitive.Item2};");
+				return;
+			}
+
+			var element = method.RetVal.JavaOptionalElementType;
+			if (element == null || !CanMarshalElement (element, opt))
+				element = opt.SymbolTable.Lookup ("java.lang.Object");
+
+			suppress_obsolete_warning |= !SourceWriterExtensions.IsTypeObsolete (owner, opt) &&
+				SourceWriterExtensions.IsSymbolObsolete (element, opt);
+			ReturnType = new TypeReferenceWriter (opt.GetOutputName (element.FullName) + opt.NullableOperator);
+			opt.UsesJavaOptional = true;
+			Body.Add ($"var {value} = global::__JavaOptional.GetValue ({optional});");
+			Body.Add ("try {");
+			Body.Add ($"\treturn {element.FromNative (opt, value + ".Handle", false)};");
+			Body.Add ("} finally {");
+			Body.Add ($"\tglobal::Java.Interop.JniObjectReference.Dispose (ref {value});");
+			Body.Add ("}");
+		}
+
+		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt) => element switch {
+			InterfaceGen iface => iface.IsValid && iface.RawVisibility == "public" && !iface.IsConstSugar (opt),
+			ClassGen { IsKotlinInlineClass: true } => false,
+			GenBase gen => gen.IsValid && gen.RawVisibility == "public",
+			GenericSymbol generic => CanMarshalElement (generic.Gen, opt) && generic.TypeParams.All (p => CanMarshalElement (p, opt)),
+			ArraySymbol array => CanMarshalArrayElement (array.ElementSymbol, opt),
+			CollectionSymbol collection => collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt)),
+			StringSymbol => true,
+			CharSequenceSymbol or StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol => true,
+			_ => false,
+		};
+
+		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt) =>
+			!IsAdapterBacked (element) && element switch {
+				SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
+				_ => CanMarshalElement (element, opt),
+			};
+
+		static bool IsAdapterBacked (ISymbol element) => element switch {
+			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol or CollectionSymbol => true,
+			GenericSymbol generic => IsAdapterBacked (generic.Gen),
+			ArraySymbol array => IsAdapterBacked (array.ElementSymbol),
+			_ => false,
+		};
+
+		static string GetGlobalTypeName (CodeGenerationOptions opt, string typeName)
+		{
+			var outputName = opt.GetOutputName (typeName);
+			return outputName.StartsWith ("global::", StringComparison.Ordinal) ? outputName : $"global::{outputName}";
+		}
+
+		public override void Write (CodeWriter writer)
+		{
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+		}
+	}
+}

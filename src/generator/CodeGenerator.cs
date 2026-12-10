@@ -272,6 +272,8 @@ namespace Xamarin.Android.Binder
 
 			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
+			if (opt.UsesJavaOptional)
+				JavaOptionalHelper.Generate (opt, gen_info);
 
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
