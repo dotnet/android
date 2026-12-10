@@ -70,7 +70,6 @@ namespace generator.SourceWriters
 				#nullable disable
 
 				using System;
-				using System.Diagnostics.CodeAnalysis;
 				using System.Threading;
 				using System.Threading.Tasks;
 
@@ -80,6 +79,9 @@ namespace generator.SourceWriters
 					// The listener is also the executor of ListenableFuture.addListener, so it runs on the thread that completes the future.
 					sealed class Listener : global::Java.Lang.Object, global::Java.Lang.IRunnable, global::Java.Util.Concurrent.IExecutor{{bi_consumer}}
 					{
+						static global::Java.Interop.JniType executionException;
+						static global::Java.Interop.JniType cancellationException;
+
 						readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 						readonly CancellationToken cancellationToken;
 						global::Java.Util.Concurrent.IFuture future;
@@ -115,21 +117,34 @@ namespace generator.SourceWriters
 						public void Execute (global::Java.Lang.IRunnable command) => command.Run ();{{accept}}
 
 						// The future is done, so `get` does not block.
-						// A catch clause keeps the type, but JNI also needs its activation constructor.
-						[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.ExecutionException))]
-						[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.CancellationException))]
 						void Complete ()
 						{
 							try {
-								completion.TrySetResult (future.Get ());
-							} catch (global::Java.Util.Concurrent.ExecutionException e) {
-								completion.TrySetException (e.Cause ?? e);
-							} catch (global::Java.Util.Concurrent.CancellationException) {
-								completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
+								try {
+									completion.TrySetResult (future.Get ());
+								} catch (global::Java.Lang.Throwable e) {
+									// Trimming can remove the managed subclass without changing the Java throwable.
+									if (IsJavaException (e, ref executionException, "java/util/concurrent/ExecutionException"))
+										completion.TrySetException (e.Cause ?? e);
+									else if (IsJavaException (e, ref cancellationException, "java/util/concurrent/CancellationException"))
+										completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
+									else
+										throw;
+								}
 							} catch (Exception e) {
 								completion.TrySetException (e);
+							} finally {
+								registration.Unregister ();
 							}
-							registration.Unregister ();
+						}
+
+						static bool IsJavaException (global::Java.Lang.Throwable exception, ref global::Java.Interop.JniType cache, string className)
+						{
+							var type = global::Java.Interop.JniType.GetCachedJniType (ref cache, className);
+							var peer = exception.PeerReference;
+							var matches = peer.IsValid && type.IsInstanceOfType (peer);
+							GC.KeepAlive (exception);
+							return matches;
 						}
 
 						// Cancel the Task first: Java can run other listeners in `cancel`, and they can wait for this Task.

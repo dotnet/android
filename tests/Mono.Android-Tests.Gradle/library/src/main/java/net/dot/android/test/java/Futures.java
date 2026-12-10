@@ -42,6 +42,10 @@ public class Futures {
         return pending != null && pending.isCancelled();
     }
 
+    public boolean cancelPending() {
+        return pending.cancel(true);
+    }
+
     public CompletableFuture<Integer> add(int a, int b) {
         return CompletableFuture.supplyAsync(() -> a + b);
     }

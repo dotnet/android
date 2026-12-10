@@ -148,7 +148,6 @@ do not need to add ProGuard or R8 rules for it. Its listener implements
 #nullable disable
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -175,6 +174,9 @@ static class __JavaFutures
 	// The listener is also the executor of ListenableFuture.addListener, so it runs on the thread that completes the future.
 	sealed class Listener : global::Java.Lang.Object, global::Java.Lang.IRunnable, global::Java.Util.Concurrent.IExecutor, global::Java.Util.Functions.IBiConsumer
 	{
+		static global::Java.Interop.JniType executionException;
+		static global::Java.Interop.JniType cancellationException;
+
 		readonly TaskCompletionSource<global::Java.Lang.Object> completion = new TaskCompletionSource<global::Java.Lang.Object> (TaskCreationOptions.RunContinuationsAsynchronously);
 		readonly CancellationToken cancellationToken;
 		global::Java.Util.Concurrent.IFuture future;
@@ -213,21 +215,34 @@ static class __JavaFutures
 		public void Accept (global::Java.Lang.Object result, global::Java.Lang.Object exception) => Complete ();
 
 		// The future is done, so `get` does not block.
-		// A catch clause keeps the type, but JNI also needs its activation constructor.
-		[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.ExecutionException))]
-		[DynamicDependency ("#ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", typeof (global::Java.Util.Concurrent.CancellationException))]
 		void Complete ()
 		{
 			try {
-				completion.TrySetResult (future.Get ());
-			} catch (global::Java.Util.Concurrent.ExecutionException e) {
-				completion.TrySetException (e.Cause ?? e);
-			} catch (global::Java.Util.Concurrent.CancellationException) {
-				completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
+				try {
+					completion.TrySetResult (future.Get ());
+				} catch (global::Java.Lang.Throwable e) {
+					// Trimming can remove the managed subclass without changing the Java throwable.
+					if (IsJavaException (e, ref executionException, "java/util/concurrent/ExecutionException"))
+						completion.TrySetException (e.Cause ?? e);
+					else if (IsJavaException (e, ref cancellationException, "java/util/concurrent/CancellationException"))
+						completion.TrySetCanceled (cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken (true));
+					else
+						throw;
+				}
 			} catch (Exception e) {
 				completion.TrySetException (e);
+			} finally {
+				registration.Unregister ();
 			}
-			registration.Unregister ();
+		}
+
+		static bool IsJavaException (global::Java.Lang.Throwable exception, ref global::Java.Interop.JniType cache, string className)
+		{
+			var type = global::Java.Interop.JniType.GetCachedJniType (ref cache, className);
+			var peer = exception.PeerReference;
+			var matches = peer.IsValid && type.IsInstanceOfType (peer);
+			GC.KeepAlive (exception);
+			return matches;
 		}
 
 		// Cancel the Task first: Java can run other listeners in `cancel`, and they can wait for this Task.
@@ -252,8 +267,10 @@ static class __JavaFutures
     the listener calls `get ()`, which does not block. The `Task` continuations
     run asynchronously, not on the Java thread.
   * A failed future throws `ExecutionException`; the `Task` fails with its
-    cause, for example `Java.Lang.IllegalStateException`. If trimming removes the
-    cause's managed binding, the `Task` can report a less specific exception type.
+    cause, for example `Java.Lang.IllegalStateException`. The wrapper checks the
+    Java exception class, so it does not need the managed `ExecutionException`
+    or `CancellationException` binding to survive trimming. If trimming removes
+    the cause's managed binding, the `Task` can report a less specific exception type.
   * When the `CancellationToken` is canceled, the `Task` is canceled at once,
     and then the wrapper calls `future.cancel (true)`. If `cancel` throws, the
     exception is ignored; it does not escape from

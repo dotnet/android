@@ -42,6 +42,16 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public void ListenableFutureJavaCancellation ()
+		{
+			var futures = new Futures ();
+			var task = futures.WaitForeverAsync ();
+
+			Assert.IsTrue (futures.CancelPending ());
+			Assert.IsTrue (task.IsCanceled);
+		}
+
+		[TestMethod]
 		public async Task ListenableFutureCancelThrows ()
 		{
 			// The Java exception from `cancel` does not escape from `CancellationTokenSource.Cancel`.
