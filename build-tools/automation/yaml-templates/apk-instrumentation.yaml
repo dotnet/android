@@ -38,6 +38,7 @@ steps:
 
 - script: |
     echo "##vso[task.setvariable variable=AndroidTestDeviceReady]false"
+    # Probe the shell UID's own app-scoped storage without installing a helper APK.
     for ATTEMPT in {1..60}; do
       # Older Android shells do not propagate exit codes, so require a success marker.
       if READY_OUTPUT="$(adb shell '
@@ -45,16 +46,25 @@ steps:
         service check package | grep -q ": found" &&
         service check activity | grep -q ": found" &&
         pm path com.android.shell | grep -q "^package:" &&
-        echo framework-ready
-      ')" && [ "$(printf '%s' "$READY_OUTPUT" | tr -d '\r')" = "framework-ready" ]; then
-        echo "Android framework is ready."
+        sm list-volumes emulated | grep -Eq "^emulated[^ ]* mounted " &&
+        probe_dir=/storage/emulated/0/Android/data/com.android.shell/files &&
+        mkdir -p "$probe_dir" &&
+        probe=$(mktemp "$probe_dir/dotnet-readiness.XXXXXX") &&
+        { printf storage-ready > "$probe" && [ "$(cat "$probe")" = storage-ready ]; }
+        probe_status=$?
+        if [ -n "$probe" ]; then
+          rm -f "$probe" || exit 1
+        fi
+        [ "$probe_status" = 0 ] && echo framework-and-storage-ready
+      ')" && [ "$(printf '%s' "$READY_OUTPUT" | tr -d '\r')" = "framework-and-storage-ready" ]; then
+        echo "Android framework and user-0 external storage are ready (shell app-scoped read/write probe)."
         echo "##vso[task.setvariable variable=AndroidTestDeviceReady]true"
         exit 0
       fi
-      echo "Waiting for Android boot, package and activity services ($ATTEMPT/60)..."
+      echo "Waiting for Android boot, package/activity services and external storage ($ATTEMPT/60)..."
       sleep 5
     done
-    echo "##vso[task.logissue type=error]Android framework did not become ready before the test run."
+    echo "##vso[task.logissue type=error]Android framework or external storage did not become ready before the test run."
     exit 1
   displayName: wait for Android readiness ${{ parameters.testName }}
   condition: and(${{ parameters.condition }}, eq(variables['AndroidTestBuildSucceeded'], 'true'))
@@ -91,15 +101,30 @@ steps:
   # Best-effort and time-bounded so it never hangs or fails the lane itself.
 - script: |
     set +e
-    echo "===== adb devices -l ====="; adb devices -l
-    echo "===== adb get-state ====="; adb get-state
-    echo "===== boot completion ====="; adb shell getprop sys.boot_completed; adb shell getprop dev.bootcomplete
-    echo "===== df /data ====="; adb shell df /data
-    echo "===== df /storage/emulated/0 ====="; adb shell df /storage/emulated/0
-    echo "===== dumpsys diskstats ====="; adb shell dumpsys diskstats
-    echo "===== storaged (storage stats service) ====="; adb shell dumpsys storaged
-    echo "===== installed 3rd-party packages ====="; adb shell pm list packages -3
-    echo "===== end device state ====="
+    DEST="$(Build.StagingDirectory)/Test${{ parameters.configuration }}/${{ parameters.artifactFolder }}"
+    mkdir -p "$DEST"
+    {
+      echo "===== captured at $(date -u '+%Y-%m-%dT%H:%M:%SZ') ====="
+      echo "===== host emulator/ADB processes (pid, ppid, state, elapsed, executable) ====="
+      ps -axo pid,ppid,stat,etime,comm | awk 'NR == 1 || /emulator|qemu|adb$/'
+      echo "===== emulator process/exit log ====="; tail -n 20 "${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}"/logcat-*.process.log
+      SDK="$(dirname "$(dirname "$(command -v adb)")")"
+      echo "===== emulator version ====="; "$SDK/emulator/emulator" -version
+      echo "===== adb devices -l ====="; adb devices -l
+      echo "===== adb get-state ====="; adb get-state
+      echo "===== boot completion ====="; adb shell getprop sys.boot_completed; adb shell getprop dev.bootcomplete
+      echo "===== df /data ====="; adb shell df /data
+      echo "===== df /storage/emulated/0 ====="; adb shell df /storage/emulated/0
+      echo "===== emulated volumes ====="; adb shell sm list-volumes all
+      echo "===== mount service ====="; adb shell dumpsys mount
+      echo "===== vold ====="; adb shell dumpsys vold
+      echo "===== external storage services ====="; adb shell dumpsys activity services com.android.externalstorage
+      echo "===== dumpsys diskstats ====="; adb shell dumpsys diskstats
+      echo "===== storaged (storage stats service) ====="; adb shell dumpsys storaged
+      echo "===== installed 3rd-party packages ====="; adb shell pm list packages -3
+      echo "===== end device state ====="
+    } > "$DEST/device-state-${{ parameters.testName }}.log" 2>&1
+    cat "$DEST/device-state-${{ parameters.testName }}.log"
     exit 0
   displayName: diagnose install failure ${{ parameters.testName }}
   condition: or(failed(), eq(variables['Agent.JobStatus'], 'SucceededWithIssues'))
@@ -140,8 +165,8 @@ steps:
     DEST="$(Build.StagingDirectory)/Test${{ parameters.configuration }}/${{ parameters.artifactFolder }}"
     DEVICES_OUTPUT="$DEST/adb-devices-${{ parameters.testName }}.txt"
     LOGCAT_OUTPUT="$DEST/logcat-${{ parameters.testName }}.txt"
-    DEVICES_ERROR="$(mktemp)"
-    LOGCAT_ERROR="$(mktemp)"
+    DEVICES_ERROR="$DEST/adb-devices-${{ parameters.testName }}.stderr.txt"
+    LOGCAT_ERROR="$DEST/logcat-${{ parameters.testName }}.stderr.txt"
     ADB_PID=""
     mkdir -p "$DEST"
 
@@ -150,7 +175,6 @@ steps:
         kill -KILL "$ADB_PID" 2>/dev/null
         wait "$ADB_PID" 2>/dev/null
       fi
-      rm -f "$DEVICES_ERROR" "$LOGCAT_ERROR"
     }
 
     run_adb() {
@@ -187,7 +211,7 @@ steps:
 
     trap cleanup EXIT
 
-    run_adb 10 "$DEVICES_OUTPUT" "$DEVICES_ERROR" adb devices
+    run_adb 10 "$DEVICES_OUTPUT" "$DEVICES_ERROR" adb devices -l
     DEVICES_STATUS=$?
     cat "$DEVICES_OUTPUT"
     cat "$DEVICES_ERROR"

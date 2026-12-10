@@ -204,6 +204,7 @@ namespace Xamarin.Android.Build.Tests
 		public virtual void SetupTest ()
 		{
 			if (!IsDeviceAttached (refreshCachedValue: true)) {
+				CaptureDeviceState (Root);
 				// something went wrong with the emulator.
 				// lets restart it.
 				RestartDevice ();
@@ -222,6 +223,9 @@ namespace Xamarin.Android.Build.Tests
 		[TestCleanup]
 		public override void CleanupTest ()
 		{
+			if (TestContext.CurrentTestOutcome == UnitTestOutcome.Failed) {
+				CaptureDeviceState (Root);
+			}
 			if (TestContext.CurrentTestOutcome == UnitTestOutcome.Failed && IsDeviceAttached () &&
 					TestOutputDirectories.TryGetValue (TestId, out string outputDir)) {
 				Directory.CreateDirectory (outputDir);
@@ -249,8 +253,6 @@ namespace Xamarin.Android.Build.Tests
 				} else {
 					Console.WriteLine ($"{localUi} did not exist!");
 				}
-
-				CaptureDeviceState (outputDir);
 			}
 
 			base.CleanupTest ();
@@ -262,34 +264,64 @@ namespace Xamarin.Android.Build.Tests
 		// storage-service readiness (dumpsys storaged - the StorageStatsManager NPE seen
 		// during install-create), boot completion, and how many test apps have piled up.
 		// See dotnet/android#11830.
-		void CaptureDeviceState (string outputDir)
+		protected void CaptureDeviceState (string outputDir)
 		{
-			// Re-check attachment (the cached value can be stale if the device
-			// disconnected mid-test); otherwise each adb command below would wait
-			// the full timeout against an unresponsive device.
-			if (!IsDeviceAttached (refreshCachedValue: true)) {
-				Console.WriteLine ("No device attached; skipping device-state capture.");
-				return;
-			}
-
 			var sb = new StringBuilder ();
-			foreach (var (title, command) in new [] {
-					("adb devices -l", "devices -l"),
-					("adb get-state", "get-state"),
+			sb.AppendLine (CultureInfo.InvariantCulture, $"Captured at {DateTime.UtcNow:O}; ADB_TARGET={Environment.GetEnvironmentVariable ("ADB_TARGET")}");
+			if (!IsWindows) {
+				var (code, output, error) = RunProcessWithExitCode ("/bin/ps", "-axo pid,ppid,stat,etime,comm", timeoutInSeconds: 5);
+				output = string.Join ("\n", output?.Split ('\n').Where (line =>
+					line.Contains ("emulator", StringComparison.OrdinalIgnoreCase) ||
+					line.Contains ("qemu", StringComparison.OrdinalIgnoreCase) ||
+					line.TrimEnd ().EndsWith ("/adb", StringComparison.Ordinal)) ?? []);
+				sb.AppendLine (CultureInfo.InvariantCulture, $"===== host processes =====\nexitCode={code}\n{output}\n{error}");
+			}
+			string emulator = Path.Combine (AndroidSdkPath, "emulator", IsWindows ? "emulator.exe" : "emulator");
+			if (File.Exists (emulator)) {
+				var (code, output, error) = RunProcessWithExitCode (emulator, "-version", timeoutInSeconds: 5);
+				sb.AppendLine (CultureInfo.InvariantCulture, $"===== emulator -version =====\nexitCode={code}\n{output}\n{error}");
+			}
+			// StartAndroidEmulator's supervisor records the emulator PID and its exit status here.
+			if (Directory.Exists (XABuildPaths.TestAssemblyOutputDirectory)) {
+				foreach (var processLog in Directory.EnumerateFiles (XABuildPaths.TestAssemblyOutputDirectory, "logcat-*.process.log")) {
+					using var reader = new StreamReader (File.Open (processLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+					sb.AppendLine (CultureInfo.InvariantCulture, $"===== {Path.GetFileName (processLog)} =====\n{reader.ReadToEnd ()}");
+				}
+			}
+			void AppendAdb (string title, string command)
+			{
+				sb.AppendLine (CultureInfo.InvariantCulture, $"===== {title} =====");
+				var (code, output, error) = RunAdbCommandWithExitCode (command, timeout: 5);
+				sb.AppendLine (CultureInfo.InvariantCulture, $"exitCode={code}\nstdout:\n{output}\nstderr:\n{error}");
+				sb.AppendLine ();
+			}
+			AppendAdb ("adb devices -l", "devices -l");
+			AppendAdb ("adb get-state", "get-state");
+			// Skip device queries when it is gone, or each would wait for its timeout.
+			bool attached = IsDeviceAttached (refreshCachedValue: true);
+			if (!attached)
+				sb.AppendLine ("No responsive device attached; skipping device queries.");
+			foreach (var (title, command) in !attached ? [] : new [] {
 					("getprop sys.boot_completed", "shell getprop sys.boot_completed"),
 					("getprop dev.bootcomplete", "shell getprop dev.bootcomplete"),
+					("getprop persist.sys.locale", "shell getprop persist.sys.locale"),
+					("service list", "shell service list"),
+					("emulated volumes", "shell sm list-volumes all"),
+					("dumpsys mount", "shell dumpsys mount"),
+					("dumpsys vold", "shell dumpsys vold"),
+					("external storage services", "shell dumpsys activity services com.android.externalstorage"),
 					("df /data", "shell df /data"),
 					("df /storage/emulated/0", "shell df /storage/emulated/0"),
 					("dumpsys diskstats", "shell dumpsys diskstats"),
 					("dumpsys storaged", "shell dumpsys storaged"),
 					("pm list packages -3", "shell pm list packages -3"),
+					("recent logcat", "logcat -d -b all -t 2000"),
 				}) {
-				sb.AppendLine (CultureInfo.InvariantCulture, $"===== {title} =====");
-				sb.AppendLine (RunAdbCommand (command));
-				sb.AppendLine ();
+				AppendAdb (title, command);
 			}
 
-			string localState = Path.Combine (outputDir, "device-state-failed.log");
+			Directory.CreateDirectory (outputDir);
+			string localState = Path.Combine (outputDir, $"device-state-{Guid.NewGuid ():N}.log");
 			File.WriteAllText (localState, sb.ToString ());
 			if (File.Exists (localState)) {
 				TestContext.AddResultFile (localState);

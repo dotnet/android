@@ -37,6 +37,52 @@ steps:
           -p:AvdLaunchTimeoutMinutes=${{ parameters.launchTimeoutMin }}
           -bl:$(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/start-emulator.binlog
 
+  - bash: |
+      DEST="${{ parameters.xaSourcePath }}/bin/Test$(XA.Build.Configuration)"
+      mkdir -p "$DEST"
+      CHILD_PID=""
+      trap 'if [ -n "$CHILD_PID" ]; then kill -KILL "$CHILD_PID" 2>/dev/null; wait "$CHILD_PID" 2>/dev/null; fi' EXIT
+      capture() {
+        local NAME="$1" START="$SECONDS" STATUS
+        shift
+        echo "===== $(date -u '+%Y-%m-%dT%H:%M:%SZ') $* ====="
+        "$@" > "$DEST/emulator-start-$NAME.log" 2>&1 &
+        CHILD_PID=$!
+        while kill -0 "$CHILD_PID" 2>/dev/null; do
+          if [ "$((SECONDS - START))" -ge 10 ]; then
+            kill -KILL "$CHILD_PID" 2>/dev/null
+            wait "$CHILD_PID" 2>/dev/null
+            CHILD_PID=""
+            cat "$DEST/emulator-start-$NAME.log"
+            echo "$* timed out after 10s"
+            return
+          fi
+          sleep 1
+        done
+        wait "$CHILD_PID"
+        STATUS=$?
+        CHILD_PID=""
+        cat "$DEST/emulator-start-$NAME.log"
+        echo "exitCode=$STATUS"
+      }
+      {
+        capture processes sh -c 'ps -axo pid,ppid,stat,etime,comm | awk "NR == 1 || /emulator|qemu|adb$/"'
+        capture emulator-exit sh -c 'tail -n 20 "$0"/logcat-*.process.log' "$DEST"
+        SDK="$(dirname "$(dirname "$(command -v adb)")")"
+        capture version "$SDK/emulator/emulator" -version
+        capture devices adb devices -l
+        capture boot adb -s emulator-5570 shell getprop
+        capture services adb -s emulator-5570 shell service list
+        capture storage adb -s emulator-5570 shell dumpsys mount
+        capture logcat adb -s emulator-5570 logcat -d -b all -t 2000
+      } > "$DEST/emulator-start-diagnostics.log" 2>&1
+      cat "$DEST/emulator-start-diagnostics.log"
+      exit 0
+    displayName: Diagnose emulator startup failure
+    condition: and(always(), ne(variables['Agent.OS'], 'Windows_NT'), or(failed(), eq(variables['Agent.JobStatus'], 'SucceededWithIssues')))
+    continueOnError: true
+    timeoutInMinutes: 2
+
   # Set a variable to track emulator start status for subsequent steps
   # When continueOnError is true, succeeded() is true even if the task had issues
   - ${{ if eq(parameters.startContinueOnError, true) }}:
