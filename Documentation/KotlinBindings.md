@@ -28,6 +28,8 @@ features add new members next to them.
 | [Extension functions](#extension-functions) | C# extension methods | |
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
+| [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
+| [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
 | [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
@@ -38,8 +40,9 @@ new members.
 
 Some features add internal helper classes to the binding assembly:
 `__KotlinCoroutines` (for `suspend` functions and flows) and
-`__KotlinFunctions` (for function types). They are not public API, and
-`Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
+`__KotlinFunctions` (for function types), and `__FunctionalInterfaces` (for
+`fun interface` and Java functional interface parameters). They are not public
+API, and `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
 rules for them.
 
 ## Basic Kotlin support
@@ -285,11 +288,256 @@ val id = findId(-1)
 Meters(-1.0) // throws IllegalArgumentException
 ```
 
+### Reference-backed value classes
+
+A value class can also wrap a reference type, such as `String` or a Java or
+Kotlin class. The struct's `Value` field then has the type `string`, or the
+bound C# type of the class. Values go through the same JNI conversions as
+`string` and `Java.Lang.Object` parameters.
+
+Kotlin and C# side by side:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+@file:JvmName("ReferenceValues")
+package example
+
+@JvmInline
+value class UserId(val value: String) {
+    init { require(value.isNotEmpty()) }
+}
+
+@JvmInline
+value class MaybeName(val value: String?)
+
+class Payload(val text: String)
+
+@JvmInline
+value class PayloadId(val value: Payload)
+
+fun echo(value: UserId): UserId = value
+fun nullable(value: UserId?): UserId? = value
+fun maybe(value: MaybeName): MaybeName = value
+fun boxed(value: MaybeName?): MaybeName? = value
+fun payload(value: PayloadId): PayloadId = value
+```
+
+</td><td>
+
+```csharp
+namespace Example;
+
+public readonly partial struct UserId {
+	public readonly string? Value;
+	public UserId (string? value); // runs `init`
+}
+
+public readonly partial struct MaybeName {
+	public readonly string? Value;
+	public MaybeName (string? value);
+}
+
+public sealed partial class Payload : Java.Lang.Object { … }
+
+public readonly partial struct PayloadId {
+	public readonly Payload? Value;
+	public PayloadId (Payload? value);
+}
+
+public sealed partial class ReferenceValues : Java.Lang.Object {
+	public static UserId Echo (UserId value);
+	public static UserId? Nullable (UserId? value);
+	public static MaybeName Maybe (MaybeName value);
+	public static MaybeName? Boxed (MaybeName? value);
+	public static PayloadId Payload (PayloadId value);
+}
+```
+
+</td></tr>
+</table>
+
+On the JVM, the value class erases to its underlying type, except for a
+nullable value class whose underlying type is also nullable:
+
+| Kotlin | JVM signature | C# |
+|---|---|---|
+| `echo(value: UserId): UserId` | `echo-…(Ljava/lang/String;)Ljava/lang/String;` | `UserId Echo (UserId value)` |
+| `nullable(value: UserId?): UserId?` | `nullable-…(Ljava/lang/String;)Ljava/lang/String;` | `UserId? Nullable (UserId? value)` |
+| `maybe(value: MaybeName): MaybeName` | `maybe-…(Ljava/lang/String;)Ljava/lang/String;` | `MaybeName Maybe (MaybeName value)` |
+| `boxed(value: MaybeName?): MaybeName?` | `boxed-…(Lexample/MaybeName;)Lexample/MaybeName;` | `MaybeName? Boxed (MaybeName? value)` |
+| `payload(value: PayloadId): PayloadId` | `payload-…(Lexample/Payload;)Lexample/Payload;` | `PayloadId Payload (PayloadId value)` |
+
+`UserId` cannot contain null, so Kotlin passes `UserId?` as a nullable
+`String` without boxing. In C#, `null` is a `UserId?` with no value.
+`MaybeName` can contain null, so `MaybeName (null)` is a non-null struct, and
+Kotlin must box `MaybeName?` to tell it apart from `null`. The binding keeps
+this difference.
+
+Usage in C#:
+
+```csharp
+using Example;
+using static Example.ReferenceValues;
+
+var id = Echo (new UserId ("hello"));            // UserId ("hello")
+var none = Nullable (null);                      // null (UserId?)
+var empty = Maybe (new MaybeName (null));        // MaybeName (null), not null
+var boxed = Boxed (null);                        // null (MaybeName?)
+using var p = new Payload ("text");
+var text = Payload (new PayloadId (p)).Value?.Text; // "text"
+new UserId ("");                                 // throws Java.Lang.IllegalArgumentException
+```
+
+The same code in Kotlin:
+
+```kotlin
+val id = echo(UserId("hello"))
+val none = nullable(null)
+val empty = maybe(MaybeName(null))
+val boxed = boxed(null)
+val text = payload(PayloadId(Payload("text"))).value.text
+UserId("") // throws IllegalArgumentException
+```
+
+#### Generated glue
+
+This is the generator output for the `GeneratorMarshalsReferenceBackedValueClasses`
+test, with shorter names, without `global::` and comments, and with static
+calls for the file facade. A non-null `UserId` is passed as a Java `String`:
+
+```csharp
+[Register ("echo-tzYfajE", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+public static UserId Echo (UserId value)
+{
+	const string __id = "echo-tzYfajE.(Ljava/lang/String;)Ljava/lang/String;";
+	unsafe {
+		IntPtr native_value = JNIEnv.NewString (value.Value);
+		try {
+			JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+			__args [0] = new JniArgumentValue (native_value);
+			var __rm = _members.StaticMethods.InvokeObjectMethod (__id, __args);
+			return UserId.FromJniValue (JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef));
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+}
+```
+
+`UserId?` is also passed as a `String`. A Java `null` becomes a C# `null`:
+
+```csharp
+IntPtr native_value = JNIEnv.NewString (value?.Value);
+…
+return (__rm.Handle == IntPtr.Zero ? (UserId?) null : UserId.FromJniValue (JNIEnv.GetString (__rm.Handle, JniHandleOwnership.TransferLocalRef)));
+```
+
+`MaybeName?` is passed as the boxed Kotlin object:
+
+```csharp
+IntPtr native_value = MaybeName.ToLocalJniHandle (value);
+…
+return MaybeName.FromJniHandle (__rm.Handle, JniHandleOwnership.TransferLocalRef);
+```
+
+`PayloadId` is passed as its `Payload` object:
+
+```csharp
+IntPtr native_value = JNIEnv.ToLocalJniHandle (value.Value);
+…
+return PayloadId.FromJniValue (global::Java.Lang.Object.GetObject<Payload> (__rm.Handle, JniHandleOwnership.TransferLocalRef));
+```
+
+The `UserId` struct:
+
+```csharp
+[Register ("example/UserId", DoNotGenerateAcw=true)]
+public readonly partial struct UserId : IEquatable<UserId> {
+	public readonly string? Value;
+
+	// Calls Kotlin's `constructor-impl`, which runs the `init` block checks.
+	public UserId (string? value) { Value = ConstructorImpl (value); }
+
+	UserId (string? value, bool raw) { Value = value; }
+
+	// For values from Java, which already ran the `init` block.
+	[EditorBrowsable (EditorBrowsableState.Never)]
+	public static UserId FromJniValue (string? value) => new UserId (value, raw: true);
+
+	public static implicit operator string? (UserId value) => value.Value;
+	public static explicit operator UserId (string? value) => new UserId (value);
+
+	// Equals, ==, !=, GetHashCode, ToString …
+
+	static string? ConstructorImpl (string? value)
+	{
+		var native_value = JNIEnv.NewString (value);
+		try {
+			unsafe {
+				var __m = __GetJniType ().GetCachedStaticMethod (ref __constructorImpl, "constructor-impl", "(Ljava/lang/String;)Ljava/lang/String;");
+				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+				__args [0] = new JniArgumentValue (native_value);
+				return JNIEnv.GetString (JniEnvironment.StaticMethods.CallStaticObjectMethod (__GetJniType ().PeerReference, __m, __args).Handle, JniHandleOwnership.TransferLocalRef);
+			}
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+
+	// Calls Kotlin's `box-impl`. The caller owns the returned JNI local reference.
+	public static IntPtr ToLocalJniHandle (UserId? value)
+	{
+		if (value is not UserId __value)
+			return IntPtr.Zero;
+		var native_value = JNIEnv.NewString (__value.Value);
+		try {
+			unsafe {
+				var __m = __GetJniType ().GetCachedStaticMethod (ref __boxImpl, "box-impl", "(Ljava/lang/String;)Lexample/UserId;");
+				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+				__args [0] = new JniArgumentValue (native_value);
+				return JniEnvironment.StaticMethods.CallStaticObjectMethod (__GetJniType ().PeerReference, __m, __args).Handle;
+			}
+		} finally {
+			JNIEnv.DeleteLocalRef (native_value);
+		}
+	}
+
+	// Calls Kotlin's `unbox-impl` on a boxed value, then releases `handle` as `transfer` specifies.
+	public static UserId? FromJniHandle (IntPtr handle, JniHandleOwnership transfer)
+	{
+		if (handle == IntPtr.Zero)
+			return null;
+		unsafe {
+			try {
+				var __m = __GetJniType ().GetCachedInstanceMethod (ref __unboxImpl, "unbox-impl", "()Ljava/lang/String;");
+				return FromJniValue (JNIEnv.GetString (JniEnvironment.InstanceMethods.CallObjectMethod (new JniObjectReference (handle), __m).Handle, JniHandleOwnership.TransferLocalRef));
+			} finally {
+				if (transfer == JniHandleOwnership.TransferLocalRef)
+					JNIEnv.DeleteLocalRef (handle);
+				else if (transfer == JniHandleOwnership.TransferGlobalRef)
+					JNIEnv.DeleteGlobalRef (handle);
+			}
+		}
+	}
+}
+```
+
+`MaybeName` has no `init` block, so its constructor stores the value and its
+conversion from `string?` is `implicit`. A non-null reference type, such as
+`String` in `UserId`, also makes kotlinc emit a null check in
+`constructor-impl`, so `new UserId (null)` throws. The struct keeps its
+`Register` attribute, so another binding assembly that uses `UserId` imports
+it as the same struct.
+
 ### Construction
 
 In Kotlin, `Meters(-1.0)` runs the `init` block. To do the same, the C#
-constructor calls Kotlin's static `constructor-impl` method, but only for value
-classes that have an `init` block. This call does not create a Java object.
+constructor calls Kotlin's static `constructor-impl` method when it contains
+checks, including `init` blocks and non-null reference checks. This call does
+not box the value class.
 
 | | No `init` block (`Id`) | `init` block (`Meters`) |
 |---|---|---|
@@ -486,8 +734,9 @@ unsafe {
     use those types, are not bound. Generic and suspend member functions are
     not bound. The struct keeps its generated equality, hash code and string
     conversion instead of calling Kotlin overrides.
-  * Value classes backed by a reference type (for example `String`) are not
-    changed to structs.
+  * Generic value classes, value classes backed by a parameterized type (for
+    example, `List<String>`), and value classes backed by an array keep the
+    class binding.
   * A value class named `Value` keeps the class binding, because the struct's
     `Value` field cannot have the type's name.
   * Kotlin interfaces and open classes with value-class parameters have
@@ -1258,6 +1507,319 @@ the token cannot be cancelled. No public `Mono.Android` API is added.
   * Nested types and `const` aliases in function types become
     `Java.Lang.Object`.
   * The overloads do not get a `new` modifier when they hide a base method.
+
+## `fun interface`
+
+A Kotlin `fun interface` has one abstract method. Methods that take a non-null
+`fun interface` parameter get an overload that takes a C# delegate:
+
+<table>
+<tr><th>Kotlin library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```kotlin
+fun interface ResultConsumer {
+    fun accept(value: Int)
+}
+
+fun interface ResultTransform {
+    fun transform(value: Int, text: String?): String
+}
+
+class FunInterfaces {
+    fun retain(consumer: ResultConsumer) { /* ... */ }
+    fun deliver(value: Int) { /* ... */ }
+    fun map(transform: ResultTransform): String =
+        transform.transform(2, null)
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var callbacks = new FunInterfaces ();
+
+int result = 0;
+callbacks.Retain (value => result = value);
+callbacks.Deliver (7);
+// result == 7
+
+var s = callbacks.Map ((value, text) => $"{text ?? "null"}{value}");
+// s == "null2"
+```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written class:
+
+```csharp
+class Consumer : Java.Lang.Object, IResultConsumer {
+	public int Result;
+	public void Accept (int value) => Result = value;
+}
+callbacks.Retain (new Consumer ());
+```
+
+### Generated code
+
+The overloads are next to the existing interface overloads:
+
+```csharp
+public string Map (global::System.Func<int, string, string> transform)
+{
+	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) global::__FunctionalInterfaces.Interface2.From (transform));
+}
+
+public void Retain (global::System.Action<int> consumer)
+{
+	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) global::__FunctionalInterfaces.Interface3.From (consumer));
+}
+```
+
+The internal `__FunctionalInterfaces` class has one adapter for each
+functional interface that the binding uses. See
+[Java functional interfaces](#java-functional-interfaces) for an example.
+
+An interface method gets an extension method instead. For
+`interface SamCaller { fun run(action: SamAction) }`, the generator writes:
+
+```csharp
+public static partial class ISamCallerExtensions {
+	public static void Run (this Xat.Bytecode.Tests.ISamCaller self, global::System.Action<int> action)
+	{
+		self.Run ((Xat.Bytecode.Tests.ISamAction) global::__FunctionalInterfaces.Interface1.From (action));
+	}
+}
+```
+
+### Rules
+
+A `void` return becomes `Action<>`; other return types become `Func<>`. The
+delegate uses the bound method's parameter and return types. The original
+interface overload remains available.
+
+`class-parse` writes `functional-interface="true"` to `api.xml` for a
+`fun interface`. The generator writes an internal adapter that implements the
+bound interface. No new `Mono.Android` API or ProGuard rules are needed.
+
+An ordinary Kotlin `interface` gets no delegate overload, because Kotlin does
+not accept a lambda for it either.
+
+### Limitations
+
+Nullable parameters get no delegate overload, to avoid ambiguity for `null`.
+Overloads that would have the same C# signature are skipped.
+
+Inherited interfaces, interfaces with properties, `*Listener` interfaces,
+generic and `suspend` methods, and methods with more than 16 parameters keep
+the interface overload only.
+
+## Java functional interfaces
+
+A Java functional interface (also known as a single abstract method, or SAM,
+interface) has one abstract method. Java code can pass a lambda for it. Methods
+that take a non-null functional interface parameter get an overload that takes
+a C# delegate. The overloads work the same as for a
+[`fun interface`](#fun-interface):
+
+<table>
+<tr><th>Java library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```java
+public final class FunctionalInterfaces {
+    public interface IntTransform {
+        int apply(int value);
+    }
+
+    public void addListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void removeListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void send(@NonNull String message) { /* ... */ }
+    public int transform(@NonNull IntTransform transform, int value) {
+        return transform.apply(value);
+    }
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var callbacks = new FunctionalInterfaces ();
+
+Action<Java.Lang.Object> listener = message =>
+	Console.WriteLine (message);
+callbacks.AddListener (listener);
+callbacks.Send ("added");         // prints "added"
+callbacks.RemoveListener (listener);
+callbacks.Send ("removed");       // prints nothing
+
+int six = callbacks.Transform (value => value * 2, 3);
+```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written class:
+
+```csharp
+class Transform : Java.Lang.Object, FunctionalInterfaces.IIntTransform {
+	public int Apply (int value) => value * 2;
+}
+int six = callbacks.Transform (new Transform (), 3);
+```
+
+The interface can be in the binding, or in a referenced binding assembly, for
+example `java.util.function.Consumer` and `java.util.concurrent.Callable` in
+`Mono.Android.dll`. For example, a binding of `androidx.core:core` gets this
+`androidx.core.os.HandlerCompat` method:
+
+```csharp
+public static global::Android.OS.Handler CreateAsync (global::Android.OS.Looper looper, global::System.Func<global::Android.OS.Message, bool> @callback)
+```
+
+### Generated code
+
+This is the generator output for the `FunctionalInterfaces` class above. The
+overloads are next to the existing interface overloads:
+
+```csharp
+public void AddListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.AddListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public void RemoveListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.RemoveListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public int Transform (global::System.Func<int, int> transform, int value)
+{
+	return this.Transform ((global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform) global::__FunctionalInterfaces.Interface1.From (transform), value);
+}
+```
+
+The internal `__FunctionalInterfaces` class has one adapter for each functional
+interface that the binding uses:
+
+```csharp
+static class __FunctionalInterfaces
+{
+	internal sealed class Interface0 : global::Java.Lang.Object, global::Java.Util.Functions.IConsumer
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> ();
+		readonly global::System.Action<global::Java.Lang.Object> invoke;
+		Interface0 (global::System.Action<global::Java.Lang.Object> invoke) => this.invoke = invoke;
+		public static Interface0 From (global::System.Action<global::Java.Lang.Object> invoke)
+		{
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface0 (invoke));
+				return adapter;
+			}
+		}
+		void global::Java.Util.Functions.IConsumer.Accept (global::Java.Lang.Object t)
+		{
+			this.invoke (t);
+		}
+	}
+	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> ();
+		readonly global::System.Func<int, int> invoke;
+		Interface1 (global::System.Func<int, int> invoke) => this.invoke = invoke;
+		public static Interface1 From (global::System.Func<int, int> invoke)
+		{
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface1 (invoke));
+				return adapter;
+			}
+		}
+		int global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform.Apply (int p0)
+		{
+			return this.invoke (p0);
+		}
+	}
+	...
+}
+```
+
+`From` gives the same Java object for the same delegate instance. Thus
+`RemoveListener (listener)` removes the object that `AddListener (listener)`
+added. Two different lambdas, even with the same code, give two different Java
+objects.
+
+Each binding assembly has its own adapters. If a library adds a callback with a
+method in one binding, and removes it with a method in another binding, the two
+delegate overloads give two different Java objects. Use one interface instance
+for both calls instead.
+
+### Rules
+
+`class-parse` writes `functional-interface="true"` to `api.xml` for a Java
+interface that has:
+
+  * No base interfaces, and is not `sealed`.
+  * Exactly one abstract method. `default` and `static` methods, and the
+    `equals`, `hashCode`, and `toString` methods of `java.lang.Object`, do not
+    count.
+
+The `@FunctionalInterface` annotation is optional, as in Java. Many Android and
+AndroidX callback interfaces, for example `androidx.core.util.Consumer`, do not
+have it.
+
+For an interface in a referenced binding assembly, the generator does the same
+check on the bound C# interface. The abstract method must not be bound as a C#
+property.
+
+A generic interface is supported. Its type parameters bind as
+`Java.Lang.Object`, the same as in the bound interface method. For example,
+`Consumer<String>` gets `Action<Java.Lang.Object>`, not `Action<string>`.
+
+To remove the delegate overloads for an interface in the binding, set the
+attribute to `false` in `Metadata.xml`:
+
+```xml
+<attr path="/api/package[@name='com.example']/interface[@name='Callback']" name="functional-interface">false</attr>
+```
+
+### Limitations
+
+The parameter must be non-null, for example with `@NonNull`. Many Java
+parameters do not have a nullability annotation. They keep the interface
+overload only, because `Foo (null)` would otherwise become ambiguous.
+
+`*Listener` interfaces get no delegate overloads. A `setOnXListener` method
+already gets a C# event.
+
+An interface with a method whose Kotlin name is mangled, for example
+`accept-V5j3Lk8` for a value class parameter, gets no delegate overloads. The
+adapter's Java class cannot declare a method with that name.
+
+A `protected` or package-private interface, or an interface nested in one, gets
+no delegate overloads. The adapter's Java class is in another package and cannot
+implement it.
+
+`java.lang.Runnable` gets no delegate overloads. `Mono.Android.dll` has its own
+`Action` overloads for it, for example `Handler.Post (Action)`, and
+`Handler.RemoveCallbacks (Action)` only finds the runnables that they create.
+
+`Mono.Android.dll` does not get delegate overloads for its own methods.
+
+A Kotlin interface in a referenced binding assembly is checked like a Java
+interface, because the assembly does not keep the Kotlin `fun interface` flag or
+the Java `sealed` modifier. With the default `$(JavacSourceVersion)` (1.8), `javac`
+accepts the adapter for a `sealed` interface.
+
+The other limitations of [`fun interface`](#fun-interface) also apply.
 
 ## `Flow<T>`
 

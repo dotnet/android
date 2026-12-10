@@ -15,47 +15,61 @@ namespace Java.Interop {
 		const JniObjectReferenceOptions DisposeSource = JniObjectReferenceOptions.CopyAndDispose & ~JniObjectReferenceOptions.Copy;
 
 		static Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>> JniHandleConverters = new Dictionary<Type, Func<IntPtr, JniHandleOwnership, object?>>() {
-			{ typeof (bool), (handle, transfer) => {
-				using (var value = new Java.Lang.Boolean (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.BooleanValue ();
-			} },
-			{ typeof (byte), (handle, transfer) => {
-				using (var value = new Java.Lang.Byte (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return (byte) value.ByteValue ();
-			} },
-			{ typeof (sbyte), (handle, transfer) => {
-				using (var value = new Java.Lang.Byte (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.ByteValue ();
-			} },
-			{ typeof (char), (handle, transfer) => {
-				using (var value = new Java.Lang.Character (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.CharValue ();
-			} },
-			{ typeof (short), (handle, transfer) => {
-				using (var value = new Java.Lang.Short (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.ShortValue ();
-			} },
-			{ typeof (int), (handle, transfer) => {
-				using (var value = new Java.Lang.Integer (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.IntValue ();
-			} },
-			{ typeof (long), (handle, transfer) => {
-				using (var value = new Java.Lang.Long (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.LongValue ();
-			} },
-			{ typeof (float), (handle, transfer) => {
-				using (var value = new Java.Lang.Float (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.FloatValue ();
-			} },
-			{ typeof (double), (handle, transfer) => {
-				using (var value = new Java.Lang.Double (handle, transfer | JniHandleOwnership.DoNotRegister))
-					return value.DoubleValue ();
-			} },
+			// SAFETY: converters receive a live handle together with its owned transfer.
+			{ typeof (bool), (handle, transfer) => unsafe (FromBoxedPrimitive<bool> (handle, transfer)) },
+			{ typeof (byte), (handle, transfer) => unsafe (FromBoxedPrimitive<byte> (handle, transfer)) },
+			{ typeof (sbyte), (handle, transfer) => unsafe (FromBoxedPrimitive<sbyte> (handle, transfer)) },
+			{ typeof (char), (handle, transfer) => unsafe (FromBoxedPrimitive<char> (handle, transfer)) },
+			{ typeof (short), (handle, transfer) => unsafe (FromBoxedPrimitive<short> (handle, transfer)) },
+			{ typeof (int), (handle, transfer) => unsafe (FromBoxedPrimitive<int> (handle, transfer)) },
+			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive<long> (handle, transfer)) },
+			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive<float> (handle, transfer)) },
+			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive<double> (handle, transfer)) },
 			{ typeof (string), (handle, transfer) => {
 				using (var value = new Java.Lang.String (handle, transfer | JniHandleOwnership.DoNotRegister))
 					return value.ToString ();
 			} },
 		};
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed.
+		/// </safety>
+		static unsafe object? FromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer)
+		{
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to the fallback.
+			if (unsafe (TryFromBoxedPrimitive (handle, transfer, out T? value)))
+				return value;
+
+			// Not the matching Java type (e.g. java.lang.Integer read as bool): convert through the peer's IConvertible.
+			return Convert.ChangeType (Java.Lang.Object.GetObject (handle, transfer), typeof (T), CultureInfo.InvariantCulture);
+		}
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread. Own the indicated
+		/// <paramref name="transfer"/>; it is consumed when this returns <see langword="true"/> or throws, and kept otherwise.
+		/// </safety>
+		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
+		{
+			bool read;
+			try {
+				// SAFETY: the caller keeps handle live; the read only borrows it.
+				read = unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
+			} catch {
+				// SAFETY: the caller's transfer contract covers handle.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				throw;
+			}
+			if (read) {
+				// SAFETY: the caller's transfer contract covers handle.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+			}
+			return read;
+		}
 
 		static Func<IntPtr, JniHandleOwnership, object?>? GetJniHandleConverter (Type? target)
 		{
@@ -69,11 +83,10 @@ namespace Java.Interop {
 			// wrap it so that a null Java reference maps to a null value.
 			var underlyingType = Nullable.GetUnderlyingType (target);
 			if (underlyingType != null && JniHandleConverters.TryGetValue (underlyingType, out var underlyingConverter))
-				return (h, t) => h == IntPtr.Zero ? null : underlyingConverter (h, t);
+				return GetNullableConverter (underlyingConverter);
 
 			if (target.IsArray)
-				// SAFETY: conversion supplies h's live array reference and t's owned transfer.
-				return (h, t) => unsafe(JNIEnv.GetArray (h, t, target.GetElementType ()));
+				return GetArrayConverter (target.GetElementType ());
 
 			if (target.IsGenericType && !target.IsGenericTypeDefinition) {
 				var collectionConverter = GetGenericCollectionConverter (target);
@@ -93,6 +106,14 @@ namespace Java.Interop {
 
 			return null;
 		}
+
+		// Capturing lambdas live in helpers; captured locals would make GetJniHandleConverter allocate a closure on every call.
+		static Func<IntPtr, JniHandleOwnership, object?> GetNullableConverter (Func<IntPtr, JniHandleOwnership, object?> converter)
+			=> (h, t) => h == IntPtr.Zero ? null : converter (h, t);
+
+		static Func<IntPtr, JniHandleOwnership, object?> GetArrayConverter (Type? elementType)
+			// SAFETY: conversion supplies h's live array reference and t's owned transfer.
+			=> (h, t) => unsafe (JNIEnv.GetArray (h, t, elementType));
 
 		static Func<IntPtr, JniHandleOwnership, object?>? GetGenericCollectionConverter (Type target)
 		{
@@ -290,6 +311,15 @@ namespace Java.Interop {
 				return default (T);
 			}
 
+			// A java.lang box gives the same primitive whether or not it has an interned peer, so read it
+			// directly: no peer lookup, peer, global reference, or managed box. Nullable<T> of a primitive
+			// is read the same way; other value types fall through.
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to the paths below.
+			if (typeof (T).IsValueType && unsafe (TryFromBoxedPrimitive (handle, transfer, out T? primitive))) {
+				set = true;
+				return primitive;
+			}
+
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
 			if (interned != null) {
 				T? r = FromJavaObject<T>(interned, out set);
@@ -328,26 +358,19 @@ namespace Java.Interop {
 			[DynamicallyAccessedMembers (Constructors)]
 			Type? targetType = null)
 		{
-			JniHandleOwnership transfer;
-			if ((options & DisposeSource) != DisposeSource) {
-				transfer = JniHandleOwnership.DoNotTransfer;
-			} else {
-				transfer = reference.Type switch {
-					JniObjectReferenceType.Local => JniHandleOwnership.TransferLocalRef,
-					JniObjectReferenceType.Global => JniHandleOwnership.TransferGlobalRef,
-					_ => JniHandleOwnership.DoNotTransfer,
-				};
-			}
-
-			unsafe {
-				// SAFETY: the value manager supplies this live typed reference and ownership options;
-				// transfer is derived from its actual local/global kind, and conversion finishes before reference is cleared.
-				var value = FromJniHandle (reference.Handle, transfer, targetType);
-				if (transfer != JniHandleOwnership.DoNotTransfer) {
-					reference = default;
+			// Conversion borrows the handle, and this method alone releases it, so the caller's reference is
+			// cleared exactly when it is released, even if conversion throws after reading it.
+			bool dispose = (options & DisposeSource) == DisposeSource &&
+				reference.Type is JniObjectReferenceType.Local or JniObjectReferenceType.Global;
+			try {
+				unsafe {
+					// SAFETY: the value manager supplies this live typed reference, which stays valid until the finally below.
+					return FromJniHandle (reference.Handle, JniHandleOwnership.DoNotTransfer, targetType);
 				}
-
-				return value;
+			} finally {
+				if (dispose) {
+					JniObjectReference.Dispose (ref reference);
+				}
 			}
 		}
 

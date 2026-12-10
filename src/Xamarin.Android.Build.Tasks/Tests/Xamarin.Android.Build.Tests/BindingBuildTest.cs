@@ -511,12 +511,13 @@ namespace Xamarin.Android.Build.Tests
 					var libraryProjects = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "lp");
 					var assemblyIdentityMap = b.Output.GetAssemblyMapCache ();
 					var assemblyIdentityName = "mylibrary.aar";
-					var assemblyIdentity = assemblyIdentityMap.IndexOf (assemblyIdentityName).ToString (CultureInfo.InvariantCulture);
+					var assemblyIdentity = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == assemblyIdentityName).ToString (CultureInfo.InvariantCulture);
 					var dsStorePath = Path.Combine (libraryProjects, assemblyIdentity, "jl");
 					Assert.IsTrue (Directory.Exists (dsStorePath));
 					Assert.IsFalse (File.Exists (Path.Combine (dsStorePath, ".DS_Store")));
 					Assert.IsFalse (Directory.Exists (Path.Combine (dsStorePath, "_MACOSX")));
-					var svgJarDir = Path.Combine (libraryProjects, assemblyIdentityMap.IndexOf ($"{binding.ProjectName}.aar").ToString (CultureInfo.InvariantCulture), "jl", "libs");
+					var bindingAarIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{binding.ProjectName}.aar");
+					var svgJarDir = Path.Combine (libraryProjects, bindingAarIndex.ToString (CultureInfo.InvariantCulture), "jl", "libs");
 					Assert.IsTrue (Directory.Exists (svgJarDir));
 					var jarFiles = Directory.GetFiles (svgJarDir, "*.jar");
 					Assert.AreEqual (1, jarFiles.Length, $"Expected 1 .jar file in {svgJarDir}");

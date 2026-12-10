@@ -36,14 +36,14 @@ namespace Xamarin.Android.Tasks
 		/// Returns the index of the file in $(_AndroidLibrayProjectAssemblyMapFile): map.cache
 		/// Adds the file to the cache if it doesn't exist.
 		/// </summary>
-		/// <param name="assemblyIdentity">The file name including extension.</param>
+		/// <param name="assemblyIdentity">The assembly file name or the full path of an AAR.</param>
 		public string GetLibraryImportDirectoryNameForAssembly (string assemblyIdentity)
 		{
 			return Add (assemblyIdentity).ToString (CultureInfo.InvariantCulture);
 		}
 
 		/// <summary>
-		/// Returns the name of the assembly for the provided `lp` directory.
+		/// Returns the assembly name or AAR path for the provided `lp` directory.
 		/// </summary>
 		/// <param name="dir">The directory in the `lp` directory which we want to resolve.</param>
 		public string GetAssemblyNameForImportDirectory (string dir)

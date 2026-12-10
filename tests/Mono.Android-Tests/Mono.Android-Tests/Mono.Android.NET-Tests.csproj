@@ -127,8 +127,10 @@
     <Compile Include="Java.Interop\JavaConvertTest.cs" />
     <Compile Include="Java.Interop\JavaDeprecatedTests.cs" />
     <Compile Include="Java.Interop\JavaDictionaryTest.cs" />
+    <Compile Include="Java.Interop\JavaFunctionalInterfaceTests.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
+    <Compile Include="Java.Interop\JavaRecordTests.cs" />
     <Compile Include="Java.Interop\JniRemappingLookupTests.cs" />
     <Compile Include="Java.Interop\JniRuntimeExceptionPolicyTests.cs" />
     <Compile Include="Java.Interop\Kotlin*.cs" />

@@ -76,7 +76,7 @@ namespace generator.SourceWriters
 				suppress_obsolete_signature = true;
 
 			// Handle fields
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 
 			SourceWriterExtensions.AddFields (this, klass, klass.Fields, seen, opt, context);
 
@@ -111,7 +111,7 @@ namespace generator.SourceWriters
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
-			KotlinDataClassDeconstruct.Add (this, klass, opt);
+			DeconstructMethod.Add (this, klass, opt);
 			AddCharSequenceEnumerator (klass);
 			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
 			KotlinOperators.Add (this, klass, opt);

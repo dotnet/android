@@ -9,6 +9,12 @@ android {
     defaultConfig {
         minSdk = 24
     }
+
+    // Java records need Java 16 or later; D8 desugars them for older Android versions.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 }
 
 dependencies {
@@ -16,4 +22,6 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // `androidx.annotation.RequiresOptIn` has CLASS retention, so it is not needed at run time.
     compileOnly("androidx.annotation:annotation-experimental:1.5.1")
+    // `@NonNull` on Java parameters; the annotations are not needed at run time.
+    compileOnly("androidx.annotation:annotation:1.9.1")
 }

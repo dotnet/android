@@ -95,7 +95,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
+					IsFunctionalInterface () ? new XAttribute ("functional-interface", "true") : null,
 					GetKotlinDataClassAttributes (),
+					GetRecordComponents (),
 					GetKotlinOptIn (classFile.Attributes, packageInfo?.Attributes),
 					GetTypeParmeters (signature == null ? null : signature.TypeParameters),
 					GetImplementedInterfaces (),
@@ -119,10 +121,41 @@ namespace Xamarin.Android.Tools.Bytecode {
 				yield return new XAttribute ("kotlin-inline-class-has-init", "true");
 		}
 
+		// A Kotlin `fun interface`, or a Java interface with one abstract method (`@FunctionalInterface` is optional).
+		// The generator adds C# delegate overloads for its parameters.
+		bool IsFunctionalInterface ()
+		{
+			if (!IsInterface || classFile.Interfaces.Count != 0)
+				return false;
+			if (classFile.IsKotlinFunInterface)
+				return true;
+			// Kotlin does not accept a lambda for an interface that is not a `fun interface`.
+			if (classFile.Attributes.OfType<RuntimeVisibleAnnotationsAttribute> ().Any (a => a.Annotations.Any (n => n.Type == "Lkotlin/Metadata;")))
+				return false;
+			// Java does not accept a lambda for a `sealed` interface.
+			if (classFile.Attributes.Any (a => a.Name == "PermittedSubclasses"))
+				return false;
+			return classFile.Methods.Count (m => (m.AccessFlags & MethodAccessFlags.Abstract) != 0 && !IsObjectMethod (m)) == 1;
+		}
+
+		// An interface can declare the public `java.lang.Object` methods; they do not count as abstract.
+		static bool IsObjectMethod (MethodInfo method) =>
+			(method.Name, method.Descriptor) is ("equals", "(Ljava/lang/Object;)Z") or ("hashCode", "()I") or ("toString", "()Ljava/lang/String;");
+
 		IEnumerable<XAttribute> GetKotlinDataClassAttributes ()
 		{
 			if (classFile.KotlinDataClassComponents is string [] components)
 				yield return new XAttribute ("kotlin-data-class-components", string.Join (",", components));
+		}
+
+		// Java `record`: the names of the record components, which have accessor methods
+		// with the same names. The generator binds the accessors as properties.
+		XAttribute? GetRecordComponents ()
+		{
+			var record = classFile.Attributes.Get<RecordAttribute> ();
+			if (record == null || record.Components.Count == 0)
+				return null;
+			return new XAttribute ("record-components", string.Join (",", record.Components.Select (c => c.Name)));
 		}
 
 		string GetElementName ()
@@ -529,11 +562,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// dotnet/java-interop#1431 (Phase 2): when a method's Kotlin source-level
 		// return type was a `@JvmInline value class`, surface that type's JNI
 		// signature so the generator can project the return type to a wrapper struct.
-		static XAttribute? GetKotlinInlineClassReturnJniType (MethodInfo method)
+		static IEnumerable<XAttribute> GetKotlinInlineClassReturnJniType (MethodInfo method)
 		{
 			if (string.IsNullOrEmpty (method.KotlinInlineClassReturnJniType))
-				return null;
-			return new XAttribute ("kotlin-inline-class-return-jni-type", method.KotlinInlineClassReturnJniType);
+				yield break;
+			yield return new XAttribute ("kotlin-inline-class-return-jni-type", method.KotlinInlineClassReturnJniType);
+			if (method.KotlinInlineClassReturnNullable)
+				yield return new XAttribute ("kotlin-inline-class-return-nullable", true);
 		}
 
 		static IEnumerable<XAttribute> GetKotlinDefaultArguments (MethodInfo method)
@@ -618,11 +653,13 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// dotnet/java-interop#1431 (Phase 2): when the parameter's Kotlin source-level
 		// type was a `@JvmInline value class`, surface that type's JNI signature so
 		// the generator can project the parameter to a strongly-typed wrapper struct.
-		static XAttribute? GetKotlinInlineClassJniType (ParameterInfo p)
+		static IEnumerable<XAttribute> GetKotlinInlineClassJniType (ParameterInfo p)
 		{
 			if (string.IsNullOrEmpty (p.KotlinInlineClassJniType))
-				return null;
-			return new XAttribute ("kotlin-inline-class-jni-type", p.KotlinInlineClassJniType);
+				yield break;
+			yield return new XAttribute ("kotlin-inline-class-jni-type", p.KotlinInlineClassJniType);
+			if (p.KotlinInlineClassNullable)
+				yield return new XAttribute ("kotlin-inline-class-nullable", true);
 		}
 
 		IEnumerable<XElement> GetExceptions (MethodInfo method)

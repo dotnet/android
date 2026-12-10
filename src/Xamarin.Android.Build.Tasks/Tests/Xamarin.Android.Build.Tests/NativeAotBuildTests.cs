@@ -426,6 +426,8 @@ namespace Xamarin.Android.Build.Tests
 				"Restore should select a NativeAOT runtime pack."
 			);
 			foreach (var runtimePack in runtimePacks) {
+				Assert.StartsWith ("Microsoft.NETCore.App.Runtime.NativeAOT.android-", runtimePack.GetProperty ("name").GetString (),
+					"Restore should not select a host NativeAOT runtime pack.");
 				Assert.AreNotEqual (
 					"[0.0.0, 0.0.0]",
 					runtimePack.GetProperty ("version").GetString (),

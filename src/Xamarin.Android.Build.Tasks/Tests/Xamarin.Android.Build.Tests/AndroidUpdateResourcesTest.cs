@@ -533,7 +533,7 @@ namespace UnnamedProject
 				var packaged_resources = Path.Combine (intermediate, "android", "bin", "packaged_resources");
 				Assert.IsTrue (File.Exists (packaged_resources));
 				var assemblyIdentityMap = b.Output.GetAssemblyMapCache ();
-				var assemblyIndex = assemblyIdentityMap.IndexOf ($"{lib.ProjectName}.aar").ToString (CultureInfo.InvariantCulture);
+				var assemblyIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{lib.ProjectName}.aar").ToString (CultureInfo.InvariantCulture);
 				using (var zip = ZipHelper.OpenZip (packaged_resources)) {
 					CheckCustomView (zip, intermediate, "lp", assemblyIndex, "jl", "res", "layout", "custom_text_lib.xml");
 					CheckCustomView (zip, intermediate, "res", "layout", "custom_text_app.xml");

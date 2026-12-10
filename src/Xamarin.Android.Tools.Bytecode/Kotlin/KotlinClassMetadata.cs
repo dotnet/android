@@ -625,7 +625,8 @@ namespace Xamarin.Android.Tools.Bytecode
 		IsData =		0b_00010_000_00_000_0,
 		IsExternalClass =	0b_00100_000_00_000_0,
 		IsExpectClass =		0b_01000_000_00_000_0,
-		IsInlineClass =		0b_10000_000_00_000_0
+		IsInlineClass =		0b_10000_000_00_000_0,
+		IsFunInterface =		1 << 14
 	}
 
 	public enum KotlinClassVisibility
