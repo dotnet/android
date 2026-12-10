@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -25,6 +26,18 @@ namespace Android.Runtime {
 		const DynamicallyAccessedMemberTypes Constructors = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
 
 		public static IntPtr Handle => JniEnvironment.EnvironmentPointer;
+
+		// The generated Call*Method forwarders take raw method IDs, but Java.Interop takes a JniMethodInfo.
+		// A JniMethodInfo built from an ID holds only that ID, so the forwarders reuse one per ID instead of
+		// allocating one per call. The forwarders run on any thread, hence the concurrent dictionaries.
+		static readonly ConcurrentDictionary<IntPtr, JniMethodInfo> instanceMethodInfos = new ();
+		static readonly ConcurrentDictionary<IntPtr, JniMethodInfo> staticMethodInfos = new ();
+
+		static JniMethodInfo GetInstanceMethodInfo (IntPtr methodID) =>
+			instanceMethodInfos.GetOrAdd (methodID, static id => new JniMethodInfo (id, isStatic: false));
+
+		static JniMethodInfo GetStaticMethodInfo (IntPtr methodID) =>
+			staticMethodInfos.GetOrAdd (methodID, static id => new JniMethodInfo (id, isStatic: true));
 
 		static Array ArrayCreateInstance (Type elementType, int length)
 		{
@@ -1836,13 +1849,27 @@ namespace Android.Runtime {
 				return Array.Empty<object> ();
 
 			var converter = GetConverter (NativeArrayElementToManaged, null, array_ptr);
+			bool objectArray = converter == NativeArrayElementToManaged [typeof (IJavaObject)];
 
 			object?[] ret = new object [cnt];
 
 			for (int i = 0; i < cnt; i++) {
 				Type? targetType	= (element_types != null && i < element_types.Length) ? element_types [i] : null;
-				object? value    = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
-						array_ptr, i);
+				// Boxed primitives in object arrays are read without creating peers.
+				var boxedPrimitiveConverter = objectArray && targetType != null
+					? JavaConvert.GetBoxedPrimitiveConverter (targetType)
+					: null;
+				object? value;
+				if (boxedPrimitiveConverter != null) {
+					unsafe {
+						// SAFETY: the caller retains this live object array and i is within its length; the new local transfers to the converter.
+						IntPtr elem = GetObjectArrayElement (array_ptr, i);
+						value = elem == IntPtr.Zero ? null : boxedPrimitiveConverter (elem, JniHandleOwnership.TransferLocalRef);
+					}
+				} else {
+					value = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
+							array_ptr, i);
+				}
 
 				ret [i] = value;
 				ret [i] = targetType == null || targetType.IsInstanceOfType (value)
