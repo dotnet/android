@@ -1567,7 +1567,7 @@ namespace Android.Runtime {
 		{
 			unsafe {
 				// SAFETY: dest is the retained object array supplied by its creation/copy path; each local converted value is borrowed for the set and released in finally.
-				// Inlined equivalent of JavaConvert.WithLocalJniHandle to avoid allocating a capturing
+				// Converts each element inline to avoid allocating a capturing
 				// closure per element (this runs once per array element for both NewObjectArray and the
 				// nullable-primitive CopyManagedToNativeArray entries).
 				for (int i = 0; i < source.Length; i++) {
@@ -1987,7 +1987,7 @@ namespace Android.Runtime {
 		public static IntPtr NewObjectArray<T>(params T[]? values)
 		{
 			unsafe {
-				// SAFETY: the new object array has values.Length slots; the class global survives until finally and WithLocalJniHandle borrows each value only for its synchronous set.
+				// SAFETY: the new object array has values.Length slots; the class global survives until finally and each local converted value is borrowed for its synchronous set and released in finally.
 				if (values == null)
 					return IntPtr.Zero;
 
@@ -2002,10 +2002,14 @@ namespace Android.Runtime {
 					IntPtr lrefArray = NewObjectArray (values.Length, grefArrayElementClass, IntPtr.Zero);
 					try {
 						for (int i = 0; i < values.Length; ++i) {
-							JavaConvert.WithLocalJniHandle (values [i], lref => {
-									SetObjectArrayElement (lrefArray, i, lref);
-									return IntPtr.Zero;
-							});
+							object? value = values [i];
+							IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+							try {
+								SetObjectArrayElement (lrefArray, i, lref);
+							} finally {
+								DeleteLocalRef (lref);
+								GC.KeepAlive (value);
+							}
 						}
 
 						return lrefArray;
@@ -2069,16 +2073,20 @@ namespace Android.Runtime {
 			if (source == null)
 				return;
 			unsafe {
-				// SAFETY: the caller retains destination as a compatible object array; Math.Min bounds writes, and WithLocalJniHandle retains each value through the set.
+				// SAFETY: the caller retains destination as a compatible object array; Math.Min bounds writes, and each local converted value is borrowed for its set and released in finally.
 				if (destination == IntPtr.Zero)
 					throw new ArgumentException ("Destination is a null JNI handle!", "destination");
 
 				int len = Math.Min (source.Length, GetArrayLength (destination));
 				for (int i = 0; i < len; ++i) {
-					JavaConvert.WithLocalJniHandle (source [i], lref => {
-							SetObjectArrayElement (destination, i, lref);
-							return IntPtr.Zero;
-					});
+					object? value = source [i];
+					IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+					try {
+						SetObjectArrayElement (destination, i, lref);
+					} finally {
+						DeleteLocalRef (lref);
+						GC.KeepAlive (value);
+					}
 				}
 			}
 		}
@@ -2376,7 +2384,7 @@ namespace Android.Runtime {
 		{
 			unsafe {
 				// SAFETY: dest/index come from the checked object-array setter; ToLocalJniHandle creates the borrowed value reference, released in finally with value kept alive.
-				// Inlined equivalent of JavaConvert.WithLocalJniHandle to avoid allocating a capturing
+				// Converts each element inline to avoid allocating a capturing
 				// closure on every element set (this runs once per element on the SetArrayItem path).
 				IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 				try {

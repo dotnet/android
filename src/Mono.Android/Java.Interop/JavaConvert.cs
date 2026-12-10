@@ -693,37 +693,5 @@ namespace Java.Interop {
 			handle = IntPtr.Zero;
 			return false;
 		}
-
-		public static TReturn WithLocalJniHandle<TValue, TReturn>(TValue value, Func<IntPtr, TReturn> action)
-		{
-			unsafe {
-				// SAFETY: ToLocalJniHandle creates lref for value; action borrows it synchronously, and
-				// the existing finally deletes that local and retains value through both return and exception.
-				IntPtr lref = ToLocalJniHandle (value);
-				try {
-					return action (lref);
-				}
-				finally {
-					JNIEnv.DeleteLocalRef (lref);
-					GC.KeepAlive (value);
-				}
-			}
-		}
-
-		public static TReturn WithLocalJniHandle<TReturn>(object? value, Func<IntPtr, TReturn> action)
-		{
-			unsafe {
-				// SAFETY: ToLocalJniHandle creates lref for value; action borrows it synchronously, and
-				// the existing finally deletes that local and retains value through both return and exception.
-				IntPtr lref = ToLocalJniHandle (value);
-				try {
-					return action (lref);
-				}
-				finally {
-					JNIEnv.DeleteLocalRef (lref);
-					GC.KeepAlive (value);
-				}
-			}
-		}
 	}
 }

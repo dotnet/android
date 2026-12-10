@@ -72,22 +72,35 @@ namespace Android.Runtime {
 		//
 		internal object? Get (object key)
 		{
-			unsafe {
-				// SAFETY: java.util.Map.get.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer's JNI ABI;
-				// WithLocalJniHandle retains the key and GC.KeepAlive (this) retains this peer across the call.
-				if (id_get == IntPtr.Zero)
-					id_get = JNIEnv.GetMethodID (map_class, "get", "(Ljava/lang/Object;)Ljava/lang/Object;");
-				IntPtr v = JavaConvert.WithLocalJniHandle (key, lref => {
-					try {
-						return JNIEnv.CallObjectMethod (Handle, id_get, new JValue (lref));
-					} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-						throw new InvalidCastException (ex.Message, ex);
-					} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-						throw new NullReferenceException (ex.Message, ex);
-					}
-				});
+			// SAFETY: InvokeGet returns an owned local result reference, which transfers to conversion.
+			return unsafe (JavaConvert.FromJniHandle (InvokeGet (key), JniHandleOwnership.TransferLocalRef));
+		}
+
+		// Calls Map.get(Object) for both the non-generic and generic dictionaries; returns an owned local reference.
+		internal IntPtr InvokeGet (object? key)
+		{
+			if (id_get == IntPtr.Zero)
+				// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
+				id_get = unsafe (JNIEnv.GetMethodID (map_class, "get", "(Ljava/lang/Object;)Ljava/lang/Object;"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (key);
+			try {
+				unsafe {
+					// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer and its stack argument slot;
+					// finally retains this peer and the key, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallObjectMethod (Handle, id_get, args);
+				}
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (key);
 				GC.KeepAlive (this);
-				return JavaConvert.FromJniHandle (v, JniHandleOwnership.TransferLocalRef);
 			}
 		}
 
@@ -146,32 +159,51 @@ namespace Android.Runtime {
 		//
 		internal void Put (object key, object? value)
 		{
-			if (id_put == IntPtr.Zero)
-				// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
-				id_put = unsafe(JNIEnv.GetMethodID (map_class, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
-			IntPtr r = JavaConvert.WithLocalJniHandle (key,
-					lrefKey => JavaConvert.WithLocalJniHandle (value,
-						lrefValue => {
-							try {
-								// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; matches this peer;
-								// WithLocalJniHandle retains the arguments and GC.KeepAlive (this) retains this peer across the call.
-								return unsafe(JNIEnv.CallObjectMethod (Handle, id_put, new JValue (lrefKey), new JValue (lrefValue)));
-							} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new NotSupportedException (ex.Message, ex);
-							} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new InvalidCastException (ex.Message, ex);
-							} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new NullReferenceException (ex.Message, ex);
-							} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new ArgumentException (ex.Message, ex);
-							}
-						}
-					)
-			);
-			GC.KeepAlive (this);
+			IntPtr r = InvokePut (key, value);
 			unsafe {
 				// SAFETY: r is the returned owned local; this preserves its existing release point.
 				JNIEnv.DeleteLocalRef (r);
+			}
+		}
+
+		// Calls Map.put(Object, Object) for both the non-generic and generic dictionaries; returns an owned local reference.
+		internal IntPtr InvokePut (object? key, object? value)
+		{
+			if (id_put == IntPtr.Zero)
+				// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
+				id_put = unsafe (JNIEnv.GetMethodID (map_class, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
+			IntPtr lrefKey = JavaConvert.ToLocalJniHandle (key);
+			try {
+				IntPtr lrefValue = JavaConvert.ToLocalJniHandle (value);
+				try {
+					unsafe {
+						// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; matches this peer and its stack
+						// argument slots; the finally blocks retain this peer and the arguments, and release the locals, after the synchronous call.
+						JValue* args = stackalloc JValue [2] { new JValue (lrefKey), new JValue (lrefValue) };
+						return JNIEnv.CallObjectMethod (Handle, id_put, args);
+					}
+				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+					throw new NotSupportedException (ex.Message, ex);
+				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+					throw new InvalidCastException (ex.Message, ex);
+				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+					throw new NullReferenceException (ex.Message, ex);
+				} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+					throw new ArgumentException (ex.Message, ex);
+				} finally {
+					unsafe {
+						// SAFETY: lrefValue is this method's owned local.
+						JNIEnv.DeleteLocalRef (lrefValue);
+					}
+					GC.KeepAlive (value);
+				}
+			} finally {
+				unsafe {
+					// SAFETY: lrefKey is this method's owned local.
+					JNIEnv.DeleteLocalRef (lrefKey);
+				}
+				GC.KeepAlive (key);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -338,22 +370,35 @@ namespace Android.Runtime {
 		//
 		public bool Contains (object key)
 		{
+			return InvokeContainsKey (key);
+		}
+
+		// Calls Map.containsKey(Object) for both the non-generic and generic dictionaries.
+		internal bool InvokeContainsKey (object? key)
+		{
 			if (id_containsKey == IntPtr.Zero)
 				// SAFETY: containsKey.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_containsKey = unsafe(JNIEnv.GetMethodID (map_class, "containsKey", "(Ljava/lang/Object;)Z"));
-			bool result = JavaConvert.WithLocalJniHandle (key, lref => {
-				try {
-					// SAFETY: containsKey.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the key
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_containsKey, new JValue (lref)));
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
+				id_containsKey = unsafe (JNIEnv.GetMethodID (map_class, "containsKey", "(Ljava/lang/Object;)Z"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (key);
+			try {
+				unsafe {
+					// SAFETY: containsKey.(Ljava/lang/Object;)Z matches this peer and its stack argument slot;
+					// finally retains this peer and the key, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallBooleanMethod (Handle, id_containsKey, args);
 				}
-			});
-			GC.KeepAlive (this);
-			return result;
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (key);
+				GC.KeepAlive (this);
+			}
 		}
 
 		public void CopyTo (Array array, int array_index)
@@ -393,26 +438,40 @@ namespace Android.Runtime {
 		//
 		public void Remove (object key)
 		{
-			if (id_remove == IntPtr.Zero)
-				// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
-				id_remove = unsafe(JNIEnv.GetMethodID (map_class, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;"));
-			IntPtr r = JavaConvert.WithLocalJniHandle (key, lref => {
-				try {
-					// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer; WithLocalJniHandle retains the key
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallObjectMethod (Handle, id_remove, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
+			IntPtr r = InvokeRemove (key);
 			unsafe {
 				// SAFETY: r is the returned owned local; this preserves its existing release point.
 				JNIEnv.DeleteLocalRef (r);
+			}
+		}
+
+		// Calls Map.remove(Object) for both the non-generic and generic dictionaries; returns an owned local reference.
+		internal IntPtr InvokeRemove (object? key)
+		{
+			if (id_remove == IntPtr.Zero)
+				// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
+				id_remove = unsafe (JNIEnv.GetMethodID (map_class, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (key);
+			try {
+				unsafe {
+					// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer and its stack argument slot;
+					// finally retains this peer and the key, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallObjectMethod (Handle, id_remove, args);
+				}
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new NotSupportedException (ex.Message, ex);
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (key);
+				GC.KeepAlive (this);
 			}
 		}
 		
@@ -535,24 +594,8 @@ namespace Android.Runtime {
 		//
 		internal V? Get (K key)
 		{
-			unsafe {
-				// SAFETY: java.util.Map.get.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer's JNI ABI;
-				// WithLocalJniHandle retains the key and GC.KeepAlive (this) retains this peer across the call.
-				if (id_get == IntPtr.Zero)
-					id_get = JNIEnv.GetMethodID (map_class, "get", "(Ljava/lang/Object;)Ljava/lang/Object;");
-				var v = JavaConvert.WithLocalJniHandle (key, lref => {
-					try {
-						return JNIEnv.CallObjectMethod (Handle, id_get, new JValue (lref));
-					} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-						throw new InvalidCastException (ex.Message, ex);
-					} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-						throw new NullReferenceException (ex.Message, ex);
-					}
-				});
-				GC.KeepAlive (this);
-
-				return JavaConvert.FromJniHandle<V>(v, JniHandleOwnership.TransferLocalRef);
-			}
+			// SAFETY: InvokeGet returns an owned local result reference, which transfers to conversion.
+			return unsafe (JavaConvert.FromJniHandle<V>(InvokeGet (key), JniHandleOwnership.TransferLocalRef));
 		}
 
 		//
@@ -568,29 +611,7 @@ namespace Android.Runtime {
 		//
 		internal void Put (K key, V value)
 		{
-			if (id_put == IntPtr.Zero)
-				// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
-				id_put = unsafe(JNIEnv.GetMethodID (map_class, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
-			IntPtr r = JavaConvert.WithLocalJniHandle (key,
-					lrefKey => JavaConvert.WithLocalJniHandle (value,
-						lrefValue => {
-							try {
-								// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; matches this peer;
-								// WithLocalJniHandle retains the arguments and GC.KeepAlive (this) retains this peer across the call.
-								return unsafe(JNIEnv.CallObjectMethod (Handle, id_put, new JValue (lrefKey), new JValue (lrefValue)));
-							} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new NotSupportedException (ex.Message, ex);
-							} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new InvalidCastException (ex.Message, ex);
-							} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new NullReferenceException (ex.Message, ex);
-							} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-								throw new ArgumentException (ex.Message, ex);
-							}
-						}
-					)
-			);
-			GC.KeepAlive (this);
+			IntPtr r = InvokePut (key, value);
 			unsafe {
 				// SAFETY: r is the returned owned local; this preserves its existing release point.
 				JNIEnv.DeleteLocalRef (r);
@@ -652,23 +673,7 @@ namespace Android.Runtime {
 		//
 		public bool ContainsKey (K key)
 		{
-			if (id_containsKey == IntPtr.Zero)
-				// SAFETY: containsKey.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_containsKey = unsafe(JNIEnv.GetMethodID (map_class, "containsKey", "(Ljava/lang/Object;)Z"));
-
-			bool result = JavaConvert.WithLocalJniHandle (key, lref => {
-				try {
-					// SAFETY: containsKey.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the key
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_containsKey, new JValue (lref)));
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
-			return result;
+			return InvokeContainsKey (key);
 		}
 
 		public void CopyTo (KeyValuePair<K, V>[] array, int array_index)
@@ -716,23 +721,7 @@ namespace Android.Runtime {
 		public bool Remove (K key)
 		{
 			bool contains = ContainsKey (key);
-			if (id_remove == IntPtr.Zero)
-				// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
-				id_remove = unsafe(JNIEnv.GetMethodID (map_class, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;"));
-			IntPtr r = JavaConvert.WithLocalJniHandle (key, lref => {
-				try {
-					// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer; WithLocalJniHandle retains the key
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallObjectMethod (Handle, id_remove, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
+			IntPtr r = InvokeRemove (key);
 			unsafe {
 				// SAFETY: r is the returned owned local; this preserves its existing release point.
 				JNIEnv.DeleteLocalRef (r);
