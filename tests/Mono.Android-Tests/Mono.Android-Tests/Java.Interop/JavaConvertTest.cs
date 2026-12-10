@@ -221,7 +221,10 @@ namespace Java.InteropTests
 			AssertJavaBox<int?> (null, null);
 		}
 
-		static void AssertJavaBox<T> (T value, string javaClass)
+		static void AssertJavaBox<
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				T
+		> (T value, string javaClass)
 		{
 			using (var list = new JavaList<T> ())
 			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
