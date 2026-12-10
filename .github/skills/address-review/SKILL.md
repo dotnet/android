@@ -91,7 +91,9 @@ git add -- <review-change-paths>
 git diff --cached
 ```
 
-After confirming the staged diff contains only review changes:
+After confirming the staged diff contains only review fixes or required pin corrections:
+
+Carry the `PR_HEAD_SHA` value recorded in section 1 into this step. If these commands run in a new shell, set it to that saved value; do not query the current PR head again. The push must stop if the original value is missing.
 
 ```bash
 PR=${PR:-$(gh pr view --json number --jq .number)}
@@ -102,6 +104,7 @@ PUSH_URL=$(git remote get-url --push origin)
 PUSH_REPO=$(printf '%s\n' "$PUSH_URL" | sed -E 's#^(https?://github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##')
 test "$CURRENT_BRANCH" = "$PR_HEAD_BRANCH" || { echo "Checkout does not match PR head branch" >&2; exit 1; }
 test "$PUSH_REPO" = "$PR_HEAD_REPO" || { echo "origin push URL does not match PR head repository" >&2; exit 1; }
+: "${PR_HEAD_SHA:?Missing saved PR_HEAD_SHA from section 1; stop rather than refreshing it}"
 if ! git diff --cached --quiet; then
   git commit -m "<summary of fixes>" || exit 1
 fi
