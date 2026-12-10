@@ -25,9 +25,9 @@
       <Sha>ab01524bbb2ef1eea0ffaef161b3ef5686e8f256</Sha>
     </Dependency>
     <!-- Previous .NET version -->
-    <Dependency Name="Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest-10.0.100" Version="10.0.116">
+    <Dependency Name="Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest-10.0.100" Version="10.0.117">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>e43baa62049eb55227dc78c1e7403793a2ffa7cb</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NET.Workload.Mono.ToolChain.Current.Manifest-9.0.100" Version="9.0.12">
       <Uri>https://github.com/dotnet/runtime</Uri>
