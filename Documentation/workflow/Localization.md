@@ -49,9 +49,9 @@ will manage handoff and handback for string translations after the
 Templates localization files are *NOT* rebuilt by default. In order to rebuild them it is
 necessary to build the templates project in one of the following ways:
 
-   * On Unix systems run `make LOCALIZE_TEMPLATES=true prepare all` (the `prepare` parameter
-     can be omitted if it was ran previously)
-   * On all systems run `dotnet-local.sh -p:LocalizeTemplates=true -t:ConfigureLocalWorkload build-tools/create-packs/Microsoft.Android.Sdk.proj`
+   * Select the repository's private .NET SDK on `PATH` (see the
+     [build instructions](../README.md#building-from-source)), then run
+     `dotnet build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload -c Debug -p:LocalizeTemplates=true`.
 
 This will generate all the changed localization files, which then need to be comitted and pushed
 to the repository.
