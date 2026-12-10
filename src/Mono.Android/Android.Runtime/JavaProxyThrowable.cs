@@ -34,7 +34,23 @@ namespace Android.Runtime {
 				proxy = new JavaProxyThrowable (innerException.ToString (), innerException);
 			}
 
+			proxy.TranslateInnerException ();
+
 			return proxy;
+		}
+
+		void TranslateInnerException ()
+		{
+			var cause = InnerException.InnerException;
+			if (cause == null) {
+				return;
+			}
+
+			try {
+				InitCause (FromException (cause));
+			} catch (Exception ex) {
+				Console.WriteLine ($"JavaProxyThrowable: setting the Java cause threw an exception: {ex}");
+			}
 		}
 
 		(int lineNumber, string? methodName, string? className) GetFrameInfo (StackFrame? managedFrame, DiagnosticMethodInfo? managedMethod)

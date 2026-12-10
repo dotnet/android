@@ -172,6 +172,24 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
+		[TestMethod]
+		public void ManagedInnerExceptionIsJavaCause ()
+		{
+			var expected = new ArgumentException ("managed inner exception");
+			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", expected));
+			using var cause = proxy.Cause;
+			Assert.IsNotNull (cause, "The managed InnerException should be the Java cause.");
+			if (cause == null)
+				throw new AssertFailedException ("The Java cause is missing.");
+			var causeReference = cause.PeerReference.NewLocalRef ();
+			try {
+				Assert.AreSame (expected, JniEnvironment.Runtime.GetExceptionForThrowable (
+					ref causeReference, JniObjectReferenceOptions.CopyAndDispose));
+			} finally {
+				JniObjectReference.Dispose (ref causeReference);
+			}
+		}
+
 		static JniObjectReference GetPendingThrowable (Exception exception, bool directThrow)
 		{
 			try {
