@@ -50,7 +50,7 @@ steps:
         probe_dir=/storage/emulated/0/Android/data/com.android.shell/files &&
         mkdir -p "$probe_dir" &&
         probe="$probe_dir/dotnet-readiness-$$" &&
-        trap 'rm -f "$probe"' EXIT &&
+        trap "rm -f \"\$probe\"" EXIT &&
         printf storage-ready > "$probe" &&
         [ "$(cat "$probe")" = storage-ready ] &&
         echo framework-and-storage-ready
