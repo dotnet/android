@@ -68,20 +68,57 @@ namespace Java.Interop {
 			return unsafe (FromBoxedPrimitive<T> (handle, transfer));
 		}
 
-		// Returns the converter for java.lang boxes of a primitive type, which reads them without creating peers.
-		internal static Func<IntPtr, JniHandleOwnership, object?>? GetBoxedPrimitiveConverter (Type type) =>
-			type.IsPrimitive && JniHandleConverters.TryGetValue (type, out var converter) ? converter : null;
+		/// <summary>
+		/// Reads <paramref name="handle"/> without creating a peer when it is the <c>java.lang</c> box of the
+		/// primitive <paramref name="type"/> (<c>java.lang.Float</c> for <see cref="float"/>, ...). Otherwise,
+		/// returns its peer, so that the caller's <see cref="Convert.ChangeType(object, Type, IFormatProvider)"/>
+		/// keeps .NET rounding and overflow checks for cross-type conversions.
+		/// </summary>
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed.
+		/// </safety>
+		internal static unsafe object? FromExactBoxedPrimitiveOrPeer (IntPtr handle, JniHandleOwnership transfer, Type type)
+		{
+			unsafe {
+				// SAFETY: the caller's contract covers handle and transfer.
+				if (type == typeof (bool))   return FromExactBoxedPrimitiveOrPeer<bool> (handle, transfer);
+				if (type == typeof (byte))   return FromExactBoxedPrimitiveOrPeer<byte> (handle, transfer);
+				if (type == typeof (sbyte))  return FromExactBoxedPrimitiveOrPeer<sbyte> (handle, transfer);
+				if (type == typeof (char))   return FromExactBoxedPrimitiveOrPeer<char> (handle, transfer);
+				if (type == typeof (short))  return FromExactBoxedPrimitiveOrPeer<short> (handle, transfer);
+				if (type == typeof (int))    return FromExactBoxedPrimitiveOrPeer<int> (handle, transfer);
+				if (type == typeof (long))   return FromExactBoxedPrimitiveOrPeer<long> (handle, transfer);
+				if (type == typeof (float))  return FromExactBoxedPrimitiveOrPeer<float> (handle, transfer);
+				if (type == typeof (double)) return FromExactBoxedPrimitiveOrPeer<double> (handle, transfer);
+			}
+			return Java.Lang.Object.GetObject (handle, transfer);
+		}
+
+		/// <safety>
+		/// Same contract as <see cref="FromExactBoxedPrimitiveOrPeer(IntPtr, JniHandleOwnership, Type)"/>.
+		/// </safety>
+		static unsafe object? FromExactBoxedPrimitiveOrPeer<T> (IntPtr handle, JniHandleOwnership transfer)
+		{
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to GetObject ().
+			if (unsafe (TryFromBoxedPrimitive (handle, transfer, out T? value, exactBox: true)))
+				return value;
+			return Java.Lang.Object.GetObject (handle, transfer);
+		}
 
 		/// <safety>
 		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread. Own the indicated
 		/// <paramref name="transfer"/>; it is consumed when this returns <see langword="true"/> or throws, and kept otherwise.
+		/// With <paramref name="exactBox"/>, numeric types are read only from their own <c>java.lang</c> box.
 		/// </safety>
-		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
+		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value, bool exactBox = false)
 		{
 			bool read;
 			try {
 				// SAFETY: the caller keeps handle live; the read only borrows it.
-				read = unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
+				read = exactBox
+					? unsafe (JniBoxedValue.TryGetExactValue (new JniObjectReference (handle), out value))
+					: unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
 			} catch {
 				// SAFETY: the caller's transfer contract covers handle.
 				unsafe {

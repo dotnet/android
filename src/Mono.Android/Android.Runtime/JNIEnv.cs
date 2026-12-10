@@ -1855,16 +1855,14 @@ namespace Android.Runtime {
 
 			for (int i = 0; i < cnt; i++) {
 				Type? targetType	= (element_types != null && i < element_types.Length) ? element_types [i] : null;
-				// Boxed primitives in object arrays are read without creating peers.
-				var boxedPrimitiveConverter = objectArray && targetType != null
-					? JavaConvert.GetBoxedPrimitiveConverter (targetType)
-					: null;
 				object? value;
-				if (boxedPrimitiveConverter != null) {
+				if (objectArray && targetType != null && targetType.IsPrimitive) {
+					// The target type's own java.lang box is read without creating a peer; other elements
+					// return their peer for Convert.ChangeType () below.
 					unsafe {
-						// SAFETY: the caller retains this live object array and i is within its length; the new local transfers to the converter.
+						// SAFETY: the caller retains this live object array and i is within its length; the new local transfers to the conversion.
 						IntPtr elem = GetObjectArrayElement (array_ptr, i);
-						value = elem == IntPtr.Zero ? null : boxedPrimitiveConverter (elem, JniHandleOwnership.TransferLocalRef);
+						value = elem == IntPtr.Zero ? null : JavaConvert.FromExactBoxedPrimitiveOrPeer (elem, JniHandleOwnership.TransferLocalRef, targetType);
 					}
 				} else {
 					value = converter ((targetType == null || targetType.IsValueType) ? null : targetType,
