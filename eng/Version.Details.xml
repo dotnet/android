@@ -22,9 +22,9 @@
       <Sha>2b2a06c8a4d45ec0781266ffa3f3852a052f0fbb</Sha>
     </Dependency>
     <!-- Previous .NET Android version(s) -->
-    <Dependency Name="Microsoft.NET.Sdk.Android.Manifest-11.0.100-rc.2" Version="37.2.0-rc.2.84">
+    <Dependency Name="Microsoft.NET.Sdk.Android.Manifest-11.0.100" Version="37.2.65">
       <Uri>https://github.com/dotnet/android</Uri>
-      <Sha>801f9ecbab5118b13d21cb52409e507ad4b2feb7</Sha>
+      <Sha>7a58e3ca5d48306d41cd09ea5c81e6739aab3d77</Sha>
     </Dependency>
     <Dependency Name="System.IO.Hashing" Version="12.0.0-alpha.1.26606.107">
       <Uri>https://github.com/dotnet/dotnet</Uri>

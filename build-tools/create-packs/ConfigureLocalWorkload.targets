@@ -70,11 +70,11 @@
   </Target>
 
   <Target Name="InstallBundledAndroidWorkload">
-    <!-- Stage the pinned .NET 11 RC2 android workload manifest (supports net11.0-android37.1 and 37.2)
+    <!-- Stage the pinned stable .NET 11 android workload manifest (supports net11.0-android37.1 and 37.2)
          over the SDK's older bundled 11.0.100-rc.1 manifest before installing the .NET 11 workload. -->
     <PropertyGroup>
-      <_PreviousAndroidManifestSourceDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.net.sdk.android.manifest-11.0.100-rc.2\$(AndroidNetPreviousVersion)\data\</_PreviousAndroidManifestSourceDir>
-      <_PreviousAndroidManifestDestDir>$(DotNetPreviewPath)sdk-manifests\11.0.100-rc.2\microsoft.net.sdk.android\$(AndroidNetPreviousVersion)\</_PreviousAndroidManifestDestDir>
+      <_PreviousAndroidManifestSourceDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.net.sdk.android.manifest-11.0.100\$(AndroidNetPreviousVersion)\data\</_PreviousAndroidManifestSourceDir>
+      <_PreviousAndroidManifestDestDir>$(DotNetPreviewPath)sdk-manifests\11.0.100\microsoft.net.sdk.android\$(AndroidNetPreviousVersion)\</_PreviousAndroidManifestDestDir>
     </PropertyGroup>
     <Exec
         Condition=" !Exists('$(_PreviousAndroidManifestSourceDir)WorkloadManifest.json') "
@@ -85,7 +85,7 @@
       <_PreviousAndroidManifestFiles Include="$(_PreviousAndroidManifestSourceDir)**\*" />
     </ItemGroup>
     <Error Condition=" '@(_PreviousAndroidManifestFiles->Count())' == '0' "
-        Text="Could not locate Microsoft.NET.Sdk.Android.Manifest-11.0.100-rc.2 ($(AndroidNetPreviousVersion)) in '$(_PreviousAndroidManifestSourceDir)'." />
+        Text="Could not locate Microsoft.NET.Sdk.Android.Manifest-11.0.100 ($(AndroidNetPreviousVersion)) in '$(_PreviousAndroidManifestSourceDir)'." />
     <Copy
         SourceFiles="@(_PreviousAndroidManifestFiles)"
         DestinationFiles="@(_PreviousAndroidManifestFiles->'$(_PreviousAndroidManifestDestDir)%(RecursiveDir)%(Filename)%(Extension)')"

@@ -34,6 +34,7 @@ DevSkim scans these directories, one scan per directory:
   * `eng`: engineering scripts from dotnet/arcade.
   * `external`: files imported from other Microsoft repositories (only
     localization files today).
+  * `tools`: developer tools.
 
 These are out of scope:
 
@@ -132,7 +133,7 @@ outside of it, and check them:
 ulimit -n 8192
 mkdir -p /tmp/devskim-reports
 reports=()
-for source in build-tools eng external src; do
+for source in build-tools eng external src tools; do
   reports+=("/tmp/devskim-reports/$source.sarif")
   /tmp/devskim-tool/devskim analyze --source-code "$PWD/$source" --base-path "$PWD" \
     --output-file "/tmp/devskim-reports/$source.sarif" --file-format sarif \

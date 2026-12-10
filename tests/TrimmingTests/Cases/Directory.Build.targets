@@ -7,13 +7,7 @@
   <ItemGroup Condition=" '$(PublishAot)' == 'true' ">
     <IlcArg Include="--codegenopt:JitNoInline=1" />
   </ItemGroup>
-  <!-- Reference the built Microsoft.Android library pack for net12.0+ Android projects -->
-  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0')) and '$(MicrosoftAndroidPackageVersion)' == '' and Exists('$([MSBuild]::EnsureTrailingSlash(&quot;$(NetCoreRoot)&quot;))library-packs') ">
-    <MicrosoftAndroidPackageVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.String]::Join(';', $([System.IO.Directory]::GetFiles('$([MSBuild]::EnsureTrailingSlash(&quot;$(NetCoreRoot)&quot;))library-packs', 'microsoft.android.*.nupkg')))), '(?&lt;=[/\\]microsoft\.android\.)\d[^;]*?(?=\.nupkg(?:;|$))').Value)</MicrosoftAndroidPackageVersion>
-  </PropertyGroup>
-  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0')) and '$(MicrosoftAndroidPackageVersion)' != '' and '@(PackageReference->WithMetadataValue('Identity', 'Microsoft.Android'))' == '' ">
-    <PackageReference Include="Microsoft.Android" Version="$(MicrosoftAndroidPackageVersion)" />
-  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\eng\MicrosoftAndroidPackageReference.targets" />
   <!-- A case in its own directory can add MSBuild items (which `#:` directives can't) in a Case.targets file. -->
   <Import Project="$(MSBuildProjectDirectory)/Case.targets" Condition=" Exists('$(MSBuildProjectDirectory)/Case.targets') " />
 </Project>

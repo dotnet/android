@@ -1,0 +1,17 @@
+<Project InitialTargets="_AndroidAddLocalPackageReference">
+  <!-- Reference the built Microsoft.Android library pack for net12.0+ Android projects in this repo -->
+  <Target Name="_AndroidAddLocalPackageReference"
+      Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0')) and '@(PackageReference->WithMetadataValue('Identity', 'Microsoft.Android'))' == '' ">
+    <ItemGroup Condition=" '$(MicrosoftAndroidPackageVersion)' == '' ">
+      <_LocalMicrosoftAndroidPack Include="$(NetCoreRoot)library-packs\microsoft.android.*.nupkg"
+          Exclude="$(NetCoreRoot)library-packs\microsoft.android.net*;$(NetCoreRoot)library-packs\microsoft.android.tools.*" />
+    </ItemGroup>
+    <PropertyGroup Condition=" '$(MicrosoftAndroidPackageVersion)' == '' and '@(_LocalMicrosoftAndroidPack->Count())' == '1' ">
+      <!-- Trim the "microsoft.android." prefix (18 chars) from the .nupkg filename to get the package version -->
+      <MicrosoftAndroidPackageVersion>$([System.String]::Copy('%(_LocalMicrosoftAndroidPack.Filename)').Substring(18))</MicrosoftAndroidPackageVersion>
+    </PropertyGroup>
+    <ItemGroup Condition=" '$(MicrosoftAndroidPackageVersion)' != '' ">
+      <PackageReference Include="Microsoft.Android" Version="$(MicrosoftAndroidPackageVersion)" />
+    </ItemGroup>
+  </Target>
+</Project>
