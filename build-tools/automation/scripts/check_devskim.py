@@ -11,14 +11,28 @@
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 
 BANNED_FUNCTION_TAG = "API.DangerousAPI.BannedFunction"
 # DevSkim reports strlen as problematic with this rule, which overrides the banned-function rule
-# for strlen (DS154192). Its only pattern matches strlen calls, so it is gated like a banned function.
+# for strlen (DS154192), so its strlen results are gated like banned functions.
 STRLEN_RULE = "DS140021"
+STRLEN_MATCH = re.compile(r"strlen\b")
+
+
+def is_strlen(result):
+    locations = result.get("locations")
+    location = locations[0] if isinstance(locations, list) and locations else None
+    physical = location.get("physicalLocation") if isinstance(location, dict) else None
+    region = physical.get("region") if isinstance(physical, dict) else None
+    snippet = region.get("snippet") if isinstance(region, dict) else None
+    text = snippet.get("text") if isinstance(snippet, dict) else None
+    if not isinstance(text, str):
+        raise ValueError(f"Expected the matched text of a {STRLEN_RULE} result")
+    return STRLEN_MATCH.match(text) is not None
 
 
 def banned_findings(document):
@@ -47,7 +61,7 @@ def banned_findings(document):
             # DevSkim 1.0.100 writes rule tags on results, not driver.rules.
             if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
                 raise ValueError("Expected DevSkim result tags")
-            if BANNED_FUNCTION_TAG in tags or result["ruleId"] == STRLEN_RULE:
+            if BANNED_FUNCTION_TAG in tags or (result["ruleId"] == STRLEN_RULE and is_strlen(result)):
                 findings.append(result)
     return findings
 

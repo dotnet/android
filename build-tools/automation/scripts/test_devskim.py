@@ -26,6 +26,12 @@ def finding(tags=None, level="warning", rule="DS154189"):
     }
 
 
+def problematic(text):
+    result = finding(["API.DangerousAPI.ProblematicFunction"], level="note", rule="DS140021")
+    result["locations"] = [{"physicalLocation": {"region": {"snippet": {"text": text}}}}]
+    return result
+
+
 def run_main(directory, documents, *options):
     paths = []
     for index, document in enumerate(documents):
@@ -50,8 +56,15 @@ class DevSkimTests(unittest.TestCase):
         self.assertEqual([], banned_findings(report([finding(["Other.Tag"])])))
 
     def test_strlen_is_gated(self):
-        result = finding(["API.DangerousAPI.ProblematicFunction"], rule="DS140021")
+        result = problematic("strlen (s)")
         self.assertEqual([result], banned_findings(report([result])))
+
+    def test_other_problematic_functions_are_not_gated(self):
+        self.assertEqual([], banned_findings(report([problematic("memcpy(d, s, 1)")])))
+
+    def test_problematic_function_without_matched_text_is_an_error(self):
+        with self.assertRaises(ValueError):
+            banned_findings(report([finding(["API.DangerousAPI.ProblematicFunction"], rule="DS140021")]))
 
     def test_multiple_runs(self):
         document = report([])

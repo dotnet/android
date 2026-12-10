@@ -61,7 +61,9 @@ reports with `build-tools/automation/scripts/check_devskim.py`. It fails on:
     functions, and the important `DS185832` for `strcpy`.
   * every `strlen` call. DevSkim reports `strlen` as a problematic function
     (`DS140021`), and that rule overrides the banned-function rule for `strlen`
-    (`DS154192`), so the stage fails on `DS140021` too. It only matches `strlen`.
+    (`DS154192`), so the stage fails on `DS140021` results whose matched text
+    (`region.snippet.text`) is a `strlen` call. A `DS140021` result without
+    matched text is a malformed report.
   * a report that is missing or malformed.
   * no results at all in the report of `src`, which has the native code, since
     DevSkim also exits with 0 when it analyzes no files.
@@ -153,5 +155,5 @@ The version is set by `DevSkimVersion` in
 `build-tools/automation/yaml-templates/variables.yaml`, and repeated in the
 install command above. When you change it, run a real scan and the tests above,
 and check that the flags and the tags that `check_devskim.py` reads
-(`properties.tags` on each result, and the `DS140021` rule ID for `strlen`) still
+(`properties.tags` on each result, and the `DS140021` rule ID and matched text for `strlen`) still
 exist. The stage fails if DevSkim stops reporting the calls in its test files.
