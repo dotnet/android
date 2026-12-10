@@ -115,7 +115,13 @@ gradle.beforeProject {
 						}?.invoke(sourceDirectorySet) as? Iterable<*> ?: continue
 						sourceDirectories.addAll(directories.filterIsInstance<File>())
 					}
-					sourceDirectories.any(::hasSourceDirectory)
+					val manifest = sourceSet.javaClass.methods.firstOrNull {
+						it.name == "getManifest" && it.parameterCount == 0
+					}?.invoke(sourceSet)
+					val manifestFile = manifest?.javaClass?.methods?.firstOrNull {
+						it.name == "getSrcFile" && it.parameterCount == 0
+					}?.invoke(manifest) as? File
+					manifestFile?.let(::hasSourceDirectory) == true || sourceDirectories.any(::hasSourceDirectory)
 				}
 			}
 			val hasNonAndroidPlugins = target.plugins.any {

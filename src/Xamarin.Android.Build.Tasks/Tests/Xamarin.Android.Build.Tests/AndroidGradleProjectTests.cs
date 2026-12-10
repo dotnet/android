@@ -22,10 +22,11 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
-		[DataRow (false, false)]
-		[DataRow (true, false)]
-		[DataRow (false, true)]
-		public void RestoreMavenDependencies (bool localSources, bool customSourceDirectory)
+		[DataRow (false, false, false)]
+		[DataRow (true, false, false)]
+		[DataRow (false, true, false)]
+		[DataRow (false, false, true)]
+		public void RestoreMavenDependencies (bool localSources, bool customSourceDirectory, bool manifestOnly)
 		{
 			string group = "net.android.test.g" + Guid.NewGuid ().ToString ("N");
 			string repository = Path.Combine (GradleTestProjectDir, "maven");
@@ -121,6 +122,12 @@ namespace Xamarin.Android.Build.Tests
 					TextContent = () => "package example; public class Custom { public static String greet() { return \"custom\"; } }",
 				});
 			}
+			if (manifestOnly) {
+				proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("src/main/AndroidManifest.xml") {
+					Encoding = new System.Text.UTF8Encoding (false),
+					TextContent = () => """<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="net.android.test.PERMISSION" /></manifest>""",
+				});
+			}
 			using var builder = CreateApkBuilder ();
 			builder.Verbosity = LoggerVerbosity.Detailed;
 			Assert.IsTrue (builder.RunTarget (proj, "AndroidGradleRestore"), "Restore must not compile C#.");
@@ -140,8 +147,15 @@ namespace Xamarin.Android.Build.Tests
 			}
 			Assert.IsTrue (dependencies.Any (o => o.GetProperty ("javaArtifact").GetString () == $"{group}:classified:1.0:extra"),
 				"The artifact classifier must be retained.");
-			Assert.AreEqual (localSources || customSourceDirectory, document.RootElement.GetProperty ("outputs").EnumerateArray ()
+			Assert.AreEqual (localSources || customSourceDirectory || manifestOnly, document.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Any (o => o.GetProperty ("origin").GetString () == "project"), "Source-less restore must not build an empty AAR.");
+			if (manifestOnly) {
+				string projectAar = document.RootElement.GetProperty ("outputs").EnumerateArray ()
+					.Single (o => o.GetProperty ("origin").GetString () == "project").GetProperty ("path").GetString ()
+					?? throw new InvalidOperationException ("The manifest-only project output has no path.");
+				string manifest = System.Text.Encoding.UTF8.GetString (ZipHelper.ReadFileFromZip (projectAar, "AndroidManifest.xml"));
+				Assert.Contains ("net.android.test.PERMISSION", manifest);
+			}
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
 			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
 			string dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
