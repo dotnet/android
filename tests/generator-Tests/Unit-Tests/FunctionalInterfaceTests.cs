@@ -42,6 +42,14 @@ namespace generatortests
 				    <interface abstract="true" deprecated="not deprecated" final="false" name="OnDoneListener" static="false" visibility="public" jni-signature="Lcom/example/OnDoneListener;" functional-interface="true">
 				      <method abstract="true" deprecated="not deprecated" final="false" name="onDone" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="()V" />
 				    </interface>
+				    <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="Outer" static="false" visibility="public" jni-signature="Lcom/example/Outer;">
+				      <method abstract="false" deprecated="not deprecated" final="false" name="schedule" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="protected" jni-signature="(Lcom/example/Outer$Task;)V">
+				        <parameter name="task" type="com.example.Outer.Task" jni-type="Lcom/example/Outer$Task;" not-null="true" />
+				      </method>
+				    </class>
+				    <interface abstract="true" deprecated="not deprecated" final="false" name="Outer.Task" static="true" visibility="protected" jni-signature="Lcom/example/Outer$Task;" functional-interface="true">
+				      <method abstract="true" deprecated="not deprecated" final="false" name="run" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="()V" />
+				    </interface>
 				    <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="Worker" static="false" visibility="public" jni-signature="Lcom/example/Worker;">
 				      <method abstract="false" deprecated="not deprecated" final="false" name="fetch" native="false" return="void" jni-return="V" static="false" synchronized="false" visibility="public" jni-signature="(Lcom/example/Callback;)V">
 				        <parameter name="callback" type="com.example.Callback&lt;java.lang.String&gt;" jni-type="Lcom/example/Callback;" not-null="true" />
@@ -71,6 +79,9 @@ namespace generatortests
 			Assert.DoesNotContain ("Optional (global::System.", output);
 			Assert.DoesNotContain ("SetOnDoneListener (global::System.", output);
 			Assert.DoesNotContain ("Post (global::System.", output);
+			// A protected nested interface: the adapter's Java peer in another package could not implement it.
+			Assert.Contains ("void Schedule (Com.Example.Outer.ITask task)", output);
+			Assert.DoesNotContain ("Schedule (global::System.", output);
 		}
 
 		[TestMethod]

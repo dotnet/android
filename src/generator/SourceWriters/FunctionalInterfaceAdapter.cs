@@ -28,6 +28,10 @@ namespace generator.SourceWriters
 			// `*Listener` interfaces get C# events from `setOnXListener` methods instead.
 			if (!parameter.NotNull || symbol is not InterfaceGen iface || !iface.IsFunctionalInterface || iface.Name.EndsWith ("Listener", StringComparison.Ordinal) || iface.Properties.Count != 0)
 				return null;
+			// The adapter's Java peer is in another package, so it can only implement a public interface.
+			for (GenBase type = iface; type != null; type = type.DeclaringType)
+				if (type.Visibility != "public")
+					return null;
 			// Mono.Android has its own `Action` overloads for `Runnable`, for example `Handler.Post (Action)`.
 			// `Handler.RemoveCallbacks (Action)` only finds the runnables that those overloads create.
 			if (iface.FullName == "Java.Lang.IRunnable")
