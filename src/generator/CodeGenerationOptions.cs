@@ -48,6 +48,10 @@ namespace MonoDroid.Generation
 		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinFlows { get; set; }
 
+		// Set when a Kotlin `Sequence<T>` or Java `Stream<T>` gets an `*AsEnumerable` wrapper; see EnumerablesHelper.
+		internal bool UsesKotlinSequences { get; set; }
+		internal bool UsesJavaStreams { get; set; }
+
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
 		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
 

@@ -405,8 +405,10 @@ namespace Xamarin.Android.Tools.Bytecode
 			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
 					method.Descriptor.EndsWith ("Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", StringComparison.Ordinal))
 				method.KotlinSuspendReturnType = GetTypeName (metadata.ReturnType);
-			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
-				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
+			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend)) {
+				method.KotlinFlowElementType = GetElementType (metadata.ReturnType, method.ReturnType.BinaryName, FlowTypes);
+				method.KotlinSequenceElementType = GetElementType (metadata.ReturnType, method.ReturnType.BinaryName, SequenceTypes);
+			}
 
 			// Only member operators: an extension operator (`operator fun Foo.plus`) is a static
 			// method of another class, so it cannot be a C# operator of `Foo`.
@@ -502,10 +504,15 @@ namespace Xamarin.Android.Tools.Bytecode
 			"kotlinx/coroutines/flow/MutableStateFlow;",
 		};
 
-		// Returns the element type of a non-null `Flow<T>` return type, in the same format as GetTypeName.
-		static string? GetFlowElementType (KotlinType? type, string jvmDescriptor)
+		static readonly HashSet<string> SequenceTypes = new HashSet<string> (StringComparer.Ordinal) {
+			"kotlin/sequences/Sequence;",
+			"java/util/stream/Stream;",
+		};
+
+		// Returns the element type of a non-null `Flow<T>`, `Sequence<T>` or `Stream<T>` return type, in the same format as GetTypeName.
+		static string? GetElementType (KotlinType? type, string jvmDescriptor, HashSet<string> types)
 		{
-			if (type?.ClassName is null || !FlowTypes.Contains (type.ClassName) || !IsNotNullReference (type, jvmDescriptor))
+			if (type?.ClassName is null || !types.Contains (type.ClassName) || !IsNotNullReference (type, jvmDescriptor))
 				return null;
 			// For `MutableStateFlow<in T>`, the items are not always a `T`.
 			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
@@ -649,7 +656,8 @@ namespace Xamarin.Android.Tools.Bytecode
 				getter.KotlinInlineClassReturnNullable = metadata.ReturnType?.Nullable == true;
 				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata.GetterJvmSignature)) {
 					getter.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, getter.ReturnType.BinaryName);
-					getter.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinFlowElementType = GetElementType (metadata.ReturnType, getter.ReturnType.BinaryName, FlowTypes);
+					getter.KotlinSequenceElementType = GetElementType (metadata.ReturnType, getter.ReturnType.BinaryName, SequenceTypes);
 				}
 			}
 
