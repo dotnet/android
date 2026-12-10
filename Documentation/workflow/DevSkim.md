@@ -59,6 +59,9 @@ reports with `build-tools/automation/scripts/check_devskim.py`. It fails on:
   * every result tagged `API.DangerousAPI.BannedFunction`, at any severity or
     confidence. This includes the moderate `DS154189`, which covers most banned
     functions, and the important `DS185832` for `strcpy`.
+  * every `strlen` call. DevSkim reports `strlen` as a problematic function
+    (`DS140021`), and that rule overrides the banned-function rule for `strlen`
+    (`DS154192`), so the stage fails on `DS140021` too. It only matches `strlen`.
   * a report that is missing or malformed.
   * no results at all in the report of `src`, which has the native code, since
     DevSkim also exits with 0 when it analyzes no files.
@@ -68,11 +71,12 @@ Inline suppressions (`DevSkim: ignore ...`) are disabled with
 finding. There is no baseline, and no exclusion for an individual API: an
 approved exception needs a reviewed change, such as a pattern for its file in
 `devskim-options.json`. Other findings stay in the reports for triage, but don't
-fail the stage. For instance, DevSkim 1.0.100 reports `strlen`, `memcpy` and
-`malloc` as problematic, but not banned.
+fail the stage. For instance, DevSkim 1.0.100 reports `memcpy` and `malloc` as
+problematic, but not banned.
 
 Before the scan, the stage runs DevSkim with the same settings over a generated C
-file that calls `strcpy`, and requires DevSkim to report it. Without this check, a
+file that calls `strcpy`, and over another that calls `strlen`, and requires
+DevSkim to report each of them. Without this check, a
 clean scan could mean that the scanner or its rules don't work, rather than that
 the code is clean.
 
@@ -82,9 +86,6 @@ A clean scan doesn't prove that the product has no banned APIs:
 
   * DevSkim has banned-API rules only for C, C++ and Objective-C, so the stage
     doesn't check C#, Java or Kotlin for banned APIs.
-  * DevSkim 1.0.100 reports `strlen` as a problematic function (`DS140021`), and
-    that hides the banned-function rule for `strlen` (`DS154192`). `strlen` calls
-    don't fail the stage.
 
 ## Fixing a finding
 
@@ -152,5 +153,5 @@ The version is set by `DevSkimVersion` in
 `build-tools/automation/yaml-templates/variables.yaml`, and repeated in the
 install command above. When you change it, run a real scan and the tests above,
 and check that the flags and the tags that `check_devskim.py` reads
-(`properties.tags` on each result) still exist. The stage fails if DevSkim stops
-reporting the banned function in its test file.
+(`properties.tags` on each result, and the `DS140021` rule ID for `strlen`) still
+exist. The stage fails if DevSkim stops reporting the calls in its test files.

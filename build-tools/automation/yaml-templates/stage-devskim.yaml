@@ -1,7 +1,7 @@
 # DevSkim banned-API stage
 #
 # Runs DevSkim over the source trees of the product and fails on every result
-# tagged API.DangerousAPI.BannedFunction. See Documentation/workflow/DevSkim.md.
+# tagged API.DangerousAPI.BannedFunction, and on strlen calls. See Documentation/workflow/DevSkim.md.
 #
 # The scan doesn't need a build, so by default the stage doesn't wait for any other stage.
 # A pipeline can pass `dependsOn` and `condition` to make the stage follow its own conditions:
@@ -96,12 +96,16 @@ stages:
             2>&1 | tee "$(DevSkimReports)/$3.log"
         }
 
-        # First check that DevSkim detects a known banned function. Otherwise a clean scan proves nothing.
-        canary="$(Agent.TempDirectory)/devskim-canary"
-        mkdir -p "$canary"
-        printf '%s\n' '#include <string.h>' 'void canary (char *dst, const char *src) { strcpy(dst, src); }' > "$canary/canary.c"
-        scan "$canary" "$canary" canary
-        python3 build-tools/automation/scripts/check_devskim.py --expect-findings "$(DevSkimReports)/canary.sarif"
+        # First check that DevSkim detects known banned calls, each on its own. Otherwise a clean scan proves nothing.
+        canary () {  # canary <report name> <C statement>
+          local dir="$(Agent.TempDirectory)/devskim-$1"
+          mkdir -p "$dir"
+          printf '%s\n' '#include <string.h>' "void canary (char *dst, const char *src) { $2; }" > "$dir/canary.c"
+          scan "$dir" "$dir" "$1"
+          python3 build-tools/automation/scripts/check_devskim.py --expect-findings "$(DevSkimReports)/$1.sarif"
+        }
+        canary canary-strcpy 'strcpy(dst, src)'
+        canary canary-strlen '(void) strlen(src)'
 
         # One scan per source tree keeps each report, and the number of open files, small.
         reports=()

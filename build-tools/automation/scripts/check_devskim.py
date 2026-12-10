@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
-# Fails on DevSkim banned-function findings.
+# Fails on DevSkim banned-function findings, and on strlen.
 #
 # Exit codes: 0 = no findings, 1 = findings, 2 = a report is missing or malformed,
 # or has no results although --require-results lists it. With --expect-findings, 0
@@ -16,6 +16,9 @@ from pathlib import Path
 
 
 BANNED_FUNCTION_TAG = "API.DangerousAPI.BannedFunction"
+# DevSkim reports strlen as problematic with this rule, which overrides the banned-function rule
+# for strlen (DS154192). Its only pattern matches strlen calls, so it is gated like a banned function.
+STRLEN_RULE = "DS140021"
 
 
 def banned_findings(document):
@@ -44,7 +47,7 @@ def banned_findings(document):
             # DevSkim 1.0.100 writes rule tags on results, not driver.rules.
             if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
                 raise ValueError("Expected DevSkim result tags")
-            if BANNED_FUNCTION_TAG in tags:
+            if BANNED_FUNCTION_TAG in tags or result["ruleId"] == STRLEN_RULE:
                 findings.append(result)
     return findings
 

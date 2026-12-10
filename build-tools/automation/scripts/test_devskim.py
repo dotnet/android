@@ -18,9 +18,9 @@ def report(results):
     }
 
 
-def finding(tags=None, level="warning"):
+def finding(tags=None, level="warning", rule="DS154189"):
     return {
-        "ruleId": "DS154189",
+        "ruleId": rule,
         "level": level,
         "properties": {"tags": [BANNED_FUNCTION_TAG] if tags is None else tags},
     }
@@ -48,6 +48,10 @@ class DevSkimTests(unittest.TestCase):
 
     def test_other_findings_are_not_banned_functions(self):
         self.assertEqual([], banned_findings(report([finding(["Other.Tag"])])))
+
+    def test_strlen_is_gated(self):
+        result = finding(["API.DangerousAPI.ProblematicFunction"], rule="DS140021")
+        self.assertEqual([result], banned_findings(report([result])))
 
     def test_multiple_runs(self):
         document = report([])
