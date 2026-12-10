@@ -1926,43 +1926,47 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
 
 Kotlin APIs can return a lazy `kotlin.sequences.Sequence<T>`, for example
 `ViewGroup.children: Sequence<View>` in `androidx.core:core-ktx`. The binding
-gives an `ISequence`, and before, you had to call `Iterator ()`, `HasNext` and
-`Next ()` yourself.
+returns it as `Kotlin.Sequences.ISequence`. This interface has `Iterator ()`,
+but it does not implement `IEnumerable` and has no `GetEnumerator ()`. You
+cannot use `foreach` or LINQ on it directly. You must call `Iterator ()`,
+`HasNext` and `Next ()` yourself, and convert each item to its C# type.
 
 For each method or property that returns a non-null `Sequence`, the binding now
 adds a `*AsEnumerable` method. It returns `IEnumerable<T>`, so you can use
-`foreach` and LINQ.
+`foreach` and LINQ. For example, the Kotlin extension property
+`ViewGroup.children` is exposed through its file facade:
 
 <table>
 <tr><th>Kotlin library</th><th>C# consumer</th></tr>
 <tr><td>
 
 ```kotlin
-class Sequences {
-    val names: Sequence<String> =
-        sequenceOf("a", "b", "c")
-
-    fun numbers(start: Int): Sequence<Int> =
-        generateSequence(start) { it + 1 }
-}
+val ViewGroup.children: Sequence<View>
+    get() = sequence {
+        for (index in 0 until childCount)
+            yield(getChildAt(index))
+    }
 ```
 
 </td><td>
 
 ```csharp
-var sequences = new Sequences ();
+// GetChildren returns ISequence, which cannot be used directly with foreach.
+foreach (View child in ViewGroupKt.GetChildrenAsEnumerable (viewGroup))
+    Console.WriteLine (child);
 
-foreach (string name in sequences.NamesAsEnumerable ())
-    Console.WriteLine (name);
-
-// The sequence is infinite; LINQ is lazy.
-var first = sequences.NumbersAsEnumerable (5)
+var firstThree = ViewGroupKt.GetChildrenAsEnumerable (viewGroup)
     .Take (3)
-    .ToList (); // [5, 6, 7]
+    .ToList ();
 ```
 
 </td></tr>
 </table>
+
+`GetChildrenAsEnumerable` is a static method on the generated `ViewGroupKt`
+file facade. It is not a C# extension method, so call it as
+`ViewGroupKt.GetChildrenAsEnumerable (viewGroup)`, not
+`viewGroup.GetChildrenAsEnumerable ()`.
 
 ### Generated code
 
@@ -1975,8 +1979,10 @@ public static global::System.Collections.Generic.IEnumerable<global::Android.Vie
 }
 ```
 
-Interface members become extension methods, as for [`Flow<T>`](#flowt). The
-internal `__Enumerables` class reads the items:
+For instance members of Kotlin interfaces, the wrapper is a C# extension
+method, as for [`Flow<T>`](#flowt). Kotlin extension properties and functions
+remain static methods on their file facade. The internal `__Enumerables` class
+reads the items:
 
 ```csharp
 static class __Enumerables
