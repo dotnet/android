@@ -38,32 +38,13 @@ steps:
           -bl:$(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/start-emulator.binlog
 
   - bash: |
+      set +e
       DEST="${{ parameters.xaSourcePath }}/bin/Test$(XA.Build.Configuration)"
       mkdir -p "$DEST"
-      CHILD_PID=""
-      trap 'if [ -n "$CHILD_PID" ]; then kill -KILL "$CHILD_PID" 2>/dev/null; wait "$CHILD_PID" 2>/dev/null; fi' EXIT
       capture() {
-        local NAME="$1" START="$SECONDS" STATUS
-        shift
         echo "===== $(date -u '+%Y-%m-%dT%H:%M:%SZ') $* ====="
-        "$@" > "$DEST/emulator-start-$NAME.log" 2>&1 &
-        CHILD_PID=$!
-        while kill -0 "$CHILD_PID" 2>/dev/null; do
-          if [ "$((SECONDS - START))" -ge 10 ]; then
-            kill -KILL "$CHILD_PID" 2>/dev/null
-            wait "$CHILD_PID" 2>/dev/null
-            CHILD_PID=""
-            cat "$DEST/emulator-start-$NAME.log"
-            echo "$* timed out after 10s"
-            return
-          fi
-          sleep 1
-        done
-        wait "$CHILD_PID"
-        STATUS=$?
-        CHILD_PID=""
-        cat "$DEST/emulator-start-$NAME.log"
-        echo "exitCode=$STATUS"
+        "$@"
+        echo "exitCode=$?"
       }
       {
         capture processes sh -c 'ps -axo pid,ppid,stat,etime,comm | awk "NR == 1 || /emulator|qemu|adb$/"'

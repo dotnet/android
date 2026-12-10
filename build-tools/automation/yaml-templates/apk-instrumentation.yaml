@@ -49,13 +49,11 @@ steps:
         sm list-volumes emulated | grep -Eq "^emulated[^ ]* mounted " &&
         probe_dir=/storage/emulated/0/Android/data/com.android.shell/files &&
         mkdir -p "$probe_dir" &&
-        probe=$(mktemp "$probe_dir/dotnet-readiness.XXXXXX") &&
-        { printf storage-ready > "$probe" && [ "$(cat "$probe")" = storage-ready ]; }
-        probe_status=$?
-        if [ -n "$probe" ]; then
-          rm -f "$probe" || exit 1
-        fi
-        [ "$probe_status" = 0 ] && echo framework-and-storage-ready
+        probe="$probe_dir/dotnet-readiness-$$" &&
+        trap 'rm -f "$probe"' EXIT &&
+        printf storage-ready > "$probe" &&
+        [ "$(cat "$probe")" = storage-ready ] &&
+        echo framework-and-storage-ready
       ')" && [ "$(printf '%s' "$READY_OUTPUT" | tr -d '\r')" = "framework-and-storage-ready" ]; then
         echo "Android framework and user-0 external storage are ready (shell app-scoped read/write probe)."
         echo "##vso[task.setvariable variable=AndroidTestDeviceReady]true"
@@ -107,7 +105,7 @@ steps:
       echo "===== captured at $(date -u '+%Y-%m-%dT%H:%M:%SZ') ====="
       echo "===== host emulator/ADB processes (pid, ppid, state, elapsed, executable) ====="
       ps -axo pid,ppid,stat,etime,comm | awk 'NR == 1 || /emulator|qemu|adb$/'
-      echo "===== emulator process/exit log ====="; tail -n 20 "${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}"/logcat-*.process.log
+      echo "===== emulator process/exit log ====="; tail -n 20 "${{ parameters.xaSourcePath }}/bin/Test${{ parameters.buildConfiguration }}"/logcat-*.process.log
       SDK="$(dirname "$(dirname "$(command -v adb)")")"
       echo "===== emulator version ====="; "$SDK/emulator/emulator" -version
       echo "===== adb devices -l ====="; adb devices -l

@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -258,13 +259,8 @@ namespace Xamarin.Android.Build.Tests
 			base.CleanupTest ();
 		}
 
-		// Best-effort device-state snapshot captured on test failure so that on-device
-		// install/deploy failures can be classified from CI artifacts instead of guessed:
-		// connectivity (adb devices/get-state), disk pressure (df, dumpsys diskstats),
-		// storage-service readiness (dumpsys storaged - the StorageStatsManager NPE seen
-		// during install-create), boot completion, and how many test apps have piled up.
-		// See dotnet/android#11830.
-		protected void CaptureDeviceState (string outputDir)
+		// Capture host and device state while the emulator is still available.
+		void CaptureDeviceStateCore (string outputDir)
 		{
 			var sb = new StringBuilder ();
 			sb.AppendLine (CultureInfo.InvariantCulture, $"Captured at {DateTime.UtcNow:O}; ADB_TARGET={Environment.GetEnvironmentVariable ("ADB_TARGET")}");
@@ -282,10 +278,13 @@ namespace Xamarin.Android.Build.Tests
 				sb.AppendLine (CultureInfo.InvariantCulture, $"===== emulator -version =====\nexitCode={code}\n{output}\n{error}");
 			}
 			// StartAndroidEmulator's supervisor records the emulator PID and its exit status here.
-			if (Directory.Exists (XABuildPaths.TestAssemblyOutputDirectory)) {
-				foreach (var processLog in Directory.EnumerateFiles (XABuildPaths.TestAssemblyOutputDirectory, "logcat-*.process.log")) {
-					using var reader = new StreamReader (File.Open (processLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-					sb.AppendLine (CultureInfo.InvariantCulture, $"===== {Path.GetFileName (processLog)} =====\n{reader.ReadToEnd ()}");
+			string binDirectory = Path.GetDirectoryName (XABuildPaths.TestAssemblyOutputDirectory);
+			if (Directory.Exists (binDirectory)) {
+				foreach (string testDirectory in Directory.EnumerateDirectories (binDirectory, "Test*")) {
+					foreach (var processLog in Directory.EnumerateFiles (testDirectory, "logcat-*.process.log")) {
+						using var reader = new StreamReader (File.Open (processLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+						sb.AppendLine (CultureInfo.InvariantCulture, $"===== {Path.GetFileName (processLog)} =====\n{reader.ReadToEnd ()}");
+					}
 				}
 			}
 			void AppendAdb (string title, string command)
@@ -302,19 +301,10 @@ namespace Xamarin.Android.Build.Tests
 			if (!attached)
 				sb.AppendLine ("No responsive device attached; skipping device queries.");
 			foreach (var (title, command) in !attached ? [] : new [] {
-					("getprop sys.boot_completed", "shell getprop sys.boot_completed"),
-					("getprop dev.bootcomplete", "shell getprop dev.bootcomplete"),
-					("getprop persist.sys.locale", "shell getprop persist.sys.locale"),
-					("service list", "shell service list"),
+					("boot properties", "shell getprop sys.boot_completed; getprop dev.bootcomplete; getprop persist.sys.locale"),
+					("services", "shell service list"),
 					("emulated volumes", "shell sm list-volumes all"),
-					("dumpsys mount", "shell dumpsys mount"),
-					("dumpsys vold", "shell dumpsys vold"),
-					("external storage services", "shell dumpsys activity services com.android.externalstorage"),
-					("df /data", "shell df /data"),
-					("df /storage/emulated/0", "shell df /storage/emulated/0"),
-					("dumpsys diskstats", "shell dumpsys diskstats"),
-					("dumpsys storaged", "shell dumpsys storaged"),
-					("pm list packages -3", "shell pm list packages -3"),
+					("storage", "shell dumpsys mount; dumpsys vold"),
 					("recent logcat", "logcat -d -b all -t 2000"),
 				}) {
 				AppendAdb (title, command);
@@ -327,6 +317,15 @@ namespace Xamarin.Android.Build.Tests
 				TestContext.AddResultFile (localState);
 			} else {
 				Console.WriteLine ($"{localState} did not exist!");
+			}
+		}
+
+		protected void CaptureDeviceState (string outputDir)
+		{
+			try {
+				CaptureDeviceStateCore (outputDir);
+			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException) {
+				Console.WriteLine ($"Unable to capture device state: {ex}");
 			}
 		}
 

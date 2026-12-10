@@ -196,8 +196,10 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			DataReceivedEventHandler output = (o, e) => OnOutput (e.Data);
 			DataReceivedEventHandler error = (o, e) => OnError (e.Data);
 
-			p.OutputDataReceived  += output;
-			p.ErrorDataReceived   += error;
+			if (!logToFiles) {
+				p.OutputDataReceived  += output;
+				p.ErrorDataReceived   += error;
+			}
 
 			try {
 				p.Start ();
@@ -213,22 +215,21 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 					File.AppendAllText (processLogFile, $"{DateTime.UtcNow:O} supervisor pid={p.Id} executable={emulator} arguments={arguments}\nstdout={stdoutFile}\nstderr={stderrFile}\n");
 					using var stdout = new StreamReader (File.Open (stdoutFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
 					using var stderr = new StreamReader (File.Open (stderrFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-					void ReadOutput () {
-						while (stdout.ReadLine () is string line)
-							OnOutput (line);
-						while (stderr.ReadLine () is string line)
-							OnError (line);
-					}
+					string stdoutLine = "";
+					string stderrLine = "";
 					bool haveEmulatorPid = false;
 					var stopwatch = Stopwatch.StartNew ();
 					i = WaitHandle.WaitTimeout;
 					while (stopwatch.ElapsedMilliseconds < Timeout) {
 						if (!haveEmulatorPid)
 							haveEmulatorPid = TryReadEmulatorPid (pidFile);
-						ReadOutput ();
+						ReadOutput (stdout, ref stdoutLine, OnOutput);
+						ReadOutput (stderr, ref stderrLine, OnError);
 						bool exited = p.HasExited;
-						if (exited)
-							ReadOutput ();
+						if (exited) {
+							ReadOutput (stdout, ref stdoutLine, OnOutput, flush: true);
+							ReadOutput (stderr, ref stderrLine, OnError, flush: true);
+						}
 						if (sawError.WaitOne (exited ? 0 : 100)) {
 							i = 0;
 							break;
@@ -262,11 +263,25 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 				if (!logToFiles) {
 					p.CancelOutputRead ();
 					p.CancelErrorRead ();
+					p.OutputDataReceived  -= output;
+					p.ErrorDataReceived   -= error;
 				}
-				p.OutputDataReceived  -= output;
-				p.ErrorDataReceived   -= error;
 			}
 			return true;
+		}
+
+		static void ReadOutput (StreamReader reader, ref string pending, Action<string> handler, bool flush = false)
+		{
+			pending += reader.ReadToEnd ();
+			int newline;
+			while ((newline = pending.IndexOf ('\n')) >= 0) {
+				handler (pending.Substring (0, newline).TrimEnd ('\r'));
+				pending = pending.Substring (newline + 1);
+			}
+			if (flush && pending.Length > 0) {
+				handler (pending.TrimEnd ('\r'));
+				pending = "";
+			}
 		}
 
 		bool TryReadEmulatorPid (string pidFile)
@@ -278,22 +293,14 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			return true;
 		}
 
-		// Runs the emulator in the background and waits for it. Signals interrupt
-		// `wait`, so keep waiting until the emulator is gone before recording status.
-		// Release the caller's stdio so the supervisor does not keep its pipes open.
+		// Detach stdio before waiting so the supervisor can outlive the task host.
 		const string SupervisorScript = """
 			exec < /dev/null > /dev/null 2>&1
 			"$@" > "$ANDROID_EMULATOR_STDOUT" 2> "$ANDROID_EMULATOR_STDERR" &
 			child=$!
-			trap 'echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) supervisor received signal; emulator pid=$child" >> "$ANDROID_EMULATOR_PROCESS_LOG"' HUP INT TERM
-			echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) emulator pid=$child started" >> "$ANDROID_EMULATOR_PROCESS_LOG"
 			echo "$child" > "$ANDROID_EMULATOR_PID_FILE"
 			wait "$child"
 			status=$?
-			while kill -0 "$child" 2>/dev/null; do
-				wait "$child"
-				status=$?
-			done
 			echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) emulator pid=$child exited status=$status (128+N means killed by signal N)" >> "$ANDROID_EMULATOR_PROCESS_LOG"
 			exit "$status"
 			""";
