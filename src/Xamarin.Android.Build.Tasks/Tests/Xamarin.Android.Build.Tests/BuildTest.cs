@@ -1878,6 +1878,17 @@ namespace UnnamedProject
 		}
 
 		[TestMethod]
+		public void AbsoluteAndroidManifestPath ()
+		{
+			var proj = new XamarinAndroidApplicationProject ();
+			using var builder = CreateApkBuilder ();
+			var manifest = Path.Combine (Root, builder.ProjectDirectory, "Properties", "AndroidManifest.xml");
+			proj.SetProperty ("AndroidManifest", manifest);
+			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
+			Assert.IsTrue (builder.RunTarget (proj, "GetAndroidDependencies", doNotCleanupOnUpdate: true), "GetAndroidDependencies should have succeeded.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void XA4313 ([CombinatorialValues ("OpenTK-1.0", "Xamarin.Android.NUnitLite")] string reference, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{

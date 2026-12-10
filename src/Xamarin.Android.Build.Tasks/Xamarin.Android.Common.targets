@@ -559,7 +559,7 @@ Copyright (C) 2011-2012 Xamarin. All rights reserved.
 
 <Target Name="_GetAndroidPackageName">
   <PropertyGroup>
-    <_AndroidManifestAbs Condition=" '$(AndroidManifest)' != '' ">$(ProjectDir)$(AndroidManifest)</_AndroidManifestAbs>
+    <_AndroidManifestAbs Condition=" '$(AndroidManifest)' != '' ">$([MSBuild]::NormalizePath ('$(ProjectDir)', '$(AndroidManifest)'))</_AndroidManifestAbs>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(GenerateApplicationManifest)' == 'true' ">
     <_AndroidPackage>$(ApplicationId)</_AndroidPackage>
@@ -2821,7 +2821,7 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="GetAndroidDependencies" DependsOnTargets="$(GetAndroidDependenciesDependsOn)" Returns="@(AndroidDependency);@(JavaDependency)">
   <PropertyGroup>
-    <_ProjectAndroidManifest>$(ProjectDir)$(AndroidManifest)</_ProjectAndroidManifest>
+    <_ProjectAndroidManifest>$([MSBuild]::NormalizePath ('$(ProjectDir)', '$(AndroidManifest)'))</_ProjectAndroidManifest>
     <_NdkRequired Condition="'$(_AndroidRuntime)' == 'NativeAOT' or '$(_AndroidStripNativeLibraries)' == 'true'">true</_NdkRequired>
     <_NdkRequired Condition="'$(_NdkRequired)' == ''">false</_NdkRequired>
   </PropertyGroup>
