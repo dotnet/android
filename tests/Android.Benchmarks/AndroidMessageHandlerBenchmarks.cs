@@ -6,8 +6,9 @@ using Xamarin.Android.Net;
 
 namespace Xamarin.Android.Benchmarks;
 
-// End-to-end AndroidMessageHandler throughput against an in-process loopback HTTP/1.1 server.
-// The server uses managed sockets, so only the client side goes through Java streams.
+// End-to-end HTTP throughput against an in-process loopback HTTP/1.1 server.
+// The server uses managed sockets, so only AndroidMessageHandler's client side goes through Java streams.
+// SocketsHttpHandler, the .NET 12 default, is the managed baseline.
 [MemoryDiagnoser]
 public class AndroidMessageHandlerBenchmarks
 {
@@ -15,9 +16,10 @@ public class AndroidMessageHandlerBenchmarks
 
 	readonly byte [] body = new byte [BodySize];
 	readonly LoopbackHttpServer server;
-#pragma warning disable CS0618 // AndroidMessageHandler is obsolete but still used by apps that opt into it.
-	readonly HttpClient client = new (new AndroidMessageHandler ());
-#pragma warning restore CS0618
+	HttpClient client = new ();
+
+	[Params ("Android", "Sockets")]
+	public string Handler { get; set; } = "";
 
 	public AndroidMessageHandlerBenchmarks ()
 	{
@@ -29,6 +31,10 @@ public class AndroidMessageHandlerBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
+		client.Dispose ();
+#pragma warning disable CS0618 // AndroidMessageHandler is obsolete but still used by apps that opt into it.
+		client = new HttpClient (Handler == "Android" ? new AndroidMessageHandler () : new SocketsHttpHandler ());
+#pragma warning restore CS0618
 		var downloaded = client.GetByteArrayAsync (server.Url).GetAwaiter ().GetResult ();
 		if (!downloaded.AsSpan ().SequenceEqual (body))
 			throw new InvalidOperationException ("Unexpected download result.");
