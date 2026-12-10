@@ -134,6 +134,25 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void KeepsErrorDeprecationAndOptIn ()
+		{
+			var api = Api.Replace ("</api>", """
+				<package name='example4' jni-name='example4'>
+					<class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='Legacy' static='false' visibility='public' jni-signature='Lexample4/Legacy;'>
+						<method abstract='false' deprecated='Use start2.' kotlin-deprecated-level='ERROR' final='true' name='start' native='false' return='com.google.common.util.concurrent.ListenableFuture&lt;java.lang.Void&gt;' jni-return='Lcom/google/common/util/concurrent/ListenableFuture;' static='false' synchronized='false' visibility='public' />
+						<method abstract='false' deprecated='not deprecated' kotlin-opt-in='example4.ExperimentalLegacyApi' kotlin-opt-in-message='Preview API.' final='true' name='preview' native='false' return='com.google.common.util.concurrent.ListenableFuture&lt;java.lang.Void&gt;' jni-return='Lcom/google/common/util/concurrent/ListenableFuture;' static='false' synchronized='false' visibility='public' />
+					</class>
+				</package>
+				</api>
+				""");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, addReferences: AddFutures).Output;
+
+			// The wrappers keep the restrictions of the bound methods.
+			Assert.Contains ("[global::System.Obsolete (@\"Use start2.\", error: true)]\n\tpublic global::System.Threading.Tasks.Task StartAsync (", output.Replace ("\r\n", "\n"));
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental (\"ExperimentalLegacyApi\", Message = @\"Preview API.\")]\n\tpublic global::System.Threading.Tasks.Task PreviewAsync (", output.Replace ("\r\n", "\n"));
+		}
+
+		[TestMethod]
 		public void DoesNotWrapFuturesDeclaredInTheSameBinding ()
 		{
 			var api = Api.Replace ("</api>", """
