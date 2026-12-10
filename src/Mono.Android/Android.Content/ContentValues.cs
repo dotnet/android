@@ -41,61 +41,40 @@ namespace Android.Content {
 		public short GetAsShort (string key) =>
 			GetAs<short> (key, ref getAsShort, "getAsShort", "(Ljava/lang/String;)Ljava/lang/Short;", typeof (Java.Lang.Short));
 
-		static JniType? booleanType;
-		static JniMethodInfo? booleanValueOf;
 		static JniMethodInfo? putBoolean;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Boolean;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, bool value) =>
-			Put (key, new JniArgumentValue (value), ref putBoolean, "(Ljava/lang/String;Ljava/lang/Boolean;)V", ref booleanType, "java/lang/Boolean", ref booleanValueOf, "(Z)Ljava/lang/Boolean;");
+			Put (key, value, ref putBoolean, "(Ljava/lang/String;Ljava/lang/Boolean;)V");
 
-		static JniType? byteType;
-		static JniMethodInfo? byteValueOf;
 		static JniMethodInfo? putByte;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Byte;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, sbyte value) =>
-			Put (key, new JniArgumentValue (value), ref putByte, "(Ljava/lang/String;Ljava/lang/Byte;)V", ref byteType, "java/lang/Byte", ref byteValueOf, "(B)Ljava/lang/Byte;");
+			Put (key, value, ref putByte, "(Ljava/lang/String;Ljava/lang/Byte;)V");
 
-		static JniType? shortType;
-		static JniMethodInfo? shortValueOf;
 		static JniMethodInfo? putShort;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Short;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, short value) =>
-			Put (key, new JniArgumentValue (value), ref putShort, "(Ljava/lang/String;Ljava/lang/Short;)V", ref shortType, "java/lang/Short", ref shortValueOf, "(S)Ljava/lang/Short;");
+			Put (key, value, ref putShort, "(Ljava/lang/String;Ljava/lang/Short;)V");
 
-		static JniType? integerType;
-		static JniMethodInfo? integerValueOf;
 		static JniMethodInfo? putInteger;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Integer;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, int value) =>
-			Put (key, new JniArgumentValue (value), ref putInteger, "(Ljava/lang/String;Ljava/lang/Integer;)V", ref integerType, "java/lang/Integer", ref integerValueOf, "(I)Ljava/lang/Integer;");
+			Put (key, value, ref putInteger, "(Ljava/lang/String;Ljava/lang/Integer;)V");
 
-		static JniType? longType;
-		static JniMethodInfo? longValueOf;
 		static JniMethodInfo? putLong;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Long;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, long value) =>
-			Put (key, new JniArgumentValue (value), ref putLong, "(Ljava/lang/String;Ljava/lang/Long;)V", ref longType, "java/lang/Long", ref longValueOf, "(J)Ljava/lang/Long;");
+			Put (key, value, ref putLong, "(Ljava/lang/String;Ljava/lang/Long;)V");
 
-		static JniType? floatType;
-		static JniMethodInfo? floatValueOf;
 		static JniMethodInfo? putFloat;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Float;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, float value) =>
-			Put (key, new JniArgumentValue (value), ref putFloat, "(Ljava/lang/String;Ljava/lang/Float;)V", ref floatType, "java/lang/Float", ref floatValueOf, "(F)Ljava/lang/Float;");
+			Put (key, value, ref putFloat, "(Ljava/lang/String;Ljava/lang/Float;)V");
 
-		static JniType? doubleType;
-		static JniMethodInfo? doubleValueOf;
 		static JniMethodInfo? putDouble;
 		[Register ("put", "(Ljava/lang/String;Ljava/lang/Double;)V", "")]
-		[System.Diagnostics.CodeAnalysis.SuppressMessage ("Interoperability", "CA1422:Validate platform compatibility", Justification = "Suggested replacement uses instance sharing")]
 		public void Put (string key, double value) =>
-			Put (key, new JniArgumentValue (value), ref putDouble, "(Ljava/lang/String;Ljava/lang/Double;)V", ref doubleType, "java/lang/Double", ref doubleValueOf, "(D)Ljava/lang/Double;");
+			Put (key, value, ref putDouble, "(Ljava/lang/String;Ljava/lang/Double;)V");
 
 		// Reads the boxed result without creating a managed peer for it.
 		T GetAs<T> (string key, ref JniMethodInfo? cachedMethod, string name, string signature, Type boxType)
@@ -124,21 +103,19 @@ namespace Android.Content {
 			}
 		}
 
-		// Boxes value with the box type's valueOf () without creating a managed peer for the box.
-		void Put (string key, JniArgumentValue value, ref JniMethodInfo? cachedPut, string putSignature,
-				ref JniType? cachedBoxType, string boxClassName, ref JniMethodInfo? cachedValueOf, string valueOfSignature)
+		// Boxes value with the box type's constructor, as the previous Java.Lang peers did, but without the peer.
+		void Put<T> (string key, T value, ref JniMethodInfo? cachedPut, string putSignature)
+			where T : struct
 		{
-			var boxType = JniType.GetCachedJniType (ref cachedBoxType, boxClassName);
-			var valueOf = boxType.GetCachedStaticMethod (ref cachedValueOf, "valueOf", valueOfSignature);
 			var put = _members.JniPeerType.GetCachedInstanceMethod (ref cachedPut, "put", putSignature);
 			var jkey = JniEnvironment.Strings.NewString (key);
 			var jvalue = new JniObjectReference ();
 			try {
+				if (!JniBoxedValue.TryCreateLocalReference (value, out jvalue))
+					throw new NotSupportedException (typeof (T).FullName);
 				unsafe {
-					// SAFETY: valueOf takes the primitive held by value, and put takes the String and box held by
-					// the stack argument slots, which outlive the calls. This peer and the owned key and box locals
-					// last until finally.
-					jvalue = JniEnvironment.StaticMethods.CallStaticObjectMethod (boxType.PeerReference, valueOf, &value);
+					// SAFETY: put takes the String and box held by the stack argument slots, which outlive the call.
+					// This peer and the owned key and box locals last until finally.
 					JniArgumentValue* args = stackalloc JniArgumentValue [2] {
 						new JniArgumentValue (jkey),
 						new JniArgumentValue (jvalue),

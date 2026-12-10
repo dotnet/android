@@ -2029,7 +2029,7 @@ namespace Android.Runtime {
 					IntPtr lrefArray = NewObjectArray (values.Length, grefArrayElementClass, IntPtr.Zero);
 					try {
 						for (int i = 0; i < values.Length; ++i) {
-							object? value = values [i];
+							T value = values [i];
 							IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 							try {
 								SetObjectArrayElement (lrefArray, i, lref);
@@ -2106,7 +2106,7 @@ namespace Android.Runtime {
 
 				int len = Math.Min (source.Length, GetArrayLength (destination));
 				for (int i = 0; i < len; ++i) {
-					object? value = source [i];
+					T value = source [i];
 					IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 					try {
 						SetObjectArrayElement (destination, i, lref);

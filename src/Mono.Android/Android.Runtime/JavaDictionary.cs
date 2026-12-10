@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Android.Runtime;
 
 using Java.Interop;
@@ -77,7 +78,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Map.get(Object) for both the non-generic and generic dictionaries; returns an owned local reference.
-		internal IntPtr InvokeGet (object? key)
+		internal IntPtr InvokeGet<TKey> (TKey key, [CallerMemberName] string? caller = null)
 		{
 			if (id_get == IntPtr.Zero)
 				// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
@@ -90,9 +91,9 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallObjectMethod (Handle, id_get, args);
 				}
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
 			} finally {
 				unsafe {
@@ -167,7 +168,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Map.put(Object, Object) for both the non-generic and generic dictionaries; returns an owned local reference.
-		internal IntPtr InvokePut (object? key, object? value)
+		internal IntPtr InvokePut<TKey, TValue> (TKey key, TValue value, [CallerMemberName] string? caller = null)
 		{
 			if (id_put == IntPtr.Zero)
 				// SAFETY: put.(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
@@ -182,13 +183,13 @@ namespace Android.Runtime {
 						JValue* args = stackalloc JValue [2] { new JValue (lrefKey), new JValue (lrefValue) };
 						return JNIEnv.CallObjectMethod (Handle, id_put, args);
 					}
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 					throw new NullReferenceException (ex.Message, ex);
-				} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+				} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 					throw new ArgumentException (ex.Message, ex);
 				} finally {
 					unsafe {
@@ -374,7 +375,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Map.containsKey(Object) for both the non-generic and generic dictionaries.
-		internal bool InvokeContainsKey (object? key)
+		internal bool InvokeContainsKey<TKey> (TKey key, [CallerMemberName] string? caller = null)
 		{
 			if (id_containsKey == IntPtr.Zero)
 				// SAFETY: containsKey.(Ljava/lang/Object;)Z is resolved from the retained collection class.
@@ -387,9 +388,9 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallBooleanMethod (Handle, id_containsKey, args);
 				}
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
 			} finally {
 				unsafe {
@@ -446,7 +447,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Map.remove(Object) for both the non-generic and generic dictionaries; returns an owned local reference.
-		internal IntPtr InvokeRemove (object? key)
+		internal IntPtr InvokeRemove<TKey> (TKey key, [CallerMemberName] string? caller = null)
 		{
 			if (id_remove == IntPtr.Zero)
 				// SAFETY: remove.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
@@ -459,11 +460,11 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallObjectMethod (Handle, id_remove, args);
 				}
-			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NotSupportedException (ex.Message, ex);
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
 			} finally {
 				unsafe {

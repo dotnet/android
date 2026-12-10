@@ -232,8 +232,7 @@ namespace Android.Widget {
 				if (id_add_Ljava_lang_Object_ == IntPtr.Zero)
 					id_add_Ljava_lang_Object_ = JNIEnv.GetMethodID (GetPeerMembers (null).GetPeerTypeHandle (), "add", "(Ljava/lang/Object;)V");
 			}
-			object? arg = @object;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (@object);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match the method ID; finally retains this peer and the argument and releases lref.
@@ -245,7 +244,7 @@ namespace Android.Widget {
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (@object);
 				GC.KeepAlive (this);
 			}
 		}
@@ -291,8 +290,7 @@ namespace Android.Widget {
 				if (id_getPosition_Ljava_lang_Object_ == IntPtr.Zero)
 					id_getPosition_Ljava_lang_Object_ = JNIEnv.GetMethodID (GetPeerMembers (null).GetPeerTypeHandle (), "getPosition", "(Ljava/lang/Object;)I");
 			}
-			object? arg = item;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match the method ID; finally retains this peer and the argument and releases lref.
@@ -304,7 +302,7 @@ namespace Android.Widget {
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (item);
 				GC.KeepAlive (this);
 			}
 		}
@@ -318,8 +316,7 @@ namespace Android.Widget {
 				if (id_insert_Ljava_lang_Object_I == IntPtr.Zero)
 					id_insert_Ljava_lang_Object_I = JNIEnv.GetMethodID (GetPeerMembers (null).GetPeerTypeHandle (), "insert", "(Ljava/lang/Object;I)V");
 			}
-			object? arg = @object;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (@object);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match the method ID; finally retains this peer and the argument and releases lref.
@@ -331,7 +328,7 @@ namespace Android.Widget {
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (@object);
 				GC.KeepAlive (this);
 			}
 		}
@@ -345,8 +342,7 @@ namespace Android.Widget {
 				if (id_remove_Ljava_lang_Object_ == IntPtr.Zero)
 					id_remove_Ljava_lang_Object_ = JNIEnv.GetMethodID (GetPeerMembers (null).GetPeerTypeHandle (), "remove", "(Ljava/lang/Object;)V");
 			}
-			object? arg = @object;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (@object);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match the method ID; finally retains this peer and the argument and releases lref.
@@ -358,7 +354,7 @@ namespace Android.Widget {
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (@object);
 				GC.KeepAlive (this);
 			}
 		}

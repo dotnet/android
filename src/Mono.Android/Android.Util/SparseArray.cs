@@ -32,8 +32,7 @@ namespace Android.Util
 		public virtual void Append (int key, E value)
 		{
 			const string id = "append.(ILjava/lang/Object;)V";
-			object? arg = value;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match id; invocation retains this peer and finally retains the argument and releases lref.
@@ -45,7 +44,7 @@ namespace Android.Util
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (value);
 			}
 		}
 		
@@ -67,8 +66,7 @@ namespace Android.Util
 		public virtual E Get (int key, E valueIfKeyNotFound)
 		{
 			const string id = "get.(ILjava/lang/Object;)Ljava/lang/Object;";
-			object? arg = valueIfKeyNotFound;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (valueIfKeyNotFound);
 			JniObjectReference result;
 			try {
 				unsafe {
@@ -81,7 +79,7 @@ namespace Android.Util
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (valueIfKeyNotFound);
 			}
 			// SAFETY: The result local transfers to conversion.
 			return unsafe (JavaConvert.FromJniHandle<E> (result.Handle, JniHandleOwnership.TransferLocalRef));
@@ -91,8 +89,7 @@ namespace Android.Util
 		public virtual int IndexOfValue (E value)
 		{
 			const string id = "indexOfValue.(Ljava/lang/Object;)I";
-			object? arg = value;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: The stack argument matches id; invocation retains this peer and finally retains the argument and releases lref.
@@ -104,7 +101,7 @@ namespace Android.Util
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (value);
 			}
 		}
 
@@ -112,8 +109,7 @@ namespace Android.Util
 		public virtual void Put (int key, E value)
 		{
 			const string id = "put.(ILjava/lang/Object;)V";
-			object? arg = value;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match id; invocation retains this peer and finally retains the argument and releases lref.
@@ -125,7 +121,7 @@ namespace Android.Util
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (value);
 			}
 		}
 
@@ -133,8 +129,7 @@ namespace Android.Util
 		public virtual void SetValueAt (int index, E value)
 		{
 			const string id = "setValueAt.(ILjava/lang/Object;)V";
-			object? arg = value;
-			IntPtr lref = JavaConvert.ToLocalJniHandle (arg);
+			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: The stack arguments match id; invocation retains this peer and finally retains the argument and releases lref.
@@ -146,7 +141,7 @@ namespace Android.Util
 					// SAFETY: lref is this method's owned local.
 					JNIEnv.DeleteLocalRef (lref);
 				}
-				GC.KeepAlive (arg);
+				GC.KeepAlive (value);
 			}
 		}
 		

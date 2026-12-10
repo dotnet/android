@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 using Android.Runtime;
 
@@ -73,7 +74,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Collection.add(Object) for both the non-generic and generic collections.
-		internal bool InvokeAdd (object? item)
+		internal bool InvokeAdd<TItem> (TItem item, [CallerMemberName] string? caller = null)
 		{
 			if (id_add == IntPtr.Zero)
 				// SAFETY: add.(Ljava/lang/Object;)Z is resolved from the retained collection class.
@@ -86,15 +87,15 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallBooleanMethod (Handle, id_add, args);
 				}
-			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NotSupportedException (ex.Message, ex);
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
-			} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new ArgumentException (ex.Message, ex);
-			} catch (Java.Lang.IllegalStateException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.IllegalStateException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidOperationException (ex.Message, ex);
 			} finally {
 				unsafe {
@@ -107,7 +108,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Collection.contains(Object) for the generic collections.
-		internal bool InvokeContains (object? item)
+		internal bool InvokeContains<TItem> (TItem item, [CallerMemberName] string? caller = null)
 		{
 			if (id_contains == IntPtr.Zero)
 				// SAFETY: contains.(Ljava/lang/Object;)Z is resolved from the retained collection class.
@@ -120,9 +121,9 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallBooleanMethod (Handle, id_contains, args);
 				}
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
 			} finally {
 				unsafe {
@@ -135,7 +136,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Collection.remove(Object) for the generic collections.
-		internal bool InvokeRemove (object? item)
+		internal bool InvokeRemove<TItem> (TItem item, [CallerMemberName] string? caller = null)
 		{
 			if (id_remove == IntPtr.Zero)
 				// SAFETY: remove.(Ljava/lang/Object;)Z is resolved from the retained collection class.
@@ -148,11 +149,11 @@ namespace Android.Runtime {
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
 					return JNIEnv.CallBooleanMethod (Handle, id_remove, args);
 				}
-			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new InvalidCastException (ex.Message, ex);
-			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NullReferenceException (ex.Message, ex);
-			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
 				throw new NotSupportedException (ex.Message, ex);
 			} finally {
 				unsafe {
