@@ -46,15 +46,17 @@ All updates to `src/Microsoft.Android.Templates` should be built locally to upda
 will manage handoff and handback for string translations after the
 `templatestrings.*.json` changes are committed.
 
-Templates localization files are *NOT* rebuilt by default. In order to rebuild them it is
-necessary to build the templates project in one of the following ways:
+Template localization files are not rebuilt by default. After a successful Debug
+solution build, keep the private .NET SDK on `PATH` (see the
+[build instructions](../README.md#building-from-source)) and pack the template
+project directly:
 
-   * Select the repository's private .NET SDK on `PATH` (see the
-     [build instructions](../README.md#building-from-source)), then run
-     `dotnet build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload -c Debug -p:LocalizeTemplates=true`.
+```shell
+dotnet pack src/Microsoft.Android.Templates/Microsoft.Android.Templates.csproj -c Debug -p:LocalizeTemplates=true
+```
 
-This will generate all the changed localization files, which then need to be comitted and pushed
-to the repository.
+`ConfigureLocalWorkload` can skip template packing if the package is up to date,
+even when `LocalizeTemplates` changes. Commit the updated localization files.
 
 ## Guidelines
 
