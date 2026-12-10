@@ -120,6 +120,23 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void StringElementsConvertNonStringsThroughToString ()
+		{
+			using (var source = new JavaList ())
+			using (var builder = new Java.Lang.StringBuilder ("builder")) {
+				source.Add ("string");
+				source.Add (builder);
+				using (var list = new JavaList<string> (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+					int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
+
+					Assert.AreEqual ("string", list [0]);
+					Assert.AreEqual ("builder", list [1]);
+					Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
+				}
+			}
+		}
+
+		[TestMethod]
 		public void DeleteLocalRefWithDoNotRegister ()
 		{
 			int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
