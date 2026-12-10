@@ -495,29 +495,30 @@ namespace Java.Interop {
 			{ "java/lang/String",     typeof (string) },
 		};
 
+		static JniType? stringType;
+
 		/// <safety>
-		/// Supply a live JNI object reference from this VM usable on this thread through class lookup,
-		/// including exception unwinding. The local class acquired here does not retain the original object handle.
+		/// Supply a live JNI object reference from this VM usable on this thread through the type checks,
+		/// including exception unwinding. The reference is only borrowed.
 		/// </safety>
 		static unsafe Type? GetTypeMapping (IntPtr handle)
 		{
-			var lref = JniEnvironment.Types.GetObjectClass (new JniObjectReference (handle));
-			try {
-				string? className = JniEnvironment.Types.GetJniTypeNameFromClass (lref);
-				if (className is null)
-					return null;
-				if (TypeMappings.TryGetValue (className, out var match))
-					return match;
-				if (JniEnvironment.Types.IsAssignableFrom (lref, new JniObjectReference (JavaDictionary.map_class)))
-					return typeof (JavaDictionary);
-				if (JniEnvironment.Types.IsAssignableFrom (lref, JavaList.list_members.JniPeerType.PeerReference))
-					return typeof (JavaList);
-				if (JniEnvironment.Types.IsAssignableFrom (lref, new JniObjectReference (JavaCollection.collection_class)))
-					return typeof (JavaCollection);
-				return null;
-			} finally {
-				JniObjectReference.Dispose (ref lref);
-			}
+			// Instance checks against cached classes avoid reading the class name into a new string.
+			// java.lang.String and the java.lang boxes are final, so they match the exact classes in TypeMappings.
+			var reference = new JniObjectReference (handle);
+			if (JniType.GetCachedJniType (ref stringType, "java/lang/String").IsInstanceOfType (reference))
+				return typeof (string);
+			// SAFETY: the caller keeps reference live; the check only borrows it.
+			var primitive = unsafe (JniBoxedValue.GetPrimitiveType (reference));
+			if (primitive != null)
+				return primitive;
+			if (JniEnvironment.Types.IsInstanceOf (reference, new JniObjectReference (JavaDictionary.map_class)))
+				return typeof (JavaDictionary);
+			if (JniEnvironment.Types.IsInstanceOf (reference, JavaList.list_members.JniPeerType.PeerReference))
+				return typeof (JavaList);
+			if (JniEnvironment.Types.IsInstanceOf (reference, new JniObjectReference (JavaCollection.collection_class)))
+				return typeof (JavaCollection);
+			return null;
 		}
 
 		internal static string? GetJniClassForType (Type type)

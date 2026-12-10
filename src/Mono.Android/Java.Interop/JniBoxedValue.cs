@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Java.Interop {
@@ -234,6 +235,40 @@ namespace Java.Interop {
 				// stays on this stack frame for the synchronous call.
 				return javaType.NewObject (constructor, &argument);
 			}
+		}
+
+		/// <summary>
+		/// Returns the primitive type boxed by <paramref name="reference"/>'s class: <see cref="bool"/> for
+		/// <c>java.lang.Boolean</c>, <see cref="int"/> for <c>java.lang.Integer</c>, and so on, or
+		/// <see langword="null"/> for null references and other classes, including other <c>java.lang.Number</c> subclasses.
+		/// </summary>
+		/// <safety>
+		/// <paramref name="reference"/> must be null or a live JNI object reference usable on the current thread until
+		/// this returns or throws. It is only borrowed; the caller keeps ownership.
+		/// </safety>
+		public static unsafe Type? GetPrimitiveType (JniObjectReference reference)
+		{
+			// The java.lang box classes are final, so an instance check matches the exact class.
+			if (IsInstanceOf (reference, ref numberType, "java/lang/Number")) {
+				if (IsInstanceOf (reference, ref integerType, "java/lang/Integer"))
+					return typeof (int);
+				if (IsInstanceOf (reference, ref longType, "java/lang/Long"))
+					return typeof (long);
+				if (IsInstanceOf (reference, ref floatType, "java/lang/Float"))
+					return typeof (float);
+				if (IsInstanceOf (reference, ref doubleType, "java/lang/Double"))
+					return typeof (double);
+				if (IsInstanceOf (reference, ref shortType, "java/lang/Short"))
+					return typeof (short);
+				if (IsInstanceOf (reference, ref byteType, "java/lang/Byte"))
+					return typeof (byte);
+				return null;
+			}
+			if (IsInstanceOf (reference, ref booleanType, "java/lang/Boolean"))
+				return typeof (bool);
+			if (IsInstanceOf (reference, ref characterType, "java/lang/Character"))
+				return typeof (char);
+			return null;
 		}
 
 		// JNI IsInstanceOf () is true for null, so null references are rejected first.
