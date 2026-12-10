@@ -479,7 +479,7 @@ namespace Android.RuntimeTests {
 			using (var boxedArray =
 					new Java.Lang.Object (
 							JNIEnv.NewArray (
-								new Java.Lang.Object[]{new Java.Lang.Float (1.75f), new Java.Lang.Float (1.75f)},
+								new Java.Lang.Object[]{1.75f, 1.75f},
 								typeof (Java.Lang.Object)),
 						JniHandleOwnership.TransferLocalRef)) {
 				object[] values = JNIEnv.GetObjectArray (boxedArray.Handle, new[]{typeof (float), typeof (int)});
