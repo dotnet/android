@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -38,9 +39,9 @@ public class AndroidMessageHandlerBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
+		client.Dispose ();
 		server?.Dispose ();
 		server = new LoopbackHttpServer (body, Scheme == "https" ? CreateCertificate () : null);
-		client.Dispose ();
 		// The self-signed loopback certificate is trusted explicitly; validation cost is per connection, not per byte.
 #pragma warning disable CS0618 // AndroidMessageHandler is obsolete but still used by apps that opt into it.
 		client = new HttpClient (Handler == "Android"
@@ -125,6 +126,9 @@ public class AndroidMessageHandlerBenchmarks
 		readonly X509Certificate2? certificate;
 		readonly byte [] getResponseHeader;
 		readonly byte [] emptyResponse = Encoding.ASCII.GetBytes ("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+		readonly object workersLock = new ();
+		readonly HashSet<Thread> workers = [];
+		Thread? acceptThread;
 
 		public Uri Url { get; }
 		public long LastRequestBodyLength { get; private set; }
@@ -136,14 +140,19 @@ public class AndroidMessageHandlerBenchmarks
 			getResponseHeader = Encoding.ASCII.GetBytes ($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {body.Length}\r\n\r\n");
 			listener.Start ();
 			Url = new Uri ($"{(certificate is null ? "http" : "https")}://127.0.0.1:{((IPEndPoint) listener.LocalEndpoint).Port}/");
-			var thread = new Thread (AcceptLoop) { IsBackground = true };
-			thread.Start ();
+			acceptThread = new Thread (AcceptLoop) { IsBackground = true };
+			acceptThread.Start ();
 		}
 
-		// Benchmark cleanup disposes the client first, which closes the connections that use the certificate.
 		public void Dispose ()
 		{
 			listener.Stop ();
+			acceptThread?.Join ();
+			Thread[] activeWorkers;
+			lock (workersLock)
+				activeWorkers = [.. workers];
+			foreach (var worker in activeWorkers)
+				worker.Join ();
 			certificate?.Dispose ();
 		}
 
@@ -158,8 +167,18 @@ public class AndroidMessageHandlerBenchmarks
 				} catch (ObjectDisposedException) {
 					return;
 				}
-				var thread = new Thread (() => Serve (client)) { IsBackground = true };
-				thread.Start ();
+				var thread = new Thread (() => {
+					try {
+						Serve (client);
+					} finally {
+						lock (workersLock)
+							workers.Remove (Thread.CurrentThread);
+					}
+				}) { IsBackground = true };
+				lock (workersLock) {
+					workers.Add (thread);
+					thread.Start ();
+				}
 			}
 		}
 
