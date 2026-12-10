@@ -34,6 +34,7 @@ public sealed class GenerateNativeAotBootstrapSources : MultithreadedAndroidTask
 		File.Delete (Path.Combine (absoluteOutputDirectory, "NativeAotEnvironmentVars.java"));
 		var sources = new List<string> {
 			WriteSource ("JavaInteropRuntime.java", ("@MAIN_ASSEMBLY_NAME@", EscapeJavaString (TargetName))),
+			WriteSource ("NativeAotAppComponentFactory.java"),
 		};
 		sources.AddRange (RuntimeProviderSourceGenerator.WriteAdditionalRuntimeProviderSources (
 			TaskEnvironment, OutputDirectory, isCoreCLR: false, AdditionalProviderSources, preserveTimestamp: false));

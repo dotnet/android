@@ -245,17 +245,18 @@ public class NativeAotBootstrapTargetsTests : BaseTest
 				.Select (file => Path.GetFullPath (file.GetProperty ("Identity").GetString ()
 					?? throw new InvalidOperationException ("FileWrites item has no identity"))).ToArray ();
 			Assert.Contains (sourceFile, files);
+			Assert.Contains (Path.Combine (sourceDirectory, "NativeAotAppComponentFactory.java"), files);
 			Assert.Contains (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_1.java"), files);
 			Assert.Contains (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java"), files);
 			Assert.Contains (Path.Combine (path, "nativeaot-bootstrap.inputs"), files);
 			Assert.Contains (objectFile, files);
-			Assert.AreEqual (6, files.Length, "Only minimal Java providers, static bootstrap data and fingerprints belong in FileWrites.");
+			Assert.AreEqual (7, files.Length, "Only minimal Java providers, static bootstrap data and fingerprints belong in FileWrites.");
 			foreach (string file in files.Where (file => file.EndsWith (".java", StringComparison.Ordinal))) {
 				Assert.AreEqual (Path.GetFullPath (sourceDirectory), Path.GetDirectoryName (file));
 			}
 		}
 		Assert.AreSequenceEqual (
-			new [] { "JavaInteropRuntime.java", "NativeAotRuntimeProvider_1.java", "NativeAotRuntimeProvider_12.java" }, Directory.GetFiles (path, "*.java", SearchOption.AllDirectories).Select (Path.GetFileName).ToArray (), SequenceOrder.InAnyOrder);
+			new [] { "JavaInteropRuntime.java", "NativeAotAppComponentFactory.java", "NativeAotRuntimeProvider_1.java", "NativeAotRuntimeProvider_12.java" }, Directory.GetFiles (path, "*.java", SearchOption.AllDirectories).Select (Path.GetFileName).ToArray (), SequenceOrder.InAnyOrder);
 		Assert.Contains ("class NativeAotRuntimeProvider_12", File.ReadAllText (Path.Combine (sourceDirectory, "NativeAotRuntimeProvider_12.java")));
 		Assert.AreSequenceEqual (
 			new [] { "TargetName=App", "Provider=NativeAotRuntimeProvider_12", "Provider=NativeAotRuntimeProvider_1" }, File.ReadAllLines (Path.Combine (path, "nativeaot-bootstrap.inputs")));
