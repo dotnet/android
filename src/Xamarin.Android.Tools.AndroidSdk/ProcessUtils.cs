@@ -54,6 +54,7 @@ namespace Xamarin.Android.Tools
 			Task output = Task.FromResult (true);
 			Task error = Task.FromResult (true);
 			Task exit = WaitForExitAsync (process);
+			var stopReading = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 			using (process) {
 				process.Start ();
 				try {
@@ -62,10 +63,10 @@ namespace Xamarin.Android.Tools
 						onStarted?.Invoke (process);
 
 						if (psi.RedirectStandardOutput)
-							output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null));
+							output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null), stopReading.Task);
 
 						if (psi.RedirectStandardError)
-							error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null));
+							error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null), stopReading.Task);
 
 						// Observe a failed reader immediately rather than waiting for the still-running process.
 						var pending = new List<Task> { output, error, exit };
@@ -77,8 +78,12 @@ namespace Xamarin.Android.Tools
 					}
 				} catch (Exception failure) {
 					try {
-						KillProcess (process);
-						await exit.ConfigureAwait (false);
+						try {
+							KillProcess (process);
+							await exit.ConfigureAwait (false);
+						} finally {
+							stopReading.SetResult (true);
+						}
 						try {
 							await Task.WhenAll (output, error).ConfigureAwait (false);
 						} catch (Exception streamFailure) when (ReferenceEquals (streamFailure, failure)) {
@@ -113,12 +118,25 @@ namespace Xamarin.Android.Tools
 			return exitDone.Task;
 		}
 
-		static async Task ReadStreamAsync (StreamReader stream, TextWriter destination)
+		static async Task ReadStreamAsync (StreamReader stream, TextWriter destination, Task stopReading)
 		{
-			int read;
-			var buffer = new char [4096];
-			while ((read = await stream.ReadAsync (buffer, 0, buffer.Length).ConfigureAwait (false)) > 0)
-				destination.Write (buffer, 0, read);
+			using (stream) {
+				var buffer = new char [4096];
+				while (!stopReading.IsCompleted) {
+					var readTask = stream.ReadAsync (buffer, 0, buffer.Length);
+					if (!readTask.IsCompleted && await Task.WhenAny (readTask, stopReading).ConfigureAwait (false) == stopReading) {
+						// On netstandard2.0 the read itself cannot be canceled; closing the reader
+						// can fault it later. Don't wait for a descendant to close its pipe.
+						_ = readTask.ContinueWith (t => _ = t.Exception, CancellationToken.None,
+							TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+						break;
+					}
+					int read = await readTask.ConfigureAwait (false);
+					if (read == 0 || stopReading.IsCompleted)
+						break;
+					destination.Write (buffer, 0, read);
+				}
+			}
 		}
 
 		/// <summary>

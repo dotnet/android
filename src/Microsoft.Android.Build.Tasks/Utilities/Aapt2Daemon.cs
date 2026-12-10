@@ -267,6 +267,11 @@ namespace Microsoft.Android.Tasks
 								Thread.Sleep (10);
 							}
 						}
+						// Wait for any in-flight kill before deciding whether this daemon can be reused.
+						jobCancellation.Dispose ();
+						poolCancellation.Dispose ();
+						tcs.Token.ThrowIfCancellationRequested ();
+						job.Token.ThrowIfCancellationRequested ();
 					} catch (Exception ex) {
 						errored = true;
 						job.Output.Add (new OutputLine (ex.Message, stdError: true, errored: errored, job.JobId));
