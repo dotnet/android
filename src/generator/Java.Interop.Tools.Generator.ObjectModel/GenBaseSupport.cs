@@ -14,6 +14,8 @@ namespace MonoDroid.Generation
 		public bool IsDeprecated { get; set; }
 		public string DeprecatedComment { get; set; }
 		public AndroidSdkVersion? DeprecatedSince { get; set; }
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsGeneratable { get; set; }
 		public bool IsGeneric { get; set; }
 		public bool IsObfuscated { get; set; }

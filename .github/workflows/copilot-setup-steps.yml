@@ -82,7 +82,9 @@ jobs:
       id: android-build
       continue-on-error: true
       run: |
-        make jenkins CONFIGURATION=Debug
+        CONFIGURATION=Debug bash eng/install-dotnet.sh
+        export PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH"
+        bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c Debug -bl:bin/BuildDebug/build.binlog
       timeout-minutes: 60
 
     - name: Log disk space (after android build)

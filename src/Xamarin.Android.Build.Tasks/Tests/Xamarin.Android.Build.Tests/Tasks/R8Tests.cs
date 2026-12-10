@@ -96,6 +96,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.Contains ("-keep class mono.android.Runtime { *; }", rules);
 			Assert.Contains ("-keepclassmembernames class * { <fields>; }", rules);
 			Assert.Contains ("-keepclassmembernames class * { static *** *$default(...); }", rules);
+			Assert.Contains ("-keepclassmembernames,includedescriptorclasses class * { static *** *-* (...); }", rules);
 		}
 
 		[TestMethod]

@@ -13,6 +13,8 @@ variables:
   value: 0.0.17
 - name: BootsToolVersion
   value: 1.1.0.36
+- name: DevSkimVersion
+  value: 1.0.100
 - name: MSBuildEmulatorTestAgentCount
   value: 11
 - name: DotNetSdkVersion

@@ -1,4 +1,6 @@
 #nullable enable
+static Android.Runtime.JavaList<T>.FromJniHandle(nint handle, Android.Runtime.JniHandleOwnership transfer, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> System.Collections.Generic.IList<T>?
+static Android.Runtime.JavaList<T>.ToLocalJniHandle(System.Collections.Generic.IList<T>? items, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> nint
 *REMOVED*virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> Android.Locations.GnssNavigationStatus
 virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> void
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.ExcludeUsages.get -> Android.Media.AudioUsageKind
@@ -12855,3 +12857,73 @@ static Android.Runtime.JNIEnv.NewArray(uint[]? array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ulong[]? array) -> nint
 *REMOVED*static Android.Runtime.JNIEnv.NewArray(ushort[]! array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ushort[]? array) -> nint
+override Android.Animation.AnimatorSet.Clone() -> Android.Animation.Animator?
+override Android.Animation.ObjectAnimator.Clone() -> Android.Animation.Animator?
+override Android.Animation.ObjectAnimator.SetDuration(long duration) -> Android.Animation.Animator!
+override Android.Animation.ValueAnimator.Clone() -> Android.Animation.Animator?
+override Android.Animation.ValueAnimator.Interpolator.get -> Android.Animation.ITimeInterpolator?
+override Android.App.AppSearch.AppSearchAccount.Builder.Build() -> Android.App.AppSearch.AppSearchAccount!
+override Android.Graphics.Drawables.Shapes.ArcShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
+override Android.Graphics.Drawables.Shapes.OvalShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
+override Android.Graphics.Drawables.Shapes.PathShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
+override Android.Graphics.Drawables.Shapes.RectShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
+override Android.Graphics.Drawables.Shapes.RoundRectShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
+override Android.Icu.Text.RuleBasedCollator.CloneAsThawed() -> Android.Icu.Text.Collator?
+override Android.Icu.Text.RuleBasedCollator.SetMaxVariable(int group) -> Android.Icu.Text.Collator?
+override Android.Media.RemoteControlClient.MetadataEditor.PutObject(Android.Media.MediaMetadataEditKey key, Java.Lang.Object? object) -> Android.Media.MediaMetadataEditor?
+override Android.Net.IpSec.Ike.Exceptions.IkeIOException.Cause.get -> Java.Lang.Throwable!
+override Android.Text.Style.MetricAffectingSpan.Underlying.get -> Android.Text.Style.CharacterStyle?
+override Android.Transitions.TransitionSet.AddListener(Android.Transitions.Transition.ITransitionListener? listener) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.AddTarget(Android.Views.View? target) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.AddTarget(int targetId) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.AddTarget(Java.Lang.Class? targetType) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.AddTarget(string? targetName) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.Clone() -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.RemoveListener(Android.Transitions.Transition.ITransitionListener? listener) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.RemoveTarget(Android.Views.View? target) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.RemoveTarget(int targetId) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.RemoveTarget(Java.Lang.Class? target) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.RemoveTarget(string? target) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.SetDuration(long duration) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.SetInterpolator(Android.Animation.ITimeInterpolator? interpolator) -> Android.Transitions.Transition?
+override Android.Transitions.TransitionSet.SetStartDelay(long startDelay) -> Android.Transitions.Transition?
+override Android.Views.Animations.Animation.Clone() -> Java.Lang.Object!
+override Android.Views.Animations.AnimationSet.Clone() -> Java.Lang.Object!
+override Android.Views.ViewGroup.Overlay.get -> Android.Views.ViewOverlay?
+override Android.Widget.AbsListView.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.ActionMenuView.GenerateDefaultLayoutParams() -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.ActionMenuView.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.ActionMenuView.GenerateLayoutParams(Android.Views.ViewGroup.LayoutParams? p) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.FrameLayout.GenerateDefaultLayoutParams() -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.FrameLayout.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.GridLayout.GenerateDefaultLayoutParams() -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.GridLayout.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.GridLayout.GenerateLayoutParams(Android.Views.ViewGroup.LayoutParams? lp) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.LinearLayout.GenerateDefaultLayoutParams() -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.LinearLayout.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.LinearLayout.GenerateLayoutParams(Android.Views.ViewGroup.LayoutParams? lp) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.RadioGroup.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.RelativeLayout.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.TableLayout.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.TableRow.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.Toolbar.GenerateDefaultLayoutParams() -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.Toolbar.GenerateLayoutParams(Android.Util.IAttributeSet? attrs) -> Android.Views.ViewGroup.LayoutParams?
+override Android.Widget.Toolbar.GenerateLayoutParams(Android.Views.ViewGroup.LayoutParams? p) -> Android.Views.ViewGroup.LayoutParams?
+override Java.IO.CharArrayWriter.Append(char c) -> Java.Lang.IAppendable!
+override Java.IO.CharArrayWriter.Append(Java.Lang.ICharSequence? csq, int start, int end) -> Java.Lang.IAppendable!
+override Java.IO.CharArrayWriter.Append(Java.Lang.ICharSequence? csq) -> Java.Lang.IAppendable!
+override Java.IO.PrintWriter.Append(char c) -> Java.Lang.IAppendable!
+override Java.IO.PrintWriter.Append(Java.Lang.ICharSequence? csq, int start, int end) -> Java.Lang.IAppendable!
+override Java.IO.PrintWriter.Append(Java.Lang.ICharSequence? csq) -> Java.Lang.IAppendable!
+override Java.IO.StringWriter.Append(char c) -> Java.Lang.IAppendable!
+override Java.IO.StringWriter.Append(Java.Lang.ICharSequence? csq, int start, int end) -> Java.Lang.IAppendable!
+override Java.IO.StringWriter.Append(Java.Lang.ICharSequence? csq) -> Java.Lang.IAppendable!
+override Java.IO.UncheckedIOException.Cause.get -> Java.Lang.Throwable?
+override Java.Nio.FileNio.DirectoryIteratorException.Cause.get -> Java.Lang.Throwable?
+override Java.Security.Cert.PKIXRevocationChecker.Clone() -> Java.Lang.Object?
+override Java.Time.Chrono.IsoChronology.ResolveDate(System.Collections.Generic.IDictionary<Java.Time.Temporal.ITemporalField!, Java.Lang.Long!>? fieldValues, Java.Time.Format.ResolverStyle? resolverStyle) -> Java.Time.Chrono.IChronoLocalDate?
+override Java.Util.Concurrent.ForkJoinPool.Submit(Java.Lang.IRunnable? task, Java.Lang.Object? result) -> Java.Util.Concurrent.IFuture?
+override Java.Util.Concurrent.ForkJoinPool.Submit(Java.Lang.IRunnable? task) -> Java.Util.Concurrent.IFuture?
+override Java.Util.Concurrent.ForkJoinPool.Submit(Java.Util.Concurrent.ICallable? task) -> Java.Util.Concurrent.IFuture?
+virtual Android.Widget.EditText.GetText() -> Android.Text.IEditable?
+virtual Java.Util.Concurrent.ConcurrentSkipListMap.KeySetTyped() -> Java.Util.INavigableSet?

@@ -310,10 +310,13 @@ namespace MonoDroid.Generation
 		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
 		public string [] KotlinDataClassComponents { get; set; }
 
+		// Java record: the names of the record components, used for properties and `Deconstruct ()`.
+		public string [] RecordComponents { get; set; }
+
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
-			IsKotlinInlineClass &&
-			opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type)?.FullName == underlying.FullName;
+			IsKotlinInlineClass && !string.IsNullOrEmpty (KotlinInlineClassUnderlyingJniType) &&
+			opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type, null)?.FullName == underlying.FullName;
 
 		// The value-class struct writer emits no nested types (e.g. `Companion`), so members that use them are skipped.
 		public override void AddNestedType (GenBase gen)
@@ -647,6 +650,16 @@ namespace MonoDroid.Generation
 			if (!support.OnValidate (opt)) {
 				IsValid = false;
 				return false;
+			}
+
+			if (IsKotlinInlineClass) {
+				var backing = string.IsNullOrEmpty (KotlinInlineClassUnderlyingJniType) ? null :
+					opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type, type_params);
+				if (backing == null || !backing.Validate (opt, type_params, context)) {
+					Report.LogCodedWarning (0, Report.WarningUnexpectedFieldType, this, KotlinInlineClassUnderlyingJniType, FullName + ".Value");
+					IsValid = false;
+					return false;
+				}
 			}
 
 			// We're validating this in prior to BaseType.

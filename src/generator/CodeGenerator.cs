@@ -90,6 +90,8 @@ namespace Xamarin.Android.Binder
 				UseUnmanagedCallersOnlyCallbacks = options.UseUnmanagedCallersOnlyCallbacks,
 			};
 			var resolverCache       = opt.TypeCache;
+			if (options.CompatibilityApiFile != null)
+				opt.CompatibilityApi = new ShippedApi (File.ReadLines (options.CompatibilityApiFile));
 
 			// Load reference libraries
 
@@ -178,6 +180,8 @@ namespace Xamarin.Android.Binder
 			if (api is null)
 				return;
 
+			enummap?.ReadExperimental (enums, api.ApiDocument);
+
 			// Apply metadata fixups
 			foreach (var fixup in fixups) {
 				if (FixupXmlDocument.Load (fixup) is FixupXmlDocument f) {
@@ -241,6 +245,22 @@ namespace Xamarin.Android.Binder
 			GenerationInfo gen_info = new GenerationInfo (csdir, javadir, assemblyQN);
 			opt.AssemblyName = gen_info.Assembly;
 
+			foreach (var gen in FlattenNestedTypes (gens)) {
+				var ids = gen.Methods.Select (m => m.ExperimentalId)
+					.Concat (gen.Properties.SelectMany (p => new [] { p.Getter?.ExperimentalId, p.Setter?.ExperimentalId }))
+					.Concat ((gen as ClassGen)?.Ctors.Select (c => c.ExperimentalId) ?? [])
+					.Concat (gen.Fields.Select (f => f.ExperimentalId))
+					.Append (gen.ExperimentalId);
+				foreach (var id in ids)
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+				foreach (var property in gen.Properties) {
+					var id = SourceWriterExtensions.GetExperimentalId (property.Getter, property.Setter);
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+				}
+			}
+
 			if (mapping_file != null)
 				GenerateMappingReportFile (gens, mapping_file);
 
@@ -255,6 +275,8 @@ namespace Xamarin.Android.Binder
 
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
+			if (opt.KotlinFunInterfaces.Count > 0)
+				KotlinFunInterfaceAdapter.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 

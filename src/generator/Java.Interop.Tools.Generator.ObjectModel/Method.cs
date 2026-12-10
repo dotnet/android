@@ -20,6 +20,7 @@ namespace MonoDroid.Generation
 		public bool GenerateAsyncWrapper { get; set; }
 		public bool GenerateDispatchingSetter { get; set; }
 		public bool IsAbstract { get; set; }
+		public bool IsAbstractOverride { get; set; }
 		public bool IsCompatVirtualMethod { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsInterfaceDefaultMethod { get; set; }
@@ -33,6 +34,7 @@ namespace MonoDroid.Generation
 		public string ManagedOverride { get; set; }
 		public string ManagedReturn { get; set; }
 		public string KotlinInlineClassReturnJniType { get; set; }
+		public bool KotlinInlineClassReturnNullable { get; set; }
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), or null.
 		public string KotlinSuspendReturnType { get; set; }
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), or null.
@@ -43,6 +45,8 @@ namespace MonoDroid.Generation
 		// Kotlin name of an `operator fun` member (for example `plus`), or null.
 		public string KotlinOperator { get; set; }
 		public string PropertyNameOverride { get; set; }
+		// The accessor of a Java record component, for example `x ()` of `record Point (int x)`.
+		public bool IsRecordAccessor { get; set; }
 		public string Return { get; set; }
 		public bool ReturnNotNull { get; set; }
 		public ReturnValue RetVal { get; set; }
@@ -92,11 +96,17 @@ namespace MonoDroid.Generation
 			get {
 				return Parameters.Count == 0 &&
 					!IsVoid && !RetVal.IsArray &&
-					((Name.Length > 4 && Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (Name [3])) ||
-					((Name.Length > 4 && Name.StartsWith ("Has", StringComparison.Ordinal) && char.IsUpper (Name [3]) && RetVal.JavaName == "boolean") ||
-					 (Name.Length > 3 && Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (Name [2]) && RetVal.JavaName == "boolean")));
+					(IsRecordAccessor || HasGetterName);
 			}
 		}
+
+		// `getX ()`, `hasX ()`, or `isX ()`: a property getter even when it is not a record accessor.
+		internal bool HasGetterName =>
+			HasGetPrefix ||
+			(Name.Length > 4 && Name.StartsWith ("Has", StringComparison.Ordinal) && char.IsUpper (Name [3]) && RetVal.JavaName == "boolean") ||
+			(Name.Length > 3 && Name.StartsWith ("Is", StringComparison.Ordinal) && char.IsUpper (Name [2]) && RetVal.JavaName == "boolean");
+
+		bool HasGetPrefix => Name.Length > 4 && Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (Name [3]);
 
 		public bool CanSet {
 			get {
@@ -131,6 +141,9 @@ namespace MonoDroid.Generation
 			clone.AssemblyName = AssemblyName;
 			clone.Deprecated = Deprecated;
 			clone.DeprecatedSince = DeprecatedSince;
+			clone.IsDeprecatedError = IsDeprecatedError;
+			clone.ExperimentalId = ExperimentalId;
+			clone.ExperimentalMessage = ExperimentalMessage;
 			clone.IsAcw = IsAcw;
 			clone.Name = Name;
 			clone.Visibility = Visibility;
@@ -157,6 +170,7 @@ namespace MonoDroid.Generation
 			clone.GenerateAsyncWrapper = GenerateAsyncWrapper;
 			clone.GenerateDispatchingSetter = GenerateDispatchingSetter;
 			clone.IsAbstract = IsAbstract;
+			clone.IsAbstractOverride = IsAbstractOverride;
 			clone.IsFinal = IsFinal;
 			clone.IsInterfaceDefaultMethod = IsInterfaceDefaultMethod;
 			clone.OverriddenInterfaceMethod = OverriddenInterfaceMethod;
@@ -168,12 +182,14 @@ namespace MonoDroid.Generation
 			clone.ManagedOverride = ManagedOverride;
 			clone.ManagedReturn = ManagedReturn;
 			clone.KotlinInlineClassReturnJniType = KotlinInlineClassReturnJniType;
+			clone.KotlinInlineClassReturnNullable = KotlinInlineClassReturnNullable;
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
 			clone.KotlinFlowElementType = KotlinFlowElementType;
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
 			clone.KotlinOperator = KotlinOperator;
 			clone.PropertyNameOverride = PropertyNameOverride;
+			clone.IsRecordAccessor = IsRecordAccessor;
 			clone.Return = Return;
 			clone.ReturnNotNull = ReturnNotNull;
 			clone.RetVal = RetVal.Clone (clone);
@@ -261,6 +277,8 @@ namespace MonoDroid.Generation
 				var pn = PropertyNameOverride;
 				if (pn != null)
 					return pn;
+				if (IsRecordAccessor && !HasGetPrefix)
+					return Name;
 				var nameBase = Name;
 				if (CanAdd || CanSet || Name.StartsWith ("Get", StringComparison.Ordinal))
 					nameBase = Name.Substring (3);

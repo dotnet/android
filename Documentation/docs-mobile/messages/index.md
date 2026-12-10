@@ -61,7 +61,7 @@ ms.date: 04/11/2024
 + [XA0034](xa0034.md): Legacy Java version retrieval warning; no longer emitted starting in .NET 12.
 + [XA0035](xa0035.md): Failed to determine the Android ABI for the project.
 + [XA0036](xa0036.md): $(AndroidSupportedAbis) is not supported in .NET 6 and higher.
-+ XA0100: EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
++ [XA0100](xa0100.md): EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
 + [XA0101](xa0101.md): warning XA0101: @(Content) build action is not supported.
 + [XA0102](xa0102.md): No longer emitted by current SDKs.
 + [XA0103](xa0103.md): No longer emitted by current SDKs.
@@ -130,11 +130,11 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + [XA1011](xa1011.md): Using ProGuard with the D8 DEX compiler is no longer supported. Please set the code shrinker to 'r8' in the Visual Studio project property pages or edit the project file in a text editor and set the 'AndroidLinkTool' MSBuild property to 'r8'.
 + XA1012: Included layout root element override ID '{id}' is not valid.
 + XA1013: Failed to parse ID of node '{name}' in the layout file '{file}'.
-+ XA1014: JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
++ [XA1014](xa1014.md): JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
 + XA1017: No longer emitted by current SDKs.
-+ XA1018: Specified AndroidManifest file does not exist: {file}.
++ [XA1018](xa1018.md): Specified AndroidManifest file does not exist: {file}.
 + XA1019: No longer emitted by current SDKs.
 + XA1020: At least one Java library is required for binding. Check that a Java library is included in the project and has the appropriate build action: 'LibraryProjectZip' (for AAR or ZIP), 'EmbeddedJar', 'InputJar' (for JAR), or 'LibraryProjectProperties' (project.properties).
 + XA1021: No longer emitted by current SDKs.
@@ -297,6 +297,8 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5311](xa5311.md): An Android SDK dependency has an invalid version.
 
 ## XA6xxx: Internal tools
+
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
 
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 

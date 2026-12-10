@@ -1,0 +1,52 @@
+name: Nightly Fix Finder (all categories)
+
+# Runs nightly-fix-finder once for each scan script, in parallel.
+# Each run is an isolated agent job that can open at most one PR.
+
+on:
+  schedule:
+    - cron: '23 2 * * *' # Daily at ~2:23 AM UTC (off-round to reduce contention)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  list:
+    name: List categories
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      scripts: ${{ steps.list.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows/nightly-fix-finder
+
+      - name: List scan scripts
+        id: list
+        shell: bash
+        run: |
+          SCRIPTS=$(find .github/workflows/nightly-fix-finder -maxdepth 1 -name '*.sh' -type f -exec basename {} .sh \; | sort | jq -R . | jq -cs .)
+          echo "scripts=$SCRIPTS" >> "$GITHUB_OUTPUT"
+          echo "$SCRIPTS"
+
+  fix-finder:
+    name: ${{ matrix.script }}
+    needs: list
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ${{ fromJSON(needs.list.outputs.scripts) }}
+    # A called workflow cannot have more permissions than its caller.
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/nightly-fix-finder.lock.yml
+    with:
+      script: ${{ matrix.script }}
+    secrets: inherit
