@@ -84,6 +84,7 @@ namespace Xamarin.Android.Binder
 				SupportDefaultInterfaceMethods = options.SupportDefaultInterfaceMethods,
 				SupportNestedInterfaceTypes = options.SupportNestedInterfaceTypes,
 				SupportNullableReferenceTypes = options.SupportNullableReferenceTypes,
+				SupportExtensionMembers = options.SupportExtensionMembers,
 				UseObsoletedOSPlatformAttributes = options.UseObsoletedOSPlatformAttributes,
 				UseRestrictToAttributes = options.UseRestrictToAttributes,
 				FixObsoleteOverrides = options.FixObsoleteOverrides,

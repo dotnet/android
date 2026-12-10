@@ -65,6 +65,8 @@ namespace MonoDroid.Generation
 		public bool SupportDefaultInterfaceMethods { get; set; }
 		public bool SupportNestedInterfaceTypes { get; set; }
 		public bool SupportNullableReferenceTypes { get; set; }
+		// C# 14 `extension` blocks, for example extension properties.
+		public bool SupportExtensionMembers { get; set; }
 		public bool UseShallowReferencedTypes { get; set; } = true;
 		public bool UseObsoletedOSPlatformAttributes { get; set; }
 		public bool UseRestrictToAttributes { get; set; }
