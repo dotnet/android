@@ -609,6 +609,8 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
 				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
 					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (generator.SourceWriters.JavaOptionalMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (m.AdjustedName + "OrNull", paramTypes);
 			}
 
 			void AddFlowPropertyWrapper (Property property)

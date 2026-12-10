@@ -40,6 +40,8 @@ namespace generator.SourceWriters
 
 				if (KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinFlowMethodWrapper (method, opt, iface.FullName, ownerType: iface));
+				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, iface.FullName));
 
 				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt, iface.FullName))
 					Methods.Add (overload);

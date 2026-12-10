@@ -73,6 +73,8 @@ namespace generator.SourceWriters
 
 				if (method.Asyncify)
 					Methods.Add (new MethodAsyncWrapper (method, opt, iface, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName + "Async", method, opt)));
+				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, isShadow: GenBase.RequiresNewForJavaObjectMethod (method.AdjustedName + "OrNull", method, opt)));
 
 				method.Deprecated = original;
 			}

@@ -91,7 +91,7 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
@@ -360,6 +360,8 @@ namespace generator.SourceWriters
 
 			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
 			if (!(iface != null && method.RetVal.IsGeneric))
 				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
@@ -384,6 +386,8 @@ namespace generator.SourceWriters
 
 			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
 			foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, klass, opt))
 				Methods.Add (overload);
