@@ -1,13 +1,16 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using BenchmarkDotNet.Attributes;
 using Xamarin.Android.Net;
 
 namespace Xamarin.Android.Benchmarks;
 
-// End-to-end HTTP throughput against an in-process loopback HTTP/1.1 server.
-// The server uses managed sockets, so only AndroidMessageHandler's client side goes through Java streams.
+// End-to-end HTTP throughput against an in-process loopback HTTP/1.1 server, over plain HTTP or TLS.
+// The server uses managed sockets and SslStream, so only AndroidMessageHandler's client side goes through Java streams.
 // SocketsHttpHandler, the .NET 12 default, is the managed baseline.
 [MemoryDiagnoser]
 public class AndroidMessageHandlerBenchmarks
@@ -15,33 +18,42 @@ public class AndroidMessageHandlerBenchmarks
 	const int BodySize = 4 * 1024 * 1024;
 
 	readonly byte [] body = new byte [BodySize];
-	readonly LoopbackHttpServer server;
+	LoopbackHttpServer? server;
 	HttpClient client = new ();
 
 	[Params ("Android", "Sockets")]
 	public string Handler { get; set; } = "";
 
+	[Params ("http", "https")]
+	public string Scheme { get; set; } = "";
+
+	Uri Url => server?.Url ?? throw new InvalidOperationException ("Setup () was not called.");
+
 	public AndroidMessageHandlerBenchmarks ()
 	{
 		for (int i = 0; i < body.Length; i++)
 			body [i] = (byte) (i % 251);
-		server = new LoopbackHttpServer (body);
 	}
 
 	[GlobalSetup]
 	public void Setup ()
 	{
+		server?.Dispose ();
+		server = new LoopbackHttpServer (body, Scheme == "https" ? CreateCertificate () : null);
 		client.Dispose ();
+		// The self-signed loopback certificate is trusted explicitly; validation cost is per connection, not per byte.
 #pragma warning disable CS0618 // AndroidMessageHandler is obsolete but still used by apps that opt into it.
-		client = new HttpClient (Handler == "Android" ? new AndroidMessageHandler () : new SocketsHttpHandler ());
+		client = new HttpClient (Handler == "Android"
+			? new AndroidMessageHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }
+			: new SocketsHttpHandler { SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true } });
 #pragma warning restore CS0618
-		var downloaded = client.GetByteArrayAsync (server.Url).GetAwaiter ().GetResult ();
+		var downloaded = client.GetByteArrayAsync (Url).GetAwaiter ().GetResult ();
 		if (!downloaded.AsSpan ().SequenceEqual (body))
 			throw new InvalidOperationException ("Unexpected download result.");
 		if (DownloadCopyToAsync ().GetAwaiter ().GetResult () != BodySize)
 			throw new InvalidOperationException ("Unexpected download length.");
 		Upload ().GetAwaiter ().GetResult ();
-		if (server.LastRequestBodyLength != BodySize)
+		if (server?.LastRequestBodyLength != BodySize)
 			throw new InvalidOperationException ("Unexpected upload length.");
 	}
 
@@ -49,14 +61,25 @@ public class AndroidMessageHandlerBenchmarks
 	public void Cleanup ()
 	{
 		client.Dispose ();
-		server.Dispose ();
+		server?.Dispose ();
+	}
+
+	static X509Certificate2 CreateCertificate ()
+	{
+		using var key = ECDsa.Create (ECCurve.NamedCurves.nistP256);
+		var request = new CertificateRequest ("CN=127.0.0.1", key, HashAlgorithmName.SHA256);
+		var names = new SubjectAlternativeNameBuilder ();
+		names.AddIpAddress (IPAddress.Loopback);
+		request.CertificateExtensions.Add (names.Build ());
+		using var certificate = request.CreateSelfSigned (DateTimeOffset.UtcNow.AddDays (-1), DateTimeOffset.UtcNow.AddDays (1));
+		return X509CertificateLoader.LoadPkcs12 (certificate.Export (X509ContentType.Pkcs12), null);
 	}
 
 	// Response body streamed through HttpContent.ReadAsStreamAsync () and Stream.CopyToAsync ().
 	[Benchmark]
 	public async Task<long> DownloadCopyToAsync ()
 	{
-		using var response = await client.GetAsync (server.Url, HttpCompletionOption.ResponseHeadersRead);
+		using var response = await client.GetAsync (Url, HttpCompletionOption.ResponseHeadersRead);
 		using var stream = await response.Content.ReadAsStreamAsync ();
 		var counter = new CountingStream ();
 		await stream.CopyToAsync (counter);
@@ -64,13 +87,13 @@ public class AndroidMessageHandlerBenchmarks
 	}
 
 	[Benchmark]
-	public Task<byte []> DownloadGetByteArrayAsync () => client.GetByteArrayAsync (server.Url);
+	public Task<byte []> DownloadGetByteArrayAsync () => client.GetByteArrayAsync (Url);
 
 	[Benchmark]
 	public async Task Upload ()
 	{
 		using var content = new ByteArrayContent (body);
-		using var response = await client.PostAsync (server.Url, content);
+		using var response = await client.PostAsync (Url, content);
 		response.EnsureSuccessStatusCode ();
 	}
 
@@ -99,18 +122,20 @@ public class AndroidMessageHandlerBenchmarks
 	{
 		readonly TcpListener listener = new (IPAddress.Loopback, 0);
 		readonly byte [] body;
+		readonly X509Certificate2? certificate;
 		readonly byte [] getResponseHeader;
 		readonly byte [] emptyResponse = Encoding.ASCII.GetBytes ("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
 
 		public Uri Url { get; }
 		public long LastRequestBodyLength { get; private set; }
 
-		public LoopbackHttpServer (byte [] body)
+		public LoopbackHttpServer (byte [] body, X509Certificate2? certificate)
 		{
 			this.body = body;
+			this.certificate = certificate;
 			getResponseHeader = Encoding.ASCII.GetBytes ($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {body.Length}\r\n\r\n");
 			listener.Start ();
-			Url = new Uri ($"http://127.0.0.1:{((IPEndPoint) listener.LocalEndpoint).Port}/");
+			Url = new Uri ($"{(certificate is null ? "http" : "https")}://127.0.0.1:{((IPEndPoint) listener.LocalEndpoint).Port}/");
 			var thread = new Thread (AcceptLoop) { IsBackground = true };
 			thread.Start ();
 		}
@@ -137,8 +162,14 @@ public class AndroidMessageHandlerBenchmarks
 		{
 			using var _ = client;
 			client.NoDelay = true;
-			var connection = new Connection (client.GetStream ());
+			Stream stream = client.GetStream ();
 			try {
+				if (certificate is not null) {
+					var ssl = new SslStream (stream);
+					ssl.AuthenticateAsServer (certificate, clientCertificateRequired: false, checkCertificateRevocation: false);
+					stream = ssl;
+				}
+				var connection = new Connection (stream);
 				while (connection.ReadRequestLine () is string requestLine) {
 					LastRequestBodyLength = connection.ReadHeadersAndDrainBody ();
 					if (requestLine.StartsWith ("GET ", StringComparison.Ordinal)) {
@@ -150,16 +181,19 @@ public class AndroidMessageHandlerBenchmarks
 				}
 			} catch (IOException) {
 			} catch (SocketException) {
+			} catch (System.Security.Authentication.AuthenticationException) {
+			} finally {
+				stream.Dispose ();
 			}
 		}
 	}
 
-	sealed class Connection (NetworkStream stream)
+	sealed class Connection (Stream stream)
 	{
 		readonly byte [] buffer = new byte [64 * 1024];
 		int position, length;
 
-		public NetworkStream Stream => stream;
+		public Stream Stream => stream;
 
 		public string? ReadRequestLine ()
 		{
