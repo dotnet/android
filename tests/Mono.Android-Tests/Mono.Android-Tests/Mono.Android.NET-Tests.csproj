@@ -78,12 +78,15 @@
     <ProjectReference Include="..\..\StartupHook\StartupHook.csproj" />
     <ProjectReference Include="..\Java.Interop-Tests\Java.Interop-Tests.NET.csproj" Aliases="JavaInteropTests" />
     <ProjectReference Include="..\Mono.Android-Test.Library\Mono.Android-Test.Library.NET.csproj" />
+    <!-- Binds kotlin.sequences.Sequence with this repository's generator; see the project file. -->
+    <ProjectReference Include="..\KotlinSequenceBinding\KotlinSequenceBinding.csproj" />
     <!-- The callback format is assembly-wide; keep UCO fixtures separate from the legacy bindings above. -->
     <ProjectReference Include="..\TrimmableTypeMapCallbacks\TrimmableTypeMapCallbacks.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <TrimmerRootAssembly Include="Mono.Android-Test.Library.NET" RootMode="All" />
+    <TrimmerRootAssembly Include="KotlinSequenceBinding" RootMode="All" />
     <TrimmerRootAssembly Include="StartupHook" RootMode="All" Condition=" '$(StartupHookSupport)' == 'true' " />
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
     <_AndroidRemapMembers Include="Remaps.xml" />
@@ -145,6 +148,7 @@
     <Compile Include="Java.Interop\TrimmableTypeMapTestHelpers.cs" />
     <Compile Include="Java.Interop\TrimmableTypeMapTypeManagerTests.cs" />
     <Compile Include="Java.Interop\VirtualCallbackConstructorTests.cs" />
+    <Compile Include="Java.Lang\IterableTest.cs" />
     <Compile Include="Java.Lang\ObjectArrayMarshaling.cs" />
     <Compile Include="Java.Lang\ObjectTest.cs" />
     <Compile Include="Java.Net\InetAddressTest.cs" />

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\..\Configuration.props" />
+
+  <!--
+    Binds only `kotlin.sequences.Sequence` from kotlin-stdlib with this repository's generator, so the
+    device tests can check the generated `IEnumerable` support on `ISequence`. The published
+    Xamarin.Kotlin.StdLib package was built with an older generator. Its Java classes come into the
+    app from Mono.Android-Test.Library, so this project binds the jar but does not embed it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DotNetAndroidTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>$(AndroidMinimumDotNetApiLevel)</SupportedOSPlatformVersion>
+    <IsPackable>false</IsPackable>
+    <!-- class-parse reads all of kotlin-stdlib. Metadata.xml removes the types that use unbound Java types. -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);BG8605;BG8606</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only gives the path to the kotlin-stdlib classes; its assembly is not referenced. -->
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="$(AndroidGradleKotlinVersion)" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <TransformFile Include="Metadata.xml" />
+  </ItemGroup>
+
+  <Target Name="_AddKotlinStdLibInputJar" BeforeTargets="_CollectLibrariesToBind">
+    <ItemGroup>
+      <_KotlinStdLibAar Include="$(PkgXamarin_Kotlin_StdLib)\lib\*\Xamarin.Kotlin.StdLib.aar" />
+    </ItemGroup>
+    <!-- The package's .aar has only the kotlin-stdlib classes, in `libs/<hash>.jar`. -->
+    <Unzip SourceFiles="@(_KotlinStdLibAar)" DestinationFolder="$(IntermediateOutputPath)kotlin-stdlib" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <InputJar Include="$(IntermediateOutputPath)kotlin-stdlib\**\*.jar" />
+    </ItemGroup>
+  </Target>
+</Project>
