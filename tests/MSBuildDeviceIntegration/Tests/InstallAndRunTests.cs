@@ -1104,6 +1104,27 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity MainActivityAlias should have started.");
 		}
 
+		// https://github.com/dotnet/android/issues/8982
+		[TestMethod]
+		public void RunAfterClearingAppData ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				EmbedAssembliesIntoApk = false,
+			};
+			using var builder = CreateApkBuilder ();
+			RunProjectAndAssert (proj, builder, logName: "run1.log");
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat1.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
+
+			// Same as "Clear storage" in the app settings: the app stays installed, but files/.__override__ is deleted.
+			Assert.Contains ("Success", RunAdbCommand ($"shell pm clear {proj.PackageName}"));
+			ClearAdbLogcat ();
+
+			RunProjectAndAssert (proj, builder, logName: "run2.log", doNotCleanupOnUpdate: true);
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat2.log"), ActivityStartTimeoutInSeconds), "Activity should have started after clearing app data.");
+		}
+
 		// https://github.com/dotnet/android/issues/9334
 		[TestMethod]
 		[CombinatorialData]

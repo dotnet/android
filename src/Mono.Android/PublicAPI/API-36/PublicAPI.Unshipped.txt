@@ -10391,5 +10391,11 @@ virtual Java.Util.IdentityHashMap.Replace(Java.Lang.Object? key, Java.Lang.Objec
 *REMOVED*override Android.Graphics.ColorValueMarshaler.CreateReturnValueFromManagedExpression(Java.Interop.Expressions.JniValueMarshalerContext! context, System.Linq.Expressions.ParameterExpression! sourceValue) -> System.Linq.Expressions.Expression!
 *REMOVED*override Android.Graphics.ColorValueMarshaler.DestroyGenericArgumentState(Android.Graphics.Color value, ref Java.Interop.JniValueMarshalerState state, System.Reflection.ParameterAttributes synchronize) -> void
 *REMOVED*override Android.Graphics.ColorValueMarshaler.MarshalType.get -> System.Type!
+Android.Hardware.Camera2.Params.OutputConfiguration.GetMirrorMode(Android.Views.Surface! surface) -> Android.Hardware.Camera2.Params.MirrorMode
+Android.Media.Session.MediaController.PlaybackInfo.VolumeControl.get -> Android.Media.VolumeControl
+Android.OS.GpuHeadroomParams.CalculationType.get -> Android.OS.GpuHeadroomCalculationType
+virtual Android.OS.PowerManager.LocationPowerSaveMode.get -> Android.OS.LocationPowerSaveMode
+virtual Android.Security.Keystore.KeyInfo.Origin.get -> Android.Security.Keystore.KeyStoreOrigin
+virtual Android.Service.Notification.NotificationListenerService.Ranking.Importance.get -> Android.App.NotificationImportance
 override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
 override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

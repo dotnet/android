@@ -11705,5 +11705,15 @@ static Android.Runtime.JNIEnv.NewArray(uint[]? array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ulong[]? array) -> nint
 *REMOVED*static Android.Runtime.JNIEnv.NewArray(ushort[]! array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ushort[]? array) -> nint
+Android.Hardware.Camera2.Params.OutputConfiguration.GetMirrorMode(Android.Views.Surface! surface) -> Android.Hardware.Camera2.Params.MirrorMode
+Android.Media.Session.MediaController.PlaybackInfo.VolumeControl.get -> Android.Media.VolumeControl
+Android.OS.GpuHeadroomParams.CalculationType.get -> Android.OS.GpuHeadroomCalculationType
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder.SetLaunchTab(Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab launchTab) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.LaunchTab.get -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.AspectRatio.get -> Android.Widget.PhotoPicker.AspectRatio
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder.SetAspectRatio(Android.Widget.PhotoPicker.AspectRatio aspectRatio) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder!
+virtual Android.OS.PowerManager.LocationPowerSaveMode.get -> Android.OS.LocationPowerSaveMode
+virtual Android.Security.Keystore.KeyInfo.Origin.get -> Android.Security.Keystore.KeyStoreOrigin
+virtual Android.Service.Notification.NotificationListenerService.Ranking.Importance.get -> Android.App.NotificationImportance
 override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
 override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

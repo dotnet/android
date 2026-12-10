@@ -6,9 +6,9 @@ using Xamarin.SourceWriter;
 
 namespace generator.SourceWriters
 {
-	// Adds C# delegate overloads for Kotlin function type (`IFunctionN`) and `fun interface` parameters.
+	// Adds C# delegate overloads for Kotlin function type (`IFunctionN`) and functional interface parameters.
 	// For a `suspend` function, the overload is added to the `*Async` method from KotlinSuspendMethodWrapper.
-	// The generated `__KotlinFunctions` adapters (see KotlinFunctionsHelper) wrap the delegates.
+	// The generated `__KotlinFunctions` and `__FunctionalInterfaces` adapters wrap the delegates.
 	public class KotlinFunctionOverload : MethodWriter
 	{
 		// `Func<>` takes at most 16 parameters; the `FunctionN` adapter uses one `Func<>`.
@@ -103,12 +103,12 @@ namespace generator.SourceWriters
 				if (function.FunInterface != null) {
 					var adapter = function.FunInterface;
 					references_obsolete_types |= SourceWriterExtensions.ReferencesObsoleteType (adapter.Method, opt);
-					if (!opt.KotlinFunInterfaces.TryGetValue (adapter.Interface, out var registered)) {
+					if (!opt.FunctionalInterfaces.TryGetValue (adapter.Interface, out var registered)) {
 						registered = adapter;
-						registered.Name = "Interface" + opt.KotlinFunInterfaces.Count;
-						opt.KotlinFunInterfaces.Add (adapter.Interface, registered);
+						registered.Name = "Interface" + opt.FunctionalInterfaces.Count;
+						opt.FunctionalInterfaces.Add (adapter.Interface, registered);
 					}
-					args.Add ($"({opt.GetOutputName (adapter.Interface.FullName)}) new global::__KotlinFunInterfaces.{registered.Name} ({name})");
+					args.Add ($"({opt.GetOutputName (adapter.Interface.FullName)}) global::__FunctionalInterfaces.{registered.Name}.From ({name})");
 					continue;
 				}
 				opt.KotlinFunctionArities.Add (function.Arity);
@@ -176,14 +176,14 @@ namespace generator.SourceWriters
 			public string [] Parameters;
 			public string Return;
 			public bool IsSuspend;
-			public KotlinFunInterfaceAdapter FunInterface;
+			public FunctionalInterfaceAdapter FunInterface;
 		}
 
 		// Parses `Parameter.KotlinFunctionType`, e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit` or `suspend (kotlin/Long) -> kotlin/Boolean`.
 		// Keep the synchronous delegate; the async delegate adds a token to separate the lambda arities.
 		static Function GetFunction (Parameter p, CodeGenerationOptions opt, bool asyncCallbacks)
 		{
-			if (KotlinFunInterfaceAdapter.Create (p, opt) is { } adapter)
+			if (FunctionalInterfaceAdapter.Create (p, opt) is { } adapter)
 				return new Function { DelegateType = adapter.DelegateType, FunInterface = adapter };
 
 			const string suspend = "suspend ";
