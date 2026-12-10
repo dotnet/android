@@ -60,4 +60,5 @@ public record ManifestConfig (
 	bool EmbedAssemblies = false,
 	string? ManifestPlaceholders = null,
 	string? ApplicationJavaClass = null,
-	IReadOnlyList<string>? LibraryManifestPaths = null);
+	IReadOnlyList<string>? LibraryManifestPaths = null,
+	IReadOnlyList<string>? ManifestOverlayPaths = null);

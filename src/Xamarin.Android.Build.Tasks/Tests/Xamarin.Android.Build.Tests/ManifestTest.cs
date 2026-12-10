@@ -1012,6 +1012,28 @@ public class TestActivity2 : FragmentActivity {
 				PackageName = "com.xamarin.libraryprocess",
 			};
 			proj.SetRuntime (runtime);
+			proj.Sources.Add (new BuildItem.Source ("ManagedRemoteService.cs") {
+				TextContent = () => """
+					using Android.App;
+					using Android.Content;
+					using Android.OS;
+					[Service (Process = "@PACKAGE_NAME@.remote")]
+					public class ManagedRemoteService : Service {
+						public override IBinder OnBind (Intent intent) { return null; }
+					}
+					[Service (Process = "@PACKAGE_NAME@")]
+					public class ManagedMainProcessService : Service {
+						public override IBinder OnBind (Intent intent) { return null; }
+					}
+					""",
+			});
+			proj.OtherBuildItems.Add (new BuildItem ("AndroidManifestOverlay", "ManifestOverlay.xml") {
+				TextContent = () => """
+					<manifest xmlns:android='http://schemas.android.com/apk/res/android'>
+					    <application android:process=':main' />
+					</manifest>
+					""",
+			});
 			proj.OtherBuildItems.Add (new AndroidItem.AndroidLibrary ("remote.aar") {
 				BinaryContent = () => {
 					using var ms = new MemoryStream ();
@@ -1024,6 +1046,7 @@ public class TestActivity2 : FragmentActivity {
 								    <application>
 								        <service android:name='.RemoteService' android:process=':remote' android:directBootAware='true' />
 								        <service android:name='.MainProcessService' android:process='${packageName}' />
+								        <service android:name='.PlaceholderRemoteService' android:process='${applicationId}.remote' />
 								    </application>
 								</manifest>
 								""");
@@ -1042,6 +1065,7 @@ public class TestActivity2 : FragmentActivity {
 			XNamespace android = "http://schemas.android.com/apk/res/android";
 			XElement? provider = null;
 			bool mainProcessHasProvider = false;
+			int placeholderRemoteProviderCount = 0;
 			foreach (var element in manifest.Root?.Element ("application")?.Elements ("provider") ?? []) {
 				if ((string?) element.Attribute (android + "process") == ":remote" &&
 					((string?) element.Attribute (android + "authorities"))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
@@ -1050,10 +1074,14 @@ public class TestActivity2 : FragmentActivity {
 				if ((string?) element.Attribute (android + "process") == proj.PackageName) {
 					mainProcessHasProvider = true;
 				}
+				if ((string?) element.Attribute (android + "process") == $"{proj.PackageName}.remote") {
+					placeholderRemoteProviderCount++;
+				}
 			}
 			Assert.IsNotNull (provider, "The ':remote' process declared by the library manifest must have a runtime provider.");
 			Assert.AreEqual ("true", (string?) provider.Attribute (android + "directBootAware"), "The provider must be available before user unlock when the library service is direct-boot-aware.");
-			Assert.IsFalse (mainProcessHasProvider, "The main app process must use the default runtime provider.");
+			Assert.IsTrue (mainProcessHasProvider, "The app's explicit package-name process must have a runtime provider when an overlay moves the default provider.");
+			Assert.AreEqual (1, placeholderRemoteProviderCount, "Equivalent generated-component and library processes must share one runtime provider.");
 
 			var providerName = (string) provider.Attribute (android + "name");
 			Assert.IsNotNull (providerName);

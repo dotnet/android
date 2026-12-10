@@ -33,6 +33,7 @@ class ManifestGenerator
 	public string? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
 	public IReadOnlyList<string> LibraryManifestPaths { get; set; } = [];
+	public IReadOnlyList<string> ManifestOverlayPaths { get; set; } = [];
 	public Action<int, string>? Warn { get; set; }
 	public Action<string>? WarnInvalidPlaceholder { get; set; }
 
@@ -131,7 +132,7 @@ class ManifestGenerator
 		}
 
 		// Add runtime provider
-		var providerNames = AddRuntimeProviders (app, generatedAttributes);
+		var providerNames = AddRuntimeProviders (app, templateAttributes, generatedAttributes);
 
 		// Set ApplicationJavaClass
 		if (!string.IsNullOrEmpty (ApplicationJavaClass) && app.Attribute (AttName) is null) {
@@ -390,7 +391,7 @@ class ManifestGenerator
 			$"The targetSdkVersion ('{targetSdk ?? TargetSdkVersion}') could not be resolved to an integer API level.");
 	}
 
-	IList<string> AddRuntimeProviders (XElement app, ISet<XAttribute> generatedAttributes)
+	IList<string> AddRuntimeProviders (XElement app, ISet<XAttribute> templateAttributes, ISet<XAttribute> generatedAttributes)
 	{
 		if (RuntimeProviderJavaName.IsNullOrEmpty ()) {
 			throw new InvalidOperationException ("RuntimeProviderJavaName must be provided by MSBuild.");
@@ -417,7 +418,7 @@ class ManifestGenerator
 					(string?) process,
 					(string?) el.Attribute (AndroidNs + "authorities"),
 					replacements,
-					process is not null && generatedAttributes.Contains (process));
+					process is not null && (!templateAttributes.Contains (process) || generatedAttributes.Contains (process)));
 			}
 		}
 
@@ -447,6 +448,15 @@ class ManifestGenerator
 			defaultProcess = defaultProcess.Replace ("@PACKAGE_NAME@", PackageName, StringComparison.Ordinal);
 		}
 		defaultProcess = ReplacePlaceholders (defaultProcess, replacements);
+		// The manifest merger applies overlays after generation, so their application process determines the default.
+		foreach (var path in ManifestOverlayPaths) {
+			using var stream = File.OpenRead (path);
+			using var reader = XmlReader.Create (stream);
+			if (reader.ReadToFollowing ("application") &&
+				reader.GetAttribute ("process", AndroidNs.NamespaceName) is string process) {
+				defaultProcess = ReplacePlaceholders (process, replacements);
+			}
+		}
 
 		var providerNames = new List<string> ();
 		var procs = new List<string> ();
