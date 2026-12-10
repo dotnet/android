@@ -211,20 +211,19 @@ namespace Xamarin.Android.Build.Tests
 			};
 			proj.SetRuntime (AndroidRuntime.NativeAOT);
 			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
-			// The outer build runs this target; the inner build that runs ILC does not.
 			proj.Imports.Add (new Import ("RuntimeHostConfigurationOption.targets") {
 				TextContent = () => """
 					<Project>
 					  <ItemGroup>
 					    <RuntimeHostConfigurationOption Include="TestOverride" Value="Original" />
-					    <RuntimeHostConfigurationOption Include="TestRemoved" Value="true" Trim="true" />
+					    <RuntimeHostConfigurationOption Include="TestRid" Value="$(RuntimeIdentifier)" />
 					  </ItemGroup>
 					  <Target Name="_AddTestRuntimeHostConfigurationOption" BeforeTargets="CoreCompile">
 					    <ItemGroup>
 					      <RuntimeHostConfigurationOption Include="TestVar" Value="A" />
 					      <RuntimeHostConfigurationOption Remove="TestOverride" />
 					      <RuntimeHostConfigurationOption Include="TestOverride" Value="Updated" />
-					      <RuntimeHostConfigurationOption Remove="TestRemoved" />
+					      <RuntimeHostConfigurationOption Remove="Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging" />
 					      <RuntimeHostConfigurationOption Include="TestFeature" Value="true" Trim="true" />
 					    </ItemGroup>
 					  </Target>
@@ -236,15 +235,17 @@ namespace Xamarin.Android.Build.Tests
 			var parameters = new [] { "BuildingInsideVisualStudio=true" };
 			Assert.IsTrue (builder.RunTarget (proj, "Build", parameters: parameters), "Build should have succeeded.");
 			Assert.IsTrue (builder.RunTarget (proj, "SignAndroidPackage", doNotCleanupOnUpdate: true, parameters: parameters, saveProject: false), "SignAndroidPackage should have succeeded.");
+			builder.Output.AssertTargetIsSkipped ("IlcCompile", defaultIfNotUsed: true);
 
 			string intermediateDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
 			string responseFile = Directory.GetFiles (intermediateDirectory, "*.ilc.rsp", SearchOption.AllDirectories).Single ();
-			Assert.Contains ("--runtimeknob:TestVar=A", File.ReadAllLines (responseFile));
 			var responseFileLines = File.ReadAllLines (responseFile);
+			Assert.Contains ("--runtimeknob:TestVar=A", responseFileLines);
 			Assert.Contains ("--runtimeknob:TestOverride=Updated", responseFileLines);
 			Assert.DoesNotContain ("--runtimeknob:TestOverride=Original", responseFileLines);
-			Assert.DoesNotContain ("--runtimeknob:TestRemoved=true", responseFileLines);
-			Assert.DoesNotContain ("--feature:TestRemoved=true", responseFileLines);
+			Assert.Contains ("--runtimeknob:TestRid=android-arm64", responseFileLines);
+			Assert.DoesNotContain ("--runtimeknob:Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging=false", responseFileLines);
+			Assert.DoesNotContain ("--feature:Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging=false", responseFileLines);
 			Assert.Contains ("--runtimeknob:TestFeature=true", responseFileLines);
 			Assert.Contains ("--feature:TestFeature=true", responseFileLines);
 		}

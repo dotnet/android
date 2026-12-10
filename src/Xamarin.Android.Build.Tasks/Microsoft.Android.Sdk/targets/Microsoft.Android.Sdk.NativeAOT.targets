@@ -53,14 +53,14 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
         Trim="true"
     />
   </ItemGroup>
-  <ItemGroup>
-    <_AndroidRuntimeHostConfigurationOptionBeforeCoreCompile Include="@(RuntimeHostConfigurationOption)" />
-  </ItemGroup>
 
   <!-- Trimmable typemap: skip ILLink, ILC handles trimming directly -->
   <PropertyGroup>
+    <!-- SkipCompilerExecution is true in the inner build. Run CoreCompile to populate
+         runtime options from its hooks before ILC computes feature switches. -->
     <IlcCompileDependsOn>
       _AndroidBeforeIlcCompile;
+      CoreCompile;
       SetupOSSpecificProps;
       ComputeIlcCompileInputs;
       _AndroidComputeIlcCompileInputs;
@@ -241,55 +241,6 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
       <DirectPInvoke Include="xa-internal-api" />
       <!-- The managed JNI_OnLoad calls this initializer even when the app has no crypto P/Invokes. -->
       <DirectPInvoke Include="System.Security.Cryptography.Native.Android!AndroidCryptoNative_InitLibraryOnLoad" />
-    </ItemGroup>
-    <ReadLinesFromFile File="$(_OuterIntermediateOutputPath)runtimehostconfigurationoptionkeys.txt" Condition=" '$(_OuterIntermediateOutputPath)' != '' and Exists('$(_OuterIntermediateOutputPath)runtimehostconfigurationoptionkeys.txt') ">
-      <Output TaskParameter="Lines" ItemName="_AndroidOuterRuntimeHostConfigurationOptionKey" />
-    </ReadLinesFromFile>
-    <ReadLinesFromFile File="$(_OuterIntermediateOutputPath)runtimehostconfigurationoptions.txt" Condition=" '$(_OuterIntermediateOutputPath)' != '' and Exists('$(_OuterIntermediateOutputPath)runtimehostconfigurationoptions.txt') ">
-      <Output TaskParameter="Lines" ItemName="_AndroidOuterRuntimeHostConfigurationOption" />
-    </ReadLinesFromFile>
-    <ReadLinesFromFile File="$(_OuterIntermediateOutputPath)runtimehostconfigurationfeatures.txt" Condition=" '$(_OuterIntermediateOutputPath)' != '' and Exists('$(_OuterIntermediateOutputPath)runtimehostconfigurationfeatures.txt') ">
-      <Output TaskParameter="Lines" ItemName="_AndroidOuterRuntimeHostConfigurationFeature" />
-    </ReadLinesFromFile>
-    <ItemGroup>
-      <RuntimeHostConfigurationOption Remove="@(_AndroidOuterRuntimeHostConfigurationOptionKey)" />
-      <_TrimmerFeatureSettings Remove="@(_AndroidOuterRuntimeHostConfigurationOptionKey)" />
-      <IlcArg Include="@(_AndroidOuterRuntimeHostConfigurationOption->'--runtimeknob:%(Identity)')" />
-      <IlcArg Include="@(_AndroidOuterRuntimeHostConfigurationFeature->'--feature:%(Identity)')" />
-    </ItemGroup>
-  </Target>
-
-  <!--
-    Targets in the outer build (for example, BeforeTargets="CoreCompile") can add
-    @(RuntimeHostConfigurationOption) items. The inner per-RID build that runs ILC does not run these
-    targets, so write the items to a file that the inner build reads in _AndroidComputeIlcCompileInputs.
-  -->
-  <Target Name="_AndroidWriteRuntimeHostConfigurationOptions"
-      AfterTargets="CoreCompile"
-      Condition=" '$(_OuterIntermediateOutputPath)' == '' ">
-    <ItemGroup>
-      <_AndroidTrimmedRuntimeHostConfigurationOption Include="@(RuntimeHostConfigurationOption->WithMetadataValue('Trim', 'true'))" />
-      <_AndroidRemovedRuntimeHostConfigurationOption Include="@(_AndroidRuntimeHostConfigurationOptionBeforeCoreCompile)" Exclude="@(RuntimeHostConfigurationOption)" />
-    </ItemGroup>
-    <WriteLinesToFile
-        File="$(IntermediateOutputPath)runtimehostconfigurationoptions.txt"
-        Lines="@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
-        Overwrite="true"
-        WriteOnlyWhenDifferent="true" />
-    <WriteLinesToFile
-        File="$(IntermediateOutputPath)runtimehostconfigurationoptionkeys.txt"
-        Lines="@(RuntimeHostConfigurationOption->'%(Identity)');@(_AndroidRemovedRuntimeHostConfigurationOption->'%(Identity)')"
-        Overwrite="true"
-        WriteOnlyWhenDifferent="true" />
-    <WriteLinesToFile
-        File="$(IntermediateOutputPath)runtimehostconfigurationfeatures.txt"
-        Lines="@(_AndroidTrimmedRuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
-        Overwrite="true"
-        WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(IntermediateOutputPath)runtimehostconfigurationoptions.txt" />
-      <FileWrites Include="$(IntermediateOutputPath)runtimehostconfigurationoptionkeys.txt" />
-      <FileWrites Include="$(IntermediateOutputPath)runtimehostconfigurationfeatures.txt" />
     </ItemGroup>
   </Target>
 
