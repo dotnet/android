@@ -60,14 +60,20 @@
   <Target Name="_AndroidWriteLibraryPackInputs"
       Condition=" '$(_AndroidLibraryPackInputsDirectory)' != '' "
       AfterTargets="_CalculateInputsOutputsForPack">
-    <ItemGroup>
-      <_AndroidLibraryPackMissingInput Include="@(_AndroidLibraryPackOptionalInput)" Condition=" !Exists('%(_AndroidLibraryPackOptionalInput.FullPath)') " />
-    </ItemGroup>
     <WriteLinesToFile
         File="$([System.IO.Path]::Combine('$(_AndroidLibraryPackInputsDirectory)', '$(PackageId).txt'))"
         Lines="$(NuGetLicense);@(NuGetPackInput->'%(FullPath)')"
         Overwrite="true"
     />
+  </Target>
+
+  <!-- GetFilesToPackage runs in a separate project instance, see _AddFilesToNuGetPackage in Microsoft.DotNet.SharedFramework.Sdk -->
+  <Target Name="_AndroidWriteLibraryPackMissingInputs"
+      Condition=" '$(_AndroidLibraryPackInputsDirectory)' != '' "
+      AfterTargets="GetFilesToPackage">
+    <ItemGroup>
+      <_AndroidLibraryPackMissingInput Include="@(_AndroidLibraryPackOptionalInput)" Condition=" !Exists('%(_AndroidLibraryPackOptionalInput.FullPath)') " />
+    </ItemGroup>
     <WriteLinesToFile
         File="$([System.IO.Path]::Combine('$(_AndroidLibraryPackInputsDirectory)', '$(PackageId).missing.txt'))"
         Lines="@(_AndroidLibraryPackMissingInput->'%(FullPath)')"
