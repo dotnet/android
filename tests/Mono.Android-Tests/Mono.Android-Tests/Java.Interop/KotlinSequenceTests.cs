@@ -30,6 +30,19 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void CurrentDoesNotAdvance ()
+		{
+			using var sequences = new Sequences ();
+
+			using var enumerator = sequences.Names.JavaCast<ISequence> ().GetEnumerator ();
+			Assert.IsTrue (enumerator.MoveNext ());
+			Assert.AreEqual ("a", enumerator.Current?.ToString ());
+			Assert.AreEqual ("a", enumerator.Current?.ToString ());
+			Assert.IsTrue (enumerator.MoveNext ());
+			Assert.AreEqual ("b", enumerator.Current?.ToString ());
+		}
+
+		[TestMethod]
 		public void SequenceThatCanBeEnumeratedOnce ()
 		{
 			using var sequences = new Sequences ();
@@ -37,6 +50,18 @@ namespace Java.InteropTests
 			var once = sequences.Once ().JavaCast<ISequence> ();
 			Assert.AreEqual (2, once.Count ());
 			Assert.ThrowsExactly<Java.Lang.IllegalStateException> (() => once.Count ());
+		}
+
+		[TestMethod]
+		public void BorrowedIteratorRemainsUsable ()
+		{
+			using var fixture = new IteratorSequence ();
+			using var iterator = fixture.RetainedIterator;
+			var sequence = fixture.Sequence.JavaCast<ISequence> ();
+
+			Assert.AreEqual ("a", sequence.Take (1).Single ()?.ToString ());
+			Assert.IsTrue (iterator.HasNext);
+			Assert.AreEqual ("b", iterator.Next ()?.ToString ());
 		}
 	}
 }

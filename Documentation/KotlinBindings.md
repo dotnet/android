@@ -1986,13 +1986,8 @@ public partial interface ISequence : IJavaObject, IJavaPeerable, global::System.
 	global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object?> global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>.GetEnumerator ()
 	{
 		var iterator = Iterator ();
-		try {
-			while (iterator.HasNext)
-				yield return iterator.Next ();
-		} finally {
-			if (!global::System.Object.ReferenceEquals (iterator, this))
-				iterator.Dispose ();
-		}
+		while (iterator.HasNext)
+			yield return iterator.Next ();
 	}
 
 	global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator ()
@@ -2015,9 +2010,10 @@ C# classes that implement `ISequence` do not need to change.
     `iterator ()` again. A sequence that can be iterated only once, for example
     one from `constrainOnce ()`, throws `Java.Lang.IllegalStateException` the
     second time.
-  * When the enumeration ends, also with `break` or an exception, the Java
-    iterator is disposed. If `iterator ()` returns the object itself, as
-    `android.database.CursorJoiner` does, the object is not disposed.
+  * The Java iterator is not disposed when enumeration ends. `iterator ()` can
+    return an iterator that the caller owns, for example through Kotlin's
+    `Iterator.asSequence ()`; disposing it would make that caller-held iterator
+    unusable.
 
 ### Limitations
 

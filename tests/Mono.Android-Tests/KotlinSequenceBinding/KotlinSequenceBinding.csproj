@@ -26,9 +26,9 @@
       <_KotlinStdLibAar Include="$(PkgXamarin_Kotlin_StdLib)\lib\*\Xamarin.Kotlin.StdLib.aar" />
     </ItemGroup>
     <!-- The package's .aar has only the kotlin-stdlib classes, in `libs/<hash>.jar`. -->
-    <Unzip SourceFiles="@(_KotlinStdLibAar)" DestinationFolder="$(IntermediateOutputPath)kotlin-stdlib" SkipUnchangedFiles="true" />
+    <Unzip SourceFiles="@(_KotlinStdLibAar)" DestinationFolder="$(IntermediateOutputPath)kotlin-stdlib\$(AndroidGradleKotlinVersion)" SkipUnchangedFiles="true" />
     <ItemGroup>
-      <InputJar Include="$(IntermediateOutputPath)kotlin-stdlib\**\*.jar" />
+      <InputJar Include="$(IntermediateOutputPath)kotlin-stdlib\$(AndroidGradleKotlinVersion)\**\*.jar" />
     </ItemGroup>
   </Target>
 </Project>

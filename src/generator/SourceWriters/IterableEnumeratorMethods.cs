@@ -33,30 +33,19 @@ namespace generator.SourceWriters
 		// global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object?> global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>.GetEnumerator ()
 		// {
 		// 	var iterator = Iterator ();
-		// 	try {
-		// 		while (iterator.HasNext)
-		// 			yield return iterator.Next ();
-		// 	} finally {
-		// 		if (!global::System.Object.ReferenceEquals (iterator, this))
-		// 			iterator.Dispose ();
-		// 	}
+		// 	while (iterator.HasNext)
+		// 		yield return iterator.Next ();
 		// }
 		public IterableGenericEnumeratorMethod (Method iterator, CodeGenerationOptions opt)
 		{
 			Name = IterableEnumerator.GetEnumerableType (opt) + ".GetEnumerator";
 			ReturnType = new TypeReferenceWriter ($"global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object{opt.NullableOperator}>");
 
-			// Each enumeration calls `iterator ()` again. Some sequences can be enumerated only once.
-			// Some types, for example `android.database.CursorJoiner`, return `this` from `iterator ()`.
-			// Do not dispose them.
+			// Each enumeration calls `iterator ()` again. The returned iterator may be borrowed, for example
+			// from Kotlin's `Iterator.asSequence ()`, so it must not be disposed here.
 			Body.Add ($"var iterator = {iterator.AdjustedName} ();");
-			Body.Add ("try {");
-			Body.Add ("\twhile (iterator.HasNext)");
-			Body.Add ("\t\tyield return iterator.Next ();");
-			Body.Add ("} finally {");
-			Body.Add ("\tif (!global::System.Object.ReferenceEquals (iterator, this))");
-			Body.Add ("\t\titerator.Dispose ();");
-			Body.Add ("}");
+			Body.Add ("while (iterator.HasNext)");
+			Body.Add ("\tyield return iterator.Next ();");
 		}
 	}
 

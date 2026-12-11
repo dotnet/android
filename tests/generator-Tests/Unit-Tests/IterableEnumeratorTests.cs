@@ -82,6 +82,7 @@ namespace generatortests
 			Assert.Contains ("public partial interface ISequence : IJavaObject, IJavaPeerable, global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object>", output);
 			Assert.Contains ("global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object> global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object>.GetEnumerator ()", output);
 			Assert.Contains ("var iterator = Iterator ();", output);
+			Assert.DoesNotContain ("iterator.Dispose ();", output);
 			KotlinInlineClassEndToEndTests.AssertCompiles (output + Usage, "Kotlin.Sequences");
 
 			output = KotlinInlineClassEndToEndTests.GenerateCSharp (SequenceApi, nullableReferenceTypes: true, defaultInterfaceMethods: true).Output;
