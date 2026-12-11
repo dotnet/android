@@ -1,5 +1,4 @@
 
-#pragma warning disable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,6 +13,7 @@ using System.Text;
 
 namespace Android.Runtime {
 
+	[StructLayout (LayoutKind.Sequential)]
 	struct JnienvInitializeArgs {
 		public IntPtr          javaVm;
 		public IntPtr          env;
@@ -29,30 +29,6 @@ namespace Android.Runtime {
 	}
 
 	public static partial class JNIEnv {
-
-		static IntPtr java_class_loader;
-		static IntPtr java_vm;
-		static IntPtr load_class_id;
-		static JNIInvokeInterface invoke_iface;
-		static int version;
-		static int gref_gc_threshold;
-		static int androidSdkVersion;
-
-		static bool AllocObjectSupported;
-
-		static IntPtr cid_System;
-		static IntPtr mid_System_identityHashCode;
-		internal static IntPtr mid_Class_getName;
-		
-		internal  static  bool  PropagateExceptions;
-
-		[ThreadStatic] static IntPtr handle;
-		[ThreadStatic] static JniNativeInterfaceInvoker env;
-
-		static JniNativeInterfaceInvoker Env {
-			get;
-			set;
-		}
 
 		public static IntPtr Handle {
 			get;
@@ -74,8 +50,6 @@ namespace Android.Runtime {
 
 		delegate Delegate GetCallbackHandler ();
 
-		static MethodInfo dynamic_callback_gen;
-
 		static Delegate CreateDynamicCallback (MethodInfo method)
 		{
 			throw new NotImplementedException ();
@@ -92,15 +66,11 @@ namespace Android.Runtime {
 		}
 
 
-		static volatile bool BridgeProcessing; // = false
-
 		public static void WaitForBridgeProcessing ()
 		{
 			throw new NotImplementedException ();
 		}
 
-
-		internal static Func<IntPtr, IntPtr> IdentityHash;
 
 		public static IntPtr AllocObject (string jniClassName)
 		{
@@ -181,18 +151,10 @@ namespace Android.Runtime {
 			throw new NotImplementedException ();
 		}
 
-		static unsafe JniNativeInterfaceInvoker CreateNativeInterface ()
-		{
-			throw new NotImplementedException ();
-		}
-
 		public static IntPtr FindClass (System.Type type)
 		{
 			throw new NotImplementedException ();
 		}
-
-		static readonly int nameBufferLength = 1024;
-		[ThreadStatic] static char[] nameBuffer;
 
 		static unsafe IntPtr BinaryName (string classname)
 		{
@@ -303,8 +265,6 @@ namespace Android.Runtime {
 		{
 			throw new NotImplementedException ();
 		}
-
-		static IntPtr char_sequence_to_string_id;
 
 		public static string GetCharSequence (IntPtr jobject, JniHandleOwnership transfer)
 		{
@@ -545,6 +505,7 @@ namespace Android.Runtime {
 		delegate int AttachCurrentThreadDelegate (IntPtr javavm, out IntPtr env, IntPtr args);
 		delegate int DetachCurrentThreadDelegate (IntPtr javavm);
 
+		[StructLayout (LayoutKind.Sequential)]
 		struct JNIInvokeInterface {
 			public IntPtr reserved0;
 			public IntPtr reserved1;
@@ -557,6 +518,7 @@ namespace Android.Runtime {
 			public IntPtr AttachCurrentThreadAsDaemon; //jint        (*AttachCurrentThreadAsDaemon)(JavaVM*, JNIEnv**, void*);
 		}
 
+		[StructLayout (LayoutKind.Sequential)]
 		internal struct JNINativeMethod {
 
 			public string Name;
@@ -569,8 +531,4 @@ namespace Android.Runtime {
 			}
 		} 
 	}
-
-	partial class JniNativeInterfaceInvoker {
-	}
 }
-#pragma warning restore

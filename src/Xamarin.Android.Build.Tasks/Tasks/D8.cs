@@ -3,6 +3,7 @@
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Xamarin.Android.Tools;
 using Microsoft.Android.Build.Tasks;
@@ -113,7 +114,7 @@ namespace Xamarin.Android.Tasks
 				if (doc.MinSdkVersion.HasValue) {
 					MinSdkVersion = doc.MinSdkVersion.Value;
 					WriteArg (response, "--min-api");
-					WriteArg (response, MinSdkVersion.ToString ());
+					WriteArg (response, MinSdkVersion.ToString (CultureInfo.InvariantCulture));
 				}
 			}
 

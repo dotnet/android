@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -59,7 +60,7 @@ namespace MonoDroid.Generation {
 		static string GetMandatoryAttribute (XElement e, string name)
 		{
 			if (e.Attribute (name) == null) {
-				throw new InvalidOperationException (String.Format ("Mandatory attribute '{0}' is missing on a mapping element: {1}", name, e.ToString ()));
+				throw new InvalidOperationException (String.Format (CultureInfo.InvariantCulture, "Mandatory attribute '{0}' is missing on a mapping element: {1}", name, e.ToString ()));
 			}
 			return e.XGetAttribute (name);
 		}

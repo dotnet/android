@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -139,9 +140,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		static IEnumerable<string> ExtractTypesFromSignature (string signature)
 		{
 			if (signature == null || signature.Length < "()V".Length)
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'.", signature));
 			if (signature [0] != '(')
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
 
 			int index   = 1;
 
@@ -154,9 +155,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			var signature   = Descriptor;
 			if (signature == null || signature.Length < "()V".Length)
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'.", signature));
 			if (signature [0] != '(')
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
 
 			int index   = 1;
 
@@ -409,8 +410,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public override string ToString ()
 		{
 			if (TypeSignature != null)
-				return string.Format ("TypeInfo({0}={1})", BinaryName, TypeSignature);
-			return string.Format ("TypeInfo({0})", BinaryName);
+				return string.Format (CultureInfo.InvariantCulture, "TypeInfo({0}={1})", BinaryName, TypeSignature);
+			return string.Format (CultureInfo.InvariantCulture, "TypeInfo({0})", BinaryName);
 		}
 	}
 

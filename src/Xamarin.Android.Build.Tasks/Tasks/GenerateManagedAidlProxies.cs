@@ -4,6 +4,7 @@ using System;
 using System.CodeDom;
 using System.CodeDom.Compiler;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Mono.Cecil;
@@ -99,7 +100,7 @@ namespace Xamarin.Android.Tasks
 			if (File.Exists (name))
 				opts.InputFiles.Add (name);
 			else
-				throw new InvalidOperationException (String.Format ("File {0} not exist", name));
+				throw new InvalidOperationException (String.Format (CultureInfo.InvariantCulture, "File {0} not exist", name));
 		}
 		
 		internal static void AddReference (this ConverterOptions opts, string name)
@@ -107,7 +108,7 @@ namespace Xamarin.Android.Tasks
 			if (File.Exists (name))
 				opts.References.Add (name);
 			else
-				throw new InvalidOperationException (String.Format ("File {0} not exist", name));
+				throw new InvalidOperationException (String.Format (CultureInfo.InvariantCulture, "File {0} not exist", name));
 		}
 	}
 }

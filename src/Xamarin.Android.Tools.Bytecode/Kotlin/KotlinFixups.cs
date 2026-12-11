@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -775,7 +776,7 @@ namespace Xamarin.Android.Tools.Bytecode
 				return;
 			}
 
-			Log.Warning (0, "class-parse: warning XA4268: " + string.Format (Java.Interop.Localization.Resources.ClassParse_XA4268, java_method, kotlin_functions));
+			Log.Warning (0, "class-parse: warning XA4268: " + string.Format (CultureInfo.CurrentCulture, Java.Interop.Localization.Resources.ClassParse_XA4268, java_method, kotlin_functions));
 		}
 
 		static FieldInfo? FindJavaFieldProperty (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass)

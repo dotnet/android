@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -919,7 +920,7 @@ public class TestMe {
 					"the _BuildApkEmbed target should not be skipped");
 				var expectedOutput = Path.Combine (Root, b.ProjectDirectory, app.IntermediateOutputPath, "android", "bin", "classes",
 					"com", "android", "test", "TestMe.class");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 				Assert.IsTrue (b.Build (app), "Second build should have succeeded");
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_CompileJava"),
@@ -927,7 +928,7 @@ public class TestMe {
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_BuildApkEmbed"),
 					"the _BuildApkEmbed target should be skipped");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 			}
 		}
 

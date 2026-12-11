@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -267,7 +268,7 @@ namespace Xamarin.Android.Build.Tests
 				// The AndroidGenerateLayoutBindings=false property is necessary because otherwise build
 				// will fail in code-behind generator instead of in aapt
 				Assert.IsFalse (b.Build (proj, parameters: new[] { "AndroidGenerateLayoutBindings=false" }), "Build should have failed.");
-				Assert.IsTrue (b.LastBuildOutput.Any (s => s.Contains (string.Format ("Resources{0}layout{0}Main.axml", Path.DirectorySeparatorChar)) && s.Contains (": error ")), "error with expected file name is not found");
+				Assert.IsTrue (b.LastBuildOutput.Any (s => s.Contains (string.Format (CultureInfo.InvariantCulture, "Resources{0}layout{0}Main.axml", Path.DirectorySeparatorChar)) && s.Contains (": error ")), "error with expected file name is not found");
 				Assert.IsTrue (b.Clean (proj), "Clean should have succeeded.");
 			}
 		}
@@ -383,15 +384,15 @@ namespace Xamarin.Android.Build.Tests
 					Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
 					var path = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "android/bin/packaged_resources");
 					var data = ZipHelper.ReadFileFromZip (path, "res/drawable/image1.9.png");
-					Assert.IsNotNull (data, string.Format ("image1.9.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
+					Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "image1.9.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
 					var png = PNGChecker.LoadFromBytes (data);
 					Assert.IsTrue (png.Is9Patch, "image1.9.png should have been processed into a 9 patch image.");
 					data = ZipHelper.ReadFileFromZip (path, "res/drawable/image2.9.png");
-					Assert.IsNotNull (data, string.Format ("image2.9.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
+					Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "image2.9.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
 					png = PNGChecker.LoadFromBytes (data);
 					Assert.IsTrue (png.Is9Patch, "image2.9.png should have been processed into a 9 patch image.");
 					data = ZipHelper.ReadFileFromZip (path, "res/drawable-hdpi-v4/common_google_signin_btn_icon_dark_normal_background.9.png");
-					Assert.IsNotNull (data, string.Format ("common_google_signin_btn_icon_dark_normal_background.9.png.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
+					Assert.IsNotNull (data, string.Format (CultureInfo.InvariantCulture, "common_google_signin_btn_icon_dark_normal_background.9.png.png should be in {0}android/bin/packaged_resources", proj.IntermediateOutputPath));
 					png = PNGChecker.LoadFromBytes (data);
 					Assert.IsTrue (png.Is9Patch, "common_google_signin_btn_icon_dark_normal_background.9.png should have been processed into a 9 patch image.");
 					Directory.Delete (Path.Combine (Root,projectPath), recursive: true);
@@ -532,7 +533,7 @@ namespace UnnamedProject
 				var packaged_resources = Path.Combine (intermediate, "android", "bin", "packaged_resources");
 				Assert.IsTrue (File.Exists (packaged_resources));
 				var assemblyIdentityMap = b.Output.GetAssemblyMapCache ();
-				var assemblyIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{lib.ProjectName}.aar").ToString ();
+				var assemblyIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{lib.ProjectName}.aar").ToString (CultureInfo.InvariantCulture);
 				using (var zip = ZipHelper.OpenZip (packaged_resources)) {
 					CheckCustomView (zip, intermediate, "lp", assemblyIndex, "jl", "res", "layout", "custom_text_lib.xml");
 					CheckCustomView (zip, intermediate, "res", "layout", "custom_text_app.xml");
@@ -650,7 +651,7 @@ namespace UnnamedProject
 				string outputFile = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "__Microsoft.Android.Resource.Designer" + proj.Language.DefaultDesignerExtension);
 				Assert.IsTrue (File.Exists (outputFile), $"{outputFile} should have been created in {proj.IntermediateOutputPath}");
 				Assert.IsTrue (b.Clean (proj), "Clean should have succeeded.");
-				Assert.IsFalse (File.Exists (outputFile), string.Format ("Resource.designer{1} should have been cleaned in {0}", proj.IntermediateOutputPath, proj.Language.DefaultDesignerExtension));
+				Assert.IsFalse (File.Exists (outputFile), string.Format (CultureInfo.InvariantCulture, "Resource.designer{1} should have been cleaned in {0}", proj.IntermediateOutputPath, proj.Language.DefaultDesignerExtension));
 			}
 		}
 
@@ -673,7 +674,7 @@ namespace UnnamedProject
 				var attr = File.GetAttributes (designerPath);
 				File.SetAttributes (designerPath, FileAttributes.ReadOnly);
 				Assert.IsTrue ((File.GetAttributes (designerPath) & FileAttributes.ReadOnly) == FileAttributes.ReadOnly,
-					string.Format ("{0} should be read only", designerPath));
+					string.Format (CultureInfo.InvariantCulture, "{0} should be read only", designerPath));
 				var main = proj.AndroidResources.First (x => x.Include () == "Resources\\layout\\Main.axml");
 				main.Timestamp = DateTimeOffset.UtcNow;
 				main.TextContent = () => @"<?xml version=""1.0"" encoding=""utf-8""?>
@@ -694,7 +695,7 @@ namespace UnnamedProject
 </LinearLayout>";
 				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
 				Assert.IsTrue ((File.GetAttributes (designerPath) & FileAttributes.ReadOnly) != FileAttributes.ReadOnly,
-					string.Format ("{0} should be writable", designerPath));
+					string.Format (CultureInfo.InvariantCulture, "{0} should be writable", designerPath));
 			}
 		}
 
@@ -715,7 +716,7 @@ namespace UnnamedProject
 				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
 				var fi = new FileInfo (Path.Combine (Root, b.ProjectDirectory, designer));
 				Assert.IsFalse (fi.Length > new [] { 0xef, 0xbb, 0xbf, 0x0d, 0x0a }.Length,
-					string.Format ("{0} should not contain anything.", designer));
+					string.Format (CultureInfo.InvariantCulture, "{0} should not contain anything.", designer));
 				var designerFile = "__Microsoft.Android.Resource.Designer";
 				var outputFile = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath,
 					designerFile + proj.Language.DefaultDesignerExtension);
@@ -745,7 +746,7 @@ namespace UnnamedProject
 				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
 				Assert.IsFalse (File.Exists (Path.Combine (Root, b.ProjectDirectory, "Resources",
 					"Resource.designer"  + proj.Language.DefaultDesignerExtension)),
-					string.Format ("{0} should not exists", designer.Include ()));
+					string.Format (CultureInfo.InvariantCulture, "{0} should not exists", designer.Include ()));
 				var designerFile = "__Microsoft.Android.Resource.Designer";
 				var outputFile = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath,
 					designerFile  + proj.Language.DefaultDesignerExtension);
@@ -1746,7 +1747,7 @@ $@"<?xml version=""1.0"" encoding=""utf-8""?>
 				// Add usage of Lib0.Resource.String.library_name0
 				var builder = new StringBuilder ();
 				for (int i = 0; i < libraryCount; i++) {
-					builder.AppendLine ($"int library_name{i} = Lib{i}.Resource.String.library_name{i};");
+					builder.AppendLine (CultureInfo.InvariantCulture, $"int library_name{i} = Lib{i}.Resource.String.library_name{i};");
 				}
 				foreach (var app in apps) {
 					app.Sources.Add (new BuildItem.Source ("Foo.cs") {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -420,7 +421,7 @@ namespace Xamarin.Android.Binder
 					continue;
 				string annotation = null;
 				foreach (var value in cx.Values)
-					annotation += string.Format ("[global::Android.Runtime.RequiresPermission (\"{0}\")]", value);
+					annotation += string.Format (CultureInfo.InvariantCulture, "[global::Android.Runtime.RequiresPermission (\"{0}\")]", value);
 
 				AddAnnotationTo (item, annotation);
 			}

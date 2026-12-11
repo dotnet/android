@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 using Microsoft.Android.Build.Tasks;
@@ -33,7 +34,7 @@ namespace Xamarin.Android.Tasks
 			if (value.IsNullOrWhiteSpace ())
 				return defaultValue;
 
-			return (T?)Convert.ChangeType (value, typeof (T));
+			return (T?)Convert.ChangeType (value, typeof (T), CultureInfo.InvariantCulture);
 		}
 
 		public static string? GetRequiredMetadata (this ITaskItem item, string itemName, string name, TaskLoggingHelper log)

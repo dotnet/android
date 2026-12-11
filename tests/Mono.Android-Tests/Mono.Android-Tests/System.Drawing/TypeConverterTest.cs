@@ -11,7 +11,7 @@ namespace System.Drawing {
 	public class TypeConverterTest {
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe type conversion.")]
 		public void ColorConverter ()
 		{
 			var typeConverter = TypeDescriptor.GetConverter (typeof (Color));
@@ -24,7 +24,7 @@ namespace System.Drawing {
 		}
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe type conversion.")]
 		public void RectangleConverter ()
 		{
 			var typeConverter = TypeDescriptor.GetConverter (typeof (Rectangle));
@@ -37,7 +37,7 @@ namespace System.Drawing {
 		}
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe type conversion.")]
 		public void PointConverter ()
 		{
 			var typeConverter = TypeDescriptor.GetConverter (typeof (Point));
@@ -48,7 +48,7 @@ namespace System.Drawing {
 		}
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe type conversion.")]
 		public void SizeConverter ()
 		{
 			var typeConverter = TypeDescriptor.GetConverter (typeof (Size));
@@ -59,7 +59,7 @@ namespace System.Drawing {
 		}
 
 		[TestMethod]
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally exercises trim-unsafe type conversion.")]
 		public void SizeFConverter ()
 		{
 			var typeConverter = TypeDescriptor.GetConverter (typeof (SizeF));

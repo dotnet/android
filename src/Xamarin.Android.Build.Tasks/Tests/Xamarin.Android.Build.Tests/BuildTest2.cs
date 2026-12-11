@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -318,7 +319,7 @@ namespace Xamarin.Android.Build.Tests
 					}
 
 					var message = new StringBuilder ();
-					message.AppendLine ($"apkdiff regression check exited with code: {code}.");
+					message.AppendLine (CultureInfo.InvariantCulture, $"apkdiff regression check exited with code: {code}.");
 					message.AppendLine ();
 					message.AppendLine ("== apkdiff output ==");
 					if (!stdOut.IsNullOrEmpty ()) {
@@ -331,14 +332,14 @@ namespace Xamarin.Android.Build.Tests
 					message.AppendLine ("== .apkdesc diff (reference -> current) ==");
 					message.AppendLine (GetApkDescDiff (apkDescReferencePath, apkDescPath));
 					message.AppendLine ();
-					message.AppendLine ($"== current '{apkDescFilename}' (copy/paste to update the reference) ==");
+					message.AppendLine (CultureInfo.InvariantCulture, $"== current '{apkDescFilename}' (copy/paste to update the reference) ==");
 					if (File.Exists (apkDescPath)) {
 						message.AppendLine (File.ReadAllText (apkDescPath));
 					} else {
-						message.AppendLine ($"(current apkdesc not found: {apkDescPath})");
+						message.AppendLine (CultureInfo.InvariantCulture, $"(current apkdesc not found: {apkDescPath})");
 					}
 					message.AppendLine ();
-					message.AppendLine ($"If this change is intended, update the reference '{apkDescFilename}' with the current '.apkdesc' above (or attached to this test), or run build-tools/scripts/UpdateApkSizeReference.sh.");
+					message.AppendLine (CultureInfo.InvariantCulture, $"If this change is intended, update the reference '{apkDescFilename}' with the current '.apkdesc' above (or attached to this test), or run build-tools/scripts/UpdateApkSizeReference.sh.");
 					AssertApkSizeRegression (code, () => {
 						var (increaseCode, _, _) = RunApkDiffCommand ($"{regressionCheckArgs} {apkDescReferencePath} {apkFile}", Path.Combine (Root, b.ProjectDirectory, "apkdiff-increases.log"));
 						return increaseCode;
@@ -403,14 +404,14 @@ namespace Xamarin.Android.Build.Tests
 				bool inCurrent = current.TryGetValue (key, out long newSize);
 				if (inReference && inCurrent) {
 					if (oldSize != newSize) {
-						sb.AppendLine ($"  {key}");
-						sb.AppendLine ($"-     \"Size\": {oldSize}");
-						sb.AppendLine ($"+     \"Size\": {newSize}   ({(newSize - oldSize):+#,0;-#,0;0} bytes)");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"  {key}");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"-     \"Size\": {oldSize}");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"+     \"Size\": {newSize}   ({(newSize - oldSize):+#,0;-#,0;0} bytes)");
 					}
 				} else if (inReference) {
-					sb.AppendLine ($"- {key} (\"Size\": {oldSize}) [removed]");
+					sb.AppendLine (CultureInfo.InvariantCulture, $"- {key} (\"Size\": {oldSize}) [removed]");
 				} else {
-					sb.AppendLine ($"+ {key} (\"Size\": {newSize}) [added]");
+					sb.AppendLine (CultureInfo.InvariantCulture, $"+ {key} (\"Size\": {newSize}) [added]");
 				}
 			}
 
@@ -1366,13 +1367,13 @@ namespace UnamedProject
 				};
 				var files = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath), "*", SearchOption.AllDirectories)
 					.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i)));
-				Assert.AreEqual (0, files.Count (), string.Format ("{0} should be Empty. Found {1}", proj.IntermediateOutputPath, string.Join (Environment.NewLine, files)));
+				Assert.AreEqual (0, files.Count (), string.Format (CultureInfo.InvariantCulture, "{0} should be Empty. Found {1}", proj.IntermediateOutputPath, string.Join (Environment.NewLine, files)));
 
 				// TODO: NativeAOT currently leaves 4 files in `bin/`, two for each target architecture (`UnnamedProject.so` and `UnnamedProject.so.dbg`)
 				//       Likely a bug in NativeAOT?
 				if (runtime != AndroidRuntime.NativeAOT) {
 					files = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.OutputPath), "*", SearchOption.AllDirectories);
-					Assert.AreEqual (0, files.Count (), string.Format ("{0} should be Empty. Found {1}", proj.OutputPath, string.Join (Environment.NewLine, files)));
+					Assert.AreEqual (0, files.Count (), string.Format (CultureInfo.InvariantCulture, "{0} should be Empty. Found {1}", proj.OutputPath, string.Join (Environment.NewLine, files)));
 				}
 			}
 		}
@@ -1394,12 +1395,12 @@ namespace UnamedProject
 			};
 			lib.SetRuntime (runtime);
 			for (int i = 0; i < 1000; i++) {
-				lib.OtherBuildItems.Add (new AndroidItem.AndroidAsset (string.Format ("Assets\\somefile{0}.txt", i)) {
+				lib.OtherBuildItems.Add (new AndroidItem.AndroidAsset (string.Format (CultureInfo.InvariantCulture, "Assets\\somefile{0}.txt", i)) {
 					TextContent = () => "some readonly file...",
 					Attributes = FileAttributes.ReadOnly | FileAttributes.Normal,
 				});
-				lib.AndroidResources.Add (new AndroidItem.AndroidResource (string.Format ("Resources\\values\\Strings{0}.xml", i)) {
-					TextContent = () => string.Format (@"<?xml version=""1.0"" encoding=""utf-8""?>
+				lib.AndroidResources.Add (new AndroidItem.AndroidResource (string.Format (CultureInfo.InvariantCulture, "Resources\\values\\Strings{0}.xml", i)) {
+					TextContent = () => string.Format (CultureInfo.InvariantCulture, @"<?xml version=""1.0"" encoding=""utf-8""?>
 <resources>
 	<string name=""hello{0}"">Hello World, Click Me! {0}</string>
 </resources>", i++),
@@ -1427,14 +1428,14 @@ namespace UnamedProject
 					Assert.IsTrue (b.Clean (proj), "Clean should have succeeded.");
 					var fileCount = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath), "*", SearchOption.AllDirectories)
 						.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i))).Count ();
-					Assert.AreEqual (0, fileCount, string.Format ("{0} should be Empty", proj.IntermediateOutputPath));
+					Assert.AreEqual (0, fileCount, string.Format (CultureInfo.InvariantCulture, "{0} should be Empty", proj.IntermediateOutputPath));
 
 					// TODO: NativeAOT currently leaves 4 files in `bin/`, two for each target architecture (`UnnamedProject.so` and `UnnamedProject.so.dbg`)
 					//       Likely a bug in NativeAOT?
 					if (runtime != AndroidRuntime.NativeAOT) {
 						fileCount = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.OutputPath), "*", SearchOption.AllDirectories)
 							.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i))).Count ();
-						Assert.AreEqual (0, fileCount, string.Format ("{0} should be Empty", proj.OutputPath));
+						Assert.AreEqual (0, fileCount, string.Format (CultureInfo.InvariantCulture, "{0} should be Empty", proj.OutputPath));
 					}
 				}
 			}

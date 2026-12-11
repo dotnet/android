@@ -170,6 +170,8 @@ namespace Android.Runtime
 			JavaNativeTypeManager.PackageNamingPolicy = (PackageNamingPolicy)args.packageNamingPolicy;
 		}
 
+		// Startup hooks are intentionally trim-unsafe and covered by the CoreCLR-only runtime test.
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "Startup hook support is tested as an intentionally trim-unsafe feature.")]
 		static void RunStartupHooksIfNeeded ()
 		{
 			// Return if startup hooks are disabled or not CoreCLR
