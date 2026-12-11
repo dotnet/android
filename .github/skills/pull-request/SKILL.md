@@ -43,6 +43,11 @@ Creating a PR from an unpushed branch fails with `422 ... field: head, code: inv
 - **Performance:** before/after numbers with hardware, SDK, configuration, and method.
 - **Validation:** end with the commands run and their results, or why something wasn't run.
 
+**Binding and generator changes:** a change that alters generated binding code (for example, under `src/generator`, `src/Java.Interop.Tools.Generator`, `src/Xamarin.Android.Tools.Bytecode`, or Kotlin binding support) needs, before the PR opens:
+
+  * In the description: the Java or Kotlin usage and the equivalent C# usage side by side, and an example of the generated C# glue.
+  * An on-device test in `tests/Mono.Android-Tests` that passes in Debug and Release (`tests` skill).
+
 Summarize linked content rather than relying on it. Use `###` sections named after topics for multi-part changes. Mechanical changes may be subject-only.
 
 **Style:**

@@ -32,13 +32,15 @@ Ask: are any new tests overkill? Apply "Adding tests" in `.github/copilot-instru
 
 ## 3. Validate
 
-If steps 1–2 changed code, or the change is not validated yet, run the smallest sufficient validation (`tests` skill). Record each command and its result for the PR.
+If steps 1–2 changed code, or the change is not validated yet, run the smallest sufficient validation (`tests` skill). For changes that alter generated binding code, run the required on-device `tests/Mono.Android-Tests` test in Debug and Release before publishing. Record each command and its result for the PR.
 
 ## 4. Rubber duck
 
 Always do this step, also for small changes. Run the `task` tool with `agent_type: rubber-duck` and `model: gemini-4-carbon`. Give it the base branch, the goal of the change, and the diff. Fix real bugs only; ignore style comments. Validate again after fixes.
 
 ## 5. Squash and push
+
+Before this step, check the session for an earlier instruction that prohibits push or PR (for example, "Do not push, do not open a PR"). If one exists, use `ask_user` once: quote that instruction and ask for explicit permission to push and open the PR. Do steps 5–6 only after a clear yes. If `ask_user` is unavailable or the answer is no or unclear, stop without publishing and report the actual worktree/commit state; do not claim the change is committed locally unless it is. Do not stop without asking when `ask_user` is available.
 
 Never use `git commit --amend`. If the branch is already on `origin`, ask before you squash; if the user says no, add a new commit and `git push`.
 
@@ -57,6 +59,7 @@ git push -u origin HEAD    # use --force-with-lease if the user approved a rewri
 
 Use the `pull-request` skill. Write a plain, short description: why before what, no filler.
 
+- **Changes generated binding code:** follow "Binding and generator changes" in the `pull-request` skill: side-by-side Java/Kotlin and C# usage, the generated C# glue, and an on-device `tests/Mono.Android-Tests` test that passes in Debug and Release.
 - **Release branch** (for example `release/11.0.1xx`): set it as the base and prefix the title with `[release/11.0.1xx]`.
 - **Fixes an issue:** add a `Fixes:` line with the full issue URL.
 - **Claims a speed, size, or time improvement** (in the PR description or summary): include a measured before/after table with columns for what was measured, the command, the before value, and the after value. If you did not measure, write that the benefit is expected but not measured, and do not state a number.
