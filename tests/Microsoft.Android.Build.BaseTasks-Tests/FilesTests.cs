@@ -4,14 +4,11 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Android.Build.Tasks;
@@ -67,7 +64,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			var environment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (
 				Path.GetFullPath (tempDir), new Dictionary<string, string> {
 					["DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS"] = "0",
-					["DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"] = "0",
+					["DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"] = "-2",
 				});
 			var doc = new XDocument (new XElement ("Devices"));
 			Assert.IsTrue (doc.SaveIfChanged ("devices.cache", environment));
@@ -78,9 +75,12 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			Assert.IsFalse (doc.SaveIfChanged (path), "The existing overload must produce the same XML.");
 			Assert.IsFalse (doc.SaveIfChanged (path, null), "A null environment must use the fallback.");
 			using var locked = new FileStream (path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-			var stopwatch = Stopwatch.StartNew ();
 			Assert.ThrowsExactly<IOException> (() => doc.SaveIfChanged ("devices.cache", environment));
-			Assert.IsLessThan (TimeSpan.FromSeconds (2), stopwatch.Elapsed, "The project's retry limit must be used.");
+			if (IsWindows) {
+				// An invalid delay makes a retry observable without sleeping.
+				environment.SetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS", "1");
+				Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => doc.SaveIfChanged ("devices.cache", environment));
+			}
 		}
 
 		[TestMethod]
@@ -163,12 +163,23 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 
 		sealed class SharingViolationStream : MemoryStream
 		{
+			readonly int failuresBeforeSuccess;
+
+			public SharingViolationStream (int failuresBeforeSuccess = int.MaxValue)
+			{
+				this.failuresBeforeSuccess = failuresBeforeSuccess;
+			}
+
 			public int Attempts { get; private set; }
 
 			public override void CopyTo (Stream destination, int bufferSize)
 			{
-				Attempts++;
-				throw new IOException ("Simulated sharing violation.", unchecked ((int) 0x80070020));
+				if (destination is FileStream) {
+					Attempts++;
+					if (Attempts <= failuresBeforeSuccess)
+						throw new IOException ("Simulated sharing violation.", unchecked ((int) 0x80070020));
+				}
+				base.CopyTo (destination, bufferSize);
 			}
 		}
 
@@ -555,7 +566,7 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		}
 
 		[TestMethod]
-		public async Task CopyIfChanged_LockedFile ()
+		public void CopyIfChanged_LockedFile ()
 		{
 			var dest = NewFile (contents: "foo", fileName: "foo_locked");
 			var src = NewFile (contents: "foo0", fileName: "foo");
@@ -566,20 +577,12 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback));
 			src = NewFile (contents: "foo2", fileName: "foo");
 			dest = NewFile (contents: "foo", fileName: "foo_locked2");
-			var ev = new ManualResetEvent (false);
-			var task = Task.Run (async () => {
-				var file = File.Open (dest, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
-				try {
-					ev.Set ();
-					await Task.Delay (2500);
-				} finally {
-					file.Close();
-					file.Dispose ();
-				}
-			});
-			ev.WaitOne ();
+			if (IsWindows)
+				return;
+			// Unix permits replacing an open file; Windows retry entry is covered separately.
+			using var openFile = File.Open (dest, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
 			Assert.IsTrue (Files.CopyIfChanged (new AbsolutePath (src), new AbsolutePath (dest), TaskEnvironment.Fallback));
-			await task;
+			Assert.AreEqual ("foo2", File.ReadAllText (dest));
 		}
 
 		[TestMethod]
@@ -587,14 +590,36 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		{
 			var environment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (tempDir, new Dictionary<string, string> {
 				["DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS"] = "0",
-				["DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"] = "0",
+				["DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"] = "-2",
 			});
 			var dest = NewFile (contents: "foo", fileName: "foo_locked");
 			var src = NewFile (contents: "foo0", fileName: "foo");
-			using var locked = new FileStream (dest, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-			var stopwatch = Stopwatch.StartNew ();
-			Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (environment.GetAbsolutePath (src), environment.GetAbsolutePath (dest), environment));
-			Assert.IsLessThan (TimeSpan.FromSeconds (2), stopwatch.Elapsed, "The project's retry limit must be used.");
+			using (var locked = new FileStream (dest, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+				Assert.ThrowsExactly<IOException> (() => Files.CopyIfChanged (environment.GetAbsolutePath (src), environment.GetAbsolutePath (dest), environment));
+				if (IsWindows) {
+					// An invalid delay makes a retry observable without sleeping.
+					environment.SetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS", "1");
+					Assert.ThrowsExactly<ArgumentOutOfRangeException> (() => Files.CopyIfChanged (environment.GetAbsolutePath (src), environment.GetAbsolutePath (dest), environment));
+				}
+			}
+			environment.SetEnvironmentVariable ("DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS", "0");
+			Assert.IsTrue (Files.CopyIfChanged (environment.GetAbsolutePath (src), environment.GetAbsolutePath (dest), environment));
+			Assert.AreEqual ("foo0", File.ReadAllText (dest));
+		}
+
+		[TestMethod]
+		public void CopyIfStreamChanged_ProjectScopedRetries_SucceedsAfterRetry ()
+		{
+			var environment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (tempDir, new Dictionary<string, string> {
+				["DOTNET_ANDROID_FILE_WRITE_RETRY_ATTEMPTS"] = "1",
+				["DOTNET_ANDROID_FILE_WRITE_RETRY_DELAY_MS"] = "0",
+			});
+			using var source = new SharingViolationStream (failuresBeforeSuccess: 1);
+			source.WriteByte (42);
+			var destination = environment.GetAbsolutePath ("foo.txt");
+			Assert.IsTrue (Files.CopyIfStreamChanged (source, destination, environment));
+			Assert.AreEqual (2, source.Attempts);
+			Assert.AreSequenceEqual (new byte [] { 42 }, File.ReadAllBytes (destination));
 		}
 
 		[TestMethod]
