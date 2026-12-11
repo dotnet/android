@@ -178,6 +178,9 @@ namespace Xamarin.Android.Build.Tests
 					new AndroidItem.AndroidResource ("Resources\\drawable\\used_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\unused_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\qualified_shape.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\range_a.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\range_b.xml") { TextContent = () => shape },
+					new AndroidItem.AndroidResource ("Resources\\drawable\\range_c.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\attribute_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\drawable\\style_shape.xml") { TextContent = () => shape },
 					new AndroidItem.AndroidResource ("Resources\\mipmap\\reflected_shape.xml") { TextContent = () => shape },
@@ -199,14 +202,21 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetProperty (KnownProperties.AndroidLinkTool, "r8");
 			proj.SetProperty ("AndroidPackageFormat", "aab");
 			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}",
-				$"""
+				$$"""
 				System.Console.WriteLine (GetDrawable (Resource.Drawable.used_shape));
 				System.Console.WriteLine (Resource.Raw.dot_net_android_r8_keep);
-				System.Console.WriteLine (Resources?.GetIdentifier ("{proj.PackageName}:qualified_shape", "drawable", null));
+				System.Console.WriteLine (Resources?.GetIdentifier ("{{proj.PackageName}}:qualified_shape", "drawable", null));
 				System.Console.WriteLine (Resources?.GetIdentifier ("style/Dynamic.Style", null, PackageName));
 				System.Console.WriteLine (Resource.Styleable.get_test.Length);
 				foreach (var field in typeof (Resource.Mipmap).GetFields ())
 					System.Console.WriteLine (field.GetRawConstantValue ());
+				switch (count) {
+					case _Microsoft.Android.Resource.Designer.ResourceConstant.Drawable.range_a:
+					case _Microsoft.Android.Resource.Designer.ResourceConstant.Drawable.range_b:
+					case _Microsoft.Android.Resource.Designer.ResourceConstant.Drawable.range_c:
+						System.Console.WriteLine (count);
+						break;
+				}
 				""");
 			proj.MainActivity = proj.MainActivity
 				.Replace ("public class MainActivity : Activity",
@@ -228,6 +238,7 @@ namespace Xamarin.Android.Build.Tests
 			using var zip = ZipHelper.OpenZip (aab);
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/used_shape.xml"), "R8 must keep a resource that managed code uses.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/qualified_shape.xml"), "R8 must keep a resource referenced by its qualified name.");
+			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/range_c.xml"), "R8 must keep the last resource in a switch lowered to a range check.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/attribute_shape.xml"), "R8 must keep a resource ID stored in a custom attribute.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/drawable/style_shape.xml"), "R8 must keep a resource referenced by a dynamically loaded style.");
 			Assert.IsNotNull (zip.GetEntry ("base/res/mipmap/reflected_shape.xml"), "R8 must keep resources in a designer type used through reflection.");

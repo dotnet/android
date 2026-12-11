@@ -228,14 +228,26 @@ namespace Xamarin.Android.Tasks
 
 		void ScanMethodBody (MetadataReader reader, BlobReader il)
 		{
-			short previous = 0, beforePrevious = 0;
-			int lastConstant = 0;
+			int? previousConstant = null, normalizedStart = null, rangeStart = null;
 			while (il.RemainingBytes > 0) {
 				byte b = il.ReadByte ();
 				short opCode = b == 0xFE ? (short) (0xFE00 | il.ReadByte ()) : b;
+				int? constant = null;
+				// Roslyn can lower adjacent cases with the same body to
+				// "ldc.i4 <first ID>; sub; ldc.i4 <last - first>; ble.un" (or bgt.un).
+				if (rangeStart is int first && previousConstant is int width && width >= 0 &&
+						(opCode == OpCodes.Ble_Un.Value || opCode == OpCodes.Ble_Un_S.Value ||
+						 opCode == OpCodes.Bgt_Un.Value || opCode == OpCodes.Bgt_Un_S.Value) &&
+						resourcesById.ContainsKey (first)) {
+					foreach (var resource in resourcesById) {
+						if (unchecked ((uint) (resource.Key - first)) <= (uint) width)
+							keep.Add (resource.Value);
+					}
+				}
 				switch (operandTypes [opCode]) {
 					case OperandType.InlineI:
-						KeepId (lastConstant = il.ReadInt32 ());
+						constant = il.ReadInt32 ();
+						KeepId (constant.Value);
 						break;
 					case OperandType.InlineString:
 						// Names for Resources.GetIdentifier(), or file names such as "dotnet_bot.png"
@@ -249,16 +261,23 @@ namespace Xamarin.Android.Tasks
 					case OperandType.InlineSwitch:
 						int count = il.ReadInt32 ();
 						// A switch on consecutive IDs is "ldc.i4 <first ID>; sub; switch", so only the first ID is a constant.
-						if (previous == OpCodes.Sub.Value && beforePrevious == OpCodes.Ldc_I4.Value) {
+						if (normalizedStart is int start) {
 							for (int i = 0; i < count; i++)
-								KeepId (lastConstant + i);
+								KeepId (start + i);
 						}
 						il.Offset += count * 4;
 						break;
 					case OperandType.InlineNone:
+						if (opCode >= OpCodes.Ldc_I4_M1.Value && opCode <= OpCodes.Ldc_I4_8.Value)
+							constant = opCode - OpCodes.Ldc_I4_0.Value;
+						break;
+					case OperandType.ShortInlineI:
+						if (opCode == OpCodes.Ldc_I4_S.Value)
+							constant = il.ReadSByte ();
+						else
+							il.Offset += 1;
 						break;
 					case OperandType.ShortInlineBrTarget:
-					case OperandType.ShortInlineI:
 					case OperandType.ShortInlineVar:
 						il.Offset += 1;
 						break;
@@ -273,8 +292,9 @@ namespace Xamarin.Android.Tasks
 						il.Offset += 4;
 						break;
 				}
-				beforePrevious = previous;
-				previous = opCode;
+				rangeStart = constant.HasValue ? normalizedStart : null;
+				normalizedStart = opCode == OpCodes.Sub.Value ? previousConstant : null;
+				previousConstant = constant;
 			}
 		}
 
