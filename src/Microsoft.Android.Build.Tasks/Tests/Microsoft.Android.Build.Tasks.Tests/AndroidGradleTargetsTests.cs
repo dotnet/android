@@ -215,7 +215,9 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
-	public void GradleProjectReferencePayloadWinsOverOlderDependency ()
+	[DataRow (false, 0)]
+	[DataRow (true, 1)]
+	public void GradleProjectReferencePayloadWinsOverOlderDependency (bool bind, int expectedWarnings)
 	{
 		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
 		try {
@@ -228,7 +230,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			Directory.CreateDirectory (output);
 			File.WriteAllText (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), JsonSerializer.Serialize (new {
 				schemaVersion = 1,
-				outputs = new [] { new { path = gradleJar, kind = "jar", origin = "dependency", bind = false, javaArtifact = "example:dependency:1.0" } },
+				outputs = new [] { new { path = gradleJar, kind = "jar", origin = "dependency", bind, javaArtifact = "example:dependency:1.0" } },
 			}));
 			var project = new TaskItem ("build.gradle.kts");
 			project.SetMetadata ("OutputPath", output);
@@ -249,7 +251,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			Assert.IsTrue (task.RunTask ());
 			Assert.IsEmpty (task.AndroidLibraries ?? [], "Do not add an older Gradle payload alongside the project-reference payload.");
 			Assert.IsEmpty (engine.Errors);
-			Assert.IsEmpty (engine.Warnings);
+			Assert.AreEqual (expectedWarnings, engine.Warnings.Count);
 		} finally {
 			Directory.Delete (directory, recursive: true);
 		}

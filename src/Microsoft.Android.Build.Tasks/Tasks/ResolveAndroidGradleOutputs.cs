@@ -136,8 +136,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 							} else {
 								dependencies [identity] = supplied.Artifact;
 							}
-							if (payload || supplied.Binds) {
-								provided [identity] = (supplied.Artifact, supplied.Binds, !payload);
+							if (payload || supplied.HasBinding) {
+								provided [identity] = (supplied.Artifact, supplied.HasBinding, !payload);
 							}
 							if (supplied.IsLibrary) {
 								paths [GetPath (supplied.Item.ItemSpec)] = supplied.Item;
@@ -284,7 +284,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			int comparison = MavenVersion.Parse (candidate.Artifact.Version).CompareTo (MavenVersion.Parse (previous.Artifact.Version));
 			if (comparison > 0 || (comparison == 0 &&
 					((candidate.IsNuGet && (!previous.IsNuGet || (previous.BindingOnly && !candidate.BindingOnly))) ||
-					 (candidate.IsNuGet == previous.IsNuGet && candidate.BindingOnly == previous.BindingOnly && !previous.Binds && candidate.Binds)))) {
+					 (candidate.IsNuGet == previous.IsNuGet && candidate.BindingOnly == previous.BindingOnly && !previous.HasBinding && candidate.HasBinding)))) {
 				artifacts [identity] = candidate;
 			}
 		}
@@ -307,7 +307,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			bind = false;
 			return false;
 		} else if (bind) {
-			if (previous.Binds || previous.IsNuGet) {
+			if (previous.HasBinding || previous.IsNuGet) {
 				if (!previous.Added) {
 					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, previous.Item.ItemSpec, previous.Artifact.Version);
 				}
@@ -382,7 +382,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		public bool IsLibrary { get; } = isLibrary;
 		public bool IsNuGet { get; } = isNuGet;
 		public bool Added { get; set; } = added;
-		public bool Binds => !string.Equals (Item.GetMetadata ("Bind"), "false", StringComparison.OrdinalIgnoreCase);
+		public bool HasBinding => !string.Equals (Item.GetMetadata ("Bind"), "false", StringComparison.OrdinalIgnoreCase) ||
+			string.Equals (Item.GetMetadata ("_AndroidGradleBindingOnly"), "true", StringComparison.OrdinalIgnoreCase);
 		public bool IsProjectReferencePayload => string.Equals (Item.GetMetadata ("_AndroidGradleDependency"), "ProjectReference", StringComparison.OrdinalIgnoreCase);
 		public bool BindingOnly => !IsProjectReferencePayload && string.Equals (Item.GetMetadata ("_AndroidGradleBindingOnly"), "true", StringComparison.OrdinalIgnoreCase);
 	}
