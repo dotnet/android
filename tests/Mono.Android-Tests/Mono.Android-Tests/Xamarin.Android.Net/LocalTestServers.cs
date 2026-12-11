@@ -42,7 +42,12 @@ namespace Xamarin.Android.NetTests {
 		public void Dispose () => listener.Stop ();
 	}
 
-	abstract class LocalTestServer : IAsyncDisposable
+	abstract class LocalTestServer :
+#if NETSTANDARD2_0
+		IDisposable
+#else
+		IAsyncDisposable
+#endif
 	{
 		protected const string LoopbackHost = "127.0.0.1";
 
@@ -55,7 +60,14 @@ namespace Xamarin.Android.NetTests {
 			this.name = name;
 		}
 
-		public abstract ValueTask DisposeAsync ();
+		public abstract Task DisposeAsync ();
+
+#if NETSTANDARD2_0
+		// The netstandard2.0 LinkDescTest library has no IAsyncDisposable and disposes synchronously.
+		public void Dispose () => DisposeAsync ().GetAwaiter ().GetResult ();
+#else
+		async ValueTask IAsyncDisposable.DisposeAsync () => await DisposeAsync ().ConfigureAwait (false);
+#endif
 
 		public void AssertNoUnhandledExceptions ()
 		{
@@ -80,9 +92,11 @@ namespace Xamarin.Android.NetTests {
 
 		protected static async Task WaitForShutdownAsync (Task task, Func<Exception, bool> isExpectedException)
 		{
+			if (await Task.WhenAny (task, Task.Delay (TimeSpan.FromSeconds (5))).ConfigureAwait (false) != task)
+				return;
+
 			try {
-				await task.WaitAsync (TimeSpan.FromSeconds (5)).ConfigureAwait (false);
-			} catch (TimeoutException) {
+				await task.ConfigureAwait (false);
 			} catch (Exception ex) when (isExpectedException (ex)) {
 			}
 		}
@@ -134,7 +148,7 @@ namespace Xamarin.Android.NetTests {
 			return new Uri (Uri, relativeUri);
 		}
 
-		public override async ValueTask DisposeAsync ()
+		public override async Task DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
@@ -494,7 +508,7 @@ namespace Xamarin.Android.NetTests {
 			return base.HandleRequest (stream, request);
 		}
 
-		public override async ValueTask DisposeAsync ()
+		public override async Task DisposeAsync ()
 		{
 			await base.DisposeAsync ().ConfigureAwait (false);
 			ServerCertificate.Dispose ();
@@ -555,7 +569,7 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override async ValueTask DisposeAsync ()
+		public override async Task DisposeAsync ()
 		{
 			await base.DisposeAsync ().ConfigureAwait (false);
 			certificate.Dispose ();
@@ -641,7 +655,7 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override async ValueTask DisposeAsync ()
+		public override async Task DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
