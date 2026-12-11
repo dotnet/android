@@ -439,7 +439,7 @@ public class TrimmableTypeMapGenerator
 		};
 
 		var (doc, providerNames) = generator.Generate (manifestTemplate, allPeers, assemblyManifestInfo);
-		return new GeneratedManifest (doc, providerNames.Count > 0 ? providerNames.ToArray () : []);
+		return new GeneratedManifest (doc, providerNames.Count > 0 ? providerNames.ToArray () : [], generator.DelegateAppComponentFactoryJavaName);
 	}
 
 	(List<JavaPeerInfo> peers, AssemblyManifestInfo manifestInfo) ScanAssemblies (
