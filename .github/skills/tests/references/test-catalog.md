@@ -220,11 +220,11 @@ Device: **Yes**
 ### On-device test categories
 
 The `Mono.Android.NET-Tests.csproj` dynamically excludes categories based on runtime:
-- **CoreCLR runtime**: Excludes `CoreCLRIgnore`, `NTLM`
+- **CoreCLR runtime**: Excludes `CoreCLRIgnore`
 - **NativeAOT runtime**: Also excludes `NativeAOTIgnore`
 - **Both runtimes**: Excludes `JniReferenceLeak` unless it is the only explicitly included category
 
-Other categories: `JavaList`, `RuntimeConfig`, `Intune`, `NTLM`
+Other categories: `JavaList`, `RuntimeConfig`, `Intune`
 
 To run a subset, pass `-p:IncludeCategories=<Category>` to **both** install and test; `--filter` is not supported.
 

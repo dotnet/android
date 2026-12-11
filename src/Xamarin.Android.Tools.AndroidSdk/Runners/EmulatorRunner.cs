@@ -216,8 +216,16 @@ public class EmulatorRunner
 
 		logger.Invoke (TraceLevel.Info, $"Booting emulator for '{deviceOrAvdName}'...");
 
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
+		timeoutCts.CancelAfter (options.BootTimeout);
+
 		// Phase 1: Check if deviceOrAvdName is already an online ADB device by serial
-		var devices = await adbRunner.ListDevicesAsync (cancellationToken).ConfigureAwait (false);
+		IReadOnlyList<AdbDeviceInfo> devices;
+		try {
+			devices = await adbRunner.ListDevicesAsync (timeoutCts.Token).ConfigureAwait (false);
+		} catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
+			return TimedOut ();
+		}
 		var onlineDevice = devices.FirstOrDefault (d =>
 			d.Status == AdbDeviceStatus.Online &&
 			string.Equals (d.Serial, deviceOrAvdName, StringComparison.OrdinalIgnoreCase));
@@ -227,22 +235,14 @@ public class EmulatorRunner
 			return new EmulatorBootResult { Success = true, Serial = onlineDevice.Serial, ErrorKind = EmulatorBootErrorKind.None };
 		}
 
-		// Single timeout CTS for the entire boot operation (covers Phase 2 and Phase 3).
-		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
-		timeoutCts.CancelAfter (options.BootTimeout);
-
 		// Phase 2: Check if AVD is already running (possibly still booting)
 		var runningSerial = FindRunningAvdSerial (devices, deviceOrAvdName);
 		if (runningSerial != null) {
 			logger.Invoke (TraceLevel.Info, $"AVD '{deviceOrAvdName}' is already running as '{runningSerial}', waiting for full boot...");
 			try {
 				return await WaitForFullBootAsync (adbRunner, runningSerial, options, timeoutCts.Token).ConfigureAwait (false);
-			} catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
-				return new EmulatorBootResult {
-					Success = false,
-					ErrorKind = EmulatorBootErrorKind.Timeout,
-					ErrorMessage = $"Timed out waiting for emulator '{deviceOrAvdName}' to boot within {options.BootTimeout.TotalSeconds}s.",
-				};
+			} catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
+				return TimedOut ();
 			}
 		}
 
@@ -309,18 +309,20 @@ public class EmulatorRunner
 
 				logger.Invoke (TraceLevel.Info, $"Emulator appeared as '{newSerial}', waiting for full boot...");
 				return await WaitForFullBootAsync (adbRunner, newSerial, options, timeoutCts.Token).ConfigureAwait (false);
-			} catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
+			} catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
 				TryKillProcess (emulatorProcess);
-				return new EmulatorBootResult {
-					Success = false,
-					ErrorKind = EmulatorBootErrorKind.Timeout,
-					ErrorMessage = $"Timed out waiting for emulator '{deviceOrAvdName}' to boot within {options.BootTimeout.TotalSeconds}s.",
-				};
+				return TimedOut ();
 			} catch {
 				TryKillProcess (emulatorProcess);
 				throw;
 			}
 		}
+
+		EmulatorBootResult TimedOut () => new () {
+			Success = false,
+			ErrorKind = EmulatorBootErrorKind.Timeout,
+			ErrorMessage = $"Timed out waiting for emulator '{deviceOrAvdName}' to boot within {options.BootTimeout.TotalSeconds}s.",
+		};
 	}
 
 	static string? FindRunningAvdSerial (IReadOnlyList<AdbDeviceInfo> devices, string avdName)

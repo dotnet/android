@@ -475,6 +475,23 @@ namespace Android.RuntimeTests {
 				Assert.AreEqual (42, (int)values [1]);
 				Assert.AreEqual ("string", values [2].ToString ());
 			}
+			// Only an element's own box skips the peer; cross-type conversions keep Convert.ChangeType () rounding.
+			using (var boxedArray =
+					new Java.Lang.Object (
+							JNIEnv.NewArray (
+								new Java.Lang.Object[]{1.75f, 1.75f},
+								typeof (Java.Lang.Object)),
+						JniHandleOwnership.TransferLocalRef)) {
+				object[] values = JNIEnv.GetObjectArray (boxedArray.Handle, new[]{typeof (float), typeof (int)});
+				Assert.AreEqual (1.75f, (float) values [0]);
+				Assert.AreEqual (2, (int) values [1]);
+			}
+			using (var negativeByteArray =
+					new Java.Lang.Object (
+							JNIEnv.NewArray (new Java.Lang.Object[]{(sbyte) -1}, typeof (Java.Lang.Object)),
+						JniHandleOwnership.TransferLocalRef)) {
+				Assert.ThrowsExactly<OverflowException> (() => JNIEnv.GetObjectArray (negativeByteArray.Handle, new[]{typeof (byte)}));
+			}
 		}
 
 		[TestMethod]
