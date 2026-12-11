@@ -3,8 +3,22 @@ import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.repositories.ArtifactRepository
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Category
+
+fun ArtifactRepository.isSdkRepository(): Boolean =
+	this is MavenArtifactRepository && url.toString().trimEnd('/') in setOf(
+		"https://dl.google.com/dl/android/maven2",
+		"https://repo.maven.apache.org/maven2",
+		"https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-maven/maven/v1"
+	)
+
+var customSettingsRepositories = false
+gradle.settingsEvaluated {
+	customSettingsRepositories = dependencyResolutionManagement.repositories.any { !it.isSdkRepository() }
+}
 
 /**
  * This is a generated file used by the .NET for Android build process to override the build output directory of a Gradle project.
@@ -67,6 +81,7 @@ gradle.projectsLoaded {
 gradle.beforeProject {
 	val properties = gradle.startParameter.projectProperties
 	val requested = properties["netAndroidAssembleTask"] ?: return@beforeProject
+	if (properties["netAndroidResolveDependencies"] == "false") return@beforeProject
 	val taskPath = if (requested.startsWith(":")) requested else ":$requested"
 	val modulePath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
 	val target = this
@@ -85,13 +100,14 @@ gradle.beforeProject {
 	}
 	plugins.withId("com.android.library") {
 		afterEvaluate {
-			val resolve = properties["netAndroidResolveDependencies"] != "false"
 			val runtime = target.configurations.getByName("${variant}RuntimeClasspath")
 			val apiConfigurations = runtime.hierarchy.filter { it.name.endsWith("Api", ignoreCase = true) }.map { it.name }.toSet()
 			val apiModules = apiConfigurations.flatMap { userApiModules[it].orEmpty() }.toSet()
-			val sourceSets = target.extensions.findByName("android")?.let { android ->
-				android.javaClass.methods.firstOrNull { it.name == "getSourceSets" && it.parameterCount == 0 }?.invoke(android) as? Iterable<*>
+			fun Any?.option(name: String): Any? = this?.let { receiver ->
+				receiver.javaClass.methods.firstOrNull { it.name == "get$name" && it.parameterCount == 0 }?.invoke(receiver)
 			}
+			val android = target.extensions.getByName("android")
+			val sourceSets = android.option("SourceSets") as? Iterable<*>
 			val sourceRoot = target.file("src").canonicalFile.toPath()
 			fun hasSourceDirectory(path: File): Boolean {
 				val canonical = path.canonicalFile
@@ -107,22 +123,21 @@ gradle.beforeProject {
 				} else {
 					val sourceDirectories = mutableListOf<File>()
 					for (name in listOf("java", "kotlin", "resources", "res", "assets", "jniLibs", "aidl", "renderscript", "shaders", "mlModels")) {
-						val sourceDirectorySet = sourceSet.javaClass.methods.firstOrNull {
-							it.name == "get" + name.replaceFirstChar { c -> c.uppercaseChar() } && it.parameterCount == 0
-						}?.invoke(sourceSet) ?: continue
-						val directories = sourceDirectorySet.javaClass.methods.firstOrNull {
-							it.name == "getSrcDirs" && it.parameterCount == 0
-						}?.invoke(sourceDirectorySet) as? Iterable<*> ?: continue
+						val sourceDirectorySet = sourceSet.option(name.replaceFirstChar { c -> c.uppercaseChar() })
+						val directories = sourceDirectorySet.option("SrcDirs") as? Iterable<*> ?: continue
 						sourceDirectories.addAll(directories.filterIsInstance<File>())
 					}
-					val manifest = sourceSet.javaClass.methods.firstOrNull {
-						it.name == "getManifest" && it.parameterCount == 0
-					}?.invoke(sourceSet)
-					val manifestFile = manifest?.javaClass?.methods?.firstOrNull {
-						it.name == "getSrcFile" && it.parameterCount == 0
-					}?.invoke(manifest) as? File
+					val manifestFile = sourceSet.option("Manifest").option("SrcFile") as? File
 					manifestFile?.let(::hasSourceDirectory) == true || sourceDirectories.any(::hasSourceDirectory)
 				}
+			}
+			val nativeBuild = android.option("ExternalNativeBuild")
+			val hasNativeBuild = listOf("Cmake", "NdkBuild").any { nativeBuild.option(it).option("Path") != null }
+			val consumerConfigs = listOf(android.option("DefaultConfig")) +
+				(android.option("BuildTypes") as? Collection<*>).orEmpty() +
+				(android.option("ProductFlavors") as? Collection<*>).orEmpty()
+			val hasConsumerRules = consumerConfigs.any {
+				(it.option("ConsumerProguardFiles") as? Collection<*>)?.isNotEmpty() == true
 			}
 			val hasNonAndroidPlugins = target.plugins.any {
 				val name = it.javaClass.name
@@ -131,10 +146,11 @@ gradle.beforeProject {
 			}
 			val hasProjectDependencies = runtime.allDependencies.any { it is ProjectDependency }
 			val hasFileDependencies = runtime.allDependencies.any { it !is ModuleDependency && it !is ProjectDependency }
-			val assemble = !resolve || hasConfiguredSources || hasNonAndroidPlugins || hasProjectDependencies || hasFileDependencies
+			val assemble = hasConfiguredSources || hasNativeBuild || hasConsumerRules || hasNonAndroidPlugins ||
+				hasProjectDependencies || hasFileDependencies
+			val customRepositories = customSettingsRepositories || target.repositories.any { !it.isSdkRepository() }
 			val artifacts = runtime.incoming.artifactView { lenient(false) }.artifacts
-			val content = if (!resolve) target.providers.provider { """{"schemaVersion":1,"outputs":[]}""" }
-			else artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
+			val content = artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
 				val libraries = resolved.filter { it.file.extension == "jar" || it.file.extension == "aar" }
 				fun key(id: ModuleComponentIdentifier) = "${id.group}:${id.module}"
 				val artifactModules = libraries.mapNotNull { (it.id.componentIdentifier as? ModuleComponentIdentifier)?.let(::key) }.toSet()
@@ -160,7 +176,12 @@ gradle.beforeProject {
 				}
 				val dependencies = libraries.sortedBy { it.file.absolutePath }.mapNotNull { artifact ->
 					val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
-					if (id == null) null else {
+					if (id == null) null else if (id.group.isBlank() || id.version.isBlank()) {
+						org.gradle.api.logging.Logging.getLogger("net.android").warn(
+							"Skipping ${artifact.file.name}: .NET for Android requires a Maven group and version. Use AndroidLibrary to include this file."
+						)
+						null
+					} else {
 						val fileName = artifact.file.name.substringBeforeLast('.')
 						val prefix = "${id.module}-${id.version}"
 						val classifier = fileName.takeIf { it.startsWith("$prefix-") }?.removePrefix("$prefix-")
@@ -175,14 +196,15 @@ gradle.beforeProject {
 						)
 					}
 				}
-				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble, "outputs" to dependencies))
+				JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to assemble,
+					"customRepositories" to customRepositories, "outputs" to dependencies))
 			}
 			val manifest = target.file(properties.getValue("netAndroidDependencyManifest"))
 			target.tasks.register("netAndroidBuild") {
 				if (assemble) {
 					dependsOn("assemble$configuration")
 				}
-				if (resolve) inputs.files(artifacts.artifactFiles)
+				inputs.files(artifacts.artifactFiles)
 				inputs.property("dependencyManifest", content)
 				outputs.file(manifest)
 				doLast {
