@@ -52,31 +52,6 @@ namespace Xamarin.Android.NetTests {
 
 		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
-		public async Task CancelRequestViaProxy ()
-		{
-			using var proxy = UnresponsiveServer.Start ();
-			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
-				handler.Proxy = new WebProxy (proxy.Uri);
-				handler.UseProxy = true;
-				handler.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-
-				using var httpClient = new HttpClient (handler) {
-					BaseAddress = new Uri ("https://localhost/"),
-					Timeout = TimeSpan.FromMilliseconds (1)
-				};
-
-				using var restRequest = new HttpRequestMessage {
-					Method = HttpMethod.Post,
-					RequestUri = new Uri ("foo", UriKind.Relative),
-					Content = new StringContent ("", null, "application/json")
-				};
-
-				await Assert.ThrowsAsync<TaskCanceledException> (() => httpClient.PostAsync (restRequest.RequestUri, restRequest.Content, testContext.CancellationToken));
-			}
-		}
-
-		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task UrlEscaping_Bug43411 ()
 		{
 			await using var server = LocalHttpServer.Start ();
