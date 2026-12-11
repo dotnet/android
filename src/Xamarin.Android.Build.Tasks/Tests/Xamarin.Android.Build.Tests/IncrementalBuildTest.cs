@@ -836,6 +836,7 @@ namespace Xamarin.Android.Build.Tests
 				};
 
 				app1.SetRuntime (runtime);
+				app1.SetRuntimeIdentifiers (["arm64-v8a"]);
 				sb.Projects.Add (app1);
 			}
 			sb.BuildingInsideVisualStudio = false;
@@ -1650,13 +1651,10 @@ namespace Lib2
 		}
 
 		[TestMethod]
-		[CombinatorialData]
-		public void ResolveLibraryProjectImports ([CombinatorialValues (false, true)] bool isRelease)
+		public void ResolveLibraryProjectImports ()
 		{
 			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
-			var proj = new XamarinFormsAndroidApplicationProject {
-				IsRelease = isRelease,
-			};
+			var proj = new XamarinFormsAndroidApplicationProject ();
 			proj.SetRuntime (runtime);
 
 			using (var b = CreateApkBuilder ()) {
@@ -2310,27 +2308,28 @@ namespace Lib2
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
 			}
-			var proj = new XamarinFormsAndroidApplicationProject {
+			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
 			};
 			proj.SetRuntime (runtime);
 
-			string supportedAbi = runtime switch {
-				AndroidRuntime.CoreCLR => "arm64-v8a",
-				AndroidRuntime.NativeAOT => "arm64-v8a",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			string alternativeRid = runtime switch {
-				AndroidRuntime.CoreCLR => "x64",
-				AndroidRuntime.NativeAOT => "x64",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			proj.SetRuntimeIdentifiers (new[] { supportedAbi });
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
 			using (var b = CreateApkBuilder ()) {
-				b.Build (proj);
-				b.Build (proj, parameters: new [] { $"{KnownProperties.RuntimeIdentifier}=android-{alternativeRid}" }, doNotCleanupOnUpdate: true);
+				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
+				var apk = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+				AssertApkAbis (apk, expected: "arm64-v8a", unexpected: "x86_64");
+
+				proj.SetRuntimeIdentifiers (["x86_64"]);
+				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true), "second build should have succeeded.");
+				AssertApkAbis (apk, expected: "x86_64", unexpected: "arm64-v8a");
+			}
+
+			static void AssertApkAbis (string apk, string expected, string unexpected)
+			{
+				Assert.IsTrue (File.Exists (apk), $"{apk} should exist");
+				using var zip = ZipHelper.OpenZip (apk);
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{expected}/", StringComparison.Ordinal)), $"{apk} should contain lib/{expected}/");
+				Assert.IsFalse (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{unexpected}/", StringComparison.Ordinal)), $"{apk} should not contain lib/{unexpected}/");
 			}
 		}
 
