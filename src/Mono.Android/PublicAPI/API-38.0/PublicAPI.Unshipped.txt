@@ -4,8 +4,6 @@
 *REMOVED*Android.AdServices.AdServicesVersion
 *REMOVED*Android.AdServices.AdServicesVersion.AdServicesVersion(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
 *REMOVED*Android.OS.HandlerThread.HandlerThread(string? name, int priority) -> void
-*REMOVED*Java.Lang.Class.GetEnumConstants() -> Java.Lang.Object![]?
-*REMOVED*Java.Lang.Class.GetSigners() -> Java.Lang.Object![]?
 *REMOVED*override Android.AdServices.AdServicesVersion.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
 *REMOVED*static Android.AdServices.AdServicesVersion.ApiVersion.get -> int
 *REMOVED*static Java.Lang.Character.ToChars(int codePoint) -> char[]?
@@ -50,8 +48,6 @@ const Android.Telecom.TelecomManager.ActionPhoneAccountChanged = "android.teleco
 const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabCollections = 1 -> int
 const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabPhotos = 0 -> int
 const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabSearch = 2 -> int
-Java.Lang.Class.GetEnumConstants() -> Java.Lang.Object![]!
-Java.Lang.Class.GetSigners() -> Java.Lang.Object![]!
 override Android.App.AppSearch.EmbeddingVector.QuantizedData.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
 override Android.Widget.PhotoPicker.NavigationTabConstants.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
 static Android.App.AppSearch.EmbeddingVector.QuantizedData.Creator.get -> Android.OS.IParcelableCreator!
