@@ -1,7 +1,78 @@
 #nullable enable
+*REMOVED*abstract Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
+*REMOVED*abstract Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
+*REMOVED*Android.AdServices.AdServicesVersion
+*REMOVED*Android.AdServices.AdServicesVersion.AdServicesVersion(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
+*REMOVED*Android.OS.HandlerThread.HandlerThread(string? name, int priority) -> void
+*REMOVED*Java.Lang.Class.GetEnumConstants() -> Java.Lang.Object![]?
+*REMOVED*Java.Lang.Class.GetSigners() -> Java.Lang.Object![]?
+*REMOVED*override Android.AdServices.AdServicesVersion.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+*REMOVED*static Android.AdServices.AdServicesVersion.ApiVersion.get -> int
+*REMOVED*static Java.Lang.Character.ToChars(int codePoint) -> char[]?
+*REMOVED*virtual Android.Views.Animations.Animation.GetTransformation(long currentTime, Android.Views.Animations.Transformation? outTransformation, float scale) -> bool
+*REMOVED*virtual Android.Views.Animations.Animation.GetTransformation(long currentTime, Android.Views.Animations.Transformation? outTransformation) -> bool
+Android.App.Admin.PolicyIdentifier.PolicyIdentifier(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
+Android.App.AppSearch.EmbeddingVector.EmbeddingVector(Android.App.AppSearch.EmbeddingVector.QuantizedData! quantizedData, string! modelSignature) -> void
+Android.App.AppSearch.EmbeddingVector.GetQuantizedData() -> Android.App.AppSearch.EmbeddingVector.QuantizedData?
+Android.App.AppSearch.EmbeddingVector.QuantizedData
+Android.App.AppSearch.EmbeddingVector.QuantizedData.DescribeContents() -> int
+Android.App.AppSearch.EmbeddingVector.QuantizedData.GetQuantizedValues() -> byte[]!
+Android.App.AppSearch.EmbeddingVector.QuantizedData.InterfaceConsts
+Android.App.AppSearch.EmbeddingVector.QuantizedData.MinValue.get -> float
+Android.App.AppSearch.EmbeddingVector.QuantizedData.QuantizedData(float minValue, float scale, byte[]! quantizedValues) -> void
+Android.App.AppSearch.EmbeddingVector.QuantizedData.Scale.get -> float
+Android.App.AppSearch.EmbeddingVector.QuantizedData.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.App.AppSearch.PackageIdentifier.PackageIdentifier(string! packageName, System.Collections.Generic.IList<byte[]!>! multiSignerSha256Certificates) -> void
+Android.App.MemoryBudgetManager.IOnOverBudgetListener.OnOverBudget(long budgetBytes) -> void
+Android.App.MemoryBudgetManager.OverBudgetEventArgs.BudgetBytes.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEventArgs.OverBudgetEventArgs(long budgetBytes) -> void
+Android.OS.HandlerThread.HandlerThread(string? name, int linuxPriority) -> void
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.AllowedNavigationTabs.get -> System.Collections.Generic.ICollection<Java.Lang.Integer!>!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder.SetAllowedNavigationTabs(System.Collections.Generic.ICollection<Java.Lang.Integer!>! allowedNavigationTabs) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder.SetCameraButtonEnabled(bool enabled) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder.SetSearchStatusEventsEnabled(bool searchStatusEventsEnabled) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.IsCameraButtonEnabled.get -> bool
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.IsSearchStatusEventsEnabled.get -> bool
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder.SetNavigationBarVisibleInExpandedMode(bool visible) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder.SetSearchBarVisibleInExpandedMode(bool visible) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.IsNavigationBarVisibleInExpandedMode.get -> bool
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.IsSearchBarVisibleInExpandedMode.get -> bool
+Android.Widget.PhotoPicker.IEmbeddedPhotoPickerClient.OnCameraButtonClicked() -> void
+Android.Widget.PhotoPicker.IEmbeddedPhotoPickerClient.OnNavigationCompleted(int tabId) -> void
+Android.Widget.PhotoPicker.IEmbeddedPhotoPickerClient.OnSearchStatusChanged(bool isSearchEnabled) -> void
+Android.Widget.PhotoPicker.IEmbeddedPhotoPickerSession.NavigateTo(int tabId) -> void
+Android.Widget.PhotoPicker.NavigationTabConstants
+const Android.App.AppSearch.EmbeddingVector.QuantizedData.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.App.AppSearch.EmbeddingVector.QuantizedData.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Health.Connect.HealthConnectManager.ActionShowHealthPermissions = "android.health.connect.action.SHOW_HEALTH_PERMISSIONS" -> string!
+const Android.Manifest.Permission.ReadUpdateEngineLogs = "android.permission.READ_UPDATE_ENGINE_LOGS" -> string!
+const Android.Telecom.TelecomManager.ActionPhoneAccountChanged = "android.telecom.action.PHONE_ACCOUNT_CHANGED" -> string!
+const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabCollections = 1 -> int
+const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabPhotos = 0 -> int
+const Android.Widget.PhotoPicker.NavigationTabConstants.NavTabSearch = 2 -> int
+Java.Lang.Class.GetEnumConstants() -> Java.Lang.Object![]!
+Java.Lang.Class.GetSigners() -> Java.Lang.Object![]!
+override Android.App.AppSearch.EmbeddingVector.QuantizedData.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Widget.PhotoPicker.NavigationTabConstants.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+static Android.App.AppSearch.EmbeddingVector.QuantizedData.Creator.get -> Android.OS.IParcelableCreator!
+static Android.App.AppSearch.EmbeddingVector.QuantizedData.FromUnquantizedValues(float[]! values) -> Android.App.AppSearch.EmbeddingVector.QuantizedData!
+static Android.Icu.Text.DateFormat.BooleanAttribute.ParsePartialMatch.get -> Android.Icu.Text.DateFormat.BooleanAttribute?
 static Android.Runtime.JavaList<T>.FromJniHandle(nint handle, Android.Runtime.JniHandleOwnership transfer, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> System.Collections.Generic.IList<T>?
 static Android.Runtime.JavaList<T>.ToLocalJniHandle(System.Collections.Generic.IList<T>? items, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> nint
 *REMOVED*virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> Android.Locations.GnssNavigationStatus
+static Android.Systems.Os.Posix_fadvise(Java.IO.FileDescriptor! fd, long offset, long length, int advice) -> void
+static Android.Systems.OsConstants.PosixFadvDontneed.get -> int
+static Android.Systems.OsConstants.PosixFadvNoreuse.get -> int
+static Android.Systems.OsConstants.PosixFadvNormal.get -> int
+static Android.Systems.OsConstants.PosixFadvRandom.get -> int
+static Android.Systems.OsConstants.PosixFadvSequential.get -> int
+static Android.Systems.OsConstants.PosixFadvWillneed.get -> int
+static Android.Text.Layout.Alignment.AlignLeft.get -> Android.Text.Layout.Alignment?
+static Android.Text.Layout.Alignment.AlignRight.get -> Android.Text.Layout.Alignment?
+static Android.Text.TextUtils.TruncateAt.EndSmall.get -> Android.Text.TextUtils.TruncateAt?
+static Java.Lang.Character.ToChars(int codePoint) -> char[]!
+virtual Android.App.AppSearch.PackageIdentifier.MultiSignerSha256Certificates.get -> System.Collections.Generic.IList<byte[]!>!
+virtual Android.Hardware.Camera2.CaptureResult.Close() -> void
 virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> void
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.ExcludeUsages.get -> Android.Media.AudioUsageKind
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.MatchingUsages.get -> Android.Media.AudioUsageKind
@@ -6018,6 +6089,11 @@ static unsafe Android.Runtime.JNIEnv.InvokeConstructor(nint instance, System.Rea
 *REMOVED*override Org.XmlPull.V1.XmlPullParserFactory.ThresholdType.get -> System.Type!
 Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.get -> bool
 Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.set -> void
+virtual Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
+virtual Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
+virtual Android.Views.Animations.Animation.GetTransformation(long currentTimeMs, Android.Views.Animations.Transformation? outTransformation) -> bool
+virtual Android.Views.Animations.Animation.GetTransformation(long currentTimeMs, Android.Views.Animations.Transformation? outTransformation, float scale) -> bool
+virtual Android.Views.ViewGroup.RequestChildRectangleOnScreen(Android.Views.View! child, Android.Graphics.Rect! rectangle, bool immediate, int source) -> bool
 Xamarin.Android.Net.IAndroidAuthenticationModule.Authenticate(string! challenge, Java.Net.HttpURLConnection! request, System.Net.ICredentials! credentials) -> System.Net.Authorization?
 Xamarin.Android.Net.IAndroidAuthenticationModule.PreAuthenticate(Java.Net.HttpURLConnection! request, System.Net.ICredentials! credentials) -> System.Net.Authorization?
 Java.Interop.JavaPeerCallbackFormatAttribute
@@ -6608,10 +6684,7 @@ Android.App.MemoryBudgetManager
 Android.App.MemoryBudgetManager.ClearPackageBudget() -> void
 Android.App.MemoryBudgetManager.ClearProcessBudget() -> void
 Android.App.MemoryBudgetManager.IOnOverBudgetListener
-Android.App.MemoryBudgetManager.IOnOverBudgetListener.OnOverBudget(long budget) -> void
 Android.App.MemoryBudgetManager.OverBudgetEventArgs
-Android.App.MemoryBudgetManager.OverBudgetEventArgs.Budget.get -> long
-Android.App.MemoryBudgetManager.OverBudgetEventArgs.OverBudgetEventArgs(long budget) -> void
 Android.App.MemoryBudgetManager.PackageBudgetBytes.get -> long
 Android.App.MemoryBudgetManager.PackageBudgetBytes.set -> void
 Android.App.MemoryBudgetManager.PackageCurrentUsageBytes.get -> long
