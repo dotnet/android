@@ -22,8 +22,8 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 
 		static JavaTypeReference JavaTypeNameToReference (this JavaApi api, JavaTypeName tn, params JavaTypeParameters?[] contextTypeParameters)
 		{
-			var tp = contextTypeParameters.Where (tps => tps != null)
-				.SelectMany (tps => tps!.TypeParameters)
+			var tp = contextTypeParameters.OfType<JavaTypeParameters> ()
+				.SelectMany (tps => tps.TypeParameters)
 				.FirstOrDefault (xp => xp.Name == tn.DottedName);
 			if (tp != null)
 				return new JavaTypeReference (tp, tn.ArrayPart);

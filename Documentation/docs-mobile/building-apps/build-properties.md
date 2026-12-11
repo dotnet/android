@@ -1132,6 +1132,26 @@ The default value is `aab;apk` when `$(Optimize)` is `true`.
 Using `apk` for debugging is faster, but `aab` is also supported
 with fast deployment if needed (for example, when testing asset packs).
 
+## AndroidPackageNativeDebugSymbols
+
+Controls whether Android App Bundles (`.aab`) include separate native debug
+symbols for Google Play. It does not change APKs, managed PDBs, or R8 mappings.
+
+- An unset or empty value enables symbol packaging for NativeAOT but not for CoreCLR.
+- NativeAOT includes separate symbols for the app's native library when the
+  build generates them. Set the property to `false` to omit them.
+- For a CoreCLR bundle that embeds the
+  app's assemblies, set the property to `true` to include symbols for
+  `libcoreclr.so`, `libclrjit.so` (when packaged), and the .NET for Android host
+  (`libmonodroid.so`). This does not collect symbols for third-party libraries.
+
+For CoreCLR, add [`dotnet-symbol`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-symbol)
+to the app repository's local tool manifest with `dotnet tool install dotnet-symbol`.
+Run `dotnet tool restore` before building from a fresh checkout. The build
+downloads missing CoreCLR and JIT symbols from the Microsoft symbol server.
+Subsequent builds can reuse matching symbols from the intermediate output
+directory. If the build cannot find matching symbols, it reports [XA3009](../messages/xa3009.md).
+
 ## AndroidPackageNamingPolicy
 
 An enum-style property for
