@@ -1583,13 +1583,6 @@ When `true` (the default), design-time builds use managed designer assembly
 generation on all platforms. When `false`, run a normal build to generate or
 refresh `Resource.designer.cs`; design-time builds do not regenerate it.
 
-## AndroidUseNegotiateAuthentication
-
-A boolean property that enables support for NTLMv2/Negotiate authentication in
-`AndroidMessageHandler`.  The default value is False.
-
-Added in .NET 7.
-
 ## AndroidUseSharedRuntime
 
 This property is obsolete and should not be used.
