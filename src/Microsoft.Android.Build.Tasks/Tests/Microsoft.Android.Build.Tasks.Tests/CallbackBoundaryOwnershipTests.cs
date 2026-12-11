@@ -136,7 +136,7 @@ public class CallbackBoundaryOwnershipTests
 		Assert.AreEqual (managedType, target.ReturnType.FullName);
 		Assert.AreEqual (managedType, target.Parameters [2].ParameterType.FullName);
 		var helper = Calls (forwarder).OfType<GenericInstanceMethod> ().Single (m => m.Name == "SafeInvokeFunc");
-		CollectionAssert.AreEqual (new [] { managedType, managedType }, helper.GenericArguments.Select (a => a.FullName).ToArray ());
+		Assert.AreSequenceEqual (new [] { managedType, managedType }, helper.GenericArguments.Select (a => a.FullName).ToArray ());
 		var pointer = (FunctionPointerType) helper.ElementMethod.Parameters [^1].ParameterType;
 		Assert.AreEqual (MethodCallingConvention.Default, pointer.CallingConvention);
 		Assert.AreEqual (3, pointer.Parameters.Count);
@@ -159,8 +159,8 @@ public class CallbackBoundaryOwnershipTests
 		using var stream = Emit (peer);
 		using var assembly = AssemblyDefinition.ReadAssembly (stream);
 		var forwarder = assembly.MainModule.Types.SelectMany (t => t.Methods).Single (m => m.Name == "n_Invoke_uco_0");
-		CollectionAssert.AreEquivalent (new [] { ExceptionHandlerType.Catch, ExceptionHandlerType.Finally },
-			forwarder.Body.ExceptionHandlers.Select (h => h.HandlerType).ToArray ());
+		Assert.AreSequenceEqual (new [] { ExceptionHandlerType.Catch, ExceptionHandlerType.Finally },
+			forwarder.Body.ExceptionHandlers.Select (h => h.HandlerType).ToArray (), SequenceOrder.InAnyOrder);
 		foreach (var name in new [] { "BeginMarshalMethod", "OnUserUnhandledException", "EndMarshalMethod", "n_Invoke" })
 			Assert.AreEqual (1, Calls (forwarder).Count (m => m.Name == name));
 		Assert.IsTrue (forwarder.CustomAttributes.Any (a => a.AttributeType.Name == "DebuggerDisableUserUnhandledExceptionsAttribute"));
@@ -173,7 +173,7 @@ public class CallbackBoundaryOwnershipTests
 		var generator = new TypeMapAssemblyGenerator (new Version (11, 0));
 		var raw = generator.CreateModel (ScanFixture ("raw"), "_BoundaryFixture.TypeMap");
 		var inline = generator.CreateModel (ScanFixture ("inline"), "_BoundaryFixture.TypeMap");
-		CollectionAssert.AreNotEqual (generator.ComputeFingerprints (raw, false, true).Content, generator.ComputeFingerprints (inline, false, true).Content);
+		Assert.AreNotSequenceEqual (generator.ComputeFingerprints (raw, false, true).Content, generator.ComputeFingerprints (inline, false, true).Content);
 	}
 
 	[TestMethod]
@@ -230,7 +230,7 @@ public class CallbackBoundaryOwnershipTests
 		using var inline = CreateFixture ("inline");
 		using var left = new PEReader (helper);
 		using var right = new PEReader (inline);
-		CollectionAssert.AreEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata ().ToArray (),
+		Assert.AreSequenceEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata ().ToArray (),
 			AssemblyIndex.Create (right, "BoundaryFixture").GetCallbackMetadata ().ToArray ());
 	}
 

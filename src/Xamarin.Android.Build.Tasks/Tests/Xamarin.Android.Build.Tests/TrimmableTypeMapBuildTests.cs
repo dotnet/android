@@ -1215,7 +1215,7 @@ namespace Xamarin.Android.Build.Tests {
 			proj.Touch ("BoundaryRunnable.cs");
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
 			builder.Output.AssertTargetIsNotSkipped ("_GenerateTrimmableTypeMap");
-			CollectionAssert.AreNotEqual (initial, File.ReadAllBytes (typemap), "Body-only ownership changes must alter emitted forwarding IL.");
+			Assert.AreNotSequenceEqual (initial, File.ReadAllBytes (typemap), "Body-only ownership changes must alter emitted forwarding IL.");
 			using var assembly = AssemblyDefinition.ReadAssembly (typemap);
 			var wrapper = assembly.MainModule.Types.SelectMany (t => t.Methods)
 				.Single (m => m.Body?.Instructions.Any (i => i.Operand is MethodReference target && target.Name == "n_Run") == true);
