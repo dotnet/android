@@ -59,6 +59,8 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	public bool DefaultInitScript { get; set; } = true;
 	public string? AndroidSdkDirectory { get; set; }
 	public string? JavaSdkDirectory { get; set; }
+	public string? ProjectAssetsLockFile { get; set; }
+	public string? TargetFramework { get; set; }
 
 	[Output]
 	public ITaskItem []? PreparedProjects { get; set; }
@@ -70,6 +72,14 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	{
 		var projects = new System.Collections.Generic.List<ITaskItem> ();
 		var files = new System.Collections.Generic.List<ITaskItem> ();
+		string [] dependencies = [];
+		if (!string.IsNullOrEmpty (ProjectAssetsLockFile) && !string.IsNullOrEmpty (TargetFramework)) {
+			var finder = NuGetPackageVersionFinder.Create (ProjectAssetsLockFile, Log, TaskEnvironment)
+				?? throw new InvalidDataException ($"Could not read NuGet assets file '{ProjectAssetsLockFile}'.");
+			dependencies = finder.GetArtifactsInTargetFramework (TargetFramework, Log)
+				.Select (artifact => artifact.VersionedArtifactString).Distinct (StringComparer.Ordinal)
+				.OrderBy (artifact => artifact, StringComparer.Ordinal).ToArray ();
+		}
 		string tool = OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew";
 		foreach (var input in Projects) {
 			var project = new TaskItem (input);
@@ -174,6 +184,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
 			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.
+			Write (Path.Combine (output, "nuget-dependencies.txt"), string.Join ("\n", dependencies));
 			Write (Path.Combine (output, "gradle.inputs.cache"), $"""
 				PluginVersion={PluginVersion}
 				KotlinVersion={KotlinVersion}

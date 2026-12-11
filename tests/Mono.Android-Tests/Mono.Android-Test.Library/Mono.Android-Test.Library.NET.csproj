@@ -31,6 +31,7 @@
     <!-- The Kotlin test library uses kotlin-stdlib and kotlinx.coroutines (Flow). -->
     <PackageReference Include="Xamarin.Kotlin.StdLib" Version="$(AndroidGradleKotlinVersion)" />
     <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="$(XamarinKotlinXCoroutinesCorePackageVersion)" />
+    <PackageReference Include="Xamarin.AndroidX.Collection" Version="1.5.0.5" />
   </ItemGroup>
 
   <ItemGroup>

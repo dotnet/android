@@ -95,7 +95,8 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_AndroidPrepareGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' ">
+      Condition=" '@(AndroidGradleProject->Count())' != '0' "
+      DependsOnTargets="ResolvePackageAssets">
     <PropertyGroup>
       <_AndroidGradleDefaultNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(RootNamespace)', '[^A-Za-z0-9_.]', '_').ToLowerInvariant()).gradle</_AndroidGradleDefaultNamespace>
       <_AndroidGradleDefaultNamespace Condition=" '$(ApplicationId)' != '' ">$(ApplicationId).gradle</_AndroidGradleDefaultNamespace>
@@ -113,7 +114,9 @@ in the project directory is an AndroidGradleProject by default.
         InitScriptPath="$(_AGPInitScriptPath)"
         DefaultInitScript="$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)'))"
         AndroidSdkDirectory="$(AndroidSdkDirectory)"
-        JavaSdkDirectory="$(JavaSdkDirectory)">
+        JavaSdkDirectory="$(JavaSdkDirectory)"
+        ProjectAssetsLockFile="$(ProjectAssetsFile)"
+        TargetFramework="$(TargetFramework)">
       <Output TaskParameter="PreparedProjects" ItemName="_AndroidPreparedGradleProjects" />
       <Output TaskParameter="GeneratedFiles" ItemName="_AndroidGradleGeneratedFiles" />
     </PrepareAndroidGradleProjects>
@@ -215,6 +218,7 @@ in the project directory is an AndroidGradleProject by default.
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
         SyntheticModule="%(_AndroidGradleProjectsToRun._AndroidGradleSyntheticModule)"
         ResolveDependencies="%(_AndroidGradleProjectsToRun.ResolveDependencies)"
+        NuGetDependenciesFile="%(_AndroidGradleProjectsToRun.OutputPath)nuget-dependencies.txt"
         Daemon="$(AndroidGradleDaemon)" />
     <!-- Results that did not change keep their old timestamp. Touch them so the target is up to date. -->
     <Touch Files="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json')" />

@@ -375,6 +375,23 @@ public class AndroidGradleTargetsTests : BaseTest
 			"Resources", "net.android.init.gradle.kts");
 		string intermediate = Path.Combine (directory, "obj") + Path.DirectorySeparatorChar;
 		string project = Path.Combine (directory, "gradle.proj");
+		string packages = Path.Combine (directory, "packages");
+		string nuspec = Path.Combine (packages, "example", "1.0", "example.nuspec");
+		Directory.CreateDirectory (Path.GetDirectoryName (nuspec) ?? throw new InvalidOperationException ());
+		WriteNuspec ("1.0");
+		File.WriteAllText (Path.Combine (directory, "project.assets.json"), $$"""
+			{
+			  "targets": {
+			    "net12.0-android37.0": { "Example/1.0": { "type": "package" } },
+			    "net11.0": { "Example/2.0": { "type": "package" } }
+			  },
+			  "libraries": {
+			    "Example/1.0": { "path": "example/1.0", "files": [ "example.nuspec" ] },
+			    "Example/2.0": { "path": "example/2.0", "files": [ "example.nuspec" ] }
+			  },
+			  "packageFolders": { {{JsonSerializer.Serialize (packages)}}: {} }
+			}
+			""");
 		// Paths come from $(MSBuildProjectDirectory), as in real projects, so MSBuild keeps special characters escaped.
 		new XDocument (
 			new XElement ("Project",
@@ -388,6 +405,8 @@ public class AndroidGradleTargetsTests : BaseTest
 					new XElement ("AndroidGradlePluginVersion", "9.5.1"),
 					new XElement ("AndroidGradleKotlinVersion", "2.4.21"),
 					new XElement ("AndroidGradleDaemon", "false"),
+					new XElement ("ProjectAssetsFile", "$(MSBuildProjectDirectory)/project.assets.json"),
+					new XElement ("TargetFramework", "net12.0-android37.0"),
 					new XElement ("IntermediateOutputPath", "obj/"),
 					new XElement ("BaseIntermediateOutputPath", "obj/"),
 					new XElement ("OutputPath", "bin/"),
@@ -401,6 +420,7 @@ public class AndroidGradleTargetsTests : BaseTest
 				new XElement ("PropertyGroup", new XElement ("_AGPInitScriptTemplate", initTemplate)),
 				new XElement ("Target", new XAttribute ("Name", "_SetupMSBuildAllProjects")),
 				new XElement ("Target", new XAttribute ("Name", "_MavenRestore")),
+				new XElement ("Target", new XAttribute ("Name", "ResolvePackageAssets")),
 				// Mirrors AndroidPrepareForBuild, which resolves the SDK/JDK only during Build.
 				new XElement ("Target", new XAttribute ("Name", "AndroidPrepareForBuild"),
 					new XElement ("PropertyGroup",
@@ -434,6 +454,8 @@ public class AndroidGradleTargetsTests : BaseTest
 			"-v:normal", "-nr:false", "-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288");
 		Assert.AreEqual (0, changed.ExitCode, changed.Output + changed.Error);
 		AssertInvocationCount (2);
+		var dependencyFile = Directory.GetFiles (intermediate, "nuget-dependencies.txt", SearchOption.AllDirectories).Single ();
+		Assert.AreEqual ("com.example:dependency:1.0", File.ReadAllText (dependencyFile));
 
 		if (synthetic) {
 			RunBuild (2);
@@ -453,6 +475,20 @@ public class AndroidGradleTargetsTests : BaseTest
 			Directory.CreateDirectory (drawable);
 			File.WriteAllBytes (Path.Combine (drawable, "logo.png"), [0x89, 0x50, 0x4E, 0x47]);
 			RunBuild (6);
+		}
+
+		WriteNuspec ("2.0");
+		RunBuild (synthetic ? 7 : 3);
+		Assert.AreEqual ("com.example:dependency:2.0", File.ReadAllText (dependencyFile));
+		// Deleting the last coordinate must also invalidate Gradle's previous result.
+		WriteNuspec ("");
+		RunBuild (synthetic ? 8 : 4);
+		Assert.AreEqual ("", File.ReadAllText (dependencyFile));
+		RunBuild (synthetic ? 8 : 4);
+
+		void WriteNuspec (string version)
+		{
+			File.WriteAllText (nuspec, $"<package><metadata><tags>{(version.Length == 0 ? "" : $"artifact_versioned=com.example:dependency:{version}")}</tags></metadata></package>");
 		}
 
 		void RunBuild (int expected)
@@ -489,6 +525,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			Assert.Contains ("--console=plain", args);
 			Assert.Contains ("--no-daemon", args);
 			Assert.Contains ("--init-script", args);
+			Assert.IsTrue (args.Any (a => a.StartsWith ("-PnetAndroidNuGetDependencies=", StringComparison.Ordinal) && a.EndsWith ("nuget-dependencies.txt", StringComparison.Ordinal)));
 			Assert.IsTrue (args.Any (a => a.Replace ('\\', '/') == initScript.Replace ('\\', '/')), string.Join ("\n", args));
 			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
 			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);

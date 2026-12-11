@@ -235,6 +235,15 @@ The following MSBuild metadata are supported:
 
 This build action was introduced in .NET 9.
 
+For .NET 12 and later, Maven coordinates recorded in the tags of resolved
+NuGet packages, including transitive packages, are added to Gradle as
+`compileOnly` dependencies. Kotlin and Java sources can use these libraries
+without repeating their coordinates in `build.gradle.kts`. The .NET build
+packages the libraries from NuGet; Gradle does not package a second copy.
+Explicit Gradle dependency versions take precedence over the NuGet defaults
+on the compilation classpath, including per-variant declarations. Gradle
+uses the project's configured Maven repositories to resolve dependencies.
+
 ## AndroidJavaLibrary
 
 Files with a Build action of `AndroidJavaLibrary` are Java

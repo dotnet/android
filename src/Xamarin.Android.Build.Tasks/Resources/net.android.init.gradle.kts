@@ -14,8 +14,35 @@ import org.gradle.api.attributes.Category
  */
 gradle.projectsLoaded {
 	val properties = gradle.startParameter.projectProperties
+	val nugetDependencies = properties["netAndroidNuGetDependencies"]?.let { java.io.File(it).readLines().filter { it.isNotBlank() } }.orEmpty()
 	rootProject.allprojects {
 		val target = this
+		fun configureNuGetDependencies() {
+			val defaults = nugetDependencies.map { dependencies.add("compileOnly", it) }
+			val compileOnly = configurations.getByName("compileOnly")
+			val nugetCoordinates = nugetDependencies.flatMap {
+				val parts = it.split(':', limit = 4)
+				val group = parts [0]
+				val module = parts [1]
+				val version = parts [2]
+				listOf("$group:$module:$version", "$group:$module-android:$version", "$group:$module-jvm:$version")
+			}.toSet()
+			configurations.configureEach {
+				val configuration = this
+				resolutionStrategy.eachDependency {
+					// Rewrite only injected defaults on compile classpaths; leave runtime and transitive requests unchanged.
+					if (compileOnly in configuration.hierarchy && "${requested.group}:${requested.name}:${requested.version}" in nugetCoordinates) {
+						configuration.allDependencies.firstOrNull { dependency ->
+							defaults.none { it === dependency } && dependency.group == requested.group &&
+								(dependency.name == requested.name ||
+									dependency.name == "${requested.name}-android" || dependency.name == "${requested.name}-jvm" ||
+									requested.name == "${dependency.name}-android" || requested.name == "${dependency.name}-jvm") &&
+								!dependency.version.isNullOrEmpty()
+						}?.version?.let { useVersion(it) }
+					}
+				}
+			}
+		}
 		fun configureAndroidDefaults(extensionName: String, pluginClassLoader: ClassLoader) {
 			// Init scripts do not have AGP on their compile classpath. Configure its public
 			// extension API through the plugin classloader, before the user's script.
@@ -45,9 +72,11 @@ gradle.projectsLoaded {
 		}
 		plugins.withId("com.android.library") {
 			configureAndroidDefaults("LibraryExtension", target.plugins.getPlugin("com.android.library").javaClass.classLoader)
+			configureNuGetDependencies()
 		}
 		plugins.withId("com.android.application") {
 			configureAndroidDefaults("ApplicationExtension", target.plugins.getPlugin("com.android.application").javaClass.classLoader)
+			configureNuGetDependencies()
 		}
 		properties["netAndroidBuildDirOverride"]?.let { buildDir ->
 			// Register before AGP's afterEvaluate callbacks, but run after the project script.
