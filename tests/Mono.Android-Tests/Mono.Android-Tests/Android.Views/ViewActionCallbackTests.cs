@@ -135,37 +135,63 @@ namespace Xamarin.Android.RuntimeTests {
 			Assert.AreEqual (0, callback.Pending.Count);
 		}
 
-		static async Task WithActivity (Action<ViewGroup> test, CancellationToken cancellationToken)
+		static ViewActionCallbackActivity activity;
+
+		// Launching an activity takes most of each test's time, so the tests share one
+		// and each attaches its views to a fresh container.
+		[ClassInitialize]
+		public static async Task StartActivity (TestContext context)
 		{
 			var ready = new TaskCompletionSource<ViewActionCallbackActivity> (TaskCreationOptions.RunContinuationsAsynchronously);
+			ViewActionCallbackActivity.Ready = a => ready.TrySetResult (a);
+			try {
+				using var intent = new Intent (Application.Context, typeof (ViewActionCallbackActivity));
+				intent.AddFlags (ActivityFlags.NewTask);
+				Application.Context.StartActivity (intent);
+				activity = await ready.Task.WaitAsync (TimeSpan.FromMinutes (1), context.CancellationToken);
+			} finally {
+				ViewActionCallbackActivity.Ready = null;
+			}
+		}
+
+		[ClassCleanup]
+		public static async Task FinishActivity ()
+		{
+			var finishing = activity;
+			activity = null;
+			if (finishing != null)
+				await OnMainThread (finishing.Finish, CancellationToken.None);
+		}
+
+		static async Task WithActivity (Action<ViewGroup> test, CancellationToken cancellationToken)
+		{
+			Assert.IsNotNull (activity, "The shared activity was not started.");
 			var handlerDone = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
 			var animationDone = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
-			ViewActionCallbackActivity.Ready = a => ready.TrySetResult (a);
-			using var intent = new Intent (Application.Context, typeof (ViewActionCallbackActivity));
-			intent.AddFlags (ActivityFlags.NewTask);
-			ViewActionCallbackActivity activity = null;
+			ViewGroup content = null;
 			Java.Lang.Runnable animationSentinel = null;
 			try {
-				Application.Context.StartActivity (intent);
-				activity = await ready.Task.WaitAsync (cancellationToken);
 				await OnMainThread (() => {
-					Assert.IsTrue (activity.Content.IsAttachedToWindow);
-					test (activity.Content);
-					Assert.IsTrue (activity.Content.Post (() => handlerDone.TrySetResult ()));
+					content = new FrameLayout (activity);
+					activity.Content.AddView (content);
+					Assert.IsTrue (content.IsAttachedToWindow);
+					test (content);
+					Assert.IsTrue (content.Post (() => handlerDone.TrySetResult ()));
 					animationSentinel = new Java.Lang.Runnable (() => animationDone.TrySetResult ());
-					activity.Content.PostOnAnimation (animationSentinel);
+					content.PostOnAnimation (animationSentinel);
 				}, cancellationToken);
 				await Task.WhenAll (handlerDone.Task, animationDone.Task).WaitAsync (cancellationToken);
 			} finally {
-				ViewActionCallbackActivity.Ready = null;
-				if (activity != null)
-					await OnMainThread (() => {
-						if (animationSentinel != null) {
-							activity.Content.RemoveCallbacks (animationSentinel);
-							animationSentinel.Dispose ();
-						}
-						activity.Finish ();
-					}, CancellationToken.None);
+				await OnMainThread (() => {
+					if (animationSentinel != null) {
+						content.RemoveCallbacks (animationSentinel);
+						animationSentinel.Dispose ();
+					}
+					if (content != null) {
+						activity.Content.RemoveView (content);
+						content.Dispose ();
+					}
+				}, CancellationToken.None);
 			}
 		}
 

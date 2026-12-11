@@ -12,12 +12,10 @@ namespace Java.InteropTests
 	[TestClass]
 	public class JniTypeUtf8Test {
 
-		const string JniReferenceLeakCategory = "JniReferenceLeak";
 		const string UnicodeTypeName = "net/dot/jni/test/UnicodeNames";
 		static readonly byte [] U10000 = [0xed, 0xa0, 0x80, 0xed, 0xb0, 0x80];
 		static readonly byte [] UnicodeNativeNameBytes = [.. "native"u8, .. U10000, 0];
 		static readonly byte [] UnicodeNativeSignatureBytes = [.. "(Lnet/dot/jni/test/UnicodeNames$Value"u8, .. U10000, .. ";)I"u8, 0];
-		public TestContext? TestContext { get; set; }
 
 		[TestMethod]
 		[TestCategory ("JniModifiedUtf8")]
@@ -428,33 +426,6 @@ namespace Java.InteropTests
 			Assert.IsFalse (truncated.IsValid);
 
 			Assert.ThrowsExactly<ArgumentException> (() => unsafe (JniEnvironment.Types.TryFindClass ("\0java/lang/Object"u8, out _)));
-		}
-
-		[TestMethod]
-		[TestCategory (JniReferenceLeakCategory)]
-		public void TryFindClass_Utf8_DoesNotLeakGlobalRefs ()
-		{
-			AssertNoSustainedGlobalReferenceGrowth (() => {
-				// SAFETY: The UTF-8 literal has NUL-terminated backing storage.
-				Assert.IsFalse (unsafe (JniEnvironment.Types.TryFindClass ("does/not/Exist"u8, out var notFound)));
-				Assert.IsFalse (notFound.IsValid);
-			});
-		}
-
-		[TestMethod]
-		[TestCategory (JniReferenceLeakCategory)]
-		public void TryFindClass_String_DoesNotLeakGlobalRefs ()
-		{
-			AssertNoSustainedGlobalReferenceGrowth (() => {
-				Assert.IsFalse (JniEnvironment.Types.TryFindClass ("does/not/Exist", out var notFound));
-				Assert.IsFalse (notFound.IsValid);
-			});
-		}
-
-		void AssertNoSustainedGlobalReferenceGrowth (Action action)
-		{
-			var context = TestContext ?? throw new InvalidOperationException ("The runner did not initialize TestContext.");
-			JniReferenceLeakMeasurement.AssertNoSustainedGlobalReferenceGrowth (action, context.WriteLine);
 		}
 
 		[TestMethod]

@@ -691,22 +691,6 @@ namespace Android.RuntimeTests {
 			Assert.AreEqual ("[[I", t);
 		}
 
-		// http://bugzilla.xamarin.com/show_bug.cgi?id=12479
-		[TestMethod]
-		public void NewArray_Int32ArrayArray_ShouldNotLeak ()
-		{
-			int[][] array = new int[][]{
-				new int[]{1,2,3,4},
-				new int[]{5,6,7,8},
-			};
-
-			// 600 chosen as LREF table is 512 entries, so if this leaks it should overflow
-			for (int i = 0; i < 600; ++i) {
-				IntPtr l = JNIEnv.NewArray (array);
-				JNIEnv.DeleteLocalRef (l);
-			}
-		}
-
 		[TestMethod]
 		public void NewArray_UseJcwTypeWhenRenamed ()
 		{

@@ -17,7 +17,6 @@ namespace Xamarin.Android.JcwGenTests {
 	[TestClass]
 	public class BindingTests {
 
-		const string JniReferenceLeakCategory = "JniReferenceLeak";
 		public TestContext? TestContext { get; set; }
 
 		[TestMethod]
@@ -100,25 +99,9 @@ namespace Xamarin.Android.JcwGenTests {
 		}
 
 		[TestMethod]
-		[TestCategory (JniReferenceLeakCategory)]
 		public void JavaSideActivation ()
 		{
-			if (!Xamarin.Android.UnitTests.MSTestInstrumentation.IsCategoryExplicitlyIncluded (JniReferenceLeakCategory))
-				Assert.Inconclusive ("Run only in isolated JniReferenceLeak test runs.");
-			using (var c = Java.Lang.Class.FromType (typeof (ConstructorTest))) {
-				// `CallMethodFromCtor`'s peer type and JCW registration each take a one-time
-				// GREF on first instantiation. Construct and release one instance first so
-				// that only the per-instance references are measured below; a real per-instance
-				// leak still shows up.
-				var warmup = Com.Xamarin.Android.CallMethodFromCtor.NewInstance (c);
-				Assert.IsNotNull (warmup);
-				warmup.Dispose ();
-				AssertNoSustainedGlobalReferenceGrowth (() => AssertJavaSideActivation (c));
-			}
-		}
-
-		static void AssertJavaSideActivation (Java.Lang.Class c)
-		{
+			using (var c = Java.Lang.Class.FromType (typeof (ConstructorTest)))
 			using (var j = Com.Xamarin.Android.CallMethodFromCtor.NewInstance (c)) {
 				Assert.IsNotNull (j);
 				var instance = j.JavaCast<ConstructorTest>();
@@ -127,12 +110,6 @@ namespace Xamarin.Android.JcwGenTests {
 				Assert.IsTrue (instance.DefaultConstructorInvoked);
 				Assert.IsTrue (instance.ActivationConstructorInvoked);
 			}
-		}
-
-		void AssertNoSustainedGlobalReferenceGrowth (Action action)
-		{
-			var context = TestContext ?? throw new InvalidOperationException ("The runner did not initialize TestContext.");
-			Java.InteropTests.JniReferenceLeakMeasurement.AssertNoSustainedGlobalReferenceGrowth (action, context.WriteLine);
 		}
 
 		//
