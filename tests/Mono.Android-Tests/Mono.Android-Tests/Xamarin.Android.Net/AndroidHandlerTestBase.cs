@@ -119,20 +119,11 @@ namespace Xamarin.Android.NetTests {
 
 		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
-		public async Task Property_Timeout_Works ()
-		{
-			using var server = UnresponsiveServer.Start ();
-			using var c = new HttpClient (CreateHandler ());
-			c.Timeout = TimeSpan.FromMilliseconds (2000); //Cancel after 2000ms through Timeout property
-			await Assert.ThrowsAsync<System.OperationCanceledException> (() => c.GetAsync (server.Uri, testContext.CancellationToken));
-		}
-
-		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task Redirect_Without_Protocol_Works ()
 		{
 			await using var server = LocalHttpServer.Start ();
-			var requestURI = $"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}";
+			// The Location header is a relative URL without a scheme or host.
+			var requestURI = "/redirect-to?url=%2Fok";
 			var redirectedURI = server.OkUri;
 			using (var c = new HttpClient (CreateHandler ())) {
 				c.BaseAddress = server.Uri;

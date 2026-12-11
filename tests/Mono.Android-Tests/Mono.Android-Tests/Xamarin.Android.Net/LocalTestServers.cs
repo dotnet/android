@@ -266,6 +266,8 @@ namespace Xamarin.Android.NetTests {
 					return WriteCompressedStringAsync (stream, "gzip", "{ \"gzipped\": true }", "application/json");
 				case "/ok":
 					return WriteStringAsync (stream, "OK", "text/plain");
+				case "/echo-target":
+					return WriteStringAsync (stream, request.Target, "text/plain");
 				case "/head":
 					return HandleHead (stream, request);
 				case "/post":
@@ -380,6 +382,7 @@ namespace Xamarin.Android.NetTests {
 			public LocalHttpRequest (string method, string target, string body)
 			{
 				Method = method;
+				Target = target;
 				Body = body;
 
 				int queryIndex = target.IndexOf ('?');
@@ -394,6 +397,7 @@ namespace Xamarin.Android.NetTests {
 
 			public string Method { get; }
 			public string Path { get; }
+			public string Target { get; }
 			public string Body { get; }
 			public Dictionary<string, string> Query { get; }
 
