@@ -23,5 +23,12 @@ namespace Java.InteropTests {
 			Assert.AreEqual (6, CompanionCounter.Twice (3));
 			Assert.AreEqual (42, NamedCompanionCounter.Make ());
 		}
+
+		[TestMethod]
+		[TestCategory ("GradleNuGet")]
+		public void GradleNuGetDependency ()
+		{
+			Assert.AreEqual ("NuGet", NamedCompanionCounter.NugetDependency ());
+		}
 	}
 }

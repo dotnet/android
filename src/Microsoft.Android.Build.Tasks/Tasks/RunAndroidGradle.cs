@@ -37,6 +37,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string? CompileSdk { get; set; }
 	public string? MinSdk { get; set; }
 	public string? SyntheticModule { get; set; }
+	public string? NuGetDependenciesFile { get; set; }
 
 	/// <summary>
 	/// When set, a successful Gradle run writes this file with the .aar and .apk files
@@ -79,6 +80,8 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidAssembleTask", GradleTask);
 			AddProperty ("netAndroidResolveDependencies", ResolveDependencies ? "true" : "false");
 			AddProperty ("netAndroidDependencyManifest", dependencyManifest);
+			if (!string.IsNullOrEmpty (NuGetDependenciesFile))
+				AddProperty ("netAndroidNuGetDependencies", TaskEnvironment.GetAbsolutePath (NuGetDependenciesFile).Value);
 		}
 		string wrapper = TaskEnvironment.GetAbsolutePath (WrapperPath);
 		if (OperatingSystem.IsWindows ()) {

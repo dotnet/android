@@ -381,6 +381,7 @@ partial class MicrosoftNuGetPackageFinder
 public partial class NuGetPackageVersionFinder
 {
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
+	readonly Dictionary<string, string []> target_libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
 	readonly TaskEnvironment taskEnvironment;
 
@@ -390,6 +391,12 @@ public partial class NuGetPackageVersionFinder
 	NuGetPackageVersionFinder (JsonElement lockFile, TaskEnvironment taskEnvironment)
 	{
 		this.taskEnvironment = taskEnvironment;
+		if (lockFile.TryGetProperty ("targets", out var targets)) {
+			foreach (var target in targets.EnumerateObject ())
+				target_libraries.Add (target.Name, target.Value.EnumerateObject ()
+					.Where (entry => entry.Value.GetProperty ("type").GetString () == "package")
+					.Select (entry => entry.Name).ToArray ());
+		}
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
 			? folders.EnumerateObject ().Select (folder => folder.Name).ToArray ()
 			: [];
@@ -465,6 +472,19 @@ public partial class NuGetPackageVersionFinder
 		foreach (var path in package_folders)
 			AddArtifactsFromNuspec (artifacts, path, package);
 
+		return artifacts;
+	}
+
+	public List<Artifact> GetArtifactsInTargetFramework (string targetFramework, TaskLoggingHelper log)
+	{
+		if (!target_libraries.TryGetValue (targetFramework, out var packages))
+			throw new InvalidDataException ($"Missing target '{targetFramework}' in NuGet assets file.");
+
+		var artifacts = new List<Artifact> ();
+		foreach (var package in packages) {
+			var separator = package.LastIndexOf ('/');
+			artifacts.AddRange (GetArtifactsInNugetPackage (package.Substring (0, separator), package.Substring (separator + 1), log));
+		}
 		return artifacts;
 	}
 

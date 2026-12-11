@@ -425,23 +425,33 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (false)]
 		public void AutoImportBuildGradleKts (bool bind)
 		{
+			var gradle = new BuildItem.NoActionResource ("build.gradle.kts") {
+				TextContent = () => """plugins { id("com.android.library") }""",
+			};
 			var kotlin = new BuildItem.NoActionResource ("src/main/kotlin/example/KotlinGreeting.kt") {
 				TextContent = () => """
 					package example
 					object KotlinGreeting {
-					    @JvmStatic fun greet(): String = "Hello"
+					    @JvmStatic fun greet(): String {
+					        val map = androidx.collection.ArrayMap<String, String>()
+					        map["source"] = "NuGet"
+					        return map["source"] ?: error("Missing AndroidX value")
+					    }
 					}
 					""",
 			};
 			var proj = new XamarinAndroidApplicationProject {
 				OtherBuildItems = {
-					new BuildItem.NoActionResource ("build.gradle.kts") {
-						TextContent = () => """plugins { id("com.android.library") }""",
-					},
+					gradle,
 					kotlin,
 				},
 			};
 			proj.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			var collection = new Package { Id = "Xamarin.AndroidX.Collection", Version = "1.5.0.4" };
+			proj.PackageReferences.Add (collection);
+			// Keep transitive Maven versions fixed while changing only the collection NuGet revision.
+			proj.PackageReferences.Add (new Package { Id = "Xamarin.Kotlin.StdLib", Version = "2.4.21" });
+			proj.PackageReferences.Add (new Package { Id = "Xamarin.AndroidX.Annotation", Version = "1.9.1.7" });
 			// Test projects set EnableDefaultItems=false.
 			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
 			proj.SetProperty ("AndroidBindGradleSources", bind.ToString ());
@@ -470,6 +480,13 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("CoreCompile"), "The C# change must compile.");
 			string dexFile = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/KotlinGreeting;", dexFile, AndroidSdkPath), "The Gradle output must stay in the app.");
+			Assert.IsTrue (DexUtils.ContainsClass ("Landroidx/collection/ArrayMap;", dexFile, AndroidSdkPath), "NuGet must package the AndroidX runtime dependency.");
+
+			// A NuGet-only package revision does not change the Maven coordinates.
+			collection.Version = "1.5.0.5";
+			builder.BuildLogFile = "nuget-revision.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "An unchanged Maven dependency list must not run Gradle.");
 
 			// A Kotlin change runs Gradle.
 			kotlin.TextContent = () => """
@@ -479,6 +496,33 @@ namespace Xamarin.Android.Build.Tests
 				}
 				""";
 			proj.Touch ("src/main/kotlin/example/KotlinGreeting.kt");
+			gradle.TextContent = () => $$"""
+				plugins { id("com.android.library") }
+				dependencies {
+				    add("{{(bind ? "implementation" : "releaseImplementation")}}", "androidx.collection:collection:1.4.5")
+				    implementation("androidx.annotation:annotation:1.9.1")
+				    releaseImplementation("androidx.annotation:annotation:1.8.0")
+				}
+				val verifyNuGetDefaults = tasks.register("verifyNuGetDefaults") {
+				    doLast {
+				        val artifacts = configurations.getByName("releaseCompileClasspath").resolvedConfiguration.resolvedArtifacts
+				        val collectionArtifacts = artifacts.filter { it.moduleVersion.id.group == "androidx.collection" }
+				        check(collectionArtifacts.any { it.moduleVersion.id.name == "collection-jvm" }) {
+				            "Expected collection-jvm in releaseCompileClasspath, found: " + collectionArtifacts.map { it.moduleVersion.id }
+				        }
+				        check(collectionArtifacts.all { it.moduleVersion.id.version == "1.4.5" }) {
+				            "Expected androidx.collection artifacts at 1.4.5, found: " + collectionArtifacts.map { it.moduleVersion.id }
+				        }
+				        val runtimeAnnotationArtifacts = configurations.getByName("releaseRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+				            .filter { it.moduleVersion.id.group == "androidx.annotation" }
+				        check(runtimeAnnotationArtifacts.any { it.moduleVersion.id.name == "annotation-jvm" && it.moduleVersion.id.version == "1.9.1" }) {
+				            "Expected runtime androidx.annotation:annotation-jvm at 1.9.1, found: " + runtimeAnnotationArtifacts.map { it.moduleVersion.id }
+				        }
+				    }
+				}
+				tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn(verifyNuGetDefaults) }
+				""";
+			proj.Touch ("build.gradle.kts");
 			builder.BuildLogFile = "build3.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Third build should have succeeded.");
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A Kotlin change must run Gradle.");
