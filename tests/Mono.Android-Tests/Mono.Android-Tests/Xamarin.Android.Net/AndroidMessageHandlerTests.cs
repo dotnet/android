@@ -462,6 +462,27 @@ namespace Xamarin.Android.NetTests
 
 		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task ServerCertificateCustomValidationCallback_ApprovesRequestWithInvalidCertificate ()
+		{
+			bool callbackHasBeenCalled = false;
+			await using var server = LocalHttpsServer.Start ();
+
+			var handler = new AndroidMessageHandler {
+				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
+					callbackHasBeenCalled = true;
+					return true;
+				}
+			};
+
+			var client = new HttpClient (handler);
+			await client.GetStringAsync (server.OkUri, testContext.CancellationToken);
+
+			Assert.IsTrue (callbackHasBeenCalled, "custom validation callback hasn't been called");
+			server.AssertNoUnhandledExceptions ();
+		}
+
+		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task NoServerCertificateCustomValidationCallback_ThrowsWhenThereIsCertificateHostnameMismatch ()
 		{
 			await using var server = LocalHttpsServer.Start ();

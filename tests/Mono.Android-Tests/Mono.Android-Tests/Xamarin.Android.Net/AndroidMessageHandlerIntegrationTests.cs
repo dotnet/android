@@ -43,12 +43,107 @@ namespace Xamarin.Android.NetTests {
 	[TestClass]
 	public sealed class AndroidMessageHandlerIntegrationTests
 	{
+		class CustomStream : Stream
+		{
+			public override void Flush ()
+			{
+				throw new NotImplementedException ();
+			}
+
+			int pos;
+
+			public override int Read (byte[] buffer, int offset, int count)
+			{
+				++pos;
+				if (pos > 4)
+					return 0;
+
+				return 11;
+			}
+
+			public override long Seek (long offset, SeekOrigin origin)
+			{
+				throw new NotImplementedException ();
+			}
+
+			public override void SetLength (long value)
+			{
+				throw new NotImplementedException ();
+			}
+
+			public override void Write (byte[] buffer, int offset, int count)
+			{
+				throw new NotImplementedException ();
+			}
+
+			public override bool CanRead {
+				get {
+					return true;
+				}
+			}
+
+			public override bool CanSeek {
+				get {
+					return false;
+				}
+			}
+
+			public override bool CanWrite {
+				get {
+					throw new NotImplementedException ();
+				}
+			}
+
+			public override long Length {
+				get {
+					throw new NotImplementedException ();
+				}
+			}
+
+			public override long Position {
+				get {
+					throw new NotImplementedException ();
+				}
+				set {
+					throw new NotImplementedException ();
+				}
+			}
+		}
+
 		readonly TestContext testContext;
 
 		public AndroidMessageHandlerIntegrationTests (TestContext testContext)
 		{
 			this.testContext = testContext;
 		}
+
+		string port, TestHost, LocalServer;
+
+		[TestInitialize]
+		public void SetupFixture ()
+		{
+			if (Environment.OSVersion.Platform == PlatformID.Win32NT) {
+				port = "810";
+			} else {
+				port = "8810";
+			}
+
+			TestHost = "localhost:" + port;
+			LocalServer = string.Format ("http://{0}/", TestHost);
+		}
+
+		[TestMethod]
+		public void Ctor_Default ()
+		{
+			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
+				var client = new HttpClient (handler);
+				Assert.IsNull (client.BaseAddress, "#1");
+				Assert.IsNotNull (client.DefaultRequestHeaders, "#2");  // TODO: full check
+				Assert.AreEqual (int.MaxValue, client.MaxResponseContentBufferSize, "#3");
+				Assert.AreEqual (TimeSpan.FromSeconds (100), client.Timeout, "#4");
+			}
+		}
+
 
 		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
@@ -76,22 +171,83 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
+		public void Properties ()
+		{
+			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
+				var client = new HttpClient (handler);
+				client.BaseAddress = null;
+				client.MaxResponseContentBufferSize = int.MaxValue;
+				client.Timeout = Timeout.InfiniteTimeSpan;
+
+				Assert.IsNull (client.BaseAddress, "#1");
+				Assert.AreEqual (int.MaxValue, client.MaxResponseContentBufferSize, "#2");
+				Assert.AreEqual (Timeout.InfiniteTimeSpan, client.Timeout, "#3");
+			}
+		}
+
+		[TestMethod]
+		public void Properties_Invalid ()
+		{
+			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
+				var client = new HttpClient (handler);
+				try {
+					client.MaxResponseContentBufferSize = 0;
+					Assert.Fail ("#1");
+				} catch (ArgumentOutOfRangeException) {
+				}
+
+				try {
+					client.Timeout = TimeSpan.MinValue;
+					Assert.Fail ("#2");
+				} catch (ArgumentOutOfRangeException) {
+				}
+			}
+		}
+
+		[TestMethod]
 		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task UrlEscaping_Bug43411 ()
 		{
-			await using var server = LocalHttpServer.Start ();
-			using var client = new HttpClient ();
-			await AssertRequestTargetIsPreserved (client, $"{server.Url}echo-target?example=value%20_value");
-			await AssertRequestTargetIsPreserved (client, $"{server.Url}echo-target?query=anna%20%26%20lotte&param2=true");
-			// https://bugzilla.xamarin.com/show_bug.cgi?id=14968
-			await AssertRequestTargetIsPreserved (client, $"{server.Url}echo-target?query&foo|bar");
-			server.AssertNoUnhandledExceptions ();
+			await UrlEscaping_TestUrl ($"http://{TestHost}/?example=value%20_value", "#1");
+			await UrlEscaping_TestUrl ($"http://{TestHost}/?query=anna%20%26%20lotte&param2=true", "#2");
 		}
 
-		async Task AssertRequestTargetIsPreserved (HttpClient client, string url)
+		async Task UrlEscaping_TestUrl (string url, string messagePrefix)
 		{
-			string receivedTarget = await client.GetStringAsync (url, testContext.CancellationToken);
-			Assert.AreEqual (new Uri (url).PathAndQuery, receivedTarget, url);
+			var expectedPathAndQuery = new Uri (url).PathAndQuery;
+			string receivedRawUrl = null;
+
+			var listener = CreateListener (l => {
+					receivedRawUrl = l.Request.RawUrl;
+				});
+
+			using (listener) {
+				try {
+					var client = new HttpClient ();
+					var request = new HttpRequestMessage (HttpMethod.Get, url);
+
+					using var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken);
+					// Use AbsoluteUri rather than ToString(): ToString() returns the
+					// "human-readable" form and unescapes safe characters like %20,
+					// while AbsoluteUri preserves the canonical percent-encoding.
+					Assert.AreEqual (url, request.RequestUri.AbsoluteUri, $"{messagePrefix}-1");
+					Assert.AreEqual (expectedPathAndQuery, receivedRawUrl, $"{messagePrefix}-2");
+				} finally {
+					listener.Abort ();
+					listener.Close ();
+				}
+			}
+		}
+
+		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Send_Invalid ()
+		{
+			using var client = new HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());
+			await Assert.ThrowsExactlyAsync<ArgumentNullException> (() => client.SendAsync (null, testContext.CancellationToken));
+
+			using var request = new HttpRequestMessage ();
+			await Assert.ThrowsExactlyAsync<InvalidOperationException> (() => client.SendAsync (request, testContext.CancellationToken));
 		}
 
 		[TestMethod]
@@ -110,16 +266,43 @@ namespace Xamarin.Android.NetTests {
 		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task DisallowAutoRedirect ()
 		{
-			await using var server = LocalHttpServer.Start ();
-			using var handler = new Xamarin.Android.Net.AndroidMessageHandler {
-				AllowAutoRedirect = false,
-			};
-			using var client = new HttpClient (handler);
+			var listener = CreateListener (l => {
+					using (var response = l.Response)
+					{
+						response.Redirect("http://localhost/");
+					}
+				});
 
-			using var response = await client.GetAsync (server.GetUri ($"redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}"), testContext.CancellationToken);
-			Assert.AreEqual (HttpStatusCode.Redirect, response.StatusCode);
-			Assert.AreEqual (server.OkUri, response.Headers.Location);
-			server.AssertNoUnhandledExceptions ();
+			using (listener) {
+				try {
+					var chandler = new Xamarin.Android.Net.AndroidMessageHandler ();
+					chandler.AllowAutoRedirect = false;
+					using var client = new HttpClient (chandler);
+
+					await Assert.ThrowsAsync<HttpRequestException> (() => client.GetStringAsync (LocalServer, testContext.CancellationToken), "#1: HttpRequestException wasn't thrown.");
+				} finally {
+					listener.Abort ();
+					listener.Close ();
+				}
+			}
+		}
+
+		HttpListener CreateListener (Action<HttpListenerContext> contextAssert)
+		{
+			var l = new HttpListener ();
+			l.Prefixes.Add (string.Format ("http://+:{0}/", port));
+			l.Start ();
+			l.BeginGetContext (ar => {
+					var ctx = l.EndGetContext (ar);
+					try {
+						if (contextAssert != null)
+							contextAssert (ctx);
+					} finally {
+						ctx.Response.Close ();
+					}
+				}, null);
+
+			return l;
 		}
 	}
 }

@@ -254,9 +254,16 @@ public class AndroidMessageHandlerUploadTests
 
 	[TestMethod]
 	[Timeout (60_000, CooperativeCancellation = true)]
-	public async Task UploadConnectionResetThrowsHttpRequestException ()
+	[DataRow (HttpCompletionOption.ResponseHeadersRead)]
+	[DataRow (HttpCompletionOption.ResponseContentRead)]
+	public async Task UploadConnectionResetThrowsHttpRequestException (HttpCompletionOption completionOption)
 	{
-		var cancellationToken = testContext.CancellationToken;
+		for (int iteration = 0; iteration < 3; iteration++)
+			await UploadConnectionResetThrowsHttpRequestExceptionCore (completionOption, testContext.CancellationToken);
+	}
+
+	static async Task UploadConnectionResetThrowsHttpRequestExceptionCore (HttpCompletionOption completionOption, CancellationToken cancellationToken)
+	{
 		var listener = new TcpListener (IPAddress.Loopback, 0);
 		listener.Start ();
 		using var serverCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
@@ -273,7 +280,7 @@ public class AndroidMessageHandlerUploadTests
 		Task serverTask = ResetUpload ();
 		try {
 			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () =>
-				await client.SendAsync (request, requestCts.Token));
+				await client.SendAsync (request, completionOption, requestCts.Token));
 			await serverTask.WaitAsync (cancellationToken);
 			Assert.IsTrue (bodyReceived, "The server must reset an upload already in progress.");
 			Assert.IsFalse (requestCts.IsCancellationRequested, "The upload must fail without caller cancellation.");
