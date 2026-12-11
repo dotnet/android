@@ -94,7 +94,7 @@ steps:
     displayName: extract workload packs
     xaSourcePath: ${{ parameters.xaSourcePath }}
     project: ${{ parameters.xaSourcePath }}/build-tools/create-packs/Microsoft.Android.Sdk.proj
-    arguments: -t:ExtractWorkloadPacks -c ${{ parameters.configuration }} -v:n -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/extract-workloads.binlog
+    arguments: -t:ExtractWorkloadPacks -c ${{ parameters.configuration }} -v:n -nr:false -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/extract-workloads.binlog
     continueOnError: false
     retryCountOnTaskFailure: 2
 

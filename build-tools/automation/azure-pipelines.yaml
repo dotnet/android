@@ -288,52 +288,12 @@ extends:
           handleUnmappedFiles: fail
           timeoutInMinutes: 240
 
-      # Check - "Xamarin.Android (Prepare .NET Release Convert NuGet to MSI)"
-      - template: nuget-msi-convert/job/v5.yml@yaml-templates
-        parameters:
-          yamlResourceName: yaml-templates
-          reportReleaseDropStatus: false
-          dependsOn: sign_net_mac_win
-          artifactName: nuget-signed
-          artifactPatterns: |
-            !*Darwin*
-            !*Linux*
-          propsArtifactName: $(NuGetArtifactName)
-          ${{ if and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.DefinitionName'], 'Xamarin.Android')) }}:
-            signType: Real
-          ${{ else }}:
-            signType: Test
-          preConvertSteps:
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: nuget-signed
-              artifactPatterns: |
-                *Darwin*
-                *Linux*
-              downloadPath: $(Build.StagingDirectory)\drop\nugets
-          postConvertSteps:
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: $(NuGetArtifactName)
-              downloadPath: $(Build.StagingDirectory)\sign-verify
-              patterns: |
-                **/SignVerifyIgnore.txt
-          - task: MicroBuildCodesignVerify@3
-            displayName: verify signed msi content
-            inputs:
-              TargetFolders: |
-                $(Build.ArtifactStagingDirectory)\bin\manifests
-                $(Build.ArtifactStagingDirectory)\bin\manifests-packs
-                $(Build.ArtifactStagingDirectory)\bin\msi-nupkgs
-              ExcludeSNVerify: true
-              ApprovalListPathForCerts: $(Build.StagingDirectory)\sign-verify\SignVerifyIgnore.txt
-
       # Check - "Xamarin.Android (Prepare .NET Release Publish symbols and Push to Maestro)"
       - job: push_signed_nugets
         displayName: Publish symbols and Push to Maestro
         dependsOn:
-        - nuget_convert
-        condition: or(eq(dependencies.nuget_convert.result, 'Succeeded'), eq(dependencies.nuget_convert.result, 'SucceededWithIssues'))
+        - sign_net_mac_win
+        condition: or(eq(dependencies.sign_net_mac_win.result, 'Succeeded'), eq(dependencies.sign_net_mac_win.result, 'SucceededWithIssues'))
         timeoutInMinutes: 90
         pool:
           name: AzurePipelines-EO
@@ -345,7 +305,7 @@ extends:
           outputs:
           - output: artifactsDrop
             dropServiceURI: https://devdiv.artifacts.visualstudio.com/DefaultCollection
-            buildNumber: $(ReleaseDropPrefix)/symbols
+            buildNumber: Products/$(System.TeamProject)/$(Build.Repository.Name)/$(Build.SourceBranchName)/$(Build.BuildId)/symbols
             dropMetadataContainerName: DropMetadata-shipping-symbols
             sourcePath: $(Build.StagingDirectory)\symbols
             retentionDays: 120
@@ -366,24 +326,10 @@ extends:
             downloadPath: $(Build.StagingDirectory)\symbols
 
         - task: DownloadPipelineArtifact@2
+          displayName: Download signed NuGet packages
           inputs:
-            artifactName: DropMetadata-shipping-nugets
-            downloadPath: $(Build.StagingDirectory)\metadata
-          displayName: Download nugets drop metadata
-
-        - powershell: |
-            $jsonContent = Get-Content -Path "$(Build.StagingDirectory)\metadata\VSTSDrop.json" -Raw | ConvertFrom-Json
-            $dropPrefix = $jsonContent.VstsDropBuildArtifact.VstsDropUrl -replace 'https://devdiv.artifacts.visualstudio.com/DefaultCollection/_apis/drop/drops/' -replace '/nugets'
-            Write-Host "##vso[task.setvariable variable=ReleaseDropPrefix]$dropPrefix"
-          displayName: Set variable ReleaseDropPrefix
-
-        # Download nugets drop created by nuget-msi-convert/job/v5.yml and publish to maestro
-        - task: ms-vscs-artifact.build-tasks.artifactDropDownloadTask-1.artifactDropDownloadTask@1
-          displayName: Download $(ReleaseDropPrefix)/nugets
-          inputs:
-            dropServiceURI: https://devdiv.artifacts.visualstudio.com/DefaultCollection
-            buildNumber: $(ReleaseDropPrefix)/nugets
-            destinationPath: $(Build.StagingDirectory)\nuget-signed
+            artifactName: nuget-signed
+            downloadPath: $(Build.StagingDirectory)\nuget-signed
 
         - task: DotNetCoreCLI@2
           displayName: build Xamarin.Android.Tools.BootstrapTasks.csproj

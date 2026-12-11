@@ -58,3 +58,21 @@ fi
 
 echo "Installing .NET SDK $sdk_version into $install_dir"
 bash "$install_script" --version "$sdk_version" --install-dir "$install_dir" --no-path
+
+# Patch the private .NET SDK before any MSBuild server/worker node caches the unpatched targets.
+sdk_targets_dir="$install_dir/sdk/$sdk_version/Sdks/Microsoft.NET.Sdk/targets"
+platform_targets_src="$repo_root/eng/dotnet-sdk/Microsoft.NET.Sdk.PlatformPackages.targets"
+platform_patch="$repo_root/eng/dotnet-sdk/Microsoft.NET.Sdk.PlatformPackages.patch"
+tfi_path="$sdk_targets_dir/Microsoft.NET.TargetFrameworkInference.targets"
+if [[ ! -f "$tfi_path" ]]; then
+  echo "error: could not locate Microsoft.NET.Sdk targets in '$sdk_targets_dir'" >&2
+  exit 1
+fi
+cp "$platform_targets_src" "$sdk_targets_dir/Microsoft.NET.Sdk.PlatformPackages.targets"
+if ! (cd "$sdk_targets_dir" && GIT_CEILING_DIRECTORIES=":$install_dir" git apply --ignore-whitespace --reverse --check "$platform_patch" 2>/dev/null); then
+  (cd "$sdk_targets_dir" && GIT_CEILING_DIRECTORIES=":$install_dir" git apply --ignore-whitespace "$platform_patch")
+fi
+if ! grep -q "Microsoft.NET.Sdk.PlatformPackages.targets" "$tfi_path"; then
+  echo "error: failed to patch '$tfi_path'" >&2
+  exit 1
+fi

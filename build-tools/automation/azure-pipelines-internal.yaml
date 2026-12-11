@@ -348,7 +348,7 @@ extends:
           microbuildUseESRP: ${{ and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest')) }}
           jobs:
           - job: prepare_release
-            displayName: Sign NuGets and workload MSIs
+            displayName: Sign NuGet packages
             timeoutInMinutes: 240
             pool:
               name: $(NetCoreInternalPoolName)
@@ -375,11 +375,6 @@ extends:
                 downloadPath: $(Build.StagingDirectory)\unsigned\mac-win
 
             - task: UseDotNet@2
-              displayName: Install .NET 8 SDK for SwixBuild
-              inputs:
-                version: 8.0.x
-
-            - task: UseDotNet@2
               displayName: Install .NET SDK for Arcade signing
               inputs:
                 version: $(DotNetSdkVersion)
@@ -402,12 +397,6 @@ extends:
                   throw "The build did not publish any NuGet packages."
                 }
                 Copy-Item $packages.FullName $shipping
-
-                $workloadProps = Get-ChildItem $unsigned -Filter "vs-workload.props" -File -Recurse | Select-Object -First 1
-                if (-not $workloadProps) {
-                  throw "The build did not publish vs-workload.props."
-                }
-                Copy-Item $workloadProps.FullName $shipping
 
                 $signList = Get-ChildItem $unsigned -Filter "SignList.xml" -File -Recurse | Select-Object -First 1
                 if (-not $signList) {
@@ -478,17 +467,8 @@ extends:
                 $arcadeSignList.Save($arcadeSignListPath)
                 Write-Host "##vso[task.setvariable variable=AndroidSignList]$arcadeSignListPath"
 
-                $signVerify = Get-ChildItem $unsigned -Filter "SignVerifyIgnore.txt" -File -Recurse | Select-Object -First 1
-                if (-not $signVerify) {
-                  throw "The build did not publish SignVerifyIgnore.txt."
-                }
-                Copy-Item $signVerify.FullName "$(Build.StagingDirectory)\SignVerifyIgnore.txt"
-
                 $inputNames = $packages.Name | Sort-Object -Unique
                 $inputNames | ConvertTo-Json | Set-Content "$(Build.StagingDirectory)\unsigned-package-names.json"
-
-                $shortHash = "$(Build.SourceVersion)".Substring(0, 7)
-                Write-Host "##vso[task.setvariable variable=BUILD_SOURCEVERSIONSHORT]$shortHash"
               displayName: Normalize unsigned artifacts for Arcade
 
             - pwsh: |
@@ -540,72 +520,6 @@ extends:
                 SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
             - pwsh: |
-                $properties = @(
-                  "/p:RepositoryEngineeringDir=$(ArcadeAdapterRoot)\eng\",
-                  "/p:AndroidRepoRoot=$(Build.SourcesDirectory)\android",
-                  "/p:AndroidSignList=$(AndroidSignList)",
-                  "/p:ArtifactsDir=$(Build.SourcesDirectory)\android\artifacts\",
-                  "/p:NuGetPackageRoot=$(Build.SourcesDirectory)\android\.packages\",
-                  "/p:RestorePackagesPath=$(Build.SourcesDirectory)\android\.packages\",
-                  "/p:RestoreConfigFile=$(Build.SourcesDirectory)\android\NuGet.config",
-                  "/p:OfficialBuildId=$(_BuildOfficialId)",
-                  "/p:DotNetSignType=$(_SignType)",
-                  "/p:SignWorkloadMsis=true",
-                  "/p:MicroBuildOverridePluginDirectory=$(Agent.TempDirectory)\MicroBuild\Plugins",
-                  "/p:RepositoryName=dotnet/android"
-                )
-
-                & "$(ArcadeAdapterRoot)\eng\common\build.ps1" `
-                  -configuration Release `
-                  -msbuildEngine dotnet `
-                  -projects "$(ArcadeAdapterRoot)\Workloads.proj" `
-                  -build `
-                  -sign `
-                  -ci `
-                  -warnAsError:$false `
-                  -binaryLogName "$(Build.StagingDirectory)\signing-logs\workload-msis.binlog" `
-                  @properties
-              displayName: Build and sign workload MSIs with Arcade
-              env:
-                BUILD_REPOSITORY_NAME: dotnet/android
-                BUILD_REPOSITORY_URI: https://github.com/dotnet/android
-                NUGET_CONFIG: $(Build.SourcesDirectory)\android\NuGet.config
-                NUGET_PACKAGES: $(Build.SourcesDirectory)\android\.packages
-                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-            - pwsh: |
-                $properties = @(
-                  "/p:RepositoryEngineeringDir=$(ArcadeAdapterRoot)\eng\",
-                  "/p:AndroidRepoRoot=$(Build.SourcesDirectory)\android",
-                  "/p:AndroidSignList=$(AndroidSignList)",
-                  "/p:ArtifactsDir=$(Build.SourcesDirectory)\android\artifacts\",
-                  "/p:NuGetPackageRoot=$(Build.SourcesDirectory)\android\.packages\",
-                  "/p:RestorePackagesPath=$(Build.SourcesDirectory)\android\.packages\",
-                  "/p:RestoreConfigFile=$(Build.SourcesDirectory)\android\NuGet.config",
-                  "/p:OfficialBuildId=$(_BuildOfficialId)",
-                  "/p:DotNetSignType=$(_SignType)",
-                  "/p:MicroBuildOverridePluginDirectory=$(Agent.TempDirectory)\MicroBuild\Plugins",
-                  "/p:RepositoryName=dotnet/android"
-                )
-
-                & "$(ArcadeAdapterRoot)\eng\common\build.ps1" `
-                  -configuration Release `
-                  -msbuildEngine dotnet `
-                  -projects "$(ArcadeAdapterRoot)\Workloads.proj" `
-                  -sign `
-                  -ci `
-                  -warnAsError:$false `
-                  -binaryLogName "$(Build.StagingDirectory)\signing-logs\sign-msi-nugets.binlog" `
-                  @properties
-              displayName: Sign workload MSI NuGet packages with Arcade
-              env:
-                BUILD_REPOSITORY_NAME: dotnet/android
-                BUILD_REPOSITORY_URI: https://github.com/dotnet/android
-                NUGET_CONFIG: $(Build.SourcesDirectory)\android\NuGet.config
-                NUGET_PACKAGES: $(Build.SourcesDirectory)\android\.packages
-                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-            - pwsh: |
                 $shipping = "$(Build.SourcesDirectory)\android\artifacts\packages\Release\Shipping"
                 $inputNames = @(Get-Content "$(Build.StagingDirectory)\unsigned-package-names.json" -Raw | ConvertFrom-Json)
                 foreach ($name in $inputNames) {
@@ -613,27 +527,7 @@ extends:
                     throw "Signed output is missing '$name'."
                   }
                 }
-
-                $msiPackages = @(Get-ChildItem $shipping -Filter "*.nupkg" -File |
-                  Where-Object { $_.Name -notin $inputNames })
-                if ($msiPackages.Count -eq 0) {
-                  throw "The workload build did not generate any MSI NuGet packages."
-                }
-
-                $msiDirectory = "$(Build.StagingDirectory)\msi-nupkgs"
-                New-Item $msiDirectory -ItemType Directory -Force | Out-Null
-                Copy-Item $msiPackages.FullName $msiDirectory
               displayName: Validate signed package outputs
-
-            - task: MicroBuildCodesignVerify@3
-              displayName: Verify signed workload artifacts
-              inputs:
-                TargetFolders: |
-                  $(Build.SourcesDirectory)\android\artifacts\packages\Release\Shipping\manifests
-                  $(Build.SourcesDirectory)\android\artifacts\packages\Release\Shipping\manifests-packs
-                  $(Build.StagingDirectory)\msi-nupkgs
-                ExcludeSNVerify: true
-                ApprovalListPathForCerts: $(Build.StagingDirectory)\SignVerifyIgnore.txt
 
             - task: 1ES.PublishPipelineArtifact@1
               displayName: Publish signed NuGet packages

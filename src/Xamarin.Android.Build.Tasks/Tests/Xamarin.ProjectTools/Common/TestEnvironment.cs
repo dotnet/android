@@ -130,28 +130,44 @@ namespace Xamarin.ProjectTools
 		/// </summary>
 		public static string DotNetPreviewAndroidSdkDirectory => GetLibraryPackDirectory ($"Microsoft.Android.{XABuildConfig.LatestDotNetTargetFramework}");
 
-		public static string WorkloadPackOverridePath => Path.Combine (XABuildPaths.PrefixDirectory, "lib");
-
-		public static string WorkloadManifestOverridePath => Path.Combine (WorkloadPackOverridePath, "sdk-manifests");
-
 		static string LibraryPacksDirectory => Path.Combine (DotNetPreviewDirectory, "library-packs");
 
 		static readonly object libraryPacksLock = new object ();
+
+		static string FindLibraryPack (string packageId)
+		{
+			var prefix = packageId.ToLowerInvariant () + ".";
+			var nupkg = Directory.Exists (LibraryPacksDirectory)
+				? Directory.EnumerateFiles (LibraryPacksDirectory, prefix + "*.nupkg")
+					.SingleOrDefault (path => {
+						var fileName = Path.GetFileName (path);
+						return fileName.Length > prefix.Length && char.IsDigit (fileName [prefix.Length]);
+					})
+				: null;
+			if (nupkg == null) {
+				throw new FileNotFoundException ($"Unable to locate the '{packageId}' library pack in '{LibraryPacksDirectory}'.");
+			}
+			return nupkg;
+		}
+
+		/// <summary>
+		/// The package version of the installed Microsoft.Android library pack in dotnet/library-packs/.
+		/// </summary>
+		public static string MicrosoftAndroidPackageVersion {
+			get {
+				const string prefix = "microsoft.android.";
+				var nupkg = FindLibraryPack ("Microsoft.Android");
+				var fileName = Path.GetFileNameWithoutExtension (nupkg);
+				return fileName.Substring (prefix.Length);
+			}
+		}
 
 		/// <summary>
 		/// Extracts an installed library pack, dotnet/library-packs/[id].[version].nupkg, and returns its directory.
 		/// </summary>
 		public static string GetLibraryPackDirectory (string packageId)
 		{
-			var prefix = packageId.ToLowerInvariant () + ".";
-			var nupkg = Directory.EnumerateFiles (LibraryPacksDirectory, prefix + "*.nupkg")
-				.SingleOrDefault (path => {
-					var fileName = Path.GetFileName (path);
-					return fileName.Length > prefix.Length && char.IsDigit (fileName [prefix.Length]);
-				});
-			if (nupkg == null) {
-				throw new FileNotFoundException ($"Unable to locate the '{packageId}' library pack in '{LibraryPacksDirectory}'.");
-			}
+			var nupkg = FindLibraryPack (packageId);
 			// Local builds reinstall library packs with the same version, so include the file time.
 			var directory = Path.Combine (XABuildPaths.TestOutputDirectory, "library-packs", $"{Path.GetFileNameWithoutExtension (nupkg)}-{File.GetLastWriteTimeUtc (nupkg).Ticks}");
 			var marker = Path.Combine (directory, ".extracted");
@@ -172,14 +188,6 @@ namespace Xamarin.ProjectTools
 			}
 			return directory;
 		}
-
-		/// <summary>
-		/// Tests use the workload manifest from a local build tree by default, see dotnet-local.sh.
-		/// This will always return false for our tests running in CI.
-		/// </summary>
-		public static bool UseLocalBuildOutput =>
-			Directory.Exists (WorkloadManifestOverridePath) &&
-			Directory.EnumerateDirectories (WorkloadManifestOverridePath, "microsoft.net.sdk.android", SearchOption.AllDirectories).Any ();
 
 		/// <summary>
 		/// The directory with aapt2, in the installed Microsoft.Android.Tools.[OS] library pack.

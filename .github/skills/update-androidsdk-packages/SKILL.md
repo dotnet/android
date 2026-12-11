@@ -70,7 +70,7 @@ pins for `cmdline-tools`, `build-tools`, `platform-tools`, or `emulator`. Each b
   `src/Xamarin.Installer.Build.Tasks/Xamarin.Installer.Common.props`
   (`AndroidCommandLineToolsVersion`, `AndroidSdkBuildToolsVersion`,
   `AndroidSdkPlatformToolsVersion`; leave `AndroidSdkEmulatorVersion` blank).
-- **Add** a new entry to `tools/workload-dependencies/AndroidManifestFeed_d18.0.xml` (`<cmdline-tools>`,
+- **Add** a new entry to `tools/android-manifest-feed/AndroidManifestFeed_d18.0.xml` (`<cmdline-tools>`,
   `<build-tool>`, `<platform-tools>`, or `<emulator>`) including every published host/architecture
   archive, without removing older entries (for `cmdline-tools`, also update the previous latest
   entry's `filesystem-path`/`description` to its versioned form).

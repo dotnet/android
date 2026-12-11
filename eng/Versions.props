@@ -17,8 +17,8 @@
     <SystemIOHashingPackageVersion>12.0.0-alpha.1.26606.107</SystemIOHashingPackageVersion>
     <SystemReflectionMetadataPackageVersion>11.0.0-preview.1.26104.118</SystemReflectionMetadataPackageVersion>
     <!-- Previous .NET Android version -->
-    <MicrosoftNETSdkAndroidManifest110100rc2PackageVersion>37.2.0-rc.2.84</MicrosoftNETSdkAndroidManifest110100rc2PackageVersion>
-    <AndroidNetPreviousVersion>$(MicrosoftNETSdkAndroidManifest110100rc2PackageVersion)</AndroidNetPreviousVersion>
+    <MicrosoftNETSdkAndroidManifest110100PackageVersion>37.2.65</MicrosoftNETSdkAndroidManifest110100PackageVersion>
+    <AndroidNetPreviousVersion>$(MicrosoftNETSdkAndroidManifest110100PackageVersion)</AndroidNetPreviousVersion>
     <AndroidNetPreviousILLinkVersion>11.0.0-rc.2.26504.105</AndroidNetPreviousILLinkVersion>
   </PropertyGroup>
   <PropertyGroup>

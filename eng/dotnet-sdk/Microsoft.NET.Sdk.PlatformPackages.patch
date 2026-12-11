@@ -1,0 +1,42 @@
+diff --git a/Microsoft.NET.Sdk.ImportWorkloads.targets b/Microsoft.NET.Sdk.ImportWorkloads.targets
+--- a/Microsoft.NET.Sdk.ImportWorkloads.targets
++++ b/Microsoft.NET.Sdk.ImportWorkloads.targets
+@@ -19,7 +19,7 @@
+ 
+   <Target Name="GetSuggestedWorkloads"
+           Returns="@(SuggestedWorkload)"
+-          Condition="@(MissingWorkloadPack) != ''">
++          Condition="@(MissingWorkloadPack) != '' And '@(EolWorkload)' == '' And ('$(TargetPlatformPackageId)' == '' Or '@(PackageReference->AnyHaveMetadataValue('Identity', '$(TargetPlatformPackageId)'))' != 'true')">
+     <ShowMissingWorkloads MissingWorkloadPacks="@(MissingWorkloadPack)"
+                           NetCoreRoot="$(NetCoreRoot)"
+                           NETCoreSdkVersion="$(NETCoreSdkVersion)"
+@@ -33,7 +33,7 @@
+        Visual Studio to collect the workloads from the GetSuggestedWorkloads target -->
+   <Target Name="_CheckForMissingWorkload"
+         BeforeTargets="_CheckForInvalidConfigurationAndPlatform;_CheckForUnsupportedTargetPlatformIdentifier"
+-        Condition="'@(MissingWorkloadPack)' != '' And '$(DesignTimeBuild)' != 'true'">
++        Condition="'@(MissingWorkloadPack)' != '' And '$(DesignTimeBuild)' != 'true' And '@(EolWorkload)' == '' And ('$(TargetPlatformPackageId)' == '' Or '@(PackageReference->AnyHaveMetadataValue('Identity', '$(TargetPlatformPackageId)'))' != 'true')">
+ 
+     <ShowMissingWorkloads MissingWorkloadPacks="@(MissingWorkloadPack)"
+                           NetCoreRoot="$(NetCoreRoot)"
+diff --git a/Microsoft.NET.TargetFrameworkInference.targets b/Microsoft.NET.TargetFrameworkInference.targets
+--- a/Microsoft.NET.TargetFrameworkInference.targets
++++ b/Microsoft.NET.TargetFrameworkInference.targets
+@@ -123,7 +123,7 @@
+        Visual Studio to collect the workloads from the GetSuggestedWorkloads target -->
+   <Target Name="_CheckForUnsupportedTargetPlatformIdentifier"
+           BeforeTargets="_CheckForInvalidConfigurationAndPlatform;RunResolvePackageDependencies;GetFrameworkPaths;GetReferenceAssemblyPaths;CollectPackageReferences"
+-          Condition="'$(TargetPlatformIdentifier)' != '' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals($(TargetFrameworkVersion), 5.0)) And ('$(DesignTimeBuild)' != 'true' Or '@(MissingWorkloadPack)' == '')" >
++          Condition="'$(TargetPlatformIdentifier)' != '' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals($(TargetFrameworkVersion), 5.0)) And ('$(DesignTimeBuild)' != 'true' Or '@(MissingWorkloadPack)' == '') And ('$(TargetPlatformPackageId)' == '' Or '@(PackageReference->AnyHaveMetadataValue('Identity', '$(TargetPlatformPackageId)'))' != 'true')" >
+ 
+     <PropertyGroup>
+       <TargetPlatformSupported Condition="'$(TargetPlatformIdentifier)' == 'Windows'">true</TargetPlatformSupported>
+@@ -288,6 +288,7 @@
+   </Target>
+ 
+   <!-- Hook for processing after target framework parsing (for example to customize output paths) -->
++  <Import Project="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.PlatformPackages.targets" />
+   <Import Project="$(AfterTargetFrameworkInferenceTargets)" Condition="$(AfterTargetFrameworkInferenceTargets) != ''" />
+ 
+   <PropertyGroup>
+     <ProduceReferenceAssembly Condition="'$(ProduceReferenceAssembly)' == '' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals($(TargetFrameworkVersion), 5.0)) and ('$(ProduceOnlyReferenceAssembly)' != 'true') and '$(MSBuildProjectExtension)' != '.fsproj'" >true</ProduceReferenceAssembly>

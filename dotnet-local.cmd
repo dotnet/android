@@ -14,8 +14,6 @@ IF EXIST "%ROOT%\bin\Release\dotnet\dotnet.exe" (
 
 SET XA_DOTNET_ROOT=%ROOT%\bin\%XA_CONFIG%\dotnet
 SET PATH=%XA_DOTNET_ROOT%;%PATH%
-SET DOTNETSDK_WORKLOAD_MANIFEST_ROOTS=%ROOT%\bin\%XA_CONFIG%\lib\sdk-manifests
-SET DOTNETSDK_WORKLOAD_PACK_ROOTS=%ROOT%\bin\%XA_CONFIG%\lib
 
 call "%XA_DOTNET_ROOT%\dotnet.exe" %*
 

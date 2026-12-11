@@ -7,10 +7,10 @@
   <ItemGroup Condition=" '$(PublishAot)' == 'true' ">
     <IlcArg Include="--codegenopt:JitNoInline=1" />
   </ItemGroup>
-  <!-- The android workload sets $(MicrosoftAndroidPackageVersion) for the current .NET version -->
-  <ItemGroup Condition=" '$(MicrosoftAndroidPackageVersion)' != '' ">
-    <PackageReference Include="Microsoft.Android" Version="$(MicrosoftAndroidPackageVersion)" />
-  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets"
+      Condition=" Exists('$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets') " />
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\eng\MicrosoftAndroidPackageReference.targets"
+      Condition=" !Exists('$(MSBuildThisFileDirectory)MicrosoftAndroidPackageReference.targets') " />
   <!-- A case in its own directory can add MSBuild items (which `#:` directives can't) in a Case.targets file. -->
   <Import Project="$(MSBuildProjectDirectory)/Case.targets" Condition=" Exists('$(MSBuildProjectDirectory)/Case.targets') " />
 </Project>

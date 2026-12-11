@@ -28,7 +28,7 @@ Select the same configuration's private SDK on `PATH` for nested build tools.
 - `.gitmodules` makes new API documentation clones shallow, including in CI. Prepare also sets the depth when fetching a pinned commit that is not the remote branch tip.
 - Pass extra MSBuild flags directly to `./bin/Debug/dotnet/dotnet build`.
 - On failure, read the captured `bin/Build<cfg>/local-build.binlog` (see "Analysis commands" in `.github/skills/ci-status/references/binlog-analysis.md`) rather than re-running verbosely.
-- `dotnet-local.sh` prefers Release whenever `bin/Release/dotnet/dotnet` exists. To use Debug when both exist, invoke its private SDK directly with absolute `DOTNETSDK_WORKLOAD_MANIFEST_ROOTS` and `DOTNETSDK_WORKLOAD_PACK_ROOTS` pointing to `bin/Debug/lib/sdk-manifests` and `bin/Debug/lib`.
+- `dotnet-local.sh` prefers Release whenever `bin/Release/dotnet/dotnet` exists. To use Debug when both exist, invoke its private SDK directly with `PATH="$PWD/bin/Debug/dotnet:$PATH"`.
 - An installed private SDK does not mean the repository's Android packs or test assemblies have been built.
 - If preparation stops because `adb` from the shared platform-tools is in use, ask the user before you stop ADB; other sessions use it.
 
