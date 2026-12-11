@@ -56,6 +56,31 @@
     <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_GlobalProperties, ' ') $(_LibraryPackArguments) &quot;$(_BinlogPrefix)Microsoft.Android.binlog&quot; &quot;-p:AndroidPlatformIds=$(_AndroidPlatformIds)&quot; &quot;$(MSBuildThisFileDirectory)Microsoft.Android.proj&quot;" />
   </Target>
 
+  <!-- Record NuGet's pack inputs so PackLocalLibraryPacks can skip packing when none of them changed. -->
+  <Target Name="_AndroidWriteLibraryPackInputs"
+      Condition=" '$(_AndroidLibraryPackInputsDirectory)' != '' "
+      AfterTargets="_CalculateInputsOutputsForPack">
+    <WriteLinesToFile
+        File="$([System.IO.Path]::Combine('$(_AndroidLibraryPackInputsDirectory)', '$(PackageId).txt'))"
+        Lines="$(NuGetLicense);@(NuGetPackInput->'%(FullPath)')"
+        Overwrite="true"
+    />
+  </Target>
+
+  <!-- GetFilesToPackage runs in a separate project instance, see _AddFilesToNuGetPackage in Microsoft.DotNet.SharedFramework.Sdk -->
+  <Target Name="_AndroidWriteLibraryPackMissingInputs"
+      Condition=" '$(_AndroidLibraryPackInputsDirectory)' != '' "
+      AfterTargets="GetFilesToPackage">
+    <ItemGroup>
+      <_AndroidLibraryPackMissingInput Include="@(_AndroidLibraryPackOptionalInput)" Condition=" !Exists('%(_AndroidLibraryPackOptionalInput.FullPath)') " />
+    </ItemGroup>
+    <WriteLinesToFile
+        File="$([System.IO.Path]::Combine('$(_AndroidLibraryPackInputsDirectory)', '$(PackageId).missing.txt'))"
+        Lines="@(_AndroidLibraryPackMissingInput->'%(FullPath)')"
+        Overwrite="true"
+    />
+  </Target>
+
   <Target Name="CreateAllPacks"
       DependsOnTargets="DeleteExtractedWorkloadPacks;_SetGlobalProperties;GetXAVersionInfo;_CleanNuGetDirectory;_CreateItemGroups;_CreateLibraryPacks">
     <Exec Command="&quot;$(DotNetPreviewTool)&quot; pack @(_GlobalProperties, ' ') &quot;$(_BinlogPrefix)Microsoft.NET.Sdk.Android.binlog&quot; &quot;$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.Android.proj&quot;" />
@@ -113,9 +138,17 @@
   </Target>
 
   <Target Name="DeleteExtractedWorkloadPacks"
+      Condition=" '$(_AndroidSolutionPack)' != 'true' "
+      DependsOnTargets="_DeleteExtractedWorkload;_DeleteLocalLibraryPacks" />
+
+  <Target Name="_DeleteExtractedWorkload"
+      Condition=" '$(_AndroidSolutionPack)' != 'true' ">
+    <RemoveDir Directories="$(BuildOutputDirectory)workload" />
+  </Target>
+
+  <Target Name="_DeleteLocalLibraryPacks"
       Condition=" '$(_AndroidSolutionPack)' != 'true' ">
     <ItemGroup>
-      <_PackFoldersToDelete Include="$(BuildOutputDirectory)workload" />
       <_PackFoldersToDelete Include="$(BuildOutputDirectory)lib\library-packs" />
     </ItemGroup>
     <!-- Local builds reuse the same package version, so remove the extracted copies NuGet would otherwise reuse. -->
