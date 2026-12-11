@@ -66,6 +66,8 @@ native runtimes. Projects get it through the Microsoft.Android NuGet.
       <!-- System library stubs and toolchain libraries, used by both runtimes for native linking -->
       <_AndroidNativeSharedFile Include="@(_AndroidNdkRedistributable)" Condition=" '%(_AndroidNdkRedistributable.SupportCoreCLR)' == 'true' or '%(_AndroidNdkRedistributable.SupportNativeAOT)' == 'true' " />
       <_AndroidNativeAotRuntimeAssembly Include="$(_MonoAndroidNETOutputRoot)$(AndroidLatestStableApiLevel)\Microsoft.Android.Runtime.NativeAOT.dll" />
+      <!-- Lets ConfigureLocalWorkload repack when one of the optional files appears -->
+      <_AndroidLibraryPackOptionalInput Include="@(_AndroidNativeRuntimeFile);@(AndroidBuildApiLevel->'$(_MonoAndroidNETOutputRoot)%(Identity)\AndroidApiInfo.xml')" />
     </ItemGroup>
 
     <!-- For symbols use a relative path one directory up to circumvent the inclusion of a root 'runtimes' folder in the target path due to:

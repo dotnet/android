@@ -43,6 +43,8 @@ Microsoft.Android NuGet.
       <_AndroidRuntimeAssemblies Include="$(_MonoAndroidNETDefaultOutDir)Java.Interop.dll" />
       <_AndroidRuntimeAssemblies Include="$(_MonoAndroidNETDefaultOutDir)Mono.Android.dll" />
       <_AndroidRuntimeAssemblies Include="$(_MonoAndroidNETDefaultOutDir)System.IO.Hashing.dll" NoSymbols="true" />
+      <!-- Lets ConfigureLocalWorkload repack when one of the optional files appears -->
+      <_AndroidLibraryPackOptionalInput Include="$(_MonoAndroidNETDefaultOutDir)Java.Interop.xml;$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml" />
     </ItemGroup>
 
     <!-- For symbols use a relative path one directory up to circumvent the inclusion of a root 'runtimes' folder in the target path, see Microsoft.Android.Sdk.proj -->

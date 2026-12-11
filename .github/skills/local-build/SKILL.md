@@ -40,13 +40,13 @@ Use the same commands on Windows.
 
 Projects that target the current .NET version (`net12.0-android` on `main`) and the full-build tests get the MSBuild tasks, `.targets`, and `Mono.Android.dll` from the `Microsoft.Android*` packages in `bin/<cfg>/workload/library-packs/`, not from the build outputs. The `dotnet-local` wrappers use `bin/<cfg>/nuget-packages/` for extracted packages. Local packages always have the same version, so NuGet can reuse an extracted copy from an old build.
 
-The solution build repacks them. After a per-project rebuild, repack with the command that CI uses:
+The solution build repacks them when a packaged file, or a file used to pack them, changed. After a per-project rebuild, repack with the command that CI uses:
 
 ```bash
 dotnetup dotnet build build-tools/create-packs/Microsoft.Android.Sdk.proj -t:ConfigureLocalWorkload -c <cfg>
 ```
 
-This also clears the extracted local workload packs from `bin/<cfg>/nuget-packages/`.
+When it repacks, it also clears the extracted local workload packs from `bin/<cfg>/nuget-packages/`. To force a repack, delete the packages in `bin/<cfg>/lib/library-packs/`.
 
 Before you trust test results, check each changed output against its package and its extracted copy:
 
