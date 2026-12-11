@@ -4076,14 +4076,19 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				TextContent = () => """
 					using System.Linq;
 					using BenchmarkDotNet.Attributes;
+					using BenchmarkDotNet.Configs;
+					using BenchmarkDotNet.Jobs;
 					using BenchmarkDotNet.Running;
+					using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
-					var summary = BenchmarkRunner.Run<SampleBenchmarks> ();
+					// Job.Dry runs the benchmark once; the default job's many iterations add ~70s on an emulator.
+					var config = ManualConfig.Create (DefaultConfig.Instance)
+						.AddJob (Job.Dry.WithToolchain (InProcessEmitToolchain.Instance));
+					var summary = BenchmarkRunner.Run<SampleBenchmarks> (config);
 					return summary.Reports.Length == 1 &&
 						summary.Reports [0].Success &&
 						!summary.ValidationErrors.Any (error => error.IsCritical) ? 0 : 1;
 
-					[InProcess]
 					public class SampleBenchmarks
 					{
 						[Benchmark]
