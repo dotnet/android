@@ -1130,6 +1130,18 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <value>Gradle task '{0}' failed with exit code {1}. See the Gradle output for details.</value>
     <comment>{0} - Gradle task name; {1} - process exit code</comment>
   </data>
+  <data name="XAGRDL1003" xml:space="preserve">
+    <value>Gradle resolved Java dependency '{0}' version '{1}', but '{3}' already provides version '{2}'. Update the existing dependency to version '{1}' or later, or align the Gradle dependency versions.</value>
+    <comment>{0} - Maven group:artifact; {1} - Gradle version; {2} - existing version; {3} - existing item or NuGet package</comment>
+  </data>
+  <data name="XAGRDL1004" xml:space="preserve">
+    <value>Gradle API dependency '{0}' is already bound by '{1}' (version '{2}'). Duplicate Gradle binding generation will be skipped. Use the existing managed binding instead.</value>
+    <comment>{0} - versioned Maven coordinate; {1} - existing item or NuGet package; {2} - existing version</comment>
+  </data>
+  <data name="XAGRDL1005" xml:space="preserve">
+    <value>This package restores Gradle dependencies but does not include the custom repositories configured by the project. Make sure consumers can resolve these dependencies, for example by setting AndroidGradleRepositoryUrl to a repository that hosts them.</value>
+    <comment>AndroidGradleRepositoryUrl is an MSBuild property name and should not be translated.</comment>
+  </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>
     <comment>The following are literal names and should not be translated: Gradle, '%(CreateAndroidLibrary)', metadata, 'false'

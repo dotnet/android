@@ -69,6 +69,10 @@ instead of the declared component. The direct declaration still controls
 whether that variant is bound. A BOM or platform supplies version constraints;
 it isn't packaged as a library.
 
+Artifacts without a Maven group or version, such as group-less `flatDir`
+dependencies, aren't imported from the Gradle dependency graph. Use
+`AndroidLibrary` to include those files.
+
 To resolve Gradle dependencies without compiling the managed project, run:
 
 ```shell
@@ -91,6 +95,11 @@ External Maven artifacts aren't embedded in the NuGet package produced by
 `dotnet pack`. Dependency information flows through `buildTransitive` assets,
 so consuming projects resolve the required artifacts. The `Pack` metadata on
 an `AndroidGradleProject` controls whether its own output is included.
+
+Package restore does not copy repository configuration from the library.
+If the library uses a custom Gradle repository, pack reports `XAGRDL1005`.
+If the default repositories don't host the artifacts, consumers can set
+`AndroidGradleRepositoryUrl` to a Maven repository that does.
 
 ## Add Java and Kotlin source
 
@@ -277,6 +286,7 @@ those additional outputs.
 | `XAGRDL1001` | A Gradle command failed. Check the Gradle output for details. |
 | `XAGRDL1003` | The selected Maven version is newer than the NuGet binding supports. |
 | `XAGRDL1004` | NuGet and Gradle both supply bindings for the same artifact. |
+| `XAGRDL1005` | A package restores Gradle dependencies without the project's custom repositories. |
 
 ## References
 
