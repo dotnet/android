@@ -27,6 +27,12 @@ namespace Xamarin.Android.NetTests
 
 		static readonly byte[] InitialResponseChunk = [42];
 		StalledResponseServer? stalledResponseServer;
+		readonly TestContext testContext;
+
+		public AndroidMessageHandlerCancellationTests (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
 
 		[TestInitialize]
 		public void SetUp ()
@@ -35,16 +41,17 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestCleanup]
-		public void TearDown ()
+		public async Task TearDown ()
 		{
 			var server = stalledResponseServer;
 			stalledResponseServer = null;
 
 			if (server != null)
-				server.Stop ();
+				await server.StopAsync ().ConfigureAwait (false);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task SocketProbeDoesNotTreatPendingWorkAsSocketIo ()
 		{
 			var probe = new JavaIoProbe ();
@@ -55,7 +62,7 @@ namespace Xamarin.Android.NetTests
 				release.Wait ();
 			}));
 			try {
-				await started.Task.WaitAsync (TimeSpan.FromMilliseconds (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+				await started.Task.WaitAsync (TimeSpan.FromMilliseconds (PromptCancellationTimeoutMilliseconds), testContext.CancellationToken).ConfigureAwait (false);
 				Assert.IsFalse (work.IsCompleted);
 				Assert.IsFalse (probe.IsInSocketOperation ("read"));
 				Assert.IsFalse (probe.IsInSocketOperation ("write"));
@@ -66,29 +73,31 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseContentReadBodyReadCancellationIsPrompt ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
 			using var handler = new AndroidMessageHandler ();
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
-			using var cts = new CancellationTokenSource ();
+			using var cts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
 
 			Task readTask = client.SendAsync (request, HttpCompletionOption.ResponseContentRead, cts.Token);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			cts.Cancel ();
-			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RequestBodyUploadCancellationIsPrompt ()
 		{
 			using var uploadServer = new StalledRequestServer ();
 			using var handler = new AndroidMessageHandler ();
 			using var client = new HttpClient (handler);
-			using var cts = new CancellationTokenSource ();
+			using var cts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			var uploadContent = new StreamingContent (UploadContentLength);
 			using var request = new HttpRequestMessage (HttpMethod.Put, $"http://localhost:{uploadServer.Port}/upload") {
 				// A large body ensures the socket send buffer fills while the server stalls reading it,
@@ -101,20 +110,21 @@ namespace Xamarin.Android.NetTests
 
 			try {
 				await WaitForSocketOperation (uploadServer.BodyStartedTask, uploadContent.DestinationWriteProbe, "write", sendTask,
-					uploadServer.ReleaseRequestBody, () => {
+					uploadServer.ReleaseRequestBody, testContext.CancellationToken, () => {
 						return uploadContent.DestinationWritePending;
 					}).ConfigureAwait (false);
 			} catch {
 				uploadServer.ReleaseRequestBody ();
-				await CancelPromptly (cts, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
+				await CancelPromptly (cts, uploadServer.ReleaseRequestBody, testContext.CancellationToken).ConfigureAwait (false);
 				await ObserveReadTaskAfterRelease (sendTask).ConfigureAwait (false);
 				throw;
 			}
-			await CancelPromptly (cts, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
-			await AssertCanceledPromptly (sendTask, uploadServer.ReleaseRequestBody).ConfigureAwait (false);
+			await CancelPromptly (cts, uploadServer.ReleaseRequestBody, testContext.CancellationToken).ConfigureAwait (false);
+			await AssertCanceledPromptly (sendTask, uploadServer.ReleaseRequestBody, testContext.CancellationToken).ConfigureAwait (false);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseHeadersReadBodyReadCancellationIsPrompt ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
@@ -122,20 +132,21 @@ namespace Xamarin.Android.NetTests
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
-			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait (false);
-			using var readCts = new CancellationTokenSource ();
-			var responseStream = await response.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server).ConfigureAwait (false));
+			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken).ConfigureAwait (false);
+			using var readCts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
+			var responseStream = await response.Content.ReadAsStreamAsync (testContext.CancellationToken).ConfigureAwait (false);
+			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server, testContext.CancellationToken).ConfigureAwait (false));
 
 			Task readContentTask = response.Content.ReadAsByteArrayAsync (readCts.Token);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readContentTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readContentTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			readCts.Cancel ();
-			await AssertCanceledPromptly (readContentTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await AssertCanceledPromptly (readContentTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			response.Dispose ();
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseHeadersReadDisposeResponseDuringCanceledBodyReadDoesNotRaceStreamDispose ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
@@ -143,21 +154,22 @@ namespace Xamarin.Android.NetTests
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
-			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait (false);
-			var responseStream = await response.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-			using var readCts = new CancellationTokenSource ();
+			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken).ConfigureAwait (false);
+			var responseStream = await response.Content.ReadAsStreamAsync (testContext.CancellationToken).ConfigureAwait (false);
+			using var readCts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			var buffer = new byte [1];
 
-			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server).ConfigureAwait (false));
+			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server, testContext.CancellationToken).ConfigureAwait (false));
 			Task readTask = responseStream.ReadAsync (buffer, 0, buffer.Length, readCts.Token);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			readCts.Cancel ();
-			await DisposeResponsePromptly (response, server.ReleaseResponseBody).ConfigureAwait (false);
-			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await DisposeResponsePromptly (response, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
+			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseHeadersReadDisposeResponseDuringBodyReadDoesNotRaceStreamDispose ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
@@ -165,21 +177,23 @@ namespace Xamarin.Android.NetTests
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
-			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait (false);
-			var responseStream = await response.Content.ReadAsStreamAsync ().ConfigureAwait (false);
+			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken).ConfigureAwait (false);
+			var responseStream = await response.Content.ReadAsStreamAsync (testContext.CancellationToken).ConfigureAwait (false);
 			var buffer = new byte [1];
 
-			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server).ConfigureAwait (false));
+			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server, testContext.CancellationToken).ConfigureAwait (false));
+			// This read intentionally has no token: the scenario is an abort driven only by disposing the response.
 			Task<int> readTask = responseStream.ReadAsync (buffer, 0, buffer.Length);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody).ConfigureAwait (false);
-			await DisposeResponsePromptly (response, server.ReleaseResponseBody).ConfigureAwait (false);
-			await AssertReadAbortedPromptly (readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
+			await DisposeResponsePromptly (response, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
+			await AssertReadAbortedPromptly (readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 		}
 
 		// Token-only cancellation must disconnect the transport and unwind the parked read without
 		// requiring the response to be disposed.
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseHeadersReadTokenPassedToReadCancelOnlyUnwindsCleanly ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
@@ -187,24 +201,25 @@ namespace Xamarin.Android.NetTests
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
-			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait (false);
-			var responseStream = await response.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-			using var readCts = new CancellationTokenSource ();
+			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken).ConfigureAwait (false);
+			var responseStream = await response.Content.ReadAsStreamAsync (testContext.CancellationToken).ConfigureAwait (false);
+			using var readCts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			var buffer = new byte [1];
 
-			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server).ConfigureAwait (false));
+			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server, testContext.CancellationToken).ConfigureAwait (false));
 			Task readTask = responseStream.ReadAsync (buffer, 0, buffer.Length, readCts.Token);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			readCts.Cancel ();
 			// No Dispose here: the read must unwind purely from the token-driven abort.
-			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await AssertCanceledPromptly (readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 			response.Dispose ();
 		}
 
 		// Concurrent caller cancellation and response disposal (the gRPC cancellation shape) must
 		// coalesce their disconnect request and never race stream disposal or crash the process.
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ResponseHeadersReadTokenPassedToReadCancelAndDisposeConcurrentlyDoesNotCrash ()
 		{
 			var server = stalledResponseServer ?? throw new InvalidOperationException ("The stalled response server was not initialized.");
@@ -212,40 +227,42 @@ namespace Xamarin.Android.NetTests
 			using var observer = new ObservingResponseHandler (handler);
 			using var client = new HttpClient (observer);
 			using var request = new HttpRequestMessage (HttpMethod.Get, $"http://localhost:{server.Port}/");
-			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait (false);
-			var responseStream = await response.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-			using var readCts = new CancellationTokenSource ();
+			var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken).ConfigureAwait (false);
+			var responseStream = await response.Content.ReadAsStreamAsync (testContext.CancellationToken).ConfigureAwait (false);
+			using var readCts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			var buffer = new byte [1];
 
-			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server).ConfigureAwait (false));
+			Assert.AreEqual (1, await ReadInitialResponseByte (responseStream, server, testContext.CancellationToken).ConfigureAwait (false));
 			Task<int> readTask = responseStream.ReadAsync (buffer, 0, buffer.Length, readCts.Token);
 
-			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await WaitForSocketOperation (observer.PendingBodyRead, observer.BodyReadProbe, "read", readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 
 			// Fire both triggers concurrently, mirroring GrpcCall.CancelCallFromCancellationToken.
 			Task disposeTask = Task.Run (() => response.Dispose ());
 			readCts.Cancel ();
 			try {
-				await disposeTask.WaitAsync (TimeSpan.FromMilliseconds (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
-			} catch (TimeoutException) {
+				await disposeTask.WaitAsync (TimeSpan.FromMilliseconds (PromptCancellationTimeoutMilliseconds), testContext.CancellationToken).ConfigureAwait (false);
+			} catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) {
 				server.ReleaseResponseBody ();
 				throw;
 			}
 
-			await AssertReadFinishesPromptly (readTask, server.ReleaseResponseBody).ConfigureAwait (false);
+			await AssertReadFinishesPromptly (readTask, server.ReleaseResponseBody, testContext.CancellationToken).ConfigureAwait (false);
 		}
 
-		static async Task WaitForSocketOperation (Task bodyStarted, JavaIoProbe probe, string operation, Task requestTask, Action releaseBody, Func<bool>? onObserved = null)
+		static async Task WaitForSocketOperation (Task bodyStarted, JavaIoProbe probe, string operation, Task requestTask, Action releaseBody, CancellationToken cancellationToken, Func<bool>? onObserved = null)
 		{
-			var timeoutTask = Task.Delay (PromptCancellationTimeoutMilliseconds);
+			var timeoutTask = Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken);
 			try {
 				var completed = await Task.WhenAny (bodyStarted, requestTask, timeoutTask).ConfigureAwait (false);
 				if (completed == requestTask) {
 					await requestTask.ConfigureAwait (false);
 					Assert.Fail ($"The request completed before its socket {operation} started.");
 				}
-				if (completed == timeoutTask)
+				if (completed == timeoutTask) {
+					cancellationToken.ThrowIfCancellationRequested ();
 					Assert.Fail ($"The request body did not start within {PromptCancellationTimeoutMilliseconds}ms.");
+				}
 				await bodyStarted.ConfigureAwait (false);
 
 				while (true) {
@@ -255,8 +272,10 @@ namespace Xamarin.Android.NetTests
 					}
 					if (probe.IsInSocketOperation (operation) && (onObserved == null || onObserved ()))
 						return;
-					if (timeoutTask.IsCompleted)
+					if (timeoutTask.IsCompleted) {
+						cancellationToken.ThrowIfCancellationRequested ();
 						Assert.Fail ($"A Java socket {operation} was not observed within {PromptCancellationTimeoutMilliseconds}ms.");
+					}
 					await Task.WhenAny (requestTask, timeoutTask, Task.Delay (20)).ConfigureAwait (false);
 				}
 			} catch {
@@ -266,14 +285,15 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		static async Task<int> ReadInitialResponseByte (Stream responseStream, StalledResponseServer server)
+		static async Task<int> ReadInitialResponseByte (Stream responseStream, StalledResponseServer server, CancellationToken cancellationToken)
 		{
 			var buffer = new byte [1];
-			var readTask = responseStream.ReadAsync (buffer, 0, buffer.Length);
-			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var readTask = responseStream.ReadAsync (buffer, 0, buffer.Length, cancellationToken);
+			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != readTask) {
 				server.ReleaseResponseBody ();
 				await ObserveReadTaskAfterRelease (readTask).ConfigureAwait (false);
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ($"Initial response body read did not complete within {PromptCancellationTimeoutMilliseconds}ms.");
 			}
 			return await readTask.ConfigureAwait (false);
@@ -281,12 +301,13 @@ namespace Xamarin.Android.NetTests
 
 		// Accepts any abort outcome (cancellation OR dispose-driven exception); only a hang
 		// or a native crash (which kills the test process) is a failure.
-		static async Task AssertReadFinishesPromptly (Task<int> readTask, Action releaseBody)
+		static async Task AssertReadFinishesPromptly (Task<int> readTask, Action releaseBody, CancellationToken cancellationToken)
 		{
-			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != readTask) {
 				releaseBody ();
 				await ObserveReadTaskAfterRelease (readTask).ConfigureAwait (false);
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ($"Response body read did not finish within {PromptCancellationTimeoutMilliseconds}ms.");
 			}
 			try {
@@ -296,13 +317,14 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		static async Task DisposeResponsePromptly (HttpResponseMessage response, Action releaseBody)
+		static async Task DisposeResponsePromptly (HttpResponseMessage response, Action releaseBody, CancellationToken cancellationToken)
 		{
 			var disposeTask = Task.Run (response.Dispose);
-			var completed = await Task.WhenAny (disposeTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var completed = await Task.WhenAny (disposeTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != disposeTask) {
 				releaseBody ();
 				await ObserveReadTaskAfterRelease (disposeTask).ConfigureAwait (false);
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ("Disposing the response blocked while aborting its active body read.");
 			}
 			await disposeTask.ConfigureAwait (false);
@@ -317,12 +339,13 @@ namespace Xamarin.Android.NetTests
 			return port;
 		}
 
-		static async Task AssertCanceledPromptly (Task readTask, Action releaseBody)
+		static async Task AssertCanceledPromptly (Task readTask, Action releaseBody, CancellationToken cancellationToken)
 		{
-			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != readTask) {
 				releaseBody ();
 				await ObserveReadTaskAfterRelease (readTask).ConfigureAwait (false);
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ($"Response body read did not observe cancellation within {PromptCancellationTimeoutMilliseconds}ms.");
 			}
 
@@ -334,12 +357,13 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		static async Task AssertReadAbortedPromptly (Task<int> readTask, Action releaseBody)
+		static async Task AssertReadAbortedPromptly (Task<int> readTask, Action releaseBody, CancellationToken cancellationToken)
 		{
-			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var completed = await Task.WhenAny (readTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != readTask) {
 				releaseBody ();
 				await ObserveReadTaskAfterRelease (readTask).ConfigureAwait (false);
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ($"Response body read was not aborted within {PromptCancellationTimeoutMilliseconds}ms.");
 			}
 
@@ -365,12 +389,13 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		static async Task CancelPromptly (CancellationTokenSource cts, Action releaseBody)
+		static async Task CancelPromptly (CancellationTokenSource cts, Action releaseBody, CancellationToken cancellationToken)
 		{
 			Task cancelTask = Task.Run (cts.Cancel);
-			var completed = await Task.WhenAny (cancelTask, Task.Delay (PromptCancellationTimeoutMilliseconds)).ConfigureAwait (false);
+			var completed = await Task.WhenAny (cancelTask, Task.Delay (PromptCancellationTimeoutMilliseconds, cancellationToken)).ConfigureAwait (false);
 			if (completed != cancelTask) {
 				releaseBody ();
+				cancellationToken.ThrowIfCancellationRequested ();
 				Assert.Fail ($"Cancellation callbacks did not finish within {PromptCancellationTimeoutMilliseconds}ms.");
 			}
 			await cancelTask.ConfigureAwait (false);
@@ -616,11 +641,11 @@ namespace Xamarin.Android.NetTests
 
 			public int Port { get; }
 
-			public void Stop ()
+			public async Task StopAsync ()
 			{
 				ReleaseResponseBody ();
 				listener.Close ();
-				ObserveServerTask ().GetAwaiter ().GetResult ();
+				await ObserveServerTask ().ConfigureAwait (false);
 			}
 
 			public void ReleaseResponseBody ()
