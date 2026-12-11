@@ -10,21 +10,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.NetTests;
 
 namespace System.NetTests {
-	[TestClass, TestCategory ("InetAccess"), TestCategory ("SSL")]
+	[TestClass]
 	public class SslTest
 	{
-		bool ShouldIgnoreException (WebException wex)
-		{
-			switch (wex.Status) {
-				case WebExceptionStatus.ConnectFailure:
-				case WebExceptionStatus.NameResolutionFailure:
-				case WebExceptionStatus.Timeout:
-					return true;
-			}
-
-			return false;
-		}
-
 		// https://xamarin.desk.com/agent/case/35534
 #pragma warning disable SYSLIB0014 // Regression coverage for WebClient and ServicePointManager.
 		[TestMethod]
@@ -66,6 +54,7 @@ namespace System.NetTests {
 		}
 #pragma warning restore SYSLIB0014
 
+#pragma warning disable SYSLIB0014 // Regression coverage for HttpWebRequest and ServicePointManager.
 		[TestMethod]
 		public void HttpsShouldWork ()
 		{
@@ -73,12 +62,6 @@ namespace System.NetTests {
 				Assert.Inconclusive ("Not supported on API 23 and lower.");
 			}
 
-			RunIgnoringWebException (DoHttpsShouldWork);
-		}
-
-#pragma warning disable SYSLIB0014 // Regression coverage for HttpWebRequest and ServicePointManager.
-		void DoHttpsShouldWork ()
-		{
 			using var server = LocalHttpsServer.Start ();
 			var callback = ServicePointManager.ServerCertificateValidationCallback;
 
@@ -106,31 +89,5 @@ namespace System.NetTests {
 			}
 		}
 #pragma warning restore SYSLIB0014
-
-		void RunIgnoringWebException (Action test)
-		{
-			Exception ex = null;
-			WebException wex = null;
-
-			try {
-				test ();
-			} catch (AggregateException e) {
-				ex = e;
-				wex = e.InnerException as WebException;
-			} catch (WebException e) {
-				wex = e;
-			}
-
-			if (wex != null) {
-				if (ShouldIgnoreException (wex)) {
-					Assert.Inconclusive ($"Ignoring network failure: {wex.Status}");
-					return;
-				}
-				throw wex;
-			}
-
-			if (ex != null)
-				throw ex;
-		}
 	}
 }

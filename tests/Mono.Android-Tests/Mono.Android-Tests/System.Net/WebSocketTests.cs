@@ -11,7 +11,7 @@ namespace System.NetTests
 	[TestClass]
 	public class WebSocketTests
 	{
-		[TestMethod, TestCategory ("InetAccess")]
+		[TestMethod]
 		public void TestSocketConnection()
 		{
 			string testMessage = "This is a test!";

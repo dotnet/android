@@ -8,7 +8,7 @@ using Xamarin.Android.NetTests;
 
 namespace System.NetTests {
 
-	[TestClass, TestCategory ("InetAccess")]
+	[TestClass]
 	public class ProxyTest {
 
 		// https://bugzilla.xamarin.com/show_bug.cgi?id=14968

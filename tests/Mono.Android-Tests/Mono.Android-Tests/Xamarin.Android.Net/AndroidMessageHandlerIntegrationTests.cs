@@ -41,7 +41,6 @@ using System.IO;
 
 namespace Xamarin.Android.NetTests {
 	[TestClass]
-	[TestCategory ("InetAccess")]
 	public sealed class AndroidMessageHandlerIntegrationTests
 	{
 		class CustomStream : Stream
