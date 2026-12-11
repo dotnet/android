@@ -56,8 +56,8 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
 
   <!-- Trimmable typemap: skip ILLink, ILC handles trimming directly -->
   <PropertyGroup>
-    <!-- SkipCompilerExecution is true in the inner build. Run CoreCompile to populate
-         runtime options from its hooks before ILC computes feature switches. -->
+    <!-- Run CoreCompile hooks to populate runtime options before ILC computes feature switches.
+         The inner build replaces CoreCompile with a no-op; see Microsoft.Android.Sdk.NativeAOT.InnerBuild.targets. -->
     <IlcCompileDependsOn>
       _AndroidBeforeIlcCompile;
       CoreCompile;
