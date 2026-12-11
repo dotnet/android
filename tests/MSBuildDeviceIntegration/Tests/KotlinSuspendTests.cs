@@ -64,6 +64,8 @@ android {
     }
 }
 dependencies {
+    // AGP's Kotlin compiler cannot read the metadata in the newer NuGet runtime stdlib.
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 }
 """;
