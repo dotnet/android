@@ -162,9 +162,6 @@
     <EnableSingleFileAnalyzer Condition="'$(EnableSingleFileAnalyzer)' == ''">true</EnableSingleFileAnalyzer>
     <EnableTrimAnalyzer Condition="'$(EnableTrimAnalyzer)' == '' and '$(TrimMode)' == 'full'">true</EnableTrimAnalyzer>
 
-    <!-- XA feature switches defaults -->
-    <AndroidUseNegotiateAuthentication Condition="'$(AndroidUseNegotiateAuthentication)' == ''">false</AndroidUseNegotiateAuthentication>
-
     <!-- TCP diagnostic ports require internet permission. -->
     <AndroidNeedsInternetPermission Condition=" '$(_AndroidEnableDiagnostics)' == 'true' ">True</AndroidNeedsInternetPermission>
   </PropertyGroup>
