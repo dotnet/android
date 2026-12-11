@@ -271,7 +271,7 @@ Implement the fix yourself:
 
 1. Make the smallest complete change that resolves the verified problem.
 2. Follow all repository instructions and existing style. Never modify generated files, non-English localization files, or unrelated code. The only generated-file exception is a checked-in `Resources.Designer.cs` accessor required by `08-string-literal-error-messages`; change only the accessor for the new English resource.
-3. Add or update a focused test when behavior changes or a regression test is practical.
+3. Don't add tests; update an existing test only when the fix changes the behavior it asserts.
 4. Choose validation based on the files changed:
    - For prose or link-only changes confined to `README.md`, `Documentation/**/*.md`, and/or `Documentation/docs-mobile/TOC.yml`, skip toolchain preparation because no compiled output is affected. Run `git diff --check`. Check repository-relative links against files and anchors in the checkout; use `curl -fsSIL --max-redirs 5` only for changed HTTP(S) URLs.
    - For `03-region-directives`, remove only matching `#region` / `#endregion` lines; never replace their labels with comments. Skip toolchain preparation and compilation only if the complete diff consists of those removed lines. Run `git diff --check` and inspect `git diff --unified=0` against the original files to verify every other source line is unchanged and no unmatched directive remains. These paired directives affect editor folding, not executable code. If anything else changes, revert those changes before validating or call `noop`.
