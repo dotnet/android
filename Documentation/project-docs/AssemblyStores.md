@@ -87,7 +87,10 @@ Each target ABI/architecture has a single assembly store file, composed of the f
 - **[ASSEMBLY DATA]** - The actual assembly data
 
 Each store is a structured binary file, using little-endian byte order
-and aligned to a byte boundary.
+and aligned to a byte boundary.  The one exception is the data of each
+assembly, which starts at a 16-byte aligned offset (preceded by zero
+padding if necessary), so that the CoreCLR host can pass uncompressed
+images to the runtime in place.
 
 ## [HEADER]
 
@@ -112,7 +115,7 @@ Variable-size section containing hash-based lookup entries for assembly names. C
 Variable-size section with `ENTRY_COUNT` entries, each describing one assembly:
 
 - **MAPPING_INDEX** (`uint32_t`) - Index into runtime array where assembly data pointers are stored
-- **DATA_OFFSET** (`uint32_t`) - Offset from store beginning to assembly data start
+- **DATA_OFFSET** (`uint32_t`) - Offset from store beginning to assembly data start, a multiple of 16
 - **DATA_SIZE** (`uint32_t`) - Size of the stored assembly data
 - **DEBUG_DATA_OFFSET** (`uint32_t`) - Offset to assembly PDB data start (0 if absent)
 - **DEBUG_DATA_SIZE** (`uint32_t`) - Size of assembly PDB data (0 if absent)
