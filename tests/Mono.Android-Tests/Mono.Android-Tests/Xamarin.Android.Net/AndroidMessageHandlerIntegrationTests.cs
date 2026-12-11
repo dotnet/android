@@ -143,8 +143,9 @@ namespace Xamarin.Android.NetTests {
 		[TestMethod]
 		public void CancelRequestViaProxy ()
 		{
+			using var proxy = UnresponsiveServer.Start ();
 			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
-				handler.Proxy = new WebProxy ("192.168.10.25:8888/"); // proxy that doesn't exist
+				handler.Proxy = new WebProxy (proxy.Uri);
 				handler.UseProxy = true;
 				handler.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
 
@@ -181,7 +182,7 @@ namespace Xamarin.Android.NetTests {
 					// This is actually fine - the task was canceled as expected
 					return;
 				} else {
-					Assert.Fail ($"Expected request to be canceled due to 1ms timeout with non-existent proxy, but task completed successfully with Status: {task.Status}");
+					Assert.Fail ($"Expected request to be canceled due to 1ms timeout with an unresponsive proxy, but task completed successfully with Status: {task.Status}");
 				}
 			}
 		}

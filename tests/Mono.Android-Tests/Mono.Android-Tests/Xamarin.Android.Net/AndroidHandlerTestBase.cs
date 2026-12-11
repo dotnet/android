@@ -32,7 +32,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -153,28 +152,6 @@ namespace Xamarin.Android.NetTests {
 				Assert.AreEqual (redirectedURI, response.RequestMessage.RequestUri, "Invalid redirected URI");
 			}
 			server.AssertNoUnhandledExceptions ();
-		}
-
-		// Accepts connections but never responds, so requests stall until they are canceled.
-		sealed class UnresponsiveServer : IDisposable
-		{
-			readonly TcpListener listener;
-
-			UnresponsiveServer (TcpListener listener)
-			{
-				this.listener = listener;
-			}
-
-			public Uri Uri => new Uri ($"http://127.0.0.1:{((IPEndPoint) listener.LocalEndpoint).Port}/");
-
-			public static UnresponsiveServer Start ()
-			{
-				var listener = new TcpListener (IPAddress.Loopback, 0);
-				listener.Start ();
-				return new UnresponsiveServer (listener);
-			}
-
-			public void Dispose () => listener.Stop ();
 		}
 	}
 }
