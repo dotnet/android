@@ -127,7 +127,7 @@ public class AndroidMessageHandlerBenchmarks
 		readonly byte [] getResponseHeader;
 		readonly byte [] emptyResponse = Encoding.ASCII.GetBytes ("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
 		readonly object workersLock = new ();
-		readonly HashSet<Thread> workers = [];
+		readonly Dictionary<Thread, Socket> workers = [];
 		Thread? acceptThread;
 
 		public Uri Url { get; }
@@ -148,10 +148,13 @@ public class AndroidMessageHandlerBenchmarks
 		{
 			listener.Stop ();
 			acceptThread?.Join ();
-			Thread[] activeWorkers;
+			KeyValuePair<Thread, Socket>[] activeWorkers;
 			lock (workersLock)
 				activeWorkers = [.. workers];
-			foreach (var worker in activeWorkers)
+			// Stopping the listener doesn't unblock workers reading from accepted keep-alive sockets.
+			foreach (var (_, socket) in activeWorkers)
+				socket.Dispose ();
+			foreach (var (worker, _) in activeWorkers)
 				worker.Join ();
 			certificate?.Dispose ();
 		}
@@ -176,7 +179,7 @@ public class AndroidMessageHandlerBenchmarks
 					}
 				}) { IsBackground = true };
 				lock (workersLock) {
-					workers.Add (thread);
+					workers.Add (thread, client.Client);
 					thread.Start ();
 				}
 			}
@@ -185,13 +188,14 @@ public class AndroidMessageHandlerBenchmarks
 		void Serve (TcpClient client)
 		{
 			using var _ = client;
-			client.NoDelay = true;
-			Stream stream = client.GetStream ();
+			Stream? stream = null;
 			try {
+				client.NoDelay = true;
+				stream = client.GetStream ();
 				if (certificate is not null) {
 					var ssl = new SslStream (stream);
-					ssl.AuthenticateAsServer (certificate, clientCertificateRequired: false, checkCertificateRevocation: false);
 					stream = ssl;
+					ssl.AuthenticateAsServer (certificate, clientCertificateRequired: false, checkCertificateRevocation: false);
 				}
 				var connection = new Connection (stream);
 				while (connection.ReadRequestLine () is string requestLine) {
@@ -205,9 +209,10 @@ public class AndroidMessageHandlerBenchmarks
 				}
 			} catch (IOException) {
 			} catch (SocketException) {
+			} catch (ObjectDisposedException) {
 			} catch (System.Security.Authentication.AuthenticationException) {
 			} finally {
-				stream.Dispose ();
+				stream?.Dispose ();
 			}
 		}
 	}
