@@ -19,7 +19,6 @@ namespace Xamarin.Android.NetTests
 {
 	[TestClass]
 	[TestCategory ("AndroidMessageHandlerCancellation")]
-	[TestCategory ("InetAccess")]
 	public partial class AndroidMessageHandlerCancellationTests
 	{
 		const int StalledResponseContentLength = 1024 * 1024;

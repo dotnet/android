@@ -18,7 +18,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Xamarin.Android.NetTests
 {
 	[TestClass]
-	[TestCategory ("SSL")] // TODO: https://github.com/dotnet/android/issues/10079
 	public class AndroidMessageHandlerTests : AndroidHandlerTestBase
 	{
 		protected override HttpMessageHandler CreateHandler ()
@@ -53,7 +52,7 @@ namespace Xamarin.Android.NetTests
 			using var server = LocalHttpServer.Start ();
 			using var client = new HttpClient (handler);
 			using HttpResponseMessage response = await client.GetAsync (server.GetUri (urlPath));
-			EnsureSuccessStatusCode (response);
+			response.EnsureSuccessStatusCode ();
 
 			foreach (string enc in response.Content.Headers.ContentEncoding) {
 				if (string.Equals (enc, encoding, StringComparison.Ordinal)) {
@@ -526,7 +525,7 @@ namespace Xamarin.Android.NetTests
 				BaseAddress = server.Uri
 			};
 			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}");
-			EnsureSuccessStatusCode (result);
+			result.EnsureSuccessStatusCode ();
 			Assert.AreEqual (2, callbackCounter);
 			server.AssertNoUnhandledExceptions ();
 		}
@@ -542,7 +541,7 @@ namespace Xamarin.Android.NetTests
 				BaseAddress = server.Uri
 			};
 			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}&status_code=308");
-			EnsureSuccessStatusCode (result);
+			result.EnsureSuccessStatusCode ();
 			Assert.AreEqual (server.OkUri.ToString (), result.RequestMessage.RequestUri.ToString ());
 			server.AssertNoUnhandledExceptions ();
 		}

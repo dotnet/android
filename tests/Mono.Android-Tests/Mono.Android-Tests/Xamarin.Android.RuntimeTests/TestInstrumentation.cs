@@ -36,7 +36,6 @@ namespace Xamarin.Android.RuntimeTests
 				if (HasAppContextSwitch ("PublishAot")) {
 					// TODO: https://github.com/dotnet/android/issues/10079
 					categories.Add ("NativeAOTIgnore");
-					categories.Add ("SSL");
 				}
 
 				// Process-wide reference counts are only stable in the dedicated filtered run.
