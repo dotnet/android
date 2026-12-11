@@ -21,6 +21,13 @@ namespace Xamarin.Android.NetTests {
 		// Negotiate authentication is available for Android since .NET 7
 		public static bool ShouldBeAvailable => Environment.Version.Major >= 7;
 
+		readonly TestContext testContext;
+
+		public AndroidMessageHandlerNegotiateAuthenticationTests (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
+
 		[TestMethod]
 		public void NegotiateAuthenticationIsEnabled ()
 		{
@@ -37,43 +44,45 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RequestWithoutCredentialsFails ()
 		{
 			if (!ShouldBeAvailable) {
 				Assert.Inconclusive ("Negotiate authentication is only available in .NET 7+");
 			}
 
-			using var server = new FakeNtlmServer (port: 47662);
+			await using var server = new FakeNtlmServer (port: 47662);
 			var handler = new AndroidMessageHandler ();
-			var client = new HttpClient (handler);
+			using var client = new HttpClient (handler);
 
-			var response = await client.GetAsync (server.Uri);
+			using var response = await client.GetAsync (server.Uri, testContext.CancellationToken);
 
 			Assert.IsFalse (response.IsSuccessStatusCode);
 			Assert.AreEqual (HttpStatusCode.Unauthorized, response.StatusCode);
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task RequestWithCredentialsSucceeds ()
 		{
 			if (!ShouldBeAvailable) {
 				Assert.Inconclusive ("Negotiate authentication is only available in .NET 7+");
 			}
 
-			using var server = new FakeNtlmServer (port: 47663);
+			await using var server = new FakeNtlmServer (port: 47663);
 			var cache = new CredentialCache ();
 			cache.Add (server.Uri, "NTLM", FakeNtlmServer.Credentials);
 			var handler = new AndroidMessageHandler { Credentials = cache };
-			var client = new HttpClient (handler);
+			using var client = new HttpClient (handler);
 
-			var response = await client.GetAsync (server.Uri);
-			var content = await response.Content.ReadAsStringAsync ();
+			using var response = await client.GetAsync (server.Uri, testContext.CancellationToken);
+			var content = await response.Content.ReadAsStringAsync (testContext.CancellationToken);
 
 			Assert.IsTrue (response.IsSuccessStatusCode);
 			Assert.AreEqual (FakeNtlmServer.SecretContent, content);
 		}
 
-		sealed class FakeNtlmServer : IDisposable
+		sealed class FakeNtlmServer : IAsyncDisposable
 		{
 			public static readonly NetworkCredential Credentials = new NetworkCredential ("User", "Password", "Domain");
 			public static readonly string SecretContent = "SECRET";
@@ -92,13 +101,15 @@ namespace Xamarin.Android.NetTests {
 
 			public Uri Uri { get; }
 
-			public void Dispose ()
+			public async ValueTask DisposeAsync ()
 			{
 				_listener?.Close ();
 				_listener = null;
 
-				_loop?.GetAwaiter ().GetResult ();
-				_loop = null;
+				if (_loop is not null) {
+					await _loop;
+					_loop = null;
+				}
 			}
 
 			async Task Loop ()

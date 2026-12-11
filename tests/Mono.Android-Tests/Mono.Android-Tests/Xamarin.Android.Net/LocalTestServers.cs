@@ -42,7 +42,7 @@ namespace Xamarin.Android.NetTests {
 		public void Dispose () => listener.Stop ();
 	}
 
-	abstract class LocalTestServer : IDisposable
+	abstract class LocalTestServer : IAsyncDisposable
 	{
 		protected const string LoopbackHost = "127.0.0.1";
 
@@ -55,7 +55,7 @@ namespace Xamarin.Android.NetTests {
 			this.name = name;
 		}
 
-		public abstract void Dispose ();
+		public abstract ValueTask DisposeAsync ();
 
 		public void AssertNoUnhandledExceptions ()
 		{
@@ -78,25 +78,13 @@ namespace Xamarin.Android.NetTests {
 			}
 		}
 
-		protected static void WaitForShutdown (Task task, Func<Exception, bool> isExpectedException)
+		protected static async Task WaitForShutdownAsync (Task task, Func<Exception, bool> isExpectedException)
 		{
 			try {
-				task.Wait (TimeSpan.FromSeconds (5));
-			} catch (AggregateException ex) {
-				if (!OnlyExpectedShutdownExceptions (ex, isExpectedException)) {
-					throw;
-				}
+				await task.WaitAsync (TimeSpan.FromSeconds (5)).ConfigureAwait (false);
+			} catch (TimeoutException) {
+			} catch (Exception ex) when (isExpectedException (ex)) {
 			}
-		}
-
-		static bool OnlyExpectedShutdownExceptions (AggregateException ex, Func<Exception, bool> isExpectedException)
-		{
-			foreach (var inner in ex.Flatten ().InnerExceptions) {
-				if (!isExpectedException (inner)) {
-					return false;
-				}
-			}
-			return true;
 		}
 	}
 
@@ -146,11 +134,11 @@ namespace Xamarin.Android.NetTests {
 			return new Uri (Uri, relativeUri);
 		}
 
-		public override void Dispose ()
+		public override async ValueTask DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
-			WaitForShutdown (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException);
+			await WaitForShutdownAsync (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException).ConfigureAwait (false);
 		}
 
 		protected void StartListening ()
@@ -502,9 +490,9 @@ namespace Xamarin.Android.NetTests {
 			return base.HandleRequest (stream, request);
 		}
 
-		public override void Dispose ()
+		public override async ValueTask DisposeAsync ()
 		{
-			base.Dispose ();
+			await base.DisposeAsync ().ConfigureAwait (false);
 			ServerCertificate.Dispose ();
 			IssuerCertificate.Dispose ();
 			serverKey.Dispose ();
@@ -563,9 +551,9 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override void Dispose ()
+		public override async ValueTask DisposeAsync ()
 		{
-			base.Dispose ();
+			await base.DisposeAsync ().ConfigureAwait (false);
 			certificate.Dispose ();
 			certificateKey?.Dispose ();
 		}
@@ -649,11 +637,11 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override void Dispose ()
+		public override async ValueTask DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
-			WaitForShutdown (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException);
+			await WaitForShutdownAsync (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException).ConfigureAwait (false);
 		}
 
 		void StartListening ()

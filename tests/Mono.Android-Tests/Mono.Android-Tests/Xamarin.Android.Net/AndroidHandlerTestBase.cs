@@ -44,6 +44,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Xamarin.Android.NetTests {
 	public abstract class HttpClientHandlerTestBase
 	{
+		protected readonly TestContext testContext;
+
+		protected HttpClientHandlerTestBase (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
+
 		protected abstract HttpMessageHandler CreateHandler ();
 
 		class Proxy : IWebProxy
@@ -69,87 +76,87 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
-		public void Disposed ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Disposed ()
 		{
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 			var h = CreateHandler ();
 			h.Dispose ();
-			var c = new HttpClient (h);
-			try {
-				var t = c.GetAsync (server.OkUri);
-				t.Wait ();
-				Assert.Fail ("#1");
-			} catch (AggregateException e) {
-				Assert.IsTrue (e.InnerException is ObjectDisposedException, "#2");
-			}
+			using var c = new HttpClient (h);
+			await Assert.ThrowsExactlyAsync<ObjectDisposedException> (() => c.GetAsync (server.OkUri, testContext.CancellationToken));
 		}
 	}
 
 	public abstract class AndroidHandlerTestBase : HttpClientHandlerTestBase
 	{
+		protected AndroidHandlerTestBase (TestContext testContext)
+			: base (testContext)
+		{
+		}
+
 		[TestMethod]
-		public void Cancel_Client_Works ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Cancel_Client_Works ()
 		{
 			using var server = UnresponsiveServer.Start ();
-			var cts = new CancellationTokenSource ();
+			using var cts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
 			cts.Cancel (); //Cancel immediately
-			using (var c = new HttpClient (CreateHandler ())) {
-				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri, cts.Token).Wait ());
-				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-			}
+			using var c = new HttpClient (CreateHandler ());
+			await Assert.ThrowsAsync<System.OperationCanceledException> (() => c.GetAsync (server.Uri, cts.Token));
 		}
 
 		[TestMethod]
-		public void Token_Timeout_Works ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Token_Timeout_Works ()
 		{
 			using var server = UnresponsiveServer.Start ();
-			var cts = new CancellationTokenSource (2000); //Cancel after 2000ms through token
-			using (var c = new HttpClient (CreateHandler ())) {
-				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri, cts.Token).Wait ());
-				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-				Assert.IsTrue (cts.IsCancellationRequested, "The request was canceled before cancellation was requested");
-			}
+			using var cts = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
+			cts.CancelAfter (2000); //Cancel after 2000ms through token
+			using var c = new HttpClient (CreateHandler ());
+			await Assert.ThrowsAsync<System.OperationCanceledException> (() => c.GetAsync (server.Uri, cts.Token));
+			Assert.IsTrue (cts.IsCancellationRequested, "The request was canceled before cancellation was requested");
 		}
 
 		[TestMethod]
-		public void Property_Timeout_Works ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Property_Timeout_Works ()
 		{
 			using var server = UnresponsiveServer.Start ();
-			using (var c = new HttpClient (CreateHandler ())) {
-				c.Timeout = TimeSpan.FromMilliseconds (2000); //Cancel after 2000ms through Timeout property
-				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri).Wait ());
-				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-			}
+			using var c = new HttpClient (CreateHandler ());
+			c.Timeout = TimeSpan.FromMilliseconds (2000); //Cancel after 2000ms through Timeout property
+			await Assert.ThrowsAsync<System.OperationCanceledException> (() => c.GetAsync (server.Uri, testContext.CancellationToken));
 		}
 
 		[TestMethod]
-		public void Redirect_Without_Protocol_Works ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Redirect_Without_Protocol_Works ()
 		{
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 			var requestURI = $"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}";
 			var redirectedURI = server.OkUri;
 			using (var c = new HttpClient (CreateHandler ())) {
 				c.BaseAddress = server.Uri;
-				var response = c.GetAsync (requestURI).Result;
+				using var response = await c.GetAsync (requestURI, testContext.CancellationToken);
 				response.EnsureSuccessStatusCode ();
-				Assert.AreEqual (redirectedURI, response.RequestMessage.RequestUri, "Invalid redirected URI");
+				Assert.AreEqual (redirectedURI, response.RequestMessage?.RequestUri, "Invalid redirected URI");
 			}
 			server.AssertNoUnhandledExceptions ();
 		}
 
 		[TestMethod]
-		public void Redirect_POST_With_Content_Works ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Redirect_POST_With_Content_Works ()
 		{
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 			var requestURI = $"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}";
 			var redirectedURI = server.OkUri;
 			using (var c = new HttpClient (CreateHandler ())) {
 				c.BaseAddress = server.Uri;
-				var request = new HttpRequestMessage (HttpMethod.Post, requestURI);
+				using var request = new HttpRequestMessage (HttpMethod.Post, requestURI);
 				request.Content = new StringContent ("{}", Encoding.UTF8, "application/json");
-				var response = c.SendAsync (request).Result;
+				using var response = await c.SendAsync (request, testContext.CancellationToken);
 				response.EnsureSuccessStatusCode ();
-				Assert.AreEqual (redirectedURI, response.RequestMessage.RequestUri, "Invalid redirected URI");
+				Assert.AreEqual (redirectedURI, response.RequestMessage?.RequestUri, "Invalid redirected URI");
 			}
 			server.AssertNoUnhandledExceptions ();
 		}
