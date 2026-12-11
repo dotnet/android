@@ -110,7 +110,12 @@ namespace Xamarin.Android.NetTests {
 			}
 		}
 
-		const int WaitTimeout = 10000;
+		readonly TestContext testContext;
+
+		public AndroidMessageHandlerIntegrationTests (TestContext testContext)
+		{
+			this.testContext = testContext;
+		}
 
 		string port, TestHost, LocalServer;
 
@@ -141,7 +146,8 @@ namespace Xamarin.Android.NetTests {
 
 
 		[TestMethod]
-		public void CancelRequestViaProxy ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task CancelRequestViaProxy ()
 		{
 			using var proxy = UnresponsiveServer.Start ();
 			using (var handler = new Xamarin.Android.Net.AndroidMessageHandler ()) {
@@ -149,41 +155,18 @@ namespace Xamarin.Android.NetTests {
 				handler.UseProxy = true;
 				handler.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
 
-				var httpClient = new HttpClient (handler) {
+				using var httpClient = new HttpClient (handler) {
 					BaseAddress = new Uri ("https://localhost/"),
 					Timeout = TimeSpan.FromMilliseconds (1)
 				};
 
-				var restRequest = new HttpRequestMessage {
+				using var restRequest = new HttpRequestMessage {
 					Method = HttpMethod.Post,
 					RequestUri = new Uri ("foo", UriKind.Relative),
 					Content = new StringContent ("", null, "application/json")
 				};
 
-				var task = httpClient.PostAsync (restRequest.RequestUri, restRequest.Content);
-				bool completed = false;
-				try {
-					completed = task.Wait (WaitTimeout);
-				} catch (AggregateException e) {
-					Console.WriteLine ("CancelRequestViaProxy exception: {0}", e);
-					Assert.IsTrue (e.InnerException is TaskCanceledException, $"Expected TaskCanceledException but got: {e.InnerException?.GetType ().FullName}: {e.InnerException?.Message}");
-					return; // Test passed - got expected exception
-				}
-
-				// If we reach here, the task completed or timed out without throwing
-				if (!completed) {
-					Assert.Inconclusive ($"Test timed out waiting for task. Task status: {task.Status}. This can happen due to timing issues on slow machines.");
-				}
-
-				// Task completed without throwing - this is unexpected
-				if (task.IsFaulted) {
-					Assert.Fail ($"Task faulted with unexpected exception: {task.Exception?.InnerException?.GetType ().FullName}: {task.Exception?.InnerException?.Message}");
-				} else if (task.IsCanceled) {
-					// This is actually fine - the task was canceled as expected
-					return;
-				} else {
-					Assert.Fail ($"Expected request to be canceled due to 1ms timeout with an unresponsive proxy, but task completed successfully with Status: {task.Status}");
-				}
+				await Assert.ThrowsAsync<TaskCanceledException> (() => httpClient.PostAsync (restRequest.RequestUri, restRequest.Content, testContext.CancellationToken));
 			}
 		}
 
@@ -222,6 +205,7 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task UrlEscaping_Bug43411 ()
 		{
 			await UrlEscaping_TestUrl ($"http://{TestHost}/?example=value%20_value", "#1");
@@ -242,7 +226,7 @@ namespace Xamarin.Android.NetTests {
 					var client = new HttpClient ();
 					var request = new HttpRequestMessage (HttpMethod.Get, url);
 
-					await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead);
+					using var response = await client.SendAsync (request, HttpCompletionOption.ResponseHeadersRead, testContext.CancellationToken);
 					// Use AbsoluteUri rather than ToString(): ToString() returns the
 					// "human-readable" form and unescapes safe characters like %20,
 					// while AbsoluteUri preserves the canonical percent-encoding.
@@ -256,36 +240,31 @@ namespace Xamarin.Android.NetTests {
 		}
 
 		[TestMethod]
-		public void Send_Invalid ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task Send_Invalid ()
 		{
-			var client = new HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());
-			try {
-				client.SendAsync (null).Wait (WaitTimeout);
-				Assert.Fail ("#1");
-			} catch (ArgumentNullException) {
-			}
+			using var client = new HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());
+			await Assert.ThrowsExactlyAsync<ArgumentNullException> (() => client.SendAsync (null, testContext.CancellationToken));
 
-			try {
-				var request = new HttpRequestMessage ();
-				client.SendAsync (request).Wait (WaitTimeout);
-				Assert.Fail ("#2");
-			} catch (InvalidOperationException) {
-			}
+			using var request = new HttpRequestMessage ();
+			await Assert.ThrowsExactlyAsync<InvalidOperationException> (() => client.SendAsync (request, testContext.CancellationToken));
 		}
 
 		[TestMethod]
-		public void GetString_Many ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task GetString_Many ()
 		{
-			using var server = LocalHttpServer.Start ();
-			var client = new HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());
-			var t1 = client.GetStringAsync (server.OkUri);
-			var t2 = client.GetStringAsync (server.OkUri);
-			Assert.IsTrue (Task.WaitAll (new [] { t1, t2 }, WaitTimeout));
+			await using var server = LocalHttpServer.Start ();
+			using var client = new HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());
+			var t1 = client.GetStringAsync (server.OkUri, testContext.CancellationToken);
+			var t2 = client.GetStringAsync (server.OkUri, testContext.CancellationToken);
+			await Task.WhenAll (t1, t2);
 			server.AssertNoUnhandledExceptions ();
 		}
 
 		[TestMethod]
-		public void DisallowAutoRedirect ()
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task DisallowAutoRedirect ()
 		{
 			var listener = CreateListener (l => {
 					using (var response = l.Response)
@@ -298,14 +277,9 @@ namespace Xamarin.Android.NetTests {
 				try {
 					var chandler = new Xamarin.Android.Net.AndroidMessageHandler ();
 					chandler.AllowAutoRedirect = false;
-					var client = new HttpClient (chandler);
+					using var client = new HttpClient (chandler);
 
-					try {
-						client.GetStringAsync (LocalServer).Wait (WaitTimeout);
-						Assert.Fail ("#1: HttpRequestException wasn't thrown.");
-					} catch (AggregateException e) {
-						Assert.IsTrue (e.InnerException is HttpRequestException, "#2: " + e.ToString ());
-					}
+					await Assert.ThrowsAsync<HttpRequestException> (() => client.GetStringAsync (LocalServer, testContext.CancellationToken), "#1: HttpRequestException wasn't thrown.");
 				} finally {
 					listener.Abort ();
 					listener.Close ();

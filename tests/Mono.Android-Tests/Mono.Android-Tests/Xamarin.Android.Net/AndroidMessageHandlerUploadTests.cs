@@ -19,7 +19,15 @@ namespace Xamarin.Android.NetTests;
 [TestCategory ("AndroidMessageHandlerExceptions")]
 public class AndroidMessageHandlerUploadTests
 {
+	readonly TestContext testContext;
+
+	public AndroidMessageHandlerUploadTests (TestContext testContext)
+	{
+		this.testContext = testContext;
+	}
+
 	[TestMethod]
+	[Timeout (60_000, CooperativeCancellation = true)]
 	[DataRow (true, false, false)]
 	[DataRow (false, false, false)]
 	[DataRow (true, true, false)]
@@ -28,10 +36,12 @@ public class AndroidMessageHandlerUploadTests
 	[DataRow (true, true, true)]
 	public async Task ContentFailurePreservesOriginalException (bool ioFailure, bool streamAcquisitionFailure, bool cancelRequest)
 	{
+		var cancellationToken = testContext.CancellationToken;
 		var listener = new TcpListener (IPAddress.Loopback, 0);
 		listener.Start ();
-		using var serverCts = new CancellationTokenSource (TimeSpan.FromSeconds (15));
-		using var requestCts = new CancellationTokenSource ();
+		using var serverCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
+		serverCts.CancelAfter (TimeSpan.FromSeconds (15));
+		using var requestCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
 		using var handler = new AndroidMessageHandler { UseProxy = false };
 		using var client = new HttpClient (handler) { Timeout = TimeSpan.FromSeconds (15) };
 		Exception failure = ioFailure ? new IOException ("Content source failed.") : new InvalidOperationException ("Content source failed.");
@@ -43,7 +53,7 @@ public class AndroidMessageHandlerUploadTests
 		var connectionTask = listener.AcceptTcpClientAsync (serverCts.Token).AsTask ();
 		try {
 			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.SendAsync (request, requestCts.Token));
-			await connectionTask;
+			await connectionTask.WaitAsync (cancellationToken);
 			if (cancelRequest) {
 				Assert.IsTrue (requestCts.IsCancellationRequested);
 				Assert.IsInstanceOfType<OperationCanceledException> (ex, "Cancellation must take precedence over I/O translation.");
@@ -119,6 +129,7 @@ public class AndroidMessageHandlerUploadTests
 	}
 
 	[TestMethod]
+	[Timeout (60_000, CooperativeCancellation = true)]
 	[DataRow (1, false, true, false)]
 	[DataRow (2, false, true, false)]
 	[DataRow (1, false, true, true)]
@@ -135,10 +146,12 @@ public class AndroidMessageHandlerUploadTests
 	[DataRow (0, true, true, true)]
 	public async Task RewindFailurePreservesOriginalException (int uploadFailureKind, bool canSeekFailure, bool rewindIoFailure, bool cancelRequest)
 	{
+		var cancellationToken = testContext.CancellationToken;
 		var listener = new TcpListener (IPAddress.Loopback, 0);
 		listener.Start ();
-		using var serverCts = new CancellationTokenSource (TimeSpan.FromSeconds (15));
-		using var requestCts = new CancellationTokenSource ();
+		using var serverCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
+		serverCts.CancelAfter (TimeSpan.FromSeconds (15));
+		using var requestCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
 		using var handler = new AndroidMessageHandler { UseProxy = false };
 		using var client = new HttpClient (handler) { Timeout = TimeSpan.FromSeconds (15) };
 		Exception? uploadFailure = uploadFailureKind switch {
@@ -155,7 +168,7 @@ public class AndroidMessageHandlerUploadTests
 		var connectionTask = listener.AcceptTcpClientAsync (serverCts.Token).AsTask ();
 		try {
 			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.SendAsync (request, requestCts.Token));
-			await connectionTask;
+			await connectionTask.WaitAsync (cancellationToken);
 			Assert.IsTrue (body.RewindAttempted, "The test must exercise rewind after copying.");
 			Exception expectedFailure = uploadFailure ?? rewindFailure;
 			if (cancelRequest) {
@@ -240,20 +253,22 @@ public class AndroidMessageHandlerUploadTests
 	}
 
 	[TestMethod]
+	[Timeout (60_000, CooperativeCancellation = true)]
 	[DataRow (HttpCompletionOption.ResponseHeadersRead)]
 	[DataRow (HttpCompletionOption.ResponseContentRead)]
 	public async Task UploadConnectionResetThrowsHttpRequestException (HttpCompletionOption completionOption)
 	{
 		for (int iteration = 0; iteration < 3; iteration++)
-			await UploadConnectionResetThrowsHttpRequestExceptionCore (completionOption);
+			await UploadConnectionResetThrowsHttpRequestExceptionCore (completionOption, testContext.CancellationToken);
 	}
 
-	static async Task UploadConnectionResetThrowsHttpRequestExceptionCore (HttpCompletionOption completionOption)
+	static async Task UploadConnectionResetThrowsHttpRequestExceptionCore (HttpCompletionOption completionOption, CancellationToken cancellationToken)
 	{
 		var listener = new TcpListener (IPAddress.Loopback, 0);
 		listener.Start ();
-		using var serverCts = new CancellationTokenSource (TimeSpan.FromSeconds (15));
-		using var requestCts = new CancellationTokenSource ();
+		using var serverCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
+		serverCts.CancelAfter (TimeSpan.FromSeconds (15));
+		using var requestCts = CancellationTokenSource.CreateLinkedTokenSource (cancellationToken);
 		using var handler = new AndroidMessageHandler { UseProxy = false };
 		using var client = new HttpClient (handler) { Timeout = TimeSpan.FromSeconds (30) };
 		using var body = new BoundedCopyMemoryStream (new byte [16 * 1024 * 1024]);
@@ -266,7 +281,7 @@ public class AndroidMessageHandlerUploadTests
 		try {
 			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () =>
 				await client.SendAsync (request, completionOption, requestCts.Token));
-			await serverTask;
+			await serverTask.WaitAsync (cancellationToken);
 			Assert.IsTrue (bodyReceived, "The server must reset an upload already in progress.");
 			Assert.IsFalse (requestCts.IsCancellationRequested, "The upload must fail without caller cancellation.");
 			Assert.IsInstanceOfType<HttpRequestException> (ex);
