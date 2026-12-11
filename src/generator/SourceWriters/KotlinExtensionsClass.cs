@@ -63,7 +63,8 @@ namespace generator.SourceWriters
 
 			var methods = GetMethods (klass).ToList ();
 			var accessors = methods
-				.Where (m => m.KotlinExtensionProperty != null && (m.GenericArguments == null || m.GenericArguments.Count == 0))
+				.Where (m => m.KotlinExtensionProperty != null && (m.GenericArguments == null || m.GenericArguments.Count == 0) &&
+					!IsGenericReceiver (Binding (m).Method.Parameters [0]))
 				.ToList ();
 			// `Foo` and `Foo?` receivers are the same CLR type, so they share the property names.
 			string ReceiverKey (Method m)
@@ -116,6 +117,9 @@ namespace generator.SourceWriters
 			}
 			return used;
 		}
+
+		static bool IsGenericReceiver (Parameter receiver) =>
+			receiver.Symbol is GenericSymbol || receiver.Symbol is ArraySymbol array && array.IsGeneric;
 
 		static bool IsIdentifier (string name) =>
 			name.Length > 0 && !char.IsDigit (name [0]) && name.All (c => char.IsLetterOrDigit (c) || c == '_');

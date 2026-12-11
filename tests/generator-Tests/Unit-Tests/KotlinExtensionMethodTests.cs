@@ -163,6 +163,19 @@ namespace generatortests
 				""", "Xat.Bytecode.Tests");
 		}
 
+		[TestMethod]
+		public void SkipsGenericReceiverExtensionProperties ()
+		{
+			var api = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("GenericExtensionPropertiesKt.class", "GenericBox.class");
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, extensionMembers: true).Output;
+
+			Assert.DoesNotContain ("extension (Xat.Bytecode.Tests.GenericBox obj)", output);
+			Assert.DoesNotContain ("extension (Xat.Bytecode.Tests.GenericBox[] obj)", output);
+			Assert.Contains ("public static string GetLabel (this Xat.Bytecode.Tests.GenericBox obj)", output);
+			Assert.Contains ("public static int GetLabelsCount (this Xat.Bytecode.Tests.GenericBox[] obj)", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output, "Xat.Bytecode.Tests");
+		}
+
 		static string BuildApiXml () =>
 			KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionsKt.class", "ExtensionTarget.class", "ExtensionsKtExtensions.class", "MyColor.class");
 	}
