@@ -115,6 +115,22 @@ incremental builds" — that is unnecessary indirection.
 This is **not** true for a target skipped by `Condition="false"` — that skips the entire target
 body, item groups included.
 
+## Boolean properties in conditions
+
+Set an explicit default when an unset Boolean property has a defined behavior. Conditions that
+enable behavior must compare the property with `true`; conditions that disable behavior must
+compare it with `true` using `!=`. Do not use `$(Foo) != 'false'` to mean enabled: an unset value
+also passes that condition.
+
+```xml
+<PropertyGroup>
+  <AndroidFeatureEnabled Condition=" '$(AndroidFeatureEnabled)' == '' ">false</AndroidFeatureEnabled>
+</PropertyGroup>
+<Target Name="_AndroidFeature" Condition=" '$(AndroidFeatureEnabled)' == 'true' ">
+  <Message Text="Feature is enabled." />
+</Target>
+```
+
 ## Read late-set properties from a target `Condition`, never at evaluation time
 
 Properties set by NuGet `buildTransitive` `.targets` (from packages like `Microsoft.Maui.Controls`)

@@ -58,6 +58,107 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void CoreClrAppBundleIncludesMatchingNativeDebugSymbols ()
+		{
+			const string abi = "arm64-v8a";
+			const string metadata = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers ([abi]);
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			proj.Imports.Add (new Import ("SeedDebugSymbols.targets") {
+				TextContent = () => $"""
+					<Project>
+					  <Target Name="SeedDebugSymbols" BeforeTargets="_BuildApkEmbed" Condition=" '$(AndroidPackageNativeDebugSymbols)' == 'true' ">
+					    <ItemGroup>
+					      <TestDebugSymbols Include="symbol-fixtures/*.dbg" />
+					    </ItemGroup>
+					    <Copy SourceFiles="@(TestDebugSymbols)" DestinationFolder="$(IntermediateOutputPath)native-debug-symbols/{abi}" />
+					  </Target>
+					</Project>
+					""",
+			});
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "The CoreCLR AAB build should succeed without symbols.");
+			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in new [] { "libcoreclr.so", "libclrjit.so", "libmonodroid.so" })
+					Assert.IsNull (archive.GetEntry ($"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/{name}.dbg"),
+						$"CoreCLR should omit '{name}.dbg' when AndroidPackageNativeDebugSymbols is blank.");
+			}
+			string fixtures = Path.Combine (Root, builder.ProjectDirectory, "symbol-fixtures");
+			Directory.CreateDirectory (fixtures);
+
+			string debugInfo = Path.Combine (fixtures, "debug-info");
+			File.WriteAllBytes (debugInfo, [0]);
+			string [] runtimeLibraries = ["libcoreclr.so", "libclrjit.so"];
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in runtimeLibraries) {
+					byte [] library = ZipHelper.ReadFileFromZip (archive, $"base/lib/{abi}/{name}");
+					Assert.IsNotNull (library, $"The bundle must contain '{name}'.");
+					// Use the bundled ELF's build ID to seed the cache without a symbol server.
+					string input = Path.Combine (fixtures, name);
+					File.WriteAllBytes (input, library);
+					NativeToolTestHelper.Run ("llvm-objcopy", $"--add-section=.debug_info={debugInfo}", input, Path.Combine (fixtures, name + ".dbg"));
+				}
+			}
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: ["AndroidPackageNativeDebugSymbols=true"]),
+				"The CoreCLR AAB should build with the local symbol files.");
+			string [] libraries = ["libmonodroid.so", .. runtimeLibraries];
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in libraries) {
+					Assert.AreSequenceEqual (
+						GetBuildId (ZipHelper.ReadFileFromZip (archive, $"base/lib/{abi}/{name}"), name),
+						GetBuildId (ZipHelper.ReadFileFromZip (archive, $"{metadata}/{name}.dbg"), name + ".dbg"),
+						$"The debug symbols must match the bundled '{name}'.");
+				}
+			}
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false, parameters: ["AndroidPackageNativeDebugSymbols=false"]),
+				"Disabling bundle symbol packaging should not prevent the build.");
+			using (var archive = ZipHelper.OpenZip (bundle)) {
+				foreach (string name in libraries)
+					Assert.IsNull (archive.GetEntry ($"{metadata}/{name}.dbg"), $"Disabling symbol packaging must remove '{name}.dbg'.");
+			}
+
+			static byte [] GetBuildId (byte []? bytes, string entry)
+			{
+				Assert.IsNotNull (bytes, $"The bundle must contain '{entry}'.");
+				using var stream = new MemoryStream (bytes);
+				using IELF elf = ELFReader.Load (stream, shouldOwnStream: false);
+				Assert.IsTrue (elf.TryGetSection (".note.gnu.build-id", out var section), $"'{entry}' must have a build ID.");
+				var note = section as INoteSection;
+				Assert.IsNotNull (note, $"'{entry}' must have a GNU build ID note.");
+				Assert.IsNotEmpty (note.Description, $"'{entry}' must have a nonempty build ID.");
+				return note.Description;
+			}
+		}
+
+		[TestMethod]
+		public void CleanRemovesCoreClrDebugSymbolCache ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "CoreCLR app build should succeed.");
+
+			string symbolDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "native-debug-symbols");
+			string cachedSymbol = Path.Combine (symbolDirectory, "arm64-v8a", "libcoreclr.so.dbg");
+			Directory.CreateDirectory (Path.GetDirectoryName (cachedSymbol) ?? throw new InvalidOperationException ("Missing cache directory."));
+			File.WriteAllText (cachedSymbol, "partial symbol cache");
+
+			Assert.IsTrue (builder.Clean (proj), "Clean should succeed.");
+			Assert.IsFalse (Directory.Exists (symbolDirectory), "Clean should remove the CoreCLR debug symbol cache.");
+		}
+
+		[TestMethod]
 		[DataRow ("armeabi-v7a")]
 		[DataRow ("arm64-v8a")]
 		[DataRow ("x86_64")]
@@ -141,7 +242,8 @@ namespace Xamarin.Android.Build.Tests
 			using var builder = CreateDllBuilder ();
 			builder.Save (proj);
 			var dotnet = new DotNetCLI (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath));
-			Assert.IsTrue (dotnet.Publish (parameters: new [] { $"Configuration={proj.Configuration}" }), "NativeAOT AAB publish should succeed.");
+			Assert.IsTrue (dotnet.Publish (parameters: [$"Configuration={proj.Configuration}", "AndroidPackageNativeDebugSymbols="]),
+				"NativeAOT AAB publish should succeed with a blank symbol setting.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, "publish", $"{proj.PackageName}-Signed.aab");
 			Assert.IsTrue (File.Exists (bundle));
 			string extractedDirectory = Path.Combine (Root, builder.ProjectDirectory, "nativeaot-debug-symbols");
@@ -186,14 +288,29 @@ namespace Xamarin.Android.Build.Tests
 			proj.SetRuntimeIdentifiers ([abi]);
 			proj.SetProperty ("AndroidPackageFormat", "aab");
 			proj.SetProperty ("DebugSymbols", "false");
+			var directoryBuildTargets = proj.Imports.Single (import => import.Project () == "Directory.Build.targets");
+			var originalTargets = directoryBuildTargets.TextContent;
+			directoryBuildTargets.TextContent = () => originalTargets ().Replace ("</Project>", """
+				  <PropertyGroup Condition=" '$(SetNativeAotSymbolsFalse)' == 'true' ">
+				    <AndroidPackageNativeDebugSymbols>false</AndroidPackageNativeDebugSymbols>
+				  </PropertyGroup>
+				</Project>
+				""");
 
 			using var builder = CreateApkBuilder ();
+			proj.Touch ("MainActivity.cs");
+			builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false);
 			Assert.IsTrue (builder.Build (proj), "First NativeAOT AAB build should succeed.");
 			string bundle = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.aab");
 			string symbolsEntryName = $"BUNDLE-METADATA/com.android.tools.build.debugsymbols/{abi}/lib{proj.ProjectName}.so.dbg";
 			Assert.IsTrue (File.Exists (bundle));
 			using (var archive = ZipHelper.OpenZip (bundle))
 				Assert.IsNotNull (archive.GetEntry (symbolsEntryName), "The stripped build must include separate debug symbols.");
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["SetNativeAotSymbolsFalse=true"]),
+				"Disabling bundle symbol packaging in Directory.Build.targets should not prevent the build.");
+			using (var archive = ZipHelper.OpenZip (bundle))
+				Assert.IsNull (archive.GetEntry (symbolsEntryName), "Disabling bundle symbol packaging in Directory.Build.targets must remove the symbol entry from an existing bundle.");
 
 			// $(AndroidIncludeDebugSymbols) is computed; this keeps Optimize=true so NativeAOT stays selected.
 			proj.SetProperty ("DebugSymbols", "true");
