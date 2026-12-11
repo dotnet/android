@@ -175,6 +175,29 @@ parcelable MyData;
 		}
 
 		[TestMethod]
+		public void TransactionIdsRespectReservedMetadataRange ()
+		{
+			const string lastAllowedInput = """
+				interface Test {
+					void method () = 16777114;
+				}
+				""";
+			var compiler = new AidlCompiler ();
+			var results = compiler.Run (lastAllowedInput, out var output);
+
+			Assert.IsEmpty (results.LogMessages);
+			Assert.Contains ("TransactionMethod = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + 16777114;", output);
+
+			const string firstReservedInput = """
+				interface Test {
+					void method () = 16777115;
+				}
+				""";
+			compiler = new AidlCompiler ();
+			Assert.ThrowsExactly<InvalidOperationException> (() => compiler.Run (firstReservedInput, out _));
+		}
+
+		[TestMethod]
 		public void ParseErrorIsReported ()
 		{
 			const string input = "this is not valid aidl @@@";

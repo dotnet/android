@@ -229,12 +229,19 @@ namespace Xamarin.Android.Tools.Aidl
 				return;
 			if (type.Methods.Any (m => !m.TransactionId.HasValue))
 				throw new InvalidOperationException ($"Interface '{type.JavaName}': give a transaction ID to all methods or to no methods.");
-			const int MaxTransactionId = 0x00ffffff - 1; // LAST_CALL_TRANSACTION - FIRST_CALL_TRANSACTION
+			// https://android.googlesource.com/platform/system/tools/aidl/+/refs/tags/android-14.0.0_r29/aidl.cpp#L77
+			const int LastCallTransaction = 0x00ffffff;
+			const int FirstCallTransaction = 1;
+			const int FirstMetaMethodId = LastCallTransaction - FirstCallTransaction;
+			const int MetaMethodIdCount = 100;
+			const int LastMetaMethodId = FirstMetaMethodId - MetaMethodIdCount + 1;
+			const int MinUserSetMethodId = 0;
+			const int MaxUserSetMethodId = LastMetaMethodId - 1;
 			var seen = new HashSet<int> ();
 			foreach (var m in type.Methods) {
 				int id = m.TransactionId ?? 0;
-				if (id > MaxTransactionId)
-					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' is larger than {MaxTransactionId}.");
+				if (id < MinUserSetMethodId || id > MaxUserSetMethodId)
+					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' must be between {MinUserSetMethodId} and {MaxUserSetMethodId} inclusive.");
 				if (!seen.Add (id))
 					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' is used more than one time.");
 			}

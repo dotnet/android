@@ -81,6 +81,8 @@ Reference official Android documentation where helpful:
 
 **API Bindings:** Use `[Register]` attributes, follow `Android.*` namespace patterns.
 
+**AIDL transaction IDs:** Keep user-defined transaction ID validation aligned with the Android SDK `aidl` compiler. AOSP reserves 100 top IDs for generated metadata methods; test both the highest allowed ID and the first reserved ID. See [AOSP `aidl.cpp`](https://android.googlesource.com/platform/system/tools/aidl/+/refs/tags/android-14.0.0_r29/aidl.cpp#L75-L98).
+
 **Native Code:** Use CMake, handle multiple ABIs (arm64-v8a, armeabi-v7a, x86_64, x86).
 
 ## Unsafe C# and Memory Safety

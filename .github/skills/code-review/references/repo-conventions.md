@@ -39,6 +39,7 @@ and merge conflicts.
 
 | Check | What to look for |
 |-------|-----------------|
+| **AIDL transaction ID limits** | Compare user-defined ID validation with the Android SDK `aidl` compiler. AOSP reserves 100 top IDs for generated metadata methods; check the highest allowed ID and the first reserved ID in tests. See [AOSP `aidl.cpp`](https://android.googlesource.com/platform/system/tools/aidl/+/refs/tags/android-14.0.0_r29/aidl.cpp#L75-L98). |
 | **Use existing utilities** | Check `MonoAndroidHelper`, `FileUtil`, `PathUtil`, `ITaskItemExtensions`, and other utilities before writing new helpers. Duplicating existing logic is the most expensive AI pattern. |
 | **Use Android tools utilities** | In the shared Android tooling under `src/`, process execution should go through `ProcessUtils`, file extraction/download/checksum/path helpers through `FileUtil`, and repeated buffers/streams through `ObjectPool<T>` or `MemoryStreamPool` where applicable. |
 | **`Log.LogDebugMessage` for diagnostics** | Use `Log.LogDebugMessage(…)` for verbose/debug output, not `Console.WriteLine` or `Debug.WriteLine`. Don't spam logcat with messages that fire on every type lookup miss. (Postmortem `#9`) |
