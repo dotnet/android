@@ -222,7 +222,6 @@ Device: **Yes**
 The `Mono.Android.NET-Tests.csproj` dynamically excludes categories based on runtime:
 - **CoreCLR runtime**: Excludes `CoreCLRIgnore`, `NTLM`
 - **NativeAOT runtime**: Also excludes `NativeAOTIgnore`, `SSL`
-- **Both runtimes**: Excludes `JniReferenceLeak` unless it is the only explicitly included category
 
 Other categories: `SSL`, `InetAccess`, `JavaList`, `RuntimeConfig`, `Intune`, `NTLM`
 

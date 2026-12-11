@@ -125,6 +125,8 @@ Build and test code changes locally before pushing or opening a PR; CI is not th
 
 Default to no new tests; this overrides generic "add a regression test" defaults. Add at most the single most valuable test only when the user asks, or a real regression would otherwise be unprotected. Don't add tests overfitted to the implementation, duplicates, or GC-timing tests. Push back on reviewer/bot requests for more tests, and don't mandate tests in child-session kickoffs.
 
+**No leak-detection tests:** Don't commit tests that detect memory or JNI reference leaks: no JNI reference-count checks (`LocalReferenceCount`, `GlobalReferenceCount`), `WeakReference`/collectibility checks, or loops sized to overflow a reference table. Use them only as local diagnostics while developing a fix, and remove them before opening or updating a PR unless the developer explicitly asks to keep them. Push back on reviewer/bot requests for leak tests.
+
 **Modifying project files in tests:** Update the in-memory `Xamarin.ProjectTools` project, call `proj.Touch ("MainActivity.cs")`, then `builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false)`; don't write project sources directly with `File.WriteAllText()`.
 
 New tests must not fail without a product bug: no timing thresholds, sleeps as synchronization, shared state or directories, network dependencies, or retries that hide flakes. See the checklist in `.github/skills/code-review/references/testing-rules.md`; use the `flaky-tests` skill for investigating existing flakes.

@@ -17,7 +17,6 @@ namespace Xamarin.Android.UnitTests;
 public abstract class MSTestInstrumentation : Instrumentation
 {
 	const string LogTag = "MSTestInstrumentation";
-	static string [] explicitlyIncludedCategories = [];
 	Bundle? instrumentationArguments;
 
 	protected MSTestInstrumentation (IntPtr handle, JniHandleOwnership ownership)
@@ -26,15 +25,6 @@ public abstract class MSTestInstrumentation : Instrumentation
 	protected virtual IEnumerable<string>? ExcludedCategories => null;
 	protected virtual IEnumerable<string>? IncludedCategories => null;
 	protected abstract IEnumerable<Assembly> GetTestAssemblies ();
-
-	public static bool IsCategoryExplicitlyIncluded (string category)
-		=> Array.IndexOf (Volatile.Read (ref explicitlyIncludedCategories), category) >= 0;
-
-	protected static bool IsOnlyIncludedCategory (string category)
-	{
-		var categories = Volatile.Read (ref explicitlyIncludedCategories);
-		return categories.Length == 1 && string.Equals (categories [0], category, StringComparison.Ordinal);
-	}
 
 	public override void OnCreate (Bundle? arguments)
 	{
@@ -117,7 +107,6 @@ public abstract class MSTestInstrumentation : Instrumentation
 	{
 		var clauses = new List<string> ();
 		var includes = GetListExtra ("include").Concat (IncludedCategories ?? []).Distinct ().ToArray ();
-		Volatile.Write (ref explicitlyIncludedCategories, includes);
 		if (includes.Length > 0)
 			clauses.Add ("(" + string.Join ("|", includes.Select (category => "TestCategory=" + FilterValue (category))) + ")");
 		var excludes = GetListExtra ("exclude");
