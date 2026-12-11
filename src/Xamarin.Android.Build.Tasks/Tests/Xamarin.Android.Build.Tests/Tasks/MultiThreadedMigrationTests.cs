@@ -16,9 +16,33 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class MultiThreadedMigrationTests
 	{
+		[TestMethod]
+		[DataRow ("bin")]
+		[DataRow ("")]
+		public void GetExtraPackagesUsesProjectDirectory (string manifestDirectory)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			try {
+				foreach (var importsDirectory in new [] { "imports", "library_project_imports" }) {
+					var manifestPath = Path.Combine (directory, "obj", "__library_projects__", "Library", importsDirectory, manifestDirectory);
+					Directory.CreateDirectory (manifestPath);
+					File.WriteAllText (Path.Combine (manifestPath, "AndroidManifest.xml"), "<manifest package=\"com.example.library\" />");
+				}
+				var task = new GetExtraPackages {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					IntermediateOutputPath = "obj",
+					LibraryProjectImportsDirectoryName = "imports",
+				};
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual ("com.example.library", task.ExtraPackages);
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
 		[TestMethod]
 		[DataRow ("activity", ".First")]
 		[DataRow ("activity-alias", ".First")]

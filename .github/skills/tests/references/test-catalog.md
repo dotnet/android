@@ -7,7 +7,7 @@ Mapping of test area keywords to assemblies, filters, and build prerequisites.
 - **Filter**: The `--filter` argument for host-side `dotnet test`, or on-device MTP category/property notes.
 - **Build**: What must be built before running:
   - **Standalone** — Can run with `dotnet test --project <project>.csproj`. No local SDK needed.
-  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `make prepare && make leeroy`.
+  - **Full-build** — Requires the local SDK (`dotnet-local.sh`). Build with `bash eng/install-dotnet.sh`, select `bin/Debug/dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Debug`.
 - **Device**: Whether an Android device/emulator is required.
 
 ---
@@ -74,7 +74,7 @@ Build the SDK in the same configuration, then run:
 ## Host-Side MSBuild Tests (full-build — requires local SDK)
 
 Assembly: `bin/TestDebug/${TFM}/Xamarin.Android.Build.Tests.dll`
-Build: Full-build — `make prepare && make leeroy`
+Build: Full-build — `bash eng/install-dotnet.sh`, select `bin/Debug/dotnet` on `PATH`, then `dotnet build Microsoft.Android.slnx -c Debug`
 Device: No
 
 | Test Area | Filter | Test Classes / Notes |
@@ -220,11 +220,11 @@ Device: **Yes**
 ### On-device test categories
 
 The `Mono.Android.NET-Tests.csproj` dynamically excludes categories based on runtime:
-- **CoreCLR runtime**: Excludes `CoreCLRIgnore`, `NTLM`
+- **CoreCLR runtime**: Excludes `CoreCLRIgnore`
 - **NativeAOT runtime**: Also excludes `NativeAOTIgnore`, `SSL`
 - **Both runtimes**: Excludes `JniReferenceLeak` unless it is the only explicitly included category
 
-Other categories: `SSL`, `InetAccess`, `JavaList`, `RuntimeConfig`, `Intune`, `NTLM`
+Other categories: `SSL`, `InetAccess`, `JavaList`, `RuntimeConfig`, `Intune`
 
 To run a subset, pass `-p:IncludeCategories=<Category>` to **both** install and test; `--filter` is not supported.
 

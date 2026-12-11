@@ -26,7 +26,9 @@
   * [D8 and R8 Integration](guides/D8andR8.md)
   * [Gradle Integration](guides/GradleIntegration.md)
   * [Java and managed interoperability](guides/internals/JavaJNI_Interop.md)
+  * [Java futures as `Task`](JavaFutureBindings.md)
   * [Kotlin library bindings](KotlinBindings.md)
+  * [Java library bindings](JavaBindings.md)
   * [Profiling Startup](guides/profiling.md)
 
 
@@ -45,6 +47,7 @@
   * [Development tips and native debugging](workflow/DevelopmentTips.md)
   * [Localization](workflow/Localization.md)
   * [Custom system properties](workflow/SystemProperties.md)
+  * [DevSkim banned-API analysis](workflow/DevSkim.md)
 
 
 # Coding Guidelines

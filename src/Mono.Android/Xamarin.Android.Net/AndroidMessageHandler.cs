@@ -151,7 +151,7 @@ namespace Xamarin.Android.Net
 		///     one out, performs the close there
 		///     (<c>EndUse</c> -> <c>DisposeCore</c>). <c>Dispose()</c> closes directly only when nothing is in
 		///     flight. The stream's <c>Dispose()</c> therefore never waits for an in-flight operation to unwind.
-		///     <see cref="AndroidHttpResponseMessage.Dispose()"/> synchronously calls <c>Disconnect()</c> as an
+		///     <see cref="AndroidHttpResponseMessage.Dispose(bool)"/> synchronously calls <c>Disconnect()</c> as an
 		///     idempotent backstop, but likewise does not wait for the operation to finish.
 		///   </description></item>
 		///   <item><description>
@@ -858,14 +858,6 @@ namespace Xamarin.Android.Net
 		public TimeSpan ReadTimeout { get; set; } = TimeSpan.FromHours (24);
 
 		/// <summary>
-		/// A feature switch that determines whether the message handler should attempt to authenticate the user
-		/// using the NTLM/Negotiate authentication method. Enable the feature by adding
-		/// <c><AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication></c> to your project file.
-		/// </summary>
-		static bool NegotiateAuthenticationIsEnabled =>
-			AppContext.TryGetSwitch ("Xamarin.Android.Net.UseNegotiateAuthentication", out bool isEnabled) && isEnabled;
-
-		/// <summary>
 		/// <para>
 		/// Specifies the connect timeout
 		/// </para>
@@ -937,29 +929,7 @@ namespace Xamarin.Android.Net
 		/// <returns>Task in which the request is executed</returns>
 		/// <param name="request">Request provided by <see cref="System.Net.Http.HttpClient"/></param>
 		/// <param name="cancellationToken">Cancellation token.</param>
-		protected override Task <HttpResponseMessage> SendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
-		{
-			if (NegotiateAuthenticationIsEnabled) {
-				return SendWithNegotiateAuthenticationAsync (request, cancellationToken);
-			}
-
-			return DoSendAsync (request, cancellationToken);
-		}
-
-		async Task <HttpResponseMessage> SendWithNegotiateAuthenticationAsync (HttpRequestMessage request, CancellationToken cancellationToken)
-		{
-			var response = await DoSendAsync (request, cancellationToken).ConfigureAwait (false);
-
-			if (RequestNeedsAuthorization && NegotiateAuthenticationHelper.RequestNeedsNegotiateAuthentication (this, request, out var requestedAuth)) {
-				var authenticatedResponse = await NegotiateAuthenticationHelper.SendWithAuthAsync (this, request, requestedAuth, cancellationToken).ConfigureAwait (false);
-				if (authenticatedResponse != null)
-					return authenticatedResponse;
-			}
-
-			return response;
-		}
-
-		internal async Task <HttpResponseMessage> DoSendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
+		protected override async Task <HttpResponseMessage> SendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
 		{
 			started = true;
 			AssertSelf ();
@@ -1611,7 +1581,7 @@ namespace Xamarin.Android.Net
 		/// Create and configure an instance of <see cref="TrustManagerFactory"/>. The <paramref name="keyStore"/> parameter is set to the
 		/// return value of the <see cref="ConfigureKeyStore"/> method, so it might be null if the application overrode the method and provided
 		/// no key store. It will not be <c>null</c> when the default implementation is used. The application can return <c>null</c> from this
-		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustCerts"/>
+		/// method in which case AndroidMessageHandler will create its own instance of the trust manager factory provided that the <see cref="TrustedCerts"/>
 		/// list contains at least one valid certificate. If there are no valid certificates and this method returns <c>null</c>, no custom
 		/// trust manager will be created since that would make all the HTTPS requests fail.
 		/// </summary>

@@ -41,6 +41,8 @@ namespace MonoDroid.Generation
 
 		public string ArgsType { get; set; }
 
+		public bool IsFunctionalInterface { get; set; }
+
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
 			return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
@@ -305,6 +307,8 @@ namespace MonoDroid.Generation
 					accessible.AddNonMethod (p.Name);
 				if (p.Getter.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
 					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
+				if (p.Getter.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -330,6 +334,8 @@ namespace MonoDroid.Generation
 				}
 				if (m.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
 					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (m.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
 			}
 		}
 

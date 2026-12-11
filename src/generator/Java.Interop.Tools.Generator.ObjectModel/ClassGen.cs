@@ -310,10 +310,13 @@ namespace MonoDroid.Generation
 		// Kotlin data class: the names of the `componentN ()` values, used for `Deconstruct ()`.
 		public string [] KotlinDataClassComponents { get; set; }
 
+		// Java record: the names of the record components, used for properties and `Deconstruct ()`.
+		public string [] RecordComponents { get; set; }
+
 		// True when `underlying` is the struct's `Value` type, so the struct can replace it.
 		public bool IsKotlinInlineClassOf (CodeGenerationOptions opt, ISymbol underlying) =>
-			IsKotlinInlineClass &&
-			opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type)?.FullName == underlying.FullName;
+			IsKotlinInlineClass && !string.IsNullOrEmpty (KotlinInlineClassUnderlyingJniType) &&
+			opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type, null)?.FullName == underlying.FullName;
 
 		// The value-class struct writer emits no nested types (e.g. `Companion`), so members that use them are skipped.
 		public override void AddNestedType (GenBase gen)
@@ -519,7 +522,7 @@ namespace MonoDroid.Generation
 				target.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					target.AddNonMethod (p.Name);
-				AddFlowPropertyWrapper (p);
+				AddPropertyWrappers (p);
 			}
 
 			foreach (var p in GetAbstractInterfaceProperties ()) {
@@ -530,7 +533,7 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
-				AddFlowPropertyWrapper (p);
+				AddPropertyWrappers (p);
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -606,14 +609,19 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
 				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
 					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
 			}
 
-			void AddFlowPropertyWrapper (Property property)
+			void AddPropertyWrappers (Property property)
 			{
 				var target = Target (property.Getter.Visibility);
-				if (target == null || !generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+				if (target == null)
 					return;
-				target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
+				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
+				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
 			}
 
 			foreach (var m in GetMethodsToDeclare (opt)) {
@@ -647,6 +655,16 @@ namespace MonoDroid.Generation
 			if (!support.OnValidate (opt)) {
 				IsValid = false;
 				return false;
+			}
+
+			if (IsKotlinInlineClass) {
+				var backing = string.IsNullOrEmpty (KotlinInlineClassUnderlyingJniType) ? null :
+					opt.SymbolTable.Lookup (Java.Interop.Tools.JavaTypeSystem.Models.JniTypeName.ParseExact (KotlinInlineClassUnderlyingJniType).Type, type_params);
+				if (backing == null || !backing.Validate (opt, type_params, context)) {
+					Report.LogCodedWarning (0, Report.WarningUnexpectedFieldType, this, KotlinInlineClassUnderlyingJniType, FullName + ".Value");
+					IsValid = false;
+					return false;
+				}
 			}
 
 			// We're validating this in prior to BaseType.

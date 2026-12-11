@@ -97,6 +97,44 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DefaultInterfaceNullableValueClassesAvoidReferenceNullChecks ()
+		{
+			options.SupportNullableReferenceTypes = true;
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='UserId' static='false' visibility='public' jni-signature='Lcom/example/UserId;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='Ljava/lang/String;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Root' static='false' visibility='public' jni-signature='Lcom/example/Root;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='value' jni-signature='(Ljava/lang/String;)Ljava/lang/String;' native='false' return='java.lang.String' jni-return='Ljava/lang/String;' return-not-null='false' static='false' synchronized='false' visibility='public' kotlin-inline-class-return-jni-type='Lcom/example/UserId;' kotlin-inline-class-return-nullable='true'>
+				        <parameter name='value' type='java.lang.String' jni-type='Ljava/lang/String;' not-null='false' kotlin-inline-class-jni-type='Lcom/example/UserId;' kotlin-inline-class-nullable='true' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Child' static='false' visibility='public' jni-signature='Lcom/example/Child;'>
+				      <implements name='com.example.Root' name-generic-aware='com.example.Root' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='value' jni-signature='(Ljava/lang/String;)Ljava/lang/String;' native='false' return='java.lang.String' jni-return='Ljava/lang/String;' return-not-null='false' static='false' synchronized='false' visibility='public' kotlin-inline-class-return-jni-type='Lcom/example/UserId;' kotlin-inline-class-return-nullable='true'>
+				        <parameter name='value' type='java.lang.String' jni-type='Ljava/lang/String;' not-null='false' kotlin-inline-class-jni-type='Lcom/example/UserId;' kotlin-inline-class-nullable='true' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var child = gens.Single (g => g.Name == "IChild");
+			var method = child.Methods.Single ();
+			Assert.IsTrue (method.IsInterfaceDefaultMethod);
+			Assert.IsNotNull (method.OverriddenInterfaceMethod);
+
+			foreach (var gen in gens)
+				GetGeneratedTypeOutput (gen);
+			var source = writer.ToString ();
+			Assert.DoesNotContain ("value ?? throw", source);
+			Assert.DoesNotContain ("TransferLocalRef) ?? throw", source);
+		}
+
+		[TestMethodAttribute]
 		public void ClassAndInterfaceNullabilityVarianceReconciliation ()
 		{
 			options.SupportNullableReferenceTypes = true;

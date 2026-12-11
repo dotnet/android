@@ -1,4 +1,6 @@
 #nullable enable
+static Android.Runtime.JavaList<T>.FromJniHandle(nint handle, Android.Runtime.JniHandleOwnership transfer, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> System.Collections.Generic.IList<T>?
+static Android.Runtime.JavaList<T>.ToLocalJniHandle(System.Collections.Generic.IList<T>? items, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> nint
 *REMOVED*virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> Android.Locations.GnssNavigationStatus
 virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> void
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.ExcludeUsages.get -> Android.Media.AudioUsageKind
@@ -11703,3 +11705,15 @@ static Android.Runtime.JNIEnv.NewArray(uint[]? array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ulong[]? array) -> nint
 *REMOVED*static Android.Runtime.JNIEnv.NewArray(ushort[]! array) -> nint
 static Android.Runtime.JNIEnv.NewArray(ushort[]? array) -> nint
+Android.Hardware.Camera2.Params.OutputConfiguration.GetMirrorMode(Android.Views.Surface! surface) -> Android.Hardware.Camera2.Params.MirrorMode
+Android.Media.Session.MediaController.PlaybackInfo.VolumeControl.get -> Android.Media.VolumeControl
+Android.OS.GpuHeadroomParams.CalculationType.get -> Android.OS.GpuHeadroomCalculationType
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder.SetLaunchTab(Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab launchTab) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.Builder!
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerFeatureInfo.LaunchTab.get -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.AspectRatio.get -> Android.Widget.PhotoPicker.AspectRatio
+Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder.SetAspectRatio(Android.Widget.PhotoPicker.AspectRatio aspectRatio) -> Android.Widget.PhotoPicker.EmbeddedPhotoPickerUiCustomizationParams.Builder!
+virtual Android.OS.PowerManager.LocationPowerSaveMode.get -> Android.OS.LocationPowerSaveMode
+virtual Android.Security.Keystore.KeyInfo.Origin.get -> Android.Security.Keystore.KeyStoreOrigin
+virtual Android.Service.Notification.NotificationListenerService.Ranking.Importance.get -> Android.App.NotificationImportance
+override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
+override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

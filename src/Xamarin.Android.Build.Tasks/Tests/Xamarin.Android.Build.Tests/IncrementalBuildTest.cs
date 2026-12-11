@@ -1750,7 +1750,6 @@ namespace Lib2
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void AddNewAndroidResourceOnSecondBuild ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -1782,7 +1781,6 @@ namespace Lib2
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void InvalidAndroidResource ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;

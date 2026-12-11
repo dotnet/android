@@ -61,7 +61,7 @@ ms.date: 04/11/2024
 + [XA0034](xa0034.md): Legacy Java version retrieval warning; no longer emitted starting in .NET 12.
 + [XA0035](xa0035.md): Failed to determine the Android ABI for the project.
 + [XA0036](xa0036.md): $(AndroidSupportedAbis) is not supported in .NET 6 and higher.
-+ XA0100: EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
++ [XA0100](xa0100.md): EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
 + [XA0101](xa0101.md): warning XA0101: @(Content) build action is not supported.
 + [XA0102](xa0102.md): No longer emitted by current SDKs.
 + [XA0103](xa0103.md): No longer emitted by current SDKs.
@@ -130,15 +130,15 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + [XA1011](xa1011.md): Using ProGuard with the D8 DEX compiler is no longer supported. Please set the code shrinker to 'r8' in the Visual Studio project property pages or edit the project file in a text editor and set the 'AndroidLinkTool' MSBuild property to 'r8'.
 + XA1012: Included layout root element override ID '{id}' is not valid.
 + XA1013: Failed to parse ID of node '{name}' in the layout file '{file}'.
-+ XA1014: JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
++ [XA1014](xa1014.md): JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
 + XA1017: No longer emitted by current SDKs.
-+ XA1018: Specified AndroidManifest file does not exist: {file}.
++ [XA1018](xa1018.md): Specified AndroidManifest file does not exist: {file}.
 + XA1019: No longer emitted by current SDKs.
 + XA1020: At least one Java library is required for binding. Check that a Java library is included in the project and has the appropriate build action: 'LibraryProjectZip' (for AAR or ZIP), 'EmbeddedJar', 'InputJar' (for JAR), or 'LibraryProjectProperties' (project.properties).
 + XA1021: No longer emitted by current SDKs.
-+ XA1022: Specified reference Java library not found: {file}
++ [XA1022](xa1022.md): Specified reference Java library not found: {file}
 + [XA1023](xa1023.md): Using the DX DEX Compiler is deprecated.
 + XA1024: Removed in .NET 11.
 + [XA1025](xa1025.md): The experimental 'Hybrid' value for the 'AndroidAotMode' MSBuild property is not currently compatible with the armeabi-v7a target ABI.
@@ -160,6 +160,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA1049](xa1049.md): The 'AndroidEnableMarshalMethods' MSBuild property is no longer supported.
 + [XA1050](xa1050.md): The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value.
 + [XA1051](xa1051.md): The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT.
++ [XA1052](xa1052.md): The 'Microsoft.Android' NuGet package is required to build 'net12.0-android' projects.
 
 ## XA2xxx: Linker
 
@@ -180,6 +181,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA3005: The detected Android NDK version is incompatible with the targeted LLVM configuration.
 + [XA3007](xa3007.md): Could not link native shared library: {library}
 + [XA3008](xa3008.md): Failed to extract debug info from '{library}'
++ [XA3009](xa3009.md): Could not package CoreCLR native debug symbols.
 
 ## XA4xxx: Code generation
 
@@ -295,6 +297,8 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5311](xa5311.md): An Android SDK dependency has an invalid version.
 
 ## XA6xxx: Internal tools
+
++ [XA6100](xa6100.md): Could not download '{0}' to '{1}': {2}
 
 ## XAccc7xxx: Unhandled MSBuild Exceptions
 

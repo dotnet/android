@@ -86,7 +86,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (cls.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
-			WriteAttributes (writer, cls.PropertyBag, JavaXmlApiImporter.KotlinClassAttributes);
+			if (cls.PropertyBag.TryGetValue ("record-components", out var components))
+				writer.WriteAttributeString ("record-components", components);
+			WriteKotlinAttributes (writer, cls.PropertyBag);
 
 			SaveTypeParameters (cls.TypeParameters, writer);
 
@@ -322,7 +324,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				writer.WriteAttributeString ("merge.SourceFile", source);
 			if (m.PropertyBag.TryGetValue ("deprecated-since", out var dep))
 				writer.WriteAttributeString ("deprecated-since", dep);
-			WriteAttributes (writer, m.PropertyBag, JavaXmlApiImporter.KotlinMethodAttributes);
+			if (m.PropertyBag.TryGetValue ("managedName", out var managedName))
+				writer.WriteAttributeString ("managedName", managedName);
+			WriteKotlinAttributes (writer, m.PropertyBag);
 
 			if (notNull.GetValueOrDefault () && !(m is JavaFieldModel))
 				writer.WriteAttributeString (m is JavaFieldModel ? "not-null" : "return-not-null", "true");
@@ -339,7 +343,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 
 					if (p.IsNotNull == true)
 						writer.WriteAttributeString ("not-null", "true");
-					WriteAttributes (writer, p.PropertyBag, JavaXmlApiImporter.KotlinParameterAttributes);
+					WriteKotlinAttributes (writer, p.PropertyBag);
 
 					WriteFullEndElement (writer);
 				}
@@ -357,11 +361,11 @@ namespace Java.Interop.Tools.JavaTypeSystem
 			WriteFullEndElement (writer);
 		}
 
-		static void WriteAttributes (XmlWriter writer, Dictionary<string, string> bag, string [] names)
+		static void WriteKotlinAttributes (XmlWriter writer, Dictionary<string, string> bag)
 		{
-			foreach (var name in names)
-				if (bag.TryGetValue (name, out var value))
-					writer.WriteAttributeString (name, value);
+			foreach (var attribute in bag)
+				if (JavaXmlApiImporter.IsClassParseAttribute (attribute.Key))
+					writer.WriteAttributeString (attribute.Key, attribute.Value);
 		}
 
 		static void WriteFullEndElement (XmlWriter writer) => writer.WriteEndElement ();

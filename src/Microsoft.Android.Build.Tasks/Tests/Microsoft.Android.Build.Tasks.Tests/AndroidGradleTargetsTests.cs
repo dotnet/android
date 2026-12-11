@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Xml.Linq;
 using System.Collections.Generic;
 using Microsoft.Android.Tasks;
@@ -29,12 +30,13 @@ public class AndroidGradleTargetsTests : BaseTest
 		foreach (string d in new [] { gradleProject, sdk, jdk, stamps }) {
 			Directory.CreateDirectory (d);
 		}
-		string log = Path.Combine (gradleProject, "invocations.log");
+		string log = Path.Combine (directory, "invocations.log");
 		if (File.Exists (log)) {
 			File.Delete (log);
 		}
 		string buildGradle = Path.Combine (gradleProject, "build.gradle.kts");
-		File.WriteAllText (buildGradle, "");
+		// A non-empty build file, so that the synthetic root does not take the no-op path.
+		File.WriteAllText (buildGradle, synthetic ? "android { defaultConfig { minSdk = 21 } }" : "");
 		string settingsFile = Path.Combine (gradleProject, "settings.gradle.kts");
 		if (synthetic) {
 			File.Delete (settingsFile);
@@ -48,10 +50,10 @@ public class AndroidGradleTargetsTests : BaseTest
 		string wrapper = Path.Combine (gradleProject, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
 		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
 			@echo off
-			>> "%~dp0invocations.log" echo ANDROID_HOME=%ANDROID_HOME%
-			>> "%~dp0invocations.log" echo JAVA_HOME=%JAVA_HOME%
-			>> "%~dp0invocations.log" echo ARGS=%*
-			>> "%~dp0invocations.log" echo END
+			>> "%~dp0..\invocations.log" echo ANDROID_HOME=%ANDROID_HOME%
+			>> "%~dp0..\invocations.log" echo JAVA_HOME=%JAVA_HOME%
+			>> "%~dp0..\invocations.log" echo ARGS=%*
+			>> "%~dp0..\invocations.log" echo END
 
 			""" : """
 			#!/bin/sh
@@ -62,7 +64,7 @@ public class AndroidGradleTargetsTests : BaseTest
 					printf 'ARG=%s\n' "$arg"
 				done
 				printf 'END\n'
-			} >> "$(dirname "$0")/invocations.log"
+			} >> "$(dirname "$0")/../invocations.log"
 
 			""");
 		if (!OperatingSystem.IsWindows ()) {
@@ -82,11 +84,16 @@ public class AndroidGradleTargetsTests : BaseTest
 					new XAttribute ("AssemblyFile", typeof (PrepareAndroidGradleProjects).Assembly.Location), new XAttribute ("Runtime", "NET")),
 				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (RunAndroidGradle).FullName),
 					new XAttribute ("AssemblyFile", typeof (RunAndroidGradle).Assembly.Location), new XAttribute ("Runtime", "NET")),
+				new XElement ("UsingTask", new XAttribute ("TaskName", typeof (ResolveAndroidGradleOutputs).FullName),
+					new XAttribute ("AssemblyFile", typeof (ResolveAndroidGradleOutputs).Assembly.Location), new XAttribute ("Runtime", "NET")),
 				new XElement ("PropertyGroup",
 					new XElement ("AndroidGradlePluginVersion", "9.5.1"),
 					new XElement ("AndroidGradleKotlinVersion", "2.4.21"),
 					new XElement ("AndroidGradleDaemon", "false"),
 					new XElement ("IntermediateOutputPath", "obj/"),
+					new XElement ("BaseIntermediateOutputPath", "obj/"),
+					new XElement ("OutputPath", "bin/"),
+					new XElement ("BaseOutputPath", "bin/"),
 					new XElement ("_AndroidStampDirectory", "$(MSBuildProjectDirectory)/stamp/"),
 					new XElement ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)/init.gradle.kts")),
 				new XElement ("ItemGroup",
@@ -115,6 +122,11 @@ public class AndroidGradleTargetsTests : BaseTest
 			.ToArray ();
 		Assert.AreEqual (1, invocations.Length, File.ReadAllText (log));
 
+		// Nothing changed: Gradle must not run again.
+		result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project, "-t:Build", "-p:RootNamespace=Initial.Namespace", "-v:normal", "-nr:false", "-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		Assert.Contains ("Skipping target \"_RunAndroidGradleProjects\"", result.Output);
+
 		AssertInvocation (invocations [0], "assembleRelease");
 		Assert.Contains ($"ANDROID_HOME={sdk}".Replace ('\\', '/'), invocations [0].Select (l => l.Replace ('\\', '/')), "assemble must see the SDK resolved after Clean ran.");
 		Assert.Contains ($"JAVA_HOME={jdk}".Replace ('\\', '/'), invocations [0].Select (l => l.Replace ('\\', '/')), "assemble must see the JDK resolved after Clean ran.");
@@ -137,6 +149,11 @@ public class AndroidGradleTargetsTests : BaseTest
 			string generatedRoot = Directory.GetDirectories (Path.Combine (intermediate, "gradle"), "Release-*").Single ();
 			File.Delete (Path.Combine (generatedRoot, "root", "settings.gradle.kts"));
 			RunBuild (5);
+			// Gradle packages all files in the source sets, not only code.
+			string drawable = Path.Combine (gradleProject, "src", "main", "res", "drawable");
+			Directory.CreateDirectory (drawable);
+			File.WriteAllBytes (Path.Combine (drawable, "logo.png"), [0x89, 0x50, 0x4E, 0x47]);
+			RunBuild (6);
 		}
 
 		void RunBuild (int expected)
@@ -177,6 +194,88 @@ public class AndroidGradleTargetsTests : BaseTest
 			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
 			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);
 		}
+	}
+
+	[TestMethod]
+	public void AutoImportPreservesExplicitItemsAndTracksCustomSourceSets ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		string defaultLibrary = Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a", "libdefault.so");
+		string explicitLibrary = Path.Combine (directory, "src", "vendor", "arm64-v8a", "libvendor.so");
+		string libraryOutsideGradleSources = Path.Combine (directory, "libs", "arm64-v8a", "libapp.so");
+		string customSourceSetResource = Path.Combine (directory, "native-res", "values", "strings.xml");
+		string gradleAsset = Path.Combine (directory, "src", "main", "assets", "defaults.props");
+		string dotnetResource = Path.Combine (directory, "Resources", "values", "strings.xml");
+		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "jniLibs", "arm64-v8a"));
+		Directory.CreateDirectory (Path.Combine (directory, "src", "vendor", "arm64-v8a"));
+		Directory.CreateDirectory (Path.Combine (directory, "libs", "arm64-v8a"));
+		Directory.CreateDirectory (Path.Combine (directory, "native-res", "values"));
+		Directory.CreateDirectory (Path.Combine (directory, "src", "main", "assets"));
+		Directory.CreateDirectory (Path.Combine (directory, "Resources", "values"));
+		File.WriteAllBytes (defaultLibrary, []);
+		File.WriteAllBytes (explicitLibrary, []);
+		File.WriteAllBytes (libraryOutsideGradleSources, []);
+		File.WriteAllText (customSourceSetResource, "<resources />");
+		File.WriteAllText (gradleAsset, "Gradle asset");
+		File.WriteAllText (dotnetResource, "<resources />");
+		File.WriteAllText (Path.Combine (directory, "Directory.Build.props"), "<Project />");
+		File.WriteAllText (Path.Combine (directory, "build.binlog"), "");
+		File.WriteAllText (Path.Combine (directory, "build.log"), "");
+		File.WriteAllText (Path.Combine (directory, "project.rsp"), "");
+		File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), "");
+
+		string repository = NativeAotBootstrapTestTools.FindRepositoryRoot ();
+		string autoImportTemplate = Path.Combine (repository, "src", "Xamarin.Android.Build.Tasks",
+			"Microsoft.Android.Sdk", "Sdk", "AutoImport.in.props");
+		string autoImport = Path.Combine (directory, "AutoImport.props");
+		File.WriteAllText (autoImport, File.ReadAllText (autoImportTemplate).Replace ("@DOTNET_TARGET_FRAMEWORK_VERSION@", "12.0"));
+		string gradleTargets = Path.Combine (repository, "src", "Xamarin.Android.Build.Tasks",
+			"MSBuild", "Xamarin", "Android", "Microsoft.Android.Sdk.Bindings.Gradle.targets");
+		string project = Path.Combine (directory, "gradle.proj");
+		new XDocument (
+			new XElement ("Project",
+				new XElement ("PropertyGroup",
+					new XElement ("TargetPlatformIdentifier", "android"),
+					new XElement ("TargetFrameworkVersion", "12.0"),
+					new XElement ("EnableDefaultAndroidItems", "true"),
+					new XElement ("EnableDefaultAndroidGradleItems", "true"),
+					new XElement ("DefaultItemExcludes", "obj\\**;bin\\**"),
+					new XElement ("DefaultExcludesInProjectFolder", ""),
+					new XElement ("IntermediateOutputPath", "obj\\")),
+				new XElement ("Import", new XAttribute ("Project", autoImport)),
+				new XElement ("ItemGroup",
+					new XElement ("AndroidNativeLibrary", new XAttribute ("Include", "src\\vendor\\arm64-v8a\\libvendor.so"))),
+				new XElement ("Import", new XAttribute ("Project", gradleTargets))))
+			.Save (project);
+
+		string dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
+		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project,
+			"-t:_RemoveAndroidGradleDefaultItems", "-getItem:AndroidNativeLibrary", "-v:quiet", "-nr:false");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		using var document = JsonDocument.Parse (result.Output);
+		var items = document.RootElement.GetProperty ("Items").GetProperty ("AndroidNativeLibrary");
+		var identities = items.EnumerateArray ()
+			.Select (item => item.GetProperty ("Identity").GetString ()?.Replace ('\\', '/'))
+			.ToArray ();
+		Assert.AreEqual (2, identities.Length, result.Output);
+		Assert.Contains ("src/vendor/arm64-v8a/libvendor.so", identities);
+		Assert.Contains ("libs/arm64-v8a/libapp.so", identities);
+
+		result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", project,
+			"-t:_GetBuildAndroidGradleProjectsInputs", "-getItem:_GradleInputs", "-p:DesignTimeBuild=true", "-v:quiet", "-nr:false");
+		Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		using var inputDocument = JsonDocument.Parse (result.Output);
+		var inputs = inputDocument.RootElement.GetProperty ("Items").GetProperty ("_GradleInputs")
+			.EnumerateArray ()
+			.Select (item => item.GetProperty ("Identity").GetString ()?.Replace ('\\', '/'))
+			.ToArray ();
+		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/native-res/values/strings.xml", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/src/main/assets/defaults.props", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Resources/values/strings.xml", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Directory.Build.props", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.binlog", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.log", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/project.rsp", StringComparison.Ordinal) == true), result.Output);
 	}
 
 	[TestMethod]
@@ -282,6 +381,44 @@ public class AndroidGradleTargetsTests : BaseTest
 					Assert.Contains ("kotlin(\"jvm\") version \"2.4.21\" apply false", rootBuildContents, "A user-selected AGP version must not remove the Kotlin version.");
 				}
 			}
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow ("// comment\nplugins {\n\tid(\"com.android.library\")\n}\n/* block\n comment */\nandroid {\n\tnamespace = \"a.b\"\n\tcompileSdk = 36\n}\ndependencies { }\n", false, true)]
+	[DataRow ("plugins { id 'com.android.library' }\n", false, true)]
+	[DataRow ("plugins { id(\"com.android.library\") }\n", true, false)]
+	[DataRow ("plugins { id(\"com.android.library\") }\ndependencies { implementation(\"a:b:1\") }\n", false, false)]
+	[DataRow ("plugins { id(\"com.android.library\") }\nandroid { defaultConfig { minSdk = 21 } }\n", false, false)]
+	public void NoOpBuildFile (string text, bool source, bool expected)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			File.WriteAllText (Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew"), "");
+			File.WriteAllText (Path.Combine (directory, "build.gradle.kts"), text);
+			if (source) {
+				Directory.CreateDirectory (Path.Combine (directory, "src", "main", "kotlin"));
+				File.WriteAllText (Path.Combine (directory, "src", "main", "kotlin", "A.kt"), "class A");
+			}
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", "obj/gradle");
+			project.SetMetadata ("Configuration", "Release");
+			var task = new PrepareAndroidGradleProjects {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [project],
+				SdkWrapperDirectory = directory,
+				PluginVersion = "9.5.1",
+				KotlinVersion = "2.4.21",
+			};
+			Assert.IsTrue (task.Execute ());
+			var preparedProjects = task.PreparedProjects;
+			Assert.IsNotNull (preparedProjects);
+			Assert.AreEqual (expected ? "true" : "false", preparedProjects.Single ().GetMetadata ("_AndroidGradleIsNoOp"));
+			Assert.Contains ($"_AndroidGradleIsNoOp={expected}", File.ReadAllText (Path.Combine (directory, "obj", "gradle", "gradle.inputs.cache")));
 		} finally {
 			Directory.Delete (directory, recursive: true);
 		}

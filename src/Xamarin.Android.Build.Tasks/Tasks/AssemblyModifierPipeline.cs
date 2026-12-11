@@ -67,6 +67,8 @@ public class AssemblyModifierPipeline : MultithreadedAndroidTask
 
 		Dictionary<AndroidTargetArch, Dictionary<string, ITaskItem>> perArchAssemblies = MonoAndroidHelper.GetPerArchAssemblies (ResolvedAssemblies, [], validate: false);
 
+		var userAssemblies = new HashSet<string> (ResolvedUserAssemblies.Select (a => a.ItemSpec), StringComparer.Ordinal);
+
 		AssemblyPipeline? pipeline = null;
 		var currentArch = AndroidTargetArch.None;
 
@@ -105,7 +107,7 @@ public class AssemblyModifierPipeline : MultithreadedAndroidTask
 
 			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (Path.GetDirectoryName (destination.ItemSpec)));
 
-			RunPipeline (pipeline!, source, destination);
+			RunPipeline (pipeline!, source, destination, userAssemblies);
 		}
 
 		pipeline?.Dispose ();
@@ -124,7 +126,7 @@ public class AssemblyModifierPipeline : MultithreadedAndroidTask
 		pipeline.Steps.Add (saveChangedAssemblyStep);
 	}
 
-	void RunPipeline (AssemblyPipeline pipeline, ITaskItem source, ITaskItem destination)
+	void RunPipeline (AssemblyPipeline pipeline, ITaskItem source, ITaskItem destination, HashSet<string> userAssemblies)
 	{
 		// Use Load with the exact ItemSpec path to ensure the correct TFM version
 		// is loaded, rather than GetAssembly which strips the path and resolves by
@@ -137,7 +139,7 @@ public class AssemblyModifierPipeline : MultithreadedAndroidTask
 			IsDebug = Debug,
 			IsFrameworkAssembly = MonoAndroidHelper.IsFrameworkAssembly (source),
 			IsMainAssembly = Path.GetFileNameWithoutExtension (source.ItemSpec) == TargetName,
-			IsUserAssembly = ResolvedUserAssemblies.Any (a => a.ItemSpec == source.ItemSpec),
+			IsUserAssembly = userAssemblies.Contains (source.ItemSpec),
 		};
 
 		pipeline.Run (assembly, context);

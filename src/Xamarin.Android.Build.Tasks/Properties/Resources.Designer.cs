@@ -789,6 +789,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not package CoreCLR native debug symbols for &apos;{0}&apos;. {1} Make sure dotnet-symbol is installed in the local tool manifest and run &apos;dotnet tool restore&apos;.
+        /// </summary>
+        public static string XA3009 {
+            get {
+                return ResourceManager.GetString("XA3009", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to AndroidManifest.xml //uses-sdk/@android:targetSdkVersion &apos;{0}&apos; is less than $(TargetPlatformVersion) &apos;{1}&apos;. Using API-{2} for ACW compilation..
         /// </summary>
         public static string XA4211 {
@@ -1261,6 +1270,15 @@ namespace Xamarin.Android.Tasks.Properties {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot determine ABI of native library &apos;{0}&apos;. Move this file to a directory with a valid Android ABI name such as &apos;libs/armeabi-v7a/&apos;, or set the &apos;Abi&apos; item metadata. If this file is not for Android, remove it from the project.
+        /// </summary>
+        public static string XA4301_ABI_Project {
+            get {
+                return ResourceManager.GetString("XA4301_ABI_Project", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Error extracting resources from &quot;{0}&quot;: {1}.
         /// </summary>

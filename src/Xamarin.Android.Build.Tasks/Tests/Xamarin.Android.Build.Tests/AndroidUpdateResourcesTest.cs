@@ -352,7 +352,6 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		[CombinatorialData]
 		[TestCategory ("XamarinBuildDownload")]
-		[DoNotParallelize]
 		public void Check9PatchFilesAreProcessed ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -533,7 +532,7 @@ namespace UnnamedProject
 				var packaged_resources = Path.Combine (intermediate, "android", "bin", "packaged_resources");
 				Assert.IsTrue (File.Exists (packaged_resources));
 				var assemblyIdentityMap = b.Output.GetAssemblyMapCache ();
-				var assemblyIndex = assemblyIdentityMap.IndexOf ($"{lib.ProjectName}.aar").ToString ();
+				var assemblyIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{lib.ProjectName}.aar").ToString ();
 				using (var zip = ZipHelper.OpenZip (packaged_resources)) {
 					CheckCustomView (zip, intermediate, "lp", assemblyIndex, "jl", "res", "layout", "custom_text_lib.xml");
 					CheckCustomView (zip, intermediate, "res", "layout", "custom_text_app.xml");
@@ -1347,7 +1346,6 @@ namespace Lib1 {
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildAppWithManagedResourceParserAndLibraries ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;

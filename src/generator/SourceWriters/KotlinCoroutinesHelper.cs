@@ -17,6 +17,110 @@ namespace generator.SourceWriters
 		static string GetTypeName (CodeGenerationOptions opt, string javaName) =>
 			opt.SymbolTable.Lookup (javaName) is GenBase gen ? "global::" + gen.FullName : null;
 
+		static string GetSuspendLambdaSupport (CodeGenerationOptions opt)
+		{
+			if (!opt.UsesKotlinSuspendLambdas)
+				return "";
+
+			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");
+			var intrinsics = GetTypeName (opt, "kotlin.coroutines.intrinsics.IntrinsicsKt");
+			var job = GetTypeName (opt, "kotlinx.coroutines.Job");
+			var disposable = GetTypeName (opt, "kotlinx.coroutines.DisposableHandle");
+			var use_job = job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
+			if (use_job)
+				opt.KotlinFunctionArities.Add (1);
+
+			var cancellation = use_job ? $$"""
+							var cancellation = new CancellationTokenSource ();
+							Task cancellationTask = Task.CompletedTask;
+							Task pendingCancellation = Task.CompletedTask;
+							var gate = new object ();
+							bool completed = false;
+							var handler = new {{KotlinFunctionsHelper.TypeName}}.Function1 (cause => {
+								lock (gate) {
+									if (!completed && cause != null)
+										cancellationTask = cancellation.CancelAsync ();
+								}
+								return {{KotlinFunctionsHelper.TypeName}}.Unit;
+							});
+							{{disposable}} registration = null;
+				""" : "";
+			var register = use_job ? """
+								registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+				""" : "";
+			var cleanup = use_job ? """
+							} finally {
+								lock (gate) {
+									completed = true;
+									pendingCancellation = cancellationTask;
+								}
+								registration?.Dispose ();
+								GC.KeepAlive (handler);
+				""" : "";
+			var finish = use_job ? """
+							try {
+								continuation.ResumeWith (result);
+							} finally {
+								try {
+									await pendingCancellation.ConfigureAwait (false);
+								} finally {
+									cancellation.Dispose ();
+								}
+							}
+				""" : """
+							continuation.ResumeWith (result);
+				""";
+			var get_job = use_job ? $$"""
+
+					// Job.Key is not exposed by all versions of the kotlinx.coroutines binding.
+					static {{job}} GetJob ({{continuation}} continuation)
+					{
+						using var type = new global::Java.Interop.JniType ("kotlinx/coroutines/Job");
+						using var contextType = new global::Java.Interop.JniType ("kotlin/coroutines/CoroutineContext");
+						var keyField = global::Android.Runtime.JNIEnv.GetStaticFieldID (type.PeerReference.Handle, "Key", "Lkotlinx/coroutines/Job$Key;");
+						var key = global::Android.Runtime.JNIEnv.GetStaticObjectField (type.PeerReference.Handle, keyField);
+						var context = continuation.Context;
+						try {
+							var get = global::Android.Runtime.JNIEnv.GetMethodID (contextType.PeerReference.Handle, "get", "(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;");
+							var handle = global::Android.Runtime.JNIEnv.CallObjectMethod (context.Handle, get, new global::Android.Runtime.JValue (key));
+							return global::Java.Lang.Object.GetObject<{{job}}> (handle, global::Android.Runtime.JniHandleOwnership.TransferLocalRef);
+						} finally {
+							global::Android.Runtime.JNIEnv.DeleteLocalRef (key);
+							GC.KeepAlive (context);
+						}
+					}
+				""" : "";
+
+			return $$"""
+
+					public static global::Java.Lang.Object InvokeSuspend ({{continuation}} continuation, Func<CancellationToken, Task<global::Java.Lang.Object>> invoke)
+					{
+						continuation = {{intrinsics}}.Intercepted (continuation);
+						// Resume through Kotlin's dispatcher, and never re-enter the caller on this stack.
+						_ = Task.Run (async () => {
+							global::Java.Lang.Object result;
+				{{cancellation}}
+							try {
+				{{register}}
+								result = await invoke ({{(use_job ? "cancellation.Token" : "CancellationToken.None")}}).ConfigureAwait (false);
+							} catch (Exception e) {
+								using var canceled = e is OperationCanceledException
+									? new global::Java.Util.Concurrent.CancellationException (e.Message)
+									: null;
+								var exception = canceled ?? global::Java.Lang.Throwable.FromException (e);
+								var handle = global::Android.Runtime.JNIEnv.CreateInstance ("kotlin/Result$Failure", "(Ljava/lang/Throwable;)V", new global::Android.Runtime.JValue (exception));
+								GC.KeepAlive (exception);
+								result = global::Java.Lang.Object.GetObject<global::Java.Lang.Object> (handle, global::Android.Runtime.JniHandleOwnership.TransferLocalRef);
+				{{cleanup}}
+							}
+				{{finish}}
+						});
+						return Continuation.Suspended;
+					}
+				{{get_job}}
+				""";
+		}
+
 		public static bool IsFlowSupported (CodeGenerationOptions opt) =>
 			IsSupported (opt) &&
 			GetTypeName (opt, "kotlinx.coroutines.flow.Flow") != null &&
@@ -133,6 +237,7 @@ namespace generator.SourceWriters
 			var cancel_job = use_job ? " job.Cancel (null);" : "";
 
 			var flow_support = GetFlowSupport (opt);
+			var suspend_lambda_support = GetSuspendLambdaSupport (opt);
 			var flow_usings = opt.UsesKotlinFlows ? "\nusing System.Collections.Generic;\nusing System.Runtime.CompilerServices;" : "";
 			var canceled_result = opt.UsesKotlinFlows ? """
 
@@ -161,7 +266,7 @@ namespace generator.SourceWriters
 						Continuation.Start (invoke, cancellationToken);
 
 					public static async Task<T> InvokeAsync<T> (Func<{{continuation}}, global::Java.Lang.Object> invoke, Func<global::Java.Lang.Object, T> convert, CancellationToken cancellationToken) =>
-						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));{{flow_support}}
+						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));{{flow_support}}{{suspend_lambda_support}}
 
 					sealed class Continuation : global::Java.Lang.Object, {{continuation}}
 					{

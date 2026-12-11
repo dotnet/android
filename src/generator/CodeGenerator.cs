@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml;
 using System.Xml.Linq;
 using Mono.Cecil;
@@ -89,6 +90,8 @@ namespace Xamarin.Android.Binder
 				UseUnmanagedCallersOnlyCallbacks = options.UseUnmanagedCallersOnlyCallbacks,
 			};
 			var resolverCache       = opt.TypeCache;
+			if (options.CompatibilityApiFile != null)
+				opt.CompatibilityApi = new ShippedApi (File.ReadLines (options.CompatibilityApiFile));
 
 			// Load reference libraries
 
@@ -177,6 +180,8 @@ namespace Xamarin.Android.Binder
 			if (api is null)
 				return;
 
+			enummap?.ReadExperimental (enums, api.ApiDocument);
+
 			// Apply metadata fixups
 			foreach (var fixup in fixups) {
 				if (FixupXmlDocument.Load (fixup) is FixupXmlDocument f) {
@@ -240,6 +245,22 @@ namespace Xamarin.Android.Binder
 			GenerationInfo gen_info = new GenerationInfo (csdir, javadir, assemblyQN);
 			opt.AssemblyName = gen_info.Assembly;
 
+			foreach (var gen in FlattenNestedTypes (gens)) {
+				var ids = gen.Methods.Select (m => m.ExperimentalId)
+					.Concat (gen.Properties.SelectMany (p => new [] { p.Getter?.ExperimentalId, p.Setter?.ExperimentalId }))
+					.Concat ((gen as ClassGen)?.Ctors.Select (c => c.ExperimentalId) ?? [])
+					.Concat (gen.Fields.Select (f => f.ExperimentalId))
+					.Append (gen.ExperimentalId);
+				foreach (var id in ids)
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+				foreach (var property in gen.Properties) {
+					var id = SourceWriterExtensions.GetExperimentalId (property.Getter, property.Setter);
+					if (!string.IsNullOrEmpty (id))
+						gen_info.ExperimentalIds.Add (id);
+				}
+			}
+
 			if (mapping_file != null)
 				GenerateMappingReportFile (gens, mapping_file);
 
@@ -252,8 +273,13 @@ namespace Xamarin.Android.Binder
 			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
 
+			if (opt.UsesListenableFuture || opt.UsesCompletableFuture)
+				JavaFuturesHelper.Generate (opt, gen_info);
+
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
+			if (opt.FunctionalInterfaces.Count > 0)
+				FunctionalInterfaceAdapter.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 
@@ -340,6 +366,13 @@ namespace Xamarin.Android.Binder
 			} while (removed.Count > 0);
 		}
 
+		static readonly ConditionalWeakTable<Mono.Collections.Generic.Collection<TypeDefinition>, HashSet<string>> type_full_names = new ();
+
+		static HashSet<string> GetTypeFullNames (Mono.Collections.Generic.Collection<TypeDefinition> types)
+		{
+			return type_full_names.GetValue (types, t => new HashSet<string> (t.Select (x => x.FullName), StringComparer.Ordinal));
+		}
+
 		internal static void ProcessReferencedType (TypeDefinition td, CodeGenerationOptions opt)
 		{
 			if (!td.IsPublic && !td.IsNested)
@@ -350,7 +383,7 @@ namespace Xamarin.Android.Binder
 				string n = td.FullName;
 				n = n.Substring (0, n.Length - 7);
 				var types = td.DeclaringType != null ? td.DeclaringType.NestedTypes : td.Module.Types;
-				if (types.Any (t => t.FullName == n))
+				if (GetTypeFullNames (types).Contains (n))
 					return;
 				//Console.Error.WriteLine ("WARNING: " + td.FullName + " survived");
 			}
@@ -358,7 +391,7 @@ namespace Xamarin.Android.Binder
 				string n = td.FullName;
 				n = n.Substring (0, n.Length - 11);
 				var types = td.DeclaringType != null ? td.DeclaringType.NestedTypes : td.Module.Types;
-				if (types.Any (t => t.FullName == n))
+				if (GetTypeFullNames (types).Contains (n))
 					return;
 				//Console.Error.WriteLine ("WARNING: " + td.FullName + " survived");
 			}

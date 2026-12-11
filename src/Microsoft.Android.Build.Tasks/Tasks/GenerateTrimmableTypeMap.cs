@@ -131,6 +131,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 	public string? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
+	public ITaskItem [] LibraryManifests { get; set; } = [];
+	public ITaskItem [] ManifestOverlays { get; set; } = [];
 	public bool GenerateTypeMapAssemblies { get; set; } = true;
 	public bool IncludeBuiltInValueTypeUniverses { get; set; }
 	public bool CleanJavaSourceOutputDirectory { get; set; }
@@ -219,6 +221,20 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 			ManifestConfig? manifestConfig = null;
 			if (!MergedAndroidManifestOutput.IsNullOrEmpty () && !PackageName.IsNullOrEmpty ()) {
+				var libraryManifestPaths = new List<string> ();
+				foreach (var item in LibraryManifests) {
+					string path = TaskEnvironment.GetAbsolutePath (item.ItemSpec);
+					if (File.Exists (path)) {
+						libraryManifestPaths.Add (path);
+					}
+				}
+				var manifestOverlayPaths = new List<string> ();
+				foreach (var item in ManifestOverlays) {
+					string path = TaskEnvironment.GetAbsolutePath (item.ItemSpec);
+					if (File.Exists (path)) {
+						manifestOverlayPaths.Add (path);
+					}
+				}
 				manifestConfig = new ManifestConfig (
 					PackageName: PackageName,
 					ApplicationLabel: ApplicationLabel,
@@ -231,7 +247,9 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					NeedsInternet: NeedsInternet,
 					EmbedAssemblies: EmbedAssemblies,
 					ManifestPlaceholders: ManifestPlaceholders,
-					ApplicationJavaClass: ApplicationJavaClass);
+					ApplicationJavaClass: ApplicationJavaClass,
+					LibraryManifestPaths: libraryManifestPaths,
+					ManifestOverlayPaths: manifestOverlayPaths);
 			}
 
 			var generator = new TrimmableTypeMapGenerator (new MSBuildTrimmableTypeMapLogger (Log));
@@ -400,7 +418,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		string.Equals (item.GetMetadata ("FrameworkReferenceName"), "Microsoft.Android", StringComparison.Ordinal) ||
 		item.GetMetadata ("FrameworkReferenceName").StartsWith ("Microsoft.NETCore.", StringComparison.OrdinalIgnoreCase) ||
 		item.GetMetadata ("NuGetPackageId").StartsWith ("Microsoft.NETCore.App.Runtime.", StringComparison.OrdinalIgnoreCase) ||
-		item.GetMetadata ("NuGetPackageId").StartsWith ("Microsoft.Android.Runtime.", StringComparison.OrdinalIgnoreCase);
+		// The Microsoft.Android.net[version] NuGets
+		item.GetMetadata ("NuGetPackageId").StartsWith ("Microsoft.Android.net", StringComparison.OrdinalIgnoreCase);
 
 	internal static IReadOnlyCollection<string> LoadCustomViewTypeNames (string mapFile, TaskEnvironment? taskEnvironment = null)
 	{

@@ -105,23 +105,32 @@ CoreCLR uses a separate `GenerateTypeMapMemberProguardConfiguration` task to
 write `proguard/proguard_typemap_members.cfg` from the same retained keys:
 
 ```text
--keepclassmembers class * implements mono.android.IGCUserPeer { private <methods>; }
--keepclassmembers class android.app.Activity { public protected *; native <methods>; }
--keepclassmembers interface android.app.Activity { public protected *; native <methods>; }
--keepclassmembers class example.Outer$Inner { public protected *; native <methods>; }
--keepclassmembers interface example.Outer$Inner { public protected *; native <methods>; }
+-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }
+-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }
+-keepclassmembers,includedescriptorclasses class * implements mono.android.IGCUserPeer { private <methods>; }
+-keepclassmembers,includedescriptorclasses class android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface android.app.Activity { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses class example.Outer$Inner { public protected *; native <methods>; }
+-keepclassmembers,includedescriptorclasses interface example.Outer$Inner { public protected *; native <methods>; }
 ```
 
 This preserves JNI-facing methods, constructors, and fields without also
 preserving every member of Java-only dependencies. Bindings use only public
 and protected Java members, and Java callable wrappers call managed code
 through `native` methods, so private and package-private members are not
-kept by name. The first rule keeps private `[Export]` methods of Java
-callable wrappers. Fields generated for a non-public `[ExportField]` are not
-kept. R8's member matching includes inherited accessible methods and
-superclass fields. The separate
+kept by name. The first two rules preserve public static interface fields and
+their descriptor types so older precompiled bindings can look up inherited
+fields through a child interface. They keep each declaring interface and its
+field available, but allow its name to change. The Java callable wrapper rule
+keeps private `[Export]` methods. Fields generated for a non-public
+`[ExportField]` are not kept. R8's member matching includes inherited
+accessible methods and superclass fields. Runtime field lookup reads from the
+declaring interface, including when several superinterfaces are inherited. The
+global field rules also keep otherwise unused Java-only interfaces that declare
+public static fields, which can reduce shrinking. The separate
 `proguard_typemap_coreclr.cfg` configuration preserves runtime bootstrap
-classes and their members, plus View constructors used by
+classes and their members, the Kotlin `Result$Failure` wrapper and exception
+field used by generated suspend bindings, plus View constructors used by
 layout inflation. View setters are not kept globally; `proguard-android-optimize.txt`
 keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
@@ -148,12 +157,19 @@ NativeAOT also requires that NDK for its normal application link;
 Leaving the override unset or `false` skips typemap object inspection and
 keeps all ACW classes, but does not remove the NativeAOT NDK requirement.
 
-This pipeline disables all obfuscation, including private-member
-obfuscation, with both `-dontobfuscate` and R8's `--no-minification` option.
-CoreCLR uses `proguard-android-optimize.txt` so optimization remains enabled
-independently of obfuscation. Its JNI class/member keep rules still protect
-the names and signatures required by managed code. NativeAOT retains its
-existing non-optimizing defaults.
+CoreCLR respects `AndroidR8ObfuscationMode`. With the default `private-members`,
+R8 can rename Java types and members outside the retained JNI rules. The
+`includedescriptorclasses` modifier also preserves names of types in kept
+member signatures, including types that have no retained managed binding.
+Synthetic `mono/internal/` keys for interface static-member companions
+produce rules for the real Java interface.
+`disabled` writes `-dontobfuscate`. CoreCLR uses
+`proguard-android-optimize.txt` in both modes, so disabling obfuscation does
+not disable optimization.
+
+The opt-in NativeAOT retained-key pipeline still disables obfuscation with
+`-dontobfuscate` and `--no-minification`. Its type-only policy does not yet
+protect JNI descriptor types. It retains its non-optimizing defaults.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 

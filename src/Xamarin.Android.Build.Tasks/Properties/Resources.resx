@@ -382,6 +382,10 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
     <value>Failed to extract debug info from '{0}'{1}</value>
     <comment>'{0}' is the native shared library filename. '{1}' is the full output of the failed command, starting and ending with a newline.</comment>
   </data>
+  <data name="XA3009" xml:space="preserve">
+    <value>Could not package CoreCLR native debug symbols for '{0}'. {1} Make sure dotnet-symbol is installed in the local tool manifest and run 'dotnet tool restore'.</value>
+    <comment>Do not translate dotnet-symbol or dotnet tool restore. '{0}' is the native library or ABI, and '{1}' is the failure detail.</comment>
+  </data>
   <data name="XA4211" xml:space="preserve">
     <value>AndroidManifest.xml //uses-sdk/@android:targetSdkVersion '{0}' is less than $(TargetPlatformVersion) '{1}'. Using API-{2} for ACW compilation.</value>
     <comment>The following are literal names and should not be translated: AndroidManifest.xml, //uses-sdk/@android:targetSdkVersion , $(TargetPlatformVersion), API-{2}, ACW
@@ -503,6 +507,11 @@ In this message, "root element" refers to the root element of an XML file.
     <comment>The following are literal names and should not be translated: ABI, NuGet
 {0} - The native library file path
 {1} - Either the name of the NuGet package or a path to the native library</comment>
+  </data>
+  <data name="XA4301_ABI_Project" xml:space="preserve">
+    <value>Cannot determine ABI of native library '{0}'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project.</value>
+    <comment>The following are literal names and should not be translated: ABI, 'libs/armeabi-v7a/', 'Abi'
+{0} - The file path</comment>
   </data>
   <data name="XA4301_ABI_Ignoring" xml:space="preserve">
     <value>Could not determine ABI of some native libraries. Ignoring those: {0}</value>

@@ -176,7 +176,9 @@ namespace Xamarin.Android.Tasks
 
 			if (EnableShrinking) {
 				bool runtimeRemapping = string.Equals (ObfuscationMode, "runtime-remapping", StringComparison.OrdinalIgnoreCase);
-				if (UseTypeMapProguardConfiguration && !runtimeRemapping) {
+				// NativeAOT's type-only policy does not yet protect JNI descriptor types.
+				bool disableTypeMapObfuscation = UseTypeMapProguardConfiguration && !UseScopedTypeMapMembers && !runtimeRemapping;
+				if (disableTypeMapObfuscation) {
 					WriteArg (response, "--no-minification");
 				}
 				// Java name of each managed peer type in the acw-map -> true if it is an interface.
@@ -210,8 +212,8 @@ namespace Xamarin.Android.Tasks
 				}
 				if (!ProguardCommonXamarinConfiguration.IsNullOrWhiteSpace ()) {
 					using (var xamcfg = File.CreateText (ProguardCommonXamarinConfiguration)) {
-						var obfuscationMode = UseTypeMapProguardConfiguration && !runtimeRemapping ? "disabled" : ObfuscationMode;
-						if (string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
+						var obfuscationMode = disableTypeMapObfuscation ? "disabled" : ObfuscationMode;
+						if (!UseTypeMapProguardConfiguration && string.Equals (obfuscationMode, "private-members", StringComparison.OrdinalIgnoreCase)) {
 							MarkInterfaces (peerTypes);
 						}
 						WriteObfuscationRules (xamcfg, obfuscationMode, peerTypes);
@@ -302,6 +304,8 @@ namespace Xamarin.Android.Tasks
 				writer.WriteLine ("-keepclassmembernames class * { <fields>; }");
 				// Kotlin value-class structs call these helpers by name over JNI.
 				writer.WriteLine ("-keepclassmembernames class * { *** box?impl(...); *** unbox?impl(...); *** constructor?impl(...); }");
+				// Kotlin value-class members are called by their original names and signatures over JNI.
+				writer.WriteLine ("-keepclassmembernames,includedescriptorclasses class * { static *** *-* (...); }");
 				// Kotlin default-argument overloads call these helpers by name over JNI.
 				writer.WriteLine ("-keepclassmembernames class * { static *** *$default(...); }");
 				return;

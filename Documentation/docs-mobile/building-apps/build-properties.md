@@ -193,6 +193,25 @@ Added in .NET 8.
 
 [feature-switches]: /dotnet/core/deploying/trimming/trimming-options?pivots=dotnet-8-0#trim-framework-library-features
 
+## AndroidBindGradleSources
+
+A boolean property that controls whether the output of a `build.gradle.kts` or
+`build.gradle` file in the project directory is bound to C#. The SDK includes
+this file as an `@(AndroidGradleProject)` item by default; see
+[`$(EnableDefaultAndroidGradleItems)`](#enabledefaultandroidgradleitems).
+Gradle compiles the Java and Kotlin sources in `src/main/java` and
+`src/main/kotlin`.
+
+When `True`, the resulting `.aar` file gets C# bindings. When `False`, the
+`.aar` file is packaged into the app, but no C# bindings are generated.
+
+This property does not change explicit `@(AndroidGradleProject)` items. Use
+their `%(Bind)` metadata instead.
+
+Default value is `True`.
+
+Added in .NET 12.
+
 ## AndroidBoundExceptionType
 
 A string value that specifies how
@@ -265,6 +284,35 @@ including the list of file extensions to leave uncompressed.
 
 This property is only relevant if
 [`$(AndroidPackageFormat)`](#androidpackageformat) is set to `aab`.
+
+To compress native libraries in APKs generated from an app bundle, set this
+property to a JSON configuration file:
+
+```xml
+<PropertyGroup>
+  <AndroidBundleConfigurationFile>BundleConfig.json</AndroidBundleConfigurationFile>
+</PropertyGroup>
+```
+
+In `BundleConfig.json`, disable the native library uncompression optimization:
+
+```json
+{
+  "optimizations": {
+    "uncompress_native_libraries": {
+      "enabled": false
+    }
+  }
+}
+```
+
+This makes `bundletool` compress native libraries and set
+`android:extractNativeLibs="true"` in the generated APKs, so Android extracts
+the libraries at installation. Do not include `.so` in
+`$(AndroidStoreUncompressedFileExtensions)` or set
+`android:extractNativeLibs="false"` in the merged manifest when using this
+configuration. The latter setting automatically adds `.so` to the uncompressed
+file extensions.
 
 [bundle-config-format]: https://developer.android.com/studio/build/building-cmdline#bundleconfig
 
@@ -1084,6 +1132,26 @@ The default value is `aab;apk` when `$(Optimize)` is `true`.
 Using `apk` for debugging is faster, but `aab` is also supported
 with fast deployment if needed (for example, when testing asset packs).
 
+## AndroidPackageNativeDebugSymbols
+
+Controls whether Android App Bundles (`.aab`) include separate native debug
+symbols for Google Play. It does not change APKs, managed PDBs, or R8 mappings.
+
+- An unset or empty value enables symbol packaging for NativeAOT but not for CoreCLR.
+- NativeAOT includes separate symbols for the app's native library when the
+  build generates them. Set the property to `false` to omit them.
+- For a CoreCLR bundle that embeds the
+  app's assemblies, set the property to `true` to include symbols for
+  `libcoreclr.so`, `libclrjit.so` (when packaged), and the .NET for Android host
+  (`libmonodroid.so`). This does not collect symbols for third-party libraries.
+
+For CoreCLR, add [`dotnet-symbol`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-symbol)
+to the app repository's local tool manifest with `dotnet tool install dotnet-symbol`.
+Run `dotnet tool restore` before building from a fresh checkout. The build
+downloads missing CoreCLR and JIT symbols from the Microsoft symbol server.
+Subsequent builds can reuse matching symbols from the intermediate output
+directory. If the build cannot find matching symbols, it reports [XA3009](../messages/xa3009.md).
+
 ## AndroidPackageNamingPolicy
 
 An enum-style property for
@@ -1219,12 +1287,16 @@ Conservative keep rules still protect native callbacks, bootstrap code, and
 resource-referenced names. No mode falls back to another mode; unrecognized
 values report [XA1050](../messages/xa1050.md) when R8 is enabled.
 
-When managed-trimmed CoreCLR builds use retained typemap rules, all Java
-names are preserved regardless of this setting, but R8 optimization remains
-enabled. This path uses the optimizing Android defaults together with
-`-dontobfuscate` and `--no-minification`; disabling renaming does not disable
-optimization. The `runtime-remapping` mode uses its own renameable retention
-policy instead of this no-minification path.
+Managed-trimmed CoreCLR builds with retained typemap rules respect this
+setting. With `private-members`, the retained JNI type and member names,
+including types in member signatures, are preserved. Public static interface
+fields are also preserved for older precompiled bindings that access inherited
+fields through a child interface; other Java names can change. With `disabled`,
+all Java names are preserved. Both modes use the optimizing Android defaults
+on this path. The opt-in NativeAOT retained-key path still disables renaming
+and uses the non-optimizing defaults.
+The `runtime-remapping` mode uses a separate retention policy that also
+allows bound Java names to change.
 
 ## AndroidR8ShrinkResources
 
@@ -1554,10 +1626,15 @@ refresh `Resource.designer.cs`; design-time builds do not regenerate it.
 
 ## AndroidUseNegotiateAuthentication
 
-A boolean property that enables support for NTLMv2/Negotiate authentication in
-`AndroidMessageHandler`.  The default value is False.
+This property was introduced in .NET 7 to opt in to NTLMv2/Negotiate
+authentication in `AndroidMessageHandler`. It was `false` by default.
 
-Added in .NET 7.
+The property and the handler's built-in NTLM/Negotiate support were removed
+in .NET 12. For NTLM authentication, use `System.Net.Http.SocketsHttpHandler`,
+the default HTTP handler on Android starting in .NET 12. If your app explicitly
+uses `AndroidMessageHandler` or sets
+[`$(UseNativeHttpHandler)`](#usenativehttphandler) to `true`, switch to
+`SocketsHttpHandler` or remove the native-handler opt-in.
 
 ## AndroidUseSharedRuntime
 
@@ -1764,6 +1841,12 @@ Application is debuggable. Possible values include:
 - **PdbOnly**: "PDB" symbols are generated. The
   Application package is not debuggable.
 
+- **Embedded**: Portable PDB symbols are embedded in the compiled assembly.
+  In CoreCLR Release builds, these symbols can provide file names and line
+  numbers in managed stack traces. Set `DebugType` for each project whose
+  symbols you need. The trimmer removes the symbols if
+  `$(TrimmerRemoveSymbols)` is `true`. Embedding symbols increases assembly size.
+
 If `DebugType` is not set or is the empty string, then the
 `DebugSymbols` property controls whether or not the Application is
 debuggable.
@@ -1882,6 +1965,28 @@ crash report generation at application startup.
 
 This property is `False` by default and is ignored when `$(UseMonoRuntime)`
 is `True`.
+
+## EnableDefaultAndroidGradleItems
+
+A boolean property that controls whether a `build.gradle.kts` or
+`build.gradle` file in the project directory is included as an
+`@(AndroidGradleProject)` item. If both files exist, only `build.gradle.kts`
+is included. No item is added if the project already contains an
+`@(AndroidGradleProject)` item.
+
+When a root Gradle build file is auto-imported, Gradle owns `src/`. Files
+in `src/` are then not included in the default
+`@(AndroidLibrary)`, `@(AndroidNativeLibrary)`, `@(JavaSourceJar)`,
+`@(AndroidJavaSource)`, and `@(ProguardConfiguration)` items. To turn off
+this exclusion, set this property to `False` in a `Directory.Build.props`
+file.
+
+Gradle runs only when Gradle inputs change. Changes to C#, XAML, the project
+file, or .NET Android resources do not run Gradle.
+
+Default value is `$(EnableDefaultAndroidItems)`.
+
+Added in .NET 12.
 
 ## EnableDiagnostics
 
@@ -2097,21 +2202,9 @@ Java project structure.
 
 ## MonoSymbolArchive
 
-> [!NOTE]
-> This was a legacy MSBuild property from Xamarin.Android. Not available in .NET 6+.
-
-A boolean property that controls
-whether `.mSYM` artifacts are created for later use with
-`mono-symbolicate`, to extract &ldquo;real&rdquo; filename and line
-number information from Release stack traces.
-
-This is True by default for &ldquo;Release&rdquo; apps which have
-debugging symbols enabled:
-[`$(EmbedAssembliesIntoApk)`](#embedassembliesintoapk) is True,
-[`$(DebugSymbols)`](#debugsymbols)
- is True, and
-[`$(Optimize)`](/visualstudio/msbuild/common-msbuild-project-properties)
-is True.
+Removed in .NET 6. This legacy Xamarin.Android property controlled
+whether `.mSYM` artifacts were created for use with `mono-symbolicate`
+to extract source file and line information from Release stack traces.
 
 ## PublishReadyToRun
 

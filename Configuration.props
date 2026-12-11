@@ -58,6 +58,8 @@
     <MicrosoftAndroidSdkPackName Condition="$([MSBuild]::IsOSPlatform('windows'))">Microsoft.Android.Sdk.Windows</MicrosoftAndroidSdkPackName>
     <MicrosoftAndroidSdkPackName Condition="$([MSBuild]::IsOSPlatform('linux'))">Microsoft.Android.Sdk.Linux</MicrosoftAndroidSdkPackName>
     <MicrosoftAndroidSdkPackName Condition="$([MSBuild]::IsOSPlatform('osx'))">Microsoft.Android.Sdk.Darwin</MicrosoftAndroidSdkPackName>
+    <!-- The NuGet with the MSBuild targets, tasks, and native runtimes; see build-tools/create-packs/Microsoft.Android.Sdk.proj -->
+    <MicrosoftAndroidSdkPackageId>Microsoft.Android.$(DotNetTargetFramework)</MicrosoftAndroidSdkPackageId>
   </PropertyGroup>
   <PropertyGroup>
     <MicrosoftAndroidPacksRootDir>$(BuildOutputDirectory)lib\packs\</MicrosoftAndroidPacksRootDir>
@@ -90,6 +92,8 @@
     <AndroidGradleVersion>9.6.0</AndroidGradleVersion>
     <AndroidGradlePluginVersion>9.5.1</AndroidGradlePluginVersion>
     <AndroidGradleKotlinVersion>2.4.21</AndroidGradleKotlinVersion>
+    <XamarinKotlinXCoroutinesCorePackageVersion>1.11.0.1</XamarinKotlinXCoroutinesCorePackageVersion>
+    <XamarinGoogleGuavaListenableFuturePackageVersion>1.0.0.32</XamarinGoogleGuavaListenableFuturePackageVersion>
     <GradleWPath Condition=" '$(GradleWPath)' == '' ">$(GradleHome)\gradlew</GradleWPath>
     <GradleArgs Condition=" '$(GradleArgs)' == '' ">--stacktrace --no-daemon</GradleArgs>
     <AndroidSupportedTargetJitAbis Condition=" '$(AndroidSupportedTargetJitAbis)' == '' ">armeabi-v7a:arm64-v8a:x86:x86_64</AndroidSupportedTargetJitAbis>
@@ -106,18 +110,18 @@
     <XAPlatformToolsHashMacOS>DF21339B9371FEF9B19264404338DC686F59A88A1DCE634B963DA344909001D6</XAPlatformToolsHashMacOS>
     <XAPlatformToolsHashLinux>214548146CADB2CA3508143D8A1D4BE4C59DE5BB837253E3EDE89ED74CF450D1</XAPlatformToolsHashLinux>
     <XAPlatformToolsHashWindows>89D108360A3BF2924D3BEA837239EDACCC22FD6FF5BEFD3787C4348A9FE4F09D</XAPlatformToolsHashWindows>
-    <XACmdlineToolsHashMacOS>7E601C04E7173754B3D051A87BB4C3A8243C65A9D7BFA9356ED6499FB8953FA3</XACmdlineToolsHashMacOS>
-    <XACmdlineToolsHashMacOSArm64>58DA8F215781CC0208743E88B65AE259780C55E7EB40E50373D377CF369232D6</XACmdlineToolsHashMacOSArm64>
-    <XACmdlineToolsHashLinux>0877A1D048FE4A24EFE2EFF536CA4223F7ADEB58648BB81909D33C446918CFA8</XACmdlineToolsHashLinux>
-    <XACmdlineToolsHashWindows>E5885E2E59038C0778A85FC19F01DE7CE7C567C105553F7617B936B1E0E87B2B</XACmdlineToolsHashWindows>
+    <XACmdlineToolsHashMacOS>68FFF08B9029A454DA85DEF3ECBA2063853E59EC68895734AB64BEE222D83BDA</XACmdlineToolsHashMacOS>
+    <XACmdlineToolsHashMacOSArm64>AD8B5EB52D4C3138CAA7CC23533D6AC2FB2768276C4C2CCF903965E89A39BB9A</XACmdlineToolsHashMacOSArm64>
+    <XACmdlineToolsHashLinux>C71A5AD028F8CD0ED744B0876BEB0007F93D082A7BA3E215685BB2B6420DA9D3</XACmdlineToolsHashLinux>
+    <XACmdlineToolsHashWindows>38B020BC7228564CED7CA5657410569F2528E1A64D4987D9A3EB5CA19C2FDF4A</XACmdlineToolsHashWindows>
     <XACmakeHashMacOS>130B80221ABDA282B96E3669CEF5DCCF0D916E988E08051F5DACCDD03360A1AC</XACmakeHashMacOS>
     <XACmakeHashLinux>46BDA18F0F3C28A55F88DA4BA05FEC21ABE3D9BCA0A78A8B18D444987B3DC817</XACmakeHashLinux>
     <XACmakeHashWindows>3A78AD82A3F3E9E613E255618D2ACF1B3C4BDB24EF6E1F9341227CF6FC492A89</XACmakeHashWindows>
     <!-- Android emulator: per-host zips (and per-arch on macOS). -->
-    <XAEmulatorHashMacOSx64>98EDBBFC93418B641FACEB8AB58033CDABC3F686321071DD57D461ECAC58804B</XAEmulatorHashMacOSx64>
-    <XAEmulatorHashMacOSArm64>9E50AC521C38949D412F69250C0DF9A4AFA684D5BE54AB4B80FC0205A73F5054</XAEmulatorHashMacOSArm64>
-    <XAEmulatorHashLinux>CBC7C3CFB83220B8A0F9C513FDAB557712E74D339EC19DDFFA43F23350AE9BDD</XAEmulatorHashLinux>
-    <XAEmulatorHashWindows>625276A1D3AC6B15D00F8AAD5E233E7DC3A7CB71435F97D64E3BE298399E171D</XAEmulatorHashWindows>
+    <XAEmulatorHashMacOSx64>FD9BCC7B35946E86F85D6B989DB71D05830E0B97692C89A29DA426225CC97395</XAEmulatorHashMacOSx64>
+    <XAEmulatorHashMacOSArm64>9824EF77C4319FE123E6446D9A8B88E49C51EEA458EF85986F7FC309499EE3AC</XAEmulatorHashMacOSArm64>
+    <XAEmulatorHashLinux>A4405349D8A9C52136AB7861E5331DC40E85574BD91CB8889A298A2FF4C52E26</XAEmulatorHashLinux>
+    <XAEmulatorHashWindows>D069EAB462EA1DA4A18E21B0887C4F95EA240FFBA26A1760DB056A6F1B0C0338</XAEmulatorHashWindows>
     <!-- API 29 system image used by the emulator: per-host (x86_64) and macOS arm64 (arm64-v8a). -->
     <XASystemImageHashMacOSx64>B5C3FDA1F4B4931C30518D342E4AD5F7464945E0CDCED3538D4FF2E12F7BF201</XASystemImageHashMacOSx64>
     <XASystemImageHashMacOSArm64>7FD1610E16A69AC2E202278E82077DE134CE404FE099D872019F69F3A340ACDD</XASystemImageHashMacOSArm64>
@@ -157,8 +161,8 @@
   </PropertyGroup>
   <PropertyGroup>
     <!-- Default to Java 17 for desktop, projects targeting Android should use 1.8 -->
-    <JavacSourceVersion>17</JavacSourceVersion>
-    <JavacTargetVersion>17</JavacTargetVersion>
+    <JavacSourceVersion Condition=" '$(JavacSourceVersion)' == '' ">17</JavacSourceVersion>
+    <JavacTargetVersion Condition=" '$(JavacTargetVersion)' == '' ">17</JavacTargetVersion>
   </PropertyGroup>
   <PropertyGroup>
     <AndroidNdkFullPath>$([System.IO.Path]::GetFullPath ('$(AndroidNdkDirectory)'))</AndroidNdkFullPath>
@@ -173,12 +177,12 @@
     <AvdManagerToolExe Condition=" '$(AvdManagerToolExe)' == '' and '$(HostOS)' == 'Windows' ">avdmanager.bat</AvdManagerToolExe>
     <AndroidToolPath Condition=" '$(AndroidToolPath)' == '' ">$(AndroidSdkFullPath)\tools</AndroidToolPath>
     <AndroidToolsBinPath Condition=" '$(AndroidToolsBinPath)' == '' ">$(AndroidToolPath)\bin</AndroidToolsBinPath>
-    <CommandLineToolsFolder Condition=" '$(CommandLineToolsFolder)' == '' ">23.0</CommandLineToolsFolder>
-    <CommandLineToolsVersion Condition=" '$(CommandLineToolsVersion)' == '' ">16111833_latest</CommandLineToolsVersion>
+    <CommandLineToolsFolder Condition=" '$(CommandLineToolsFolder)' == '' ">24.0</CommandLineToolsFolder>
+    <CommandLineToolsVersion Condition=" '$(CommandLineToolsVersion)' == '' ">17093898_latest</CommandLineToolsVersion>
     <CommandLineToolsBinPath Condition=" '$(CommandLineToolsBinPath)' == '' ">$(AndroidSdkFullPath)\cmdline-tools\$(CommandLineToolsFolder)\bin</CommandLineToolsBinPath>
     <!-- Version numbers and PkgVersion are found in https://dl-ssl.google.com/android/repository/repository2-3.xml -->
-    <EmulatorVersion Condition=" '$(EmulatorVersion)' == '' ">16740729</EmulatorVersion>
-    <EmulatorPkgRevision Condition=" '$(EmulatorPkgRevision)' == '' ">37.2.13</EmulatorPkgRevision>
+    <EmulatorVersion Condition=" '$(EmulatorVersion)' == '' ">16970787</EmulatorVersion>
+    <EmulatorPkgRevision Condition=" '$(EmulatorPkgRevision)' == '' ">37.3.10</EmulatorPkgRevision>
     <EmulatorToolPath Condition=" '$(EmulatorToolPath)' == '' ">$(AndroidSdkFullPath)\emulator</EmulatorToolPath>
     <EmulatorToolExe Condition=" '$(EmulatorToolExe)' == '' and '$(HostOS)' != 'Windows'  ">emulator</EmulatorToolExe>
     <EmulatorToolExe Condition=" '$(EmulatorToolExe)' == '' and '$(HostOS)' == 'Windows'  ">emulator.exe</EmulatorToolExe>

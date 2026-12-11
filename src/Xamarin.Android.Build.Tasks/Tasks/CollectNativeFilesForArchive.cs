@@ -63,10 +63,12 @@ public class CollectNativeFilesForArchive : AndroidTask
 	public ITaskItem [] StrippedLibraries { get; set; } = [];
 
 	readonly List<ITaskItem> strippedLibraries = new ();
+	readonly HashSet<string> archivePaths = new (StringComparer.Ordinal);
 
 	public override bool RunTask ()
 	{
 		strippedLibraries.Clear ();
+		archivePaths.Clear ();
 		StrippedLibraries = [];
 		if (StripNativeLibraries && !File.Exists (StripToolPath)) {
 			Log.LogCodedError ("XA5105", Properties.Resources.XA5105, "llvm-strip", string.Join (";", SupportedAbis), StripToolPath ?? "");
@@ -168,7 +170,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 		}
 
 		if (Path.DirectorySeparatorChar == '/') {
-			link = link!.Replace ('\\', '/');
+			link = link.Replace ('\\', '/');
 		}
 
 		return string.Equals (Path.GetFileName (link), "wrap.sh", StringComparison.Ordinal);
@@ -267,7 +269,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 
 	void AddNativeLibrary (ArchiveFileList files, string path, string abi, string? archiveFileName, ITaskItem? taskItem = null)
 	{
-		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName!;
+		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName;
 		bool needsSonameCheck = AndroidRuntime == "CoreCLR" &&
 			!string.Equals (Path.GetFileName (fileName), "libbinary_blobs.so", StringComparison.Ordinal);
 		bool hasReservedSoname = ELFHelper.AssertValidLibraryAlignment (
@@ -278,7 +280,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 			return;
 		}
 		var item = (filePath: path, archivePath: MakeArchiveLibPath (abi, fileName));
-		if (files.Any (x => x.archivePath == item.archivePath)) {
+		if (archivePaths.Contains (item.archivePath)) {
 			Log.LogCodedWarning ("XA4301", path, 0, Properties.Resources.XA4301, item.archivePath);
 			return;
 		}
@@ -287,6 +289,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 		if (strippedPath != null) {
 			item.filePath = strippedPath;
 			files.Add (item);
+			archivePaths.Add (item.archivePath);
 		}
 	}
 

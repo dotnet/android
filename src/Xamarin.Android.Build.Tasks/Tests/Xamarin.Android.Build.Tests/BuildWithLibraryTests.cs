@@ -17,7 +17,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class BuildWithLibraryTests : BaseTest
 	{
 		static readonly object [] [] DotNetBuildLibrarySource = new object [] [] {
@@ -413,7 +412,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildWithNativeLibraries ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;
@@ -540,6 +538,25 @@ namespace Xamarin.Android.Build.Tests
 				builder.ThrowOnBuildFailure = false;
 				Assert.IsFalse (builder.Build (proj), "Build should have failed.");
 				Assert.IsTrue (StringAssertEx.ContainsText (builder.LastBuildOutput, $"error XA4301: Cannot determine ABI of native library 'not-a-real-abi{Path.DirectorySeparatorChar}libtest.so'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/'."),
+					"error about libtest.so should have been raised");
+			}
+		}
+
+		[TestMethod]
+		public void BuildWithNativeLibraryUnknownAbiInAar ()
+		{
+			var proj = new XamarinAndroidLibraryProject () {
+				OtherBuildItems = {
+					new AndroidItem.AndroidNativeLibrary ("libs\\linux\\libtest.so") {
+						BinaryContent = () => new byte[10],
+					},
+				}
+			};
+
+			using (var builder = CreateDllBuilder ()) {
+				builder.ThrowOnBuildFailure = false;
+				Assert.IsFalse (builder.Build (proj), "Build should have failed.");
+				Assert.IsTrue (StringAssertEx.ContainsText (builder.LastBuildOutput, $"error XA4301: Cannot determine ABI of native library 'libs{Path.DirectorySeparatorChar}linux{Path.DirectorySeparatorChar}libtest.so'. Move this file to a directory with a valid Android ABI name such as 'libs/armeabi-v7a/', or set the 'Abi' item metadata. If this file is not for Android, remove it from the project."),
 					"error about libtest.so should have been raised");
 			}
 		}
@@ -1264,6 +1281,7 @@ namespace MultiTfmLib
 				},
 			};
 			multiTfmLib.TargetFrameworks = $"{dotnetVersion};{dotnetVersion}-android";
+			multiTfmLib.PackageReferences.Add (KnownPackages.MicrosoftAndroid);
 			multiTfmLib.SetProperty ("Nullable", "enable");
 			multiTfmLib.SetProperty ("AndroidGenerateResourceDesigner", "false");
 			multiTfmLib.SetProperty ("SupportedOSPlatformVersion", "24",
