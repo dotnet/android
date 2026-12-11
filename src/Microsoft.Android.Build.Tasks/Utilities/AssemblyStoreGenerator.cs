@@ -50,6 +50,9 @@ namespace Microsoft.Android.Tasks;
 //  [NAME_LENGTH]        uint: length of assembly name
 //  [NAME]               byte: UTF-8 bytes of assembly name, without the NUL terminator
 //
+// ASSEMBLY DATA (variable size), the data of each assembly starts at an offset aligned to
+// ASSEMBLY_DATA_ALIGNMENT bytes, preceded by zero padding if necessary
+//
 partial class AssemblyStoreGenerator
 {
 	// The constants below must match their counterparts in src/native/*/include/xamarin-app.hh
@@ -58,6 +61,12 @@ partial class AssemblyStoreGenerator
 	// Bit 31 is set for 64-bit platforms, cleared for the 32-bit ones
 	const uint ASSEMBLY_STORE_FORMAT_VERSION_64BIT = 0x80000003; // Must match the ASSEMBLY_STORE_FORMAT_VERSION native constant
 	const uint ASSEMBLY_STORE_FORMAT_VERSION_32BIT = 0x00000003;
+
+	// The CoreCLR host passes uncompressed assembly images to the runtime in place, straight from the
+	// mapped store.  Align each image the way it would be if it were mapped from its own file, so that
+	// the PE headers and metadata inside it keep their natural alignment.  The cost is at most 15 bytes
+	// of padding per assembly.
+	const uint ASSEMBLY_DATA_ALIGNMENT = 16;
 
 	const uint ASSEMBLY_STORE_ABI_AARCH64 = 0x00010000;
 	const uint ASSEMBLY_STORE_ABI_ARM = 0x00020000;
@@ -131,6 +140,9 @@ partial class AssemblyStoreGenerator
 
 		uint mappingIndex = 0;
 		foreach (AssemblyStoreAssemblyInfo info in infos) {
+			if (!info.Ignored) {
+				curPos = AlignAssemblyData (fs, curPos);
+			}
 			(AssemblyStoreEntryDescriptor desc, curPos) = MakeDescriptor (info, curPos);
 			if (info.Ignored) {
 				desc.mapping_index = 0;
@@ -194,6 +206,16 @@ partial class AssemblyStoreGenerator
 		log.LogDebugMessage ($"Adding file '{src.Name}' to assembly store '{storePath}'");
 		using var fs = src.Open (FileMode.Open, FileAccess.Read, FileShare.Read);
 		fs.CopyTo (dest);
+	}
+
+	static ulong AlignAssemblyData (Stream dest, ulong curPos)
+	{
+		ulong alignedPos = (curPos + ASSEMBLY_DATA_ALIGNMENT - 1) & ~((ulong)ASSEMBLY_DATA_ALIGNMENT - 1);
+		for (ulong i = curPos; i < alignedPos; i++) {
+			dest.WriteByte (0);
+		}
+
+		return alignedPos;
 	}
 
 	static (AssemblyStoreEntryDescriptor desc, ulong newPos) MakeDescriptor (AssemblyStoreAssemblyInfo info, ulong curPos)
