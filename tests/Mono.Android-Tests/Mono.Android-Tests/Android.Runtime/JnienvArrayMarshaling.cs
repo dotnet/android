@@ -476,7 +476,8 @@ namespace Android.RuntimeTests {
 				Assert.AreEqual ("string", values [2].ToString ());
 			}
 			// Only an element's own box skips the peer; cross-type conversions keep Convert.ChangeType () rounding.
-			using var boxedShort = new Java.Lang.Short ((short) -3);
+			using var boxedShort = Java.Lang.Short.ValueOf ((short) -3);
+			Assert.IsNotNull (boxedShort);
 			using (var boxedArray =
 					new Java.Lang.Object (
 							JNIEnv.NewArray (
