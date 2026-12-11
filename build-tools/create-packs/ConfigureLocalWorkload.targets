@@ -83,35 +83,86 @@
 
   <!-- Restore immutable dependencies through NuGet, then extract only into this worktree. -->
   <Target Name="InstallWorkloadPacks" DependsOnTargets="_ResolveWorkloadPacks">
-    <!-- Use a fresh evaluation after restore so NuGetPackageRoot is available. -->
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; restore &quot;$(_WorkloadPackagesProject)&quot;" />
-    <Exec Command="&quot;$(DotNetPreviewTool)&quot; msbuild &quot;$(_WorkloadPackagesProject)&quot; -t:Install -p:Configuration=$(Configuration)" />
+    <!-- -restore uses a fresh evaluation after restore so NuGetPackageRoot is available. -->
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; msbuild &quot;$(_WorkloadPackagesProject)&quot; -restore -t:Install -p:Configuration=$(Configuration)" />
   </Target>
 
   <Target Name="_SetLocalLibraryPackArguments">
     <PropertyGroup>
       <_LibraryPackVersion>$(AndroidPackVersion)</_LibraryPackVersion>
       <_LocalLibraryPacksOutputPath>$(BootstrapOutputDirectory)nuget-local</_LocalLibraryPacksOutputPath>
-      <_LibraryPackArguments>&quot;-p:PackageOutputPath=$(_LocalLibraryPacksOutputPath)&quot;</_LibraryPackArguments>
+      <_LocalLibraryPackInputsPath>$(BootstrapOutputDirectory)library-pack-inputs</_LocalLibraryPackInputsPath>
+      <_LibraryPackArguments>&quot;-p:PackageOutputPath=$(_LocalLibraryPacksOutputPath)&quot; &quot;-p:_AndroidLibraryPackInputsDirectory=$(_LocalLibraryPackInputsPath)&quot;</_LibraryPackArguments>
     </PropertyGroup>
     <RemoveDir Directories="$(_LocalLibraryPacksOutputPath)" />
   </Target>
 
-  <!-- Pack the library packs with $(AndroidPackVersion) and install them where restore finds them, see Microsoft.NET.NuGetOfflineCache.targets -->
+  <!-- The inputs each package recorded when it was last packed, see _AndroidWriteLibraryPackInputs -->
+  <Target Name="_GetLocalLibraryPackInputs"
+      DependsOnTargets="_SetLocalLibraryPackArguments;_CreateItemGroups">
+    <ItemGroup>
+      <_LocalLibraryPackId Include="Microsoft.Android;$(MicrosoftAndroidSdkPackageId)" />
+      <_LocalLibraryPackId Include="@(_AndroidPackageApiLevel->'$(MicrosoftAndroidSdkPackageId).Ref.%(PlatformId)')" />
+      <_LocalLibraryPackId Include="@(_AndroidToolsHostOS->'Microsoft.Android.Tools.%(Identity)')" />
+      <_LocalLibraryPackInputList Include="@(_LocalLibraryPackId->'$(_LocalLibraryPackInputsPath)\%(Identity).txt')" />
+      <_LocalLibraryPackOutput Include="@(_LocalLibraryPackId->ToLowerInvariant()->'$(BuildOutputDirectory)lib\library-packs\%(Identity).$(_LibraryPackVersion).nupkg')" />
+    </ItemGroup>
+    <!-- Repack when the set of packages changes, such as when an API level is removed. -->
+    <WriteLinesToFile
+        File="$(_LocalLibraryPackInputsPath)\packages.txt"
+        Lines="@(_LocalLibraryPackId)"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
+    <ReadLinesFromFile File="$(_LocalLibraryPackInputsPath)\%(_LocalLibraryPackId.Identity).missing.txt" Condition=" Exists('$(_LocalLibraryPackInputsPath)\%(_LocalLibraryPackId.Identity).missing.txt') ">
+      <Output TaskParameter="Lines" ItemName="_LocalLibraryPackMissingInput" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_LocalLibraryPackAddedInput Include="@(_LocalLibraryPackMissingInput)" Condition=" Exists('%(_LocalLibraryPackMissingInput.Identity)') " />
+    </ItemGroup>
+    <!-- A file that did not exist when the packages were packed would be packed now, so discard the lists to repack. -->
+    <Delete Files="@(_LocalLibraryPackInputList)" Condition=" '@(_LocalLibraryPackAddedInput)' != '' " />
+    <ReadLinesFromFile File="%(_LocalLibraryPackInputList.Identity)" Condition=" Exists('%(_LocalLibraryPackInputList.Identity)') ">
+      <Output TaskParameter="Lines" ItemName="_LocalLibraryPackInput" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <!-- A missing list means the package has not been packed by these targets yet. -->
+      <_LocalLibraryPackInput Include="@(_LocalLibraryPackInputList);$(_LocalLibraryPackInputsPath)\packages.txt" />
+      <!-- The recorded lists contain files generated while packing, but not their sources. -->
+      <_LocalLibraryPackInput Include="$(MSBuildAllProjects);$(XamarinAndroidSourcePath)global.json" />
+      <_LocalLibraryPackInput Include="$(MSBuildThisFileDirectory)*" />
+      <_LocalLibraryPackInput Include="$(XamarinAndroidSourcePath)src\Xamarin.Android.Build.Tasks\Microsoft.Android.Sdk\**" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Pack the library packs with $(AndroidPackVersion) and install them where restore finds them, see Microsoft.NET.NuGetOfflineCache.targets.
+    Local builds reuse the version, so only repack, and remove the extracted copies, when an input changed.
+  -->
   <Target Name="PackLocalLibraryPacks"
-      DependsOnTargets="_SetLocalLibraryPackArguments;_CreateLibraryPacks">
+      DependsOnTargets="_GetLocalLibraryPackInputs"
+      Inputs="@(_LocalLibraryPackInput)"
+      Outputs="@(_LocalLibraryPackOutput)">
+    <CallTarget Targets="_DeleteLocalLibraryPacks;_CreateLocalLibraryPacks" />
+  </Target>
+
+  <Target Name="_CreateLocalLibraryPacks"
+      DependsOnTargets="_CreateLibraryPacks">
     <ItemGroup>
       <_LocalLibraryPack Include="$(_LocalLibraryPacksOutputPath)\*.nupkg" Exclude="$(_LocalLibraryPacksOutputPath)\*.symbols.nupkg" />
     </ItemGroup>
     <Copy
         SourceFiles="@(_LocalLibraryPack)"
-        DestinationFiles="@(_LocalLibraryPack->'$(BuildOutputDirectory)lib\library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')"
-    />
+        DestinationFiles="@(_LocalLibraryPack->'$(BuildOutputDirectory)lib\library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')">
+      <Output TaskParameter="CopiedFiles" ItemName="_CopiedLocalLibraryPack" />
+    </Copy>
+    <!-- Packing writes some of the recorded inputs, such as the lists themselves. -->
+    <Touch Files="@(_CopiedLocalLibraryPack)" />
   </Target>
 
   <PropertyGroup>
     <!-- Install before parallel SDK evaluations read workload manifests and packs. -->
-    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;InstallManifestAndDependencies;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
+    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">_DeleteExtractedWorkload;InstallManifestAndDependencies;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
   </PropertyGroup>
 
   <Target Name="_AndroidConfigureLocalWorkload">
