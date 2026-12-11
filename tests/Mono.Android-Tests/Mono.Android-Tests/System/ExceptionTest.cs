@@ -177,17 +177,8 @@ namespace Xamarin.Android.RuntimeTests {
 		{
 			var expected = new ArgumentException ("managed inner exception");
 			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", expected));
-			using var cause = proxy.Cause;
-			Assert.IsNotNull (cause, "The managed InnerException should be the Java cause.");
-			if (cause == null)
-				throw new AssertFailedException ("The Java cause is missing.");
-			var causeReference = cause.PeerReference.NewLocalRef ();
-			try {
-				Assert.AreSame (expected, JniEnvironment.Runtime.GetExceptionForThrowable (
-					ref causeReference, JniObjectReferenceOptions.CopyAndDispose));
-			} finally {
-				JniObjectReference.Dispose (ref causeReference);
-			}
+			using var cause = GetCause (proxy);
+			Assert.AreSame (expected, UnwrapCause (cause));
 		}
 
 		[TestMethod]
@@ -195,17 +186,27 @@ namespace Xamarin.Android.RuntimeTests {
 		{
 			using var expected = new JavaException ("Java inner exception");
 			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", expected));
-			using var cause = proxy.Cause;
-			Assert.IsNotNull (cause, "The Java InnerException should be the Java cause.");
-			if (cause == null)
-				throw new AssertFailedException ("The Java cause is missing.");
-			var causeReference = cause.PeerReference.NewLocalRef ();
-			try {
-				Assert.AreSame (expected, JniEnvironment.Runtime.GetExceptionForThrowable (
-					ref causeReference, JniObjectReferenceOptions.CopyAndDispose));
-			} finally {
-				JniObjectReference.Dispose (ref causeReference);
-			}
+			using var cause = GetCause (proxy);
+			Assert.IsTrue (JniEnvironment.Types.IsSameObject (expected.PeerReference, cause.PeerReference));
+		}
+
+		[TestMethod]
+		public void CauseTranslationFailurePreservesOuterProxy ()
+		{
+			var inner = new InvalidOperationException ("managed inner exception", new ExceptionWithThrowingMessage ());
+			var outer = new InvalidOperationException ("managed outer exception", inner);
+
+			using var proxy = JavaProxyThrowable.Create (outer);
+			Assert.AreSame (outer, proxy.InnerException);
+			using var cause = GetCause (proxy);
+			Assert.Contains (inner.Message, cause.Message);
+			using var failedCause = cause.Cause;
+			Assert.IsNull (failedCause);
+		}
+
+		sealed class ExceptionWithThrowingMessage : Exception
+		{
+			public override string Message => throw new InvalidOperationException ("Cannot read the exception message.");
 		}
 
 		[TestMethod]
@@ -219,27 +220,20 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 
 			using var proxy = JavaProxyThrowable.Create (inner);
-			Java.Lang.Throwable current = proxy;
-			bool ownsCurrent = false;
+			Java.Lang.Throwable? current = null;
 			try {
 				for (int i = 0; i < maxCauseDepth; i++) {
-					var cause = current.Cause;
-					Assert.IsNotNull (cause, "The managed InnerException should be the Java cause.");
-					if (cause == null)
-						throw new AssertFailedException ("The Java cause is missing.");
-
-					if (ownsCurrent)
-						current.Dispose ();
+					var cause = GetCause (current ?? proxy);
+					current?.Dispose ();
 					current = cause;
-					ownsCurrent = true;
 				}
 
-				using var terminalCause = current.Cause;
+				var last = current ?? proxy;
+				using var terminalCause = last.Cause;
 				Assert.IsNull (terminalCause, "The Java cause chain should be bounded.");
-				Assert.Contains ("remaining managed InnerException chain omitted", current.Message);
+				Assert.Contains ("remaining managed InnerException chain omitted", last.Message);
 			} finally {
-				if (ownsCurrent)
-					current.Dispose ();
+				current?.Dispose ();
 			}
 		}
 
@@ -251,22 +245,23 @@ namespace Xamarin.Android.RuntimeTests {
 			expected.Dispose ();
 
 			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", inner));
-			using var cause = proxy.Cause;
-			Assert.IsNotNull (cause, "The managed InnerException should be the Java cause.");
-			if (cause == null)
-				throw new AssertFailedException ("The Java cause is missing.");
-			using var disposedCause = cause.Cause;
-			Assert.IsNotNull (disposedCause, "A disposed Java Throwable should be translated as a managed cause.");
-			if (disposedCause == null)
-				throw new AssertFailedException ("The disposed Java Throwable was not translated.");
+			using var cause = GetCause (proxy);
+			using var disposedCause = GetCause (cause);
 			using var terminalCause = disposedCause.Cause;
 			Assert.IsNull (terminalCause, "The translated managed cause should be the end of the Java cause chain.");
-			var disposedCauseReference = disposedCause.PeerReference.NewLocalRef ();
+			Assert.AreSame (expected, UnwrapCause (disposedCause));
+		}
+
+		static Java.Lang.Throwable GetCause (Java.Lang.Throwable throwable) =>
+			throwable.Cause ?? throw new AssertFailedException ("The Java cause is missing.");
+
+		static Exception? UnwrapCause (Java.Lang.Throwable cause)
+		{
+			var reference = cause.PeerReference.NewLocalRef ();
 			try {
-				Assert.AreSame (expected, JniEnvironment.Runtime.GetExceptionForThrowable (
-					ref disposedCauseReference, JniObjectReferenceOptions.CopyAndDispose));
+				return JniEnvironment.Runtime.GetExceptionForThrowable (ref reference, JniObjectReferenceOptions.CopyAndDispose);
 			} finally {
-				JniObjectReference.Dispose (ref disposedCauseReference);
+				JniObjectReference.Dispose (ref reference);
 			}
 		}
 

@@ -55,49 +55,37 @@ namespace Android.Runtime {
 		{
 			const int MaxCauseDepth = 64;
 			var currentProxy = this;
-			int causeDepth = 0;
-			while (innerException != null) {
-				if (causeDepth == MaxCauseDepth) {
-					break;
-				}
+			for (int depth = 1; innerException != null && depth <= MaxCauseDepth; depth++) {
+				JavaProxyThrowable? causeProxy = null;
+				try {
+					if (innerException is JavaException javaException && javaException.PeerReference.IsValid) {
+						SetCause (currentProxy, javaException);
+						return;
+					}
 
-				if (innerException is JavaException javaException && javaException.PeerReference.IsValid) {
-					TrySetCause (currentProxy, javaException);
-					break;
+					var next = innerException.InnerException;
+					causeProxy = CreateProxy (innerException, depth == MaxCauseDepth && next != null);
+					SetCause (currentProxy, causeProxy);
+					currentProxy = causeProxy;
+					innerException = next;
+				} catch (Exception ex) {
+					causeProxy?.Dispose ();
+					Console.WriteLine ($"JavaProxyThrowable: translating a Java cause threw {ex.GetType ()}.");
+					return;
 				}
-
-				bool chainTruncated = causeDepth == MaxCauseDepth - 1 && innerException.InnerException != null;
-				var causeProxy = CreateProxy (innerException, chainTruncated);
-				if (!TrySetCause (currentProxy, causeProxy)) {
-					causeProxy.Dispose ();
-					break;
-				}
-				currentProxy = causeProxy;
-				innerException = innerException.InnerException;
-				causeDepth++;
 			}
 		}
 
-		static bool TrySetCause (Java.Lang.Throwable proxy, JavaException cause)
+		static void SetCause (JavaProxyThrowable proxy, JavaException cause)
 		{
-			const string __id = "initCause.(Ljava/lang/Throwable;)Ljava/lang/Throwable;";
-			var causeReference = cause.PeerReference;
-			if (!causeReference.IsValid) {
-				return false;
-			}
-
+			const string id = "initCause.(Ljava/lang/Throwable;)Ljava/lang/Throwable;";
 			try {
 				unsafe {
-					// SAFETY: initCause takes one Throwable slot; cause stays alive through the synchronous virtual JNI call.
-					var __args = stackalloc JniArgumentValue [1];
-					__args [0] = new JniArgumentValue (causeReference);
-					var __rm = proxy.JniPeerMembers.InstanceMethods.InvokeVirtualObjectMethod (__id, proxy, __args);
-					JniObjectReference.Dispose (ref __rm);
+					// SAFETY: initCause takes one Throwable slot; the caller supplies a valid peer and finally keeps it alive.
+					var argument = new JniArgumentValue (cause.PeerReference);
+					var result = proxy.JniPeerMembers.InstanceMethods.InvokeVirtualObjectMethod (id, proxy, &argument);
+					JniObjectReference.Dispose (ref result);
 				}
-				return true;
-			} catch (Exception ex) {
-				Console.WriteLine ($"JavaProxyThrowable: setting the Java cause threw an exception: {ex}");
-				return false;
 			} finally {
 				GC.KeepAlive (cause);
 			}
