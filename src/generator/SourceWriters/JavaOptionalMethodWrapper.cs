@@ -119,7 +119,7 @@ namespace generator.SourceWriters
 
 		static string GetGlobalTypeName (CodeGenerationOptions opt, string typeName)
 		{
-			var outputName = opt.GetOutputName (typeName);
+			var outputName = typeName.StartsWith ("global::", StringComparison.Ordinal) ? typeName : opt.GetOutputName (typeName);
 			return outputName.StartsWith ("global::", StringComparison.Ordinal) ? outputName : $"global::{outputName}";
 		}
 

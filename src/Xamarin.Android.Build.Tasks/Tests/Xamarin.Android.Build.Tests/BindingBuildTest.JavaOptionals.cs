@@ -21,6 +21,9 @@ namespace Xamarin.Android.Build.Tests
 							import java.util.*;
 							public final class Values {
 								public interface Marker { }
+								public interface IFactory {
+									static OptionalInt count() { return OptionalInt.of(7); }
+								}
 								@Deprecated public static class OldValue { }
 								public static final class FindOrNull {
 									public Optional<String> find() { return Optional.of("name"); }
@@ -86,6 +89,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.Contains ("long? DistanceOrNull ()", code);
 			Assert.Contains ("double? RatioOrNull ()", code);
 			Assert.Contains ("this.Count (p0)", code);
+			Assert.Contains ("global::Com.Example.Values.Factory.Count ()", code);
 			Assert.DoesNotContain ("string FindOrNull ()", code);
 		}
 	}

@@ -60,7 +60,7 @@ namespace generator.SourceWriters
 
 		void AddMethods (InterfaceGen iface, bool shouldObsolete, CodeGenerationOptions opt)
 		{
-			var callTarget = string.IsNullOrEmpty (iface.Namespace) ? Name : $"{iface.Namespace}.{Name}";
+			var callTarget = GetAlternativeTypeName (iface, opt);
 
 			foreach (var method in iface.Methods.Where (m => m.IsStatic)) {
 				var original = method.Deprecated;
