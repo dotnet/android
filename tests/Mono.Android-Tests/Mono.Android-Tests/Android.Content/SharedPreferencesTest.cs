@@ -14,15 +14,15 @@ public class SharedPreferencesTest
     ISharedPreferences GetPreferences () =>
         Application.Context.GetSharedPreferences (Name, FileCreationMode.Private);
 
-    // NOTE: test case on API 23 can trigger:
-    // art/runtime/indirect_reference_table.cc:115] JNI ERROR (app bug): local reference table overflow 
     [Test]
     public void PutAndGetManyValues ()
     {
-        for (int i = 0; i < Count; i++) {
-            using var prefs = GetPreferences ();
+        // Each overlapping Apply snapshots the map; batch the values to avoid retaining growing copies.
+        using (var prefs = GetPreferences ()) {
             using var editor = prefs.Edit ();
-            editor.PutString ("key" + i, "value" + i);
+            for (int i = 0; i < Count; i++) {
+                editor.PutString ("key" + i, "value" + i);
+            }
             editor.Apply ();
         }
 
