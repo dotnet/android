@@ -290,9 +290,14 @@ class AndroidTestAdapter(
 		if (status.Values.TryGetValue (InstrumentationProtocol.KeyDurationMs, out var durationMs) &&
 				double.TryParse (durationMs, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) && milliseconds >= 0) {
 			// The device reports only the duration; the result arrives as the test ends.
-			var duration = TimeSpan.FromMilliseconds (milliseconds);
+			// Timing is optional: omit an out-of-range duration instead of losing the outcome.
 			var end = DateTimeOffset.UtcNow;
-			properties.Add (new TimingProperty (new TimingInfo (end - duration, end, duration)));
+			var available = end - DateTimeOffset.MinValue;
+			if (milliseconds <= available.TotalMilliseconds) {
+				var duration = TimeSpan.FromMilliseconds (milliseconds);
+				if (duration <= available)
+					properties.Add (new TimingProperty (new TimingInfo (end - duration, end, duration)));
+			}
 		}
 
 		var testNode = new TestNode {
