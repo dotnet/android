@@ -1,5 +1,5 @@
 <linker>
-  <assembly fullname="Mono.Android">
+  <assembly fullname="Microsoft.Android">
     <type fullname="Xamarin.Android.Net.AndroidMessageHandler">
       <method signature="System.Boolean get_NegotiateAuthenticationIsEnabled()" body="stub" feature="Xamarin.Android.Net.UseNegotiateAuthentication" featurevalue="false" value="false" />
       <method signature="System.Boolean get_NegotiateAuthenticationIsEnabled()" body="stub" feature="Xamarin.Android.Net.UseNegotiateAuthentication" featurevalue="true" value="true" />

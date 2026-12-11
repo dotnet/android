@@ -429,14 +429,14 @@ void Host::Java_mono_android_Runtime_initInternal (
 	log_infof (LOG_GC, "GREF GC Threshold: %d", init.grefGcThreshold);
 
 	log_debugf (LOG_ASSEMBLY, "Creating UCO delegate to %s.Initialize", Constants::JNIENVINIT_FULL_TYPE_NAME.data ());
-	void *delegate = create_delegate (Constants::MONO_ANDROID_ASSEMBLY_NAME, Constants::JNIENVINIT_FULL_TYPE_NAME, "Initialize"sv);
+	void *delegate = create_delegate (Constants::ANDROID_ASSEMBLY_NAME, Constants::JNIENVINIT_FULL_TYPE_NAME, "Initialize"sv);
 	auto initialize = reinterpret_cast<jnienv_initialize_fn> (delegate);
 	abort_unless (
 		initialize != nullptr,
 		[] {
 			return detail::_format_message (
 				"Failed to obtain unmanaged-callers-only pointer to the %s.%s.Initialize method.",
-				Constants::MONO_ANDROID_ASSEMBLY_NAME.data (),
+				Constants::ANDROID_ASSEMBLY_NAME.data (),
 				Constants::JNIENVINIT_FULL_TYPE_NAME.data ()
 			);
 		}

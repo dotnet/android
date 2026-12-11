@@ -43,7 +43,7 @@ public partial interface IList
 
 	// Metadata.xml XPath method reference: path="/api/package[@name='java.util']/interface[@name='List']/method[@name='reversed' and count(parameter)=0]"
 	[global::System.Runtime.Versioning.SupportedOSPlatformAttribute ("android35.0")]
-	[Register ("reversed", "()Ljava/util/List;", "GetReversedHandler:Java.Util.IList, Mono.Android, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null", ApiSince = 35)]
+	[Register ("reversed", "()Ljava/util/List;", "GetReversedHandler:Java.Util.IList, Microsoft.Android, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null", ApiSince = 35)]
 	Java.Util.ISequencedCollection Java.Util.ISequencedCollection.Reversed ()
 	{
 		const string __id = "reversed.()Ljava/util/List;";

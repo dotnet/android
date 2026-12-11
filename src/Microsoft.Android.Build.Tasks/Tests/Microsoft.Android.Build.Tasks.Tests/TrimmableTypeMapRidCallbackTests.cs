@@ -58,7 +58,7 @@ public class TrimmableTypeMapRidCallbackTests
 		pe.EmitPreamble ("RidSpecificCallbacks", "RidSpecificCallbacks.dll");
 
 		var callbackFormatAttribute = pe.Metadata.AddTypeReference (
-			pe.MonoAndroidRef,
+			pe.AndroidRef,
 			pe.Metadata.GetOrAddString ("Java.Interop"),
 			pe.Metadata.GetOrAddString ("JavaPeerCallbackFormatAttribute"));
 		var callbackFormatCtor = pe.AddMemberRef (callbackFormatAttribute, ".ctor",

@@ -21,7 +21,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 {
 	static readonly string [] DefaultFrameworkAssemblyNames = [
 		"Java.Interop",
-		"Mono.Android",
+		AndroidAssemblyNames.Bindings,
+		AndroidAssemblyNames.BindingsFacade,
 	];
 
 	sealed class MSBuildTrimmableTypeMapLogger (TaskLoggingHelper log) : ITrimmableTypeMapLogger

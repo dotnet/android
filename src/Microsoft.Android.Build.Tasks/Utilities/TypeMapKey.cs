@@ -39,7 +39,7 @@ static class TypeMapKey
 		// Match the emitted group identity, not the keys: JavaDictionary contains CLR names.
 		const string sharedType = "_Java_Lang_Object";
 		if (name.EndsWith (sharedType, StringComparison.Ordinal)) {
-			return RemoveDisambiguationSuffix (name.Substring (0, name.Length - sharedType.Length)) == "Mono_Android";
+			return RemoveDisambiguationSuffix (name.Substring (0, name.Length - sharedType.Length)) == "Microsoft_Android";
 		}
 		const string localType = "___TypeMapAnchor";
 		if (!name.EndsWith (localType, StringComparison.Ordinal)) {

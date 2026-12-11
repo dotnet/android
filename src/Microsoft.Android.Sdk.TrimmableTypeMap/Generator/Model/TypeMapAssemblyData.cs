@@ -110,7 +110,7 @@ sealed class JavaPeerProxyData
 	public required TypeRefData TargetType { get; init; }
 
 	/// <summary>
-	/// True when the sealed Mono.Android target can use the runtime's class loader.
+	/// True when the sealed Microsoft.Android target can use the runtime's class loader.
 	/// </summary>
 	public bool CanResolveFromSealedTargetType { get; init; }
 
@@ -178,7 +178,7 @@ sealed record TypeRefData
 	public required string ManagedTypeName { get; init; }
 
 	/// <summary>
-	/// Assembly containing the type, e.g., "Mono.Android".
+	/// Assembly containing the type, e.g., "Microsoft.Android".
 	/// </summary>
 	public required string AssemblyName { get; init; }
 
@@ -203,7 +203,7 @@ sealed record TypeRefData
 	public bool IsEnum { get; init; }
 
 	/// <summary>
-	/// True if the scanner resolved this exact (non-array) type to Mono.Android's
+	/// True if the scanner resolved this exact (non-array) type to Microsoft.Android's
 	/// <c>Android.Graphics.Color</c>. Name-only checks are insufficient because
 	/// other assemblies may define unrelated types with the same full name.
 	/// </summary>

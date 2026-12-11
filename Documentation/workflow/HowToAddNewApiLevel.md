@@ -259,7 +259,7 @@ Or specify them on the command-line for one-off local builds.
 
 ### Create `PublicAPI*.txt` for the new API level
 
-This is required in order to build the new `Mono.Android.dll`, as API compatibility checks are part of the build.
+This is required in order to build the new `Microsoft.Android.dll`, as API compatibility checks are part of the build.
 
 Simply copy the files from the previous API level.  Note that the directory is the "version"-based API level, *not* the Id.
 
@@ -270,7 +270,7 @@ cp src/Mono.Android/PublicAPI/API-36/* src/Mono.Android/PublicAPI/API-36.1
 
 ### Building the New Mono.Android
 
-- Build `Microsoft.Android.slnx` with your usual mechanism, and the new `Mono.Android.dll` should be built
+- Build `Microsoft.Android.slnx` with your usual mechanism, and the new `Microsoft.Android.dll` should be built
 - Read the note at the bottom of `/src/Mono.Android/metadata` that has a few lines that must be 
   copy/pasted for new API levels
 - Add required metadata fixes in `/src/Mono.Android/metadata` until `Mono.Android.csproj` builds

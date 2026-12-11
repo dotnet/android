@@ -67,7 +67,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 /// }
 ///
 /// // Emitted so the proxy assembly can access internal n_* callbacks in the target assembly:
-/// [assembly: IgnoresAccessChecksTo("Mono.Android")]
+/// [assembly: IgnoresAccessChecksTo("Microsoft.Android")]
 /// </code>
 /// </remarks>
 sealed class TypeMapAssemblyEmitter
@@ -214,7 +214,7 @@ sealed class TypeMapAssemblyEmitter
 		if (useSharedTypemapUniverse) {
 			// Use Java.Lang.Object as the shared anchor so all assemblies share a single
 			// typemap universe that can be merged at startup.
-			_anchorTypeHandle = _pe.Metadata.AddTypeReference (_pe.MonoAndroidRef,
+			_anchorTypeHandle = _pe.Metadata.AddTypeReference (_pe.AndroidRef,
 				_pe.Metadata.GetOrAddString ("Java.Lang"),
 				_pe.Metadata.GetOrAddString ("Object"));
 		} else {
@@ -324,15 +324,15 @@ sealed class TypeMapAssemblyEmitter
 	void EmitTypeReferences ()
 	{
 		var metadata = _pe.Metadata;
-		_javaPeerProxyRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_javaPeerProxyRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JavaPeerProxy"));
 		_iJavaPeerableRef = metadata.AddTypeReference (_javaInteropRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("IJavaPeerable"));
-		_jniHandleOwnershipRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_jniHandleOwnershipRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("JniHandleOwnership"));
-		_jniEnvRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_jniEnvRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("JNIEnv"));
-		_javaLangObjectRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_javaLangObjectRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Lang"), metadata.GetOrAddString ("Object"));
 		_jniObjectReferenceRef = metadata.AddTypeReference (_javaInteropRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JniObjectReference"));
@@ -340,7 +340,7 @@ sealed class TypeMapAssemblyEmitter
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JniObjectReferenceType"));
 		_jniObjectReferenceOptionsRef = metadata.AddTypeReference (_javaInteropRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JniObjectReferenceOptions"));
-		_iAndroidCallableWrapperRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_iAndroidCallableWrapperRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("IAndroidCallableWrapper"));
 		_systemTypeRef = metadata.AddTypeReference (_pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("Type"));
@@ -354,7 +354,7 @@ sealed class TypeMapAssemblyEmitter
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("NotSupportedException"));
 		_runtimeHelpersRef = metadata.AddTypeReference (_pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System.Runtime.CompilerServices"), metadata.GetOrAddString ("RuntimeHelpers"));
-		_javaPeerAliasesAttrRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_javaPeerAliasesAttrRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JavaPeerAliasesAttribute"));
 
 		_jniNativeMethodRef = metadata.AddTypeReference (_javaInteropRef,
@@ -369,7 +369,7 @@ sealed class TypeMapAssemblyEmitter
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JniRuntime"));
 		_exceptionRef = metadata.AddTypeReference (_pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("Exception"));
-		_androidEnvironmentRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		_androidEnvironmentRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("AndroidEnvironment"));
 
 		// ReadOnlySpan<JniNativeMethod> — TypeSpec for generic instantiation
@@ -439,7 +439,7 @@ sealed class TypeMapAssemblyEmitter
 
 		// JNIEnv.ToJniObjectReferenceOptions(JniHandleOwnership) — static, internal
 		// Maps the activation ctor's ownership argument onto the JniObjectReferenceOptions
-		// a Java.Interop-style ctor takes. Kept in Mono.Android so the mapping is plain C#.
+		// a Java.Interop-style ctor takes. Kept in Microsoft.Android so the mapping is plain C#.
 		_jniEnvToJniObjectReferenceOptionsRef = _pe.AddMemberRef (_jniEnvRef, "ToJniObjectReferenceOptions",
 			sig => sig.MethodSignature ().Parameters (1,
 				rt => rt.Type ().Type (_jniObjectReferenceOptionsRef, true),
@@ -767,7 +767,7 @@ sealed class TypeMapAssemblyEmitter
 
 	void EmitJavaPeerAliasesAttributeCtorRef ()
 	{
-		// JavaPeerAliasesAttribute(params string[] aliases) — in Mono.Android, Java.Interop namespace
+		// JavaPeerAliasesAttribute(params string[] aliases) — in Microsoft.Android, Java.Interop namespace
 		_javaPeerAliasesAttrCtorRef = _pe.AddMemberRef (_javaPeerAliasesAttrRef, ".ctor",
 			sig => sig.MethodSignature (isInstanceMethod: true).Parameters (1,
 				rt => rt.Void (),
@@ -975,7 +975,7 @@ sealed class TypeMapAssemblyEmitter
 	/// Emits the conversion of this method's <c>JniHandleOwnership</c> argument into the
 	/// <c>JniObjectReferenceOptions</c> a Java.Interop-style activation constructor expects,
 	/// by calling <c>JNIEnv.ToJniObjectReferenceOptions (ownership)</c>. The mapping itself
-	/// lives in Mono.Android so it is expressed in readable C# rather than raw IL.
+	/// lives in Microsoft.Android so it is expressed in readable C# rather than raw IL.
 	/// </summary>
 	void EmitJniObjectReferenceOptions (PEAssemblyBuilder.TrackedInstructionEncoder encoder)
 	{
@@ -1562,7 +1562,7 @@ sealed class TypeMapAssemblyEmitter
 		if (managedType.StartsWith ("Android.", StringComparison.Ordinal) ||
 		    managedType.StartsWith ("Java.", StringComparison.Ordinal) ||
 		    managedType.StartsWith ("Javax.", StringComparison.Ordinal)) {
-			return "Mono.Android";
+			return AndroidAssemblyNames.Bindings;
 		}
 		return defaultAssemblyName;
 	}

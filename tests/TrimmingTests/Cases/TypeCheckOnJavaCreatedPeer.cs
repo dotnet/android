@@ -14,8 +14,8 @@ using Android.App;
 using Android.Content;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Content.ClipboardManager")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Content.ClipboardManager", ".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)")]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Content.ClipboardManager")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Content.ClipboardManager", ".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)")]
 
 var context = Application.Context ?? throw new InvalidOperationException ("No application.");
 var service = context.GetSystemService (Context.ClipboardService);

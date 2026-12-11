@@ -96,7 +96,7 @@ public class BannedPInvokeTests
 	}
 
 	// Assemblies in the runtime and SDK packs, and the analyzer in the reference pack.
-	// Mono.Android.dll is built for each API level, and the build packs each configured level that has one.
+	// Microsoft.Android.dll is built for each API level, and the build packs each configured level that has one.
 	static List<string> GetShippedAssemblies ()
 	{
 		var runtimeRoot = GetBuildMetadata ("RuntimePackAssembliesRoot");
@@ -105,12 +105,12 @@ public class BannedPInvokeTests
 		var apiLevels = GetBuildMetadata ("RuntimePackApiLevels").Split (';');
 		var stableDirectory = Path.Combine (runtimeRoot, GetBuildMetadata ("RuntimePackLatestStableApiLevel"));
 		AssertDirectoryExists (runtimeRoot);
-		AssertFileExists (Path.Combine (stableDirectory, "Mono.Android.dll"));
+		AssertFileExists (Path.Combine (stableDirectory, "Microsoft.Android.dll"));
 		AssertFileExists (Path.Combine (stableDirectory, "Microsoft.Android.Runtime.NativeAOT.dll"));
 		AssertFileExists (analyzerAssembly);
 
 		var apiLevelDirectories = Directory.EnumerateDirectories (runtimeRoot)
-			.Where (directory => apiLevels.Contains (Path.GetFileName (directory)) && File.Exists (Path.Combine (directory, "Mono.Android.dll")))
+			.Where (directory => apiLevels.Contains (Path.GetFileName (directory)) && File.Exists (Path.Combine (directory, "Microsoft.Android.dll")))
 			.ToList ();
 		foreach (var directory in apiLevelDirectories)
 			AssertFileExists (Path.Combine (directory, "Java.Interop.dll"));

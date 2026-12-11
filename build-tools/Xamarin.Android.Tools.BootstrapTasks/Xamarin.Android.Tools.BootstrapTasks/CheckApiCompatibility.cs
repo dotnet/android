@@ -289,6 +289,12 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 						return;
 					}
 
+					int renamedConnectors = lines.RemoveAll (IsRenamedAssemblyConnector);
+					if (renamedConnectors > 0 && !lines.Any (IsIssue)) {
+						Log.LogMessage (MessageImportance.High, $"Total Issues: 0 (ignored {renamedConnectors} [Register] connectors that only moved from {FacadeAssemblyName} to {BindingsAssemblyName})");
+						return;
+					}
+
 					LogError ($"CheckApiCompatibility found nonacceptable Api breakages for ApiLevel: {ApiLevel}.{Environment.NewLine}{string.Join (Environment.NewLine, lines)}");
 					if (acceptableIssuesFile != null) {
 						ReportMissingLines (acceptableIssuesFile.FullName, lines);
@@ -333,6 +339,35 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 					break;
 				}
 			};
+		}
+
+		const string BindingsAssemblyName = "Microsoft.Android";
+		const string FacadeAssemblyName = "Mono.Android";
+
+		static bool IsIssue (string line) =>
+			line.IndexOf (" : ", StringComparison.Ordinal) > 0;
+
+		// The bindings moved from Mono.Android.dll to Microsoft.Android.dll, so every [Register]
+		// connector now names Microsoft.Android. The contract's Mono.Android.dll is a facade that
+		// forwards to it, so a connector whose only change is that assembly name is not a breaking change.
+		static bool IsRenamedAssemblyConnector (string line)
+		{
+			const string prefix = "CannotChangeAttribute : Attribute 'Android.Runtime.RegisterAttribute' on '";
+			const string from = "' changed from '";
+			const string to = "' in the contract to '";
+			const string suffix = "' in the implementation.";
+			if (!line.StartsWith (prefix, StringComparison.Ordinal) || !line.EndsWith (suffix, StringComparison.Ordinal)) {
+				return false;
+			}
+			int fromIndex = line.IndexOf (from, prefix.Length, StringComparison.Ordinal);
+			int toIndex = line.LastIndexOf (to, StringComparison.Ordinal);
+			if (fromIndex < 0 || toIndex < fromIndex) {
+				return false;
+			}
+			var contract = line.Substring (fromIndex + from.Length, toIndex - fromIndex - from.Length);
+			var implementation = line.Substring (toIndex + to.Length, line.Length - suffix.Length - toIndex - to.Length);
+			return contract != implementation &&
+				contract.Replace ($", {FacadeAssemblyName}, Version=", $", {BindingsAssemblyName}, Version=") == implementation;
 		}
 
 		void ReportMissingLines (string acceptableIssuesFile, List<string> lines)

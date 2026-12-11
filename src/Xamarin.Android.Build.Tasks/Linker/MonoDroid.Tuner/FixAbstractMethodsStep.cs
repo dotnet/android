@@ -261,7 +261,7 @@ namespace MonoDroid.Tuner
 				}
 
 				if (abstractMethodErrorConstructor == null)
-					throw new Exception ("Unable to find Java.Lang.AbstractMethodError constructor in Mono.Android assembly");
+					throw new Exception ("Unable to find Java.Lang.AbstractMethodError constructor in Microsoft.Android assembly");
 
 				return abstractMethodErrorConstructor;
 			}
@@ -280,7 +280,7 @@ namespace MonoDroid.Tuner
 		{
 			if (_injectedGetMonoAndroidAssembly != null)
 				return _injectedGetMonoAndroidAssembly ();
-			return Context.Resolver.GetAssembly ("Mono.Android.dll");
+			return Context.Resolver.GetAssembly ($"{MonoAndroidHelper.AndroidBindingsAssemblyName}.dll");
 		}
 	}
 }

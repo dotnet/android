@@ -109,7 +109,7 @@ namespace xamarin::android {
 		static constexpr uint32_t OVERRIDE_ENVIRONMENT_FILE_HEADER_SIZE = 22;
 #endif
 
-		static constexpr std::string_view MONO_ANDROID_ASSEMBLY_NAME          { "Mono.Android" };
+		static constexpr std::string_view ANDROID_ASSEMBLY_NAME               { "Microsoft.Android" };
 		static constexpr std::string_view ANDROID_RUNTIME_NS_NAME             { "Android.Runtime" };
 		static constexpr std::string_view JNIENVINIT_CLASS_NAME               { "JNIEnvInit" };
 		static constexpr std::string_view JNIENV_CLASS_NAME                   { "JNIEnv" };

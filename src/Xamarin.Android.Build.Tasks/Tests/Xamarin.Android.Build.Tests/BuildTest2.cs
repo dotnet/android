@@ -282,7 +282,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (File.Exists (depsFile));
 
 				if (runtime == AndroidRuntime.CoreCLR) {
-					var monoAndroidPath = GetLinkedPath (b, true, "Mono.Android.dll");
+					var monoAndroidPath = GetLinkedPath (b, true, "Microsoft.Android.dll");
 					using var monoAndroid = AssemblyDefinition.ReadAssembly (monoAndroidPath);
 					Assert.IsNull (
 						monoAndroid.MainModule.GetType ("Microsoft.Android.Runtime.RuntimeEventSource"),
@@ -293,7 +293,7 @@ namespace Xamarin.Android.Build.Tests
 					foreach (string methodName in new [] { "LogArguments", "LogSummary" }) {
 						Assert.IsNull (
 							bridge.Methods.FirstOrDefault (method => method.Name == methodName),
-							$"Disabled GC bridge logging should trim {methodName} from Mono.Android.dll.");
+							$"Disabled GC bridge logging should trim {methodName} from Microsoft.Android.dll.");
 					}
 
 					Assert.IsNull (

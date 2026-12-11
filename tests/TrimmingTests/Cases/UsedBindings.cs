@@ -17,16 +17,16 @@ using Android.Views;
 using Android.Widget;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Widget.TextView")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Widget.TextView", ".ctor(Android.Content.Context)")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Views.View",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Widget.TextView")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Widget.TextView", ".ctor(Android.Content.Context)")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Views.View",
 	"SetOnClickListener(Android.Views.View/IOnClickListener)", "PerformClick()")]
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Views.View/IOnClickListener")]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Views.View/IOnClickListener")]
 
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Android.Widget.TextView",
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Android.Widget.TextView",
 	"SetLines(System.Int32)", "SetTextIsSelectable(System.Boolean)")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Widget.Button")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Widget.CalendarView")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Widget.Button")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Widget.CalendarView")]
 
 var completion = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
 var looper = Looper.MainLooper ?? throw new InvalidOperationException ("There is no main looper.");

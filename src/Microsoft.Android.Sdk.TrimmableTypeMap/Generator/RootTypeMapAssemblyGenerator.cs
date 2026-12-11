@@ -24,7 +24,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 /// internal class __TypeMapAnchor { }
 ///
 /// // One attribute per per-assembly typemap assembly:
-/// [assembly: TypeMapAssemblyTarget&lt;__TypeMapAnchor&gt;("_Mono.Android.TypeMap")]
+/// [assembly: TypeMapAssemblyTarget&lt;__TypeMapAnchor&gt;("_Microsoft.Android.TypeMap")]
 /// [assembly: TypeMapAssemblyTarget&lt;__TypeMapAnchor&gt;("_MyApp.TypeMap")]
 ///
 /// namespace Microsoft.Android.Runtime
@@ -41,11 +41,11 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 ///
 ///             // Option B: Per-assembly universes (aggregated)
 ///             var typeMaps = new IReadOnlyDictionary&lt;string, Type&gt;[] {
-///                 TypeMapping.GetOrCreateExternalTypeMapping&lt;_Mono_Android_TypeMap.__TypeMapAnchor&gt;(),
+///                 TypeMapping.GetOrCreateExternalTypeMapping&lt;_Microsoft_Android_TypeMap.__TypeMapAnchor&gt;(),
 ///                 TypeMapping.GetOrCreateExternalTypeMapping&lt;_MyApp_TypeMap.__TypeMapAnchor&gt;(),
 ///             };
 ///             var proxyMaps = new IReadOnlyDictionary&lt;Type, Type&gt;[] {
-///                 TypeMapping.GetOrCreateProxyTypeMapping&lt;_Mono_Android_TypeMap.__TypeMapAnchor&gt;(),
+///                 TypeMapping.GetOrCreateProxyTypeMapping&lt;_Microsoft_Android_TypeMap.__TypeMapAnchor&gt;(),
 ///                 TypeMapping.GetOrCreateProxyTypeMapping&lt;_MyApp_TypeMap.__TypeMapAnchor&gt;(),
 ///             };
 ///             TrimmableTypeMap.Initialize(typeMaps, proxyMaps);
@@ -130,7 +130,7 @@ public sealed class RootTypeMapAssemblyGenerator
 		if (useSharedTypemapUniverse) {
 			// In merged mode, all per-assembly typemaps use Java.Lang.Object as the shared
 			// anchor type, so the root assembly must also use Java.Lang.Object.
-			anchorTypeHandle = pe.Metadata.AddTypeReference (pe.MonoAndroidRef,
+			anchorTypeHandle = pe.Metadata.AddTypeReference (pe.AndroidRef,
 				pe.Metadata.GetOrAddString ("Java.Lang"),
 				pe.Metadata.GetOrAddString ("Object"));
 		} else {
@@ -159,9 +159,9 @@ public sealed class RootTypeMapAssemblyGenerator
 		}
 
 		// Emit [assembly: IgnoresAccessChecksTo("...")] so TypeMapLoader.Initialize() can access
-		// internal types (TrimmableTypeMap and friends in Mono.Android, and private anchors
+		// internal types (TrimmableTypeMap and friends in Microsoft.Android, and private anchors
 		// in each per-assembly typemap DLL when aggregate universes or array maps are used).
-		var accessTargets = new List<string> { "Mono.Android" };
+		var accessTargets = new List<string> { AndroidAssemblyNames.Bindings };
 		if (!useSharedTypemapUniverse) {
 			accessTargets.AddRange (perAssemblyTypeMapNames);
 		}
@@ -197,11 +197,11 @@ public sealed class RootTypeMapAssemblyGenerator
 	static void EmitValueTypeDictionaryAssemblyTargetAttribute (PEAssemblyBuilder pe)
 	{
 		var openAttrRef = GetTypeMapAssemblyTargetAttributeRef (pe);
-		var javaDictionaryRef = pe.Metadata.AddTypeReference (pe.MonoAndroidRef,
+		var javaDictionaryRef = pe.Metadata.AddTypeReference (pe.AndroidRef,
 			pe.Metadata.GetOrAddString ("Android.Runtime"),
 			pe.Metadata.GetOrAddString ("JavaDictionary"));
 		var ctorRef = GetTypeMapAssemblyTargetAttributeCtorRef (pe, openAttrRef, javaDictionaryRef);
-		EmitAssemblyTargetAttribute (pe, ctorRef, "Mono.Android");
+		EmitAssemblyTargetAttribute (pe, ctorRef, AndroidAssemblyNames.Bindings);
 	}
 
 	static TypeReferenceHandle GetTypeMapAssemblyTargetAttributeRef (PEAssemblyBuilder pe)
@@ -236,7 +236,7 @@ public sealed class RootTypeMapAssemblyGenerator
 		var systemTypeRef = metadata.AddTypeReference (pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("Type"));
 
-		var trimmableTypeMapRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var trimmableTypeMapRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Microsoft.Android.Runtime"), metadata.GetOrAddString ("TrimmableTypeMap"));
 
 		var typeMappingRef = metadata.AddTypeReference (pe.SystemRuntimeInteropServicesRef,

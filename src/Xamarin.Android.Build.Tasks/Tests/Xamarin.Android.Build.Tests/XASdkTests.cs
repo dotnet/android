@@ -644,8 +644,8 @@ public class JavaSourceTest {
 				var platformId = $"{apiLevel.Major}.{apiLevel.Minor}";
 				var packageId = $"Microsoft.Android.{dotnetVersion}.Ref.{platformId}";
 				var androidTargetFramework = $"{dotnetVersion}-android{platformId}";
-				AssertUsingPackage (buildOutput, packageId, "ref", androidTargetFramework, "Mono.Android.dll");
-				AssertUsingPackage (buildOutput, packageId, "runtimes", "android", "lib", androidTargetFramework, "Mono.Android.dll");
+				AssertUsingPackage (buildOutput, packageId, "ref", androidTargetFramework, "Microsoft.Android.dll");
+				AssertUsingPackage (buildOutput, packageId, "runtimes", "android", "lib", androidTargetFramework, "Microsoft.Android.dll");
 			}
 
 			var publishDirectory = Path.Combine (Root, projBuilder.ProjectDirectory, proj.OutputPath, runtimeIdentifier, "publish");

@@ -27,7 +27,7 @@
            so their per-assembly typemap DLLs are not caught by the rules above. Every such managed assembly is a
            framework/runtime assembly: classify its typemap DLL as framework so it stays an IlcReference
            (ILC reads its conditional TypeMap attributes) but is removed from the unmanaged-entrypoint
-           roots, matching Mono.Android/Java.Interop. Their JCW native methods register via the runtime
+           roots, matching Microsoft.Android/Java.Interop. Their JCW native methods register via the runtime
            registerNatives path. -->
       <_TrimmableTypeMapFrameworkIlcAssemblyNames Include="@(RuntimePackAsset->'_%(Filename).TypeMap')"
           Condition=" '%(RuntimePackAsset.Extension)' == '.dll' and '%(RuntimePackAsset.AssetType)' == 'runtime' " />
@@ -38,7 +38,7 @@
             their conditional TypeMap attributes, but they must not be unmanaged-entrypoint roots. -->
       <_TrimmableTypeMapUnmanagedEntryPointAssemblyNames Include="@(_TrimmableTypeMapIlcAssemblies->'%(Filename)')" />
       <_TrimmableTypeMapUnmanagedEntryPointAssemblyNames Remove="$(_TypeMapAssemblyName)" />
-      <_TrimmableTypeMapUnmanagedEntryPointAssemblyNames Remove="_Java.Interop.TypeMap;_Mono.Android.TypeMap" />
+      <_TrimmableTypeMapUnmanagedEntryPointAssemblyNames Remove="_Java.Interop.TypeMap;_Microsoft.Android.TypeMap" />
       <_TrimmableTypeMapUnmanagedEntryPointAssemblyNames Remove="@(_TrimmableTypeMapFrameworkIlcAssemblyNames)" />
       <IlcReference Include="@(_TrimmableTypeMapIlcAssemblies)" />
       <IlcArg Include="--typemap-entry-assembly:$(_TypeMapAssemblyName)" />

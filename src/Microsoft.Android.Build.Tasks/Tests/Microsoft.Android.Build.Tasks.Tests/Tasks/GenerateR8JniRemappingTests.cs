@@ -365,14 +365,14 @@ namespace Xamarin.Android.Build.Tests.Tasks
 		}
 
 		[TestMethod]
-		[DataRow (false, "Mono_Android_0_Java_Lang_Object", true)]
-		[DataRow (true, "Mono_Android_12_Java_Lang_Object", true)]
+		[DataRow (false, "Microsoft_Android_0_Java_Lang_Object", true)]
+		[DataRow (true, "Microsoft_Android_12_Java_Lang_Object", true)]
 		[DataRow (false, "_Owner_TypeMap_0___TypeMapAnchor", true)]
 		[DataRow (true, "_Owner_TypeMap_12___TypeMapAnchor", true)]
-		[DataRow (false, "Mono_Android_0_Java_Lang_Object_1", true)]
+		[DataRow (false, "Microsoft_Android_0_Java_Lang_Object_1", true)]
 		[DataRow (true, "_Owner_TypeMap_12___TypeMapAnchor_0", true)]
-		[DataRow (false, "Mono_Android_0_Android_Runtime_JavaDictionary", false)]
-		[DataRow (true, "Mono_Android_x_Java_Lang_Object", false)]
+		[DataRow (false, "Microsoft_Android_0_Android_Runtime_JavaDictionary", false)]
+		[DataRow (true, "Microsoft_Android_x_Java_Lang_Object", false)]
 		[DataRow (false, "_Owner_TypeMap_x___TypeMapAnchor", false)]
 		[DataRow (true, "_Owner_TypeMap_0___TypeMapAnchorExtra", false)]
 		public void NativeAotMangledGroupsRespectJavaUniverse (bool elf32, string typeName, bool javaGroup)
@@ -844,7 +844,7 @@ namespace Xamarin.Android.Build.Tests.Tasks
 					Symbol ("fixture__external_type_map__", mapOffset, (ulong) map.Length, 3);
 					Symbol ("fixture__external_CommonFixupsTable_references", fixupsOffset, 4, 3);
 					groupSymbolIndex = Symbol (groupSymbol ??
-						(javaGroup ? "_ZTV29Mono_Android_Java_Lang_Object" : "_ZTV43Mono_Android_Android_Runtime_JavaDictionary"), 0, 0, 0);
+						(javaGroup ? "_ZTV34Microsoft_Android_Java_Lang_Object" : "_ZTV48Microsoft_Android_Android_Runtime_JavaDictionary"), 0, 0, 0);
 				}
 				sections = sections.Concat (new [] {
 					(Name: ".strtab", Flags: 0UL, Type: 3U,

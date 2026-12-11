@@ -164,7 +164,7 @@ namespace Xamarin.Android.Build.Tests
 
 				// All assemblies are in per-abi directories now
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Java.Interop.dll.so");
-				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Mono.Android.dll.so");
+				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Microsoft.Android.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Localization.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib-es{MonoAndroidHelper.SATELLITE_CULTURE_END_MARKER_CHAR}Localization.resources.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_UnnamedProject.dll.so");
@@ -214,7 +214,7 @@ namespace Xamarin.Android.Build.Tests
 
 				// All assemblies are in per-abi directories now
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Java.Interop.dll.so");
-				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Mono.Android.dll.so");
+				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Microsoft.Android.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_Localization.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib-es{MonoAndroidHelper.SATELLITE_CULTURE_END_MARKER_CHAR}Localization.resources.dll.so");
 				expectedFiles.Add ($"{blobEntryPrefix}{abi}/lib_UnnamedProject.dll.so");

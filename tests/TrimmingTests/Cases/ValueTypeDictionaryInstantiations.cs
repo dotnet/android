@@ -12,10 +12,10 @@ using System;
 using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Runtime.JavaDictionary`2<System.Int32,System.Int64>", By = Tool.NativeAot)]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Runtime.JavaDictionary`2<System.Int64,System.Int32>", By = Tool.NativeAot)]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Runtime.JavaDictionary`2<System.Double,System.Boolean>", By = Tool.NativeAot)]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Runtime.JavaDictionary`2<System.Byte,System.Char>", By = Tool.NativeAot)]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Runtime.JavaDictionary`2<System.Int32,System.Int64>", By = Tool.NativeAot)]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Runtime.JavaDictionary`2<System.Int64,System.Int32>", By = Tool.NativeAot)]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Runtime.JavaDictionary`2<System.Double,System.Boolean>", By = Tool.NativeAot)]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Runtime.JavaDictionary`2<System.Byte,System.Char>", By = Tool.NativeAot)]
 
 using var dictionary = new JavaDictionary<int, long> { [1] = 2 };
 if (dictionary [1] != 2) {

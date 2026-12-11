@@ -282,7 +282,7 @@ public sealed class JavaPeerScanner : IDisposable
 
 		// Key by (managedTypeName, assemblyName) to avoid collisions when two assemblies
 		// define a type with the same managed name (e.g. Java.Lang.Throwable in both
-		// Java.Interop and Mono.Android).
+		// Java.Interop and Microsoft.Android).
 		var resultsByQualifiedName = new Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> ();
 		foreach (var index in assemblyCache.Values) {
 			ScanAssembly (index, resultsByQualifiedName);
@@ -1729,7 +1729,7 @@ public sealed class JavaPeerScanner : IDisposable
 	/// <summary>
 	/// Checks if two methods have identical parameter types by comparing their decoded signatures.
 	/// </summary>
-	static bool HaveIdenticalParameterTypes (MethodDefinition derivedMethod, AssemblyIndex derivedIndex, MethodDefinition baseMethod, AssemblyIndex baseIndex, TypeRefData baseTypeRef)
+	bool HaveIdenticalParameterTypes (MethodDefinition derivedMethod, AssemblyIndex derivedIndex, MethodDefinition baseMethod, AssemblyIndex baseIndex, TypeRefData baseTypeRef)
 	{
 		var derivedSig = derivedMethod.DecodeSignature (derivedIndex.TypeRefSignatureProvider, genericContext: derivedIndex);
 		var baseSig = baseMethod.DecodeSignature (baseIndex.TypeRefSignatureProvider, genericContext: baseIndex);
@@ -1740,12 +1740,71 @@ public sealed class JavaPeerScanner : IDisposable
 
 		for (int i = 0; i < derivedSig.ParameterTypes.Length; i++) {
 			var baseParameterType = SubstituteGenericArguments (baseSig.ParameterTypes [i], baseTypeRef);
-			if (!derivedSig.ParameterTypes [i].Equals (baseParameterType)) {
+			if (!HaveIdenticalTypeReferences (derivedSig.ParameterTypes [i], baseParameterType)) {
 				return false;
 			}
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Compares two type references, treating references through a type forwarder (e.g. a
+	/// library built against the Mono.Android facade) as identical to the forwarded type.
+	/// </summary>
+	bool HaveIdenticalTypeReferences (TypeRefData left, TypeRefData right)
+	{
+		if (left.Equals (right)) {
+			return true;
+		}
+
+		if (left.ManagedTypeName != right.ManagedTypeName ||
+		    left.IsValueType != right.IsValueType ||
+		    left.IsEnum != right.IsEnum ||
+		    left.IsAndroidGraphicsColor != right.IsAndroidGraphicsColor ||
+		    left.GenericArguments.Count != right.GenericArguments.Count) {
+			return false;
+		}
+
+		string typeName = GetElementTypeName (left.ManagedTypeName);
+		if (!TryResolveType (typeName, left.AssemblyName, out var leftHandle, out var leftIndex) ||
+		    !TryResolveType (typeName, right.AssemblyName, out var rightHandle, out var rightIndex) ||
+		    leftHandle != rightHandle ||
+		    !ReferenceEquals (leftIndex, rightIndex)) {
+			return false;
+		}
+
+		for (int i = 0; i < left.GenericArguments.Count; i++) {
+			if (!HaveIdenticalTypeReferences (left.GenericArguments [i], right.GenericArguments [i])) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Strips array, by-ref and pointer suffixes, e.g. <c>Android.Views.View[]&amp;</c> → <c>Android.Views.View</c>.
+	/// </summary>
+	static string GetElementTypeName (string typeName)
+	{
+		while (true) {
+			if (typeName.EndsWith ('&') || typeName.EndsWith ('*')) {
+				typeName = typeName.Substring (0, typeName.Length - 1);
+				continue;
+			}
+
+			int arrayStart = typeName.EndsWith (']') ? typeName.LastIndexOf ('[') : -1;
+			if (arrayStart < 0) {
+				return typeName;
+			}
+			for (int i = arrayStart + 1; i < typeName.Length - 1; i++) {
+				if (typeName [i] != ',') {
+					return typeName;
+				}
+			}
+			typeName = typeName.Substring (0, arrayStart);
+		}
 	}
 
 	void AddMarshalMethod (List<MarshalMethodInfo> methods, RegisterInfo registerInfo, MethodDefinition methodDef, AssemblyIndex index, ExportInfo? exportInfo = null, bool isInterfaceImplementation = false)
@@ -2281,7 +2340,7 @@ public sealed class JavaPeerScanner : IDisposable
 		}
 
 		// Well-known interface types that legacy CallbackCode mapped explicitly
-		// to their canonical Java type. ICharSequence is in Mono.Android but is
+		// to their canonical Java type. ICharSequence is in Microsoft.Android but is
 		// not annotated with [Register]; the non-generic collection interfaces
 		// live in System.Collections (no Java peer at all) and are wrapped at
 		// runtime by JavaList/JavaDictionary/JavaCollection.
@@ -2289,7 +2348,8 @@ public sealed class JavaPeerScanner : IDisposable
 			"Java.Lang.ICharSequence" when IsSpecialManagedType (
 				managedType,
 				"Java.Lang.ICharSequence",
-				"Mono.Android") =>
+				AndroidAssemblyNames.Bindings,
+				AndroidAssemblyNames.BindingsFacade) =>
 				"Ljava/lang/CharSequence;",
 			"System.Collections.IList" when IsSpecialManagedType (
 				managedType,
@@ -2374,7 +2434,7 @@ public sealed class JavaPeerScanner : IDisposable
 	}
 
 	bool IsAndroidGraphicsColor (TypeRefData managedType)
-		=> IsSpecialManagedType (managedType, "Android.Graphics.Color", "Mono.Android");
+		=> IsSpecialManagedType (managedType, "Android.Graphics.Color", AndroidAssemblyNames.Bindings, AndroidAssemblyNames.BindingsFacade);
 
 	/// <summary>
 	/// Returns the JNI descriptor for primitive types and System.String.
@@ -2525,7 +2585,7 @@ public sealed class JavaPeerScanner : IDisposable
 		}
 
 		// First, check the [Register] attribute's connector arg (3rd arg).
-		// In real Mono.Android, interfaces have [Register("jni/name", "", "InvokerTypeName, Assembly")]
+		// In real Microsoft.Android, interfaces have [Register("jni/name", "", "InvokerTypeName, Assembly")]
 		// where the connector contains the assembly-qualified invoker type name.
 		if (registerInfo is not null && registerInfo.Connector is not null) {
 			var connector = registerInfo.Connector;
@@ -2891,8 +2951,8 @@ public sealed class JavaPeerScanner : IDisposable
 
 	string GetHashedPackageName (string ns, string assemblyName)
 	{
-		// Only Mono.Android preserves the namespace directly
-		if (assemblyName == "Mono.Android") {
+		// Only Microsoft.Android preserves the namespace directly
+		if (assemblyName == AndroidAssemblyNames.Bindings) {
 			return ns.ToLowerInvariant ().Replace ('.', '/');
 		}
 
@@ -3174,7 +3234,7 @@ public sealed class JavaPeerScanner : IDisposable
 			ManagedTypeName = "Java.Interop.JniObjectReference",
 		};
 		if (IsSpecialManagedType (parameterTypes [0], "System.IntPtr", "System.Runtime", "System.Private.CoreLib", "mscorlib") &&
-		    IsActivationFrameworkType (parameterTypes [1], "Android.Runtime.JniHandleOwnership", "Mono.Android")) {
+		    IsActivationFrameworkType (parameterTypes [1], "Android.Runtime.JniHandleOwnership", AndroidAssemblyNames.Bindings)) {
 			return ActivationCtorStyle.XamarinAndroid;
 		}
 		if (isJniObjectReference &&

@@ -61,7 +61,7 @@ _ResolveAssemblies MSBuild target.
           CopyLocal="true"
           NuGetPackageId="$(_AndroidSdkPackageId)"
       />
-      <!-- Mono.Android, Java.Interop, and the runtime assemblies from the Microsoft.Android NuGets -->
+      <!-- Microsoft.Android, Mono.Android (facade), Java.Interop, and the runtime assemblies from the Microsoft.Android NuGets -->
       <_AndroidPackageRuntimeAsset Include="@(RuntimeCopyLocalItems)"
           Condition=" '%(RuntimeCopyLocalItems.Extension)' == '.dll' and $([System.String]::Copy('%(RuntimeCopyLocalItems.NuGetPackageId)').StartsWith('$(_AndroidSdkPackageId)')) "
       />

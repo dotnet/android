@@ -107,9 +107,9 @@ static class ModelBuilder
 			}
 		}
 
-		// Always include Mono.Android — the emitter calls internal JNIEnv.DeleteRef
+		// Always include Microsoft.Android — the emitter calls internal JNIEnv.DeleteRef
 		// for JI-style activation cleanup (matching legacy TypeManager.CreateProxy behavior).
-		referencedAssemblies.Add ("Mono.Android");
+		referencedAssemblies.Add (AndroidAssemblyNames.Bindings);
 
 		model.IgnoresAccessChecksTo.AddRange (referencedAssemblies);
 
@@ -123,9 +123,9 @@ static class ModelBuilder
 			return a.IsGenericDefinition ? 1 : -1;
 		}
 
-		// Prefer Mono.Android among equally activatable aliases.
-		bool aMonoAndroid = string.Equals (a.AssemblyName, "Mono.Android", StringComparison.Ordinal);
-		bool bMonoAndroid = string.Equals (b.AssemblyName, "Mono.Android", StringComparison.Ordinal);
+		// Prefer Microsoft.Android among equally activatable aliases.
+		bool aMonoAndroid = string.Equals (a.AssemblyName, AndroidAssemblyNames.Bindings, StringComparison.Ordinal);
+		bool bMonoAndroid = string.Equals (b.AssemblyName, AndroidAssemblyNames.Bindings, StringComparison.Ordinal);
 		if (aMonoAndroid != bMonoAndroid) {
 			return aMonoAndroid ? -1 : 1;
 		}
@@ -314,7 +314,7 @@ static class ModelBuilder
 			},
 			IsAcw = isAcw,
 			IsGenericDefinition = peer.IsGenericDefinition,
-			CanResolveFromSealedTargetType = peer.IsSealed && string.Equals (peer.AssemblyName, "Mono.Android", StringComparison.Ordinal),
+			CanResolveFromSealedTargetType = peer.IsSealed && string.Equals (peer.AssemblyName, AndroidAssemblyNames.Bindings, StringComparison.Ordinal),
 			CannotRegisterInStaticConstructor = peer.CannotRegisterInStaticConstructor,
 		};
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Reflection.Metadata;
 
 using Microsoft.Build.Utilities;
+using Microsoft.Android.Sdk.TrimmableTypeMap;
 using Microsoft.Android.Tasks;
 
 using Xamarin.Android.Tasks;
@@ -190,7 +191,7 @@ namespace Microsoft.Android.Tasks.JniRemapping
 				return false;
 			}
 
-			return (ns == "Java.Lang" && name == "Object" && assemblyName == "Mono.Android") ||
+			return (ns == "Java.Lang" && name == "Object" && AndroidAssemblyNames.IsBindings (assemblyName)) ||
 				(ns == "" && name == "__TypeMapAnchor" &&
 					assemblyName.StartsWith ("_", StringComparison.Ordinal) &&
 					assemblyName.EndsWith (".TypeMap", StringComparison.Ordinal));

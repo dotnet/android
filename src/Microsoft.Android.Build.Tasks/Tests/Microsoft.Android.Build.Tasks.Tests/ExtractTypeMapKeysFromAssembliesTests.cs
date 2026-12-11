@@ -371,7 +371,7 @@ public class ExtractTypeMapKeysFromAssembliesTests : IDisposable
 	{
 		// Resolve unused emitter references and optional host-runtime facades without
 		// weakening the linker's unresolved-reference checks.
-		EmitStub ("Mono.Android");
+		EmitStub ("Microsoft.Android");
 		EmitStub ("Java.Interop");
 		EmitStub ("System.Configuration.ConfigurationManager");
 		EmitStub ("System.Drawing.Common");

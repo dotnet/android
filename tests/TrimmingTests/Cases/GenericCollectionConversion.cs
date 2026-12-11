@@ -16,9 +16,9 @@ using System.Diagnostics.CodeAnalysis;
 using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Runtime.JavaList`1", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Runtime.JavaCollection`1", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Runtime.JavaDictionary`2", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Runtime.JavaList`1", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Runtime.JavaCollection`1", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Runtime.JavaDictionary`2", "FromJniHandle(System.IntPtr,Android.Runtime.JniHandleOwnership)", By = Tool.Trimmer)]
 
 CheckList ();
 CheckCollection ();

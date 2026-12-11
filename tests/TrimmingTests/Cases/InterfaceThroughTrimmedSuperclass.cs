@@ -14,8 +14,8 @@ using System;
 using Javax.Net.Ssl;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Javax.Net.Ssl.IX509TrustManagerInvoker")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Javax.Net.Ssl.X509ExtendedTrustManager")]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Javax.Net.Ssl.IX509TrustManagerInvoker")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Javax.Net.Ssl.X509ExtendedTrustManager")]
 
 var factory = TrustManagerFactory.GetInstance (TrustManagerFactory.DefaultAlgorithm)
 	?? throw new InvalidOperationException ("No TrustManagerFactory.");

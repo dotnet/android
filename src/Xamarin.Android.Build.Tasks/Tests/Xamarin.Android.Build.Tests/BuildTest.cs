@@ -178,7 +178,7 @@ namespace Xamarin.Android.Build.Tests
 			if (runtime != AndroidRuntime.NativeAOT) {
 				helper.AssertContainsEntry ($"assemblies/{proj.ProjectName}.dll", shouldContainEntry: expectEmbeddedAssembies);
 				helper.AssertContainsEntry ($"assemblies/{proj.ProjectName}.pdb", shouldContainEntry: false);
-				helper.AssertContainsEntry ($"assemblies/Mono.Android.dll",        shouldContainEntry: expectEmbeddedAssembies);
+				helper.AssertContainsEntry ($"assemblies/Microsoft.Android.dll",   shouldContainEntry: expectEmbeddedAssembies);
 				helper.AssertContainsEntry ($"assemblies/es/{proj.ProjectName}.resources.dll", shouldContainEntry: expectEmbeddedAssembies);
 				helper.AssertContainsEntry ($"assemblies/de-DE/{proj.ProjectName}.resources.dll", shouldContainEntry: expectEmbeddedAssembies);
 			}
@@ -1304,7 +1304,7 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 			}
 		}
 
-		//NOTE: tests type forwarders in Mono.Android.dll to System.Drawing.Common.dll
+		//NOTE: tests type forwarders in Microsoft.Android.dll to System.Drawing.Common.dll
 		[TestMethod]
 		[CombinatorialData]
 		public void SystemDrawingCommon ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
@@ -2368,7 +2368,7 @@ namespace UnnamedProject
 			};
 
 			// Add TrimmerRootAssembly items without RootMode metadata
-			proj.OtherBuildItems.Add (new BuildItem ("TrimmerRootAssembly", "Mono.Android"));
+			proj.OtherBuildItems.Add (new BuildItem ("TrimmerRootAssembly", "Microsoft.Android"));
 			proj.OtherBuildItems.Add (new BuildItem ("TrimmerRootAssembly", "System.Runtime"));
 
 			using var builder = CreateApkBuilder ();

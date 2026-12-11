@@ -58,7 +58,7 @@ public class TrimmableTypeMapValueTypeTests
 			MetadataTokens.MethodDefinitionHandle (pe.Metadata.GetRowCount (TableIndex.MethodDef) + 1));
 
 		var registerAttribute = pe.Metadata.AddTypeReference (
-			pe.MonoAndroidRef,
+			pe.AndroidRef,
 			pe.Metadata.GetOrAddString ("Android.Runtime"),
 			pe.Metadata.GetOrAddString ("RegisterAttribute"));
 		var registerCtor = pe.AddMemberRef (registerAttribute, ".ctor",

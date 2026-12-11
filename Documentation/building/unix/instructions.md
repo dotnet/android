@@ -251,7 +251,7 @@ measurement helper for the rest of that process, preventing further batches or
 GC workers. Restart the test process instead of retrying in the same process.
 
 
-# How do I build `Mono.Android.dll` for a given API Level?
+# How do I build `Microsoft.Android.dll` for a given API Level?
 
 The solution builds every configured `AndroidBuildApiLevel`. To build one
 binding assembly directly after building the solution, pass its API properties:

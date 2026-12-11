@@ -156,9 +156,9 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
 		task.RelocationOutput = AddGroupMetadata (path,
-			"_ZTV43Mono_Android_Android_Runtime_JavaDictionary",
-			"_ZTV29Mono_Android_Java_Lang_Object",
-			"_ZTV37_Mono_Android_TypeMap___TypeMapAnchor");
+			"_ZTV48Microsoft_Android_Android_Runtime_JavaDictionary",
+			"_ZTV34Microsoft_Android_Java_Lang_Object",
+			"_ZTV42_Microsoft_Android_TypeMap___TypeMapAnchor");
 
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
@@ -168,10 +168,10 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 	}
 
 	[TestMethod]
-	[DataRow ("_ZTV31Mono_Android_0_Java_Lang_Object")]
-	[DataRow ("_ZTV32Mono_Android_10_Java_Lang_Object")]
-	[DataRow ("_ZTV33Mono_Android_0_Java_Lang_Object_1")]
-	[DataRow ("_ZTV39_Mono_Android_TypeMap_0___TypeMapAnchor")]
+	[DataRow ("_ZTV36Microsoft_Android_0_Java_Lang_Object")]
+	[DataRow ("_ZTV37Microsoft_Android_10_Java_Lang_Object")]
+	[DataRow ("_ZTV38Microsoft_Android_0_Java_Lang_Object_1")]
+	[DataRow ("_ZTV44_Microsoft_Android_TypeMap_0___TypeMapAnchor")]
 	public void RecognizesDisambiguatedJavaGroups (string groupSymbol)
 	{
 		string path = WriteObject ("colliding-assemblies", NativeAotObjectTestFixture.CreateGroups (
@@ -180,7 +180,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
 		task.RelocationOutput = AddGroupMetadata (path,
-			"_ZTV45Mono_Android_0_Android_Runtime_JavaDictionary", groupSymbol);
+			"_ZTV50Microsoft_Android_0_Android_Runtime_JavaDictionary", groupSymbol);
 
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
@@ -198,7 +198,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		Summary (path) ["Arch"] = arch;
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
-		task.RelocationOutput = AddGroupMetadata (path, "_ZTV29Mono_Android_Java_Lang_Object")
+		task.RelocationOutput = AddGroupMetadata (path, "_ZTV34Microsoft_Android_Java_Lang_Object")
 			.Replace ("R_AARCH64_PREL32", kind, StringComparison.Ordinal);
 		var relocationSection = RelocationSection (path);
 		relocationSection ["Name"] = new JsonObject { ["Name"] = sectionName, ["Value"] = 0 };
@@ -217,7 +217,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		Symbol (path) ["Name"] = new JsonObject { ["Name"] = "Compilation_123___external_type_map__", ["Value"] = 0 };
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
-		task.RelocationOutput = AddGroupMetadata (path, "_ZTV29Mono_Android_Java_Lang_Object");
+		task.RelocationOutput = AddGroupMetadata (path, "_ZTV34Microsoft_Android_Java_Lang_Object");
 
 		Assert.IsTrue (task.Execute ());
 		Assert.IsEmpty (engine.Errors);
@@ -233,20 +233,20 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
 		task.RelocationOutput = AddGroupMetadata (path,
-			"_ZTV43Mono_Android_Android_Runtime_JavaDictionary", "_ZTV29Mono_Android_Java_Lang_Object");
+			"_ZTV48Microsoft_Android_Android_Runtime_JavaDictionary", "_ZTV34Microsoft_Android_Java_Lang_Object");
 
 		AssertFailure (task, engine);
 	}
 
 	[TestMethod]
-	[DataRow ("_ZTV43Mono_Android_Android_Runtime_JavaDictionary")]
-	[DataRow ("_ZTV29Mono_Android_Java_Lang_ObjectExtra")]
+	[DataRow ("_ZTV48Microsoft_Android_Android_Runtime_JavaDictionary")]
+	[DataRow ("_ZTV34Microsoft_Android_Java_Lang_ObjectExtra")]
 	[DataRow ("_ZTV30ThirdParty_TypeMap___TypeMapAnchor")]
 	[DataRow ("_ZTV30_Other_TypeMap___TypeMapAnchorExtra")]
-	[DataRow ("_ZTV31Mono_Android_x_Java_Lang_Object")]
-	[DataRow ("_ZTV32Mono_Android_00_Java_Lang_Object")]
-	[DataRow ("_ZTV45Mono_Android_0_Android_Runtime_JavaDictionary")]
-	[DataRow ("_ZTV39_Mono_Android_TypeMap_x___TypeMapAnchor")]
+	[DataRow ("_ZTV36Microsoft_Android_x_Java_Lang_Object")]
+	[DataRow ("_ZTV37Microsoft_Android_00_Java_Lang_Object")]
+	[DataRow ("_ZTV50Microsoft_Android_0_Android_Runtime_JavaDictionary")]
+	[DataRow ("_ZTV44_Microsoft_Android_TypeMap_x___TypeMapAnchor")]
 	public void MissingRecognizedJavaGroupIsNotAnEmptySuccess (string groupSymbol)
 	{
 		string path = WriteObject ("foreign-only", NativeAotObjectTestFixture.CreateBlob ("test/LooksLikeJava"));
@@ -273,7 +273,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		string path = WriteObject ("invalid-group-metadata", NativeAotObjectTestFixture.CreateBlob ("test/Live"));
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
-		task.RelocationOutput = AddGroupMetadata (path, "_ZTV29Mono_Android_Java_Lang_Object");
+		task.RelocationOutput = AddGroupMetadata (path, "_ZTV34Microsoft_Android_Java_Lang_Object");
 		var symbols = Array (Document (path) ["Symbols"]);
 		var sections = Array (Document (path) ["Sections"]);
 		switch (defect) {
@@ -321,7 +321,7 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 		string path = WriteObject ("bad-group-index", NativeAotObjectTestFixture.CreateTable ([group]));
 		var (task, engine) = CreateTask (path);
 		task.UseGroupMetadata = true;
-		task.RelocationOutput = AddGroupMetadata (path, "_ZTV29Mono_Android_Java_Lang_Object");
+		task.RelocationOutput = AddGroupMetadata (path, "_ZTV34Microsoft_Android_Java_Lang_Object");
 
 		AssertFailure (task, engine);
 		Assert.IsNull (task.RelocationSection);

@@ -13,7 +13,7 @@ namespace Xamarin.Android.Tasks
 	/// <summary>
 	/// Filters a set of assemblies to be known as ".NET for Android" assemblies through various checks:
 	/// * The presence of [assembly: System.Runtime.Versioning.TargetFramework("MonoAndroid,Version=v9.0")]
-	/// * A Mono.Android.dll reference
+	/// * A Microsoft.Android.dll or Mono.Android.dll reference
 	/// * An EmbeddedResource ending with *.jar
 	/// * An EmbeddedResource beginning with __Android
 	/// </summary>
@@ -81,9 +81,9 @@ namespace Xamarin.Android.Tasks
 				BuildEngine4.RegisterTaskObjectAssemblyLocal (key, value: true, Lifetime);
 				return;
 			}
-			// Fallback to looking for a Mono.Android reference
+			// Fallback to looking for a Microsoft.Android or Mono.Android reference
 			if (MonoAndroidHelper.HasMonoAndroidReference (reader)) {
-				Log.LogDebugMessage ($"Mono.Android reference found: {assemblyItem.ItemSpec}");
+				Log.LogDebugMessage ($"Android bindings reference found: {assemblyItem.ItemSpec}");
 				output.Add (assemblyItem);
 				BuildEngine4.RegisterTaskObjectAssemblyLocal (key, value: true, Lifetime);
 				return;

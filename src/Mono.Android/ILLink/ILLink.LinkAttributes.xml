@@ -1,5 +1,5 @@
 <linker>
-  <assembly fullname="Mono.Android">
+  <assembly fullname="Microsoft.Android">
     <type fullname="Android.Runtime.PreserveAttribute">
       <attribute internal="RemoveAttributeInstances" />
     </type>

@@ -68,16 +68,16 @@ public class PostTrimmingPipeline : AndroidTask
 			steps.Add (new RemoveResourceDesignerStep (allAssemblies, (msg) => Log.LogDebugMessage (msg)));
 		}
 
-		// Resolve Mono.Android once for AppDomain warnings and optional legacy abstract-method fixups.
-		AssemblyDefinition? monoAndroidAssembly = null;
+		// Resolve Microsoft.Android once for AppDomain warnings and optional legacy abstract-method fixups.
+		AssemblyDefinition? androidAssembly = null;
 		try {
-			monoAndroidAssembly = resolver.Resolve (AssemblyNameReference.Parse ("Mono.Android"));
+			androidAssembly = resolver.Resolve (AssemblyNameReference.Parse (MonoAndroidHelper.AndroidBindingsAssemblyName));
 		} catch (AssemblyResolutionException ex) {
 			Log.LogErrorFromException (ex, showStackTrace: false);
 		}
-		if (monoAndroidAssembly != null) {
+		if (androidAssembly != null) {
 			steps.Add (new PostTrimmingFixAbstractMethodsStep (cache,
-				() => monoAndroidAssembly,
+				() => androidAssembly,
 				(msg) => Log.LogDebugMessage (msg),
 				(msg) => Log.LogCodedWarning ("XA2000", msg),
 				EnableLegacyCompatibilityAssemblyFixups));

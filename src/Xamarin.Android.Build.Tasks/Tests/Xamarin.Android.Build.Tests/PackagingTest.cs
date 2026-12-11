@@ -398,12 +398,12 @@ namespace Xamarin.Android.Build.Tests
 					proj.OutputPath, $"{proj.PackageName}-Signed.apk");
 				var helper = new ArchiveAssemblyHelper (apk, usesAssemblyStores);
 				helper.Contains ([
-					"Mono.Android.dll",
+					"Microsoft.Android.dll",
 					$"{proj.ProjectName}.dll",
 					"_Microsoft.Android.TypeMaps.dll",
 					$"_{proj.ProjectName}.TypeMap.dll",
 					"_Java.Interop.TypeMap.dll",
-					"_Mono.Android.TypeMap.dll",
+					"_Microsoft.Android.TypeMap.dll",
 				], out _, out var missingFiles, out _, [AndroidTargetArch.Arm64, AndroidTargetArch.X86_64]);
 
 				Assert.IsTrue (missingFiles == null || missingFiles.Count == 0,
@@ -455,7 +455,7 @@ Console.WriteLine ($""{DateTime.UtcNow.AddHours(-30).Humanize(culture:c)}"");
 
 			var expectedFiles = new HashSet<string> {
 				"Java.Interop.dll",
-				"Mono.Android.dll",
+				"Microsoft.Android.dll",
 				"System.Console.dll",
 				"System.Private.CoreLib.dll",
 				"System.Runtime.dll",
@@ -464,7 +464,7 @@ Console.WriteLine ($""{DateTime.UtcNow.AddHours(-30).Humanize(culture:c)}"");
 				"_Microsoft.Android.Resource.Designer.dll",
 				"_Microsoft.Android.TypeMaps.dll",
 				"_UnnamedProject.TypeMap.dll",
-				"_Mono.Android.TypeMap.dll",
+				"_Microsoft.Android.TypeMap.dll",
 				"Humanizer.dll",
 				"es/Humanizer.resources.dll",
 				"System.Collections.dll",
@@ -482,10 +482,10 @@ Console.WriteLine ($""{DateTime.UtcNow.AddHours(-30).Humanize(culture:c)}"");
 
 				helper.Contains (expectedFiles, out existingFiles, out missingFiles, out additionalFiles, supportedArches);
 
-				// Release merges Java.Interop's remaining peer aliases into the Mono.Android typemap.
+				// Release merges Java.Interop's remaining peer aliases into the Microsoft.Android typemap.
 				Assert.DoesNotContain ("_Java.Interop.TypeMap.dll", existingFiles);
 				Assert.IsFalse (helper.Exists ("assemblies/Mono.Android.Runtime.dll"),
-					"Runtime helpers must be included in Mono.Android.dll, not a separate assembly.");
+					"Runtime helpers must be included in Microsoft.Android.dll, not a separate assembly.");
 				Assert.IsTrue (missingFiles == null || missingFiles.Count == 0,
 				       string.Format ("The following Expected files are missing. {0}",
 				       string.Join (Environment.NewLine, missingFiles)));

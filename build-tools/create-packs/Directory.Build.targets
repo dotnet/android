@@ -37,7 +37,7 @@
     <ItemGroup>
       <_AndroidPackageApiLevel
           Include="@(AndroidBuildApiLevel)"
-          Condition=" Exists('$(_MonoAndroidNETOutputRoot)%(AndroidBuildApiLevel.Identity)\Mono.Android.dll') "
+          Condition=" Exists('$(_MonoAndroidNETOutputRoot)%(AndroidBuildApiLevel.Identity)\Microsoft.Android.dll') "
       />
       <_AndroidToolsHostOS Include="Darwin;Linux;Windows" />
     </ItemGroup>

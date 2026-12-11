@@ -10,15 +10,15 @@
 using System;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Java.Lang.Integer")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Java.Lang.Integer",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Java.Lang.Integer")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Java.Lang.Integer",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "ValueOf(System.Int32)", "IntValue()")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Java.Util.ArrayList", "Get(System.Int32)")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Java.Util.ArrayList", "Get(System.Int32)")]
 
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Java.Lang.Integer", "ToHexString(System.Int32)", "Reverse(System.Int32)")]
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Java.Util.ArrayList", "EnsureCapacity(System.Int32)", "TrimToSize()")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Math.BigDecimal")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Util.Concurrent.Atomic.AtomicInteger")]
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Java.Lang.Integer", "ToHexString(System.Int32)", "Reverse(System.Int32)")]
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Java.Util.ArrayList", "EnsureCapacity(System.Int32)", "TrimToSize()")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Math.BigDecimal")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Util.Concurrent.Atomic.AtomicInteger")]
 
 var list = new Java.Util.ArrayList ();
 // Dispose the wrapper the app created, so ArrayList.get () has to activate a new one.

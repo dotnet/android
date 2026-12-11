@@ -3134,11 +3134,11 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsNotEmpty (rspFiles, $"{ridIntermediateDir} should contain an ILC response file.");
 
 			var rspText = File.ReadAllText (rspFiles [0]);
-			// Release merges Java.Interop's remaining peer aliases into the Mono.Android typemap.
+			// Release merges Java.Interop's remaining peer aliases into the Microsoft.Android typemap.
 			Assert.DoesNotContain ("_Java.Interop.TypeMap.dll", rspText);
-			Assert.Contains ("_Mono.Android.TypeMap.dll", rspText);
+			Assert.Contains ("_Microsoft.Android.TypeMap.dll", rspText);
 			Assert.DoesNotContain ("--generateunmanagedentrypoints:_Java.Interop.TypeMap", rspText);
-			Assert.DoesNotContain ("--generateunmanagedentrypoints:_Mono.Android.TypeMap", rspText);
+			Assert.DoesNotContain ("--generateunmanagedentrypoints:_Microsoft.Android.TypeMap", rspText);
 			Assert.Contains ($"--generateunmanagedentrypoints:_{proj.ProjectName}.TypeMap", rspText);
 		}
 
@@ -4166,7 +4166,7 @@ namespace UnnamedProject {
 		{
 			Assert.IsTrue (Directory.Exists (typemapDir));
 			Assert.IsTrue (File.Exists (Path.Combine (typemapDir, "_Microsoft.Android.TypeMaps.dll")));
-			Assert.IsTrue (File.Exists (Path.Combine (typemapDir, "_Mono.Android.TypeMap.dll")));
+			Assert.IsTrue (File.Exists (Path.Combine (typemapDir, "_Microsoft.Android.TypeMap.dll")));
 
 			var javaDir = Path.Combine (typemapDir, "java");
 			Assert.IsTrue (Directory.Exists (javaDir), "Trimmable JCW Java output directory should exist.");

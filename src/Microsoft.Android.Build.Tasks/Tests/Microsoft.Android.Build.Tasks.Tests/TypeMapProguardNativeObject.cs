@@ -51,14 +51,14 @@ static class TypeMapProguardNativeObject
 			.globl __external_CommonFixupsTable_references
 			.type __external_CommonFixupsTable_references,%object
 			__external_CommonFixupsTable_references:
-			.long _ZTV29Mono_Android_Java_Lang_Object - .
+			.long _ZTV34Microsoft_Android_Java_Lang_Object - .
 			.size __external_CommonFixupsTable_references, . - __external_CommonFixupsTable_references
 			.section .data,"aw",%progbits
-			.globl _ZTV29Mono_Android_Java_Lang_Object
-			.type _ZTV29Mono_Android_Java_Lang_Object,%object
-			_ZTV29Mono_Android_Java_Lang_Object:
+			.globl _ZTV34Microsoft_Android_Java_Lang_Object
+			.type _ZTV34Microsoft_Android_Java_Lang_Object,%object
+			_ZTV34Microsoft_Android_Java_Lang_Object:
 			.byte 0
-			.size _ZTV29Mono_Android_Java_Lang_Object, 1
+			.size _ZTV34Microsoft_Android_Java_Lang_Object, 1
 
 			""");
 		File.WriteAllText (sourcePath, source.ToString (), new UTF8Encoding (false));

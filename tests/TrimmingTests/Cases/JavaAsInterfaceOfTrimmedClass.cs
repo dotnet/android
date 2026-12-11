@@ -14,10 +14,10 @@ using Android.Graphics.Drawables;
 using Java.Interop;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Graphics.Drawables.IAnimatableInvoker")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Graphics.Drawables.IAnimatableInvoker",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Graphics.Drawables.IAnimatableInvoker")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Graphics.Drawables.IAnimatableInvoker",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "get_IsRunning()")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Graphics.Drawables.AnimationDrawable")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Graphics.Drawables.AnimationDrawable")]
 
 // Create an android.graphics.drawable.AnimationDrawable without referencing its binding.
 var constructor = Java.Lang.Class.ForName ("android.graphics.drawable.AnimationDrawable").GetConstructor ()

@@ -43,31 +43,31 @@ sealed class ExportMethodDispatchEmitterContext
 		MemberReferenceHandle onUserUnhandledExceptionRef)
 	{
 		var metadata = pe.Metadata;
-		var iJavaObjectRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var iJavaObjectRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("IJavaObject"));
-		var javaLangObjectRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var javaLangObjectRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Lang"), metadata.GetOrAddString ("Object"));
 		var systemArrayRef = metadata.AddTypeReference (pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("Array"));
 		var systemStreamRef = metadata.AddTypeReference (pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System.IO"), metadata.GetOrAddString ("Stream"));
-		var inputStreamInvokerRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var inputStreamInvokerRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("InputStreamInvoker"));
-		var outputStreamInvokerRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var outputStreamInvokerRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("OutputStreamInvoker"));
-		var inputStreamAdapterRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var inputStreamAdapterRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("InputStreamAdapter"));
-		var outputStreamAdapterRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var outputStreamAdapterRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("OutputStreamAdapter"));
-		var charSequenceRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var charSequenceRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("CharSequence"));
-		var iCharSequenceRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var iCharSequenceRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Java.Lang"), metadata.GetOrAddString ("ICharSequence"));
-		var javaListRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var javaListRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("JavaList"));
-		var javaDictionaryRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var javaDictionaryRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("JavaDictionary"));
-		var javaCollectionRef = metadata.AddTypeReference (pe.MonoAndroidRef,
+		var javaCollectionRef = metadata.AddTypeReference (pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("JavaCollection"));
 		var systemCollectionsIListRef = metadata.AddTypeReference (pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System.Collections"), metadata.GetOrAddString ("IList"));
@@ -178,7 +178,7 @@ sealed class ExportMethodDispatchEmitterContext
 	TypeReferenceHandle GetColorRef ()
 	{
 		if (_colorRef.IsNil) {
-			_colorRef = _pe.Metadata.AddTypeReference (_pe.MonoAndroidRef,
+			_colorRef = _pe.Metadata.AddTypeReference (_pe.AndroidRef,
 				_pe.Metadata.GetOrAddString ("Android.Graphics"), _pe.Metadata.GetOrAddString ("Color"));
 		}
 		return _colorRef;
@@ -226,7 +226,7 @@ sealed class ExportMethodDispatchEmitterContext
 		}
 
 		var metadata = _pe.Metadata;
-		var xmlPullParserReaderRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		var xmlPullParserReaderRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("XmlPullParserReader"));
 		_xmlPullParserReaderFromJniHandleRef = _pe.AddMemberRef (xmlPullParserReaderRef, "FromJniHandle",
 			sig => sig.MethodSignature ().Parameters (2,
@@ -245,7 +245,7 @@ sealed class ExportMethodDispatchEmitterContext
 		}
 
 		var metadata = _pe.Metadata;
-		var xmlResourceParserReaderRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		var xmlResourceParserReaderRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("XmlResourceParserReader"));
 		_xmlResourceParserReaderFromJniHandleRef = _pe.AddMemberRef (xmlResourceParserReaderRef, "FromJniHandle",
 			sig => sig.MethodSignature ().Parameters (2,
@@ -264,7 +264,7 @@ sealed class ExportMethodDispatchEmitterContext
 		}
 
 		var metadata = _pe.Metadata;
-		var xmlReaderPullParserRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		var xmlReaderPullParserRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("XmlReaderPullParser"));
 		_xmlReaderPullParserToLocalJniHandleRef = _pe.AddMemberRef (xmlReaderPullParserRef, "ToLocalJniHandle",
 			sig => sig.MethodSignature ().Parameters (1,
@@ -280,7 +280,7 @@ sealed class ExportMethodDispatchEmitterContext
 		}
 
 		var metadata = _pe.Metadata;
-		var xmlReaderResourceParserRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
+		var xmlReaderResourceParserRef = metadata.AddTypeReference (_pe.AndroidRef,
 			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("XmlReaderResourceParser"));
 		_xmlReaderResourceParserToLocalJniHandleRef = _pe.AddMemberRef (xmlReaderResourceParserRef, "ToLocalJniHandle",
 			sig => sig.MethodSignature ().Parameters (1,

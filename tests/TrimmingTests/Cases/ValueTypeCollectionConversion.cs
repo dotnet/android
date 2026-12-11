@@ -8,7 +8,7 @@
 // SafeJavaCollectionFactory: a dictionary with one value-type and one reference-type argument gets its activation
 // constructor from the JavaDictionary<IJavaPeerable, T> or JavaDictionary<T, IJavaPeerable> exemplar, mapped onto the
 // requested type with GetMemberWithSameMetadataDefinitionAs (). CoreCLR closes the wrappers with MakeGenericType ().
-// The app never names the wrappers. string/int is avoided because Mono.Android keeps JavaDictionary<string, int> anyway.
+// The app never names the wrappers. string/int is avoided because Microsoft.Android keeps JavaDictionary<string, int> anyway.
 // See https://github.com/dotnet/android/pull/13723 and https://github.com/dotnet/android/pull/13724.
 
 using System;

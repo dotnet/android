@@ -15,9 +15,9 @@ using Android.OS;
 using Android.Widget;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Views.View/IOnClickListenerImplementor")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Views.View/IOnLongClickListenerImplementor")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Views.View/IOnFocusChangeListenerImplementor")]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Views.View/IOnClickListenerImplementor")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Views.View/IOnLongClickListenerImplementor")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Views.View/IOnFocusChangeListenerImplementor")]
 
 var completion = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
 var looper = Looper.MainLooper ?? throw new InvalidOperationException ("There is no main looper.");

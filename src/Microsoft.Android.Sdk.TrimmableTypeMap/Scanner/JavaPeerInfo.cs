@@ -39,7 +39,7 @@ public sealed record JavaPeerInfo
 	public required string ManagedTypeShortName { get; init; }
 
 	/// <summary>
-	/// Assembly name the type belongs to, e.g., "Mono.Android".
+	/// Assembly name the type belongs to, e.g., "Microsoft.Android".
 	/// </summary>
 	public required string AssemblyName { get; init; }
 

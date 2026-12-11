@@ -22,8 +22,8 @@ sealed class PEAssemblyBuilder
 	const int MinimumMaxStack = 8;
 	const int MaxStackSafetyPadding = 4;
 
-	// Mono.Android strong name public key token (84e04ff9cfb79065)
-	static readonly byte [] MonoAndroidPublicKeyToken = { 0x84, 0xe0, 0x4f, 0xf9, 0xcf, 0xb7, 0x90, 0x65 };
+	// Microsoft.Android strong name public key token (84e04ff9cfb79065)
+	static readonly byte [] AndroidPublicKeyToken = { 0x84, 0xe0, 0x4f, 0xf9, 0xcf, 0xb7, 0x90, 0x65 };
 
 	readonly Dictionary<string, AssemblyReferenceHandle> _asmRefCache = new (StringComparer.OrdinalIgnoreCase);
 	readonly Dictionary<string, EntityHandle> _typeRefCache = new ();
@@ -60,7 +60,7 @@ sealed class PEAssemblyBuilder
 
 	public AssemblyReferenceHandle SystemRuntimeRef { get; private set; }
 	public AssemblyReferenceHandle SystemRuntimeInteropServicesRef { get; private set; }
-	public AssemblyReferenceHandle MonoAndroidRef { get; private set; }
+	public AssemblyReferenceHandle AndroidRef { get; private set; }
 
 	public PEAssemblyBuilder (Version systemRuntimeVersion)
 	{
@@ -94,7 +94,7 @@ sealed class PEAssemblyBuilder
 		// Common assembly references
 		SystemRuntimeRef = AddAssemblyRef ("System.Runtime", _systemRuntimeVersion);
 		SystemRuntimeInteropServicesRef = AddAssemblyRef ("System.Runtime.InteropServices", _systemRuntimeVersion);
-		MonoAndroidRef = AddAssemblyRef ("Mono.Android", new Version (0, 0, 0, 0), MonoAndroidPublicKeyToken);
+		AndroidRef = AddAssemblyRef (AndroidAssemblyNames.Bindings, new Version (0, 0, 0, 0), AndroidPublicKeyToken);
 
 		// <Module> type
 		Metadata.AddTypeDefinition (

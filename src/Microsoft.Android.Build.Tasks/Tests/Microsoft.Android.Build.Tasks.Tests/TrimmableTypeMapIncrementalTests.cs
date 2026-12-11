@@ -17,18 +17,18 @@ public class TrimmableTypeMapIncrementalTests
 	[DataRow (true)]
 	public void ChangingFrameworkSealednessRegeneratesTypeMap (bool isSealed)
 	{
-		var peer = CreatePeer ("Mono.Android", "Java.Lang.String", "java/lang/String") with {
+		var peer = CreatePeer ("Microsoft.Android", "Java.Lang.String", "java/lang/String") with {
 			IsSealed = isSealed,
 		};
 		var changedPeer = peer with { IsSealed = !isSealed };
 
 		Assert.AreSequenceEqual (
-			new [] { "_Mono.Android.TypeMap" }, GetChangedAssemblyNames ([peer], [changedPeer]));
+			new [] { "_Microsoft.Android.TypeMap" }, GetChangedAssemblyNames ([peer], [changedPeer]));
 
 		var version = new Version (12, 0);
 		var generator = new TypeMapAssemblyGenerator (version);
-		var initial = generator.CreateModel ([peer], "_Mono.Android.TypeMap");
-		var changed = generator.CreateModel ([changedPeer], "_Mono.Android.TypeMap");
+		var initial = generator.CreateModel ([peer], "_Microsoft.Android.TypeMap");
+		var changed = generator.CreateModel ([changedPeer], "_Microsoft.Android.TypeMap");
 		Assert.AreNotSequenceEqual (
 			MetadataHelper.ComputeFingerprints (initial, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,
 			MetadataHelper.ComputeFingerprints (changed, version, useSharedTypemapUniverse: true, includeIncremental: false).Content,

@@ -15,7 +15,7 @@ namespace Xamarin.Android.Build.Tests;
 [TestClass]
 public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 {
-	const string JavaGroup = "_ZTV29Mono_Android_Java_Lang_Object";
+	const string JavaGroup = "_ZTV34Microsoft_Android_Java_Lang_Object";
 
 	[TestMethod]
 	[DataRow (false)]
@@ -58,13 +58,13 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	[TestMethod]
-	[DataRow ("Mono_Android_Android_Runtime_JavaDictionary")]
-	[DataRow ("Mono_Android_Java_Lang_ObjectExtra")]
+	[DataRow ("Microsoft_Android_Android_Runtime_JavaDictionary")]
+	[DataRow ("Microsoft_Android_Java_Lang_ObjectExtra")]
 	[DataRow ("ThirdParty_TypeMap___TypeMapAnchor")]
 	[DataRow ("_Other_TypeMap___TypeMapAnchorExtra")]
-	[DataRow ("Mono_Android_0_Android_Runtime_JavaDictionary")]
-	[DataRow ("Mono_Android_x_Java_Lang_Object")]
-	[DataRow ("Mono_Android_01_Java_Lang_Object")]
+	[DataRow ("Microsoft_Android_0_Android_Runtime_JavaDictionary")]
+	[DataRow ("Microsoft_Android_x_Java_Lang_Object")]
+	[DataRow ("Microsoft_Android_01_Java_Lang_Object")]
 	[DataRow ("_Owner_TypeMap_x___TypeMapAnchor")]
 	[DataRow ("_Owner_TypeMap_0___TypeMapAnchorExtra")]
 	public void MissingRecognizedJavaGroupIsNotAnEmptySuccess (string typeName)
@@ -82,11 +82,11 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	[TestMethod]
-	[DataRow ("Mono_Android_0_Java_Lang_Object")]
-	[DataRow ("Mono_Android_12_Java_Lang_Object")]
+	[DataRow ("Microsoft_Android_0_Java_Lang_Object")]
+	[DataRow ("Microsoft_Android_12_Java_Lang_Object")]
 	[DataRow ("_Owner_TypeMap_0___TypeMapAnchor")]
 	[DataRow ("_Owner_TypeMap_12___TypeMapAnchor")]
-	[DataRow ("Mono_Android_0_Java_Lang_Object_1")]
+	[DataRow ("Microsoft_Android_0_Java_Lang_Object_1")]
 	[DataRow ("_Owner_TypeMap_12___TypeMapAnchor_0")]
 	public void DisambiguatedJavaGroupRetainsKeys (string typeName)
 	{

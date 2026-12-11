@@ -1,7 +1,10 @@
 # Check-Api-Compatibility
 
 **Check-Api-Compatibility** is a process to check that changes are not causing
-APIs breakages in `Mono.Android.dll`.  The process uses the
+APIs breakages in `Mono.Android.dll`.  The bindings are built as `Microsoft.Android.dll`,
+and the contract is checked through the `Mono.Android.dll` facade that forwards to it.
+`[Register]` connectors whose only change is the assembly name moving from `Mono.Android`
+to `Microsoft.Android` are not reported.  The process uses the
 [Microsoft.DotNet.ApiCompat][mdac] tool in order to test API compatibility
 between a two .NET assemblies.  When testing, the tool will compare a *contract*
 (old assembly) against an *implementation* (new assembly).

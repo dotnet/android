@@ -9,8 +9,12 @@ namespace Xamarin.Android.Tasks
 {
 	public partial class MonoAndroidHelper
 	{
+		public const string AndroidBindingsAssemblyName = "Microsoft.Android";
+		public const string AndroidBindingsFacadeAssemblyName = "Mono.Android";
+
 		static readonly HashSet<string> KnownAssemblyNames = new (StringComparer.OrdinalIgnoreCase) {
-			"Mono.Android",
+			AndroidBindingsAssemblyName,
+			AndroidBindingsFacadeAssemblyName,
 			"Java.Interop",
 		};
 

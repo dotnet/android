@@ -111,8 +111,8 @@ namespace Xamarin.ProjectTools
 				var platformId = $"{targetPlatform.Major}.{targetPlatform.Minor}";
 				var targetFramework = XABuildConfig.LatestDotNetTargetFramework;
 				var refDir = Path.Combine (GetLibraryPackDirectory ($"Microsoft.Android.{targetFramework}.Ref.{platformId}"), "ref", $"{targetFramework}-android{platformId}");
-				if (!File.Exists (Path.Combine (refDir, "Mono.Android.dll"))) {
-					throw new DirectoryNotFoundException ($"Unable to locate Mono.Android.dll in '{refDir}'.");
+				if (!File.Exists (Path.Combine (refDir, "Microsoft.Android.dll"))) {
+					throw new DirectoryNotFoundException ($"Unable to locate Microsoft.Android.dll in '{refDir}'.");
 				}
 				return refDir;
 			}

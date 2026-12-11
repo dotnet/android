@@ -8,6 +8,7 @@
     <Project Path="build-tools/api-merge/api-merge.csproj" />
     <Project Path="build-tools/api-xml-adjuster/api-xml-adjuster.csproj" />
     <Project Path="build-tools/create-android-api/create-android-api.csproj" />
+    <Project Path="build-tools/create-android-type-forwarder/create-android-type-forwarder.csproj" />
     <Project Path="build-tools/gradle-composite/kotlin/gradle-kotlin.csproj">
       <!-- Order Gradle calls here without adding Android SDK dependencies to standalone tooling tests. -->
       <BuildDependency Project="build-tools/gradle-composite/tools/gradle-tools.csproj" />

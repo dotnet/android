@@ -213,7 +213,7 @@ namespace Java.Interop.Tools.TypeNameMappings
 
 		static bool IsPackageNamePreservedForAssembly (string assemblyName)
 		{
-			return assemblyName == "Mono.Android";
+			return assemblyName == "Microsoft.Android";
 		}
 
 		public static string GetPackageName (Type type)

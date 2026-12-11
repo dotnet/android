@@ -113,7 +113,7 @@
       BeforeTargets="CoreCompile"
       DependsOnTargets="_CopyXmlLocal"
       Inputs="$(MSBuildThisFileFullPath);metadata;enumflags;map.csv;methodmap.csv;PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt;$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml;$(MicrosoftAndroidSdkOutDir)generator.dll"
-      Outputs="$(IntermediateOutputPath)mcw\Mono.Android.projitems;$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)">
+      Outputs="$(IntermediateOutputPath)mcw\Microsoft.Android.projitems;$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)">
     <PropertyGroup>
       <_PlatformIdVersions>$(AndroidSdkDirectory)\platforms\android-$(AndroidPlatformId)\data\api-versions.xml</_PlatformIdVersions>
       <_AndroidPlatformAnnotations>$(AndroidSdkDirectory)/platforms/android-$(AndroidPlatformId)/data/annotations.zip</_AndroidPlatformAnnotations>
@@ -143,7 +143,7 @@
       <_Enums1>--preserve-enums --enumflags=enumflags --enumfields=map.csv --enummethods=methodmap.csv</_Enums1>
       <_Enums2>--enummetadata=$(IntermediateOutputPath)mcw\enummetadata</_Enums2>
       <_Annotations Condition=" '$(_AnnotationsZip)' != '' ">"--annotations=$(_AnnotationsZip)"</_Annotations>
-      <_Assembly>--assembly="Mono.Android, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"</_Assembly>
+      <_Assembly>--assembly="$(AssemblyName), Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"</_Assembly>
       <_TypeMap>--type-map-report=$(IntermediateOutputPath)mcw\type-mapping.txt</_TypeMap>
       <_Api>$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml</_Api>
       <_Dirs>--enumdir=$(IntermediateOutputPath)mcw</_Dirs>
@@ -166,7 +166,7 @@
     </ItemGroup>
     <XmlPeek
         Namespaces="&lt;Namespace Prefix='msbuild' Uri='http://schemas.microsoft.com/developer/msbuild/2003' /&gt;"
-        XmlInputPath="$(IntermediateOutputPath)mcw\Mono.Android.projitems"
+        XmlInputPath="$(IntermediateOutputPath)mcw\Microsoft.Android.projitems"
         Query="/msbuild:Project/msbuild:PropertyGroup/msbuild:DefineConstants/text()" >
       <Output TaskParameter="Result" PropertyName="_GeneratedDefineConstants" />
     </XmlPeek>
@@ -242,6 +242,7 @@
       Name="_CheckApiCompatibility"
       Condition=" '$(DisableApiCompatibilityCheck)' != 'True' "
       AfterTargets="CopyFilesToOutputDirectory"
+      DependsOnTargets="_CreateMonoAndroidFacade"
 
       Inputs="$(TargetPath);@(ApiCompatibilityFiles)"
       Outputs="$(IntermediateOutputPath)CheckApiCompatibility.stamp">
@@ -270,7 +271,7 @@
     <DocsApiLevel Condition=" '$(DocsApiLevel)' == '' ">$(AndroidApiLevel)</DocsApiLevel>
     <DocsPlatformId Condition=" '$(DocsPlatformId)' == '' ">$(DocsApiLevel)</DocsPlatformId>
     <DocsFxMoniker Condition=" '$(DocsFxMoniker)' == '' ">net-android-$(DocsApiLevel).0</DocsFxMoniker>
-    <DocsExportOutput Condition=" '$(DocsExportOutput)' == '' ">$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml</DocsExportOutput>
+    <DocsExportOutput Condition=" '$(DocsExportOutput)' == '' ">$(_MonoAndroidNETDefaultOutDir)Microsoft.Android.xml</DocsExportOutput>
     <_ExternalDocsRoot>$(XamarinAndroidSourcePath)external/android-api-docs/docs/xml</_ExternalDocsRoot>
     <_LogPrefix>$(MSBuildThisFileDirectory)../../bin/Build$(Configuration)/UpdateApiDocs-$([System.DateTime]::Now.ToString ("yyyyMMddTHHmmss"))</_LogPrefix>
     <_ManagedRuntime Condition=" !$([MSBuild]::IsOSPlatform('windows')) ">mono</_ManagedRuntime>
@@ -283,7 +284,7 @@
   <!-- Generate documentation using MDoc -->
   <Target Name="UpdateExternalDocumentation">
     <MSBuild Projects="$(MSBuildThisFileDirectory)Mono.Android.csproj"
-        Properties="TargetFramework=$(DotNetTargetFramework);DocsExportOutput=$(BaseIntermediateOutputPath)Mono.Android.temp.xml"
+        Properties="TargetFramework=$(DotNetTargetFramework);DocsExportOutput=$(BaseIntermediateOutputPath)Microsoft.Android.temp.xml"
         Targets="_UpdateExternalDocumentation;_RunMdoc;_ExportMsxDoc;_GenerateApiDocsDiff"
     />
   </Target>
@@ -328,8 +329,9 @@
           └── net-android-34.0
               ├── Java.Interop.dll
               ├── Java.Interop.xml
-              ├── Mono.Android.dll
-              └── Mono.Android.xml
+              ├── Microsoft.Android.dll
+              ├── Microsoft.Android.xml
+              └── Mono.Android.dll
     -->
     <RemoveDir Directories="$(_RootFxDir)" />
     <MakeDir Directories="$(_RootFxDir)" />
@@ -375,7 +377,7 @@
       Outputs="$(DocsExportOutput)">
     <!-- The solution exports documentation in parallel. Keep standalone and update-docs exports local. -->
     <MSBuild
-        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Microsoft.Android.xml' "
         Projects="$(XamarinAndroidSourcePath)build-tools\mono-android-docs\mono-android-docs.csproj"
         Targets="_ExportMsxDoc"
         RebaseOutputs="true"
@@ -384,11 +386,11 @@
       <Output TaskParameter="TargetOutputs" ItemName="_AndroidExportedDocs" />
     </MSBuild>
     <Copy
-        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        Condition=" '$(BuildingSolutionFile)' == 'true' and '$(DocsExportOutput)' == '$(_MonoAndroidNETDefaultOutDir)Microsoft.Android.xml' "
         SourceFiles="@(_AndroidExportedDocs)"
         DestinationFiles="$(DocsExportOutput)" />
     <Exec
-        Condition=" '$(BuildingSolutionFile)' != 'true' or '$(DocsExportOutput)' != '$(_MonoAndroidNETDefaultOutDir)Mono.Android.xml' "
+        Condition=" '$(BuildingSolutionFile)' != 'true' or '$(DocsExportOutput)' != '$(_MonoAndroidNETDefaultOutDir)Microsoft.Android.xml' "
         Command="dotnet $(_Mdoc) --debug export-msxdoc -o &quot;$(DocsExportOutput)&quot; &quot;$(_ExternalDocsRoot)&quot;" />
   </Target>
 

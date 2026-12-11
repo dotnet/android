@@ -29,17 +29,17 @@ public class JavaMarshalGCBridgeTests
 	// A static class cannot be used as the first parameter's type.
 	[UnsafeAccessor (UnsafeAccessorKind.StaticMethod, Name = nameof (JavaMarshalGCBridge.RequiresTemporaryPeer))]
 	static safe extern bool RequiresTemporaryPeer (
-		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target,
+		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Microsoft.Android")] object target,
 		nuint componentCount);
 
 	[UnsafeAccessor (UnsafeAccessorKind.StaticMethod, Name = "PrepareComponentsAndCrossReferences")]
 	static extern unsafe void PrepareComponentsAndCrossReferences (
-		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target,
+		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Microsoft.Android")] object target,
 		MarkCrossReferencesArgs* args);
 
 	[UnsafeAccessor (UnsafeAccessorKind.StaticMethod, Name = "get_BridgeJni")]
 	static safe extern JavaMarshalGCBridgeJni GetBridgeJni (
-		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target);
+		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Microsoft.Android")] object target);
 
 	[TestMethod]
 	[DataRow ("net/dot/jni/test/GetThis")]

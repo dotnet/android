@@ -25,7 +25,7 @@ public enum TrimmingConfiguration
 	NativeAot,
 	/// <summary>
 	/// CoreCLR with ILLink and <c>TrimMode=partial</c>, the CoreCLR Release default: only assemblies marked trimmable (such
-	/// as Mono.Android and the BCL) are trimmed, the app's own assemblies are kept whole, and trimming warnings are suppressed.
+	/// as Microsoft.Android and the BCL) are trimmed, the app's own assemblies are kept whole, and trimming warnings are suppressed.
 	/// </summary>
 	CoreClrPartialTrimming,
 }
@@ -280,7 +280,7 @@ public abstract class TrimmingTestBase : DeviceTest
 	{
 		var (caseFile, configuration, build, intermediate) = app;
 		var name = Path.GetFileNameWithoutExtension (caseFile);
-		// The untrimmed assemblies come from runtime packs (such as Mono.Android) and NuGet packages.
+		// The untrimmed assemblies come from runtime packs (such as Microsoft.Android) and NuGet packages.
 		var inputAssemblies = build.FindChildrenRecursive<Item> (i => i.Parent is NamedNode { Name: "RuntimePackAsset" or "ReferenceCopyLocalPaths" })
 			.Select (i => i.Text)
 			.Where (p => p.EndsWith (".dll", StringComparison.OrdinalIgnoreCase))

@@ -110,7 +110,7 @@ static partial class JavaInteropRuntime
 					new TrimmableTypeMapTypeManager (),
 					new TrimmableTypeMapValueManager ()));
 
-			// Entry point into Mono.Android.dll for NativeAOT-specific JNI runtime initialization.
+			// Entry point into Microsoft.Android.dll for NativeAOT-specific JNI runtime initialization.
 			unsafe {
 				// SAFETY: the host retains the descriptor's bridge initializer and global references for the process/runtime lifetime.
 				JNIEnvInit.InitializeNativeAotRuntime (runtime, initArgs);

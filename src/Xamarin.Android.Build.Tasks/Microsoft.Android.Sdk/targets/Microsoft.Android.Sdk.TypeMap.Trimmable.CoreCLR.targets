@@ -341,7 +341,7 @@
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
         <PostprocessAssembly>true</PostprocessAssembly>
         <RuntimeIdentifier>$(RuntimeIdentifier)</RuntimeIdentifier>
-        <!-- These generated assemblies always reference Mono.Android. Preserve this known fact so
+        <!-- These generated assemblies always reference Microsoft.Android. Preserve this known fact so
              ProcessAssemblies does not reopen and scan every per-assembly typemap DLL. -->
         <HasMonoAndroidReference>true</HasMonoAndroidReference>
       </ResolvedFileToPublish>

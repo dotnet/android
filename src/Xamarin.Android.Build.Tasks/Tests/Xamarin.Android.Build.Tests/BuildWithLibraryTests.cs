@@ -401,7 +401,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (File.Exists (dexFile));
 
 			// Resolve the generated names from the map: if we used [Android.Runtime.Register("")]
-			// LibraryB.dll would have a reference to Mono.Android.dll, which invalidates the test.
+			// LibraryB.dll would have a reference to Microsoft.Android.dll, which invalidates the test.
 			var mappings = File.ReadAllLines (Path.Combine (intermediate, "acw-map.txt"));
 			foreach (var managedName in new [] { $"Bar, {libC.ProjectName}", $"Foo, {libB.ProjectName}" }) {
 				var mapping = mappings.Single (line => line.StartsWith ($"{managedName};", StringComparison.Ordinal));

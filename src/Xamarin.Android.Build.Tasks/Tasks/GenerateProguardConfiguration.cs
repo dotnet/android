@@ -49,13 +49,13 @@ namespace Xamarin.Android.Tasks
 
 				var reader = pe.GetMetadataReader ();
 
-				// Those assemblies that do not reference Mono.Android.dll (such as System.*
-				// assemblies and Mono.Android.dll itself) can be skipped.
-				// (Mono.Android.dll is special; android.jar is not part of classes.dex).
+				// Those assemblies that do not reference Microsoft.Android.dll (such as System.*
+				// assemblies and Microsoft.Android.dll itself) can be skipped.
+				// (Microsoft.Android.dll is special; android.jar is not part of classes.dex).
 				//
 				// FIXME: Those non-embedded jar bindings could visit here too, and they don't have to
 				// be part of proguard configuration. But they don't break (they will be NOTEd though).
-				if (!ReferencesMonoAndroid (reader))
+				if (!ReferencesAndroidBindings (reader))
 					return;
 
 				var assemblyName = reader.GetString (reader.GetAssemblyDefinition ().Name);
@@ -71,11 +71,11 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		static bool ReferencesMonoAndroid (MetadataReader reader)
+		static bool ReferencesAndroidBindings (MetadataReader reader)
 		{
 			foreach (var refHandle in reader.AssemblyReferences) {
 				var reference = reader.GetAssemblyReference (refHandle);
-				if (reader.GetString (reference.Name) == "Mono.Android")
+				if (MonoAndroidHelper.IsAndroidBindingsAssemblyName (reader.GetString (reference.Name)))
 					return true;
 			}
 			return false;

@@ -61,7 +61,7 @@ namespace {
 
 	auto create_igc_user_peer_global_ref (JNIEnv *env) noexcept -> jobject
 	{
-		// NativeAOT initializes Mono.Android's common JNI state before creating the JniRuntime,
+		// NativeAOT initializes Microsoft.Android's common JNI state before creating the JniRuntime,
 		// so the Java peer marker class must be provided by the host instead of being looked
 		// up later from mono.android.Runtime static fields like MonoVM/CoreCLR.
 		jclass lrefIGCUserPeer = env->FindClass ("mono/android/IGCUserPeer");

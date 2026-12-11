@@ -64,7 +64,7 @@ public sealed class KeptMemberAttribute : BaseExpectationAttribute
 	public string Signature { get; }
 }
 
-/// <summary>A type in another assembly of the app, such as Mono.Android, must survive.</summary>
+/// <summary>A type in another assembly of the app, such as Microsoft.Android, must survive.</summary>
 [AttributeUsage (AttributeTargets.Assembly | AttributeTargets.Class, AllowMultiple = true)]
 public sealed class KeptTypeInAssemblyAttribute : BaseExpectationAttribute
 {
@@ -92,7 +92,7 @@ public sealed class RemovedTypeInAssemblyAttribute : BaseExpectationAttribute
 	public string TypeName { get; }
 }
 
-/// <summary>Members of a type in another assembly of the app, such as Mono.Android, must survive.</summary>
+/// <summary>Members of a type in another assembly of the app, such as Microsoft.Android, must survive.</summary>
 [AttributeUsage (AttributeTargets.Assembly | AttributeTargets.Class, AllowMultiple = true)]
 public sealed class KeptMemberInAssemblyAttribute : BaseExpectationAttribute
 {

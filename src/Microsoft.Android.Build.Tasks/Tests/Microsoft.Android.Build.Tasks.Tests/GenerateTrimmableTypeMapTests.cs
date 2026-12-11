@@ -20,7 +20,7 @@ namespace Xamarin.Android.Build.Tests {
 		[TestMethod]
 		[CombinatorialData]
 		public void AliasResolutionPrefersNonGenericBinding (
-			[CombinatorialValues ("AGenericBinding", "Mono.Android")] string genericAssembly,
+			[CombinatorialValues ("AGenericBinding", "Microsoft.Android")] string genericAssembly,
 			bool reverseOrder)
 		{
 			JavaPeerInfo CreatePeer (string ns, string name, string assemblyName, bool generic) => new JavaPeerInfo {
@@ -59,7 +59,7 @@ namespace Xamarin.Android.Build.Tests {
 		[TestMethod]
 		[CombinatorialData]
 		public void SealedFrameworkProxiesPassIsSealedToBase (
-			[CombinatorialValues ("Mono.Android", "Other")] string assemblyName,
+			[CombinatorialValues ("Microsoft.Android", "Other")] string assemblyName,
 			bool isSealed,
 			bool alias,
 			bool generic)
@@ -113,7 +113,7 @@ namespace Xamarin.Android.Build.Tests {
 			using var assembly = Mono.Cecil.AssemblyDefinition.ReadAssembly (stream);
 			Assert.AreEqual (alias ? 2 : 1, model.ProxyTypes.Count, "Every peer must emit a proxy.");
 			foreach (var proxy in model.ProxyTypes) {
-				bool eligible = assemblyName == "Mono.Android" && isSealed && proxy.TargetType.ManagedTypeName == peer.ManagedTypeName;
+				bool eligible = assemblyName == "Microsoft.Android" && isSealed && proxy.TargetType.ManagedTypeName == peer.ManagedTypeName;
 				const string expectedBase = "Java.Interop.JavaPeerProxy";
 				var type = assembly.MainModule.Types.Single (type => type.Name == proxy.TypeName);
 				Assert.AreEqual (expectedBase, type.BaseType.FullName, type.FullName);
@@ -418,7 +418,7 @@ namespace Xamarin.Android.Build.Tests {
 				var unhandledException = wrapper.Body.Instructions.Select (instruction => instruction.Operand)
 					.OfType<Mono.Cecil.MethodReference> ().Single (method => method.Name == "UnhandledException");
 				Assert.AreEqual ("Android.Runtime.AndroidEnvironment", unhandledException.DeclaringType.FullName);
-				Assert.AreEqual ("Mono.Android", unhandledException.DeclaringType.Scope.Name);
+				Assert.AreEqual ("Microsoft.Android", unhandledException.DeclaringType.Scope.Name);
 			}
 			Console.Out.WriteLine ($"abstract={isAbstract}, deferred={deferred}, callback={hasCallback}: Java nctor={hasNativeConstructor}, native registrations=[{string.Join (", ", proxy.NativeRegistrations.Select (registration => registration.JniMethodName))}]");
 		}
@@ -513,16 +513,16 @@ namespace Xamarin.Android.Build.Tests {
 		[TestMethod]
 		public void Execute_RelativePathsUseTaskDirectory ()
 		{
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
 			for (int i = 0; i < 2; i++) {
 				var directory = Path.Combine (Root, "temp", TestName, $"project{i}");
 				Directory.CreateDirectory (Path.Combine (directory, "input"));
-				File.Copy (monoAndroidItem.ItemSpec, Path.Combine (directory, "input", "Mono.Android.dll"));
+				File.Copy (monoAndroidItem.ItemSpec, Path.Combine (directory, "input", "Microsoft.Android.dll"));
 				File.WriteAllText (Path.Combine (directory, "input", "AndroidManifest.xml"),
 					$"""<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Project{i}" /></manifest>""");
 				File.WriteAllText (Path.Combine (directory, "input", "custom-view-map.txt"), "Android.Views.View;android.view.View\n");
@@ -530,10 +530,10 @@ namespace Xamarin.Android.Build.Tests {
 				var output = Path.Combine ($"obj{i}", "typemap");
 				var java = Path.Combine ($"obj{i}", "java");
 				var linkedJava = Path.Combine ($"obj{i}", "linked-java");
-				var assemblies = new ITaskItem [] { new TaskItem (Path.Combine ("input", "Mono.Android.dll")) };
+				var assemblies = new ITaskItem [] { new TaskItem (Path.Combine ("input", "Microsoft.Android.dll")) };
 				var first = CreateTask (assemblies, output, java);
 				first.TaskEnvironment = environment;
-				first.ResolvedFrameworkAssemblies = [new TaskItem (Path.Combine ("input", ".", "Mono.Android.dll"))];
+				first.ResolvedFrameworkAssemblies = [new TaskItem (Path.Combine ("input", ".", "Microsoft.Android.dll"))];
 				first.ManifestTemplate = Path.Combine ("input", "AndroidManifest.xml");
 				first.CustomViewMapFile = Path.Combine ("input", "custom-view-map.txt");
 				first.MergedAndroidManifestOutput = Path.Combine (output, "AndroidManifest.xml");
@@ -551,7 +551,7 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.AcwMapOutputFile)));
 				Assert.IsTrue (File.Exists (Path.Combine (directory, first.ApplicationRegistrationOutputFile)));
 				Assert.Contains ($"Project{i}", File.ReadAllText (Path.Combine (directory, first.MergedAndroidManifestOutput)));
-				using (var typeMap = Mono.Cecil.AssemblyDefinition.ReadAssembly (Path.Combine (directory, output, "_Mono.Android.TypeMap.dll"))) {
+				using (var typeMap = Mono.Cecil.AssemblyDefinition.ReadAssembly (Path.Combine (directory, output, "_Microsoft.Android.TypeMap.dll"))) {
 					var view = typeMap.CustomAttributes.Single (attribute =>
 						attribute.AttributeType.Name == "TypeMapAttribute`1" &&
 						(string) attribute.ConstructorArguments [0].Value == "android/view/View");
@@ -574,7 +574,7 @@ namespace Xamarin.Android.Build.Tests {
 				second.CleanJavaSourceOutputDirectory = i == 1;
 
 				Assert.IsTrue (second.Execute ());
-				Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Mono.Android.TypeMap: unchanged, skipping emission", StringComparison.Ordinal) == true));
+				Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Microsoft.Android.TypeMap: unchanged, skipping emission", StringComparison.Ordinal) == true));
 				var copiedPath = Path.Combine (directory, linkedJava, Path.GetRelativePath (java, javaItem.ItemSpec));
 				Assert.Contains ("// copied input", File.ReadAllText (copiedPath));
 				Assert.IsFalse (File.Exists (stalePath));
@@ -636,7 +636,7 @@ namespace Xamarin.Android.Build.Tests {
 			var pe = new PEAssemblyBuilder (new Version (11, 0, 0, 0));
 			pe.EmitPreamble ("ScannerPeers", "ScannerPeers.dll");
 			var registerAttribute = pe.Metadata.AddTypeReference (
-				pe.MonoAndroidRef,
+				pe.AndroidRef,
 				pe.Metadata.GetOrAddString ("Android.Runtime"),
 				pe.Metadata.GetOrAddString ("RegisterAttribute"));
 			var registerCtor = pe.AddMemberRef (registerAttribute, ".ctor",
@@ -688,9 +688,9 @@ namespace Xamarin.Android.Build.Tests {
 			var outputDir = Path.Combine (Root, path, "typemap");
 			var javaDir = Path.Combine (Root, path, "java");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -703,8 +703,8 @@ namespace Xamarin.Android.Build.Tests {
 			var assemblyPaths = task.GeneratedAssemblies.Select (i => i.ItemSpec).ToList ();
 			Assert.IsTrue (assemblyPaths.Any (p => p.Contains ("_Microsoft.Android.TypeMaps.dll")),
 				"Should produce root _Microsoft.Android.TypeMaps.dll");
-			Assert.IsTrue (assemblyPaths.Any (p => p.Contains ("_Mono.Android.TypeMap.dll")),
-				"Should produce _Mono.Android.TypeMap.dll");
+			Assert.IsTrue (assemblyPaths.Any (p => p.Contains ("_Microsoft.Android.TypeMap.dll")),
+				"Should produce _Microsoft.Android.TypeMap.dll");
 
 			foreach (var assembly in task.GeneratedAssemblies) {
 				Assert.IsTrue (File.Exists (assembly.ItemSpec));
@@ -718,9 +718,9 @@ namespace Xamarin.Android.Build.Tests {
 			var outputDir = Path.Combine (Root, path, "typemap");
 			var javaDir = Path.Combine (Root, path, "java");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -732,7 +732,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var typeMapPath = task1.GeneratedAssemblies
 				.Select (i => i.ItemSpec)
-				.First (p => p.Contains ("_Mono.Android.TypeMap.dll"));
+				.First (p => p.Contains ("_Microsoft.Android.TypeMap.dll"));
 			var firstWriteTime = File.GetLastWriteTimeUtc (typeMapPath);
 
 			// Second run: the persisted model fingerprint should avoid PE emission entirely.
@@ -743,7 +743,7 @@ namespace Xamarin.Android.Build.Tests {
 			var secondWriteTime = File.GetLastWriteTimeUtc (typeMapPath);
 			Assert.AreEqual (firstWriteTime, secondWriteTime,
 				"Typemap assembly should NOT be rewritten when content hasn't changed.");
-			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Mono.Android.TypeMap: unchanged, skipping emission", StringComparison.Ordinal) == true),
+			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Microsoft.Android.TypeMap: unchanged, skipping emission", StringComparison.Ordinal) == true),
 				"Second run should skip typemap PE emission based on the persisted model fingerprint.");
 		}
 
@@ -754,9 +754,9 @@ namespace Xamarin.Android.Build.Tests {
 			var outputDir = Path.Combine (Root, path, "typemap");
 			var javaDir = Path.Combine (Root, path, "java");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -766,7 +766,7 @@ namespace Xamarin.Android.Build.Tests {
 
 			var typeMapPath = task1.GeneratedAssemblies
 				.Select (i => i.ItemSpec)
-				.First (p => p.Contains ("_Mono.Android.TypeMap.dll"));
+				.First (p => p.Contains ("_Microsoft.Android.TypeMap.dll"));
 			File.Delete (typeMapPath);
 
 			var messages = new List<BuildMessageEventArgs> ();
@@ -774,7 +774,7 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (task2.Execute (), "Second run should recover the missing typemap assembly.");
 
 			Assert.IsTrue (File.Exists (typeMapPath), "A missing typemap assembly should be regenerated even when its persisted fingerprint matches.");
-			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Mono.Android.TypeMap: changed, generating", StringComparison.Ordinal) == true),
+			Assert.IsTrue (messages.Any (message => message.Message?.Contains ("_Microsoft.Android.TypeMap: changed, generating", StringComparison.Ordinal) == true),
 				"A missing typemap assembly should be reported as changed rather than unchanged.");
 		}
 
@@ -815,9 +815,9 @@ namespace Xamarin.Android.Build.Tests {
 			var javaInputDir = Path.Combine (Root, path, "java");
 			var javaOutputDir = Path.Combine (Root, path, "linked-java");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -855,9 +855,9 @@ namespace Xamarin.Android.Build.Tests {
 			var listFile = Path.Combine (outputDir, "typemap-assemblies.txt");
 			var staleAssembly = Path.Combine (outputDir, "_Stale.TypeMap.dll");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -882,9 +882,9 @@ namespace Xamarin.Android.Build.Tests {
 			var outputDir = Path.Combine (Root, path, "typemap");
 			var javaDir = Path.Combine (Root, path, "java");
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -936,9 +936,9 @@ namespace Xamarin.Android.Build.Tests {
 			var applicationRegistration = Path.Combine (Root, path, "src", "net", "dot", "android", "ApplicationRegistration.java");
 			var warnings = new List<BuildWarningEventArgs> ();
 
-			var monoAndroidItem = FindMonoAndroidDll ();
+			var monoAndroidItem = FindAndroidBindingsDll ();
 			if (monoAndroidItem is null) {
-				Assert.Inconclusive ("Mono.Android.dll not found; skipping.");
+				Assert.Inconclusive ("Microsoft.Android.dll not found; skipping.");
 				return;
 			}
 
@@ -1012,14 +1012,14 @@ namespace Xamarin.Android.Build.Tests {
 			return path;
 		}
 
-		static ITaskItem? FindMonoAndroidDll ()
+		static ITaskItem? FindAndroidBindingsDll ()
 		{
 			var repositoryRoot = Path.GetFullPath (Path.Combine (AppContext.BaseDirectory, "..", "..", ".."));
 			var binDirectory = Path.Combine (repositoryRoot, "bin");
 			if (!Directory.Exists (binDirectory)) {
 				return null;
 			}
-			var path = Directory.EnumerateFiles (binDirectory, "Mono.Android.dll", SearchOption.AllDirectories)
+			var path = Directory.EnumerateFiles (binDirectory, "Microsoft.Android.dll", SearchOption.AllDirectories)
 				.FirstOrDefault (candidate =>
 					candidate.Contains ($"{Path.DirectorySeparatorChar}Microsoft.Android.Ref.", StringComparison.Ordinal) &&
 					candidate.Contains ($"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}", StringComparison.Ordinal));

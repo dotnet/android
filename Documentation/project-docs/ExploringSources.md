@@ -42,8 +42,10 @@ is used within many of the output directories which are created.
   * `samples`: Sample applications.
   * `src`: Projects which are redistributable, the outputs of which will be in
     `bin/$(Configuration)`.
-      * `Mono.Android`: Builds `Mono.Android.dll` for a specific
+      * `Mono.Android`: Builds the Android bindings, `Microsoft.Android.dll`, for a specific
         [`$(AndroidApiLevel)` and `$(AndroidFrameworkVersion)`](../building/configuration.md).
+        It also generates `Mono.Android.dll`, a facade that type-forwards every public type
+        to `Microsoft.Android.dll` so that assemblies built against `Mono.Android.dll` keep working.
       * `Xamarin.Android.Build.Tasks`: MSBuild tasks for Xamarin.Android projects.
       * `Xamarin.Android.Build.Utilities`: MSBuild tasks support sources.
       * `Xamarin.Android.Tools.Aidl`: AIDL processor, used in MSBuild tasks.

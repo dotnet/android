@@ -15,8 +15,8 @@ using Android.Content;
 using Android.OS;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.OS.PowerManager")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.OS.PowerManager",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.OS.PowerManager")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.OS.PowerManager",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "get_IsInteractive()")]
 
 var context = Application.Context ?? throw new InvalidOperationException ("No application.");

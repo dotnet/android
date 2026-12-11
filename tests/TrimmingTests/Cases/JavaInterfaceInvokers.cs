@@ -12,21 +12,21 @@ using Android.App;
 using Android.Content;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesInvoker")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesInvoker",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesInvoker")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesInvoker",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "Edit()", "GetString(System.String,System.String)")]
-[assembly: KeptTypeInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesEditorInvoker")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesEditorInvoker",
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesEditorInvoker")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesEditorInvoker",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "PutString(System.String,System.String)", "Commit()")]
 
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Android.Content.ISharedPreferences",
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferences",
 	"GetInt(System.String,System.Int32)", "Contains(System.String)")]
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesInvoker",
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesInvoker",
 	"GetInt(System.String,System.Int32)", "Contains(System.String)")]
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesEditorInvoker",
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesEditorInvoker",
 	"PutInt(System.String,System.Int32)", "Clear()")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesOnSharedPreferenceChangeListenerInvoker")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Text.ITextWatcherInvoker")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Content.ISharedPreferencesOnSharedPreferenceChangeListenerInvoker")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Text.ITextWatcherInvoker")]
 
 var context = Application.Context ?? throw new InvalidOperationException ("No application.");
 var preferences = context.GetSharedPreferences ("trimming-tests", FileCreationMode.Private)

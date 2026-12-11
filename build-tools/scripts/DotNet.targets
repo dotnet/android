@@ -25,10 +25,10 @@
     />
   </Target>
 
-  <!-- Build Mono.Android.dll for additional API levels if necessary, in parallel -->
+  <!-- Build Microsoft.Android.dll for additional API levels if necessary, in parallel -->
   <Target Name="BuildExtraApiLevels"
       Inputs="@(AndroidBuildApiLevel)"
-      Outputs="@(AndroidBuildApiLevel->'$(_MonoAndroidNETOutputRoot)%(Identity)\Mono.Android.dll')">
+      Outputs="@(AndroidBuildApiLevel->'$(_MonoAndroidNETOutputRoot)%(Identity)\Microsoft.Android.dll')">
     <ItemGroup>
       <_ExtraApiLevel Include="@(AndroidBuildApiLevel)" Exclude="$(AndroidApiLevel)" />
       <_ExtraApiLevelProject Include="$(_Root)src\Mono.Android\Mono.Android.csproj" Condition=" '@(_ExtraApiLevel)' != '' ">

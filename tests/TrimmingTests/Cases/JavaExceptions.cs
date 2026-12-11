@@ -10,12 +10,12 @@
 using System;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptTypeInAssembly ("Mono.Android", "Java.Lang.NumberFormatException")]
-[assembly: KeptMemberInAssembly ("Mono.Android", "Java.Lang.NumberFormatException", ".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)")]
+[assembly: KeptTypeInAssembly ("Microsoft.Android", "Java.Lang.NumberFormatException")]
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Java.Lang.NumberFormatException", ".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)")]
 
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.ArrayStoreException")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Util.Zip.DataFormatException")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Database.Sqlite.SQLiteFullException")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.ArrayStoreException")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Util.Zip.DataFormatException")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Android.Database.Sqlite.SQLiteFullException")]
 
 try {
 	Java.Lang.Integer.ParseInt ("not a number");

@@ -470,7 +470,7 @@ public class TrimmableTypeMapGenerator
 		if (useSharedTypemapUniverse) {
 			// In Release builds all per-assembly typemaps are merged into a single
 			// shared universe dictionary.  Cross-assembly aliases (e.g. Java.Lang.Object
-			// in Mono.Android and JavaObject in Java.Interop both mapping to
+			// in Microsoft.Android and JavaObject in Java.Interop both mapping to
 			// java/lang/Object) must be moved into the owner assembly's group so the
 			// ModelBuilder can handle them as an alias group and the runtime doesn't
 			// crash on duplicate keys.
@@ -541,7 +541,7 @@ public class TrimmableTypeMapGenerator
 	/// <summary>
 	/// Groups peers by assembly, merging cross-assembly aliases into a single group.
 	/// When the same JNI name appears in multiple assemblies (e.g. <c>Java.Lang.Object</c>
-	/// in <c>Mono.Android</c> and <c>JavaObject</c> in <c>Java.Interop</c> both mapping
+	/// in <c>Microsoft.Android</c> and <c>JavaObject</c> in <c>Java.Interop</c> both mapping
 	/// to <c>java/lang/Object</c>), peers from later assemblies are moved into the owner
 	/// assembly's group so the <see cref="ModelBuilder"/> can handle them as an alias group.
 	/// </summary>

@@ -14,9 +14,9 @@ using System;
 using Android.App;
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: KeptMemberInAssembly ("Mono.Android", "Java.IO.File",
+[assembly: KeptMemberInAssembly ("Microsoft.Android", "Java.IO.File",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "get_AbsolutePath()")]
-[assembly: RemovedMemberInAssembly ("Mono.Android", "Java.IO.File",
+[assembly: RemovedMemberInAssembly ("Microsoft.Android", "Java.IO.File",
 	".ctor(Java.IO.File,System.String)", ".ctor(System.String,System.String)", ".ctor(Java.Net.URI)", ".ctor(System.String)")]
 
 if (string.IsNullOrEmpty (Application.Context.CacheDir?.AbsolutePath)) {

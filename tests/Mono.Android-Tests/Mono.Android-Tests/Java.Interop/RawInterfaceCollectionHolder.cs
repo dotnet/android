@@ -127,7 +127,7 @@ sealed class RawInterfaceCollectionHolder : IDisposable
 		}
 	}
 
-	[DynamicDependency ("FromJniHandle", "Java.Interop.JavaConvert", "Mono.Android")]
+	[DynamicDependency ("FromJniHandle", "Java.Interop.JavaConvert", "Microsoft.Android")]
 	[UnconditionalSuppressMessage ("Trimming", "IL2111",
 		Justification = "T preserves the required constructors; reflection is needed by the shared NativeAOT probe without JavaConvert access.")]
 	static T ConvertJavaValue<

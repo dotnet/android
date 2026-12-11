@@ -67,7 +67,7 @@ namespace Xamarin.Android.Build.Tests
 			var path = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (path);
 			try {
-				var androidPath = Path.Combine (path, "Mono.Android.dll");
+				var androidPath = Path.Combine (path, "Microsoft.Android.dll");
 				var assemblyPath = Path.Combine (path, "App.dll");
 				var destinationPath = Path.Combine (path, "linked", "App.dll");
 				using (var android = CreateFauxMonoAndroidAssembly ())
@@ -129,9 +129,9 @@ namespace Xamarin.Android.Build.Tests
 				string input = Path.Combine (path, name, "input");
 				Directory.CreateDirectory (input);
 				using (var android = CreateFauxMonoAndroidAssembly ()) {
-					// Make each project's Mono.Android.dll unique, to detect copies from the wrong project
+					// Make each project's Microsoft.Android.dll unique, to detect copies from the wrong project
 					android.MainModule.Types.Add (new TypeDefinition ("Marker", name, TypeAttributes.Public));
-					android.Write (Path.Combine (input, "Mono.Android.dll"));
+					android.Write (Path.Combine (input, "Microsoft.Android.dll"));
 					CreateAbstractIfaceImplementation (Path.Combine (input, "DimTest.dll"), android, writeSymbols: true);
 				}
 				resources.Add (new ProjectResource {
@@ -141,7 +141,7 @@ namespace Xamarin.Android.Build.Tests
 						  <UsingTask TaskName="Xamarin.Android.Tasks.LinkAssembliesNoShrink" AssemblyFile="{tasks}" />
 						  <ItemGroup>
 						    <Source Include="input/DimTest.dll" Abi="arm64-v8a" TargetFrameworkIdentifier="MonoAndroid" />
-						    <Source Include="input/Mono.Android.dll" Abi="arm64-v8a" />
+						    <Source Include="input/Microsoft.Android.dll" Abi="arm64-v8a" />
 						  </ItemGroup>
 						  <Target Name="Build">
 						    <LinkAssembliesNoShrink SourceFiles="@(Source)" DestinationFiles="@(Source->'linked/%(Filename)%(Extension)')"
@@ -179,7 +179,7 @@ namespace Xamarin.Android.Build.Tests
 
 			foreach (string name in new [] { "first", "second" }) {
 				string root = Path.Combine (path, name);
-				Assert.AreSequenceEqual (File.ReadAllBytes (Path.Combine (root, "input", "Mono.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Mono.Android.dll")), "Unmodified assemblies should be copied from this project's directory.");
+				Assert.AreSequenceEqual (File.ReadAllBytes (Path.Combine (root, "input", "Microsoft.Android.dll")), File.ReadAllBytes (Path.Combine (root, "linked", "Microsoft.Android.dll")), "Unmodified assemblies should be copied from this project's directory.");
 				Assert.IsTrue (File.Exists (Path.Combine (root, "linked", "DimTest.pdb")));
 				using var assembly = AssemblyDefinition.ReadAssembly (Path.Combine (root, "linked", "DimTest.dll"));
 				var type = assembly.MainModule.GetType ("MyNamespace.MyClass");
@@ -266,7 +266,7 @@ namespace Xamarin.Android.Build.Tests
 									PreserveRuntimeEventSource ();
 								}
 
-								[DynamicDependency (DynamicallyAccessedMemberTypes.All, "Microsoft.Android.Runtime.RuntimeEventSource", "Mono.Android")]
+								[DynamicDependency (DynamicallyAccessedMemberTypes.All, "Microsoft.Android.Runtime.RuntimeEventSource", "Microsoft.Android")]
 								static void PreserveRuntimeEventSource ()
 								{
 								}
@@ -317,7 +317,7 @@ namespace Xamarin.Android.Build.Tests
 				proj.IntermediateOutputPath,
 				"android-arm64",
 				"linked",
-				"Mono.Android.dll");
+				"Microsoft.Android.dll");
 			Assert.IsTrue (File.Exists (linkedRuntimeAssembly));
 
 			using var assembly = AssemblyDefinition.ReadAssembly (linkedRuntimeAssembly);
@@ -390,7 +390,7 @@ namespace Xamarin.Android.Build.Tests
 				var myAssemblyPath = Path.Combine (path, "MyAssembly.dll");
 
 				using (var android = CreateFauxMonoAndroidAssembly ()) {
-					android.Write (Path.Combine (path, "Mono.Android.dll"));
+					android.Write (Path.Combine (path, "Microsoft.Android.dll"));
 					CreateAbstractIfaceImplementation (myAssemblyPath, android);
 				}
 
@@ -446,7 +446,7 @@ namespace Xamarin.Android.Build.Tests
 			var outputDirectory = Path.Combine (path, "prelink");
 			Directory.CreateDirectory (path);
 			try {
-				var androidPath = Path.Combine (path, "Mono.Android.dll");
+				var androidPath = Path.Combine (path, "Microsoft.Android.dll");
 				var libraryPath = Path.Combine (path, "MyAssembly.dll");
 				using (var android = CreateFauxMonoAndroidAssembly ()) {
 					android.Write (androidPath);
@@ -483,7 +483,7 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual ("MyAssembly.dll", outputItem.GetMetadata ("RelativePath"));
 				Assert.AreEqual ("true", outputItem.GetMetadata ("PostprocessAssembly"));
 				Assert.AreEqual ("false", outputItem.GetMetadata ("IsTrimmable"));
-				Assert.IsFalse (File.Exists (Path.Combine (outputDirectory, "Mono.Android.dll")));
+				Assert.IsFalse (File.Exists (Path.Combine (outputDirectory, "Microsoft.Android.dll")));
 				Assert.AreSequenceEqual (originalBytes, File.ReadAllBytes (libraryPath), "input assemblies must not be rewritten");
 				Assert.AreEqual (originalWriteTime, File.GetLastWriteTimeUtc (libraryPath));
 
@@ -542,7 +542,7 @@ namespace Xamarin.Android.Build.Tests
 			Directory.CreateDirectory (oldDirectory);
 			Directory.CreateDirectory (newDirectory);
 			try {
-				var androidPath = Path.Combine (path, "Mono.Android.dll");
+				var androidPath = Path.Combine (path, "Microsoft.Android.dll");
 				var oldBindingPath = Path.Combine (oldDirectory, "TestBinding.dll");
 				var newBindingPath = Path.Combine (newDirectory, "TestBinding.dll");
 				var libraryPath = Path.Combine (oldDirectory, "LegacyLibrary.dll");
@@ -624,7 +624,7 @@ namespace Xamarin.Android.Build.Tests
 				var myAssemblyPath = Path.Combine (path, "MyAssembly.dll");
 
 				using (var android = CreateFauxMonoAndroidAssembly ()) {
-					android.Write (Path.Combine (path, "Mono.Android.dll"));
+					android.Write (Path.Combine (path, "Microsoft.Android.dll"));
 					CreateExplicitInterface (myAssemblyPath, android);
 				}
 
@@ -673,7 +673,7 @@ namespace Xamarin.Android.Build.Tests
 
 		static AssemblyDefinition CreateFauxMonoAndroidAssembly ()
 		{
-			var assm = AssemblyDefinition.CreateAssembly (new AssemblyNameDefinition ("Mono.Android", new Version ()), "DimTest", ModuleKind.Dll);
+			var assm = AssemblyDefinition.CreateAssembly (new AssemblyNameDefinition ("Microsoft.Android", new Version ()), "DimTest", ModuleKind.Dll);
 			var void_type = assm.MainModule.ImportReference (typeof (void));
 
 			// Create fake JLO type
@@ -1041,7 +1041,7 @@ namespace UnnamedProject {
 
 			using var b = CreateApkBuilder ();
 			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-			using var assembly = AssemblyDefinition.ReadAssembly (BuildTest.GetLinkedPath (b, true, "Mono.Android.dll"));
+			using var assembly = AssemblyDefinition.ReadAssembly (BuildTest.GetLinkedPath (b, true, "Microsoft.Android.dll"));
 			var type = assembly.MainModule.GetType ("Android.Runtime.StartupNoGCRegion");
 			if (enabled != false) {
 				Assert.IsNotNull (type, "StartupNoGCRegion should be retained when enabled or unspecified.");
@@ -1069,7 +1069,7 @@ namespace UnnamedProject {
 			var shouldBeEnabled = useNegotiateAuthentication.HasValue && useNegotiateAuthentication.Value;
 			using (var b = CreateApkBuilder ()) {
 				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-				var assemblyPath = BuildTest.GetLinkedPath (b, true, "Mono.Android.dll");
+				var assemblyPath = BuildTest.GetLinkedPath (b, true, "Microsoft.Android.dll");
 
 				using (var assembly = AssemblyDefinition.ReadAssembly (assemblyPath)) {
 					Assert.IsTrue (assembly != null);
@@ -1101,7 +1101,7 @@ namespace UnnamedProject {
 
 			using (var b = CreateApkBuilder ()) {
 				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-				var assemblyPath = BuildTest.GetLinkedPath (b, true, "Mono.Android.dll");
+				var assemblyPath = BuildTest.GetLinkedPath (b, true, "Microsoft.Android.dll");
 
 				using (var assembly = AssemblyDefinition.ReadAssembly (assemblyPath)) {
 					Assert.IsTrue (assembly != null);

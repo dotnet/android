@@ -11,7 +11,7 @@
   </ItemGroup>
   <Target Name="_FindDocSourceFiles">
     <PropertyGroup>
-      <_AndroidDocsExportOutput>$(IntermediateOutputPath)$(AndroidApiLevel)\Mono.Android.xml</_AndroidDocsExportOutput>
+      <_AndroidDocsExportOutput>$(IntermediateOutputPath)$(AndroidApiLevel)\Microsoft.Android.xml</_AndroidDocsExportOutput>
       <_ExternalDocsRoot>$(XamarinAndroidSourcePath)external/android-api-docs/docs/xml</_ExternalDocsRoot>
       <_Mdoc Condition=" '$(Pkgmdoc)' != '' ">"$(Pkgmdoc)/tools/net6.0/mdoc.dll"</_Mdoc>
       <_Mdoc Condition=" '$(Pkgmdoc)' == '' ">"$(XAPackagesDir)/mdoc/$(MdocPackageVersion)/tools/net6.0/mdoc.dll"</_Mdoc>
@@ -33,6 +33,6 @@
     </ItemGroup>
   </Target>
   <Target Name="_AndroidCleanDocumentation" AfterTargets="Clean">
-    <Delete Files="$(IntermediateOutputPath)$(AndroidApiLevel)\Mono.Android.xml" />
+    <Delete Files="$(IntermediateOutputPath)$(AndroidApiLevel)\Microsoft.Android.xml" />
   </Target>
 </Project>

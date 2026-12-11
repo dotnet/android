@@ -163,7 +163,7 @@ namespace Xamarin.Android.Tasks
 			string name = Path.GetFileNameWithoutExtension (source.ItemSpec);
 
 			// Check for assemblies which may not be built against the Android profile (`netXX-android`)
-			// but could still contain Android binding code (like Mono.Android).
+			// but could still contain Android binding code (like Microsoft.Android).
 			if (KnownAssemblyNames.Contains (name))
 				return true;
 
@@ -199,12 +199,19 @@ namespace Xamarin.Android.Tasks
 			return HasMonoAndroidReference (reader);
 		}
 
+		/// <summary>
+		/// Returns true for Microsoft.Android, which contains the Android bindings, and for
+		/// Mono.Android, the facade that forwards its types for assemblies built against it.
+		/// </summary>
+		public static bool IsAndroidBindingsAssemblyName (string name) =>
+			name == AndroidBindingsAssemblyName || name == AndroidBindingsFacadeAssemblyName;
+
 		public static bool HasMonoAndroidReference (MetadataReader reader)
 		{
 			foreach (var handle in reader.AssemblyReferences) {
 				var reference = reader.GetAssemblyReference (handle);
 				var name = reader.GetString (reference.Name);
-				if ("Mono.Android" == name) {
+				if (IsAndroidBindingsAssemblyName (name)) {
 					return true;
 				}
 			}
@@ -268,7 +275,7 @@ namespace Xamarin.Android.Tasks
 
 		public static bool IsFrameworkAssembly (ITaskItem assembly)
 		{
-			// Known assembly names: Mono.Android, Java.Interop, etc.
+			// Known assembly names: Microsoft.Android, Java.Interop, etc.
 			if (IsFrameworkAssembly (assembly.ItemSpec))
 				return true;
 

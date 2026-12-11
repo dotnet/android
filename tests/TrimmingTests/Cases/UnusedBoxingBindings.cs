@@ -9,14 +9,14 @@
 
 using Microsoft.Android.TrimmingTests.Expectations;
 
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Interop.JavaConvert")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Boolean")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Byte")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Character")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Short")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Integer")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Long")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Float")]
-[assembly: RemovedTypeInAssembly ("Mono.Android", "Java.Lang.Double")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Interop.JavaConvert")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Boolean")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Byte")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Character")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Short")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Integer")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Long")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Float")]
+[assembly: RemovedTypeInAssembly ("Microsoft.Android", "Java.Lang.Double")]
 
 return;
