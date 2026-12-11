@@ -2,7 +2,6 @@
 
 using System;
 using System.Net.Http;
-using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -13,23 +12,15 @@ namespace System.NetTests {
 	[TestClass]
 	public class ProxyTest {
 
-		readonly TestContext testContext;
-
-		public ProxyTest (TestContext testContext)
-		{
-			this.testContext = testContext;
-		}
-
 		// https://bugzilla.xamarin.com/show_bug.cgi?id=14968
 		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
-		public async Task QuoteInvalidQuoteUrlsShouldWork ()
+		public void QuoteInvalidQuoteUrlsShouldWork ()
 		{
-			await using var server = LocalHttpServer.Start ();
+			using var server = LocalHttpServer.Start ();
 			using var client = new HttpClient ();
-			using var response = await client.GetAsync ($"{server.Url}ok?query&foo|bar", testContext.CancellationToken);
+			using var response = client.GetAsync ($"{server.Url}ok?query&foo|bar").GetAwaiter ().GetResult ();
 			response.EnsureSuccessStatusCode ();
-			Assert.IsNotEmpty (await response.Content.ReadAsStringAsync (testContext.CancellationToken));
+			Assert.IsNotEmpty (response.Content.ReadAsStringAsync ().GetAwaiter ().GetResult ());
 
 			server.AssertNoUnhandledExceptions ();
 		}

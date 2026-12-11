@@ -20,7 +20,6 @@ namespace Xamarin.Android.NetTests
 	public partial class AndroidMessageHandlerCancellationTests
 	{
 		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task HttpContentStreamIsRewoundAfterCancellation ()
 		{
 			const int requestContentLength = 1_000_000;
@@ -38,8 +37,8 @@ namespace Xamarin.Android.NetTests
 			var firstServerBodyRead = new TaskCompletionSource<int> (TaskCreationOptions.RunContinuationsAsynchronously);
 			var firstServerTask = HandleCancelledRequest ();
 
-			using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
-			using var retryCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
+			using var cancellationTokenSource = new CancellationTokenSource ();
+			using var retryCancellationTokenSource = new CancellationTokenSource ();
 			using var client = new HttpClient (new AndroidMessageHandler ());
 			var contentStream = new ControlledSeekableStream (requestBody);
 			using var content = new StreamContent (contentStream);
@@ -49,28 +48,28 @@ namespace Xamarin.Android.NetTests
 			Task retryRequestTask = Task.CompletedTask;
 
 			try {
-				var stream = await content.ReadAsStreamAsync (testContext.CancellationToken);
+				var stream = await content.ReadAsStreamAsync ();
 				Assert.AreEqual (0, stream.Position, "Stream position should be 0 before first request");
 
 				var firstResponseTask = client.SendAsync (request, cancellationTokenSource.Token);
 				firstRequestTask = firstResponseTask;
-				await WaitForTask (contentStream.FirstWriteCompletedTask, requestTimeoutMilliseconds, "The first request body did not start uploading.", testContext.CancellationToken).ConfigureAwait (false);
-				await WaitForTask (firstServerBodyRead.Task, requestTimeoutMilliseconds, "The first server handler did not receive the request body prefix.", testContext.CancellationToken).ConfigureAwait (false);
+				await WaitForTask (contentStream.FirstWriteCompletedTask, requestTimeoutMilliseconds, "The first request body did not start uploading.").ConfigureAwait (false);
+				await WaitForTask (firstServerBodyRead.Task, requestTimeoutMilliseconds, "The first server handler did not receive the request body prefix.").ConfigureAwait (false);
 				Assert.IsTrue (contentStream.IsFirstCopyBlocked, "The first content copy was not blocked after its initial destination write.");
 				Assert.AreEqual (1, contentStream.CopyCount, "The first request should start exactly one content copy.");
 
 				cancellationTokenSource.Cancel ();
 				try {
-					await WaitForTask (firstResponseTask, requestTimeoutMilliseconds, "The first request did not observe cancellation.", testContext.CancellationToken).ConfigureAwait (false);
+					await WaitForTask (firstResponseTask, requestTimeoutMilliseconds, "The first request did not observe cancellation.").ConfigureAwait (false);
 					using var firstResponse = await firstResponseTask.ConfigureAwait (false);
 					Assert.Fail ("The first request completed successfully instead of observing cancellation.");
 				} catch (OperationCanceledException) {
 				}
 
 				cancellationObserved.TrySetResult (true);
-				await WaitForTask (firstServerTask, requestTimeoutMilliseconds, "The first server handler did not finish after cancellation.", testContext.CancellationToken).ConfigureAwait (false);
+				await WaitForTask (firstServerTask, requestTimeoutMilliseconds, "The first server handler did not finish after cancellation.").ConfigureAwait (false);
 
-				var streamAfterCancellation = await content.ReadAsStreamAsync (testContext.CancellationToken);
+				var streamAfterCancellation = await content.ReadAsStreamAsync ();
 				Assert.AreEqual (0, streamAfterCancellation.Position, "Stream position should be 0 after cancellation (stream should be rewound)");
 				Assert.AreEqual (1, contentStream.CopyCount, "Cancellation should finish the first content copy before retry.");
 
@@ -79,13 +78,13 @@ namespace Xamarin.Android.NetTests
 				var retryResponseTask = client.SendAsync (retryRequest, retryCancellationTokenSource.Token);
 				retryRequestTask = retryResponseTask;
 				var retryTasks = Task.WhenAll (retryResponseTask, retryServerTask);
-				await WaitForTask (retryTasks, requestTimeoutMilliseconds, "The retry request and server handler did not finish.", testContext.CancellationToken).ConfigureAwait (false);
+				await WaitForTask (retryTasks, requestTimeoutMilliseconds, "The retry request and server handler did not finish.").ConfigureAwait (false);
 
 				using var retryResponse = await retryResponseTask.ConfigureAwait (false);
 				Assert.IsTrue (retryResponse.IsSuccessStatusCode, "Second request should succeed with reused content");
 				Assert.AreEqual (2, contentStream.CopyCount, "The retry should perform a second, ungated content copy.");
 
-				var streamAfterRetry = await content.ReadAsStreamAsync (testContext.CancellationToken);
+				var streamAfterRetry = await content.ReadAsStreamAsync ();
 				Assert.AreEqual (0, streamAfterRetry.Position, "Stream position should be 0 after successful request");
 			} finally {
 				bool firstWriteCompletedBeforeCleanup = contentStream.FirstWriteCompletedTask.IsCompleted;
@@ -165,7 +164,7 @@ namespace Xamarin.Android.NetTests
 			async Task ObserveTaskAfterCleanup (Task task, string taskName, bool completedBeforeCleanup, bool cancellationExpected, bool listenerAbortExpected)
 			{
 				try {
-					await WaitForTask (task, requestTimeoutMilliseconds, $"The {taskName} did not finish during cleanup.", CancellationToken.None).ConfigureAwait (false);
+					await WaitForTask (task, requestTimeoutMilliseconds, $"The {taskName} did not finish during cleanup.").ConfigureAwait (false);
 				} catch (OperationCanceledException) when (cancellationExpected) {
 				} catch (HttpListenerException) when (listenerAbortExpected && !completedBeforeCleanup) {
 				} catch (ObjectDisposedException) when (listenerAbortExpected && !completedBeforeCleanup) {
@@ -175,7 +174,6 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ControlledSeekableStreamGatesOnlyFirstCopy ()
 		{
 			const int copyTimeoutMilliseconds = 10_000;
@@ -185,12 +183,12 @@ namespace Xamarin.Android.NetTests
 
 			using var stream = new ControlledSeekableStream (content);
 			using var firstDestination = new BufferedDestinationStream ();
-			using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource (testContext.CancellationToken);
+			using var cancellationTokenSource = new CancellationTokenSource ();
 			Task firstCopyTask = Task.CompletedTask;
 
 			try {
 				firstCopyTask = stream.CopyToAsync (firstDestination, 8, cancellationTokenSource.Token);
-				await WaitForTask (stream.FirstWriteCompletedTask, copyTimeoutMilliseconds, "The controlled stream did not complete its first destination write.", testContext.CancellationToken).ConfigureAwait (false);
+				await WaitForTask (stream.FirstWriteCompletedTask, copyTimeoutMilliseconds, "The controlled stream did not complete its first destination write.").ConfigureAwait (false);
 
 				Assert.IsTrue (stream.IsFirstCopyBlocked, "The first copy should remain blocked after its initial destination write.");
 				Assert.IsFalse (firstCopyTask.IsCompleted, "The first copy completed before cancellation.");
@@ -209,7 +207,7 @@ namespace Xamarin.Android.NetTests
 
 				stream.Seek (0, SeekOrigin.Begin);
 				using var retryDestination = new MemoryStream ();
-				await stream.CopyToAsync (retryDestination, 8, testContext.CancellationToken).ConfigureAwait (false);
+				await stream.CopyToAsync (retryDestination, 8, CancellationToken.None).ConfigureAwait (false);
 
 				Assert.AreEqual (2, stream.CopyCount, "The retry should perform a second content copy.");
 				Assert.AreSequenceEqual (content, retryDestination.ToArray (), "The ungated retry should copy the complete stream.");
@@ -218,14 +216,13 @@ namespace Xamarin.Android.NetTests
 				stream.ReleaseFirstCopy ();
 
 				try {
-					await WaitForTask (firstCopyTask, copyTimeoutMilliseconds, "The first controlled copy did not finish during cleanup.", CancellationToken.None).ConfigureAwait (false);
+					await WaitForTask (firstCopyTask, copyTimeoutMilliseconds, "The first controlled copy did not finish during cleanup.").ConfigureAwait (false);
 				} catch (OperationCanceledException) {
 				}
 			}
 		}
 
 		[TestMethod]
-		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task HttpListenerAbortCompletesPendingRequestBodyRead ()
 		{
 			const int contentLength = 1024;
@@ -239,16 +236,16 @@ namespace Xamarin.Android.NetTests
 			var contextTask = listener.GetContextAsync ();
 
 			using var client = new TcpClient ();
-			await client.ConnectAsync (IPAddress.Loopback, testPort, testContext.CancellationToken).ConfigureAwait (false);
+			await client.ConnectAsync (IPAddress.Loopback, testPort).ConfigureAwait (false);
 			using NetworkStream clientStream = client.GetStream ();
 			byte [] requestHeaders = Encoding.ASCII.GetBytes (
 				$"POST / HTTP/1.1\r\nHost: 127.0.0.1:{testPort}\r\nContent-Length: {contentLength}\r\nConnection: keep-alive\r\n\r\n"
 			);
-			await clientStream.WriteAsync (requestHeaders, 0, requestHeaders.Length, testContext.CancellationToken).ConfigureAwait (false);
-			await clientStream.WriteAsync (bodyPrefix, 0, bodyPrefix.Length, testContext.CancellationToken).ConfigureAwait (false);
-			await clientStream.FlushAsync (testContext.CancellationToken).ConfigureAwait (false);
+			await clientStream.WriteAsync (requestHeaders, 0, requestHeaders.Length).ConfigureAwait (false);
+			await clientStream.WriteAsync (bodyPrefix, 0, bodyPrefix.Length).ConfigureAwait (false);
+			await clientStream.FlushAsync ().ConfigureAwait (false);
 
-			await WaitForTask (contextTask, requestTimeoutMilliseconds, "The listener did not accept the partial fixed-length request.", testContext.CancellationToken).ConfigureAwait (false);
+			await WaitForTask (contextTask, requestTimeoutMilliseconds, "The listener did not accept the partial fixed-length request.").ConfigureAwait (false);
 			var context = await contextTask.ConfigureAwait (false);
 			using var response = context.Response;
 			Task<int> pendingReadTask = Task.FromResult (0);
@@ -261,8 +258,7 @@ namespace Xamarin.Android.NetTests
 					int bytesRead = await context.Request.InputStream.ReadAsync (
 						receivedPrefix,
 						totalBytesRead,
-						receivedPrefix.Length - totalBytesRead,
-						testContext.CancellationToken
+						receivedPrefix.Length - totalBytesRead
 					).ConfigureAwait (false);
 					Assert.IsGreaterThan (0, bytesRead, "The partial request ended before the body prefix was received.");
 					totalBytesRead += bytesRead;
@@ -271,13 +267,12 @@ namespace Xamarin.Android.NetTests
 
 				var pendingReadBuffer = new byte [1];
 				pendingReadTask = context.Request.InputStream.ReadAsync (pendingReadBuffer, 0, pendingReadBuffer.Length);
-				var prematureCompletion = await Task.WhenAny (pendingReadTask, Task.Delay (250, testContext.CancellationToken)).ConfigureAwait (false);
-				testContext.CancellationToken.ThrowIfCancellationRequested ();
+				var prematureCompletion = await Task.WhenAny (pendingReadTask, Task.Delay (250)).ConfigureAwait (false);
 				Assert.AreNotSame (pendingReadTask, prematureCompletion, "The request body read should remain pending while the client keeps the incomplete request open.");
 
 				response.Abort ();
 				try {
-					await WaitForTask (pendingReadTask, requestTimeoutMilliseconds, "Aborting the response did not terminate the pending request body read.", testContext.CancellationToken).ConfigureAwait (false);
+					await WaitForTask (pendingReadTask, requestTimeoutMilliseconds, "Aborting the response did not terminate the pending request body read.").ConfigureAwait (false);
 					int bytesRead = await pendingReadTask.ConfigureAwait (false);
 					Assert.AreEqual (0, bytesRead, "The aborted request body read should not produce additional bytes.");
 				} catch (IOException) {
@@ -288,7 +283,7 @@ namespace Xamarin.Android.NetTests
 				response.Abort ();
 				listener.Abort ();
 				try {
-					await WaitForTask (pendingReadTask, requestTimeoutMilliseconds, "The pending request body read did not finish during cleanup.", CancellationToken.None).ConfigureAwait (false);
+					await WaitForTask (pendingReadTask, requestTimeoutMilliseconds, "The pending request body read did not finish during cleanup.").ConfigureAwait (false);
 				} catch (IOException) {
 				} catch (HttpListenerException) {
 				} catch (ObjectDisposedException) {
@@ -296,10 +291,10 @@ namespace Xamarin.Android.NetTests
 			}
 		}
 
-		static async Task WaitForTask (Task task, int timeoutMilliseconds, string failureMessage, CancellationToken cancellationToken)
+		static async Task WaitForTask (Task task, int timeoutMilliseconds, string failureMessage)
 		{
 			try {
-				await task.WaitAsync (TimeSpan.FromMilliseconds (timeoutMilliseconds), cancellationToken).ConfigureAwait (false);
+				await task.WaitAsync (TimeSpan.FromMilliseconds (timeoutMilliseconds)).ConfigureAwait (false);
 			} catch (TimeoutException) {
 				if (task.IsFaulted)
 					await task.ConfigureAwait (false);
