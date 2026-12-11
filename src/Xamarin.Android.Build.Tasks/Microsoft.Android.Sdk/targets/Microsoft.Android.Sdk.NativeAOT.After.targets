@@ -22,6 +22,8 @@ Imported from Microsoft.Android.Sdk.After.targets.
       DependsOnTargets="IlcCompile" />
 
   <Import Project="Microsoft.Android.Sdk.NativeAOT.R8.targets" />
+  <!-- SkipCompilerExecution alone also matches IDE design-time builds, which need CoreCompile's
+       @(CscCommandLineArgs); _OuterIntermediateAssembly limits this to per-RID builds. -->
   <Import Project="Microsoft.Android.Sdk.NativeAOT.InnerBuild.targets"
       Condition=" '$(SkipCompilerExecution)' == 'true' and '$(_OuterIntermediateAssembly)' != '' " />
 
