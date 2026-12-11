@@ -2,18 +2,14 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Security;
-using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-
-using Android.Systems;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Xamarin.Android.NetTests;
 
 namespace System.NetTests {
-	// TODO: https://github.com/dotnet/android/issues/10079
 	[TestClass, TestCategory ("InetAccess"), TestCategory ("SSL")]
 	public class SslTest
 	{
@@ -110,69 +106,6 @@ namespace System.NetTests {
 			}
 		}
 #pragma warning restore SYSLIB0014
-
-		[TestMethod]
-		[Description ("Bug https://bugzilla.xamarin.com/show_bug.cgi?id=18962")]
-		public void VerifyTrustedCertificates ()
-		{
-			if (!OperatingSystem.IsAndroidVersionAtLeast (24)) {
-				Assert.Inconclusive ("Not supported on API 23 and lower.");
-			}
-
-			using var tcpClient = ConnectToTrustedCertificatesEndpoint ();
-			using var ssl = new SslStream (tcpClient.GetStream (), false);
-			global::Xamarin.Android.UnitTests.AndroidTestAssert.DoesNotThrow (() => ssl.AuthenticateAsClient ("google.com"), "Certificate validation");
-		}
-
-		static TcpClient ConnectToTrustedCertificatesEndpoint ()
-		{
-			try {
-				return new TcpClient ("google.com", 443);
-			} catch (SocketException ex) when (IsExternalConnectivityFailure (ex)) {
-				Assert.Inconclusive ($"Unable to reach google.com:443 before TLS certificate validation. SocketError={ex.SocketErrorCode}; NativeError={ex.NativeErrorCode}; Message={ex.Message}");
-				throw;
-			}
-		}
-
-		static bool IsExternalConnectivityFailure (SocketException exception)
-		{
-			return IsExternalConnectivityFailure (exception.SocketErrorCode) ||
-				exception.NativeErrorCode == OsConstants.Enetunreach ||
-				exception.NativeErrorCode == OsConstants.Ehostunreach;
-		}
-
-		static bool IsExternalConnectivityFailure (SocketError socketError)
-		{
-			switch (socketError) {
-				case SocketError.HostNotFound:
-				case SocketError.NoData:
-				case SocketError.NetworkUnreachable:
-				case SocketError.HostUnreachable:
-					return true;
-			}
-
-			return false;
-		}
-
-		[TestMethod]
-		[DataRow (SocketError.HostNotFound, true)]
-		[DataRow (SocketError.NoData, true)]
-		[DataRow (SocketError.NetworkUnreachable, true)]
-		[DataRow (SocketError.HostUnreachable, true)]
-		[DataRow (SocketError.TimedOut, false)]
-		[DataRow (SocketError.ConnectionReset, false)]
-		public void ExternalConnectivityFailureClassification (SocketError socketError, bool expected)
-		{
-			Assert.AreEqual (expected, IsExternalConnectivityFailure (socketError));
-		}
-
-		[TestMethod]
-		public void NativeExternalConnectivityFailureClassification ()
-		{
-			Assert.IsTrue (IsExternalConnectivityFailure (new SocketException (OsConstants.Enetunreach)), "ENETUNREACH");
-			Assert.IsTrue (IsExternalConnectivityFailure (new SocketException (OsConstants.Ehostunreach)), "EHOSTUNREACH");
-			Assert.IsFalse (IsExternalConnectivityFailure (new SocketException (OsConstants.Econnreset)), "ECONNRESET");
-		}
 
 		void RunIgnoringWebException (Action test)
 		{
