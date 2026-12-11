@@ -1,8 +1,10 @@
 # Building .NET for Android on Windows
 
-Use the **Developer Command Prompt** that Visual Studio installs so the native
-build tools are available. The existing SDK installer reads the required version
-from `eng/Versions.props`.
+Building .NET for Android on Windows requires
+[dotnetup](https://learn.microsoft.com/dotnet/core/tools/dotnetup/getting-started)
+on `PATH`. Use the **Developer Command Prompt** that Visual Studio installs
+so the native build tools are available. The required .NET SDK version is
+pinned in `global.json`.
 
 ## Building .NET for Android
 
@@ -18,24 +20,21 @@ from `eng/Versions.props`.
 
  5. In a [Developer Command Prompt][developer-prompt], install the pinned SDK:
 
-        pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug
-        set "PATH=%CD%\bin\Debug\dotnet;%PATH%"
+        dotnetup sdk install
 
-    SDK binaries, Android packs, and manifests stay worktree-local. Keep the
-    private SDK on `PATH` so nested build tools use the same SDK.
+    SDK binaries are shared across worktrees; Android packs and manifests stay
+    worktree-local. No per-worktree .NET SDK installation is needed.
 
  6. Build the project:
 
-        dotnet build Microsoft.Android.slnx
+        dotnetup dotnet build Microsoft.Android.slnx
 
     The solution automatically prepares build dependencies, builds the configured
     Android API levels and ABIs, and configures the local Android workload.
     Preparation initializes `external/android-api-docs` with a shallow clone
     because the build only needs its checked-out files.
-    No build wrapper or separate preparation command is needed after SDK
-    installation. For Release, install with `-Configuration Release`,
-    select `bin\Release\dotnet` on `PATH`, and run
-    `dotnet build Microsoft.Android.slnx -c Release`.
+    No build wrapper or separate preparation command is needed. Use `-c Release`
+    for a Release build.
 
 After the solution has built successfully, you can use `dotnet-local.cmd` to create and build Android projects.
 
@@ -46,15 +45,18 @@ Solution Pack still includes this file in the workload manifest package.
 
 [developer-prompt]: https://docs.microsoft.com/dotnet/framework/tools/developer-command-prompt-for-vs
 
+See [SDK selection and CI](../../../eng/README.md#sdk-selection-and-ci) for
+dependency-update and CI setup details.
+
 ## Cleaning build outputs
 
 Clean the selected build configuration with:
 
-    dotnet clean Microsoft.Android.slnx -c Debug
+    dotnetup dotnet clean Microsoft.Android.slnx -c Debug
 
 Use `-c Release` to clean Release outputs. Native cleanup does not require
-a configured CMake tree or Ninja. Avoid cleaning shared toolchain projects
-while another build is using them.
+a configured CMake tree or Ninja. Clean preserves shared .NET SDKs, the Android
+SDK/NDK, the JDK, and downloaded toolchain archives; it is not a full checkout reset.
 
 ## Windows Build Notes
 
@@ -68,7 +70,7 @@ Visual Studio Code instead and build via the command-line.
 ## Creating a local .NET for Android Workload
 
 The solution build puts the local Android library packages in
-`bin\$(Configuration)\dotnet\library-packs` and the workload manifest in
+`bin\$(Configuration)\lib\library-packs` and the workload manifest in
 `bin\$(Configuration)\lib\sdk-manifests`.
 
 Create a new project with `dotnet-local.cmd new android`:
@@ -87,8 +89,12 @@ Build the project:
     > dotnet-local.cmd build foo.csproj
 
 The `dotnet-local` script sets worktree-local workload overrides and forwards
-commands to the private SDK. It prefers Release whenever `bin\Release\dotnet\dotnet.exe`
-exists, otherwise Debug. `-c` only controls the forwarded build/test command.
+SDK commands through dotnetup using the repository root's SDK pin, while
+preserving the caller's directory and `global.json` test-runner settings.
+It defaults to Debug workload paths. Use `set CONFIGURATION=Release` in cmd
+or `$env:CONFIGURATION = 'Release'` in PowerShell to select Release packs;
+`-c Release` only controls the forwarded build/test command.
+Extracted distribution workloads are preferred over source-build packs when present.
 
 See the [One .NET Documentation](../../guides/OneDotNet.md) for further details.
 
@@ -96,21 +102,20 @@ See the [One .NET Documentation](../../guides/OneDotNet.md) for further details.
 
 .NET for Android workload packs can be built and packaged with:
 
-    dotnet pack Microsoft.Android.slnx
+    dotnetup dotnet pack Microsoft.Android.slnx
 
 Several `.nupkg` files will be output in `.\bin\Build$(Configuration)\nuget-unsigned`.
 Packing defaults to Release. Use `--no-build -c Debug` to package an existing
 Debug build without rebuilding it.
-Install and select the Release SDK first when packing Release.
 
 ## Building Unit Tests
 
-Once `dotnet build Microsoft.Android.slnx` has completed, the unit tests may
+Once `dotnetup dotnet build Microsoft.Android.slnx` has completed, the unit tests may
 be built with e.g.:
 
     dotnet-local.cmd build Microsoft.Android-Tests.slnx /restore /p:Configuration=Debug /bl:bin\TestDebug\msbuild-build-tests.binlog
 
-For Release tests, install and build the Release SDK first and pass `-c Release`.
+For Release tests, set `CONFIGURATION=Release` and pass `-c Release`.
 
 *Troubleshooting*: Ensure you check your .NET version (`dotnet --version`)
 and path for the proper version of `dotnet`.

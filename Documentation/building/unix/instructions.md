@@ -1,9 +1,10 @@
 # Building .NET for Android on Linux and macOS
 
 Building .NET for Android on Linux and macOS uses the .NET SDK and MSBuild.
-The existing SDK installer provisions the version from `eng/Versions.props`
-into `bin/Debug/dotnet`. SDK binaries, Android packs, and manifests stay inside
-each worktree.
+Install [dotnetup](https://learn.microsoft.com/dotnet/core/tools/dotnetup/getting-started)
+and put `dotnetup` on `PATH`. No shell-profile activation, SDK `PATH` changes,
+or global `DOTNET_ROOT` setting is required. SDK binaries are shared across
+worktrees; Android packs and manifests stay inside each worktree.
 
 # Building .NET for Android
 
@@ -19,14 +20,11 @@ each worktree.
 
  5. Install the pinned SDK:
 
-        bash eng/install-dotnet.sh
-        export PATH="$PWD/bin/Debug/dotnet:$PATH"
-
-    Keep the private SDK on `PATH` so nested build tools use the same SDK.
+        dotnetup sdk install
 
  6. Build the project:
 
-        dotnet build Microsoft.Android.slnx
+        dotnetup dotnet build Microsoft.Android.slnx
 
     The solution prepares build dependencies, initializes the
     `external/android-api-docs` submodule, builds the configured Android
@@ -38,31 +36,31 @@ each worktree.
 
     For a Release build:
 
-        CONFIGURATION=Release bash eng/install-dotnet.sh
-        export PATH="$PWD/bin/Release/dotnet:$PATH"
-        dotnet build Microsoft.Android.slnx -c Release
+        dotnetup dotnet build Microsoft.Android.slnx -c Release
 
-    Use `-bl` on `dotnet build` to capture a binary log.
+    Use `-bl` on `dotnetup dotnet build` to capture a binary log.
 
     Building the solution does not create distribution packages or run tests.
 
-To check the selected version, run `dotnet --version`.
-Use `dotnet build --help` for SDK command help.
+To check the selected version, run `dotnetup dotnet -- --version`.
+The separator also forwards help options: `dotnetup dotnet -- build --help`.
+See [SDK selection and CI](../../../eng/README.md#sdk-selection-and-ci) for
+dependency-update and CI setup details.
 
 # Cleaning build outputs
 
 Clean the selected build configuration with:
 
-    dotnet clean Microsoft.Android.slnx -c Debug
+    dotnetup dotnet clean Microsoft.Android.slnx -c Debug
 
 Use `-c Release` to clean Release outputs. Native cleanup does not require
-a configured CMake tree or Ninja. Avoid cleaning shared toolchain projects
-while another build is using them.
+a configured CMake tree or Ninja. Clean preserves shared .NET SDKs, the Android
+SDK/NDK, the JDK, and downloaded toolchain archives; it is not a full checkout reset.
 
 # Creating a local .NET for Android Workload
 
-`dotnet build Microsoft.Android.slnx` puts the local Android library packages in
-`bin/$(Configuration)/dotnet/library-packs` and the workload manifest in
+`dotnetup dotnet build Microsoft.Android.slnx` puts the local Android library packages in
+`bin/$(Configuration)/lib/library-packs` and the workload manifest in
 `bin/$(Configuration)/lib/sdk-manifests`.
 
 Create a new project with `./dotnet-local.sh new android`:
@@ -81,11 +79,14 @@ Build the project with:
     $ ./dotnet-local.sh build foo.csproj
 
 The `dotnet-local` script sets worktree-local workload overrides and forwards
-commands to the private SDK. It prefers Release whenever `bin/Release/dotnet/dotnet`
-exists, otherwise Debug. To target Debug explicitly when both exist, invoke
-`bin/Debug/dotnet/dotnet` with `DOTNETSDK_WORKLOAD_MANIFEST_ROOTS` set to
-`bin/Debug/lib/sdk-manifests` and `DOTNETSDK_WORKLOAD_PACK_ROOTS` to `bin/Debug/lib`
-(use absolute paths). `-c` only controls the forwarded build/test command.
+SDK commands through `dotnetup dotnet` using the repository root's SDK pin, while
+preserving the caller's directory and `global.json` test-runner settings.
+It defaults to Debug workload paths. Set `CONFIGURATION=Release` to select Release
+packs; `-c Release` only controls the forwarded build/test command.
+Extracted distribution workloads are preferred over source-build packs when present.
+Dependencies are restored through the NuGet cache and extracted locally.
+Build and packaging operations never install or remove workloads in the
+shared SDK.
 
 See the [One .NET Documentation](../../guides/OneDotNet.md) for further details.
 
@@ -93,17 +94,17 @@ See the [One .NET Documentation](../../guides/OneDotNet.md) for further details.
 
 Build and create the .NET for Android workload packages with:
 
-    dotnet pack Microsoft.Android.slnx
+    dotnetup dotnet pack Microsoft.Android.slnx
 
 Packing defaults to Release. Use `--no-build -c Debug` to package an existing
-Debug build without rebuilding it. Install and select the Release SDK as shown
-above before packing a Release build.
+Debug build without rebuilding it.
 
 Several `.nupkg` files will be output in `./bin/Build$(Configuration)/nuget-unsigned`.
 Packing creates the distribution artifacts; it does not install workloads.
-CI extracts these packages into the private SDK with the
-`ExtractWorkloadPacks` target for testing. A local solution build uses the
-source-build packages and manifest described above.
+CI extracts these packages into `bin/$(Configuration)/workload` for testing,
+separate from source-build packs in `bin/$(Configuration)/lib`.
+`dotnet-local` uses the extracted workload when present; rebuilding the solution
+switches back to source-build output.
 
 # Running Unit Tests
 
@@ -119,9 +120,9 @@ Run the host-side build tests with:
 
     ./dotnet-local.sh test --test-modules bin/TestDebug/net11.0/Xamarin.Android.Build.Tests.dll
 
-Standalone test projects can be run with `dotnet test --project <project>.csproj`.
+Standalone test projects can be run with `dotnetup dotnet test --project <project>.csproj`.
 
-All `.apk`-based (on-device) unit tests are run with `dotnet test`; see
+All `.apk`-based (on-device) unit tests are run with `dotnetup dotnet test`; see
 [Running On-Device Tests](#running-on-device-tests) below.
 
 
@@ -147,7 +148,7 @@ compile the fixtures.
 
 ## Running On-Device Tests
 
-The on-device test apps are ordinary `dotnet test` projects that run their
+The on-device test apps are ordinary `dotnetup dotnet test` projects that run their
 MSTest tests inside an Android instrumentation. Install the app, then run the
 tests against the attached device or emulator:
 
@@ -171,7 +172,7 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 
 ### Running Specific On-Device Tests
 
-`dotnet test` filtering options apply, for example:
+`dotnetup dotnet test` filtering options apply, for example:
 
     $ ../../../dotnet-local.sh test --project Mono.Android.NET-Tests.csproj --no-build \
         --filter-class "Xamarin.Android.RuntimeTests.JnienvTest"
@@ -256,7 +257,7 @@ GC workers. Restart the test process instead of retrying in the same process.
 The solution builds every configured `AndroidBuildApiLevel`. To build one
 binding assembly directly after building the solution, pass its API properties:
 
-    dotnet build src/Mono.Android/Mono.Android.csproj \
+    dotnetup dotnet build src/Mono.Android/Mono.Android.csproj \
         -p:AndroidApiLevel=37.1 -p:AndroidPlatformId=37.1 -p:AndroidFrameworkVersion=v17.1
 
 Use the matching values from `AndroidBuildApiLevel` in `Configuration.props`.
@@ -267,12 +268,12 @@ the default API configuration.
 
 # How do I rebuild native binaries?
 
-`dotnet build Microsoft.Android.slnx` invokes the CMake-backed native projects
+`dotnetup dotnet build Microsoft.Android.slnx` invokes the CMake-backed native projects
 for the configured ABIs and tracks native source changes. The CoreCLR and
 NativeAOT wrappers can also be built directly after preparation:
 
-    dotnet build src/native/native-clr.csproj
-    dotnet build src/native/native-nativeaot.csproj
+    dotnetup dotnet build src/native/native-clr.csproj
+    dotnetup dotnet build src/native/native-nativeaot.csproj
 
 Runtime and reference assemblies from `dotnet/runtime` are restored as NuGet
 dependencies; the old `external/mono` rebuild shortcuts no longer apply.
