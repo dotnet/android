@@ -273,10 +273,13 @@ namespace Xamarin.Android.Binder
 			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
 
+			if (opt.UsesListenableFuture || opt.UsesCompletableFuture)
+				JavaFuturesHelper.Generate (opt, gen_info);
+
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
-			if (opt.KotlinFunInterfaces.Count > 0)
-				KotlinFunInterfaceAdapter.Generate (opt, gen_info);
+			if (opt.FunctionalInterfaces.Count > 0)
+				FunctionalInterfaceAdapter.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 

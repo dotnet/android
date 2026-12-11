@@ -20,7 +20,7 @@ namespace generator.SourceWriters
 			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase flow && IsFlow (flow) &&
 			KotlinCoroutinesHelper.IsFlowSupported (opt);
 
-		static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
+		internal static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
 		{
 			if (property == null)
 				return method.IsOverride;
@@ -83,23 +83,7 @@ namespace generator.SourceWriters
 			var token = names ("cancellationToken");
 			var value = names ("__value");
 
-			if (selfType != null)
-				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
-			foreach (var p in method.Parameters) {
-				var type = opt.GetTypeReferenceName (p);
-				if (p.Symbol is ArraySymbol array && array.IsParams && type.StartsWith ("params ", System.StringComparison.Ordinal))
-					type = type.Substring ("params ".Length);
-				var parameter = new MethodParameterWriter (opt.GetSafeIdentifier (p.Name), new TypeReferenceWriter (type));
-				if (p.IsEnumified)
-					parameter.Attributes.Add (new GeneratedEnumAttr ());
-				if (p.Annotation != null)
-					parameter.Attributes.Add (new CustomAttr (p.Annotation));
-				Parameters.Add (parameter);
-			}
-			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
-
-			var target = selfType != null ? $"{self}." : "";
-			target += property != null ? property.AdjustedName : $"{method.AdjustedName} ({method.Parameters.GetCall (opt)})";
+			var target = AddParameters (this, method, opt, selfType, self, token, property);
 
 			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinFlowElementType, value, opt);
 			if (element.Type == null)
@@ -110,6 +94,29 @@ namespace generator.SourceWriters
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
 				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
+		}
+
+		// Adds the bound method's parameters and a trailing `CancellationToken` parameter.
+		// Returns the expression that calls the bound method or property.
+		internal static string AddParameters (MethodWriter writer, Method method, CodeGenerationOptions opt, string selfType, string self, string token, Property property)
+		{
+			if (selfType != null)
+				writer.Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
+			foreach (var p in method.Parameters) {
+				var type = opt.GetTypeReferenceName (p);
+				if (p.Symbol is ArraySymbol array && array.IsParams && type.StartsWith ("params ", System.StringComparison.Ordinal))
+					type = type.Substring ("params ".Length);
+				var parameter = new MethodParameterWriter (opt.GetSafeIdentifier (p.Name), new TypeReferenceWriter (type));
+				if (p.IsEnumified)
+					parameter.Attributes.Add (new GeneratedEnumAttr ());
+				if (p.Annotation != null)
+					parameter.Attributes.Add (new CustomAttr (p.Annotation));
+				writer.Parameters.Add (parameter);
+			}
+			writer.Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
+
+			var target = selfType != null ? $"{self}." : "";
+			return target + (property != null ? property.AdjustedName : $"{method.AdjustedName} ({method.Parameters.GetCall (opt)})");
 		}
 
 		public override void Write (CodeWriter writer)

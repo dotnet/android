@@ -2,21 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
+using Microsoft.Build.Framework;
 using Microsoft.Android.Build.Tasks;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
 using Xamarin.ProjectTools;
-using Microsoft.Build.Framework;
-using Microsoft.Build.Utilities;
-using Xamarin.Installer.Build.Tasks;
 
 namespace Xamarin.Android.Build.Tests
 {
@@ -284,253 +280,20 @@ namespace Xamarin.Android.Build.Tests
 			}
 		}
 
-		[TestMethod]
-		public void InstallAndroidDependenciesPassesPackagesToAndroidCli ()
-		{
-			var root = Path.Combine (Root, "temp", TestName);
-			if (Directory.Exists (root))
-				Directory.Delete (root, recursive: true);
-			Directory.CreateDirectory (root);
-
-			var cli = CreateCatalogCli (root, """
-				Available packages:
-				  platform-tools  38.0.0  Android SDK Platform-Tools
-				  platform-tools  37.0.10  Android SDK Platform-Tools
-				  platform-tools  37.0.3  Android SDK Platform-Tools
-				""");
-
-			var errors = new List<BuildErrorEventArgs> ();
-			var task = new InstallAndroidDependencies {
-				BuildEngine = new MockBuildEngine (Console.Out, errors, [], []),
-				AndroidSdkPath = Path.Combine (root, "sdk"),
-				AcceptAndroidSDKLicenses = true,
-				InstallJavaDependencies = false,
-				AndroidCliPath = cli,
-				JavaDependencies = [],
-				Dependencies = [
-					new TaskItem ("build-tools/37.0.0", new Dictionary<string, string> { { "Version", "37.0.0" } }),
-					new TaskItem ("platform-tools", new Dictionary<string, string> { { "Version", "37.0.3" } }),
-					new TaskItem ("ndk-bundle", new Dictionary<string, string> { { "Version", "27.2.12479018" } }),
-					new TaskItem ("platforms/android-37.0"),
-					new TaskItem ("cmdline-tools/latest", new Dictionary<string, string> { { "Version", "latest" } }),
-				],
-			};
-			Assert.IsTrue (task.Execute (), string.Join (Environment.NewLine, errors.Select (e => e.Message)));
-
-			var args = File.ReadAllText (Path.Combine (root, "args.txt")).Trim ();
-			Assert.Contains ($"--no-metrics --sdk={Path.Combine (root, "sdk")} sdk install", args);
-			Assert.EndsWith ("build-tools/37.0.0 platform-tools@37.0.10 ndk/27.2.12479018 platforms/android-37.0 cmdline-tools/latest", args);
-			Assert.EndsWith ("sdk list --all --all-versions platform-tools",
-				File.ReadAllText (Path.Combine (root, "list-args.txt")).Trim ());
-		}
-
-		[TestMethod]
-		[DataRow ("37.0", "37.0.3", "37.0.3", null, null, DisplayName = "PlatformToolsLatestAlreadyInstalled")]
-		[DataRow ("37.0", "37.0.1", "37.0.3", "platform-tools@37.0.3", null, DisplayName = "PlatformToolsRollsForwardWithinMajor")]
-		[DataRow ("37.0", "38.0.0", "37.0.3", null, null, DisplayName = "PlatformToolsNewerMajorInstalled")]
-		[DataRow ("37.0", "37.0.3-rc1", "37.0.3", "platform-tools@37.0.3", null, DisplayName = "PlatformToolsPreviewInstalled")]
-		[DataRow ("37.0", null, null, null, "XA5310", DisplayName = "PlatformToolsNoCompatibleVersion")]
-		[DataRow ("37.0", "37.0.3", null, null, "XA5310", DisplayName = "PlatformToolsInstalledButNotInCatalog")]
-		[DataRow ("37.5", null, "37.0.3", null, "XA5310", DisplayName = "PlatformToolsNoSufficientVersion")]
-		[DataRow ("38.0.0", null, "38.0.2", "platform-tools@38.0.2", null, DisplayName = "PlatformToolsRequestedMajor")]
-		[DataRow ("", null, "37.0.3", "platform-tools", null, DisplayName = "PlatformToolsUnversionedNotInstalled")]
-		[DataRow ("", "36.0.0", "37.0.3", null, null, DisplayName = "PlatformToolsUnversionedInstalled")]
-		[DataRow ("latest", null, "37.0.3", null, "XA5311", DisplayName = "PlatformToolsMalformedVersion")]
-		[DataRow ("37.0.3oops", null, "37.0.3", null, "XA5311", DisplayName = "PlatformToolsMalformedVersionSuffix")]
-		[DataRow ("37.0.3...", null, "37.0.3", null, "XA5311", DisplayName = "PlatformToolsMalformedVersionTrailingDots")]
-		public void PlatformToolsRollForward (string requested, string installed, string available, string expectedInstall, string expectedError)
-		{
-			var root = Path.Combine (Root, "temp", TestName);
-			if (Directory.Exists (root))
-				Directory.Delete (root, recursive: true);
-			Directory.CreateDirectory (root);
-			var sdkPath = Path.Combine (root, "sdk");
-			if (installed != null) {
-				var directory = Path.Combine (sdkPath, "platform-tools");
-				Directory.CreateDirectory (directory);
-				File.WriteAllText (Path.Combine (directory, "source.properties"), $"Pkg.Revision={installed}\n");
-			}
-			// The installed section is ignored: only versions available in the catalog can be selected.
-			var catalog = $"""
-				Installed packages:
-				  platform-tools  {installed ?? "unknown"}  Android SDK Platform-Tools
-				Available packages:
-				  platform-tools  38.0.0  Android SDK Platform-Tools
-				  platform-tools  {available ?? "37.1.0-rc1"}  Android SDK Platform-Tools
-				""";
-			var errors = new List<BuildErrorEventArgs> ();
-			var task = new InstallAndroidDependencies {
-				BuildEngine = new MockBuildEngine (Console.Out, errors, [], []),
-				AndroidSdkPath = sdkPath,
-				AcceptAndroidSDKLicenses = true,
-				InstallJavaDependencies = false,
-				AndroidCliPath = CreateCatalogCli (root, catalog),
-				JavaDependencies = [],
-				Dependencies = [new TaskItem ("platform-tools", new Dictionary<string, string> { { "Version", requested } })],
-			};
-			Assert.AreEqual (expectedError == null, task.Execute (), string.Join (Environment.NewLine, errors.Select (e => e.Message)));
-			if (expectedError != null) {
-				var error = errors.Single ();
-				Assert.AreEqual (expectedError, error.Code);
-				if (expectedError == "XA5310")
-					Assert.Contains ($"version {requested} or later in the supported {requested.Split ('.') [0]}.x", error.Message);
-				else
-					Assert.Contains ($"'{requested}'", error.Message);
-			}
-			var argsPath = Path.Combine (root, "args.txt");
-			Assert.AreEqual (expectedInstall != null, File.Exists (argsPath));
-			if (expectedInstall != null)
-				Assert.EndsWith ($"sdk install {expectedInstall}", File.ReadAllText (argsPath).Trim ());
-			// Unversioned or invalid requests never query the catalog.
-			Assert.AreEqual (requested.Length > 0 && expectedError != "XA5311", File.Exists (Path.Combine (root, "list-args.txt")));
-		}
-
-		[TestMethod]
-		[DataRow (false)]
-		[DataRow (true)]
-		public void PlatformToolsCatalogSelectsLatestStableVersion (bool pipes)
-		{
-			var catalog = """
-				Installed packages:
-				  platform-tools | 37.9.0 | Android SDK Platform-Tools
-				Available packages:
-				  platform-tools | 38.0.0 | Android SDK Platform-Tools
-				  platform-tools | 37.0.3 | Android SDK Platform-Tools
-				  platform-tools | 37.2.0 | Android SDK Platform-Tools
-				  platform-tools | 37.0.10 | Android SDK Platform-Tools
-				  platform-tools | 37.3.0-rc1 | Android SDK Platform-Tools
-				  platform-tools | invalid | Android SDK Platform-Tools
-				  build-tools/37.4.0 | 37.4.0 | Android SDK Build-Tools
-				""";
-			if (!pipes)
-				catalog = catalog.Replace (" | ", "  ");
-			Assert.AreEqual ("37.2.0", InstallAndroidDependencies.SelectPlatformToolsVersion (catalog, new Version (37, 0)));
-			Assert.AreEqual ("37.2.0", InstallAndroidDependencies.SelectPlatformToolsVersion (catalog, new Version (37, 2, 0)));
-			Assert.IsNull (InstallAndroidDependencies.SelectPlatformToolsVersion (catalog, new Version (37, 2, 1)));
-		}
-
-		[TestMethod]
-		public void PlatformToolsCatalogFailureStopsInstallation ()
-		{
-			var root = Path.Combine (Root, "temp", TestName);
-			if (Directory.Exists (root))
-				Directory.Delete (root, recursive: true);
-			Directory.CreateDirectory (root);
-			var errors = new List<BuildErrorEventArgs> ();
-			var task = new InstallAndroidDependencies {
-				BuildEngine = new MockBuildEngine (Console.Out, errors, [], []),
-				AndroidSdkPath = Path.Combine (root, "sdk"),
-				AcceptAndroidSDKLicenses = true,
-				InstallJavaDependencies = false,
-				AndroidCliPath = CreateCatalogCli (root, "Available packages:\n  platform-tools  37.0.3  Android SDK Platform-Tools", listExitCode: 7),
-				JavaDependencies = [],
-				Dependencies = [new TaskItem ("platform-tools", new Dictionary<string, string> { { "Version", "37.0" } })],
-			};
-			Assert.IsFalse (task.Execute ());
-			Assert.AreEqual ("XA5309", errors.Single ().Code);
-			Assert.Contains ("7", errors.Single ().Message);
-			Assert.Contains ("catalog failed", errors.Single ().Message);
-			Assert.Contains ("Available packages:", errors.Single ().Message);
-			Assert.IsFalse (File.Exists (Path.Combine (root, "args.txt")));
-		}
-
-		[TestMethod]
-		[DataRow ("37.0.3", true, DisplayName = "PlatformToolsInstalledWithoutLicenses")]
-		[DataRow ("37.0.1", false, DisplayName = "PlatformToolsUpgradeRequiresLicenses")]
-		public void PlatformToolsLicenses (string installed, bool expectedSuccess)
-		{
-			var root = Path.Combine (Root, "temp", TestName);
-			if (Directory.Exists (root))
-				Directory.Delete (root, recursive: true);
-			var sdkPath = Path.Combine (root, "sdk");
-			var directory = Path.Combine (sdkPath, "platform-tools");
-			Directory.CreateDirectory (directory);
-			File.WriteAllText (Path.Combine (directory, "source.properties"), $"Pkg.Revision={installed}\n");
-			var errors = new List<BuildErrorEventArgs> ();
-			var task = new InstallAndroidDependencies {
-				BuildEngine = new MockBuildEngine (Console.Out, errors, [], []),
-				AndroidSdkPath = sdkPath,
-				AcceptAndroidSDKLicenses = false,
-				InstallJavaDependencies = false,
-				AndroidCliPath = CreateCatalogCli (root, "Available packages:\n  platform-tools  37.0.3  Android SDK Platform-Tools"),
-				JavaDependencies = [],
-				Dependencies = [new TaskItem ("platform-tools", new Dictionary<string, string> { { "Version", "37.0" } })],
-			};
-			Assert.AreEqual (expectedSuccess, task.Execute (), string.Join (Environment.NewLine, errors.Select (e => e.Message)));
-			if (!expectedSuccess)
-				Assert.Contains ("AcceptAndroidSDKLicenses", errors.Single ().Message);
-			Assert.IsFalse (File.Exists (Path.Combine (root, "args.txt")));
-		}
-
-		static string CreateCatalogCli (string root, string catalog, int listExitCode = 0)
-		{
-			File.WriteAllText (Path.Combine (root, "catalog.txt"), catalog);
-			string cli;
-			if (OperatingSystem.IsWindows ()) {
-				cli = Path.Combine (root, "android.cmd");
-				File.WriteAllText (cli, $"""
-					@echo off
-					rem cmd.exe splits --sdk=PATH at '=', so search for the "list" token instead of using a fixed position.
-					echo %* | findstr /c:" list " >nul
-					if not errorlevel 1 (
-					  echo %* > "%~dp0list-args.txt"
-					  type "%~dp0catalog.txt"
-					  echo catalog failed 1>&2
-					  exit /b {listExitCode}
-					)
-					echo %* > "%~dp0args.txt"
-					""" + "\r\n");
-			} else {
-				cli = Path.Combine (root, "android");
-				File.WriteAllText (cli, $$"""
-					#!/bin/sh
-					case " $* " in
-					*" list "*)
-					  echo "$@" > "$(dirname "$0")/list-args.txt"
-					  cat "$(dirname "$0")/catalog.txt"
-					  echo "catalog failed" >&2
-					  exit {{listExitCode}}
-					  ;;
-					esac
-					echo "$@" > "$(dirname "$0")/args.txt"
-					""" + "\n");
-				File.SetUnixFileMode (cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-			}
-			return cli;
-		}
-
-		[TestMethod]
-		public async System.Threading.Tasks.Task UnknownJdkVersionIsNotValid ()
-		{
-			// aka.ms sends an unknown link to an HTML page on bing.com with status 200.
-			using (var client = new HttpClient (new HtmlHandler ())) {
-				var archive = await new JavaDependencyInstaller ().GetFirstValidJdkArchiveWithVersion (client, "21.0.99", CancellationToken.None);
-				Assert.IsNull (archive);
-			}
-		}
-
-		sealed class HtmlHandler : HttpMessageHandler
-		{
-			protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync (HttpRequestMessage request, CancellationToken cancellationToken) =>
-				System.Threading.Tasks.Task.FromResult (new HttpResponseMessage (HttpStatusCode.OK) {
-					Content = new StringContent ("<html></html>", Encoding.UTF8, "text/html"),
-				});
-		}
-
 		static readonly XNamespace MSBuildXmlns = "http://schemas.microsoft.com/developer/msbuild/2003";
-
-		static string GetExpectedBuildToolsVersion ()
-		{
-			return XABuildConfig.AndroidSdkBuildToolsVersion;
-		}
 
 		static string GetExpectedCommandLineToolsVersion ()
 		{
-			string propsPath = Path.Combine (AppContext.BaseDirectory, "Xamarin.Installer.Common.props");
+			string propsPath = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Installer.Build.Tasks", "Xamarin.Installer.Common.props");
 			var doc = XDocument.Load (propsPath);
 			string version = doc.Descendants (MSBuildXmlns + "AndroidCommandLineToolsVersion").FirstOrDefault ()?.Value?.Trim () ?? "";
 			Assert.IsFalse (string.IsNullOrEmpty (version), $"AndroidCommandLineToolsVersion was not found in '{propsPath}'.");
 			return version;
+		}
+
+		static string GetExpectedBuildToolsVersion ()
+		{
+			return XABuildConfig.AndroidSdkBuildToolsVersion;
 		}
 	}
 }

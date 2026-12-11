@@ -19,6 +19,31 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow ("bin")]
+		[DataRow ("")]
+		public void GetExtraPackagesUsesProjectDirectory (string manifestDirectory)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			try {
+				foreach (var importsDirectory in new [] { "imports", "library_project_imports" }) {
+					var manifestPath = Path.Combine (directory, "obj", "__library_projects__", "Library", importsDirectory, manifestDirectory);
+					Directory.CreateDirectory (manifestPath);
+					File.WriteAllText (Path.Combine (manifestPath, "AndroidManifest.xml"), "<manifest package=\"com.example.library\" />");
+				}
+				var task = new GetExtraPackages {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					IntermediateOutputPath = "obj",
+					LibraryProjectImportsDirectoryName = "imports",
+				};
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual ("com.example.library", task.ExtraPackages);
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("activity", ".First")]
 		[DataRow ("activity-alias", ".First")]
 		[DataRow ("service", null)]
@@ -160,7 +185,6 @@ namespace Xamarin.Android.Build.Tests
 				"Microsoft.Android.Build.BaseTasks.dll",
 				"Xamarin.Android.Build.Tasks.dll",
 				"Xamarin.Android.Build.Debugging.Tasks.dll",
-				"Xamarin.Installer.Build.Tasks.dll",
 				Path.Combine ("net", "Microsoft.Android.Build.Tasks.dll"),
 			];
 			using var resolver = new DefaultAssemblyResolver ();

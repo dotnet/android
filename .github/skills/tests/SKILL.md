@@ -67,7 +67,7 @@ Escalate only when the change or focused results require it.
 | `src/Xamarin.Android.Build.Tasks` | Focused `Xamarin.Android.Build.Tests.dll` filters on the local SDK; `MSBuildDeviceIntegration.dll` only if install/deploy/run changes |
 | `src/Mono.Android`, core `src/Java.Interop`, `src/native`, typemaps, hosting | `Mono.Android.NET-Tests` on device for each affected runtime |
 | Code reached by reflection or other trimming/AOT-sensitive paths | Add or run a `TrimmingTests.dll` case (CoreCLR full trimming and NativeAOT) |
-| `Makefile`, `build-tools/`, `eng/`, CI YAML | Run the affected entry point or pipeline command locally |
+| `Microsoft.Android.slnx`, `before.Microsoft.Android.sln.targets`, `after.Microsoft.Android.sln.targets`, `build-tools/`, `eng/`, CI YAML | Run the affected entry point or pipeline command locally |
 
 ## Running tests
 

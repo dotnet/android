@@ -256,6 +256,10 @@
         href: messages/xa1011.md
       - name: XA1014
         href: messages/xa1014.md
+      - name: XA1018
+        href: messages/xa1018.md
+      - name: XA1022
+        href: messages/xa1022.md
       - name: XA1023
         href: messages/xa1023.md
       - name: XA1025
@@ -306,6 +310,8 @@
         href: messages/xa3007.md
       - name: XA3008
         href: messages/xa3008.md
+      - name: XA3009
+        href: messages/xa3009.md
     - name: "XA4xxx: Code generation"
       items:
       - name: "XA4xxx: Code generation"

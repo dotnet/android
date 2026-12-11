@@ -36,8 +36,9 @@ before you start. Example migrations: #13802 (in-memory tasks), #13587
 6. Do not change task parameters, outputs, messages, or the `.targets` files.
 
 The `Microsoft.Build.TaskAuthoring.Analyzer` reports unsafe calls in a
-marked task as build errors. Build the local SDK with `make prepare &&
-make leeroy` so all task assemblies are current, then run the task's existing
+marked task as build errors. Build the local SDK with
+`dotnet build Microsoft.Android.slnx` (after the SDK setup in Phase 4) so all
+task assemblies are current, then run the task's existing
 unit tests and `MultiThreadedMigrationTests` (in
 `src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Tasks/`).
 

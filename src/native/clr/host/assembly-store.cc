@@ -158,25 +158,12 @@ auto AssemblyStore::get_assembly_data (AssemblyStoreSingleAssemblyRuntimeData &e
 	{
 		log_debugf (LOG_ASSEMBLY, "Assembly '%.*s' is not compressed in the assembly store", static_cast<int>(name.length ()), name.data ());
 
-		// Currently, MAUI crashes when we return a pointer to read-only data, so we must copy
-		// the assembly data to a read-write area. Cache it even when the binder rejects the
-		// requested identity, so subsequent probes reuse the same process-lifetime image.
-		uint8_t *rw_pointer = __atomic_load_n (&e.writable_image_data, __ATOMIC_ACQUIRE);
-		if (rw_pointer == nullptr) {
-			lock_guard copy_lock (assembly_data_mutex);
-			rw_pointer = __atomic_load_n (&e.writable_image_data, __ATOMIC_ACQUIRE);
-			if (rw_pointer == nullptr) {
-				log_debugf (LOG_ASSEMBLY, "Copying assembly data to an r/w memory area");
-				rw_pointer = static_cast<uint8_t*>(malloc (e.descriptor->data_size));
-				if (rw_pointer == nullptr) [[unlikely]] {
-					Helpers::abort_application (LOG_ASSEMBLY, "Unable to allocate writable assembly data");
-				}
-				memcpy (rw_pointer, e.image_data, e.descriptor->data_size);
-				__atomic_store_n (&e.writable_image_data, rw_pointer, __ATOMIC_RELEASE);
-			}
-		}
-
-		set_assembly_data_and_size (rw_pointer, e.descriptor->data_size, assembly_data, assembly_data_size);
+		// The image is used in place, from the read-only store mapping, which lives as long as the
+		// process. CoreCLR does not write to externally provided images: it uses images without
+		// native code as they are, and copies the ones with ReadyToRun code or writable sections
+		// before applying relocations (`PEImageLayout::LoadConverted`). The store generator aligns
+		// each image to 16 bytes, which CoreCLR needs to use an image in place.
+		set_assembly_data_and_size (const_cast<uint8_t*>(e.image_data), e.descriptor->data_size, assembly_data, assembly_data_size);
 	}
 
 	return {assembly_data, assembly_data_size};
@@ -311,7 +298,7 @@ void AssemblyStore::configure_from_payload (const void *payload_start, const cha
 		names_cursor += name_length;
 	}
 
-	// Free only the metadata: CoreCLR can still hold the cached writable images.
+	// Free only the metadata: CoreCLR can still hold images from the previous mapping.
 	std::free (runtime_assemblies);
 	size_t runtime_size = Helpers::multiply_with_overflow_check<size_t> (header->entry_count, sizeof (AssemblyStoreSingleAssemblyRuntimeData));
 	runtime_assemblies = runtime_size == 0 ? nullptr :

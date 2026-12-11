@@ -61,6 +61,9 @@ native runtimes. Projects get it through the Microsoft.Android NuGet.
       <_AndroidRuntimeAbi Include="@(AndroidSupportedTargetJitAbi)" Condition=" '%(AndroidSupportedTargetJitAbi.SupportNativeAOT)' == 'true' " AndroidRuntime="NativeAOT" RuntimeFlavorDirName="$(_NativeAotRuntimeFlavorDirName)" />
       <_AndroidNativeRuntimeFile Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\libnet-android.debug.so')"            Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'CoreCLR' " />
       <_AndroidNativeRuntimeFile Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\libnet-android.release.so')"          Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'CoreCLR' " />
+      <!-- The pack SDK puts .dbg files in the symbols package; app builds need these files in the SDK package. -->
+      <_AndroidNativeHostSymbols Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\symbols\libnet-android.debug.so.debug')"   Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'CoreCLR' " />
+      <_AndroidNativeHostSymbols Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\symbols\libnet-android.release.so.debug')" Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'CoreCLR' " />
       <_AndroidNativeRuntimeFile Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\libnaot-android.debug-static-debug.a')"     Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'NativeAOT' " />
       <_AndroidNativeRuntimeFile Include="@(_AndroidRuntimeAbi->'$(NativeRuntimeOutputRootDir)%(RuntimeFlavorDirName)\%(AndroidRID)\libnaot-android.release-static-release.a')" Condition=" '%(_AndroidRuntimeAbi.AndroidRuntime)' == 'NativeAOT' " />
       <!-- System library stubs and toolchain libraries, used by both runtimes for native linking -->
@@ -96,6 +99,7 @@ native runtimes. Projects get it through the Microsoft.Android NuGet.
       <FilesToPackage Include="$(IntermediateOutputPath)buildTransitive\$(PackageId).props" TargetPath="buildTransitive" />
       <FilesToPackage Include="$(MicrosoftAndroidSdkAnalysisOutDir)Microsoft.Android.Sdk.Analysis.dll" TargetPath="analyzers\dotnet\cs" />
       <FilesToPackage Include="@(_AndroidNativeRuntimeFile)" Condition=" Exists('%(_AndroidNativeRuntimeFile.Identity)') " TargetPath="native\%(_AndroidNativeRuntimeFile.AndroidRuntime)\%(_AndroidNativeRuntimeFile.AndroidRID)" />
+      <FilesToPackage Include="@(_AndroidNativeHostSymbols)" Condition=" Exists('%(_AndroidNativeHostSymbols.Identity)') " TargetPath="native\CoreCLR\%(_AndroidNativeHostSymbols.AndroidRID)\symbols" />
       <FilesToPackage Include="@(_AndroidNativeSharedFile)" TargetPath="native\%(_AndroidNativeSharedFile.AndroidRID)" />
       <FilesToPackage Include="@(_AndroidNativeAotRuntimeAssembly)" TargetPath="native\NativeAOT\managed" />
       <FilesToPackage Include="@(_AndroidNativeAotRuntimeAssembly->'%(RelativeDir)%(Filename).pdb')" TargetPath="..\native\NativeAOT\managed" IsSymbolFile="true" />

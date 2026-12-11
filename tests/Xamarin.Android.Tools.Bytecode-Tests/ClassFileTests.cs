@@ -17,6 +17,27 @@ namespace Xamarin.Android.Tools.BytecodeTests {
 			Assert.ThrowsExactly<ArgumentNullException> (() => new ClassFile (null));
 		}
 
+#nullable enable
+		[TestMethod]
+		[DataRow (4, ConstantPoolItemType.Dynamic)]
+		[DataRow (5, ConstantPoolItemType.Package)]
+		public void ConstantPool_PreservesDynamicAndPackageTags (int index, ConstantPoolItemType expectedType)
+		{
+			using var stream = new MemoryStream (new byte [] {
+				0, 6,
+				1, 0, 1, (byte) 'p',
+				1, 0, 1, (byte) 'I',
+				12, 0, 1, 0, 2,
+				17, 0, 0, 0, 3,
+				20, 0, 1,
+			});
+			var pool = new ConstantPool (stream);
+
+			Assert.AreEqual (expectedType, pool [index].Type);
+			Assert.AreEqual (stream.Length, stream.Position);
+		}
+#nullable restore
+
 		[TestMethod]
 		public void ModifiedUtf8_DecodesUtf16CodeUnits ()
 		{
