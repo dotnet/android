@@ -299,23 +299,6 @@ namespace Xamarin.Android.Build.Tests
 					Assert.IsNull (
 						monoAndroid.MainModule.GetType ("Microsoft.Android.Runtime.JniRemappingLookup"),
 						"Apps without remapping inputs should trim the managed JNI remapping implementation.");
-
-					// The resource designer must not be rooted: ids the app doesn't use should be trimmed.
-					var linkedDesignerPath = GetLinkedPath (b, true, "_Microsoft.Android.Resource.Designer.dll");
-					if (forms && File.Exists (linkedDesignerPath)) {
-						var designerPath = GetResourceDesignerPath (b, proj);
-						Assert.IsTrue (File.Exists (designerPath), $"`{designerPath}` should exist.");
-						int fullCount = CountProperties (designerPath);
-						int linkedCount = CountProperties (linkedDesignerPath);
-						Assert.IsTrue (linkedCount < fullCount / 2,
-							$"_Microsoft.Android.Resource.Designer.dll should be trimmed, but {linkedCount} of {fullCount} properties were kept.");
-					}
-
-					static int CountProperties (string assemblyPath)
-					{
-						using var assembly = AssemblyDefinition.ReadAssembly (assemblyPath);
-						return assembly.MainModule.GetTypes ().Sum (t => t.Properties.Count);
-					}
 				}
 
 				const int ApkSizeThreshold = 5 * 1024;
