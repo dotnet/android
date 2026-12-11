@@ -37,6 +37,13 @@ namespace Xamarin.ProjectTools
 			var ridsPropValue = project.GetProperty (KnownProperties.RuntimeIdentifiers);
 
 			if (string.IsNullOrEmpty (ridsPropValue)) {
+				var rid = project.GetProperty (KnownProperties.RuntimeIdentifier);
+				if (!string.IsNullOrEmpty (rid)) {
+					return new HashSet<string> (StringComparer.OrdinalIgnoreCase) { rid };
+				}
+				if (project is XamarinAndroidApplicationProject app && !app.UseSdkDefaultRuntimeIdentifiers) {
+					return new HashSet<string> (StringComparer.OrdinalIgnoreCase) { XamarinAndroidApplicationProject.DefaultRuntimeIdentifier };
+				}
 				return new HashSet<string> () { "android-arm64", "android-x64", };
 			}
 

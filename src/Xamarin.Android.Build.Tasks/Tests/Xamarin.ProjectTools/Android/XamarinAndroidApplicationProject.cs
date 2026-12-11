@@ -84,6 +84,11 @@ namespace Xamarin.ProjectTools
 				SetProperty ("AdbTarget", adbTarget);
 			SupportedOSPlatformVersion = "24.0";
 
+			// Build one RID by default instead of the SDK's two, halving per-RID work (trimming, ReadyToRun, ILC).
+			// Added last so explicit $(RuntimeIdentifier) or $(RuntimeIdentifiers) values, including global ones, win.
+			PropertyGroups.Add (new PropertyGroup ($"'$({KnownProperties.RuntimeIdentifier})' == '' and '$({KnownProperties.RuntimeIdentifiers})' == ''", defaultRuntimeIdentifiers));
+			UseSdkDefaultRuntimeIdentifiers = false;
+
 			AndroidManifest = default_android_manifest;
 			LayoutMain = default_layout_main;
 			StringsXml = default_strings_xml;
@@ -97,6 +102,27 @@ namespace Xamarin.ProjectTools
 			AndroidResources.Add (new AndroidItem.AndroidResource ("Resources\\values\\Strings.xml") { TextContent = () => StringsXml.Replace ("${PROJECT_NAME}", ProjectName) });
 
 			Sources.Add (new BuildItem.Source (() => "MainActivity" + Language.DefaultExtension) { TextContent = () => ProcessSourceTemplate (MainActivity ?? DefaultMainActivity) });
+		}
+
+		/// <summary>
+		/// The runtime identifier built when a test sets neither $(RuntimeIdentifier) nor $(RuntimeIdentifiers).
+		/// Device tests set this to the attached device's ABI so the APK installs.
+		/// </summary>
+		public static string DefaultRuntimeIdentifier { get; set; } = "android-arm64";
+
+		readonly List<Property> defaultRuntimeIdentifiers = new List<Property> ();
+
+		/// <summary>
+		/// When true, no runtime identifier is set by default and the SDK's default $(RuntimeIdentifiers) apply.
+		/// Defaults to false, which builds only <see cref="DefaultRuntimeIdentifier"/>.
+		/// </summary>
+		public bool UseSdkDefaultRuntimeIdentifiers {
+			get => defaultRuntimeIdentifiers.Count == 0;
+			set {
+				defaultRuntimeIdentifiers.Clear ();
+				if (!value)
+					defaultRuntimeIdentifiers.Add (new Property (null, KnownProperties.RuntimeIdentifiers, () => DefaultRuntimeIdentifier));
+			}
 		}
 
 		// it is exposed as public because we may want to slightly modify this.

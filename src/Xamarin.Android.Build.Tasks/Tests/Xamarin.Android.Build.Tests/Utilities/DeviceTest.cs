@@ -167,6 +167,8 @@ namespace Xamarin.Android.Build.Tests
 				} catch (Exception ex) {
 					Console.Error.WriteLine ("Failed to determine whether there is Android target emulator or not: " + ex);
 				}
+				if (!string.IsNullOrEmpty (DeviceAbi))
+					XamarinAndroidApplicationProject.DefaultRuntimeIdentifier = AbiUtils.AbiToRuntimeIdentifier (DeviceAbi);
 				SetAdbLogcatBufferSize (128);
 				CreateGuestUser (GuestUserName);
 				return;

@@ -1240,8 +1240,7 @@ namespace Lib1 {
 			};
 			appProj.SetRuntime (runtime);
 			appProj.SetProperty ("AndroidUseDesignerAssembly", useDesignerAssembly.ToString ());
-			// Resource incrementality is RID- and ReadyToRun-independent; avoid per-RID crossgen on every app build.
-			appProj.SetRuntimeIdentifiers (["arm64-v8a"]);
+			// Resource incrementality is ReadyToRun-independent; avoid crossgen on every app build.
 			appProj.SetProperty ("PublishReadyToRun", "false");
 			using (var libBuilder = CreateDllBuilder (Path.Combine (path, libProj.ProjectName), false, false)) {
 				Assert.IsTrue (libBuilder.Build (libProj), "Library project should have built");

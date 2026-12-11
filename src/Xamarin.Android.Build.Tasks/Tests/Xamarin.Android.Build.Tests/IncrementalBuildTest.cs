@@ -424,7 +424,7 @@ namespace Xamarin.Android.Build.Tests
 		void AssertJniRemappingCounts (XamarinAndroidApplicationProject proj, ProjectBuilder builder, uint expectedTypeCount, uint expectedMethodCount)
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string remapPath = Path.Combine (objDirPath, "binary-blobs", abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (remapPath));
 				byte [] elf = File.ReadAllBytes (remapPath);
@@ -592,7 +592,7 @@ namespace Xamarin.Android.Build.Tests
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "binary-blobs");
 			var timestamps = new Dictionary<string, DateTime> (StringComparer.Ordinal);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string path = Path.Combine (objDirPath, abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (path));
 				timestamps.Add (path, File.GetLastWriteTimeUtc (path));
@@ -836,7 +836,6 @@ namespace Xamarin.Android.Build.Tests
 				};
 
 				app1.SetRuntime (runtime);
-				app1.SetRuntimeIdentifiers (["arm64-v8a"]);
 				sb.Projects.Add (app1);
 			}
 			sb.BuildingInsideVisualStudio = false;
