@@ -130,7 +130,8 @@ gradle.beforeProject {
 					!name.startsWith("org.jetbrains.kotlin.gradle.plugin.KotlinBaseApiPlugin")
 			}
 			val hasProjectDependencies = runtime.allDependencies.any { it is ProjectDependency }
-			val assemble = !resolve || hasConfiguredSources || hasNonAndroidPlugins || hasProjectDependencies
+			val hasFileDependencies = runtime.allDependencies.any { it !is ModuleDependency && it !is ProjectDependency }
+			val assemble = !resolve || hasConfiguredSources || hasNonAndroidPlugins || hasProjectDependencies || hasFileDependencies
 			val artifacts = runtime.incoming.artifactView { lenient(false) }.artifacts
 			val content = if (!resolve) target.providers.provider { """{"schemaVersion":1,"outputs":[]}""" }
 			else artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->

@@ -130,8 +130,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					}
 					if (ResolveDuplicate (artifact, ref bind, existing, libraries, removed)) {
 						if (existing.TryGetValue (GetArtifactIdentity (artifact), out var supplied)) {
-							bool payload = supplied.IsNuGet || (supplied.IsLibrary &&
-								!string.Equals (supplied.Item.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase));
+							bool payload = supplied.IsNuGet || (supplied.IsLibrary && (!string.Equals (supplied.Item.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase) || supplied.IsProjectReferencePayload));
 							if (payload) {
 								dependencies.Remove (identity);
 							} else {
@@ -339,7 +338,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		string identity = Convert.ToHexString (SHA256.HashData (Encoding.UTF8.GetBytes (packageId))).Substring (0, 12).ToLowerInvariant ();
 		var gradle = new StringBuilder ("plugins { id(\"com.android.library\") }\n\ndependencies {\n");
 		foreach (var artifact in artifacts) {
-			gradle.Append ("\timplementation(\"").Append (EscapeKotlin (artifact.VersionedArtifactString)).Append ("\")\n");
+			gradle.Append ("\timplementation(\"").Append (EscapeKotlin (artifact.VersionedArtifactString)).Append ("\") { isTransitive = false }\n");
 		}
 		gradle.Append ("}\n");
 		Files.CopyIfStringChanged (gradle.ToString (), TaskEnvironment.GetAbsolutePath (script));
@@ -384,7 +383,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		public bool IsNuGet { get; } = isNuGet;
 		public bool Added { get; set; } = added;
 		public bool Binds => !string.Equals (Item.GetMetadata ("Bind"), "false", StringComparison.OrdinalIgnoreCase);
-		public bool BindingOnly => string.Equals (Item.GetMetadata ("_AndroidGradleBindingOnly"), "true", StringComparison.OrdinalIgnoreCase);
+		public bool IsProjectReferencePayload => string.Equals (Item.GetMetadata ("_AndroidGradleDependency"), "ProjectReference", StringComparison.OrdinalIgnoreCase);
+		public bool BindingOnly => !IsProjectReferencePayload && string.Equals (Item.GetMetadata ("_AndroidGradleBindingOnly"), "true", StringComparison.OrdinalIgnoreCase);
 	}
 
 	sealed record GradleOutput (string Path, string Kind, string Origin = "project", bool? Bind = null, Artifact? Artifact = null);

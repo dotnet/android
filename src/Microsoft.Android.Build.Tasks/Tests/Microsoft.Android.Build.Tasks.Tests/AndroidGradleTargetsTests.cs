@@ -93,6 +93,9 @@ public class AndroidGradleTargetsTests : BaseTest
 				} else {
 					Assert.DoesNotContain ("example:dependency:", script, "A packaged Java payload must not be restored a second time.");
 				}
+				Assert.IsTrue (script.Split ('\n').Where (line => line.Contains ("implementation(", StringComparison.Ordinal))
+					.All (line => line.Contains ("isTransitive = false", StringComparison.Ordinal)),
+					"Each flattened dependency must keep Gradle from resolving its transitive dependencies again.");
 				Assert.DoesNotContain (directory, script);
 				var packedTargets = XDocument.Load (packageFiles.Single (p => p.ItemSpec.EndsWith (".targets", StringComparison.Ordinal)).ItemSpec);
 				var packedProject = packedTargets.Descendants ("AndroidGradleProject").First ();
@@ -206,6 +209,47 @@ public class AndroidGradleTargetsTests : BaseTest
 			task.ExistingAndroidLibraries = [nugetLibrary];
 			Assert.IsTrue (task.RunTask ());
 			Assert.IsEmpty (task.AndroidLibraries ?? [], "An existing NuGet Java payload takes priority over a binding-only package marker.");
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void GradleProjectReferencePayloadWinsOverOlderDependency ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		try {
+			Directory.CreateDirectory (directory);
+			string gradleJar = Path.Combine (directory, "gradle.jar");
+			string projectReferenceJar = Path.Combine (directory, "project-reference.jar");
+			File.WriteAllText (gradleJar, "");
+			File.WriteAllText (projectReferenceJar, "");
+			string output = Path.Combine (directory, "output");
+			Directory.CreateDirectory (output);
+			File.WriteAllText (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { path = gradleJar, kind = "jar", origin = "dependency", bind = false, javaArtifact = "example:dependency:1.0" } },
+			}));
+			var project = new TaskItem ("build.gradle.kts");
+			project.SetMetadata ("OutputPath", output);
+			var existing = new TaskItem (projectReferenceJar);
+			existing.SetMetadata ("JavaArtifact", "example:dependency:1.1");
+			existing.SetMetadata ("Bind", "false");
+			existing.SetMetadata ("Pack", "false");
+			existing.SetMetadata ("_AndroidGradleDependency", "ProjectReference");
+			existing.SetMetadata ("_AndroidGradleBindingOnly", "true");
+			var engine = new MockBuildEngine (Console.Out, [], [], []);
+			var task = new ResolveAndroidGradleOutputs {
+				BuildEngine = engine,
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+				Projects = [project],
+				ExistingAndroidLibraries = [existing],
+			};
+
+			Assert.IsTrue (task.RunTask ());
+			Assert.IsEmpty (task.AndroidLibraries ?? [], "Do not add an older Gradle payload alongside the project-reference payload.");
+			Assert.IsEmpty (engine.Errors);
+			Assert.IsEmpty (engine.Warnings);
 		} finally {
 			Directory.Delete (directory, recursive: true);
 		}
