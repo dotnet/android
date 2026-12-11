@@ -7,6 +7,8 @@ description: >-
 
 # Finish a change
 
+Before the first remote write in this workflow—including `gh stack sync`, `git push`, or opening the PR—check for an earlier instruction that prohibits push or PR. If one exists, use `ask_user` once, quote it, and ask for clear permission for the prohibited action(s). Proceed only after a clear yes. If `ask_user` is unavailable or the answer is no or unclear, stop before remote writes and report the actual worktree/commit state. This permission does not replace separate confirmation before rewriting branches already on `origin`.
+
 For stacked PRs, use the `gh-stack` skill to manage the stack as a whole; its sync and push commands act on all active branches. If a lower PR merged or was squashed, sync/rebase the remaining layers before starting this workflow; otherwise diffs and squashes can include lower-layer commits. Sync needs a clean worktree and may rewrite and push branches. If the worktree is dirty or branches are already on `origin`, stop and ask before syncing. After sync, update submodules and verify `git status --short -- external` is empty.
 
 Do these steps in order. Set `<base-ref>` before using it: for a single PR or the bottom layer of a stack, set it to `<base-remote>/<base>`; for an upper stack layer, set it to its local parent branch. For a single PR or the bottom stack layer, use the PR's base branch (`<base>`) and a remote for the base repository (`<base-remote>`), which may differ from push remote `origin` for a fork. Verify that remote points to the base repository, then fetch with an explicit refspec: `git fetch <base-remote> "+refs/heads/<base>:refs/remotes/<base-remote>/<base>"`. For an upper stack layer, do not use trunk or a stale remote-tracking parent. Work on the full change, including uncommitted and untracked files: `git status`, then check submodules before staging. If `git status` shows changes that are not part of the task, ask before you stage them.
@@ -40,7 +42,7 @@ Always do this step, also for small changes. Run the `task` tool with `agent_typ
 
 ## 5. Squash and push
 
-Before this step, check the session for an earlier instruction that prohibits push or PR (for example, "Do not push, do not open a PR"). If one exists, use `ask_user` once: quote that instruction and ask for explicit permission to push and open the PR. Do steps 5–6 only after a clear yes. If `ask_user` is unavailable or the answer is no or unclear, stop without publishing and report the actual worktree/commit state; do not claim the change is committed locally unless it is. Do not stop without asking when `ask_user` is available.
+Apply the permission check at the start of this skill before any sync that can push, and before the push and PR steps here. A clear yes does not replace the separate confirmation required before rewriting branches already on `origin`.
 
 Never use `git commit --amend`. If the branch is already on `origin`, ask before you squash; if the user says no, add a new commit and `git push`.
 
