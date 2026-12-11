@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Xml.Linq;
@@ -208,6 +209,8 @@ public abstract class MSTestInstrumentation : Instrumentation
 			status.PutString (InstrumentationProtocol.KeyClass, method is null ? "" : $"{method.Namespace}.{method.TypeName}");
 			if (outcome is not null)
 				status.PutString (InstrumentationProtocol.KeyOutcome, outcome);
+			if (outcome is not null && node.Properties.SingleOrDefault<TimingProperty> () is { } timing)
+				status.PutString (InstrumentationProtocol.KeyDurationMs, timing.GlobalTiming.Duration.TotalMilliseconds.ToString ("0.###", CultureInfo.InvariantCulture));
 			var error = node.Properties.SingleOrDefault<TrxExceptionProperty> ();
 			string? message = error?.Message ?? state switch {
 				FailedTestNodeStateProperty failure => failure.Exception?.Message ?? failure.Explanation,

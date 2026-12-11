@@ -97,6 +97,7 @@ public class StreamingTests
 		INSTRUMENTATION_STATUS: test=Tests.One
 		INSTRUMENTATION_STATUS: class=Tests
 		INSTRUMENTATION_STATUS: outcome=passed
+		INSTRUMENTATION_STATUS: duration-ms=1500.25
 		INSTRUMENTATION_STATUS_CODE: 0
 		INSTRUMENTATION_STATUS: event=start
 		INSTRUMENTATION_STATUS: test=Tests.Two
@@ -140,6 +141,7 @@ public class StreamingTests
 			var preceding = results.Single (e => e.Attribute ("testName")?.Value == "Tests.One");
 			var last = results.Single (e => e.Attribute ("testName")?.Value == "Tests.Two");
 			Assert.AreEqual ("Passed", preceding.Attribute ("outcome")?.Value);
+			Assert.AreEqual (TimeSpan.FromMilliseconds (1500.25), TimeSpan.Parse (preceding.Attribute ("duration")?.Value ?? ""));
 			Assert.AreEqual (crash ? "Failed" : "Passed", last.Attribute ("outcome")?.Value);
 			if (crash) {
 				var message = last.Element (ns + "Output")?.Element (ns + "ErrorInfo")?.Element (ns + "Message")?.Value;
