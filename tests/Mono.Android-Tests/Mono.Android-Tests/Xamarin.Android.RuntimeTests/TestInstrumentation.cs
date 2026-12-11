@@ -37,7 +37,6 @@ namespace Xamarin.Android.RuntimeTests
 				if (HasAppContextSwitch ("PublishAot")) {
 					// TODO: https://github.com/dotnet/android/issues/10079
 					categories.Add ("NativeAOTIgnore");
-					categories.Add ("SSL");
 					categories.Add ("NTLM");
 				}
 
