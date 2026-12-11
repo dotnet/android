@@ -181,6 +181,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA3005: The detected Android NDK version is incompatible with the targeted LLVM configuration.
 + [XA3007](xa3007.md): Could not link native shared library: {library}
 + [XA3008](xa3008.md): Failed to extract debug info from '{library}'
++ [XA3009](xa3009.md): Could not package CoreCLR native debug symbols.
 
 ## XA4xxx: Code generation
 
