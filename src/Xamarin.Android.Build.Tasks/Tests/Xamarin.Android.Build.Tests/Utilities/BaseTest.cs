@@ -140,7 +140,11 @@ namespace Xamarin.Android.Build.Tests
 			string ext = Environment.OSVersion.Platform != PlatformID.Unix ? ".exe" : "";
 			string adb = Path.Combine (AndroidSdkPath, "platform-tools", "adb" + ext);
 			string adbTarget = Environment.GetEnvironmentVariable ("ADB_TARGET");
-			return RunProcessWithExitCode (adb, $"{adbTarget} {command}", timeout);
+			var result = RunProcessWithExitCode (adb, $"{adbTarget} {command}", timeout);
+			if (result.code != 0) {
+				Console.Out.WriteLine ($"adb {adbTarget} {command} failed: exitCode={result.code}\nstdout:\n{result.stdOutput}\nstderr:\n{result.stdError}");
+			}
+			return result;
 		}
 
 		protected static (int code, string stdOutput, string stdError) RunAdbCommandWithExitCode (string [] command, int timeout = 30)
