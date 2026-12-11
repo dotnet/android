@@ -22,5 +22,7 @@ Imported from Microsoft.Android.Sdk.After.targets.
       DependsOnTargets="IlcCompile" />
 
   <Import Project="Microsoft.Android.Sdk.NativeAOT.R8.targets" />
+  <Import Project="Microsoft.Android.Sdk.NativeAOT.InnerBuild.targets"
+      Condition=" '$(SkipCompilerExecution)' == 'true' and '$(_OuterIntermediateAssembly)' != '' " />
 
 </Project>
