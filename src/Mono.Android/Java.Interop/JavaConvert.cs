@@ -72,7 +72,8 @@ namespace Java.Interop {
 		/// Reads <paramref name="handle"/> without creating a peer when it is the <c>java.lang</c> box of the
 		/// primitive <paramref name="type"/> (<c>java.lang.Float</c> for <see cref="float"/>, ...). Otherwise,
 		/// returns its peer, so that the caller's <see cref="Convert.ChangeType(object, Type, IFormatProvider)"/>
-		/// keeps .NET rounding and overflow checks for cross-type conversions.
+		/// keeps .NET rounding and overflow checks for cross-type conversions. <see cref="byte"/> always returns
+		/// the peer: <c>java.lang.Byte</c> is signed, and its <see cref="IConvertible.ToByte"/> rejects negative values.
 		/// </summary>
 		/// <safety>
 		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
@@ -83,7 +84,6 @@ namespace Java.Interop {
 			unsafe {
 				// SAFETY: the caller's contract covers handle and transfer.
 				if (type == typeof (bool))   return FromExactBoxedPrimitiveOrPeer<bool> (handle, transfer);
-				if (type == typeof (byte))   return FromExactBoxedPrimitiveOrPeer<byte> (handle, transfer);
 				if (type == typeof (sbyte))  return FromExactBoxedPrimitiveOrPeer<sbyte> (handle, transfer);
 				if (type == typeof (char))   return FromExactBoxedPrimitiveOrPeer<char> (handle, transfer);
 				if (type == typeof (short))  return FromExactBoxedPrimitiveOrPeer<short> (handle, transfer);

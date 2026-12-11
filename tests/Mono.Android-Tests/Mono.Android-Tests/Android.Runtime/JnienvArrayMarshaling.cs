@@ -486,6 +486,12 @@ namespace Android.RuntimeTests {
 				Assert.AreEqual (1.75f, (float) values [0]);
 				Assert.AreEqual (2, (int) values [1]);
 			}
+			using (var negativeByteArray =
+					new Java.Lang.Object (
+							JNIEnv.NewArray (new Java.Lang.Object[]{(sbyte) -1}, typeof (Java.Lang.Object)),
+						JniHandleOwnership.TransferLocalRef)) {
+				Assert.ThrowsExactly<OverflowException> (() => JNIEnv.GetObjectArray (negativeByteArray.Handle, new[]{typeof (byte)}));
+			}
 		}
 
 		[TestMethod]
