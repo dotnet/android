@@ -47,6 +47,26 @@
   </Target>
 
   <!--
+    ILC only loads the assemblies passed to it as inputs or references. _AndroidComputeIlcCompileInputs
+    clears @(_IlcManagedInputAssemblies), and the _Microsoft.Android.Resource.Designer compile-time
+    reference is not otherwise in @(IlcReference). Without it ILC cannot resolve the designer, compiles
+    every call to a Resource.* getter as a throw, and the app fails at runtime with
+    FileNotFoundException: _Microsoft.Android.Resource.Designer.
+
+    The designer is only referenced, not rooted: apps and libraries call its getters statically, so
+    ILC keeps (and can inline) only the ids that are actually used. @(ReferencePath) filtered to the
+    designer is empty when no designer assembly was generated.
+  -->
+  <Target Name="_AddResourceDesignerToIlcReferences"
+      Condition=" '$(AndroidUseDesignerAssembly)' == 'True' "
+      BeforeTargets="WriteIlcRspFileForCompilation">
+    <ItemGroup>
+      <IlcReference Include="@(ReferencePath->'%(FullPath)')"
+          Condition=" '%(ReferencePath.Filename)' == '_Microsoft.Android.Resource.Designer' " />
+    </ItemGroup>
+  </Target>
+
+  <!--
     Force the typemap to be generated in the OUTER build (the build that is not an inner
     per-RID build, i.e. '$(_OuterIntermediateOutputPath)' == '') before _ResolveAssemblies
     spawns the inner per-RID ILC build. The inner build consumes the typemap assembly list
