@@ -120,6 +120,23 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void StringElementsConvertNonStringsThroughToString ()
+		{
+			using (var source = new JavaList ())
+			using (var builder = new Java.Lang.StringBuilder ("builder")) {
+				source.Add ("string");
+				source.Add (builder);
+				using (var list = new JavaList<string> (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+					int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
+
+					Assert.AreEqual ("string", list [0]);
+					Assert.AreEqual ("builder", list [1]);
+					Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
+				}
+			}
+		}
+
+		[TestMethod]
 		public void DeleteLocalRefWithDoNotRegister ()
 		{
 			int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
@@ -185,6 +202,36 @@ namespace Java.InteropTests
 				} finally {
 					(converted as IDisposable)?.Dispose ();
 				}
+			}
+		}
+
+		[TestMethod]
+		public void TypedPrimitivesBecomeJavaBoxes ()
+		{
+			AssertJavaBox (true, "java/lang/Boolean");
+			AssertJavaBox ((byte) 0xFF, "java/lang/Byte");
+			AssertJavaBox ((sbyte) -2, "java/lang/Byte");
+			AssertJavaBox ('c', "java/lang/Character");
+			AssertJavaBox ((short) -3, "java/lang/Short");
+			AssertJavaBox (int.MinValue, "java/lang/Integer");
+			AssertJavaBox (long.MaxValue, "java/lang/Long");
+			AssertJavaBox (1.5f, "java/lang/Float");
+			AssertJavaBox (2.5, "java/lang/Double");
+			AssertJavaBox<double?> (3.5, "java/lang/Double");
+			AssertJavaBox<int?> (null, null);
+		}
+
+		static void AssertJavaBox<
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				T
+		> (T value, string javaClass)
+		{
+			using (var list = new JavaList<T> ())
+			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
+				list.Add (value);
+				Assert.AreEqual (value, list [0], typeof (T).Name);
+				using (var box = boxes [0])
+					Assert.AreEqual (javaClass, box == null ? null : JNIEnv.GetClassNameFromInstance (box.Handle), typeof (T).Name);
 			}
 		}
 

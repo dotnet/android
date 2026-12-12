@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Android.Runtime;
 
 using Java.Interop;
@@ -151,25 +152,39 @@ namespace Android.Runtime {
 		//
 		public void Add (object? item)
 		{
+			InvokeAdd (item);
+		}
+
+		// Calls Set.add(Object) for both the non-generic and generic sets.
+		internal bool InvokeAdd<TItem> (TItem item, [CallerMemberName] string? caller = null)
+		{
 			if (id_add == IntPtr.Zero)
 				// SAFETY: add.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_add = unsafe(JNIEnv.GetMethodID (set_class, "add", "(Ljava/lang/Object;)Z"));
-			JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: add.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_add, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new ArgumentException (ex.Message, ex);
+				id_add = unsafe (JNIEnv.GetMethodID (set_class, "add", "(Ljava/lang/Object;)Z"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			try {
+				unsafe {
+					// SAFETY: add.(Ljava/lang/Object;)Z matches this peer and its stack argument slot;
+					// finally retains this peer and the argument, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallBooleanMethod (Handle, id_add, args);
 				}
-			});
-			GC.KeepAlive (this);
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new NotSupportedException (ex.Message, ex);
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new ArgumentException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (item);
+				GC.KeepAlive (this);
+			}
 		}
 
 		static IntPtr id_clear;
@@ -214,22 +229,35 @@ namespace Android.Runtime {
 		//
 		public bool Contains (object? item)
 		{
+			return InvokeContains (item);
+		}
+
+		// Calls Set.contains(Object) for both the non-generic and generic sets.
+		internal bool InvokeContains<TItem> (TItem item, [CallerMemberName] string? caller = null)
+		{
 			if (id_contains == IntPtr.Zero)
 				// SAFETY: contains.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_contains = unsafe(JNIEnv.GetMethodID (set_class, "contains", "(Ljava/lang/Object;)Z"));
-			bool result = JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: contains.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_contains, new JValue (lref)));
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
+				id_contains = unsafe (JNIEnv.GetMethodID (set_class, "contains", "(Ljava/lang/Object;)Z"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			try {
+				unsafe {
+					// SAFETY: contains.(Ljava/lang/Object;)Z matches this peer and its stack argument slot;
+					// finally retains this peer and the argument, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallBooleanMethod (Handle, id_contains, args);
 				}
-			});
-			GC.KeepAlive (this);
-			return result;
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (item);
+				GC.KeepAlive (this);
+			}
 		}
 
 		public void CopyTo (Array array, int array_index)
@@ -264,23 +292,37 @@ namespace Android.Runtime {
 		//
 		public void Remove (object? item)
 		{
+			InvokeRemove (item);
+		}
+
+		// Calls Set.remove(Object) for both the non-generic and generic sets.
+		internal bool InvokeRemove<TItem> (TItem item, [CallerMemberName] string? caller = null)
+		{
 			if (id_remove == IntPtr.Zero)
 				// SAFETY: remove.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_remove = unsafe(JNIEnv.GetMethodID (set_class, "remove", "(Ljava/lang/Object;)Z"));
-			JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: remove.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_remove, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
+				id_remove = unsafe (JNIEnv.GetMethodID (set_class, "remove", "(Ljava/lang/Object;)Z"));
+			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			try {
+				unsafe {
+					// SAFETY: remove.(Ljava/lang/Object;)Z matches this peer and its stack argument slot;
+					// finally retains this peer and the argument, and releases lref, after the synchronous call.
+					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					return JNIEnv.CallBooleanMethod (Handle, id_remove, args);
 				}
-			});
-			GC.KeepAlive (this);
+			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new NotSupportedException (ex.Message, ex);
+			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new InvalidCastException (ex.Message, ex);
+			} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
+				throw new NullReferenceException (ex.Message, ex);
+			} finally {
+				unsafe {
+					// SAFETY: lref is this method's owned local.
+					JNIEnv.DeleteLocalRef (lref);
+				}
+				GC.KeepAlive (item);
+				GC.KeepAlive (this);
+			}
 		}
 
 		/// <safety>
@@ -400,25 +442,7 @@ namespace Android.Runtime {
 		//
 		public void Add (T item)
 		{
-			if (id_add == IntPtr.Zero)
-				// SAFETY: add.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_add = unsafe(JNIEnv.GetMethodID (set_class, "add", "(Ljava/lang/Object;)Z"));
-			JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: add.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_add, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				} catch (Java.Lang.IllegalArgumentException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new ArgumentException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
+			InvokeAdd (item);
 		}
 
 		//
@@ -434,22 +458,7 @@ namespace Android.Runtime {
 		//
 		public bool Contains (T item)
 		{
-			if (id_contains == IntPtr.Zero)
-				// SAFETY: contains.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_contains = unsafe(JNIEnv.GetMethodID (set_class, "contains", "(Ljava/lang/Object;)Z"));
-			bool result = JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: contains.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_contains, new JValue (lref)));
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
-			return result;
+			return InvokeContains (item);
 		}
 
 		public void CopyTo (T[] array, int array_index)
@@ -489,24 +498,7 @@ namespace Android.Runtime {
 		//
 		public bool Remove (T item)
 		{
-			if (id_remove == IntPtr.Zero)
-				// SAFETY: remove.(Ljava/lang/Object;)Z is resolved from the retained collection class.
-				id_remove = unsafe(JNIEnv.GetMethodID (set_class, "remove", "(Ljava/lang/Object;)Z"));
-			bool result = JavaConvert.WithLocalJniHandle (item, lref => {
-				try {
-					// SAFETY: remove.(Ljava/lang/Object;)Z matches this peer; WithLocalJniHandle retains the argument
-					// and GC.KeepAlive (this) retains this peer across the call.
-					return unsafe(JNIEnv.CallBooleanMethod (Handle, id_remove, new JValue (lref)));
-				} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NotSupportedException (ex.Message, ex);
-				} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new InvalidCastException (ex.Message, ex);
-				} catch (Java.Lang.NullPointerException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
-					throw new NullReferenceException (ex.Message, ex);
-				}
-			});
-			GC.KeepAlive (this);
-			return result;
+			return InvokeRemove (item);
 		}
 
 		/// <safety>
