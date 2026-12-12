@@ -1,3 +1,3 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-[assembly: Parallelize (Scope = ExecutionScope.MethodLevel, Workers = 1)]
+[assembly: Parallelize (Scope = ExecutionScope.MethodLevel, Workers = 0)]

@@ -4,6 +4,7 @@ parameters:
   testFilter: ''          # MSTest filter expression, e.g. 'TestCategory=SmokeTests'
   sliceTests: false       # Run only this job's share of the tests, based on $(System.JobPositionInPhase) and $(System.TotalJobsInPhase)
   retryFailedTests: 0     # Number of times to retry failed tests
+  disableParallelization: false # Run tests one at a time, overriding [assembly: Parallelize]
   xaSourcePath: $(System.DefaultWorkingDirectory)
   condition: succeeded()
   timeoutInMinutes: 180
@@ -40,6 +41,11 @@ steps:
       $responseFile = Join-Path "$(Agent.TempDirectory)" "slice-$([guid]::NewGuid()).rsp"
       Set-Content -Path $responseFile -Value (@("--filter-uid") + $uids)
       $testArgs = @("@$responseFile")
+    }
+    if ([System.Convert]::ToBoolean("${{ parameters.disableParallelization }}")) {
+      $runSettings = Join-Path "$(Agent.TempDirectory)" "serial-$([guid]::NewGuid()).runsettings"
+      Set-Content -Path $runSettings -Value '<RunSettings><RunConfiguration><DisableParallelization>true</DisableParallelization></RunConfiguration></RunSettings>'
+      $testArgs += "--settings", $runSettings
     }
     if (${{ parameters.retryFailedTests }} -gt 0) {
       $testArgs += "--retry-failed-tests", "${{ parameters.retryFailedTests }}"

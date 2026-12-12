@@ -54,6 +54,8 @@ jobs:
       testRunTitle: Xamarin.Android.Build.Tests - ${{ parameters.testOS }}
       xaSourcePath: ${{ parameters.xaSourcePath }}
       sliceTests: true
+      # Windows agents have 4 vCPUs and each test's build already uses all of them.
+      disableParallelization: ${{ eq(parameters.testOS, 'Windows') }}
 
   - template: /build-tools/automation/yaml-templates/upload-results.yaml
     parameters:
