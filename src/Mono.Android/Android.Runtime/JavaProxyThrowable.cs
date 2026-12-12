@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 
+using Java.Interop;
 using StackTraceElement = Java.Lang.StackTraceElement;
 
 namespace Android.Runtime {
@@ -23,18 +24,71 @@ namespace Android.Runtime {
 		{
 			ArgumentNullException.ThrowIfNull (innerException);
 
+			var proxy = CreateProxy (innerException);
+			proxy.TranslateInnerExceptions (innerException.InnerException);
+
+			return proxy;
+		}
+
+		static JavaProxyThrowable CreateProxy (Exception innerException, bool chainTruncated = false)
+		{
 			// We prepend managed exception type to message since Java will see `JavaProxyThrowable` instead.
-			var proxy = new JavaProxyThrowable ($"[{innerException.GetType ()}]: {innerException.Message}", innerException);
+			string message = $"[{innerException.GetType ()}]: {innerException.Message}";
+			if (chainTruncated) {
+				message += " [remaining managed InnerException chain omitted]";
+			}
+			var proxy = new JavaProxyThrowable (message, innerException);
 
 			try {
 				proxy.TranslateStackTrace ();
 			} catch (Exception ex) {
 				// We shouldn't throw here, just try to do the best we can do
 				Console.WriteLine ($"JavaProxyThrowable: translation threw an exception: {ex}");
-				proxy = new JavaProxyThrowable (innerException.ToString (), innerException);
+				proxy.Dispose ();
+				proxy = new JavaProxyThrowable (message, innerException);
 			}
 
 			return proxy;
+		}
+
+		void TranslateInnerExceptions (Exception? innerException)
+		{
+			const int MaxCauseDepth = 64;
+			var currentProxy = this;
+			for (int depth = 1; innerException != null && depth <= MaxCauseDepth; depth++) {
+				JavaProxyThrowable? causeProxy = null;
+				try {
+					if (innerException is JavaException javaException && javaException.PeerReference.IsValid) {
+						SetCause (currentProxy, javaException);
+						return;
+					}
+
+					var next = innerException.InnerException;
+					causeProxy = CreateProxy (innerException, depth == MaxCauseDepth && next != null);
+					SetCause (currentProxy, causeProxy);
+					currentProxy = causeProxy;
+					innerException = next;
+				} catch (Exception ex) {
+					causeProxy?.Dispose ();
+					Console.WriteLine ($"JavaProxyThrowable: translating a Java cause threw {ex.GetType ()}.");
+					return;
+				}
+			}
+		}
+
+		static void SetCause (JavaProxyThrowable proxy, JavaException cause)
+		{
+			const string id = "initCause.(Ljava/lang/Throwable;)Ljava/lang/Throwable;";
+			try {
+				unsafe {
+					// SAFETY: initCause takes one Throwable slot; the caller supplies a valid peer and finally keeps it alive.
+					var argument = new JniArgumentValue (cause.PeerReference);
+					var result = proxy.JniPeerMembers.InstanceMethods.InvokeVirtualObjectMethod (id, proxy, &argument);
+					JniObjectReference.Dispose (ref result);
+				}
+			} finally {
+				GC.KeepAlive (cause);
+			}
 		}
 
 		(int lineNumber, string? methodName, string? className) GetFrameInfo (StackFrame? managedFrame, DiagnosticMethodInfo? managedMethod)
