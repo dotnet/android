@@ -109,7 +109,7 @@ namespace Xamarin.Android.Tasks
 			void WriteMethodStart (State state, string lead, string name, string parameters, string? genericConstraint = null, bool startBody = true)
 			{
 				string declaration = $"{lead} {name} ({parameters})";
-				if (!String.IsNullOrEmpty (genericConstraint))
+				if (!genericConstraint.IsNullOrEmpty ())
 					declaration = $"{declaration} where {genericConstraint}";
 				if (startBody) {
 					WriteLineIndent (state, declaration);
@@ -122,7 +122,7 @@ namespace Xamarin.Android.Tasks
 
 			void WriteMethodEnd (State state, string? returnExpression = null)
 			{
-				if (!String.IsNullOrWhiteSpace (returnExpression))
+				if (!returnExpression.IsNullOrWhiteSpace ())
 					WriteLineIndent (state, $"return {returnExpression};");
 
 				state.DecreaseIndent ();
