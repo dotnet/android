@@ -491,6 +491,37 @@ The `debug.dotnet.log` system property can also be set in an
 `@(AndroidEnvironment)` text file. However, the system property will
 be preferred if it is not blank.
 
+## Android library package contents
+
+The local library packages are in `bin/$(Configuration)/dotnet/library-packs`.
+Their contents are defined by the projects in
+[`build-tools/create-packs`](../../build-tools/create-packs/):
+
+* `Microsoft.Android` supplies dependency groups for the Android target frameworks.
+* `Microsoft.Android.net12.0` contains the build targets and tasks, Java tools,
+  analyzer, native runtimes and API data. NuGet imports its `buildTransitive`
+  props, which load `Sdk/AutoImport.props` and `Sdk/Sdk.targets`. The source
+  template `AutoImport.in.props` is not part of the package. The `tools`
+  directory includes the existing Xamarin-named MSBuild tasks and targets,
+  localization resources, the Gradle wrapper, and the multidex jar and its
+  license.
+* `Microsoft.Android.net12.0.Ref.[API]` contains reference and runtime
+  assemblies for that API. `Mono.Android.dll` retains its existing assembly
+  identity for binary compatibility; it is not named after the NuGet package.
+* `Microsoft.Android.Tools.[Darwin|Linux|Windows]` contains the host-specific
+  `aapt2` and props that select it on that OS.
+
+The packages include license and third-party notices, an icon, and NuGet
+metadata. The shared framework pack SDK also generates
+`Microsoft.Android.versions.txt` at the root of the SDK, reference and tools
+packages. In the SDK package, `Microsoft.Android.Run --version` reads its
+commit and version from this file. The reference and tools packages do not
+read it during restore or build. Keep their copies and the older version
+files under `tools/` until signing and servicing requirements are verified.
+The dependency-only `Microsoft.Android` package does not contain a version
+file. The workload manifest ships in a separate package. The Java.Interop
+notice retains its upstream `Xamarin SDK` heading.
+
 ## Installing .NET MAUI
 
 `dotnet build Microsoft.Android.slnx` puts the local Android library packages
