@@ -52,9 +52,12 @@ lock. Never invoke the command-line tools' `android` bootstrapper or another mut
 
 ## Notes on platform extension levels
 
-Some platform API levels ship as a numbered "extension" (e.g. `platform-34-ext12_r01`) rather than
-a bare `platform-NN_rMM`. The extension number tracks Google's Extension SDK program, independent
-of the base API level's own revision counter. When refreshing an API level that already uses an
-extension suffix, look up the current extension level and revision for that exact API in the
-manifest (`dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-34"`) rather than assuming the extension
-number increments in lockstep with anything else in the catalog.
+For many API levels Google publishes a base platform package (`platforms;android-<ApiLevel>`) and
+extension packages (`platforms;android-<ApiLevel>-ext<N>`). Extension packages add APIs from
+Google's SDK Extensions program and belong in `platforms/android-<ApiLevel>-ext<N>`. Pin only the
+base package: we extract every platform into `platforms/android-<ApiLevel>`, so an extension
+package there makes the SDK tools report an inconsistent location. A base package's archive name
+can still carry an extension suffix (`platforms;android-34` is `platform-34-ext7_r03.zip`), so
+check the manifest path and `base-extension` rather than the file name
+(`dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-34" --archives`
+lists the base package along with the extension packages).

@@ -33,9 +33,10 @@ This item group in `AndroidPlatformPackages.props` is the list of Android platfo
 against; adding an entry is a deliberate, separate decision (usually tied to a new Android OS
 release and API surface changes elsewhere in the repo), not something to do as a side effect of a
 routine package refresh. If Google has published a newer *revision* of a platform API level that's
-already in the catalog (e.g. `platform-37.0_r01` → `platform-37.0_r02`, or a new extension level
-like `_ext19`), update that existing entry's `Include`, `Hash`, and any `IsLatestStable`/extension
-revision in place. But if Google has published an entirely new API level not yet in the catalog
+already in the catalog (e.g. `platform-37.0_r01` → `platform-37.0_r02`), update that existing
+entry's `Include`, `Hash`, and any `IsLatestStable` in place. Only the base package for that API
+level counts; never switch an entry to a `platforms;android-<N>-ext<M>` extension package (see
+workflow step 4). But if Google has published an entirely new API level not yet in the catalog
 (e.g. the catalog tops out at `37.0` but the manifest also lists a stable `37.1`), do not add it —
 that decision is out of scope here. **Every time this happens, you must still surface it**: always
 check the manifest for any stable platform level newer than the highest one already in
@@ -193,10 +194,15 @@ one shared macOS zip still covers both).
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
   `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
 - For platform packages already in `_PlatformPackage` in `AndroidPlatformPackages.props`, update the `Include` (new package/revision
-  string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
-  extension-level suffix too when Google has published one for an API level that already uses it
-  (e.g. `platform-34-ext7_r02` → `platform-34-ext12_r01`) — do not introduce an extension suffix for
-  an API level that never had one, or vice versa, without a clear reason from the manifest.
+  string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Pin only the base
+  package: the manifest entry whose path is exactly `platforms;android-<ApiLevel>`
+  (`base-extension` is `true`). Its archive name can still have an extension suffix
+  (`platforms;android-34` is `platform-34-ext7_r03.zip`). Never pin a
+  `platforms;android-<ApiLevel>-ext<N>` package, even when its extension level is higher: we
+  extract every platform into `platforms/android-<ApiLevel>`, where the SDK tools report an
+  extension package as being in an inconsistent location (`avdmanager` warns on every emulator
+  start). `fetch_repo_package.cs --path "platforms;android-36"` also lists the extension
+  packages, highest first; skip them.
 - For every platform revision bump (hard rule 8), diff the API. The script also prints the new
   SHA-256 for `Hash`. It needs `javap` (`JAVA_HOME` or `PATH`):
 
