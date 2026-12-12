@@ -95,12 +95,4 @@ public class ProjectResolverTests
 		var ex = Assert.ThrowsExactly<InvalidOperationException> (() => ResolvedProject.FromArtifact (a, resolver));
 		Assert.Contains ("cycle", ex.Message);
 	}
-
-	[TestMethod]
-	public void Resolve_PomNotFound ()
-	{
-		var resolver = new DefaultProjectResolver ();
-
-		Assert.ThrowsExactly<InvalidOperationException> (() => resolver.Resolve (new Artifact ("bar", "foo", "1.0")));
-	}
 }

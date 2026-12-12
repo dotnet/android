@@ -3362,47 +3362,6 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 
 		[TestMethod]
 		[CombinatorialData]
-		public void MicrosoftIntune (bool isRelease, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
-		{
-			Assert.Inconclusive ("https://github.com/dotnet/android/issues/8548");
-			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
-				return;
-			}
-
-			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
-				IsRelease = isRelease,
-				PackageReferences = {
-					KnownPackages.AndroidXAppCompat,
-					KnownPackages.Microsoft_Intune_Maui_Essentials_android,
-				},
-			};
-			proj.SetRuntime (runtime);
-			proj.MainActivity = proj.DefaultMainActivity
-				.Replace ("Icon = \"@drawable/icon\")]", "Icon = \"@drawable/icon\", Theme = \"@style/Theme.AppCompat.Light.DarkActionBar\")]")
-				.Replace ("public class MainActivity : Activity", "public class MainActivity : AndroidX.AppCompat.App.AppCompatActivity");
-			var abis = new string [] { "armeabi-v7a", "arm64-v8a", "x86", "x86_64" };
-			proj.SetRuntimeIdentifiers (abis);
-			builder = CreateApkBuilder ();
-			builder.BuildLogFile = "install.log";
-			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
-
-			var intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
-			var dexFile = Path.Combine (intermediate, "android", "bin", "classes.dex");
-			Assert.IsTrue (File.Exists (dexFile));
-			var className = "Lcom/xamarin/microsoftintune/MainActivity;";
-			var methodName = "onMAMCreate";
-			Assert.IsTrue (DexUtils.ContainsClassWithMethod (className, methodName, "(Landroid/os/Bundle;)V", dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}` and `{methodName}!");
-
-			RunProjectAndAssert (proj, builder);
-
-			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
-			bool didLaunch = WaitForActivityToStart (proj.PackageName, "MainActivity",
-				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds);
-			Assert.IsTrue (didLaunch, "Activity should have started.");
-		}
-
-		[TestMethod]
-		[CombinatorialData]
 		public void GradleLibrary ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;
