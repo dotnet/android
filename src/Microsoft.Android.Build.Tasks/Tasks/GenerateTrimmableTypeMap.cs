@@ -639,7 +639,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			return null;
 		}
 		var key = ($"{nameof (GenerateTrimmableTypeMap)}.{nameof (JavaPeerScanCache)}",
-			Path.GetFullPath (TaskEnvironment.GetAbsolutePath (OutputDirectory).Value));
+			TaskEnvironment.GetAbsolutePath (OutputDirectory).GetCanonicalForm ().Value);
 		lock (scanCacheLock) {
 			var cache = engine.GetRegisteredTaskObjectAssemblyLocal<JavaPeerScanCache> (key, RegisteredTaskObjectLifetime.AppDomain);
 			if (cache is null) {
