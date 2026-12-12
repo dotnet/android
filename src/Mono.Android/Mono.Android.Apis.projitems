@@ -254,5 +254,12 @@
       <Id>37.2</Id>
       <Stable>True</Stable>
     </AndroidApiInfo>
+    <AndroidApiInfo Include="v17.99">
+      <Name>Daifuku</Name>
+      <Level>38</Level>
+      <VersionCodeFull>38.0</VersionCodeFull>
+      <Id>38.0</Id>
+      <Stable>False</Stable>
+    </AndroidApiInfo>
   </ItemGroup>
 </Project>
