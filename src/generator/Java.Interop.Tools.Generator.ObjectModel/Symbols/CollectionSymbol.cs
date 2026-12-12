@@ -152,7 +152,6 @@ namespace MonoDroid.Generation {
 
 		public bool NeedsPrep { get { return true; } }
 
-		#region IRequireGenericMarshal implementation
 		public string GetGenericJavaObjectTypeOverride ()
 		{
 			return TypeNameUtilities.GetGenericJavaObjectTypeOverride (managed_name, parms != null ? parms.ToString () : null);
@@ -161,7 +160,6 @@ namespace MonoDroid.Generation {
 		{
 			return TypeNameUtilities.GetNativeName (var_name);
 		}
-		#endregion
 	}
 }
 
