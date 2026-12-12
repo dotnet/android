@@ -427,6 +427,7 @@ public class TrimmableTypeMapGenerator
 			MinSdkVersion = minSdk,
 			TargetSdkVersion = targetSdk,
 			RuntimeProviderJavaName = config.RuntimeProviderJavaName ?? throw new InvalidOperationException ("RuntimeProviderJavaName must be provided by MSBuild."),
+			AppComponentFactoryJavaName = config.AppComponentFactoryJavaName,
 			Debug = config.Debug,
 			NeedsInternet = config.NeedsInternet,
 			EmbedAssemblies = config.EmbedAssemblies,
@@ -438,7 +439,7 @@ public class TrimmableTypeMapGenerator
 		};
 
 		var (doc, providerNames) = generator.Generate (manifestTemplate, allPeers, assemblyManifestInfo);
-		return new GeneratedManifest (doc, providerNames.Count > 0 ? providerNames.ToArray () : []);
+		return new GeneratedManifest (doc, providerNames.Count > 0 ? providerNames.ToArray () : [], generator.DelegateAppComponentFactoryJavaName);
 	}
 
 	(List<JavaPeerInfo> peers, AssemblyManifestInfo manifestInfo) ScanAssemblies (

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
@@ -173,5 +174,61 @@ public class TrimmableTypeMapManifestAliasTests
 		var exception = Assert.ThrowsExactly<InvalidOperationException> (
 			() => manifestGenerator.Generate (manifest, [], assemblyInfo));
 		Assert.AreEqual ("There can be only one [assembly:Application] attribute defined.", exception.Message);
+	}
+
+	[TestMethod]
+	[DataRow ("", "", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", null)]
+	[DataRow ("tools:replace=\"android:label\"", "", "net.dot.android.CoreClrAppComponentFactory", "android:label,android:appComponentFactory", null)]
+	[DataRow ("android:appComponentFactory=\".Factory\"", "", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "my.app.Factory")]
+	[DataRow ("", ".app.CoreComponentFactory", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "androidx.core.app.CoreComponentFactory")]
+	[DataRow ("", ".app.CoreComponentFactory;.app.OtherFactory", null, null, null)]
+	public void AppComponentFactoryDelegatesToDeclaredFactory (string applicationAttributes, string libraryFactories, string? expectedFactory, string? expectedReplace, string? expectedDelegate)
+	{
+		var manifest = XDocument.Parse ($$"""
+			<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="my.app">
+			  <application {{applicationAttributes}} />
+			</manifest>
+			""");
+		if (applicationAttributes.Length == 0) {
+			manifest.Root?.Attribute (XNamespace.Xmlns + "tools")?.Remove ();
+		}
+		var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+		Directory.CreateDirectory (directory);
+		try {
+			var libraryManifests = new List<string> ();
+			foreach (var factory in libraryFactories.Split (';', StringSplitOptions.RemoveEmptyEntries)) {
+				var path = Path.Combine (directory, $"{libraryManifests.Count}.xml");
+				File.WriteAllText (path, $$"""
+					<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="androidx.core">
+					  <application android:appComponentFactory="{{factory}}" />
+					</manifest>
+					""");
+				libraryManifests.Add (path);
+			}
+			var manifestGenerator = new ManifestGenerator {
+				PackageName = "my.app",
+				MinSdkVersion = "24",
+				TargetSdkVersion = "35",
+				RuntimeProviderJavaName = "mono.MonoRuntimeProvider",
+				AppComponentFactoryJavaName = "net.dot.android.CoreClrAppComponentFactory",
+				LibraryManifestPaths = libraryManifests,
+			};
+
+			var (document, _) = manifestGenerator.Generate (manifest, [], new AssemblyManifestInfo ());
+			XNamespace android = "http://schemas.android.com/apk/res/android";
+			XNamespace tools = "http://schemas.android.com/tools";
+			var application = document.Root?.Element ("application");
+			Assert.IsNotNull (application);
+			if (expectedFactory is not null) {
+				Assert.AreEqual (expectedFactory, (string?) application.Attribute (android + "appComponentFactory"));
+				Assert.Contains ("xmlns:tools=\"http://schemas.android.com/tools\"", document.ToString ());
+			} else {
+				Assert.IsNull (application.Attribute (android + "appComponentFactory"));
+			}
+			Assert.AreEqual (expectedReplace, (string?) application.Attribute (tools + "replace"));
+			Assert.AreEqual (expectedDelegate, manifestGenerator.DelegateAppComponentFactoryJavaName);
+		} finally {
+			Directory.Delete (directory, recursive: true);
+		}
 	}
 }

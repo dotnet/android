@@ -27,6 +27,13 @@ class ManifestGenerator
 	public string MinSdkVersion { get; set; } = "";
 	public string TargetSdkVersion { get; set; } = "";
 	public string RuntimeProviderJavaName { get; set; } = "";
+	public string? AppComponentFactoryJavaName { get; set; }
+
+	/// <summary>
+	/// The factory that our <see cref="AppComponentFactoryJavaName"/> replaced and delegates to, if any.
+	/// Set by <see cref="Generate"/>.
+	/// </summary>
+	public string? DelegateAppComponentFactoryJavaName { get; private set; }
 	public bool Debug { get; set; }
 	public bool NeedsInternet { get; set; }
 	public bool EmbedAssemblies { get; set; }
@@ -132,6 +139,7 @@ class ManifestGenerator
 		}
 
 		// Add runtime provider
+		AddAppComponentFactory (manifest, app);
 		var providerNames = AddRuntimeProviders (app, templateAttributes, generatedAttributes);
 
 		// Set ApplicationJavaClass
@@ -163,6 +171,82 @@ class ManifestGenerator
 		RemoveNodes (doc);
 
 		return (doc, providerNames);
+	}
+
+	// The factory initializes the runtime on API 29+ before the Application is created, including in
+	// restricted backup processes where Android skips the runtime provider. On API < 29 the runtime
+	// provider initializes it; otherwise the provider's initialization is a no-op.
+	//
+	// A factory declared by the app's manifest template, or otherwise by a library manifest (for example
+	// androidx.core's CoreComponentFactory), is replaced by ours, which delegates to it.
+	void AddAppComponentFactory (XElement manifest, XElement app)
+	{
+		DelegateAppComponentFactoryJavaName = null;
+		if (AppComponentFactoryJavaName.IsNullOrEmpty ()) {
+			return;
+		}
+
+		string? existing = (string?) app.Attribute (AndroidNs + "appComponentFactory");
+		if (existing is not null) {
+			existing = ResolveClassName (existing, PackageName);
+		} else {
+			var libraryFactories = GetLibraryAppComponentFactories ();
+			if (libraryFactories.Count > 1) {
+				// The manifest merger reports the conflict, as it would without our factory.
+				return;
+			}
+			existing = libraryFactories.FirstOrDefault ();
+		}
+		if (existing != AppComponentFactoryJavaName) {
+			DelegateAppComponentFactoryJavaName = existing;
+		}
+
+		app.SetAttributeValue (AndroidNs + "appComponentFactory", AppComponentFactoryJavaName);
+
+		// Library manifests (e.g. androidx.core) also declare a factory; ours must win the merge.
+		if (manifest.Attribute (XNamespace.Xmlns + "tools") is null) {
+			manifest.SetAttributeValue (XNamespace.Xmlns + "tools", ToolsNs.NamespaceName);
+		}
+		const string replacedAttribute = "android:appComponentFactory";
+		string? replace = app.Attribute (ToolsNs + "replace")?.Value;
+		if (replace.IsNullOrWhiteSpace ()) {
+			app.SetAttributeValue (ToolsNs + "replace", replacedAttribute);
+		} else if (!replace.Split (',').Any (a => a.Trim () == replacedAttribute)) {
+			app.SetAttributeValue (ToolsNs + "replace", replace + "," + replacedAttribute);
+		}
+	}
+
+	List<string> GetLibraryAppComponentFactories ()
+	{
+		var factories = new List<string> ();
+		foreach (var path in LibraryManifestPaths) {
+			using var stream = File.OpenRead (path);
+			using var reader = XmlReader.Create (stream);
+			if (!reader.ReadToFollowing ("manifest")) {
+				continue;
+			}
+			string package = reader.GetAttribute ("package") ?? "";
+			if (!reader.ReadToFollowing ("application")) {
+				continue;
+			}
+			string? factory = reader.GetAttribute ("appComponentFactory", AndroidNs.NamespaceName);
+			if (!factory.IsNullOrEmpty ()) {
+				factory = ResolveClassName (factory, package);
+				if (!factories.Contains (factory)) {
+					factories.Add (factory);
+				}
+			}
+		}
+		return factories;
+	}
+
+	// Android resolves ".Name" and "Name" relative to the declaring manifest's package.
+	static string ResolveClassName (string name, string package)
+	{
+		if (name.StartsWith (".", StringComparison.Ordinal)) {
+			return package + name;
+		}
+		return name.Contains ('.') || package.Length == 0 ? name : package + "." + name;
 	}
 
 	internal static void ValidateApplicationDeclarations (

@@ -108,6 +108,9 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 	public string? ApplicationRegistrationOutputFile { get; set; }
 
+	// net.dot.android.AppComponentFactoryDelegate, which creates the factory our AppComponentFactory replaced.
+	public string? AppComponentFactoryDelegateOutputFile { get; set; }
+
 	public string? GeneratedAssembliesListFile { get; set; }
 	public string? TypeMapFingerprintsFile { get; set; }
 
@@ -124,6 +127,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	public string? AndroidApiLevel { get; set; }
 	public string? SupportedOSPlatformVersion { get; set; }
 	public string? RuntimeProviderJavaName { get; set; }
+	public string? AppComponentFactoryJavaName { get; set; }
 	public bool Debug { get; set; }
 	public bool NeedsInternet { get; set; }
 	public bool EmbedAssemblies { get; set; }
@@ -243,6 +247,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					AndroidApiLevel: AndroidApiLevel,
 					SupportedOSPlatformVersion: SupportedOSPlatformVersion,
 					RuntimeProviderJavaName: RuntimeProviderJavaName,
+					AppComponentFactoryJavaName: AppComponentFactoryJavaName,
 					Debug: Debug,
 					NeedsInternet: NeedsInternet,
 					EmbedAssemblies: EmbedAssemblies,
@@ -309,6 +314,15 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					Files.CopyIfStreamChanged (ms, manifestPath, TaskEnvironment);
 				}
 				AdditionalProviderSources = result.Manifest.AdditionalProviderSources;
+
+				if (!AppComponentFactoryDelegateOutputFile.IsNullOrEmpty ()) {
+					var delegatePath = TaskEnvironment.GetAbsolutePath (AppComponentFactoryDelegateOutputFile);
+					var delegateDir = Path.GetDirectoryName (delegatePath);
+					if (!delegateDir.IsNullOrEmpty ()) {
+						Directory.CreateDirectory (delegateDir);
+					}
+					Files.CopyIfStringChanged (GenerateAppComponentFactoryDelegateJava (result.Manifest.DelegateAppComponentFactoryJavaName), delegatePath);
+				}
 			}
 
 			// Write merged acw-map.txt if requested
@@ -584,6 +598,25 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			return version;
 		}
 		throw new ArgumentException ($"Cannot parse TargetFrameworkVersion '{tfv}' as a Version.");
+	}
+
+	internal static string GenerateAppComponentFactoryDelegateJava (string? factoryJavaName)
+	{
+		// A direct reference (rather than reflection) keeps R8 from removing the factory, which the
+		// merged manifest no longer names.
+		string value = factoryJavaName.IsNullOrEmpty () ? "null" : $"new {factoryJavaName.Replace ('$', '.')} ()";
+		return $$"""
+			package net.dot.android;
+
+			public class AppComponentFactoryDelegate {
+
+				public static android.app.AppComponentFactory create ()
+				{
+					return {{value}};
+				}
+			}
+
+			""";
 	}
 
 	static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)

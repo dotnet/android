@@ -261,6 +261,7 @@
         AndroidApiLevel="$(_AndroidApiLevel)"
         SupportedOSPlatformVersion="$(SupportedOSPlatformVersion)"
         RuntimeProviderJavaName="$(_TrimmableRuntimeProviderJavaName)"
+        AppComponentFactoryJavaName="$(_TrimmableAppComponentFactoryJavaName)"
         Debug="$(AndroidIncludeDebugSymbols)"
         NeedsInternet="$(AndroidNeedsInternetPermission)"
         EmbedAssemblies="$(EmbedAssembliesIntoApk)"
@@ -275,7 +276,8 @@
         TypeMapFingerprintsFile="$(_TrimmableTypeMapFingerprintsFile)"
         AcwMapOutputFile="$(_PreTrimTypeMapAcwMapOutputFile)"
         JavaInterfacesOutputFile="$(_PreTrimTypeMapJavaInterfacesOutputFile)"
-        ApplicationRegistrationOutputFile="$(_PreTrimTypeMapApplicationRegistrationOutputFile)">
+        ApplicationRegistrationOutputFile="$(_PreTrimTypeMapApplicationRegistrationOutputFile)"
+        AppComponentFactoryDelegateOutputFile="$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java">
       <Output TaskParameter="GeneratedAssemblies" ItemName="_GeneratedTypeMapAssemblies" />
       <Output TaskParameter="GeneratedJavaFiles" ItemName="_GeneratedJavaFiles" />
       <Output TaskParameter="DeletedJavaFiles" ItemName="_DeletedJavaFiles" />
@@ -321,6 +323,7 @@
       <FileWrites Include="$(_PreTrimTypeMapAcwMapOutputFile)" Condition=" '$(_PreTrimTypeMapAcwMapOutputFile)' != '' " />
       <FileWrites Include="$(_PreTrimTypeMapJavaInterfacesOutputFile)" Condition=" '$(_PreTrimTypeMapJavaInterfacesOutputFile)' != '' " />
       <FileWrites Include="$(_PreTrimTypeMapApplicationRegistrationOutputFile)" Condition=" '$(_PreTrimTypeMapApplicationRegistrationOutputFile)' != '' " />
+      <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java" />
     </ItemGroup>
   </Target>
 
@@ -398,6 +401,7 @@
       <FileWrites Include="$(IntermediateOutputPath)acw-map.txt" Condition="Exists('$(IntermediateOutputPath)acw-map.txt')" />
       <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" Condition="Exists('$(IntermediateOutputPath)java-interfaces.txt')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" Condition="Exists('$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java')" />
+      <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java" Condition="Exists('$(IntermediateOutputPath)android/src/net/dot/android/AppComponentFactoryDelegate.java')" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/mono/MonoRuntimeProvider_*.java" />
     </ItemGroup>
   </Target>
