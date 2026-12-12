@@ -18,7 +18,8 @@ The pipeline is definition **333** on `dev.azure.com/dnceng-public` (project `pu
 
 - Judge green/red by Azure build `result` plus GitHub check states, never by failed-test count alone. Device lanes use `continueOnError`, so failed tests can exist in a green build.
 - A fork PR can await `/azp run` approval; direct PRs auto-start. Fork status changes triggering, not the pipeline being analyzed.
-- `build`-area `az devops invoke` works unauthenticated. `az rest`, logs, artifacts, test APIs, and stage retries need `az login`.
+- `build`-area `az devops invoke` works unauthenticated. `az rest`, logs, artifacts, test APIs, and stage retries need `az login`; plain `curl` to test APIs returns a sign-in page, so use `az rest --resource $RES`.
+- For several PRs or builds, run `.github/skills/ci-status/scripts/ci_failures.cs` per build instead of hand-rolling REST calls.
 - Root-cause context outranks error-code prefixes. `NU1301` with Azure Artifacts HTTP 500/ATCPU is infrastructure, not automatically a package regression.
 - Never mutate Azure or GitHub without explicit user confirmation. Analysis, issue search, and command generation are read-only.
 - Prefer targeted retry of selected failed stages. `/azp run` is an explicit last resort, not the default retry action.

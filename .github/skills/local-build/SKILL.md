@@ -22,7 +22,7 @@ On Windows, run `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Deb
 set `PATH=%CD%\bin\Debug\dotnet;%PATH%`, then
 `dotnet build Microsoft.Android.slnx -c Debug`.
 
-Select the same configuration's private SDK on `PATH` for nested build tools.
+Select the same configuration's private SDK on `PATH` for nested build tools. `main` has no Makefile; `make prepare`/`make leeroy` exist only on release branches. For Release, run `CONFIGURATION=Release bash eng/install-dotnet.sh` (the script takes no `-c`).
 
 - The solution build prepares prerequisites, initializes `external/android-api-docs`, builds extra API levels, and configures the local workload.
 - `.gitmodules` makes new API documentation clones shallow, including in CI. Prepare also sets the depth when fetching a pinned commit that is not the remote branch tip.
@@ -72,6 +72,7 @@ Before you trust test results, check each changed output against its package and
 |---|---|
 | No output for 10+ minutes, idle MSBuild nodes | Stop only your build, then run `DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 ./bin/Debug/dotnet/dotnet build Microsoft.Android.slnx -c <cfg> -nr:false -m:1 -p:UseSharedCompilation=false` |
 | SourceLink `Repository has no commit` in a fresh worktree | Commit on the branch, or for local-only checks pass `-p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false`. Don't change this in source. |
+| `NETSDK1139: The target platform identifier android was not recognized` right after an SDK build | A stale MSBuild server cached pre-workload state: run `./bin/<cfg>/dotnet/dotnet build-server shutdown` (or set `DOTNET_CLI_USE_MSBUILD_SERVER=0`) and rebuild. Don't route the build through a test instead. |
 | Suspected stale outputs | Inspect binlogs and resolved SDK paths first; clean only affected, owned outputs when stale state is established. |
 | `No space left on device` | Inspect disk usage and clean only regenerable outputs you own; don't delete other worktrees or shared toolchains/caches. |
 
@@ -81,5 +82,5 @@ Before you trust test results, check each changed output against its package and
 - Start a build once and wait on its process or log; don't poll `df`/`ps` in sleep loops or broadcast disk/admission rules to other sessions.
 - The shared NuGet cache is not safe for parallel local SDK work. `ConfigureLocalWorkload` (in the solution build and the repack command) deletes the extracted `microsoft.android*` folders that other sessions are restoring or testing with, and a test can use the package that another worktree extracted. Before the SDK build or repack, set a worktree-local cache, and keep it set for the tests: `export NUGET_PACKAGES="$PWD/bin/nuget-packages"` (Windows: `$env:NUGET_PACKAGES = "$PWD\bin\nuget-packages"`). The first restore into it downloads all packages again.
 - If restore fails because a file in the shared NuGet cache is locked, or a package folder has no `.nupkg.metadata` file, another process is extracting or using it. Don't delete it or stop that process; use a worktree-local `NUGET_PACKAGES`.
-- Never kill processes you didn't start. Before parallel provisioning or `Clean`/`Rebuild`, verify resolved SDK/JDK/NDK, archive-cache, and `XAPackagesDir` paths; a private `HOME` alone doesn't isolate them. Use owned paths or coordinate one provisioner. `java-runtime` Clean can delete a shared JDK.
+- Never kill processes you didn't start. Provision a toolchain path in one session at a time because concurrent extraction can delete shared destination and staging directories. After provisioning completes, share `~/android-toolchain` only when pins match. Never `Clean`/`Rebuild` shared toolchain paths (`java-runtime` Clean can delete a shared JDK).
 - Before fanning out, check that no existing PR, branch, or session already covers the work.
