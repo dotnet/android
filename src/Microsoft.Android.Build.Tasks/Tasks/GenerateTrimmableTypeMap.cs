@@ -111,6 +111,13 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	public string? GeneratedAssembliesListFile { get; set; }
 	public string? TypeMapFingerprintsFile { get; set; }
 
+	/// <summary>
+	/// Optional cache recording, for each generated Java source, the identity of its content and
+	/// the size and timestamp of the file written. Unchanged sources whose output file still
+	/// matches are then verified with a file-system stat instead of being reopened and hashed.
+	/// </summary>
+	public string? JavaSourcesCacheFile { get; set; }
+
 	public string? ManifestTemplate { get; set; }
 
 	public string? CustomViewMapFile { get; set; }
@@ -291,9 +298,11 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				WriteGeneratedAssembliesListFile (GeneratedAssemblies);
 				WriteTypeMapFingerprints (typeMapFingerprints);
 			}
+			var javaSourcesCache = ReadJavaSourcesCache ();
 			GeneratedJavaFiles = JavaSourceInputDirectory.IsNullOrEmpty ()
-				? WriteJavaSourcesToDisk (result.GeneratedJavaSources)
-				: CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources);
+				? WriteJavaSourcesToDisk (result.GeneratedJavaSources, javaSourcesCache)
+				: CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources, javaSourcesCache);
+			WriteJavaSourcesCache (javaSourcesCache);
 			DeletedJavaFiles = DeleteStaleJavaSources (GeneratedJavaFiles, priorJavaSnapshot);
 
 			// Write manifest to disk if generated
@@ -459,11 +468,11 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		Files.CopyIfStringChanged (text, listPath);
 	}
 
-	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources)
+	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache)
 	{
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
-			string inputPath = TaskEnvironment.GetAbsolutePath (Path.Combine (JavaSourceInputDirectory ?? "", source.RelativePath));
+			AbsolutePath inputPath = TaskEnvironment.GetAbsolutePath (Path.Combine (JavaSourceInputDirectory ?? "", source.RelativePath));
 			if (!File.Exists (inputPath)) {
 				Log.LogCodedError ("XA4255", Properties.Resources.XA4255, inputPath);
 				continue;
@@ -471,12 +480,16 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
 			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
-			string? dir = Path.GetDirectoryName (physicalOutputPath);
-			if (!string.IsNullOrEmpty (dir)) {
-				Directory.CreateDirectory (dir);
-			}
-			using (var stream = File.OpenRead (inputPath)) {
-				Files.CopyIfStreamChanged (stream, physicalOutputPath, TaskEnvironment);
+			string sourceKey = GeneratedFileCache.GetFileKey (inputPath);
+			if (!cache.IsUpToDate (source.RelativePath, sourceKey, physicalOutputPath)) {
+				string? dir = Path.GetDirectoryName (physicalOutputPath);
+				if (!string.IsNullOrEmpty (dir)) {
+					Directory.CreateDirectory (dir);
+				}
+				using (var stream = File.OpenRead (inputPath)) {
+					Files.CopyIfStreamChanged (stream, physicalOutputPath, TaskEnvironment);
+				}
+				cache.Record (source.RelativePath, sourceKey, physicalOutputPath);
 			}
 			items.Add (new TaskItem (outputPath));
 		}
@@ -498,24 +511,55 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		return items.ToArray ();
 	}
 
-	ITaskItem [] WriteJavaSourcesToDisk (IReadOnlyList<GeneratedJavaSource> javaSources)
+	ITaskItem [] WriteJavaSourcesToDisk (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache)
 	{
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
 			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
-			string? dir = Path.GetDirectoryName (physicalOutputPath);
-			if (!string.IsNullOrEmpty (dir)) {
-				Directory.CreateDirectory (dir);
-			}
 			using (var sw = MemoryStreamPool.Shared.CreateStreamWriter ()) {
 				sw.Write (source.Content);
 				sw.Flush ();
-				Files.CopyIfStreamChanged (sw.BaseStream, physicalOutputPath, TaskEnvironment);
+				string sourceKey = Files.HashStream (sw.BaseStream);
+				if (!cache.IsUpToDate (source.RelativePath, sourceKey, physicalOutputPath)) {
+					string? dir = Path.GetDirectoryName (physicalOutputPath);
+					if (!string.IsNullOrEmpty (dir)) {
+						Directory.CreateDirectory (dir);
+					}
+					Files.CopyIfStreamChanged (sw.BaseStream, physicalOutputPath, TaskEnvironment);
+					cache.Record (source.RelativePath, sourceKey, physicalOutputPath);
+				}
 			}
 			items.Add (new TaskItem (outputPath));
 		}
 		return items.ToArray ();
+	}
+
+	GeneratedFileCache ReadJavaSourcesCache ()
+	{
+		if (JavaSourcesCacheFile.IsNullOrEmpty ()) {
+			return new GeneratedFileCache ();
+		}
+		var cachePath = TaskEnvironment.GetAbsolutePath (JavaSourcesCacheFile);
+		try {
+			return GeneratedFileCache.Read (cachePath);
+		} catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+			Log.LogDebugMessage ($"Could not read generated Java sources cache '{JavaSourcesCacheFile}': {ex.Message}");
+			return new GeneratedFileCache ();
+		}
+	}
+
+	void WriteJavaSourcesCache (GeneratedFileCache cache)
+	{
+		if (JavaSourcesCacheFile.IsNullOrEmpty ()) {
+			return;
+		}
+		var cachePath = TaskEnvironment.GetAbsolutePath (JavaSourcesCacheFile);
+		var directory = Path.GetDirectoryName (cachePath);
+		if (!directory.IsNullOrEmpty ()) {
+			Directory.CreateDirectory (directory);
+		}
+		Files.CopyIfStringChanged (cache.ToText (), cachePath);
 	}
 
 	// Removes generated Java sources from a previous build that the current generation pass

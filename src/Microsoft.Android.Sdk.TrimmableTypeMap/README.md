@@ -66,6 +66,10 @@ For `CoreCLR` + `PublishTrimmed=true`, a second pass
 (`_GeneratePostTrimTrimmableTypeMapJavaSources`, in the CoreCLR targets)
 regenerates the JCWs from the **linked** assemblies into a `linked-java`
 directory, which then becomes the source for `_GenerateJavaStubs`.
+`$(_TrimmableTypeMapRegenerateAfterTrim)` gates that pass: it is skipped when
+`$(RunILLink)` is `false` (for example `PublishAot=true` in a Debug CoreCLR
+build), because the "linked" assemblies are then the untrimmed inputs and the
+pre-trim outputs are already final.
 
 When retained-typemap R8 trimming is enabled, CoreCLR extracts keys from these
 linked TypeMap assemblies. NativeAOT extracts retained external typemap records
@@ -107,6 +111,14 @@ dedicated stamp:
 so the stamp is always newer than the inputs after a run, and the target is
 correctly **skipped** when none of the inputs changed.
 
+Because the app assembly is an input, the generator re-runs after every C# edit
+and re-emits all JCWs. Each pass records the content hash (or, when copying,
+the source size and timestamp) and the written file's size and timestamp per
+JCW in a `GeneratedFileCache` (`typemap/java-sources.cache`,
+`typemap/linked-java-sources.cache`). Unchanged JCWs are then confirmed with a
+file-system stat instead of being reopened and compared, which dominated
+incremental runs, especially under on-access anti-malware scanning.
+
 > All assemblies that can contribute managed&nbsp;↔&nbsp;Java mappings must be
 > inputs — including `@(PrivateSdkAssemblies)` and `@(FrameworkAssemblies)` —
 > otherwise a change in one of them would not trigger regeneration.
@@ -119,7 +131,7 @@ Outputs="$(_AndroidStampDirectory)_GenerateJavaStubs.stamp"
 ```
 
 The pre-trim stamp covers the generated manifest and other shared outputs. For
-`CoreCLR` + `PublishTrimmed`, `_TrimmableJavaSourceStamp` is the post-trim stamp
+`CoreCLR` + `PublishTrimmed` with ILLink, `_TrimmableJavaSourceStamp` is the post-trim stamp
 and covers the linked JCW set. Both remain stable when their producer is
 skipped, so a no-op build still skips `_GenerateJavaStubs` while a manifest-only
 change is not lost just because the linked assemblies stayed unchanged.
