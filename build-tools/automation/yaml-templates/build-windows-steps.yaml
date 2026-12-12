@@ -4,6 +4,9 @@
 parameters:
   buildResultArtifactName: Build Results - Windows
   use1ESTemplate: true
+  # Trial: build the PR base first, then the PR incrementally, and select the
+  # smoke tests from the build outputs that changed. See select-test-stages.cs.
+  selectTestsFromOutputs: false
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -37,6 +40,29 @@ steps:
   displayName: Install private repository SDK
   retryCountOnTaskFailure: 1
 
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  # The selection steps use Git for Windows' bash, which is not on the agent's PATH.
+  - pwsh: |
+      $candidates = @("$env:ProgramFiles\Git\bin")
+      $git = Get-Command git -ErrorAction SilentlyContinue
+      if ($git) { $candidates += Join-Path (Split-Path (Split-Path $git.Source)) bin }
+      $bin = $candidates | Where-Object { Test-Path (Join-Path $_ bash.exe) } | Select-Object -First 1
+      if ($bin) {
+        Write-Host "Using $bin\bash.exe"
+        Write-Host "##vso[task.prependpath]$bin"
+        Write-Host "##vso[task.setvariable variable=SelectTestsBash]true"
+      } else {
+        Write-Host "##vso[task.logissue type=warning]Git for Windows bash.exe not found; all tests will run."
+      }
+    displayName: add Git bash to PATH for test selection
+  # Use the same private SDK and arguments as the PR build below.
+  - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
+    parameters:
+      condition: and(succeeded(), eq(variables['SelectTestsBash'], 'true'))
+      buildCommand: >-
+        PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH"
+        bin/$(XA.Build.Configuration)/dotnet/dotnet.exe build Microsoft.Android.slnx -c $(XA.Build.Configuration) -v:n
+
 # Build Xamarin.Android and configure local workloads to test improved local build loop
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
@@ -48,6 +74,11 @@ steps:
     continueOnError: false
     env:
       AndroidSdkInstallEmulator: false
+
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-from-outputs.yaml
+    parameters:
+      condition: and(succeeded(), eq(variables['SelectTestsBash'], 'true'))
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:
@@ -74,7 +105,10 @@ steps:
     testRunTitle: Smoke MSBuild Tests - Windows Dotnet Build
     testAssembly: $(System.DefaultWorkingDirectory)\bin\Test$(XA.Build.Configuration)\$(DotNetStableTargetFramework)\Xamarin.Android.Build.Tests.dll
     testFilter: TestCategory=SmokeTests$(BuildTestFilterSuffix)
+    categoryFilter: $(select_tests.HostCategoryFilter)
     gradleUserHome: $(GRADLE_USER_HOME)
+    # PathSelectsMSBuildTests is set by pipelines that classify changed paths.
+    condition: and(succeeded(), ne(variables['select_tests.RunMSBuildTests'], 'false'), ne(variables['PathSelectsMSBuildTests'], 'false'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
   parameters:
