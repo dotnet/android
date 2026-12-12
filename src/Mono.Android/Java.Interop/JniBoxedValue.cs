@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Java.Interop {
 
-	/// <summary>Reads Java boxed primitives through JNI, without creating managed peers.</summary>
+	/// <summary>Reads and creates Java boxed primitives through JNI, without creating managed peers.</summary>
 	static class JniBoxedValue {
 		static JniType? booleanType;
 		static JniType? characterType;
@@ -13,6 +13,14 @@ namespace Java.Interop {
 		static JniType? longType;
 		static JniType? floatType;
 		static JniType? doubleType;
+		static JniMethodInfo? newBoolean;
+		static JniMethodInfo? newCharacter;
+		static JniMethodInfo? newByte;
+		static JniMethodInfo? newShort;
+		static JniMethodInfo? newInteger;
+		static JniMethodInfo? newLong;
+		static JniMethodInfo? newFloat;
+		static JniMethodInfo? newDouble;
 		static JniMethodInfo? booleanValue;
 		static JniMethodInfo? charValue;
 		static JniMethodInfo? byteValue;
@@ -162,6 +170,102 @@ namespace Java.Interop {
 			exactBox
 				? IsInstanceOf (reference, ref boxType, boxClassName)
 				: IsInstanceOf (reference, ref numberType, "java/lang/Number");
+
+		/// <summary>
+		/// Creates a new <c>java.lang</c> box for the primitive <typeparamref name="T"/>, as the
+		/// <c>Java.Lang.Integer (int)</c> and similar constructors do, without a managed peer: <see cref="bool"/> as a
+		/// <c>java.lang.Boolean</c>, <see cref="char"/> as a <c>java.lang.Character</c>, <see cref="byte"/> and
+		/// <see cref="sbyte"/> as a <c>java.lang.Byte</c>, and so on. <c>Nullable&lt;T&gt;</c> of these primitives boxes
+		/// the underlying value, and null produces an invalid reference.
+		/// </summary>
+		/// <returns>
+		/// <see langword="false"/> if <typeparamref name="T"/> is not one of these primitives. Otherwise
+		/// <paramref name="reference"/> is a new local reference owned by the caller.
+		/// </returns>
+		public static bool TryCreateLocalReference<T> (T value, out JniObjectReference reference)
+		{
+			// As in TryGetValue, the JIT keeps only the branch for T, and `value is TValue` does not box.
+			if (typeof (T) == typeof (bool) && value is bool z) {
+				reference = NewBox (ref booleanType, "java/lang/Boolean", ref newBoolean, "(Z)V", new JniArgumentValue (z));
+				return true;
+			}
+			if (typeof (T) == typeof (char) && value is char c) {
+				reference = NewBox (ref characterType, "java/lang/Character", ref newCharacter, "(C)V", new JniArgumentValue (c));
+				return true;
+			}
+			if (typeof (T) == typeof (sbyte) && value is sbyte b) {
+				reference = NewBox (ref byteType, "java/lang/Byte", ref newByte, "(B)V", new JniArgumentValue (b));
+				return true;
+			}
+			// Java has no unsigned byte, so byte is reinterpreted as Java's signed byte.
+			if (typeof (T) == typeof (byte) && value is byte ub) {
+				reference = NewBox (ref byteType, "java/lang/Byte", ref newByte, "(B)V", new JniArgumentValue (unchecked ((sbyte) ub)));
+				return true;
+			}
+			if (typeof (T) == typeof (short) && value is short s) {
+				reference = NewBox (ref shortType, "java/lang/Short", ref newShort, "(S)V", new JniArgumentValue (s));
+				return true;
+			}
+			if (typeof (T) == typeof (int) && value is int i) {
+				reference = NewBox (ref integerType, "java/lang/Integer", ref newInteger, "(I)V", new JniArgumentValue (i));
+				return true;
+			}
+			if (typeof (T) == typeof (long) && value is long j) {
+				reference = NewBox (ref longType, "java/lang/Long", ref newLong, "(J)V", new JniArgumentValue (j));
+				return true;
+			}
+			if (typeof (T) == typeof (float) && value is float f) {
+				reference = NewBox (ref floatType, "java/lang/Float", ref newFloat, "(F)V", new JniArgumentValue (f));
+				return true;
+			}
+			if (typeof (T) == typeof (double) && value is double d) {
+				reference = NewBox (ref doubleType, "java/lang/Double", ref newDouble, "(D)V", new JniArgumentValue (d));
+				return true;
+			}
+			if (typeof (T) == typeof (bool?))
+				return TryCreateNullableLocalReference<bool, T> (value, out reference);
+			if (typeof (T) == typeof (char?))
+				return TryCreateNullableLocalReference<char, T> (value, out reference);
+			if (typeof (T) == typeof (sbyte?))
+				return TryCreateNullableLocalReference<sbyte, T> (value, out reference);
+			if (typeof (T) == typeof (byte?))
+				return TryCreateNullableLocalReference<byte, T> (value, out reference);
+			if (typeof (T) == typeof (short?))
+				return TryCreateNullableLocalReference<short, T> (value, out reference);
+			if (typeof (T) == typeof (int?))
+				return TryCreateNullableLocalReference<int, T> (value, out reference);
+			if (typeof (T) == typeof (long?))
+				return TryCreateNullableLocalReference<long, T> (value, out reference);
+			if (typeof (T) == typeof (float?))
+				return TryCreateNullableLocalReference<float, T> (value, out reference);
+			if (typeof (T) == typeof (double?))
+				return TryCreateNullableLocalReference<double, T> (value, out reference);
+			reference = default;
+			return false;
+		}
+
+		// T must be Nullable<TValue>.
+		static bool TryCreateNullableLocalReference<TValue, T> (T value, out JniObjectReference reference)
+			where TValue : struct
+		{
+			// T is TValue?, so (TValue?) (object?) does not box.
+			var nullable = (TValue?) (object?) value;
+			if (nullable.HasValue)
+				return TryCreateLocalReference (nullable.Value, out reference);
+			reference = default;
+			return true;
+		}
+
+		static JniObjectReference NewBox (ref JniType? type, string className, ref JniMethodInfo? constructor, string signature, JniArgumentValue argument)
+		{
+			var javaType = JniType.GetCachedJniType (ref type, className);
+			javaType.GetCachedConstructor (ref constructor, signature);
+			unsafe {
+				// SAFETY: constructor is the one-argument constructor of javaType matching argument, which
+				// stays on this stack frame for the synchronous call.
+				return javaType.NewObject (constructor, &argument);
+			}
+		}
 
 		// JNI IsInstanceOf () is true for null, so null references are rejected first.
 		static bool IsInstanceOf (JniObjectReference reference, [NotNull] ref JniType? type, string className)

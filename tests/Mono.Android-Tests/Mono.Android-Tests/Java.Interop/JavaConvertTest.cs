@@ -189,6 +189,50 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Boolean () => AssertJavaBox (true, "java/lang/Boolean");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Byte () => AssertJavaBox ((byte) 0xFF, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_SByte () => AssertJavaBox ((sbyte) -2, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Char () => AssertJavaBox ('c', "java/lang/Character");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int16 () => AssertJavaBox ((short) -3, "java/lang/Short");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int32 () => AssertJavaBox (int.MinValue, "java/lang/Integer");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int64 () => AssertJavaBox (long.MaxValue, "java/lang/Long");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Single () => AssertJavaBox (1.5f, "java/lang/Float");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Double () => AssertJavaBox (2.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullableDouble () => AssertJavaBox<double?> (3.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullInt32 () => AssertJavaBox<int?> (null, null);
+
+		static void AssertJavaBox<T> (T value, string javaClass)
+		{
+			using (var list = new JavaList<T> ())
+			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
+				list.Add (value);
+				Assert.AreEqual (value, list [0], typeof (T).Name);
+				using (var box = boxes [0])
+					Assert.AreEqual (javaClass, box == null ? null : JNIEnv.GetClassNameFromInstance (box.Handle), typeof (T).Name);
+			}
+		}
+
+		[TestMethod]
 		public void ValueManagerConvertsPrimitiveArrayToIList ()
 		{
 			var reference = new JniObjectReference (JNIEnv.NewArray (new [] { true, false }), JniObjectReferenceType.Local);
