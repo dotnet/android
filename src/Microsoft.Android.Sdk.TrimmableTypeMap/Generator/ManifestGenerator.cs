@@ -173,6 +173,9 @@ class ManifestGenerator
 		ReorderActivityAliases (app, (string?) manifest.Attribute ("package") ?? PackageName);
 
 		RemoveDuplicateElements (doc);
+		// Like legacy ManifestDocument, canonicalize only the written package: relative component
+		// names above were resolved against the package as declared in the template.
+		CanonicalizePackageAttribute (manifest);
 		// Nodes marked tools:node="remove" are kept: the manifest merger must see them to remove
 		// matching library-manifest nodes, and ManifestMerger strips them after merging.
 
@@ -385,10 +388,15 @@ class ManifestGenerator
 	internal static void ResolvePackageName (XElement manifest, string? packageName)
 	{
 		var packageAttr = (string?) manifest.Attribute ("package") ?? "";
-		bool hasPlaceholder = packageAttr.Contains ("${");
-		if ((packageAttr.Length == 0 || hasPlaceholder) && !packageName.IsNullOrEmpty ()) {
+		if ((packageAttr.Length == 0 || packageAttr.Contains ("${")) && !packageName.IsNullOrEmpty ()) {
 			manifest.SetAttributeValue ("package", packageName);
-		} else if (!hasPlaceholder && packageAttr.Trim ().Length > 0) {
+		}
+	}
+
+	static void CanonicalizePackageAttribute (XElement manifest)
+	{
+		var packageAttr = (string?) manifest.Attribute ("package");
+		if (packageAttr is not null && packageAttr.Trim ().Length > 0 && !packageAttr.Contains ("${")) {
 			manifest.SetAttributeValue ("package", CanonicalizePackageName (packageAttr));
 		}
 	}
