@@ -23,6 +23,7 @@ features add new members next to them.
 | [Value classes](#value-classes) | `readonly struct` | |
 | [Default arguments](#default-arguments) | Overloads | |
 | [`suspend` functions](#suspend-functions) | `*Async` methods that return `Task` | `Xamarin.Kotlin.StdLib` |
+| [Implementing `suspend` interfaces](#implementing-suspend-interfaces) | Abstract `I*Async` base classes | `Xamarin.Kotlin.StdLib` |
 | [Data classes](#data-classes) | `Deconstruct` | |
 | [Operator functions](#operator-functions) | C# operators and indexers | |
 | [Extension functions](#extension-functions) | C# extension methods | |
@@ -953,6 +954,111 @@ public global::System.Threading.Tasks.Task<int> TemperatureAsync (string city, g
 No `*Async` method is added for overrides, explicit interface
 implementations, methods that already use `generateAsyncWrapper` in
 `Metadata.xml`, or when a member with the `*Async` name already exists.
+
+### Implementing `suspend` interfaces
+
+For a public, non-generic interface with abstract `suspend` methods, the binding
+adds an abstract base class named after the C# interface with an `Async` suffix.
+The existing interface does not change. Derive from the base class to implement
+the suspend methods with `Task`, without handling a `Continuation`.
+
+<table>
+<tr><th>Kotlin library</th><th>C# implementation</th></tr>
+<tr><td>
+
+```kotlin
+interface SuspendSource {
+    val label: String
+    fun reset()
+    suspend fun load(id: String): String?
+    suspend fun save()
+}
+
+suspend fun use(source: SuspendSource) {
+    source.reset()
+    val value = source.load("42")
+    source.save()
+}
+```
+
+</td><td>
+
+```csharp
+sealed class Source : ISuspendSourceAsync {
+    public override string Label => "Managed source";
+    public override void Reset () { }
+
+    public override Task<string?> LoadAsync (
+        string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<string?> (id);
+
+    public override Task SaveAsync (
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+}
+```
+
+</td></tr>
+</table>
+
+Normal methods and properties remain abstract. The base class also includes
+inherited abstract members. Each supported suspend method becomes an abstract
+`*Async` method with a final `CancellationToken` parameter. Return types use the
+same mapping as the [suspend function wrappers](#suspend-functions).
+
+The generated glue below has shorter type names and omits `global::`:
+
+```csharp
+public abstract partial class ISuspendSourceAsync : Java.Lang.Object, ISuspendSource {
+    public abstract string Label { get; }
+    public abstract void Reset ();
+    public abstract Task<string?> LoadAsync (
+        string id, CancellationToken cancellationToken = default);
+    public abstract Task SaveAsync (CancellationToken cancellationToken = default);
+
+    Java.Lang.Object? ISuspendSource.Load (string id, IContinuation p1)
+    {
+        return __KotlinCoroutines.InvokeSuspend (p1, async cancellationToken => {
+            var __result = await LoadAsync (id, cancellationToken).ConfigureAwait (false);
+            return (Java.Lang.Object?) __result;
+        });
+    }
+
+    Java.Lang.Object? ISuspendSource.Save (IContinuation p0)
+    {
+        return __KotlinCoroutines.InvokeSuspend (p0, async cancellationToken => {
+            await SaveAsync (cancellationToken).ConfigureAwait (false);
+            return Kotlin.Unit.Instance;
+        });
+    }
+}
+```
+
+The original interface keeps its `[Register]` attributes, including each JVM
+method's continuation parameter. Java callable wrappers use those registrations
+to call the explicit implementations above.
+
+`InvokeSuspend` uses the same helper as [async suspend lambdas](#async-suspend-lambdas).
+It returns `COROUTINE_SUSPENDED`, starts the managed method on the thread pool,
+and resumes the intercepted continuation with the result or a Kotlin failure.
+Kotlin controls where the coroutine continues. Managed cancellation becomes a
+Kotlin `CancellationException`.
+
+When the binding references `Xamarin.KotlinX.Coroutines.Core.Jvm`, cancellation
+of the Kotlin coroutine's `Job` cancels the managed token. The managed method
+must observe that token. Without the coroutine binding, the token is
+`CancellationToken.None`.
+
+No base class is added when its name already belongs to a bound type, when the
+interface or a type that contains it is not public, or when a JVM method name is
+not a valid Java identifier. This includes Kotlin value-class names such as
+`load-WZ4Q5Ns` and reserved words such as `return`. A method that cannot have a
+suspend wrapper remains an abstract continuation method. Examples are a method
+whose `*Async` name is already in use, a method whose generated name would
+collide with the async base class, and a method with an array parameter, because
+the callback copies the array back to Java before the `Task` runs. Interfaces
+with conflicting inherited C# member signatures or explicit-interface metadata
+use the existing interface API instead of an async base class.
 
 ## Data classes
 

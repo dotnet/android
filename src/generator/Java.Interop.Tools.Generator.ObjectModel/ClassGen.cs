@@ -544,6 +544,8 @@ namespace MonoDroid.Generation
 				} else if (nt is InterfaceGen nestedIface) {
 					if (IsGeneratable && (opt == null || !nestedIface.IsConstSugar (opt)))
 						accessible.AddNonMethod (nestedIface.Name + "Invoker");
+					if (opt != null && KotlinSuspendInterfaceClass.ShouldGenerate (nestedIface, opt))
+						accessible.AddNonMethod (nestedIface.Name + "Async");
 					if (!nestedIface.NoAlternatives && (nestedIface.Fields.Any () || nestedIface.Methods.Any (m => m.IsStatic))) {
 						var altName = nestedIface.HasManagedName ? nestedIface.Name.Substring (1) + "Consts" : nestedIface.Name.Substring (1);
 						accessible.AddNonMethod (altName);
