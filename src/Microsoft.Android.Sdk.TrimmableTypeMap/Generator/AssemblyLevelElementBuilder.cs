@@ -15,20 +15,20 @@ static class AssemblyLevelElementBuilder
 	static readonly XNamespace AndroidNs = ManifestConstants.AndroidNs;
 	static readonly XName AttName = ManifestConstants.AttName;
 
-	internal static void AddAssemblyLevelElements (XElement manifest, XElement app, AssemblyManifestInfo info)
+	/// <param name="resolveName">
+	/// Expands manifest placeholders in an assembly-level name, so it can be compared with
+	/// template elements whose placeholders were already expanded.
+	/// </param>
+	internal static void AddAssemblyLevelElements (XElement manifest, XElement app, AssemblyManifestInfo info, Func<string, string> resolveName)
 	{
-		var existingPermissions = new HashSet<string> (
-			manifest.Elements ("permission").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
-		var existingPermissionGroups = new HashSet<string> (
-			manifest.Elements ("permission-group").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
-		var existingPermissionTrees = new HashSet<string> (
-			manifest.Elements ("permission-tree").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
-		var existingUsesPermissions = new HashSet<string> (
-			manifest.Elements ("uses-permission").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
+		var existingPermissions = GetExistingNames (manifest, "permission");
+		var existingPermissionGroups = GetExistingNames (manifest, "permission-group");
+		var existingPermissionTrees = GetExistingNames (manifest, "permission-tree");
+		var existingUsesPermissions = GetExistingNames (manifest, "uses-permission");
 
 		// <permission> elements
 		foreach (var perm in info.Permissions) {
-			if (string.IsNullOrEmpty (perm.Name) || !existingPermissions.Add (perm.Name)) {
+			if (string.IsNullOrEmpty (perm.Name) || !existingPermissions.Add (resolveName (perm.Name))) {
 				continue;
 			}
 			var element = new XElement ("permission", new XAttribute (AttName, perm.Name));
@@ -43,7 +43,7 @@ static class AssemblyLevelElementBuilder
 
 		// <permission-group> elements
 		foreach (var pg in info.PermissionGroups) {
-			if (string.IsNullOrEmpty (pg.Name) || !existingPermissionGroups.Add (pg.Name)) {
+			if (string.IsNullOrEmpty (pg.Name) || !existingPermissionGroups.Add (resolveName (pg.Name))) {
 				continue;
 			}
 			var element = new XElement ("permission-group", new XAttribute (AttName, pg.Name));
@@ -56,7 +56,7 @@ static class AssemblyLevelElementBuilder
 
 		// <permission-tree> elements
 		foreach (var pt in info.PermissionTrees) {
-			if (string.IsNullOrEmpty (pt.Name) || !existingPermissionTrees.Add (pt.Name)) {
+			if (string.IsNullOrEmpty (pt.Name) || !existingPermissionTrees.Add (resolveName (pt.Name))) {
 				continue;
 			}
 			var element = new XElement ("permission-tree", new XAttribute (AttName, pt.Name));
@@ -68,7 +68,7 @@ static class AssemblyLevelElementBuilder
 
 		// <uses-permission> elements
 		foreach (var up in info.UsesPermissions) {
-			if (string.IsNullOrEmpty (up.Name) || !existingUsesPermissions.Add (up.Name)) {
+			if (string.IsNullOrEmpty (up.Name) || !existingUsesPermissions.Add (resolveName (up.Name))) {
 				continue;
 			}
 			var element = new XElement ("uses-permission", new XAttribute (AttName, up.Name));
@@ -82,20 +82,21 @@ static class AssemblyLevelElementBuilder
 		}
 
 		// <uses-feature> elements
-		var existingFeatures = new HashSet<string> (
-			manifest.Elements ("uses-feature").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
+		var existingFeatures = GetExistingNames (manifest, "uses-feature");
 		foreach (var uf in info.UsesFeatures) {
-			if (uf.Name is not null && existingFeatures.Add (uf.Name)) {
+			if (uf.Name is not null && existingFeatures.Add (resolveName (uf.Name))) {
 				var element = new XElement ("uses-feature",
 					new XAttribute (AttName, uf.Name),
-					new XAttribute (AndroidNs + "required", uf.Required ? "true" : "false"));
+					new XAttribute (AndroidNs + "required", uf.Required ? "true" : "false"),
+					CreateUsesFeatureVersionAttribute (uf));
 				manifest.Add (element);
 			} else if (uf.GLESVersion != 0) {
 				var versionStr = $"0x{uf.GLESVersion:X8}";
 				if (!manifest.Elements ("uses-feature").Any (e => (string?)e.Attribute (AndroidNs + "glEsVersion") == versionStr)) {
 					var element = new XElement ("uses-feature",
 						new XAttribute (AndroidNs + "glEsVersion", versionStr),
-						new XAttribute (AndroidNs + "required", uf.Required ? "true" : "false"));
+						new XAttribute (AndroidNs + "required", uf.Required ? "true" : "false"),
+						CreateUsesFeatureVersionAttribute (uf));
 					manifest.Add (element);
 				}
 			}
@@ -156,7 +157,17 @@ static class AssemblyLevelElementBuilder
 		}
 	}
 
-	internal static void AddInstrumentations (XElement manifest, IEnumerable<InstrumentationInfo> instrumentations)
+	static XAttribute? CreateUsesFeatureVersionAttribute (UsesFeatureInfo feature) =>
+		feature.Version is int version
+			? new XAttribute (AndroidNs + "version", version.ToString (CultureInfo.InvariantCulture))
+			: null;
+
+	static HashSet<string> GetExistingNames (XElement parent, string elementName) =>
+		new HashSet<string> (
+			parent.Elements (elementName).Select (e => (string?)e.Attribute (AttName)).OfType<string> (),
+			StringComparer.Ordinal);
+
+	internal static void AddInstrumentations (XElement manifest, IEnumerable<InstrumentationInfo> instrumentations, Func<string, string> resolveName)
 	{
 		var existingInstrumentations = new HashSet<string> (
 			manifest.Descendants ("instrumentation").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
@@ -164,7 +175,7 @@ static class AssemblyLevelElementBuilder
 			if (string.IsNullOrEmpty (instrumentation.Name)) {
 				continue;
 			}
-			if (!existingInstrumentations.Add (instrumentation.Name)) {
+			if (!existingInstrumentations.Add (resolveName (instrumentation.Name))) {
 				continue;
 			}
 			var element = new XElement ("instrumentation", new XAttribute (AttName, instrumentation.Name));
@@ -176,12 +187,11 @@ static class AssemblyLevelElementBuilder
 		}
 	}
 
-	internal static void AddUsesLibraries (XElement app, IEnumerable<UsesLibraryInfo> libraries)
+	internal static void AddUsesLibraries (XElement app, IEnumerable<UsesLibraryInfo> libraries, Func<string, string> resolveName)
 	{
-		var existingLibraries = new HashSet<string> (
-			app.Elements ("uses-library").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
+		var existingLibraries = GetExistingNames (app, "uses-library");
 		foreach (var library in libraries) {
-			if (!string.IsNullOrEmpty (library.Name) && existingLibraries.Add (library.Name)) {
+			if (!string.IsNullOrEmpty (library.Name) && existingLibraries.Add (resolveName (library.Name))) {
 				app.Add (new XElement ("uses-library",
 					new XAttribute (AttName, library.Name),
 					new XAttribute (AndroidNs + "required", library.Required ? "true" : "false")));

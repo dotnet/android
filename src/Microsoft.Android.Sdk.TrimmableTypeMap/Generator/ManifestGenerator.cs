@@ -16,7 +16,6 @@ class ManifestGenerator
 {
 	static readonly XNamespace AndroidNs = ManifestConstants.AndroidNs;
 	static readonly XName AttName = ManifestConstants.AttName;
-	static readonly char [] PlaceholderSeparators = [';'];
 
 	int appInitOrder = 2000000000;
 
@@ -30,14 +29,13 @@ class ManifestGenerator
 	public bool Debug { get; set; }
 	public bool NeedsInternet { get; set; }
 	public bool EmbedAssemblies { get; set; }
-	public string? ManifestPlaceholders { get; set; }
+	public IReadOnlyList<string>? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
 	public IReadOnlyList<string> LibraryManifestPaths { get; set; } = [];
 	public IReadOnlyList<string> ManifestOverlayPaths { get; set; } = [];
 	public Action<int, string>? Warn { get; set; }
 	public Action<string>? WarnInvalidPlaceholder { get; set; }
-
-	static readonly XNamespace ToolsNs = "http://schemas.android.com/tools";
+	public Action<string>? WarnActivityAliasTargetNotFound { get; set; }
 
 	/// <summary>
 	/// Generates the application manifest from an optional pre-loaded template.
@@ -76,9 +74,13 @@ class ManifestGenerator
 				Warn,
 				generatedAttributes);
 		}
-		AssemblyLevelElementBuilder.AddUsesLibraries (app, assemblyInfo.UsesLibraries);
-		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations);
-		AssemblyLevelElementBuilder.AddAssemblyLevelElements (manifest, app, assemblyInfo);
+		// The template's placeholders are already expanded, so expand the assembly-level names
+		// the same way before comparing them with the template's elements.
+		var replacements = GetPlaceholderReplacements (ManifestPlaceholders, PackageName);
+		Func<string, string> resolveName = name => ReplacePlaceholders (name, replacements);
+		AssemblyLevelElementBuilder.AddUsesLibraries (app, assemblyInfo.UsesLibraries, resolveName);
+		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations, resolveName);
+		AssemblyLevelElementBuilder.AddAssemblyLevelElements (manifest, app, assemblyInfo, resolveName);
 
 		var existingTypes = new HashSet<string> (
 			app.Descendants ()
@@ -131,6 +133,16 @@ class ManifestGenerator
 			}
 		}
 
+		// Match legacy ManifestDocument: the application inherits the first activity's icon.
+		if (app.Attribute (AndroidNs + "icon") is null &&
+		    app.Element ("activity")?.Attribute (AndroidNs + "icon") is { } activityIcon) {
+			app.SetAttributeValue (AndroidNs + "icon", activityIcon.Value);
+		}
+
+		if (app.Attribute (AndroidNs + "allowBackup") is null) {
+			app.SetAttributeValue (AndroidNs + "allowBackup", "true");
+		}
+
 		// Add runtime provider
 		var providerNames = AddRuntimeProviders (app, templateAttributes, generatedAttributes);
 
@@ -158,9 +170,11 @@ class ManifestGenerator
 		// Apply manifest placeholders
 		ApplyPlaceholders (doc, ManifestPlaceholders, PackageName, WarnInvalidPlaceholder);
 		ReplaceGeneratedPackageNameTokens (doc, PackageName, templateAttributes, generatedAttributes);
+		ReorderActivityAliases (app, (string?) manifest.Attribute ("package") ?? PackageName);
 
 		RemoveDuplicateElements (doc);
-		RemoveNodes (doc);
+		// Nodes marked tools:node="remove" are kept: the manifest merger must see them to remove
+		// matching library-manifest nodes, and ManifestMerger strips them after merging.
 
 		return (doc, providerNames);
 	}
@@ -233,14 +247,25 @@ class ManifestGenerator
 	}
 
 	/// <summary>
-	/// Removes elements marked with tools:node="remove", mirroring ManifestDocument.RemoveNodes.
+	/// Moves each &lt;activity-alias&gt; after its target &lt;activity&gt;, which Android requires to be declared first,
+	/// mirroring ManifestDocument.ReorderActivityAliases.
 	/// </summary>
-	static void RemoveNodes (XDocument doc)
+	void ReorderActivityAliases (XElement app, string packageName)
 	{
-		foreach (var node in doc.Descendants ().ToList ()) {
-			if (node.Attribute (ToolsNs + "node")?.Value == "remove") {
-				node.Remove ();
+		foreach (var alias in app.Elements ("activity-alias").ToList ()) {
+			var targetActivity = (string?) alias.Attribute (AndroidNs + "targetActivity");
+			if (targetActivity is null) {
+				continue;
 			}
+			var target = ManifestNameResolver.Resolve (targetActivity, packageName);
+			var activity = app.Elements ("activity").FirstOrDefault (e =>
+				(string?) e.Attribute (AttName) is { } name && ManifestNameResolver.Resolve (name, packageName) == target);
+			if (activity is null) {
+				WarnActivityAliasTargetNotFound?.Invoke (targetActivity);
+				continue;
+			}
+			alias.Remove ();
+			activity.AddAfterSelf (alias);
 		}
 	}
 
@@ -340,20 +365,61 @@ class ManifestGenerator
 			manifest.AddFirst (new XElement ("uses-sdk",
 				new XAttribute (AndroidNs + "minSdkVersion", MinSdkVersion),
 				new XAttribute (AndroidNs + "targetSdkVersion", TargetSdkVersion)));
-		} else if (usesSdk.Attribute (AndroidNs + "minSdkVersion") is null) {
-			if (MinSdkVersion.IsNullOrEmpty ()) {
-				throw new InvalidOperationException ("MinSdkVersion must be provided by MSBuild.");
+		} else {
+			if (usesSdk.Attribute (AndroidNs + "minSdkVersion") is null) {
+				if (MinSdkVersion.IsNullOrEmpty ()) {
+					throw new InvalidOperationException ("MinSdkVersion must be provided by MSBuild.");
+				}
+				usesSdk.SetAttributeValue (AndroidNs + "minSdkVersion", MinSdkVersion);
 			}
-			usesSdk.SetAttributeValue (AndroidNs + "minSdkVersion", MinSdkVersion);
+			// Otherwise aapt2 defaults targetSdkVersion to minSdkVersion.
+			if (usesSdk.Attribute (AndroidNs + "targetSdkVersion") is null) {
+				if (TargetSdkVersion.IsNullOrEmpty ()) {
+					throw new InvalidOperationException ("TargetSdkVersion must be provided by MSBuild.");
+				}
+				usesSdk.SetAttributeValue (AndroidNs + "targetSdkVersion", TargetSdkVersion);
+			}
 		}
 	}
 
 	internal static void ResolvePackageName (XElement manifest, string? packageName)
 	{
 		var packageAttr = (string?) manifest.Attribute ("package") ?? "";
-		if ((packageAttr.Length == 0 || packageAttr.Contains ("${")) && !packageName.IsNullOrEmpty ()) {
+		bool hasPlaceholder = packageAttr.Contains ("${");
+		if ((packageAttr.Length == 0 || hasPlaceholder) && !packageName.IsNullOrEmpty ()) {
 			manifest.SetAttributeValue ("package", packageName);
+		} else if (!hasPlaceholder && packageAttr.Trim ().Length > 0) {
+			manifest.SetAttributeValue ("package", CanonicalizePackageName (packageAttr));
 		}
+	}
+
+	/// <summary>
+	/// Mirrors AndroidAppManifest.CanonicalizePackageName (used by legacy ManifestDocument and GetAndroidPackageName):
+	/// replaces invalid characters with '_', prefixes segments starting with a digit or '_' with 'x',
+	/// and duplicates a single-segment name so the package contains a '.'.
+	/// </summary>
+	internal static string CanonicalizePackageName (string packageName)
+	{
+		var segments = packageName.Trim ().Split (['.'], StringSplitOptions.RemoveEmptyEntries);
+		for (int i = 0; i < segments.Length; i++) {
+			var chars = segments [i].ToCharArray ();
+			for (int j = 0; j < chars.Length; j++) {
+				if (!IsAsciiLetterOrDigit (chars [j]) && chars [j] != '_') {
+					chars [j] = '_';
+				}
+			}
+			var segment = new string (chars);
+			if (char.IsDigit (segment [0]) || segment [0] == '_') {
+				segment = "x" + segment;
+			}
+			segments [i] = segment;
+		}
+		return segments.Length == 1
+			? segments [0] + "." + segments [0]
+			: string.Join (".", segments);
+
+		static bool IsAsciiLetterOrDigit (char c) =>
+			(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 	}
 
 	XElement EnsureApplicationElement (XElement manifest)
@@ -584,9 +650,9 @@ class ManifestGenerator
 
 	/// <summary>
 	/// Replaces ${key} placeholders in all attribute values throughout the document.
-	/// Placeholder format: "key1=value1;key2=value2"
+	/// Each placeholder is a "key=value" entry.
 	/// </summary>
-	internal static void ApplyPlaceholders (XDocument doc, string? placeholders, string? packageName = null, Action<string>? warnInvalidPlaceholder = null)
+	internal static void ApplyPlaceholders (XDocument doc, IReadOnlyList<string>? placeholders, string? packageName = null, Action<string>? warnInvalidPlaceholder = null)
 	{
 		var replacements = GetPlaceholderReplacements (placeholders, packageName, warnInvalidPlaceholder);
 		if (replacements.Count == 0) {
@@ -613,11 +679,16 @@ class ManifestGenerator
 		return value;
 	}
 
-	static Dictionary<string, string> GetPlaceholderReplacements (string? placeholders, string? packageName, Action<string>? warnInvalidPlaceholder = null)
+	static Dictionary<string, string> GetPlaceholderReplacements (IReadOnlyList<string>? placeholders, string? packageName, Action<string>? warnInvalidPlaceholder = null)
 	{
 		var replacements = new Dictionary<string, string> (StringComparer.Ordinal);
-		if (!placeholders.IsNullOrEmpty ()) {
-			foreach (var entry in placeholders.Split (PlaceholderSeparators, StringSplitOptions.RemoveEmptyEntries)) {
+		if (placeholders is not null) {
+			// Each item is one `key=value` entry; MSBuild already split the property on ';' and
+			// unescaped `%3B`, so a value may itself contain ';'.
+			foreach (var entry in placeholders) {
+				if (entry.IsNullOrEmpty ()) {
+					continue;
+				}
 				var eqIndex = entry.IndexOf ('=');
 				if (eqIndex >= 0) {
 					var key = entry.Substring (0, eqIndex).Trim ();
@@ -634,7 +705,7 @@ class ManifestGenerator
 				} else if (eqIndex < 0) {
 					// An entry without '=' is not a valid key=value pair. Mirror the legacy
 					// ManifestDocument.ReplacePlaceholders behavior and warn (XA1010).
-					warnInvalidPlaceholder?.Invoke (placeholders);
+					warnInvalidPlaceholder?.Invoke (string.Join (";", placeholders));
 				}
 			}
 		}
