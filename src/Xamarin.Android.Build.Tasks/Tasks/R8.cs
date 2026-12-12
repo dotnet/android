@@ -40,6 +40,10 @@ namespace Xamarin.Android.Tasks
 		public bool UseScopedTypeMapMembers { get; set; }
 		public string ObfuscationMode { get; set; } = "private-members";
 
+		// Resource shrinking: a proto-format resource archive in, the shrunk archive out
+		public string? AndroidResourcesInput { get; set; }
+		public string? AndroidResourcesOutput { get; set; }
+
 		// Written by <GenerateTrimmableTypeMap/>: Java names of the interface peers in the acw-map.
 		public string? JavaInterfacesFile { get; set; }
 
@@ -127,6 +131,12 @@ namespace Xamarin.Android.Tasks
 
 			// Now append R8-specific arguments to the response file
 			using var response = new StreamWriter (responseFile, append: true, encoding: Files.UTF8withoutBOM);
+
+			if (!AndroidResourcesInput.IsNullOrEmpty () && !AndroidResourcesOutput.IsNullOrEmpty ()) {
+				WriteArg (response, "--android-resources");
+				WriteArg (response, Path.GetFullPath (AndroidResourcesInput));
+				WriteArg (response, Path.GetFullPath (AndroidResourcesOutput));
+			}
 
 			if (!BuildMetadataFileOutput.IsNullOrEmpty ()) {
 				WriteArg (response, "--build-metadata-output");
