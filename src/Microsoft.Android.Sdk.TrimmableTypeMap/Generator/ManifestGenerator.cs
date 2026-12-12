@@ -79,7 +79,7 @@ class ManifestGenerator
 		var replacements = GetPlaceholderReplacements (ManifestPlaceholders, PackageName);
 		Func<string, string> resolveName = name => ReplacePlaceholders (name, replacements);
 		AssemblyLevelElementBuilder.AddUsesLibraries (app, assemblyInfo.UsesLibraries, resolveName);
-		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations, resolveName);
+		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations, resolveName, GetCanonicalPackage (manifest));
 		AssemblyLevelElementBuilder.AddAssemblyLevelElements (manifest, app, assemblyInfo, resolveName);
 
 		var existingTypes = new HashSet<string> (
@@ -139,6 +139,12 @@ class ManifestGenerator
 			app.SetAttributeValue (AndroidNs + "icon", activityIcon.Value);
 		}
 
+		// Like legacy ManifestDocument, canonicalize the package only after component names have
+		// been resolved against the package as declared in the template.
+		if (GetCanonicalPackage (manifest) is { } canonicalPackage) {
+			manifest.SetAttributeValue ("package", canonicalPackage);
+		}
+
 		if (app.Attribute (AndroidNs + "allowBackup") is null) {
 			app.SetAttributeValue (AndroidNs + "allowBackup", "true");
 		}
@@ -173,9 +179,6 @@ class ManifestGenerator
 		ReorderActivityAliases (app, (string?) manifest.Attribute ("package") ?? PackageName);
 
 		RemoveDuplicateElements (doc);
-		// Like legacy ManifestDocument, canonicalize only the written package: relative component
-		// names above were resolved against the package as declared in the template.
-		CanonicalizePackageAttribute (manifest);
 		// Nodes marked tools:node="remove" are kept: the manifest merger must see them to remove
 		// matching library-manifest nodes, and ManifestMerger strips them after merging.
 
@@ -393,12 +396,13 @@ class ManifestGenerator
 		}
 	}
 
-	static void CanonicalizePackageAttribute (XElement manifest)
+	static string? GetCanonicalPackage (XElement manifest)
 	{
 		var packageAttr = (string?) manifest.Attribute ("package");
-		if (packageAttr is not null && packageAttr.Trim ().Length > 0 && !packageAttr.Contains ("${")) {
-			manifest.SetAttributeValue ("package", CanonicalizePackageName (packageAttr));
+		if (packageAttr is null || packageAttr.Trim ().Length == 0 || packageAttr.Contains ("${")) {
+			return packageAttr;
 		}
+		return CanonicalizePackageName (packageAttr);
 	}
 
 	/// <summary>

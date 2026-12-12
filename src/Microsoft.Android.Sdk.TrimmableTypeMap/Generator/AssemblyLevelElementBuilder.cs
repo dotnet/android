@@ -167,7 +167,7 @@ static class AssemblyLevelElementBuilder
 			parent.Elements (elementName).Select (e => (string?)e.Attribute (AttName)).OfType<string> (),
 			StringComparer.Ordinal);
 
-	internal static void AddInstrumentations (XElement manifest, IEnumerable<InstrumentationInfo> instrumentations, Func<string, string> resolveName)
+	internal static void AddInstrumentations (XElement manifest, IEnumerable<InstrumentationInfo> instrumentations, Func<string, string> resolveName, string? targetPackage)
 	{
 		var existingInstrumentations = new HashSet<string> (
 			manifest.Descendants ("instrumentation").Select (e => (string?)e.Attribute (AttName)).OfType<string> ());
@@ -181,7 +181,7 @@ static class AssemblyLevelElementBuilder
 			var element = new XElement ("instrumentation", new XAttribute (AttName, instrumentation.Name));
 			PropertyMapper.ApplyMappings (element, instrumentation.Properties, PropertyMapper.InstrumentationMappings);
 			if (element.Attribute (AndroidNs + "targetPackage") is null) {
-				element.SetAttributeValue (AndroidNs + "targetPackage", (string?) manifest.Attribute ("package"));
+				element.SetAttributeValue (AndroidNs + "targetPackage", targetPackage);
 			}
 			manifest.Add (element);
 		}
