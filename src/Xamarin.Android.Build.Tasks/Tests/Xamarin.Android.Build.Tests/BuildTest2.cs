@@ -50,6 +50,27 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void BuildWithSdkDefaultRuntimeIdentifiers ()
+		{
+			// Other tests build a single RID by default; make sure a project without a RID builds the SDK's default ABIs.
+			var proj = new XamarinAndroidApplicationProject {
+				// Fast deployment packages only the attached device's ABI; embed to package every RID.
+				EmbedAssembliesIntoApk = true,
+				UseSdkDefaultRuntimeIdentifiers = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+
+			using var b = CreateApkBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+			var apk = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+			Assert.IsTrue (File.Exists (apk), $"{apk} should exist");
+			using var zip = ZipHelper.OpenZip (apk);
+			foreach (var abi in new [] { "arm64-v8a", "x86_64" }) {
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{abi}/", StringComparison.Ordinal)), $"{apk} should contain lib/{abi}/");
+			}
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void BasicApplicationPublishReadyToRun (bool isComposite, [CombinatorialValues ("android-x64", "android-arm64")] string rid)
 		{

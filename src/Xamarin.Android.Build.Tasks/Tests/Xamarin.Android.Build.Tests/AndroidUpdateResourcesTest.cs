@@ -1240,6 +1240,8 @@ namespace Lib1 {
 			};
 			appProj.SetRuntime (runtime);
 			appProj.SetProperty ("AndroidUseDesignerAssembly", useDesignerAssembly.ToString ());
+			// Resource incrementality is ReadyToRun-independent; avoid crossgen on every app build.
+			appProj.SetProperty ("PublishReadyToRun", "false");
 			using (var libBuilder = CreateDllBuilder (Path.Combine (path, libProj.ProjectName), false, false)) {
 				Assert.IsTrue (libBuilder.Build (libProj), "Library project should have built");
 				using (var appBuilder = CreateApkBuilder (Path.Combine (path, appProj.ProjectName), false, false)) {

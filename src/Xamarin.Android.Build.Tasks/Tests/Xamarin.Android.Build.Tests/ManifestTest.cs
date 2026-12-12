@@ -647,6 +647,8 @@ namespace Bug12935
 			proj.SetProperty (proj.ReleaseProperties, "ApplicationVersion", applicationVersion);
 			proj.SetProperty (proj.ReleaseProperties, "ApplicationDisplayVersion", applicationVersion);
 			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidCreatePackagePerAbi, seperateApk);
+			if (seperateApk)
+				proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
 			proj.AndroidManifest = proj.AndroidManifest
 				.Replace ("android:versionCode=\"1\"", string.Empty)
 				.Replace ("android:versionName=\"1.0\"", string.Empty);

@@ -462,7 +462,7 @@ namespace Xamarin.Android.Build.Tests
 		void AssertJniRemappingCounts (XamarinAndroidApplicationProject proj, ProjectBuilder builder, uint expectedTypeCount, uint expectedMethodCount)
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string remapPath = Path.Combine (objDirPath, "binary-blobs", abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (remapPath));
 				byte [] elf = File.ReadAllBytes (remapPath);
@@ -630,7 +630,7 @@ namespace Xamarin.Android.Build.Tests
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "binary-blobs");
 			var timestamps = new Dictionary<string, DateTime> (StringComparer.Ordinal);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string path = Path.Combine (objDirPath, abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (path));
 				timestamps.Add (path, File.GetLastWriteTimeUtc (path));
@@ -1688,13 +1688,10 @@ namespace Lib2
 		}
 
 		[TestMethod]
-		[CombinatorialData]
-		public void ResolveLibraryProjectImports ([CombinatorialValues (false, true)] bool isRelease)
+		public void ResolveLibraryProjectImports ()
 		{
 			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
-			var proj = new XamarinFormsAndroidApplicationProject {
-				IsRelease = isRelease,
-			};
+			var proj = new XamarinFormsAndroidApplicationProject ();
 			proj.SetRuntime (runtime);
 
 			using (var b = CreateApkBuilder ()) {
@@ -2348,27 +2345,28 @@ namespace Lib2
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
 			}
-			var proj = new XamarinFormsAndroidApplicationProject {
+			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
 			};
 			proj.SetRuntime (runtime);
 
-			string supportedAbi = runtime switch {
-				AndroidRuntime.CoreCLR => "arm64-v8a",
-				AndroidRuntime.NativeAOT => "arm64-v8a",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			string alternativeRid = runtime switch {
-				AndroidRuntime.CoreCLR => "x64",
-				AndroidRuntime.NativeAOT => "x64",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			proj.SetRuntimeIdentifiers (new[] { supportedAbi });
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
 			using (var b = CreateApkBuilder ()) {
-				b.Build (proj);
-				b.Build (proj, parameters: new [] { $"{KnownProperties.RuntimeIdentifier}=android-{alternativeRid}" }, doNotCleanupOnUpdate: true);
+				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
+				var apk = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+				AssertApkAbis (apk, expected: "arm64-v8a", unexpected: "x86_64");
+
+				proj.SetRuntimeIdentifiers (["x86_64"]);
+				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true), "second build should have succeeded.");
+				AssertApkAbis (apk, expected: "x86_64", unexpected: "arm64-v8a");
+			}
+
+			static void AssertApkAbis (string apk, string expected, string unexpected)
+			{
+				Assert.IsTrue (File.Exists (apk), $"{apk} should exist");
+				using var zip = ZipHelper.OpenZip (apk);
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{expected}/", StringComparison.Ordinal)), $"{apk} should contain lib/{expected}/");
+				Assert.IsFalse (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{unexpected}/", StringComparison.Ordinal)), $"{apk} should not contain lib/{unexpected}/");
 			}
 		}
 

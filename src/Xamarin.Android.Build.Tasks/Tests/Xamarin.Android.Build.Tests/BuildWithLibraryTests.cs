@@ -250,6 +250,7 @@ namespace Xamarin.Android.Build.Tests
 				}
 			};
 			appA.SetRuntime (runtime);
+			appA.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
 			appA.AddReference (libB);
 			if (duplicateAar) {
 				// Test a duplicate @(AndroidLibrary) item with the same path of LibraryB.aar
@@ -465,6 +466,7 @@ namespace Xamarin.Android.Build.Tests
 				}
 			};
 			proj.SetRuntime (runtime);
+			proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
 			var path = Path.Combine (Root, "temp", TestName);
 			using (var b1 = CreateDllBuilder (Path.Combine (path, dll2.ProjectName))) {
 				Assert.IsTrue (b1.Build (dll2), "Build should have succeeded.");
@@ -877,6 +879,7 @@ namespace Xamarin.Android.Build.Tests
 			var lib = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
 				ProjectName = "MyLibrary",
+				UseSdkDefaultRuntimeIdentifiers = true,
 				Sources = {
 					new BuildItem.Source ("Bar.cs") {
 						TextContent = () => "public class Bar { }"
