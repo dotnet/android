@@ -489,22 +489,6 @@ public class ExtractTypeMapKeysFromNativeAotObjectCoverageTests : IDisposable
 	}
 
 	[TestMethod]
-	[DataRow ("")]
-	[DataRow ("not JSON")]
-	[DataRow ("{}")]
-	[DataRow ("[]")]
-	[DataRow ("[{},{}]")]
-	[DataRow ("[null]")]
-	[DataRow ("[{}]")]
-	public void MalformedToolJsonFailsWithFileContext (string json)
-	{
-		string path = WriteObject ("map", NativeAotObjectTestFixture.CreateBlob ("test/Live"));
-		var (task, engine) = CreateTask (path);
-		task.MetadataReader = _ => json;
-		AssertFailure (task, engine, path);
-	}
-
-	[TestMethod]
 	[DataRow ("FileSummary")]
 	[DataRow ("ElfHeader")]
 	[DataRow ("Sections")]

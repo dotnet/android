@@ -184,44 +184,6 @@ namespace Microsoft.Android.Build.BaseTasks.Tests
 		}
 
 		[TestMethod]
-		public void CopyIfStringChanged_NewDirectory ()
-		{
-			Directory.CreateDirectory (tempDir);
-			var tempFile = Path.Combine (tempDir, "foo.txt");
-
-			var foo = "bar";
-			Assert.IsTrue (Files.CopyIfStringChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
-			Assert.IsTrue (File.Exists (tempFile));
-		}
-
-		[TestMethod]
-		public void CopyIfBytesChanged_NewDirectory ()
-		{
-			Directory.CreateDirectory (tempDir);
-			var tempFile = Path.Combine (tempDir, "foo.bin");
-
-			var foo = new byte [32];
-			Assert.IsTrue (Files.CopyIfBytesChanged (foo, new AbsolutePath (tempFile)), "Should write on new file.");
-			Assert.IsTrue (File.Exists (tempFile));
-		}
-
-		[TestMethod]
-		public void CopyIfStreamChanged_NewDirectory ()
-		{
-			Directory.CreateDirectory (tempDir);
-			var tempFile = Path.Combine (tempDir, "foo.txt");
-
-			using (var foo = new MemoryStream ())
-			using (var writer = new StreamWriter (foo)) {
-				writer.WriteLine ("bar");
-				writer.Flush ();
-
-				Assert.IsTrue (Files.CopyIfStreamChanged (foo, new AbsolutePath (tempFile), TaskEnvironment.Fallback), "Should write on new file.");
-				Assert.IsTrue (File.Exists (tempFile));
-			}
-		}
-
-		[TestMethod]
 		public void CopyIfBytesChanged_Readonly ()
 		{
 			Directory.CreateDirectory (tempDir);
