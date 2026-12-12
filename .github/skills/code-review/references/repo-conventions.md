@@ -39,6 +39,7 @@ and merge conflicts.
 
 | Check | What to look for |
 |-------|-----------------|
+| **Named numeric constants** | Replace unexplained numeric literals that encode limits, protocol values, offsets, or counts with named constants. Derive related values from them, and link to the source for externally defined values. |
 | **Use existing utilities** | Check `MonoAndroidHelper`, `FileUtil`, `PathUtil`, `ITaskItemExtensions`, and other utilities before writing new helpers. Duplicating existing logic is the most expensive AI pattern. |
 | **Use Android tools utilities** | In the shared Android tooling under `src/`, process execution should go through `ProcessUtils`, file extraction/download/checksum/path helpers through `FileUtil`, and repeated buffers/streams through `ObjectPool<T>` or `MemoryStreamPool` where applicable. |
 | **`Log.LogDebugMessage` for diagnostics** | Use `Log.LogDebugMessage(…)` for verbose/debug output, not `Console.WriteLine` or `Debug.WriteLine`. Don't spam logcat with messages that fire on every type lookup miss. (Postmortem `#9`) |
