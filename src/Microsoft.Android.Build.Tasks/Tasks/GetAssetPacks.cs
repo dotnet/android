@@ -17,7 +17,8 @@ namespace Microsoft.Android.Tasks
 {
 	// We have a list of files, we want to get the
 	// ones that actually exist on disk.
-	public partial class GetAssetPacks : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public partial class GetAssetPacks : MultithreadedAndroidTask
 	{
 		[GeneratedRegex ("^[A-Za-z0-9_]+$")]
 		static partial Regex ValidAssetPackName { get; }
@@ -70,7 +71,7 @@ namespace Microsoft.Android.Tasks
 				var cacheFile = kvp.Value.GetMetadata ("AssetPackCacheFile");
 				using (var sw = MemoryStreamPool.Shared.CreateStreamWriter ()) { 
 					foreach (var file in files [kvp.Key]) {
-						sw.WriteLine ($"{file}:{File.GetLastWriteTimeUtc (file).ToString (CultureInfo.InvariantCulture)}");
+						sw.WriteLine ($"{file}:{File.GetLastWriteTimeUtc (TaskEnvironment.GetAbsolutePath (file)).ToString (CultureInfo.InvariantCulture)}");
 					}
 					var deliveryType = item.GetMetadata ("DeliveryType") ?? "InstallTime";
 					if (!IsDeliveryTypeValid (item, deliveryType)) {
@@ -78,7 +79,7 @@ namespace Microsoft.Android.Tasks
 					}
 					sw.WriteLine (deliveryType);
 					sw.Flush (); 
-					Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.Fallback.GetAbsolutePath (cacheFile), TaskEnvironment.Fallback); 
+					Files.CopyIfStreamChanged (sw.BaseStream, TaskEnvironment.GetAbsolutePath (cacheFile), TaskEnvironment);
 				}
 			}
 
