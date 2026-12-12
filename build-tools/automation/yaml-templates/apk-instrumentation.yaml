@@ -16,16 +16,9 @@ steps:
     $projectDir = Split-Path -Parent "${{ parameters.project }}"
     $projectFile = Split-Path -Leaf "${{ parameters.project }}"
     Push-Location $projectDir
-    if ([Environment]::OSVersion.Platform -eq "Unix") {
-        $DOTNET_ROOT = "${{ parameters.xaSourcePath }}/bin/${{ parameters.buildConfiguration }}/dotnet"
-        $env:PATH = "${DOTNET_ROOT}:$env:PATH"
-        $dotnetPath = "${DOTNET_ROOT}/dotnet"
-    } else {
-        $DOTNET_ROOT = "${{ parameters.xaSourcePath }}\bin\${{ parameters.buildConfiguration }}\dotnet"
-        $env:PATH = "${DOTNET_ROOT};$env:PATH"
-        $dotnetPath = "${DOTNET_ROOT}\dotnet.exe"
-    }
-    & $dotnetPath build $projectFile -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/build-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} ${{ parameters.extraBuildArgs }}
+    $wrapper = if ($env:OS -eq 'Windows_NT') { 'dotnet-local.cmd' } else { 'dotnet-local.sh' }
+    $dotnet = Join-Path "${{ parameters.xaSourcePath }}" $wrapper
+    & $dotnet build $projectFile -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/build-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} ${{ parameters.extraBuildArgs }}
     $buildExitCode = $LASTEXITCODE
     if ($buildExitCode -eq 0) {
         Write-Host "##vso[task.setvariable variable=AndroidTestBuildSucceeded]true"
@@ -35,6 +28,8 @@ steps:
   displayName: build ${{ parameters.testName }}
   condition: ${{ parameters.condition }}
   continueOnError: true
+  env:
+    CONFIGURATION: ${{ parameters.buildConfiguration }}
 
 - script: |
     echo "##vso[task.setvariable variable=AndroidTestDeviceReady]false"
@@ -76,15 +71,10 @@ steps:
     $projectDir = Split-Path -Parent "${{ parameters.project }}"
     $projectFile = Split-Path -Leaf "${{ parameters.project }}"
     $resultsDir = "${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/TestResults"
-    # Resolve the root pin before entering the project-local MTP global.json.
-    Push-Location "${{ parameters.xaSourcePath }}"
-    $sdkDirectory = & dotnetup dotnet msbuild build-tools/workload-tools/workload-tools.csproj -getProperty:MSBuildBinPath
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $sdkCli = Join-Path $sdkDirectory 'dotnet.dll'
     $wrapper = if ($env:OS -eq 'Windows_NT') { 'dotnet-local.cmd' } else { 'dotnet-local.sh' }
     $dotnet = Join-Path "${{ parameters.xaSourcePath }}" $wrapper
-    Set-Location $projectDir
-    & $dotnet exec $sdkCli test --project $projectFile --no-build -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/run-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} --results-directory $resultsDir --report-trx --report-trx-filename ${{ parameters.testName }}.trx --output Detailed ${{ parameters.extraBuildArgs }}
+    Push-Location $projectDir
+    & $dotnet test --project $projectFile --no-build -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/run-${{ parameters.testName }}.binlog -c ${{ parameters.configuration }} --results-directory $resultsDir --report-trx --report-trx-filename ${{ parameters.testName }}.trx --output Detailed ${{ parameters.extraBuildArgs }}
     Pop-Location
   displayName: run ${{ parameters.testName }}
   condition: and(${{ parameters.condition }}, eq(variables['AndroidTestBuildSucceeded'], 'true'), eq(variables['AndroidTestDeviceReady'], 'true'))

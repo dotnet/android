@@ -69,12 +69,19 @@ stages:
     - checkout: self
       clean: true
 
+    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+
+    - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+      parameters:
+        project: src/openjdk/openjdk.csproj
+        arguments: -c Debug -bl:$(Build.ArtifactStagingDirectory)/openjdk.binlog
+        displayName: Install repository OpenJDK
+        continueOnError: false
+
     - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
       parameters:
-        jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
-        useAgentJdkPath: true
-
-    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+        jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+        useAgentJdkPath: false
 
     - pwsh: |
         foreach ($project in @(
@@ -140,12 +147,19 @@ stages:
     - checkout: self
       clean: true
 
+    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+
+    - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+      parameters:
+        project: src/openjdk/openjdk.csproj
+        arguments: -c Debug -bl:$(Build.ArtifactStagingDirectory)/openjdk.binlog
+        displayName: Install repository OpenJDK
+        continueOnError: false
+
     - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
       parameters:
-        jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
-        useAgentJdkPath: true
-
-    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
+        jdkMajorVersion: $(LatestJavaSdkMajorVersion)
+        useAgentJdkPath: false
 
     - pwsh: |
         foreach ($project in @(

@@ -153,7 +153,7 @@ namespace Xamarin.ProjectTools
 
 		public static string WorkloadManifestOverridePath => Path.Combine (WorkloadPackOverridePath, "sdk-manifests");
 
-		static string LibraryPacksDirectory => Path.Combine (WorkloadPackOverridePath, "library-packs");
+		internal static string LibraryPacksDirectory => Path.Combine (WorkloadPackOverridePath, "library-packs");
 
 		static readonly object libraryPacksLock = new object ();
 

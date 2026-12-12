@@ -259,6 +259,7 @@ namespace Xamarin.ProjectTools
 			if (TestEnvironment.UseLocalBuildOutput) {
 				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_MANIFEST_ROOTS", TestEnvironment.WorkloadManifestOverridePath);
 				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_PACK_ROOTS", TestEnvironment.WorkloadPackOverridePath);
+				psi.SetEnvironmentVariable ("_WorkloadLibraryPacksFolder", TestEnvironment.LibraryPacksDirectory);
 			}
 
 			args.AppendFormat ("{0} /t:{1} {2}",
