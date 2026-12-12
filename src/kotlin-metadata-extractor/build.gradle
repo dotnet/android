@@ -1,0 +1,62 @@
+plugins {
+    id 'application'
+}
+
+def metadataVersion = '2.5.0'
+def asmVersion = '9.9'
+def gsonVersion = '2.13.2'
+
+java {
+    sourceCompatibility = JavaVersion.toVersion(findProperty('javaSourceVer') ?: '17')
+    targetCompatibility = JavaVersion.toVersion(findProperty('javaTargetVer') ?: '17')
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-metadata-jvm:$metadataVersion"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:$metadataVersion"
+    implementation "org.ow2.asm:asm:$asmVersion"
+    implementation "com.google.code.gson:gson:$gsonVersion"
+    testImplementation 'junit:junit:4.13.2'
+}
+
+application {
+    mainClass = 'net.dot.android.tools.kotlin.MetadataExtractor'
+}
+
+def runtimeJars = configurations.runtimeClasspath
+
+tasks.named('jar', Jar) {
+    archiveFileName = 'kotlin-metadata-extractor.jar'
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest {
+        attributes 'Main-Class': application.mainClass.get(), 'Multi-Release': 'true'
+        attributes(['Implementation-Version': '1'], 'net/dot/android/tools/kotlin/')
+        attributes(['Implementation-Version': asmVersion], 'org/objectweb/asm/')
+    }
+    from({ runtimeJars.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA'
+        exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    }
+    from('../../THIRD-PARTY-NOTICES.TXT') {
+        into 'META-INF'
+    }
+}
+
+def fixtures = file('../../tests/Xamarin.Android.Tools.Bytecode-Tests')
+def fixtureBuild = (gradle.includedBuilds + (gradle.parent?.includedBuilds ?: []))
+    .find { it.name == 'kotlin-inline-class-fixtures' }
+tasks.named('test', Test) {
+    if (fixtureBuild != null) {
+        dependsOn { fixtureBuild.task(':compileKotlin') }
+    }
+    def fixtureClasses = new File(fixtures, 'kotlin-gradle/build/classes')
+    def unsignedFixture = new File(fixtures, 'kotlin-ThirdParty/UByteArray.class')
+    def extractor = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    inputs.dir(fixtureClasses)
+    inputs.file(unsignedFixture)
+    inputs.file(extractor)
+    systemProperty 'fixtureDirectory', fixtures.absolutePath
+    systemProperty 'extractorJar', extractor.get().asFile.absolutePath
+}
