@@ -788,9 +788,18 @@ namespace Xamarin.Android.Build.Tests
 			return item;
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_ClassLibraryHasNoWarningsData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void ClassLibraryHasNoWarnings ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_ClassLibraryHasNoWarningsData))]
+		public void ClassLibraryHasNoWarnings (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1288,9 +1297,18 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_AndroidResourceNotExistData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.NativeAOT ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void AndroidResourceNotExist ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_AndroidResourceNotExistData))]
+		public void AndroidResourceNotExist (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1529,9 +1547,20 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<(bool bindingProject, AndroidRuntime runtime)>> Get_CSharp8FeaturesData ()
+		{
+			foreach (bool bindingProject in new [] { true, false }) {
+				foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+					yield return new ((bindingProject, runtime)) {
+						TestCategories = !bindingProject && runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+					};
+				}
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void CSharp8Features (bool bindingProject, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_CSharp8FeaturesData))]
+		public void CSharp8Features (bool bindingProject, AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
