@@ -21,6 +21,11 @@ public class TrimmableTypeMapGenerator
 	}
 
 	/// <summary>
+	/// Optional cache of per-assembly scan results reused across <see cref="Execute"/> calls.
+	/// </summary>
+	public JavaPeerScanCache? ScanCache { get; init; }
+
+	/// <summary>
 	/// Runs the full generation pipeline: scan assemblies, generate typemap
 	/// assemblies, generate JCW Java sources, and optionally generate an application manifest.
 	/// No file IO is performed — all results are returned in memory.
@@ -454,7 +459,7 @@ public class TrimmableTypeMapGenerator
 			frameworkAssemblyNames,
 			errorOnCustomJavaObject,
 			collectMarshalMethodsForNonAcw);
-		var peers = scanner.Scan (assemblies);
+		var peers = scanner.Scan (assemblies, ScanCache);
 		var manifestInfo = scanner.ScanAssemblyManifestInfo ();
 		logger.LogJavaPeerScanInfo (assemblies.Count, peers.Count);
 		return (peers, manifestInfo);

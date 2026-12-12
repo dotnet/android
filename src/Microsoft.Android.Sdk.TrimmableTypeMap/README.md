@@ -217,6 +217,21 @@ needed to provide IDE information. Combined with the
 `'$(_OuterIntermediateOutputPath)' == ''` guard (which skips inner per-RID
 builds), the generator runs exactly once per outer build.
 
+### 7. A reused MSBuild node reuses unchanged per-assembly scan results
+
+The pre-trim `GenerateTrimmableTypeMap` run registers a `JavaPeerScanCache` per
+output directory with `RegisteredTaskObjectLifetime.AppDomain`, so a reused
+MSBuild node (IDE, MSBuild server) keeps it across builds; a fresh node scans
+everything. An assembly's cached peers, diagnostics and manifest attributes are
+reused only when its identity (path, size, last-write time and MVID) and every
+assembly name consulted while scanning it — transitively, including names that
+did not resolve — are unchanged. Universe-wide type-name lookups are recorded
+with their first matching assembly and invalidated when that match could
+change. Whole-program passes always rerun over cloned peers, so outputs are
+identical to a full scan. The post-trim pass does not use the cache. The task
+logs `Java peer scan cache: reused …, scanned …, indexed … of … assemblies.` at
+diagnostic verbosity.
+
 ## Files
 
 | File | Role |

@@ -89,6 +89,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 	public override string TaskPrefix => "GTT";
 
+	static readonly object scanCacheLock = new ();
+
 	[Required]
 	public ITaskItem [] ResolvedAssemblies { get; set; } = [];
 	public ITaskItem [] ResolvedFrameworkAssemblies { get; set; } = [];
@@ -259,7 +261,11 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					ManifestOverlayPaths: manifestOverlayPaths);
 			}
 
-			var generator = new TrimmableTypeMapGenerator (new MSBuildTrimmableTypeMapLogger (Log));
+			var scanCache = GetScanCache ();
+			var priorScanStatistics = scanCache?.LastStatistics;
+			var generator = new TrimmableTypeMapGenerator (new MSBuildTrimmableTypeMapLogger (Log)) {
+				ScanCache = scanCache,
+			};
 
 			XDocument? manifestTemplate = null;
 			if (!ManifestTemplate.IsNullOrEmpty ()) {
@@ -286,6 +292,9 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				collectMarshalMethodsForNonAcw: false,
 				includeBuiltInValueTypeUniverses: IncludeBuiltInValueTypeUniverses,
 				shouldGenerateTypeMapAssembly: TypeMapFingerprintsFile.IsNullOrEmpty () ? null : ShouldGenerateTypeMapAssembly);
+			if (scanCache?.LastStatistics is { } scanStatistics && !ReferenceEquals (scanStatistics, priorScanStatistics)) {
+				Log.LogDebugMessage ($"Java peer scan cache: reused {scanStatistics.ReusedAssemblyCount}, scanned {scanStatistics.ScannedAssemblyCount}, indexed {scanStatistics.IndexedAssemblyCount} of {scanStatistics.AssemblyCount} assemblies.");
+			}
 			if (Log.HasLoggedErrors) {
 				return false;
 			}
@@ -617,6 +626,28 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		var item = new TaskItem (fullPath);
 		item.SetMetadata ("RelativePath", Path.GetRelativePath (TaskEnvironment.GetAbsolutePath (JavaSourceOutputDirectory), fullPath));
 		return item;
+	}
+
+	/// <summary>
+	/// Returns the in-memory scan cache for this output directory, which a reused MSBuild node
+	/// keeps across builds. Only the pre-trim pass uses it; the post-trim pass scans freshly
+	/// linked assemblies on every run.
+	/// </summary>
+	JavaPeerScanCache? GetScanCache ()
+	{
+		if (!GenerateTypeMapAssemblies || !JavaSourceInputDirectory.IsNullOrEmpty () || BuildEngine4 is not { } engine) {
+			return null;
+		}
+		var key = ($"{nameof (GenerateTrimmableTypeMap)}.{nameof (JavaPeerScanCache)}",
+			Path.GetFullPath (TaskEnvironment.GetAbsolutePath (OutputDirectory).Value));
+		lock (scanCacheLock) {
+			var cache = engine.GetRegisteredTaskObjectAssemblyLocal<JavaPeerScanCache> (key, RegisteredTaskObjectLifetime.AppDomain);
+			if (cache is null) {
+				cache = new JavaPeerScanCache ();
+				engine.RegisterTaskObjectAssemblyLocal (key, cache, RegisteredTaskObjectLifetime.AppDomain, allowEarlyCollection: true);
+			}
+			return cache;
+		}
 	}
 
 	static Version ParseTargetFrameworkVersion (string tfv)

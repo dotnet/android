@@ -28,13 +28,38 @@ public sealed class JavaPeerScanner : IDisposable
 	readonly record struct PublicConstructorInfo (ImmutableArray<TypeRefData> ParameterTypes, string JniParameterSignature);
 	readonly record struct ImplementedInterfaceInfo (TypeRefData Type, string JavaName);
 
-	readonly Dictionary<string, AssemblyIndex> assemblyCache = new (StringComparer.Ordinal);
-	readonly Dictionary<string, AssemblyIndex?> assemblyLookupCache = new (StringComparer.Ordinal);
+	sealed class AssemblySlot (AssemblyInput input, AssemblyScanFacts facts, AssemblyIdentity? identity, AssemblyScanEntry? entry)
+	{
+		public AssemblyInput Input { get; } = input;
+		public AssemblyScanFacts Facts { get; } = facts;
+		public AssemblyIdentity? Identity { get; } = identity;
+		public AssemblyScanEntry? Entry { get; } = entry;
+		public AssemblyIndex? Index { get; set; }
+		public AssemblyManifestInfo? ManifestInfo { get; set; }
+		public IReadOnlyList<string>? ApplicationTypeReferences { get; set; }
+	}
+
+	/// <summary>
+	/// Pops a dependency owner pushed by <see cref="EnterDependencyOwner"/>. A default value is a no-op.
+	/// </summary>
+	internal readonly struct DependencyOwnerScope (List<string>? owners) : IDisposable
+	{
+		public void Dispose () => owners?.RemoveAt (owners.Count - 1);
+	}
+
+	// Selected assemblies keyed by assembly name, in scan order. Indexes may be created lazily.
+	readonly Dictionary<string, AssemblySlot> assemblySlots = new (StringComparer.Ordinal);
+	readonly Dictionary<string, AssemblySlot?> assemblyLookupCache = new (StringComparer.Ordinal);
+	readonly List<AssemblyIndex> createdIndexes = new ();
+	// Dependency recording, enabled only while scanning with a JavaPeerScanCache.
+	List<string>? dependencyOwners;
+	Dictionary<string, HashSet<string>>? dependencyEdges;
+	Dictionary<string, string?>? typeQueryResults;
 	readonly Dictionary<(string typeName, string assemblyName), ActivationCtorInfo> activationCtorCache = new ();
 	readonly Dictionary<string, ResolvabilityResult? []> resolvabilityCache = new (StringComparer.Ordinal);
 	readonly HashSet<(string AssemblyName, int TypeRow)> resolvabilityVisited = new ();
 	readonly Dictionary<int, IReadOnlyList<ExportParameterKindInfo>> defaultExportKinds = new ();
-	readonly ITrimmableTypeMapLogger? logger;
+	ITrimmableTypeMapLogger? logger;
 	readonly HashedPackageNamingPolicy packageNamingPolicy;
 	readonly HashSet<string> frameworkAssemblyNames;
 	readonly bool errorOnCustomJavaObject;
@@ -54,7 +79,7 @@ public sealed class JavaPeerScanner : IDisposable
 		this.frameworkAssemblyNames = frameworkAssemblyNames ?? new HashSet<string> (StringComparer.OrdinalIgnoreCase);
 		this.errorOnCustomJavaObject = errorOnCustomJavaObject;
 		this.collectMarshalMethodsForNonAcw = collectMarshalMethodsForNonAcw;
-		annotationParser = new JavaAnnotationParser (assemblyCache, ResolveTypeOfArgumentToJniName);
+		annotationParser = new JavaAnnotationParser (this, ResolveTypeOfArgumentToJniName);
 	}
 
 	/// <summary>
@@ -84,22 +109,125 @@ public sealed class JavaPeerScanner : IDisposable
 
 	bool TryGetAssemblyIndex (string assemblyName, [NotNullWhen (true)] out AssemblyIndex? index)
 	{
-		if (assemblyCache.TryGetValue (assemblyName, out index)) {
-			return true;
+		RecordDependency (assemblyName);
+		if (!assemblyLookupCache.TryGetValue (assemblyName, out var slot)) {
+			slot = FindAssemblySlot (assemblyName);
+			assemblyLookupCache.Add (assemblyName, slot);
 		}
-		if (assemblyLookupCache.TryGetValue (assemblyName, out index)) {
-			return index is not null;
+		index = slot is null ? null : GetIndex (slot);
+		return index is not null;
+	}
+
+	/// <summary>
+	/// Resolves an assembly name to a selected assembly by its scan name, then by its metadata
+	/// assembly name. Does not record a dependency.
+	/// </summary>
+	AssemblySlot? FindAssemblySlot (string assemblyName)
+	{
+		if (assemblySlots.TryGetValue (assemblyName, out var slot)) {
+			return slot;
 		}
-		foreach (var candidate in assemblyCache.Values) {
-			if (string.Equals (candidate.MetadataAssemblyName, assemblyName, StringComparison.Ordinal)) {
-				index = candidate;
-				assemblyLookupCache.Add (assemblyName, index);
-				return true;
+		foreach (var candidate in assemblySlots.Values) {
+			if (string.Equals (candidate.Facts.MetadataAssemblyName, assemblyName, StringComparison.Ordinal)) {
+				return candidate;
 			}
 		}
+		return null;
+	}
+
+	/// <summary>
+	/// Looks up a selected assembly by its scan name only, recording the dependency.
+	/// </summary>
+	internal bool TryGetIndexByName (string assemblyName, [NotNullWhen (true)] out AssemblyIndex? index)
+	{
+		RecordDependency (assemblyName);
+		if (assemblySlots.TryGetValue (assemblyName, out var slot)) {
+			index = GetIndex (slot);
+			return true;
+		}
 		index = null;
-		assemblyLookupCache.Add (assemblyName, null);
 		return false;
+	}
+
+	/// <summary>
+	/// Enumerates every selected assembly in scan order for a universe-wide lookup of a type name.
+	/// Callers bracket the lookup with <see cref="BeginTypeQuery"/> and <see cref="CompleteTypeQuery"/>.
+	/// </summary>
+	IEnumerable<AssemblyIndex> GetAllIndexes ()
+	{
+		foreach (var slot in assemblySlots.Values) {
+			yield return GetIndex (slot);
+		}
+	}
+
+	/// <summary>
+	/// Records that the current computation depends on which assembly first defines
+	/// <paramref name="typeName"/> (optionally restricted by the query kind in <paramref name="prefix"/>).
+	/// Returns the query key, or null when no cache is recording dependencies.
+	/// </summary>
+	string? BeginTypeQuery (string prefix, ReadOnlySpan<char> typeName)
+	{
+		if (typeQueryResults is null) {
+			return null;
+		}
+		var key = string.Concat (prefix.AsSpan (), typeName);
+		RecordDependency (key);
+		return key;
+	}
+
+	void CompleteTypeQuery (string? key, AssemblyIndex? match)
+	{
+		if (key is null || typeQueryResults is null) {
+			return;
+		}
+		if (match is not null) {
+			RecordDependency (match.AssemblyName);
+		}
+		typeQueryResults [key] = match?.AssemblyName;
+	}
+
+	AssemblyIndex GetIndex (AssemblySlot slot) => slot.Index ??= CreateIndex (slot.Input);
+
+	AssemblyIndex CreateIndex (AssemblyInput assembly)
+	{
+		var index = AssemblyIndex.Create (assembly.Reader, assembly.Name, assembly.Path);
+		createdIndexes.Add (index);
+		return index;
+	}
+
+	/// <summary>
+	/// Records that the computation currently being attributed to the innermost dependency owner
+	/// consulted <paramref name="assemblyName"/>, whether or not that name resolves.
+	/// </summary>
+	internal void RecordDependency (string assemblyName)
+	{
+		if (dependencyOwners is not { Count: > 0 } owners || dependencyEdges is null) {
+			return;
+		}
+		var owner = owners [owners.Count - 1];
+		if (string.Equals (owner, assemblyName, StringComparison.Ordinal)) {
+			return;
+		}
+		if (!dependencyEdges.TryGetValue (owner, out var edges)) {
+			edges = new HashSet<string> (StringComparer.Ordinal);
+			dependencyEdges.Add (owner, edges);
+		}
+		edges.Add (assemblyName);
+	}
+
+	/// <summary>
+	/// Attributes a memoized computation about a type in <paramref name="owner"/> to that assembly,
+	/// so a later memo hit from another assembly's scan can depend on the owner's recorded
+	/// dependencies instead of on the scan that happened to compute it first.
+	/// </summary>
+	internal DependencyOwnerScope EnterDependencyOwner (string owner)
+	{
+		if (dependencyOwners is null) {
+			return default;
+		}
+		RecordDependency (owner);
+		dependencyOwners.Add (owner);
+		return new DependencyOwnerScope (dependencyOwners);
 	}
 
 	/// <summary>
@@ -122,12 +250,16 @@ public sealed class JavaPeerScanner : IDisposable
 			if (TryResolveType (typeName, assemblyName, out _, out _)) {
 				return new TypeRefData { ManagedTypeName = typeName, AssemblyName = assemblyName };
 			}
-			foreach (var candidate in assemblyCache.Values) {
+			var query = BeginTypeQuery (JavaPeerScanCache.TypeQueryPrefix, typeName.AsSpan ());
+			AssemblyIndex? match = null;
+			foreach (var candidate in GetAllIndexes ()) {
 				if (candidate.TypesByFullName.ContainsKey (typeName)) {
+					match = candidate;
 					assemblyName = candidate.AssemblyName;
 					break;
 				}
 			}
+			CompleteTypeQuery (query, match);
 		}
 
 		return new TypeRefData { ManagedTypeName = typeName, AssemblyName = assemblyName };
@@ -259,46 +391,361 @@ public sealed class JavaPeerScanner : IDisposable
 	public List<JavaPeerInfo> Scan (IReadOnlyList<(string Name, PEReader Reader)> assemblies)
 		=> Scan (assemblies.Select (a => new AssemblyInput (a.Name, "", a.Reader)));
 
-	public List<JavaPeerInfo> Scan (IEnumerable<AssemblyInput> assemblies)
+	public List<JavaPeerInfo> Scan (IEnumerable<AssemblyInput> assemblies) => Scan (assemblies, cache: null);
+
+	/// <summary>
+	/// Scans <paramref name="assemblies"/>, reusing per-assembly results from <paramref name="cache"/>
+	/// when they are still valid and updating it afterwards. If the cache is in use by another
+	/// scan, this scan neither reads nor updates it.
+	/// </summary>
+	internal List<JavaPeerInfo> Scan (IEnumerable<AssemblyInput> assemblies, JavaPeerScanCache? cache)
+	{
+		if (cache is not null && !cache.TryAcquire ()) {
+			cache = null;
+		}
+		try {
+			return ScanCore (assemblies, cache);
+		} finally {
+			cache?.Release ();
+		}
+	}
+
+	List<JavaPeerInfo> ScanCore (IEnumerable<AssemblyInput> assemblies, JavaPeerScanCache? cache)
 	{
 		assemblyLookupCache.Clear ();
+		int indexedBefore = createdIndexes.Count;
+		var inputSlots = new List<AssemblySlot> ();
 		foreach (var assembly in assemblies) {
-			var index = AssemblyIndex.Create (assembly.Reader, assembly.Name, assembly.Path);
-			if (assemblyCache.TryGetValue (index.AssemblyName, out var existingIndex)) {
-				if (!existingIndex.IsReferenceAssembly && !index.IsReferenceAssembly) {
-					if ((existingIndex.UsesUnmanagedCallersOnlyCallbacks || index.UsesUnmanagedCallersOnlyCallbacks) &&
-					    !HasEquivalentCallbackMetadata (existingIndex, index)) {
+			AssemblyIdentity? identity = null;
+			AssemblyScanEntry? entry = null;
+			if (cache is not null) {
+				var id = AssemblyIdentity.Create (assembly);
+				identity = id;
+				cache.Entries.TryGetValue (id, out entry);
+			}
+			AssemblyIndex? index = null;
+			var facts = entry?.Facts;
+			if (facts is null) {
+				index = CreateIndex (assembly);
+				facts = AssemblyScanFacts.Create (index);
+			}
+			var slot = new AssemblySlot (assembly, facts, identity, entry) { Index = index };
+			inputSlots.Add (slot);
+
+			var assemblyName = facts.AssemblyName;
+			if (assemblySlots.TryGetValue (assemblyName, out var existing)) {
+				if (!existing.Facts.IsReferenceAssembly && !facts.IsReferenceAssembly) {
+					if ((existing.Facts.UsesUnmanagedCallersOnlyCallbacks || facts.UsesUnmanagedCallersOnlyCallbacks) &&
+					    !HasEquivalentCallbackMetadata (GetIndex (existing), GetIndex (slot))) {
 						if (logger is not null) {
 							logger.LogRidSpecificCallbackMetadataMismatchError (
-								index.AssemblyName,
-								existingIndex.AssemblyPath,
-								index.AssemblyPath);
+								assemblyName,
+								existing.Facts.AssemblyPath,
+								facts.AssemblyPath);
 							return [];
 						}
 						throw new InvalidOperationException (
-							$"Assembly '{index.AssemblyName}' has different Java peer callback metadata across runtime-specific implementations " +
-							$"'{existingIndex.AssemblyPath}' and '{index.AssemblyPath}'. A shared trimmable typemap requires equivalent callback metadata for every RuntimeIdentifier.");
+							$"Assembly '{assemblyName}' has different Java peer callback metadata across runtime-specific implementations " +
+							$"'{existing.Facts.AssemblyPath}' and '{facts.AssemblyPath}'. A shared trimmable typemap requires equivalent callback metadata for every RuntimeIdentifier.");
 					}
 					continue;
 				}
-				if (!existingIndex.IsReferenceAssembly && index.IsReferenceAssembly) {
+				if (!existing.Facts.IsReferenceAssembly && facts.IsReferenceAssembly) {
 					continue;
 				}
 			}
-			assemblyCache [index.AssemblyName] = index;
-			resolvabilityCache [index.AssemblyName] = new ResolvabilityResult? [index.Reader.TypeDefinitions.Count + 1];
-			AnyUnmanagedCallersOnlyAssembly |= index.UsesUnmanagedCallersOnlyCallbacks;
+			assemblySlots [assemblyName] = slot;
+			resolvabilityCache [assemblyName] = new ResolvabilityResult? [assembly.Reader.GetMetadataReader ().TypeDefinitions.Count + 1];
+			AnyUnmanagedCallersOnlyAssembly |= facts.UsesUnmanagedCallersOnlyCallbacks;
 		}
 
 		// Key by (managedTypeName, assemblyName) to avoid collisions when two assemblies
 		// define a type with the same managed name (e.g. Java.Lang.Throwable in both
 		// Java.Interop and Mono.Android).
 		var resultsByQualifiedName = new Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> ();
-		foreach (var index in assemblyCache.Values) {
-			ScanAssembly (index, resultsByQualifiedName);
+		if (cache is null) {
+			foreach (var slot in assemblySlots.Values) {
+				ScanAssembly (GetIndex (slot), resultsByQualifiedName);
+			}
+		} else {
+			ScanWithCache (cache, inputSlots, resultsByQualifiedName, indexedBefore);
 		}
-		ForceUnconditionalCrossReferences (resultsByQualifiedName, assemblyCache);
+		ForceUnconditionalCrossReferences (resultsByQualifiedName);
 		return new List<JavaPeerInfo> (resultsByQualifiedName.Values);
+	}
+
+	void ScanWithCache (JavaPeerScanCache cache, List<AssemblySlot> inputSlots,
+		Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results, int indexedBefore)
+	{
+		var contextKey = GetCacheContextKey ();
+		var universe = new List<(string Name, AssemblyIdentity Identity)> (assemblySlots.Count);
+		foreach (var slot in assemblySlots.Values) {
+			universe.Add ((slot.Facts.AssemblyName, GetIdentity (slot)));
+		}
+		var invalidated = string.Equals (cache.ContextKey, contextKey, StringComparison.Ordinal)
+			? GetInvalidatedAssemblyNames (cache, universe)
+			: null;
+
+		var originalLogger = logger;
+		var recorder = new ScanDiagnosticRecorder (originalLogger);
+		var scannedResults = new Dictionary<string, AssemblyScanResult> (StringComparer.Ordinal);
+		int reused = 0;
+		logger = recorder;
+		dependencyOwners = [];
+		dependencyEdges = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+		typeQueryResults = new Dictionary<string, string?> (StringComparer.Ordinal);
+		try {
+			foreach (var slot in assemblySlots.Values) {
+				var assemblyName = slot.Facts.AssemblyName;
+				if (invalidated is not null && slot.Entry?.Result is { } cached &&
+				    !invalidated.Contains (assemblyName) && cache.ForceRescan?.Invoke (assemblyName) != true) {
+					foreach (var peer in cached.Peers) {
+						results [(peer.ManagedTypeName, peer.AssemblyName)] = peer with { };
+					}
+					if (originalLogger is not null) {
+						foreach (var diagnostic in cached.Diagnostics) {
+							diagnostic (originalLogger);
+						}
+					}
+					slot.ManifestInfo = cached.ManifestInfo;
+					slot.ApplicationTypeReferences = cached.ApplicationTypeReferences;
+					reused++;
+					continue;
+				}
+
+				var index = GetIndex (slot);
+				var diagnostics = new List<Action<ITrimmableTypeMapLogger>> ();
+				var scannedKeys = new List<(string ManagedName, string AssemblyName)> ();
+				recorder.Current = diagnostics;
+				dependencyOwners.Add (assemblyName);
+				try {
+					ScanAssembly (index, results, scannedKeys);
+				} finally {
+					dependencyOwners.RemoveAt (dependencyOwners.Count - 1);
+					recorder.Current = null;
+				}
+				// Snapshot before whole-program passes mutate the returned peers.
+				var snapshot = scannedKeys.ConvertAll (key => results [key] with { });
+				scannedResults.Add (assemblyName, new AssemblyScanResult (
+					snapshot,
+					diagnostics,
+					GetManifestInfo (slot),
+					GetApplicationTypeReferences (slot),
+					Array.Empty<string> ()));
+			}
+			UpdateCache (cache, contextKey, universe, inputSlots, scannedResults);
+		} finally {
+			logger = originalLogger;
+			dependencyOwners = null;
+			dependencyEdges = null;
+			typeQueryResults = null;
+		}
+		cache.LastStatistics = new JavaPeerScanStatistics (
+			assemblySlots.Count, reused, scannedResults.Count, createdIndexes.Count - indexedBefore);
+	}
+
+	static AssemblyIdentity GetIdentity (AssemblySlot slot) =>
+		slot.Identity ?? throw new InvalidOperationException ($"Assembly '{slot.Facts.AssemblyName}' has no cache identity.");
+
+	string GetCacheContextKey ()
+	{
+		var builder = new StringBuilder ();
+		builder.Append (packageNamingPolicy).Append ('|')
+			.Append (errorOnCustomJavaObject).Append ('|')
+			.Append (collectMarshalMethodsForNonAcw).Append ('|')
+			.Append (AnyUnmanagedCallersOnlyAssembly);
+		foreach (var name in frameworkAssemblyNames.Order (StringComparer.OrdinalIgnoreCase)) {
+			builder.Append ('|').Append (name);
+		}
+		return builder.ToString ();
+	}
+
+	/// <summary>
+	/// Returns the assembly names whose cached results cannot be reused: names whose resolution
+	/// changed (including newly present or removed names) and every name that transitively depends
+	/// on them, including universe-wide type queries whose result may have changed.
+	/// </summary>
+	HashSet<string> GetInvalidatedAssemblyNames (JavaPeerScanCache cache, List<(string Name, AssemblyIdentity Identity)> universe)
+	{
+		var invalidated = new HashSet<string> (StringComparer.Ordinal);
+		var pending = new Queue<string> ();
+		void Invalidate (string name)
+		{
+			if (invalidated.Add (name)) {
+				pending.Enqueue (name);
+			}
+		}
+
+		foreach (var (name, previous) in cache.NameResolutions) {
+			if (FindAssemblySlot (name)?.Identity != previous) {
+				Invalidate (name);
+			}
+		}
+		foreach (var slot in assemblySlots.Values) {
+			if (!cache.NameResolutions.ContainsKey (slot.Facts.AssemblyName)) {
+				Invalidate (slot.Facts.AssemblyName);
+			}
+		}
+		InvalidateTypeQueries (cache, universe, Invalidate);
+
+		var dependents = new Dictionary<string, List<string>> (StringComparer.Ordinal);
+		void AddDependent (string dependency, string dependent)
+		{
+			if (!dependents.TryGetValue (dependency, out var list)) {
+				list = [];
+				dependents.Add (dependency, list);
+			}
+			list.Add (dependent);
+		}
+		foreach (var slot in assemblySlots.Values) {
+			if (slot.Entry?.Result is not { } result) {
+				continue;
+			}
+			foreach (var dependency in result.Dependencies) {
+				if (JavaPeerScanCache.IsTypeQuery (dependency)
+					? !cache.TypeQueries.ContainsKey (dependency)
+					: !cache.NameResolutions.ContainsKey (dependency)) {
+					Invalidate (dependency);
+				}
+				AddDependent (dependency, slot.Facts.AssemblyName);
+			}
+		}
+		// A name resolved through a metadata-name alias depends on the assembly it resolves to.
+		foreach (var name in cache.NameResolutions.Keys) {
+			if (FindAssemblySlot (name) is { } target && !string.Equals (target.Facts.AssemblyName, name, StringComparison.Ordinal)) {
+				AddDependent (target.Facts.AssemblyName, name);
+			}
+		}
+
+		while (pending.Count > 0) {
+			if (dependents.TryGetValue (pending.Dequeue (), out var list)) {
+				foreach (var dependent in list) {
+					Invalidate (dependent);
+				}
+			}
+		}
+		return invalidated;
+	}
+
+	/// <summary>
+	/// Invalidates universe-wide type queries whose first matching assembly may differ: the
+	/// relative order of unchanged assemblies changed, the previous match changed or disappeared,
+	/// or a changed or added assembly now defines the queried type name.
+	/// </summary>
+	void InvalidateTypeQueries (JavaPeerScanCache cache, List<(string Name, AssemblyIdentity Identity)> universe, Action<string> invalidate)
+	{
+		if (cache.TypeQueries.Count == 0) {
+			return;
+		}
+		var previous = new Dictionary<string, AssemblyIdentity> (StringComparer.Ordinal);
+		foreach (var (name, identity) in cache.Universe) {
+			previous [name] = identity;
+		}
+		var current = new HashSet<string> (StringComparer.Ordinal);
+		var changed = new HashSet<string> (StringComparer.Ordinal);
+		foreach (var (name, identity) in universe) {
+			current.Add (name);
+			if (!previous.TryGetValue (name, out var old) || old != identity) {
+				changed.Add (name);
+			}
+		}
+		foreach (var name in previous.Keys) {
+			if (!current.Contains (name)) {
+				changed.Add (name);
+			}
+		}
+		bool orderChanged = !universe.Select (u => u.Name).Where (previous.ContainsKey)
+			.SequenceEqual (cache.Universe.Select (u => u.Name).Where (current.Contains), StringComparer.Ordinal);
+		var changedIndexes = new List<AssemblyIndex> ();
+		foreach (var name in changed) {
+			if (assemblySlots.TryGetValue (name, out var slot)) {
+				changedIndexes.Add (GetIndex (slot));
+			}
+		}
+		foreach (var (key, match) in cache.TypeQueries) {
+			if (orderChanged || (match is not null && changed.Contains (match))) {
+				invalidate (key);
+				continue;
+			}
+			var typeName = JavaPeerScanCache.GetQueriedTypeName (key);
+			foreach (var index in changedIndexes) {
+				if (index.TypesByFullName.ContainsKey (typeName)) {
+					invalidate (key);
+					break;
+				}
+			}
+		}
+	}
+
+	void UpdateCache (JavaPeerScanCache cache, string contextKey, List<(string Name, AssemblyIdentity Identity)> universe,
+		List<AssemblySlot> inputSlots, Dictionary<string, AssemblyScanResult> scannedResults)
+	{
+		var edgesByAssembly = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+		if (dependencyEdges is not null) {
+			foreach (var (owner, edges) in dependencyEdges) {
+				if (FindAssemblySlot (owner) is not { } ownerSlot) {
+					continue;
+				}
+				var ownerName = ownerSlot.Facts.AssemblyName;
+				if (!edgesByAssembly.TryGetValue (ownerName, out var set)) {
+					set = new HashSet<string> (StringComparer.Ordinal);
+					edgesByAssembly.Add (ownerName, set);
+				}
+				set.UnionWith (edges);
+				set.Remove (ownerName);
+			}
+		}
+
+		var entries = new Dictionary<AssemblyIdentity, AssemblyScanEntry> ();
+		var dependencyNames = new HashSet<string> (StringComparer.Ordinal);
+		foreach (var slot in inputSlots) {
+			var assemblyName = slot.Facts.AssemblyName;
+			AssemblyScanResult? result = null;
+			if (assemblySlots.TryGetValue (assemblyName, out var selected) && ReferenceEquals (selected, slot)) {
+				HashSet<string> dependencies;
+				if (scannedResults.TryGetValue (assemblyName, out var scanned)) {
+					result = scanned;
+					dependencies = new HashSet<string> (StringComparer.Ordinal);
+				} else {
+					result = slot.Entry?.Result ?? throw new InvalidOperationException ($"Assembly '{assemblyName}' was neither scanned nor reused.");
+					dependencies = new HashSet<string> (result.Dependencies, StringComparer.Ordinal);
+				}
+				if (edgesByAssembly.TryGetValue (assemblyName, out var edges)) {
+					dependencies.UnionWith (edges);
+				}
+				dependencyNames.UnionWith (dependencies);
+				result = result with { Dependencies = dependencies };
+			}
+			entries [GetIdentity (slot)] = new AssemblyScanEntry (slot.Facts, result);
+		}
+
+		var nameResolutions = new Dictionary<string, AssemblyIdentity?> (StringComparer.Ordinal);
+		foreach (var slot in assemblySlots.Values) {
+			nameResolutions [slot.Facts.AssemblyName] = slot.Identity;
+		}
+		var typeQueries = new Dictionary<string, string?> (StringComparer.Ordinal);
+		foreach (var key in dependencyNames) {
+			if (!JavaPeerScanCache.IsTypeQuery (key)) {
+				continue;
+			}
+			if (typeQueryResults is not null && typeQueryResults.TryGetValue (key, out var match)) {
+				typeQueries.Add (key, match);
+			} else if (cache.TypeQueries.TryGetValue (key, out match)) {
+				typeQueries.Add (key, match);
+			}
+		}
+		dependencyNames.RemoveWhere (JavaPeerScanCache.IsTypeQuery);
+		foreach (var name in dependencyNames) {
+			if (!nameResolutions.ContainsKey (name)) {
+				nameResolutions.Add (name, FindAssemblySlot (name)?.Identity);
+			}
+		}
+
+		cache.ContextKey = contextKey;
+		cache.Entries = entries;
+		cache.NameResolutions = nameResolutions;
+		cache.Universe = universe;
+		cache.TypeQueries = typeQueries;
 	}
 
 	static bool HasEquivalentCallbackMetadata (AssemblyIndex left, AssemblyIndex right)
@@ -326,10 +773,39 @@ public sealed class JavaPeerScanner : IDisposable
 	internal AssemblyManifestInfo ScanAssemblyManifestInfo ()
 	{
 		var info = new AssemblyManifestInfo ();
-		foreach (var index in assemblyCache.Values) {
-			index.ScanAssemblyAttributes (info);
+		foreach (var slot in assemblySlots.Values) {
+			info.Append (GetManifestInfo (slot));
 		}
 		return info;
+	}
+
+	AssemblyManifestInfo GetManifestInfo (AssemblySlot slot)
+	{
+		if (slot.ManifestInfo is null) {
+			var info = new AssemblyManifestInfo ();
+			GetIndex (slot).ScanAssemblyAttributes (info);
+			slot.ManifestInfo = info;
+		}
+		return slot.ManifestInfo;
+	}
+
+	IReadOnlyList<string> GetApplicationTypeReferences (AssemblySlot slot)
+	{
+		if (slot.ApplicationTypeReferences is null) {
+			var references = new List<string> ();
+			foreach (var attrInfo in GetIndex (slot).AttributesByType.Values) {
+				if (attrInfo is ApplicationAttributeInfo applicationAttributeInfo) {
+					if (applicationAttributeInfo.BackupAgent is { } backupAgent) {
+						references.Add (backupAgent);
+					}
+					if (applicationAttributeInfo.ManageSpaceActivity is { } manageSpaceActivity) {
+						references.Add (manageSpaceActivity);
+					}
+				}
+			}
+			slot.ApplicationTypeReferences = references;
+		}
+		return slot.ApplicationTypeReferences;
 	}
 
 	/// <summary>
@@ -337,17 +813,14 @@ public sealed class JavaPeerScanner : IDisposable
 	/// [Application(ManageSpaceActivity = typeof(X))] must be unconditional,
 	/// because the manifest will reference them even if nothing else does.
 	/// </summary>
-	void ForceUnconditionalCrossReferences (Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results, Dictionary<string, AssemblyIndex> assemblyCache)
+	void ForceUnconditionalCrossReferences (Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results)
 	{
-		foreach (var index in assemblyCache.Values) {
-			if (frameworkAssemblyNames.Contains (index.AssemblyName)) {
+		foreach (var slot in assemblySlots.Values) {
+			if (frameworkAssemblyNames.Contains (slot.Facts.AssemblyName)) {
 				continue;
 			}
-			foreach (var attrInfo in index.AttributesByType.Values) {
-				if (attrInfo is ApplicationAttributeInfo applicationAttributeInfo) {
-					ForceUnconditionalIfPresent (results, applicationAttributeInfo.BackupAgent);
-					ForceUnconditionalIfPresent (results, applicationAttributeInfo.ManageSpaceActivity);
-				}
+			foreach (var managedTypeName in GetApplicationTypeReferences (slot)) {
+				ForceUnconditionalIfPresent (results, managedTypeName);
 			}
 		}
 	}
@@ -364,7 +837,8 @@ public sealed class JavaPeerScanner : IDisposable
 		}
 	}
 
-	void ScanAssembly (AssemblyIndex index, Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results)
+	void ScanAssembly (AssemblyIndex index, Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results,
+		List<(string ManagedName, string AssemblyName)>? scannedKeys = null)
 	{
 		foreach (var typeHandle in index.Reader.TypeDefinitions) {
 			var typeDef = index.Reader.GetTypeDefinition (typeHandle);
@@ -379,7 +853,7 @@ public sealed class JavaPeerScanner : IDisposable
 			if (IsValueType (index.Reader, typeDef)) {
 				if (index.RegisterInfoByType.TryGetValue (typeHandle, out var valueClassInfo)) {
 					var valueClassName = index.GetTypeFullName (typeHandle);
-					results [(valueClassName, index.AssemblyName)] = new JavaPeerInfo {
+					AddResult (results, (valueClassName, index.AssemblyName), scannedKeys, new JavaPeerInfo {
 						JavaName = valueClassInfo.JniName,
 						CompatJniName = valueClassInfo.JniName,
 						ManagedTypeName = valueClassName,
@@ -388,7 +862,7 @@ public sealed class JavaPeerScanner : IDisposable
 						AssemblyName = index.AssemblyName,
 						DoNotGenerateAcw = true,
 						IsKotlinValueClass = true,
-					};
+					});
 				}
 				continue;
 			}
@@ -447,8 +921,9 @@ public sealed class JavaPeerScanner : IDisposable
 			}
 
 			if (!IsResolvableJavaPeerType (typeHandle, index, out var unresolvedTypeName, out var unresolvedAssemblyName)) {
-				var unresolvedAssemblyPath = assemblyCache.TryGetValue (unresolvedAssemblyName, out var unresolvedAssemblyIndex)
-					? unresolvedAssemblyIndex.AssemblyPath
+				RecordDependency (unresolvedAssemblyName);
+				var unresolvedAssemblyPath = assemblySlots.TryGetValue (unresolvedAssemblyName, out var unresolvedAssembly)
+					? unresolvedAssembly.Facts.AssemblyPath
 					: "";
 				logger?.LogUnresolvableJavaPeerSkippedWarning (fullName, index.AssemblyName, unresolvedTypeName, unresolvedAssemblyName, unresolvedAssemblyPath);
 				continue;
@@ -531,7 +1006,17 @@ public sealed class JavaPeerScanner : IDisposable
 				ComponentAttribute = ToComponentInfo (attrInfo),
 			};
 
-			results [(fullName, index.AssemblyName)] = peer;
+			AddResult (results, (fullName, index.AssemblyName), scannedKeys, peer);
+		}
+	}
+
+	static void AddResult (Dictionary<(string ManagedName, string AssemblyName), JavaPeerInfo> results,
+		(string ManagedName, string AssemblyName) key, List<(string ManagedName, string AssemblyName)>? scannedKeys, JavaPeerInfo peer)
+	{
+		if (results.TryAdd (key, peer)) {
+			scannedKeys?.Add (key);
+		} else {
+			results [key] = peer;
 		}
 	}
 
@@ -562,6 +1047,7 @@ public sealed class JavaPeerScanner : IDisposable
 		var cache = resolvabilityCache [index.AssemblyName];
 
 		if (cache [typeRow] is ResolvabilityResult cached) {
+			RecordDependency (index.AssemblyName);
 			unresolvedTypeName = cached.UnresolvedTypeName;
 			unresolvedAssemblyName = cached.UnresolvedAssemblyName;
 			return cached.IsResolvable;
@@ -574,6 +1060,7 @@ public sealed class JavaPeerScanner : IDisposable
 			return true;
 		}
 
+		using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
 		var typeDef = index.Reader.GetTypeDefinition (typeDefHandle);
 
 		if (!IsResolvableTypeHandle (typeDef.BaseType, index, visited, out unresolvedTypeName, out unresolvedAssemblyName)) {
@@ -646,7 +1133,7 @@ public sealed class JavaPeerScanner : IDisposable
 		var typeRef = index.GetTypeRef (handle, rawTypeKind: 0);
 		var typeName = typeRef.ManagedTypeName;
 		var assemblyName = typeRef.AssemblyName;
-		if (!assemblyCache.TryGetValue (assemblyName, out var resolvedIndex)) {
+		if (!TryGetIndexByName (assemblyName, out var resolvedIndex)) {
 			unresolvedTypeName = null;
 			unresolvedAssemblyName = null;
 			return true;
@@ -1334,11 +1821,14 @@ public sealed class JavaPeerScanner : IDisposable
 	/// </summary>
 	string? TryResolveJniObjectDescriptor (ReadOnlySpan<char> managedType)
 	{
-		foreach (var index in assemblyCache.Values) {
+		var query = BeginTypeQuery (JavaPeerScanCache.TypeQueryPrefix, managedType);
+		foreach (var index in GetAllIndexes ()) {
 			if (index.TypesByFullName.GetAlternateLookup<ReadOnlySpan<char>> ().TryGetValue (managedType, out var handle)) {
+				CompleteTypeQuery (query, index);
 				return GetJniObjectDescriptor (handle, index);
 			}
 		}
+		CompleteTypeQuery (query, null);
 		return null;
 	}
 
@@ -1420,17 +1910,20 @@ public sealed class JavaPeerScanner : IDisposable
 			return IsEnumType (resolvedType, resolvedIndex) ? (resolvedType, resolvedIndex) : null;
 		}
 
-		foreach (var index in assemblyCache.Values) {
+		var query = BeginTypeQuery (JavaPeerScanCache.EnumQueryPrefix, managedType.AsSpan ());
+		foreach (var index in GetAllIndexes ()) {
 			if (!index.TypesByFullName.TryGetValue (managedType, out var handle)) {
 				continue;
 			}
 
 			var typeDef = index.Reader.GetTypeDefinition (handle);
 			if (IsEnumType (typeDef, index)) {
+				CompleteTypeQuery (query, index);
 				return (typeDef, index);
 			}
 		}
 
+		CompleteTypeQuery (query, null);
 		return null;
 	}
 
@@ -2430,9 +2923,11 @@ public sealed class JavaPeerScanner : IDisposable
 	{
 		var cacheKey = (currentTypeRef?.DisplayName ?? typeName, index.AssemblyName);
 		if (activationCtorCache.TryGetValue (cacheKey, out var cached)) {
+			RecordDependency (index.AssemblyName);
 			return cached;
 		}
 
+		using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
 		// Check this type's constructors
 		var ownCtor = FindActivationCtorOnType (typeDef, index);
 		if (ownCtor is not null) {
@@ -2590,10 +3085,11 @@ public sealed class JavaPeerScanner : IDisposable
 
 	public void Dispose ()
 	{
-		foreach (var index in assemblyCache.Values) {
+		foreach (var index in createdIndexes) {
 			index.Dispose ();
 		}
-		assemblyCache.Clear ();
+		createdIndexes.Clear ();
+		assemblySlots.Clear ();
 	}
 
 	readonly Dictionary<(string AssemblyName, int TypeRow), bool> extendsJavaPeerCache = new ();
@@ -2641,8 +3137,11 @@ public sealed class JavaPeerScanner : IDisposable
 		var key = (index.AssemblyName, MetadataTokens.GetRowNumber (typeHandle));
 
 		if (implementsIJavaObjectCache.TryGetValue (key, out var cached)) {
+			RecordDependency (index.AssemblyName);
 			return cached;
 		}
+
+		using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
 
 		// Mark as false to prevent cycles, then compute
 		implementsIJavaObjectCache [key] = false;
@@ -2712,8 +3211,11 @@ public sealed class JavaPeerScanner : IDisposable
 		var key = (index.AssemblyName, MetadataTokens.GetRowNumber (typeHandle));
 
 		if (extendsJavaPeerCache.TryGetValue (key, out var cached)) {
+			RecordDependency (index.AssemblyName);
 			return cached;
 		}
+
+		using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
 
 		// Mark as false to prevent cycles, then compute
 		extendsJavaPeerCache [key] = false;
