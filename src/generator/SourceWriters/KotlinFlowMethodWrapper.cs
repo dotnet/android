@@ -4,21 +4,23 @@ using Xamarin.SourceWriter;
 
 namespace generator.SourceWriters
 {
-	// Exposes a method or property that returns a Kotlin `Flow<T>` as an `IAsyncEnumerable<T>` `*AsAsyncEnumerable` method.
-	// The generated `__KotlinCoroutines` type (see KotlinCoroutinesHelper) collects the flow at run time.
+	// Exposes Kotlin flows and receive channels through `*AsAsyncEnumerable` members.
 	public class KotlinFlowMethodWrapper : MethodWriter
 	{
 		readonly bool suppress_obsolete_warning;
 
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, Property property = null) =>
-			method.KotlinFlowElementType != null &&
+			(method.KotlinFlowElementType != null || method.KotlinChannelElementType != null) &&
 			method.IsValid &&
 			!IsMethodOrPropertyOverride (method, type, property) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!type.ContainsName (GetName (method, property)) &&
-			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase flow && IsFlow (flow) &&
-			KotlinCoroutinesHelper.IsFlowSupported (opt);
+			!type.Fields.Any (f => f.Name == GetName (method, property)) &&
+			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase result &&
+			(method.KotlinChannelElementType != null
+				? IsChannel (result) && KotlinCoroutinesHelper.IsChannelSupported (opt)
+				: IsFlow (result) && KotlinCoroutinesHelper.IsFlowSupported (opt));
 
 		internal static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
 		{
@@ -53,6 +55,9 @@ namespace generator.SourceWriters
 		static bool IsFlow (GenBase type) =>
 			type.JavaName == "kotlinx.coroutines.flow.Flow" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.flow.Flow");
 
+		static bool IsChannel (GenBase type) =>
+			type.JavaName == "kotlinx.coroutines.channels.ReceiveChannel" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.channels.ReceiveChannel");
+
 		internal static string GetName (Method method, Property property) =>
 			(property?.AdjustedName ?? (method.IsPropertyAccessor ? method.PropertyName : method.AdjustedName)) + "AsAsyncEnumerable";
 
@@ -63,7 +68,10 @@ namespace generator.SourceWriters
 
 		public KotlinFlowMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null, GenBase ownerType = null)
 		{
-			opt.UsesKotlinFlows = true;
+			if (method.KotlinChannelElementType != null)
+				opt.UsesKotlinChannels = true;
+			else
+				opt.UsesKotlinFlows = true;
 
 			Name = GetName (method, property);
 			IsStatic = method.IsStatic || selfType != null;
@@ -85,7 +93,7 @@ namespace generator.SourceWriters
 
 			var target = AddParameters (this, method, opt, selfType, self, token, property);
 
-			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinFlowElementType, value, opt);
+			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinChannelElementType ?? method.KotlinFlowElementType, value, opt);
 			if (element.Type == null)
 				element = ("global::Java.Lang.Object", value, value);
 

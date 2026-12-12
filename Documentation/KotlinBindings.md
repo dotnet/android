@@ -30,7 +30,7 @@ features add new members next to them.
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
-| [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [Async streams](#async-streams) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
@@ -39,7 +39,7 @@ them. If the binding does not reference them, the generator does not add the
 new members.
 
 Some features add internal helper classes to the binding assembly:
-`__KotlinCoroutines` (for `suspend` functions and flows) and
+`__KotlinCoroutines` (for `suspend` functions, flows, and channels) and
 `__KotlinFunctions` (for function types), and `__FunctionalInterfaces` (for
 `fun interface` and Java functional interface parameters). They are not public
 API, and `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
@@ -1821,16 +1821,26 @@ accepts the adapter for a `sealed` interface.
 
 The other limitations of [`fun interface`](#fun-interface) also apply.
 
-## `Flow<T>`
+## Async streams
 
-Kotlin APIs often return `kotlinx.coroutines.flow.Flow<T>`, for example
-`DataStore.data: Flow<Preferences>`. The binding gives an `IFlow`, and before,
-you had to implement `FlowCollector` and `Continuation` to collect it.
+For methods and properties that return a non-null stream of a type listed
+below, the generator adds a `*AsAsyncEnumerable` method next to the existing
+bound member. The new method returns `IAsyncEnumerable<T>` and takes an
+optional `CancellationToken`.
 
-For each method or property that returns a non-null `Flow`, `SharedFlow`,
-`StateFlow`, `MutableSharedFlow`, or `MutableStateFlow`, the binding now adds a
-`*AsAsyncEnumerable` method. It returns `IAsyncEnumerable<T>` and takes a
-`CancellationToken`.
+| Supported Kotlin return types | What `break` or cancellation stops |
+|---|---|
+| [`Flow<T>`](#flowt), `SharedFlow<T>`, `StateFlow<T>`, `MutableSharedFlow<T>`, `MutableStateFlow<T>` | The current collection. The adapter waits for its cleanup. |
+| [`ReceiveChannel<T>`](#receivechannelt), `Channel<T>` | The channel itself. The adapter does not wait for producer cleanup. |
+
+The element type comes from Kotlin metadata. For a type parameter, `Unit`,
+or an `in` projection, the element type is `Java.Lang.Object`.
+
+### `Flow<T>`
+
+Kotlin APIs such as `DataStore.data` return `kotlinx.coroutines.flow.Flow<T>`.
+The wrapper collects the flow without requiring the C# caller to implement a
+`FlowCollector` or `Continuation`.
 
 <table>
 <tr><th>Kotlin library</th><th>C# consumer</th></tr>
@@ -1871,7 +1881,74 @@ await foreach (int i in flows.NumbersAsAsyncEnumerable (100, cts.Token)) {
 </td></tr>
 </table>
 
-### Generated code
+  * The adapter suspends each call to its collector's `emit` until the
+    consumer asks for the next item. It does not change how the source flow
+    buffers or conflates values.
+  * `emit` resumes on the flow's dispatcher, not on the consumer's thread.
+  * `break` stops the current collection. Enumeration waits for the
+    collection's `finally` blocks and reports an exception from them.
+  * When the token is canceled, the enumeration waits for the flow's `finally`
+    blocks, and then throws `OperationCanceledException`.
+  * An exception in the flow becomes the matching managed exception, for
+    example `Java.Lang.IllegalStateException`.
+
+### `ReceiveChannel<T>`
+
+Kotlin `produce { }` starts a producer and returns a
+`kotlinx.coroutines.channels.ReceiveChannel<T>`.
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+class Messages {
+    fun numbers(count: Int): ReceiveChannel<Int> =
+        CoroutineScope(Dispatchers.Default).produce {
+            for (i in 1..count)
+                send(i)
+        }
+}
+```
+
+</td><td>
+
+```csharp
+var messages = new Messages ();
+using var cts = new CancellationTokenSource ();
+await foreach (int i in messages.NumbersAsAsyncEnumerable (100, cts.Token)) {
+    Console.WriteLine (i);
+    if (i == 3)
+        break;
+}
+```
+
+</td></tr>
+</table>
+
+The internal helper calls `channel.Iterator ()`, awaits the suspend
+`iterator.HasNext (continuation)`, and converts `iterator.Next ()`.
+A normal channel close ends enumeration. A failed close throws the matching
+managed exception after all buffered items have been read.
+
+A channel is hot: its producer can run before enumeration starts. Unlike a
+cold flow, enumerating a channel does not start a new producer or replay items.
+Use one consumer. Multiple consumers of the same channel compete for items.
+
+Enumeration owns consumption of the returned channel. The helper calls
+`channel.Cancel (null)` in `finally`, including on `break`, consumer failure,
+normal completion, or cancellation. This discards unread buffered items and
+cancels a `produce` producer. Cancellation applies to the whole channel, not
+only the enumerator; do not use this adapter when other consumers must keep
+the channel open. Canceling the token also cancels a pending receive and
+throws `OperationCanceledException`. A pre-canceled token cancels the channel
+without reading an item.
+
+### Generated async stream bindings
+
+Both `NumbersAsAsyncEnumerable` examples generate the same wrapper. The
+return type of `Numbers` selects the overload of the internal
+`__KotlinCoroutines.AsAsyncEnumerable` helper.
 
 ```csharp
 public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEnumerable (int count, global::System.Threading.CancellationToken cancellationToken = default)
@@ -1880,45 +1957,33 @@ public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEn
 }
 ```
 
-Kotlin `vararg` parameters become a usual C# array, so the cancellation token
-stays last:
+Kotlin `vararg` parameters become regular C# arrays, so the cancellation
+token stays last:
 
 ```csharp
 public global::System.Collections.Generic.IAsyncEnumerable<int> ValuesAsAsyncEnumerable (int[] values, global::System.Threading.CancellationToken cancellationToken = default)
 ```
 
-Interface members become extension methods. `DataStore<T>` is generic, so its
-element type is `Java.Lang.Object`:
+Instance interface members get extension methods. The element type of
+`DataStore<T>.data` is a type parameter, so the wrapper uses `Java.Lang.Object`:
 
 ```csharp
 public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)
 ```
 
-### Behavior
+### Async stream limitations
 
-  * The element type `T` comes from the Kotlin metadata. When `T` is a type
-    parameter, `Unit`, or an `in` projection, the element type is
-    `Java.Lang.Object`.
-  * Back-pressure: `emit` stays suspended until the consumer asks for the next
-    item, so Kotlin produces one item at a time.
-  * `emit` resumes on the flow's dispatcher, not on the consumer's thread.
-  * `break` (early disposal) stops the flow. The enumeration waits for the
-    flow's `finally` blocks, and reports an exception from them.
-  * When the token is canceled, the enumeration waits for the flow's `finally`
-    blocks, and then throws `OperationCanceledException`.
-  * An exception in the flow becomes the matching managed exception, for
-    example `Java.Lang.IllegalStateException`.
-
-### Limitations
-
-  * Nullable flows (`Flow<T>?`) get no wrapper.
+  * Nullable return types, such as `Flow<T>?` and `ReceiveChannel<T>?`, get
+    no wrapper.
   * No wrapper is added for overrides, explicit interface implementations, or
     when a member with the `*AsAsyncEnumerable` name already exists.
   * Default interface members get no wrapper when default interface methods
     are disabled.
-  * The wrappers are generated only when the binding can see the
-    `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
-    (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+  * The binding must reference `Xamarin.Kotlin.StdLib` and
+    `Xamarin.KotlinX.Coroutines.Core`. The flow adapter needs `Flow`,
+    `FlowCollector`, and `kotlin.Unit`; the channel adapter needs
+    `ReceiveChannel` and `ChannelIterator`. Both need the Kotlin coroutine
+    types, including `Continuation`.
 
 ## Annotations
 
