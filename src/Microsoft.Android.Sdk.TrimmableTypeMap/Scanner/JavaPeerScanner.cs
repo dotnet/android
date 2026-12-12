@@ -29,6 +29,7 @@ public sealed class JavaPeerScanner : IDisposable
 	readonly record struct ImplementedInterfaceInfo (TypeRefData Type, string JavaName);
 
 	readonly Dictionary<string, AssemblyIndex> assemblyCache = new (StringComparer.Ordinal);
+	readonly Dictionary<string, AssemblyIndex?> assemblyLookupCache = new (StringComparer.Ordinal);
 	readonly Dictionary<(string typeName, string assemblyName), ActivationCtorInfo> activationCtorCache = new ();
 	readonly Dictionary<string, ResolvabilityResult? []> resolvabilityCache = new (StringComparer.Ordinal);
 	readonly HashSet<(string AssemblyName, int TypeRow)> resolvabilityVisited = new ();
@@ -62,13 +63,16 @@ public sealed class JavaPeerScanner : IDisposable
 	/// </summary>
 	bool TryResolveType (string typeName, string assemblyName, out TypeDefinitionHandle handle, [NotNullWhen (true)] out AssemblyIndex? resolvedIndex)
 	{
-		var visitedAssemblies = new HashSet<string> (StringComparer.Ordinal);
-		while (visitedAssemblies.Add (assemblyName) &&
-		       TryGetAssemblyIndex (assemblyName, out resolvedIndex)) {
+		HashSet<string>? visitedAssemblies = null;
+		while (TryGetAssemblyIndex (assemblyName, out resolvedIndex)) {
 			if (resolvedIndex.TypesByFullName.TryGetValue (typeName, out handle)) {
 				return true;
 			}
 			if (!resolvedIndex.ForwardedTypeAssemblies.TryGetValue (typeName, out var forwardedAssemblyName) || forwardedAssemblyName is null) {
+				break;
+			}
+			visitedAssemblies ??= new HashSet<string> (StringComparer.Ordinal) { assemblyName };
+			if (!visitedAssemblies.Add (forwardedAssemblyName)) {
 				break;
 			}
 			assemblyName = forwardedAssemblyName;
@@ -83,13 +87,18 @@ public sealed class JavaPeerScanner : IDisposable
 		if (assemblyCache.TryGetValue (assemblyName, out index)) {
 			return true;
 		}
+		if (assemblyLookupCache.TryGetValue (assemblyName, out index)) {
+			return index is not null;
+		}
 		foreach (var candidate in assemblyCache.Values) {
 			if (string.Equals (candidate.MetadataAssemblyName, assemblyName, StringComparison.Ordinal)) {
 				index = candidate;
+				assemblyLookupCache.Add (assemblyName, index);
 				return true;
 			}
 		}
 		index = null;
+		assemblyLookupCache.Add (assemblyName, null);
 		return false;
 	}
 
@@ -252,6 +261,7 @@ public sealed class JavaPeerScanner : IDisposable
 
 	public List<JavaPeerInfo> Scan (IEnumerable<AssemblyInput> assemblies)
 	{
+		assemblyLookupCache.Clear ();
 		foreach (var assembly in assemblies) {
 			var index = AssemblyIndex.Create (assembly.Reader, assembly.Name, assembly.Path);
 			if (assemblyCache.TryGetValue (index.AssemblyName, out var existingIndex)) {
