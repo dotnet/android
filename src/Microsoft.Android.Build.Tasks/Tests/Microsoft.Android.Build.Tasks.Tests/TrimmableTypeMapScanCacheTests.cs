@@ -124,19 +124,24 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 	[TestMethod]
 	public void ChangedDependencyRescansEveryDependentResolvingItInOneScan ()
 	{
-		// App and App2 both resolve Lib within a single scan; the second resolution is served by
-		// the scanner's per-scan assembly lookup memo and must still be recorded as a dependency.
-		WriteLibrary ();
-		WriteApp ();
-		WriteApp (assemblyName: "App2");
+		// App and App2 consult Lib only to compute an [Export] signature. Within one scan the second
+		// lookup of Lib is served by the scanner's per-scan assembly lookup memo, so that memo hit alone
+		// must record App2's dependency on Lib. Lib.BaseActivity is registered so the descriptor comes
+		// from its [Register] attribute rather than a memoized base-type analysis that also records Lib.
+		WriteLibrary (registeredName: "my/lib/Base");
+		WriteExportingApp ("App");
+		WriteExportingApp ("App2");
 		var cache = new JavaPeerScanCache ();
-		AssertMatchesFullScan (cache, Inputs ("Lib", "App", "App2"));
+		var inputs = Inputs ("Lib", "App", "App2");
+		AssertMatchesFullScan (cache, inputs);
 
 		WriteLibrary (registeredName: "my/lib/RenamedBase");
-		var changed = AssertMatchesFullScan (cache, Inputs ("Lib", "App", "App2"));
-		Assert.AreEqual (new JavaPeerScanStatistics (4, 1, 3, 4), changed.Statistics, "Lib and both unchanged dependents must be rescanned.");
-		Assert.AreEqual ("my/lib/RenamedBase", GetPeer (changed, "App.MainActivity").BaseJavaName);
-		Assert.AreEqual ("my/lib/RenamedBase", GetPeer (changed, "App2.MainActivity").BaseJavaName);
+		var changed = AssertMatchesFullScan (cache, inputs);
+		Assert.AreEqual (3, changed.Statistics?.ScannedAssemblyCount, "Lib and both unchanged dependents must be rescanned.");
+		foreach (var app in new [] { "App", "App2" }) {
+			Assert.AreEqual ("(Lmy/lib/RenamedBase;)V",
+				GetPeer (changed, $"{app}.Exporter").MarshalMethods.Single (m => m.JniName == "take").JniSignature);
+		}
 	}
 
 	[TestMethod]
@@ -483,11 +488,11 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 	/// <c>OnCreate</c> override, <c>App.MarkedActivity : Activity, Lib.IMarker</c>, and a non-Java
 	/// type whose method body returns <paramref name="message"/>.
 	/// </summary>
-	void WriteApp (string? fileName = null, string message = "", bool secondActivity = false, bool overrideOnCreate = false,
-		bool referenceAssembly = false, bool markedActivity = false, bool overrideOnEvent = false, string assemblyName = "App")
+	void WriteApp (string fileName = "App.dll", string message = "", bool secondActivity = false, bool overrideOnCreate = false,
+		bool referenceAssembly = false, bool markedActivity = false, bool overrideOnEvent = false)
 	{
 		using var monoAndroid = ModuleDefinition.ReadModule (monoAndroidPath);
-		using var assembly = CreateAssembly (assemblyName);
+		using var assembly = CreateAssembly ("App");
 		var module = assembly.MainModule;
 		if (referenceAssembly) {
 			var attributeType = new TypeReference ("System.Runtime.CompilerServices", "ReferenceAssemblyAttribute", module, module.TypeSystem.CoreLibrary);
@@ -497,7 +502,7 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 		module.AssemblyReferences.Add (lib);
 		var baseType = new TypeReference (AppBase, "BaseActivity", module, lib);
 		var baseCtor = new MethodReference (".ctor", module.TypeSystem.Void, baseType) { HasThis = true };
-		var main = AddSubclass (module, assemblyName, "MainActivity", baseType, baseCtor);
+		var main = AddSubclass (module, "App", "MainActivity", baseType, baseCtor);
 		if (overrideOnCreate) {
 			var onCreate = new MethodDefinition ("OnCreate",
 				MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.HideBySig, module.TypeSystem.Void);
@@ -513,24 +518,53 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 			main.Methods.Add (onEvent);
 		}
 		if (secondActivity) {
-			AddSubclass (module, assemblyName, "SecondActivity", baseType, baseCtor);
+			AddSubclass (module, "App", "SecondActivity", baseType, baseCtor);
 		}
 		if (markedActivity) {
 			var activity = monoAndroid.GetType ("Android.App.Activity");
-			var marked = AddSubclass (module, assemblyName, "MarkedActivity", module.ImportReference (activity),
+			var marked = AddSubclass (module, "App", "MarkedActivity", module.ImportReference (activity),
 				module.ImportReference (activity.Methods.Single (m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0)));
 			marked.Interfaces.Add (new InterfaceImplementation (new TypeReference (AppBase, "IMarker", module, lib)));
 		}
-		var plain = new TypeDefinition (assemblyName, "Plain", TypeAttributes.Public | TypeAttributes.Class, module.TypeSystem.Object);
+		var plain = new TypeDefinition ("App", "Plain", TypeAttributes.Public | TypeAttributes.Class, module.TypeSystem.Object);
 		var get = new MethodDefinition ("GetMessage", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.String);
 		var il = get.Body.GetILProcessor ();
 		il.Emit (OpCodes.Ldstr, message);
 		il.Emit (OpCodes.Ret);
 		plain.Methods.Add (get);
 		module.Types.Add (plain);
-		var path = Path.Combine (directory, fileName ?? assemblyName + ".dll");
+		var path = Path.Combine (directory, fileName);
 		Directory.CreateDirectory (Path.GetDirectoryName (path) ?? directory);
 		assembly.Write (path);
+	}
+
+	/// <summary>
+	/// Writes <c>{assemblyName}.Exporter : Android.App.Activity</c> with
+	/// <c>[Export ("take")] void Take (Lib.BaseActivity)</c>; Lib is consulted only for that signature.
+	/// </summary>
+	void WriteExportingApp (string assemblyName)
+	{
+		using var monoAndroid = ModuleDefinition.ReadModule (monoAndroidPath);
+		using var assembly = CreateAssembly (assemblyName);
+		var module = assembly.MainModule;
+		var activity = monoAndroid.GetType ("Android.App.Activity");
+		var activityReference = module.ImportReference (activity);
+		var exporter = AddSubclass (module, assemblyName, "Exporter", activityReference,
+			module.ImportReference (activity.Methods.Single (m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0)));
+		var lib = new AssemblyNameReference ("Lib", new Version (1, 0, 0, 0));
+		module.AssemblyReferences.Add (lib);
+		var take = new MethodDefinition ("Take", MethodAttributes.Public | MethodAttributes.HideBySig, module.TypeSystem.Void);
+		take.Parameters.Add (new ParameterDefinition ("value", Mono.Cecil.ParameterAttributes.None, new TypeReference (AppBase, "BaseActivity", module, lib)));
+		var exportType = new TypeReference ("Java.Interop", "ExportAttribute", module, activityReference.Scope);
+		var export = new CustomAttribute (new MethodReference (".ctor", module.TypeSystem.Void, exportType) {
+			HasThis = true,
+			Parameters = { new ParameterDefinition (module.TypeSystem.String) },
+		});
+		export.ConstructorArguments.Add (new CustomAttributeArgument (module.TypeSystem.String, "take"));
+		take.CustomAttributes.Add (export);
+		take.Body.GetILProcessor ().Emit (OpCodes.Ret);
+		exporter.Methods.Add (take);
+		assembly.Write (Path.Combine (directory, assemblyName + ".dll"));
 	}
 
 	/// <summary>Writes an assembly that defines <c>Lib.EventInvoker</c>.</summary>
