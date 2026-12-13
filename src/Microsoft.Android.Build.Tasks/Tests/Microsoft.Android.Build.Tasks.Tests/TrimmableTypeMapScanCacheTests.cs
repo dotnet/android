@@ -122,6 +122,24 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 	}
 
 	[TestMethod]
+	public void ChangedDependencyRescansEveryDependentResolvingItInOneScan ()
+	{
+		// App and App2 both resolve Lib within a single scan; the second resolution is served by
+		// the scanner's per-scan assembly lookup memo and must still be recorded as a dependency.
+		WriteLibrary ();
+		WriteApp ();
+		WriteApp (assemblyName: "App2");
+		var cache = new JavaPeerScanCache ();
+		AssertMatchesFullScan (cache, Inputs ("Lib", "App", "App2"));
+
+		WriteLibrary (registeredName: "my/lib/RenamedBase");
+		var changed = AssertMatchesFullScan (cache, Inputs ("Lib", "App", "App2"));
+		Assert.AreEqual (new JavaPeerScanStatistics (4, 1, 3, 4), changed.Statistics, "Lib and both unchanged dependents must be rescanned.");
+		Assert.AreEqual ("my/lib/RenamedBase", GetPeer (changed, "App.MainActivity").BaseJavaName);
+		Assert.AreEqual ("my/lib/RenamedBase", GetPeer (changed, "App2.MainActivity").BaseJavaName);
+	}
+
+	[TestMethod]
 	public void TypeForwarderChangesRescanUnchangedDependent ()
 	{
 		WriteLibrary ();
@@ -465,11 +483,11 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 	/// <c>OnCreate</c> override, <c>App.MarkedActivity : Activity, Lib.IMarker</c>, and a non-Java
 	/// type whose method body returns <paramref name="message"/>.
 	/// </summary>
-	void WriteApp (string fileName = "App.dll", string message = "", bool secondActivity = false, bool overrideOnCreate = false,
-		bool referenceAssembly = false, bool markedActivity = false, bool overrideOnEvent = false)
+	void WriteApp (string? fileName = null, string message = "", bool secondActivity = false, bool overrideOnCreate = false,
+		bool referenceAssembly = false, bool markedActivity = false, bool overrideOnEvent = false, string assemblyName = "App")
 	{
 		using var monoAndroid = ModuleDefinition.ReadModule (monoAndroidPath);
-		using var assembly = CreateAssembly ("App");
+		using var assembly = CreateAssembly (assemblyName);
 		var module = assembly.MainModule;
 		if (referenceAssembly) {
 			var attributeType = new TypeReference ("System.Runtime.CompilerServices", "ReferenceAssemblyAttribute", module, module.TypeSystem.CoreLibrary);
@@ -479,7 +497,7 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 		module.AssemblyReferences.Add (lib);
 		var baseType = new TypeReference (AppBase, "BaseActivity", module, lib);
 		var baseCtor = new MethodReference (".ctor", module.TypeSystem.Void, baseType) { HasThis = true };
-		var main = AddSubclass (module, "App", "MainActivity", baseType, baseCtor);
+		var main = AddSubclass (module, assemblyName, "MainActivity", baseType, baseCtor);
 		if (overrideOnCreate) {
 			var onCreate = new MethodDefinition ("OnCreate",
 				MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.HideBySig, module.TypeSystem.Void);
@@ -495,22 +513,22 @@ public class TrimmableTypeMapScanCacheTests : BaseTest
 			main.Methods.Add (onEvent);
 		}
 		if (secondActivity) {
-			AddSubclass (module, "App", "SecondActivity", baseType, baseCtor);
+			AddSubclass (module, assemblyName, "SecondActivity", baseType, baseCtor);
 		}
 		if (markedActivity) {
 			var activity = monoAndroid.GetType ("Android.App.Activity");
-			var marked = AddSubclass (module, "App", "MarkedActivity", module.ImportReference (activity),
+			var marked = AddSubclass (module, assemblyName, "MarkedActivity", module.ImportReference (activity),
 				module.ImportReference (activity.Methods.Single (m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0)));
 			marked.Interfaces.Add (new InterfaceImplementation (new TypeReference (AppBase, "IMarker", module, lib)));
 		}
-		var plain = new TypeDefinition ("App", "Plain", TypeAttributes.Public | TypeAttributes.Class, module.TypeSystem.Object);
+		var plain = new TypeDefinition (assemblyName, "Plain", TypeAttributes.Public | TypeAttributes.Class, module.TypeSystem.Object);
 		var get = new MethodDefinition ("GetMessage", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.String);
 		var il = get.Body.GetILProcessor ();
 		il.Emit (OpCodes.Ldstr, message);
 		il.Emit (OpCodes.Ret);
 		plain.Methods.Add (get);
 		module.Types.Add (plain);
-		var path = Path.Combine (directory, fileName);
+		var path = Path.Combine (directory, fileName ?? assemblyName + ".dll");
 		Directory.CreateDirectory (Path.GetDirectoryName (path) ?? directory);
 		assembly.Write (path);
 	}
