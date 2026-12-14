@@ -73,6 +73,31 @@ namespace Xamarin.Android.Build.Tests.Tasks
 		}
 
 		[TestMethod]
+		public void ResolvesRelativePathsAgainstProjectDirectory ()
+		{
+			var dir = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (dir);
+			var assetPath = Path.Combine (dir, "a.txt");
+			File.WriteAllText (assetPath, "a");
+			var task = new GetAssetPacks {
+				BuildEngine = new MockBuildEngine (TextWriter.Null),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (dir, new Dictionary<string, string> ()),
+				IntermediateDir = new TaskItem ("assetpacks"),
+				Assets = [Asset ("a.txt", "MyPack", "OnDemand")],
+			};
+
+			Assert.IsTrue (task.Execute ());
+			Assert.IsNotNull (task.AssetPacks);
+			var pack = task.AssetPacks.Single ();
+			var cacheFile = Path.Combine ("assetpacks", "MyPack", "assetpack.cache");
+			Assert.AreEqual (cacheFile, pack.GetMetadata ("AssetPackCacheFile"));
+			var lines = File.ReadAllLines (Path.Combine (dir, cacheFile));
+			Assert.AreEqual (2, lines.Length);
+			Assert.AreEqual ($"a.txt:{File.GetLastWriteTimeUtc (assetPath).ToString (CultureInfo.InvariantCulture)}", lines [0]);
+			Assert.AreEqual ("OnDemand", lines [1]);
+		}
+
+		[TestMethod]
 		[DataRow ("my-pack")]
 		[DataRow ("my.pack")]
 		[DataRow ("my_pack\u0131")]

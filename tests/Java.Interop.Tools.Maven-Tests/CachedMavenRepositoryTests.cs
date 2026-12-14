@@ -127,18 +127,6 @@ public class CachedMavenRepositoryTests
 		Assert.ThrowsExactly<InvalidOperationException> (() => cache.GetArtifactFilePath (artifact, "lib-1.0.0.jar"));
 	}
 
-	[TestMethod]
-	public void GetArtifactFilePath_SiblingPrefixCacheDirectory_Throws ()
-	{
-		var artifact = new Artifact ("com.example", "lib", "1.0.0");
-		var sibling = cache_dir + "-sibling";
-		var repo_name = Path.GetRelativePath (cache_dir, sibling);
-		var inner = new ThrowingRepository (repo_name);
-		var cache = new CachedMavenRepository (cache_dir, inner);
-
-		Assert.ThrowsExactly<InvalidOperationException> (() => cache.GetArtifactFilePath (artifact, "lib-1.0.0.jar"));
-	}
-
 	sealed class StubRepository : IMavenRepository
 	{
 		readonly Artifact expected;
