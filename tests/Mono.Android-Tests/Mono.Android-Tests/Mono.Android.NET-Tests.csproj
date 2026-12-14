@@ -24,7 +24,6 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL3050</WarningsNotAsErrors>
     <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
-    <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
     <EventSourceSupport>true</EventSourceSupport>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
@@ -97,6 +96,7 @@
     <Compile Include="Android.App\NotificationTests.cs" />
     <Compile Include="Android.App\TrimmableTypeMapManifestTests.cs" />
     <Compile Include="Android.Content.Res\AssetManagerTest.cs" />
+    <Compile Include="Android.Content\ContentValuesTest.cs" />
     <Compile Include="Android.Content\CursorLoaderTest.cs" />
     <Compile Include="Android.Content\IntentTest.cs" />
     <Compile Include="Android.Content\SharedPreferencesTest.cs" />
@@ -180,7 +180,6 @@
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerCancellationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerUploadTests.cs" />
-    <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerNegotiateAuthenticationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerIntegrationTests.cs" />
     <Compile Include="Xamarin.Android.Net\LocalTestServers.cs" />
     <Compile Include="Xamarin.Android.Net\TrustManagerMarshallingTests.cs" />
@@ -192,6 +191,7 @@
 
   <ItemGroup>
     <AndroidInterfaceDescription Include="Android.OS\IAidlProxyTest.aidl" />
+    <AndroidInterfaceDescription Include="Android.OS\IAidlTransactionIdTest.aidl" />
     <AndroidJavaSource Update="java\net\dot\android\test\InterfaceCollectionFixture.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/remap/*.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/ReentrantLookupPeer.java" Bind="false" />

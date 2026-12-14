@@ -7,6 +7,8 @@ description: >-
 
 # Finish a change
 
+Before the first remote write in this workflow—including `gh stack sync`, `git push`, or opening the PR—check for an earlier instruction that prohibits push or PR. If one exists, use `ask_user` once, quote it, and ask for clear permission for the prohibited action(s). Proceed only after a clear yes. If `ask_user` is unavailable or the answer is no or unclear, stop before remote writes and report the actual worktree/commit state. This permission does not replace separate confirmation before rewriting branches already on `origin`.
+
 For stacked PRs, use the `gh-stack` skill to manage the stack as a whole; its sync and push commands act on all active branches. If a lower PR merged or was squashed, sync/rebase the remaining layers before starting this workflow; otherwise diffs and squashes can include lower-layer commits. Sync needs a clean worktree and may rewrite and push branches. If the worktree is dirty or branches are already on `origin`, stop and ask before syncing. After sync, update submodules and verify `git status --short -- external` is empty.
 
 Do these steps in order. Set `<base-ref>` before using it: for a single PR or the bottom layer of a stack, set it to `<base-remote>/<base>`; for an upper stack layer, set it to its local parent branch. For a single PR or the bottom stack layer, use the PR's base branch (`<base>`) and a remote for the base repository (`<base-remote>`), which may differ from push remote `origin` for a fork. Verify that remote points to the base repository, then fetch with an explicit refspec: `git fetch <base-remote> "+refs/heads/<base>:refs/remotes/<base-remote>/<base>"`. For an upper stack layer, do not use trunk or a stale remote-tracking parent. Work on the full change, including uncommitted and untracked files: `git status`, then check submodules before staging. If `git status` shows changes that are not part of the task, ask before you stage them.
@@ -32,13 +34,15 @@ Ask: are any new tests overkill? Apply "Adding tests" in `.github/copilot-instru
 
 ## 3. Validate
 
-If steps 1–2 changed code, or the change is not validated yet, run the smallest sufficient validation (`tests` skill). Record each command and its result for the PR.
+If steps 1–2 changed code, or the change is not validated yet, run the smallest sufficient validation (`tests` skill). For changes that alter generated binding code, run the required on-device `tests/Mono.Android-Tests` test in Debug and Release before publishing. Record each command and its result for the PR.
 
 ## 4. Rubber duck
 
 Always do this step, also for small changes. Run the `task` tool with `agent_type: rubber-duck` and `model: gemini-4-carbon`. Give it the base branch, the goal of the change, and the diff. Fix real bugs only; ignore style comments. Validate again after fixes.
 
 ## 5. Squash and push
+
+Apply the permission check at the start of this skill before any sync that can push, and before the push and PR steps here. A clear yes does not replace the separate confirmation required before rewriting branches already on `origin`.
 
 Never use `git commit --amend`. If the branch is already on `origin`, ask before you squash; if the user says no, add a new commit and `git push`.
 
@@ -57,6 +61,7 @@ git push -u origin HEAD    # use --force-with-lease if the user approved a rewri
 
 Use the `pull-request` skill. Write a plain, short description: why before what, no filler.
 
+- **Changes generated binding code:** follow "Binding and generator changes" in the `pull-request` skill: side-by-side Java/Kotlin and C# usage, the generated C# glue, and an on-device `tests/Mono.Android-Tests` test that passes in Debug and Release.
 - **Release branch** (for example `release/11.0.1xx`): set it as the base and prefix the title with `[release/11.0.1xx]`.
 - **Fixes an issue:** add a `Fixes:` line with the full issue URL.
 - **Claims a speed, size, or time improvement** (in the PR description or summary): include a measured before/after table with columns for what was measured, the command, the before value, and the after value. If you did not measure, write that the benefit is expected but not measured, and do not state a number.
