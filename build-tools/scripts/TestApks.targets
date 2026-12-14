@@ -26,9 +26,10 @@
     <AvdLaunchTimeoutSeconds>$([MSBuild]::Multiply($(AvdLaunchTimeoutMinutes), 60))</AvdLaunchTimeoutSeconds>
     <AvdLaunchTimeoutMS>$([MSBuild]::Multiply($(AvdLaunchTimeoutSeconds), 1000))</AvdLaunchTimeoutMS>
     <_LogcatFilenameBase>$(MSBuildThisFileDirectory)..\..\bin\Test$(Configuration)\logcat-$(Configuration)$(TestsFlavor)</_LogcatFilenameBase>
-    <!-- Retried sdkmanager installs and best-effort emulator kills use ContinueOnError, which logs MSB3073 as a warning.
-         Keep it a warning when $(MSBuildTreatWarningsAsErrors) is true; a failed command without ContinueOnError is still an error. -->
-    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);MSB3073</MSBuildWarningsNotAsErrors>
+    <!-- These targets run emulator and SDK tools with retries and best-effort steps. Their tasks log
+         uncoded warnings (for example, a retryable emulator start failure), which cannot be listed in
+         $(MSBuildWarningsNotAsErrors). Keep them as warnings; failures are still logged as errors. -->
+    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
   </PropertyGroup>
 
   <Target Name="AcquireAndroidTarget">
