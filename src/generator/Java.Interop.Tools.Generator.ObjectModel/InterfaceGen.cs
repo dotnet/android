@@ -305,10 +305,10 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (isDimOrStatic && p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
-				if (p.Getter.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
-					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
+				if (p.Getter.IsStatic && generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
+					accessible.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (p.Getter, opt));
 				if (p.Getter.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
-					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (p.Getter, opt));
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -332,10 +332,10 @@ namespace MonoDroid.Generation
 					if (m.Asyncify)
 						accessible.AddMethod (m.AdjustedName + "Async", paramTypes);
 				}
-				if (m.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
-					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (m.IsStatic && generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (m, this, opt))
+					accessible.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (m.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
-					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 			}
 		}
 

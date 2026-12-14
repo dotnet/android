@@ -30,7 +30,7 @@ features add new members next to them.
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
-| [Async streams](#async-streams) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [Async streams](#async-streams) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | Kotlin coroutine bindings or Reactive Streams bindings; see below |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
@@ -1828,13 +1828,15 @@ below, the generator adds a `*AsAsyncEnumerable` method next to the existing
 bound member. The new method returns `IAsyncEnumerable<T>` and takes an
 optional `CancellationToken`.
 
-| Supported Kotlin return types | What `break` or cancellation stops |
+| Supported return types | What `break` or cancellation stops |
 |---|---|
 | [`Flow<T>`](#flowt), `SharedFlow<T>`, `StateFlow<T>`, `MutableSharedFlow<T>`, `MutableStateFlow<T>` | The current collection. The adapter waits for its cleanup. |
 | [`ReceiveChannel<T>`](#receivechannelt), `Channel<T>` | The channel itself. The adapter does not wait for producer cleanup. |
+| [`org.reactivestreams.Publisher<T>`](#reactive-streams), including implementations such as RxJava `Flowable<T>` | Only the current subscription, not the publisher or other subscribers. |
 
-The element type comes from Kotlin metadata. For a type parameter, `Unit`,
-or an `in` projection, the element type is `Java.Lang.Object`.
+For Kotlin flows and channels, the element type comes from Kotlin metadata.
+For a type parameter, `Unit`, or an `in` projection, the element type is
+`Java.Lang.Object`.
 
 ### `Flow<T>`
 
@@ -1944,6 +1946,48 @@ the channel open. Canceling the token also cancels a pending receive and
 throws `OperationCanceledException`. A pre-canceled token cancels the channel
 without reading an item.
 
+### Reactive Streams
+
+Methods and properties that return `org.reactivestreams.Publisher<T>` or an
+implementation get the same `*AsAsyncEnumerable (CancellationToken)` API.
+This includes RxJava `Flowable<T>` without a separate RxJava adapter. The
+binding must include or reference the `Publisher`, `Subscriber`, and
+`Subscription` bindings. Kotlin coroutine bindings are not needed.
+
+The adapter subscribes once for each enumeration. It requests one item for
+each `MoveNextAsync` and does not request the next item while the C# caller
+processes the current item. `onComplete` ends enumeration. `onError` throws
+the Java exception after any item already received.
+
+`break`, disposal, and token cancellation call `Subscription.cancel ()` when
+the publisher has not terminated. After `onComplete` or `onError`, the
+subscription is already terminal. Cancellation before `onSubscribe` also
+cancels a subscription that arrives later. A terminal signal ends the
+enumeration even if it arrives before `onSubscribe`. This does not cancel the
+publisher or other subscriptions. A new enumeration makes a new subscription;
+whether it replays items depends on the publisher.
+
+The element type comes from the declared JVM generic signature, followed
+through implemented interfaces and base classes. Kotlin metadata refines the
+type and nullability when available. Without that metadata, Java boxed
+primitives become nullable C# values, for example `Publisher<Integer>` becomes
+`IAsyncEnumerable<int?>`. Raw types, lower-bounded wildcards, unresolved type
+parameters, and nested generic elements use `Java.Lang.Object`.
+If a referenced binding has erased its generic interface arguments, the
+wrapper also uses `Java.Lang.Object` rather than guessing the element type.
+
+```csharp
+await foreach (var item in service.MessagesAsAsyncEnumerable (cancellationToken)) {
+    Console.WriteLine (item);
+    if (ShouldStop (item))
+        break; // cancels this subscription
+}
+```
+
+`java.util.concurrent.Flow.Publisher<T>` is a different interface and is not
+supported. Push-only types such as RxJava `Observable<T>` and Android
+`LiveData<T>` are not supported: this adapter needs explicit demand.
+
 ### Generated async stream bindings
 
 Both `NumbersAsAsyncEnumerable` examples generate the same wrapper. The
@@ -1979,7 +2023,7 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
     when a member with the `*AsAsyncEnumerable` name already exists.
   * Default interface members get no wrapper when default interface methods
     are disabled.
-  * The binding must reference `Xamarin.Kotlin.StdLib` and
+  * For flows and channels, the binding must reference `Xamarin.Kotlin.StdLib` and
     `Xamarin.KotlinX.Coroutines.Core`. The flow adapter needs `Flow`,
     `FlowCollector`, and `kotlin.Unit`; the channel adapter needs
     `ReceiveChannel` and `ChannelIterator`. Both need the Kotlin coroutine

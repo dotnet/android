@@ -45,9 +45,10 @@ namespace MonoDroid.Generation
 		internal bool UsesKotlinCoroutines { get; set; }
 		internal bool UsesKotlinSuspendLambdas { get; set; }
 
-		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
-		internal bool UsesKotlinFlows { get; set; }
-		internal bool UsesKotlinChannels { get; set; }
+		// Adapters used by generated `*AsAsyncEnumerable` wrappers.
+		internal HashSet<generator.SourceWriters.AsyncEnumerableAdapter> AsyncEnumerableAdapters { get; } = [];
+		internal bool UsesKotlinFlows => AsyncEnumerableAdapters.Any (a => a.JavaType == "kotlinx.coroutines.flow.Flow");
+		internal bool UsesKotlinChannels => AsyncEnumerableAdapters.Any (a => a.JavaType == "kotlinx.coroutines.channels.ReceiveChannel");
 
 		// Set when a method that returns a Java future gets an `*Async` wrapper; see JavaFuturesHelper.
 		internal bool UsesListenableFuture { get; set; }

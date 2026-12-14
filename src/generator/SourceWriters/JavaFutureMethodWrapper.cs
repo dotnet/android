@@ -14,7 +14,7 @@ namespace generator.SourceWriters
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, Property property = null) =>
 			method.IsValid &&
 			JavaFuturesHelper.GetFutureType (method, opt) != null &&
-			!KotlinFlowMethodWrapper.IsMethodOrPropertyOverride (method, type, property) &&
+			!AsyncEnumerableMethodWrapper.IsMethodOrPropertyOverride (method, type, property) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!method.Asyncify &&
@@ -47,7 +47,7 @@ namespace generator.SourceWriters
 			IsStatic = method.IsStatic || selfType != null;
 			ownerType ??= method.DeclaringType;
 			if (selfType == null)
-				IsShadow = ownerType.RequiresNewForMethod (Name, KotlinFlowMethodWrapper.GetParameterTypes (method, opt), opt);
+				IsShadow = ownerType.RequiresNewForMethod (Name, AsyncEnumerableMethodWrapper.GetParameterTypes (method, opt), opt);
 
 			SetVisibility (method.Visibility);
 
@@ -61,7 +61,7 @@ namespace generator.SourceWriters
 			var token = names ("cancellationToken");
 			var value = names ("__value");
 
-			var target = KotlinFlowMethodWrapper.AddParameters (this, method, opt, selfType, self, token, property);
+			var target = AsyncEnumerableMethodWrapper.AddParameters (this, method, opt, selfType, self, token, property);
 
 			var result = GetResult (method.RetVal.RawJavaType, value, opt);
 			if (result.Type == null) {

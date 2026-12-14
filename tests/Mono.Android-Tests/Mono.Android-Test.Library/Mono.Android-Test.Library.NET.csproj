@@ -33,6 +33,8 @@
     <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="$(XamarinKotlinXCoroutinesCorePackageVersion)" />
     <!-- The Java test library returns Guava ListenableFuture. -->
     <PackageReference Include="Xamarin.Google.Guava.ListenableFuture" Version="$(XamarinGoogleGuavaListenableFuturePackageVersion)" />
+    <AndroidMavenLibrary Include="org.reactivestreams:reactive-streams" Version="1.0.4"
+                         Repository="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-maven/maven/v1" />
   </ItemGroup>
 
   <ItemGroup>
