@@ -319,7 +319,6 @@ stages:
         testFilter: Name~CheckTimeZoneInfoIsCorrectWithSlicer
         testRunTitle: CheckTimeZoneInfoIsCorrectNode On Device - macOS
         sliceTests: true
-        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -372,7 +371,6 @@ stages:
         testFilter: Name~CheckLocalizationIsCorrectWithSlicer
         testRunTitle: CheckLocalizationIsCorrect On Device - macOS
         sliceTests: true
-        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
