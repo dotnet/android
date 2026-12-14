@@ -70,6 +70,8 @@ namespace generator.SourceWriters
 						public readonly TaskCompletionSource<bool> Subscribed = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 						{{GetTypeName (opt, "org.reactivestreams.Subscription")}} subscription;
 						bool canceled;
+						bool requesting;
+						bool cancelRequested;
 						int completed;
 						int terminal;
 
@@ -145,9 +147,24 @@ namespace generator.SourceWriters
 								if (canceled || Volatile.Read (ref completed) != 0 || subscription == null)
 									return;
 								current = subscription;
+								requesting = true;
 							}
-							// Do not hold the lock across JNI; a publisher may call back from Request.
-							current.Request (Demand);
+							try {
+								// Do not hold the lock across JNI; a publisher may call back from Request.
+								current.Request (Demand);
+							} finally {
+								{{GetTypeName (opt, "org.reactivestreams.Subscription")}} cancel = null;
+								lock (gate) {
+									requesting = false;
+									if (cancelRequested) {
+										cancelRequested = false;
+										if (Volatile.Read (ref terminal) == 0)
+											cancel = subscription;
+									}
+								}
+								if (cancel != null)
+									CancelSubscription (cancel);
+							}
 						}
 
 						public void Cancel ()
@@ -158,8 +175,12 @@ namespace generator.SourceWriters
 									return;
 								canceled = true;
 								Interlocked.Exchange (ref completed, 1);
-								if (Volatile.Read (ref terminal) == 0)
-									current = subscription;
+								if (Volatile.Read (ref terminal) == 0) {
+									if (requesting)
+										cancelRequested = true;
+									else
+										current = subscription;
+								}
 							}
 							if (current != null)
 								CancelSubscription (current);

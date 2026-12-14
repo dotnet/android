@@ -75,5 +75,28 @@ namespace Java.InteropTests
 			}
 			Assert.AreEqual (1L, publishers.LargestRequest);
 		}
+
+		[TestMethod]
+		public async Task CancellationWaitsForRequestToReturn ()
+		{
+			using var publishers = new Publishers ();
+			using var cancellation = new CancellationTokenSource ();
+			await using var iterator = publishers.BlockingRequestAsAsyncEnumerable (cancellation.Token).GetAsyncEnumerator ();
+			var pending = Task.Run (async () => await iterator.MoveNextAsync ());
+			bool cancellationOverlappedRequest = false;
+			bool requestStarted = false;
+			try {
+				requestStarted = publishers.AwaitBlockingRequest ();
+				cancellation.Cancel ();
+				cancellationOverlappedRequest = publishers.WasBlockingCancelOverlappedRequest ();
+			} finally {
+				publishers.ReleaseBlockingRequest ();
+			}
+			var canceled = await Assert.ThrowsAsync<OperationCanceledException> (async () => await pending);
+			Assert.AreEqual (cancellation.Token, canceled.CancellationToken);
+			Assert.IsTrue (requestStarted, "The publisher did not enter Request.");
+			Assert.IsFalse (cancellationOverlappedRequest);
+			Assert.IsTrue (publishers.WasBlockingCanceled ());
+		}
 	}
 }
