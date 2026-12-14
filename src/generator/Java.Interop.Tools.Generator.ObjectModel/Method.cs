@@ -39,6 +39,7 @@ namespace MonoDroid.Generation
 		public string KotlinSuspendReturnType { get; set; }
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), or null.
 		public string KotlinFlowElementType { get; set; }
+		public string KotlinChannelElementType { get; set; }
 		// A static Kotlin extension function, whose first parameter is the receiver.
 		public bool IsKotlinExtension { get; set; }
 		internal string KotlinExtensionReceiverType { get; set; }
@@ -185,6 +186,7 @@ namespace MonoDroid.Generation
 			clone.KotlinInlineClassReturnNullable = KotlinInlineClassReturnNullable;
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
 			clone.KotlinFlowElementType = KotlinFlowElementType;
+			clone.KotlinChannelElementType = KotlinChannelElementType;
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
 			clone.KotlinOperator = KotlinOperator;
