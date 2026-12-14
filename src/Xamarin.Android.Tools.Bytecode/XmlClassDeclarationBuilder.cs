@@ -95,7 +95,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetAnnotatedVisibility (classFile.Visibility, classFile.Attributes),
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
-					classFile.IsKotlinFunInterface ? new XAttribute ("kotlin-fun-interface", "true") : null,
+					IsFunctionalInterface () ? new XAttribute ("functional-interface", "true") : null,
 					GetKotlinDataClassAttributes (),
 					GetRecordComponents (),
 					GetKotlinOptIn (classFile.Attributes, packageInfo?.Attributes),
@@ -120,6 +120,27 @@ namespace Xamarin.Android.Tools.Bytecode {
 			if (classFile.KotlinInlineClassHasInit)
 				yield return new XAttribute ("kotlin-inline-class-has-init", "true");
 		}
+
+		// A Kotlin `fun interface`, or a Java interface with one abstract method (`@FunctionalInterface` is optional).
+		// The generator adds C# delegate overloads for its parameters.
+		bool IsFunctionalInterface ()
+		{
+			if (!IsInterface || classFile.Interfaces.Count != 0)
+				return false;
+			if (classFile.IsKotlinFunInterface)
+				return true;
+			// Kotlin does not accept a lambda for an interface that is not a `fun interface`.
+			if (classFile.Attributes.OfType<RuntimeVisibleAnnotationsAttribute> ().Any (a => a.Annotations.Any (n => n.Type == "Lkotlin/Metadata;")))
+				return false;
+			// Java does not accept a lambda for a `sealed` interface.
+			if (classFile.Attributes.Any (a => a.Name == "PermittedSubclasses"))
+				return false;
+			return classFile.Methods.Count (m => (m.AccessFlags & MethodAccessFlags.Abstract) != 0 && !IsObjectMethod (m)) == 1;
+		}
+
+		// An interface can declare the public `java.lang.Object` methods; they do not count as abstract.
+		static bool IsObjectMethod (MethodInfo method) =>
+			(method.Name, method.Descriptor) is ("equals", "(Ljava/lang/Object;)Z") or ("hashCode", "()I") or ("toString", "()Ljava/lang/String;");
 
 		IEnumerable<XAttribute> GetKotlinDataClassAttributes ()
 		{
@@ -509,6 +530,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 				GetKotlinInlineClassReturnJniType (method),
 				method.KotlinSuspendReturnType != null ? new XAttribute ("kotlin-suspend-return-type", method.KotlinSuspendReturnType) : null,
 				method.KotlinFlowElementType != null ? new XAttribute ("kotlin-flow-element-type", method.KotlinFlowElementType) : null,
+				method.KotlinChannelElementType != null ? new XAttribute ("kotlin-channel-element-type", method.KotlinChannelElementType) : null,
 				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
 				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
 				method.KotlinOperator is not null ? new XAttribute ("kotlin-operator", method.KotlinOperator) : null,

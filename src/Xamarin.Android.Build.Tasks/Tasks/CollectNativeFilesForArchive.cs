@@ -170,7 +170,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 		}
 
 		if (Path.DirectorySeparatorChar == '/') {
-			link = link!.Replace ('\\', '/');
+			link = link.Replace ('\\', '/');
 		}
 
 		return string.Equals (Path.GetFileName (link), "wrap.sh", StringComparison.Ordinal);
@@ -243,10 +243,10 @@ public class CollectNativeFilesForArchive : AndroidTask
 					"XA4301",
 					Properties.Resources.XA4301_ABI_Ignoring,
 					string.Join (", ", libs.Where (lib => lib.Abi == null).Select (lib => lib.Path)));
-		libs = libs.Where (lib => lib.Abi != null);
-		libs = libs.Where (lib => supportedAbis.Contains (lib.Abi));
 		foreach (var info in libs) {
-			AddNativeLibrary (files, info.Path, info.Abi!, info.ArchiveFileName, info.Item);
+			if (info.Abi is string abi && supportedAbis.Contains (abi)) {
+				AddNativeLibrary (files, info.Path, abi, info.ArchiveFileName, info.Item);
+			}
 		}
 	}
 
@@ -269,7 +269,7 @@ public class CollectNativeFilesForArchive : AndroidTask
 
 	void AddNativeLibrary (ArchiveFileList files, string path, string abi, string? archiveFileName, ITaskItem? taskItem = null)
 	{
-		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName!;
+		string fileName = archiveFileName.IsNullOrEmpty () ? Path.GetFileName (path) : archiveFileName;
 		bool needsSonameCheck = AndroidRuntime == "CoreCLR" &&
 			!string.Equals (Path.GetFileName (fileName), "libbinary_blobs.so", StringComparison.Ordinal);
 		bool hasReservedSoname = ELFHelper.AssertValidLibraryAlignment (

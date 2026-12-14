@@ -17,7 +17,8 @@ namespace Xamarin.Android.Tasks
 	// when it hasn't actually changed, the user will get a "Reload?"
 	// prompt in IDEs, so we only want to copy the file if there is
 	// an actual change.
-	public class CopyIfChanged : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class CopyIfChanged : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "CIC";
 
@@ -47,18 +48,19 @@ namespace Xamarin.Android.Tasks
 				throw new ArgumentException ("source and destination count mismatch");
 
 			for (int i = 0; i < SourceFiles.Length; i++) {
-				var src = new FileInfo (SourceFiles [i].ItemSpec);
+				var srcPath = SourceFiles [i].ItemSpec;
+				var src = new FileInfo (TaskEnvironment.GetAbsolutePath (srcPath));
 				if (!src.Exists) {
-					Log.LogDebugMessage ($"  Skipping {src} it does not exist");
+					Log.LogDebugMessage ($"  Skipping {srcPath} it does not exist");
 					continue;
 				}
-				var dest = new FileInfo (DestinationFiles [i].ItemSpec);
+				var dest = new FileInfo (TaskEnvironment.GetAbsolutePath (DestinationFiles [i].ItemSpec));
 				if (!VerifyContent && dest.Exists && dest.LastWriteTimeUtc > src.LastWriteTimeUtc && (CompareFileLengths ? dest.Length == src.Length : true)) {
-					Log.LogDebugMessage ($"  Skipping {src} it is up to date");
+					Log.LogDebugMessage ($"  Skipping {srcPath} it is up to date");
 					continue;
 				}
-				if (!Files.CopyIfChanged (new AbsolutePath (src.FullName), new AbsolutePath (dest.FullName), TaskEnvironment.Fallback)) {
-					Log.LogDebugMessage ($"  Skipping {src} it was not changed.");
+				if (!Files.CopyIfChanged (new AbsolutePath (src.FullName), new AbsolutePath (dest.FullName), TaskEnvironment)) {
+					Log.LogDebugMessage ($"  Skipping {srcPath} it was not changed.");
 					Files.SetWriteable (new AbsolutePath (dest.FullName));
 					continue;
 				}

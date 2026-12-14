@@ -222,8 +222,34 @@ namespace Xamarin.Android.Tools.Aidl
 				w.WriteLine ("}");
 		}
 
+		// Same rules as the Android SDK `aidl` tool.
+		static void ValidateTransactionIds (Interface type)
+		{
+			if (!type.Methods.Any (m => m.TransactionId.HasValue))
+				return;
+			if (type.Methods.Any (m => !m.TransactionId.HasValue))
+				throw new InvalidOperationException ($"Interface '{type.JavaName}': give a transaction ID to all methods or to no methods.");
+			// https://android.googlesource.com/platform/system/tools/aidl/+/refs/tags/android-14.0.0_r29/aidl.cpp#L77
+			const int LastCallTransaction = 0x00ffffff;
+			const int FirstCallTransaction = 1;
+			const int FirstMetaMethodId = LastCallTransaction - FirstCallTransaction;
+			const int MetaMethodIdCount = 100;
+			const int LastMetaMethodId = FirstMetaMethodId - MetaMethodIdCount + 1;
+			const int MinUserSetMethodId = 0;
+			const int MaxUserSetMethodId = LastMetaMethodId - 1;
+			var seen = new HashSet<int> ();
+			foreach (var m in type.Methods) {
+				int id = m.TransactionId ?? 0;
+				if (id < MinUserSetMethodId || id > MaxUserSetMethodId)
+					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' must be between {MinUserSetMethodId} and {MaxUserSetMethodId} inclusive.");
+				if (!seen.Add (id))
+					throw new InvalidOperationException ($"Interface '{type.JavaName}': transaction ID {id} of method '{m.JavaName}' is used more than one time.");
+			}
+		}
+
 		public void GenerateCode (Interface type)
 		{
+			ValidateTransactionIds (type);
 			w.WriteLine ("\tpublic interface " + type.Name + " : global::Android.OS.IInterface");
 			w.WriteLine ("\t{");
 			foreach (var m in type.Methods)
@@ -391,7 +417,7 @@ namespace Xamarin.Android.Tools.Aidl
 			for (int i = 0; i < type.Methods.Length; i++) {
 				var method = type.Methods [i];
 				w.WriteLine (@"
-		internal const int Transaction{0} = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + {1};", method.Name, i);
+		internal const int Transaction{0} = global::Android.OS.Binder.InterfaceConsts.FirstCallTransaction + {1};", method.Name, method.TransactionId ?? i);
 			}
 			foreach (var method in type.Methods)
 				w.WriteLine (@"

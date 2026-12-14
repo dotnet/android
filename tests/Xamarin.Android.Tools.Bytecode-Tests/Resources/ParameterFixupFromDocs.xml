@@ -11,7 +11,8 @@
       jni-signature="Landroid/animation/TypeEvaluator;"
       source-file-name="TypeEvaluator.java"
       static="false"
-      visibility="public">
+      visibility="public"
+      functional-interface="true">
       <typeParameters>
         <typeParameter
           name="T"

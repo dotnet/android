@@ -61,6 +61,8 @@ With more than one device attached, always target one:
 ## Sharing
 
 - Run one instrumentation per device at a time; two sessions installing the same test APK overwrite each other.
+- Before you use a device, check that no instrumentation runs on it. This prints a line such as `app_process ... com.android.commands.am.Am instrument ...` while one runs: `adb -s <serial> shell "ps -A -o PID,ARGS | grep ' instrument ' | grep -v grep"`. MSBuildDeviceIntegration tests install and run apps without instrumentation, so this check does not show them.
+- With several devices attached, choose one serial, use it for the whole task, and target it in every command (see "Targeting").
 - Use the default ADB server with distinct emulators, not private ADB ports.
 - Never stop emulators or `adb` you didn't start.
 - Report your serial in the handoff.

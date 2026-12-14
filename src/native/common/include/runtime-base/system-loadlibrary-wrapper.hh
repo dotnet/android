@@ -52,7 +52,9 @@ namespace xamarin::android {
 				}
 			}
 
-			std::memcpy (lib_name, undecorated_lib_name.data (), undecorated_lib_name.length ());
+			if (!undecorated_lib_name.empty ()) {
+				std::memcpy (lib_name, undecorated_lib_name.data (), undecorated_lib_name.length ());
+			}
 			lib_name[undecorated_lib_name.length ()] = '\0';
 
 			bool ret = load (jni_env, lib_name);

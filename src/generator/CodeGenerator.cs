@@ -270,13 +270,16 @@ namespace Xamarin.Android.Binder
 
 			new NamespaceMapping (gens).Generate (opt, gen_info);
 
-			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows)
+			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows || opt.UsesKotlinChannels)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
+
+			if (opt.UsesListenableFuture || opt.UsesCompletableFuture)
+				JavaFuturesHelper.Generate (opt, gen_info);
 
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);
-			if (opt.KotlinFunInterfaces.Count > 0)
-				KotlinFunInterfaceAdapter.Generate (opt, gen_info);
+			if (opt.FunctionalInterfaces.Count > 0)
+				FunctionalInterfaceAdapter.Generate (opt, gen_info);
 
 			ClassGen.GenerateEnumList (gen_info);
 

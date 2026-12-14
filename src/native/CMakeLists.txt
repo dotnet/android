@@ -315,7 +315,9 @@ if(COMPILER_DIAG_COLOR)
 endif()
 
 if(STRIP_DEBUG)
-  list(APPEND COMMON_LINKER_ARGS LINKER:-S)
+  if(NOT IS_CLR_RUNTIME OR BUILD_TEST_JNI_LIBRARY)
+    list(APPEND COMMON_LINKER_ARGS LINKER:-S)
+  endif()
 else()
   # When not stripping symbols, we likely want to have precise stack traces, so
   # we won't omit frame pointers

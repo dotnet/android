@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Files Missing #nullable enable
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: Files Missing #nullable enable
 
@@ -73,7 +85,7 @@ CANDIDATES=$(grep -rL '#nullable enable' \
     --exclude-dir=Tests --exclude-dir=Test --exclude-dir=tests \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' \
     --exclude='*Test.cs' --exclude='*Tests.cs' \
-    src/ 2>/dev/null | shuf | head -20)
+    src/ 2>/dev/null | skip_open_pr_files | shuf | head -20)
 
 echo "### C# files in src/ without #nullable enable (sample, with owning csproj TFM)"
 if [ -z "$CANDIDATES" ]; then
@@ -126,7 +138,8 @@ STATIC_CALLS=$(grep -rl '#nullable enable' \
     --exclude='MonoAndroidHelper.Basic.cs' \
     --exclude='NullableExtensions.cs' --exclude='MavenExtensions.cs' \
     src/Xamarin.Android.Build.Tasks/ 2>/dev/null \
-  | xargs -r grep -nP '\b[Ss]tring\.IsNullOr(Empty|WhiteSpace)\s*\(' \
+  | xargs -r grep -HnP '\b[Ss]tring\.IsNullOr(Empty|WhiteSpace)\s*\(' \
+  | skip_open_pr_files \
   || true)
 if [ -n "$STATIC_CALLS" ]; then
     echo "$STATIC_CALLS"

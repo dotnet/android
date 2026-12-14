@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: General Mistakes
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: General Mistakes
 
@@ -71,7 +83,7 @@ SOURCE_FILES=$(find src -name '*.cs' -type f \
     ! -path '*/Tests/*' ! -path '*/Test/*' ! -path '*/tests/*' \
     ! -name '*.generated.cs' ! -name '*.Designer.cs' ! -name 'AssemblyInfo.cs' \
     ! -name '*Test.cs' ! -name '*Tests.cs' \
-    2>/dev/null | shuf -n 5)
+    2>/dev/null | skip_open_pr_files | shuf -n 5)
 if [ -n "$SOURCE_FILES" ]; then
     echo "$SOURCE_FILES"
 else
@@ -90,6 +102,7 @@ if MATCHES=$(grep -rnE \
     src/Xamarin.Android.Build.Tasks/Tasks \
     src/Microsoft.Android.Build.Tasks/Tasks \
     src/Microsoft.Android.Build.BaseTasks); then
+    MATCHES=$(printf '%s\n' "$MATCHES" | skip_open_pr_files)
     printf '%s\n' "$MATCHES" | shuf -n 40
 else
     STATUS=$?

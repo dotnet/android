@@ -532,7 +532,7 @@ namespace UnnamedProject
 				var packaged_resources = Path.Combine (intermediate, "android", "bin", "packaged_resources");
 				Assert.IsTrue (File.Exists (packaged_resources));
 				var assemblyIdentityMap = b.Output.GetAssemblyMapCache ();
-				var assemblyIndex = assemblyIdentityMap.IndexOf ($"{lib.ProjectName}.aar").ToString ();
+				var assemblyIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == $"{lib.ProjectName}.aar").ToString ();
 				using (var zip = ZipHelper.OpenZip (packaged_resources)) {
 					CheckCustomView (zip, intermediate, "lp", assemblyIndex, "jl", "res", "layout", "custom_text_lib.xml");
 					CheckCustomView (zip, intermediate, "res", "layout", "custom_text_app.xml");
@@ -1240,6 +1240,8 @@ namespace Lib1 {
 			};
 			appProj.SetRuntime (runtime);
 			appProj.SetProperty ("AndroidUseDesignerAssembly", useDesignerAssembly.ToString ());
+			// Resource incrementality is ReadyToRun-independent; avoid crossgen on every app build.
+			appProj.SetProperty ("PublishReadyToRun", "false");
 			using (var libBuilder = CreateDllBuilder (Path.Combine (path, libProj.ProjectName), false, false)) {
 				Assert.IsTrue (libBuilder.Build (libProj), "Library project should have built");
 				using (var appBuilder = CreateApkBuilder (Path.Combine (path, appProj.ProjectName), false, false)) {

@@ -6,7 +6,7 @@ namespace generatortests
 	public class KotlinFlowTests
 	{
 		// In a real build, these types come from the Kotlin standard library and kotlinx.coroutines bindings.
-		const string Dependencies = """
+		internal const string Dependencies = """
 			<package name='java.lang' jni-name='java/lang'>
 				<class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
 			</package>

@@ -1576,6 +1576,8 @@ namespace MonoDroid.Generation
 
 		public bool ShouldGenerateAnnotationAttribute => IsAnnotation;
 
+		public bool IsWarningSuppressed (string code) => support.HasNoWarn && support.NoWarn.Contains (code);
+
 		public HashSet<string> SkippedInvokerMethods => support.SkippedInvokerMethods;
 
 		public void StripNonBindables (CodeGenerationOptions opt)

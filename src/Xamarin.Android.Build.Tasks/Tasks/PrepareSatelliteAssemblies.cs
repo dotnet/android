@@ -48,7 +48,7 @@ public class PrepareSatelliteAssemblies : MultithreadedAndroidTask
 	void SetMetadata (ITaskItem item, List<ITaskItem> output)
 	{
 		string? culture = item.GetMetadata ("Culture");
-		if (String.IsNullOrEmpty (culture)) {
+		if (culture.IsNullOrEmpty ()) {
 			if (!SatelliteAssembly.TryGetSatelliteCultureAndFileName (item.ItemSpec, out culture, out _)) {
 				throw new InvalidOperationException ($"Assembly item '{item}' is missing the 'Culture' metadata and it wasn't possible to obtain it from the path");
 			}

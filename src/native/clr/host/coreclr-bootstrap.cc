@@ -62,16 +62,24 @@ auto CoreClrBootstrap::read (uint64_t offset) noexcept -> uint32_t
 	return value;
 }
 
-auto CoreClrBootstrap::string (uint32_t offset, bool required) noexcept -> const char*
+auto CoreClrBootstrap::string (uint32_t offset, bool required, size_t *length) noexcept -> const char*
 {
 	if (offset == 0 && !required) {
 		// The producer reserves the first byte of the string pool for empty values.
 		offset = strings_start;
 	}
-	if (offset < strings_start || offset >= body_size) {
+	if (offset < strings_start || offset >= strings_end) {
 		invalid ("string offset outside the string section");
 	}
-	return reinterpret_cast<const char*> (body + offset);
+	const uint8_t *start = body + offset;
+	const uint8_t *end = static_cast<const uint8_t*> (std::memchr (start, '\0', strings_end - offset));
+	if (end == nullptr) {
+		invalid ("unterminated string in the string section");
+	}
+	if (length != nullptr) {
+		*length = static_cast<size_t>(end - start);
+	}
+	return reinterpret_cast<const char*> (start);
 }
 
 auto CoreClrBootstrap::pair (bool system, uint32_t index) noexcept -> AppEnvironmentVariable
@@ -102,9 +110,7 @@ auto CoreClrBootstrap::lookup_system_property (const char *name, size_t &value_l
 	for (uint32_t i = 0; i < config.system_property_count; i++) {
 		AppEnvironmentVariable entry = pair (true, i);
 		if (std::strcmp (name, string (entry.name_index)) == 0) {
-			const char *value = string (entry.value_index, false);
-			value_len = std::strlen (value);
-			return value;
+			return string (entry.value_index, false, &value_len);
 		}
 	}
 	return nullptr;
@@ -152,14 +158,27 @@ void CoreClrBootstrap::initialize () noexcept
 	if (header.preload_stride == 0 || header.preload_count % header.preload_stride != 0) {
 		invalid ("preload table contains incomplete alias groups");
 	}
+	if (header.strings_offset < sizeof (header) || header.strings_offset >= body_size ||
+	    header.strings_length != body_size - header.strings_offset || body [header.strings_offset] != 0) {
+		invalid ("invalid string section");
+	}
 	preload_count = header.preload_count;
 	preload_stride = header.preload_stride;
 	env_offset = header.env_offset;
 	sys_offset = header.sys_offset;
 	preload_offset = header.preload_offset;
 	strings_start = header.strings_offset;
+	strings_end = body_size;
 	if (header.prop_count < HOST_RUNTIME_PROPERTY_COUNT || header.prop_count > std::numeric_limits<int>::max ()) {
 		invalid ("runtime property count out of range");
+	}
+	auto table_fits = [] (uint32_t offset, uint32_t count, uint32_t entry_size) noexcept {
+		return offset >= sizeof (BootstrapHeader) && offset <= strings_start &&
+			count <= (strings_start - offset) / entry_size;
+	};
+	if (!table_fits (header.prop_offset, header.prop_count, 8) ||
+	    !table_fits (header.dso_offset, header.dso_count, 16)) {
+		invalid ("runtime property or DSO table exceeds the body");
 	}
 	config = {
 		.ignore_split_configs = (header.flags & 1) != 0,
@@ -175,7 +194,8 @@ void CoreClrBootstrap::initialize () noexcept
 		.have_assembly_store = (header.flags & 2) != 0,
 	};
 
-	dso_cache = static_cast<DSOCacheEntry*> (std::malloc (static_cast<size_t> (header.dso_count) * sizeof (DSOCacheEntry)));
+	size_t dso_cache_size = Helpers::multiply_with_overflow_check<size_t> (header.dso_count, sizeof (DSOCacheEntry));
+	dso_cache = static_cast<DSOCacheEntry*> (std::malloc (dso_cache_size));
 	if (header.dso_count != 0 && dso_cache == nullptr) {
 		invalid ("out of memory allocating DSO cache");
 	}

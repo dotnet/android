@@ -160,6 +160,8 @@
         href: messages/xa0035.md
       - name: XA0036
         href: messages/xa0036.md
+      - name: XA0100
+        href: messages/xa0100.md
       - name: XA0101
         href: messages/xa0101.md
       - name: XA0102
@@ -230,6 +232,10 @@
         href: messages/xa0141.md
       - name: XA0142
         href: messages/xa0142.md
+      - name: XA0144
+        href: messages/xa0144.md
+      - name: XA0145
+        href: messages/xa0145.md
     - name: "XA1xxx: Project related"
       items:
       - name: "XA1xxx: Project related"
@@ -260,6 +266,10 @@
         href: messages/xa1011.md
       - name: XA1014
         href: messages/xa1014.md
+      - name: XA1018
+        href: messages/xa1018.md
+      - name: XA1022
+        href: messages/xa1022.md
       - name: XA1023
         href: messages/xa1023.md
       - name: XA1025
@@ -310,6 +320,8 @@
         href: messages/xa3007.md
       - name: XA3008
         href: messages/xa3008.md
+      - name: XA3009
+        href: messages/xa3009.md
     - name: "XA4xxx: Code generation"
       items:
       - name: "XA4xxx: Code generation"
