@@ -1,0 +1,163 @@
+#nullable enable
+
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Android.Sdk.Analysis;
+using Microsoft.CodeAnalysis.CSharp.Testing;
+using Microsoft.CodeAnalysis.Testing;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+[TestClass]
+public class DNAA0003Tests
+{
+	[TestMethod]
+	public async Task ReportsUnsupportedJavaActivatedBaseConstructorArguments ()
+	{
+		var source = """
+			using System;
+			using Android.App;
+			using Android.Content;
+			using Android.Runtime;
+			using Android.Util;
+			using Android.Views;
+			using AndroidX.Fragment.App;
+			using Java.Interop;
+
+			class BadFragment() : Fragment{|#0:(Helpers.GetLayout())|} {}
+
+			class BadActivity : Activity
+			{
+				public BadActivity() : base{|#1:(Helpers.GetLayout())|} {}
+			}
+
+			class BadChainedFragment : Fragment
+			{
+				public BadChainedFragment() : this{|#2:(AppResource.Layout.my_fragment)|} {}
+				private BadChainedFragment(int layoutId) : base(layoutId) {}
+			}
+
+			class BadCustomView : View
+			{
+				public BadCustomView(Context context, IAttributeSet attrs) : base{|#3:(context, attrs, Helpers.GetStyle())|} {}
+			}
+
+			class ConflictingFragment : Fragment
+			{
+				public ConflictingFragment() : base{|#4:(AppResource.Layout.my_fragment)|} {}
+				public ConflictingFragment(bool empty) : base() {}
+			}
+
+			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
+			{
+				public GoodAppFragment(string tag) : this() {}
+			}
+
+			class GoodLibFragment() : Fragment(LibResource.Layout.my_fragment) {}
+
+			class GoodCustomView(Context context, IAttributeSet attrs) : View(context, attrs, AppResource.Attribute.my_style)
+			{
+				public Context CapturedContext => context;
+			}
+
+			class GoodOverloadedCustomView : View
+			{
+				public GoodOverloadedCustomView(Context context, IAttributeSet attrs) : base(context, attrs, AppResource.Attribute.my_style) {}
+				public GoodOverloadedCustomView(Context context, int mode) : base(context, mode) {}
+			}
+
+			class GoodExportedWithExplicitSuperArgs : Fragment
+			{
+				[Export(SuperArgumentsString = "0")]
+				public GoodExportedWithExplicitSuperArgs() : base(Helpers.GetLayout()) {}
+			}
+
+			class GoodActivationFragment : Fragment
+			{
+				public GoodActivationFragment(IntPtr handle, JniHandleOwnership transfer) : base(handle, transfer) {}
+			}
+
+			class GoodViewHolder(View itemView) : ViewHolder(Helpers.WrapView(itemView)) {}
+
+			static class Helpers
+			{
+				public static int GetLayout() => 1;
+				public static int GetStyle() => 2;
+				public static View WrapView(View view) => view;
+			}
+
+			class AppResource
+			{
+				public class Layout { public const int my_fragment = 0x7f0b001c; }
+				public class Attribute { public const int my_style = 0x7f030001; }
+			}
+
+			class LibResource : _Microsoft.Android.Resource.Designer.Resource {}
+
+			namespace _Microsoft.Android.Resource.Designer
+			{
+				public class Resource
+				{
+					public class Layout { public static int my_fragment => 0x7f0b001c; }
+				}
+			}
+
+			namespace Java.Lang { public class Object {} }
+
+			namespace Java.Interop
+			{
+				public class ExportAttribute : Attribute { public string? SuperArgumentsString { get; set; } }
+			}
+
+			namespace Android.Runtime { public enum JniHandleOwnership { DoNotTransfer } }
+			namespace Android.Content { public class Context : Java.Lang.Object {} }
+			namespace Android.Util { public interface IAttributeSet {} }
+
+			namespace Android.Views
+			{
+				public class View : Java.Lang.Object
+				{
+					public View(Android.Content.Context context, int mode) {}
+					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs) {}
+					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs, int defStyleAttr) {}
+				}
+			}
+
+			namespace Android.App
+			{
+				public class Activity : Java.Lang.Object
+				{
+					public Activity() {}
+					public Activity(int contentLayoutId) {}
+				}
+			}
+
+			namespace AndroidX.Fragment.App
+			{
+				public class Fragment : Java.Lang.Object
+				{
+					public Fragment() {}
+					public Fragment(int contentLayoutId) {}
+					protected Fragment(IntPtr handle, Android.Runtime.JniHandleOwnership transfer) {}
+				}
+			}
+
+			class ViewHolder : Java.Lang.Object
+			{
+				public ViewHolder(Android.Views.View itemView) {}
+			}
+			""";
+
+		var test = new CSharpAnalyzerTest<BaseConstructorArgumentsAnalyzer, DefaultVerifier> {
+			ReferenceAssemblies = CSharpVerifierHelper.DefaultReferenceAssemblies,
+			TestCode = source,
+			ExpectedDiagnostics = {
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (0).WithArguments ("BadFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (1).WithArguments ("BadActivity"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (2).WithArguments ("BadChainedFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (3).WithArguments ("BadCustomView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (4).WithArguments ("ConflictingFragment"),
+			},
+		};
+		await test.RunAsync (CancellationToken.None);
+	}
+}

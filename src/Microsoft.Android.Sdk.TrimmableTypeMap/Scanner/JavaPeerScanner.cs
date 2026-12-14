@@ -17,7 +17,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 ///   Phase 1: Build per-assembly indices (fast, O(1) lookups)
 ///   Phase 2: Analyze types using cached indices
 /// </summary>
-public sealed class JavaPeerScanner : IDisposable
+public sealed partial class JavaPeerScanner : IDisposable
 {
 	enum HashedPackageNamingPolicy {
 		Crc64,
@@ -1223,6 +1223,13 @@ public sealed class JavaPeerScanner : IDisposable
 			}
 		}
 
+		var synthesizedSuperArgs = AnalyzeConstructorSuperArguments (
+			typeDef,
+			index,
+			baseRegisteredCtors,
+			out var directlyUsedBaseSignatures,
+			out bool hasUnresolvedBaseCall);
+
 		// Check each ctor on this type for additional constructors not yet covered
 		constructors: foreach (var methodHandle in typeDef.GetMethods ()) {
 			var methodDef = index.Reader.GetMethodDefinition (methodHandle);
@@ -1235,33 +1242,49 @@ public sealed class JavaPeerScanner : IDisposable
 				continue;
 			}
 
+			bool hasSynthesized = synthesizedSuperArgs.TryGetValue (methodHandle, out var synthesized);
+
 			// Check if this ctor's params are already covered by a base registered ctor
 			foreach (var baseCtor in baseRegisteredCtors) {
 				if (HaveIdenticalParameterTypes (methodDef, index, baseCtor.Method, baseCtor.Index, baseCtor.DeclaringType)) {
+					if (hasSynthesized &&
+					    !hasUnresolvedBaseCall &&
+					    !directlyUsedBaseSignatures.Contains (synthesized.OwnJniSignature)) {
+						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString);
+					}
 					continue constructors;
 				}
 			}
 
-			// Fallback: if any base registered ctor is parameterless, accept this ctor
-			// and compute its JNI signature from the managed parameter types.
-			// The generated Java ctor calls super() (the parameterless base ctor),
-			// then delegates to nctor_N(...) which handles the args on the managed side.
-			if (hasParameterlessBaseCtor) {
-				var sig = methodDef.DecodeSignature (index.TypeRefSignatureProvider, index);
-				var jniSignature = BuildJniCtorSignature (sig);
-				if (jniSignature is not null && !alreadyRegisteredSignatures.Contains (jniSignature)) {
-					methods.Add (new MarshalMethodInfo {
-						JniName = ".ctor",
-						JniSignature = jniSignature,
-						Connector = "",
-						ManagedMethodName = ".ctor",
-						NativeCallbackName = "n_ctor",
-						IsConstructor = true,
-						SuperArgumentsString = "",
-					});
-					alreadyRegisteredSignatures.Add (jniSignature);
-				}
+			if (!hasSynthesized && !hasParameterlessBaseCtor) {
+				continue;
 			}
+
+			var sig = methodDef.DecodeSignature (index.TypeRefSignatureProvider, index);
+			var jniSignature = BuildJniCtorSignature (sig);
+			if (jniSignature is null) {
+				continue;
+			}
+
+			if (alreadyRegisteredSignatures.Contains (jniSignature)) {
+				if (hasSynthesized &&
+				    !hasUnresolvedBaseCall &&
+				    !directlyUsedBaseSignatures.Contains (jniSignature)) {
+					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString);
+				}
+				continue;
+			}
+
+			methods.Add (new MarshalMethodInfo {
+				JniName = ".ctor",
+				JniSignature = jniSignature,
+				Connector = "",
+				ManagedMethodName = ".ctor",
+				NativeCallbackName = "n_ctor",
+				IsConstructor = true,
+				SuperArgumentsString = hasSynthesized ? synthesized.SuperArgumentsString : "",
+			});
+			alreadyRegisteredSignatures.Add (jniSignature);
 		}
 	}
 

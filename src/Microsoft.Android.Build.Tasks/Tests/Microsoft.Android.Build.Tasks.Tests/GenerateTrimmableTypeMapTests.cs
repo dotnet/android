@@ -1030,5 +1030,218 @@ namespace Xamarin.Android.Build.Tests {
 			item.SetMetadata ("HasMonoAndroidReference", "True");
 			return item;
 		}
+
+		[TestMethod]
+		public void SynthesizesSuperArgumentsForSimpleBaseConstructorChains ()
+		{
+			var tempDir = Path.Combine (Path.GetTempPath (), "TrimmableTypeMapSuperArgs_" + Guid.NewGuid ().ToString ("N"));
+			Directory.CreateDirectory (tempDir);
+			try {
+				var rTxtPath = Path.Combine (tempDir, "R.txt");
+				var designerPath = Path.Combine (tempDir, "_Microsoft.Android.Resource.Designer.dll");
+				File.WriteAllText (rTxtPath, "int layout my_fragment 0x7f0b001c\nint attr my_style 0x7f030001\n");
+				var designerTask = new GenerateResourceDesignerAssembly {
+					BuildEngine = new MockBuildEngine (Console.Out),
+					RTxtFile = new TaskItem (rTxtPath),
+					OutputFile = new TaskItem (designerPath),
+					CaseMapFile = Path.Combine (tempDir, "case_map.txt"),
+					ProjectDir = tempDir,
+					ResourceDirectory = Path.Combine (tempDir, "res"),
+					TargetFrameworkIdentifier = ".NETCoreApp",
+					TargetFrameworkVersion = "v11.0",
+					Deterministic = true,
+					IsApplication = true,
+					AssemblyName = "TestApp",
+				};
+				Assert.IsTrue (designerTask.Execute ());
+
+				var frameworkPath = Path.Combine (tempDir, "Mono.Android.dll");
+				var userPath = Path.Combine (tempDir, "UserApp.dll");
+				BuildConstructorSuperArgsFixtures (frameworkPath, designerPath, userPath);
+
+				using var frameworkStream = File.OpenRead (frameworkPath);
+				using var frameworkPe = new System.Reflection.PortableExecutable.PEReader (frameworkStream);
+				using var designerStream = File.OpenRead (designerPath);
+				using var designerPe = new System.Reflection.PortableExecutable.PEReader (designerStream);
+				using var userStream = File.OpenRead (userPath);
+				using var userPe = new System.Reflection.PortableExecutable.PEReader (userStream);
+
+				using var scanner = new JavaPeerScanner (frameworkAssemblyNames: new HashSet<string> (StringComparer.OrdinalIgnoreCase) { "Mono.Android" });
+				var peers = scanner.Scan ([
+					("Mono.Android", frameworkPe),
+					("_Microsoft.Android.Resource.Designer", designerPe),
+					("UserApp", userPe),
+				]);
+				var jcwSources = new JcwJavaSourceGenerator ().GenerateContent (peers)
+					.ToDictionary (s => Path.GetFileName (s.RelativePath), s => s.Content, StringComparer.Ordinal);
+
+				Assert.Contains ("super (2131427356);", jcwSources ["AppFragment.java"]);
+				Assert.Contains ("super (p0);", jcwSources ["AppFragment.java"]);
+				Assert.Contains ("super (2131427356);", jcwSources ["LibFragment.java"]);
+				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["StyledPeer.java"]);
+				Assert.Contains ("public ConflictingFragment ()\n\t{\n\t\tsuper ();", jcwSources ["ConflictingFragment.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["ConflictingFragment.java"].Contains ("2131427356", StringComparison.Ordinal));
+			} finally {
+				if (Directory.Exists (tempDir)) {
+					Directory.Delete (tempDir, recursive: true);
+				}
+			}
+		}
+
+		static void BuildConstructorSuperArgsFixtures (string frameworkPath, string designerPath, string userPath)
+		{
+			const Mono.Cecil.MethodAttributes CtorAttrs =
+				Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.HideBySig |
+				Mono.Cecil.MethodAttributes.SpecialName | Mono.Cecil.MethodAttributes.RTSpecialName;
+
+			using var framework = Mono.Cecil.AssemblyDefinition.CreateAssembly (
+				new Mono.Cecil.AssemblyNameDefinition ("Mono.Android", new Version (1, 0)),
+				"Mono.Android.dll", Mono.Cecil.ModuleKind.Dll);
+			var fwMod = framework.MainModule;
+
+			var registerAttr = new Mono.Cecil.TypeDefinition ("Android.Runtime", "RegisterAttribute",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, fwMod.TypeSystem.Object);
+			var regCtor1 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, fwMod.TypeSystem.Void);
+			regCtor1.Parameters.Add (new Mono.Cecil.ParameterDefinition (fwMod.TypeSystem.String));
+			regCtor1.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			registerAttr.Methods.Add (regCtor1);
+
+			var regCtor3 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, fwMod.TypeSystem.Void);
+			for (int i = 0; i < 3; i++) {
+				regCtor3.Parameters.Add (new Mono.Cecil.ParameterDefinition (fwMod.TypeSystem.String));
+			}
+			regCtor3.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			registerAttr.Methods.Add (regCtor3);
+			registerAttr.Properties.Add (new Mono.Cecil.PropertyDefinition ("DoNotGenerateAcw", Mono.Cecil.PropertyAttributes.None, fwMod.TypeSystem.Boolean));
+			fwMod.Types.Add (registerAttr);
+
+			Mono.Cecil.MethodDefinition AddRegCtor (Mono.Cecil.TypeDefinition owner, string jniSig, params Mono.Cecil.TypeReference [] paramTypes)
+			{
+				var ctor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, fwMod.TypeSystem.Void);
+				foreach (var pt in paramTypes) {
+					ctor.Parameters.Add (new Mono.Cecil.ParameterDefinition (pt));
+				}
+				var ca = new Mono.Cecil.CustomAttribute (regCtor3);
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, ".ctor"));
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, jniSig));
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, ""));
+				ctor.CustomAttributes.Add (ca);
+				ctor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+				owner.Methods.Add (ctor);
+				return ctor;
+			}
+
+			var jlo = new Mono.Cecil.TypeDefinition ("Java.Lang", "Object",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, fwMod.TypeSystem.Object);
+			var jloAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			jloAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "java/lang/Object"));
+			jloAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.Boolean, true)));
+			jlo.CustomAttributes.Add (jloAttr);
+			AddRegCtor (jlo, "()V");
+			fwMod.Types.Add (jlo);
+
+			var fragmentType = new Mono.Cecil.TypeDefinition ("AndroidX.Fragment.App", "Fragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, jlo);
+			var fragAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			fragAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "androidx/fragment/app/Fragment"));
+			fragAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.Boolean, true)));
+			fragmentType.CustomAttributes.Add (fragAttr);
+			var fragCtor0 = AddRegCtor (fragmentType, "()V");
+			var fragCtorInt = AddRegCtor (fragmentType, "(I)V", fwMod.TypeSystem.Int32);
+			AddRegCtor (fragmentType, "(Ljava/lang/String;)V", fwMod.TypeSystem.String);
+			var fragCtor3 = AddRegCtor (fragmentType, "(Ljava/lang/String;Ljava/lang/String;I)V",
+				fwMod.TypeSystem.String, fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
+			fwMod.Types.Add (fragmentType);
+
+			framework.Write (frameworkPath);
+
+			using var designerAsm = Mono.Cecil.AssemblyDefinition.ReadAssembly (designerPath);
+			var designerResource = designerAsm.MainModule.GetType ("_Microsoft.Android.Resource.Designer.Resource");
+			var getMyFragment = designerResource.NestedTypes.Single (t => t.Name == "Layout").Methods.Single (m => m.Name == "get_my_fragment");
+			var getMyStyle = designerResource.NestedTypes.Single (t => t.Name == "Attribute").Methods.Single (m => m.Name == "get_my_style");
+
+			using var userAsm = Mono.Cecil.AssemblyDefinition.CreateAssembly (
+				new Mono.Cecil.AssemblyNameDefinition ("UserApp", new Version (1, 0)),
+				"UserApp.dll", Mono.Cecil.ModuleKind.Dll);
+			var uMod = userAsm.MainModule;
+			var uRegCtor1 = uMod.ImportReference (regCtor1);
+			var uFrag = uMod.ImportReference (fragmentType);
+			var uFragCtor0 = uMod.ImportReference (fragCtor0);
+			var uFragCtorInt = uMod.ImportReference (fragCtorInt);
+			var uFragCtor3 = uMod.ImportReference (fragCtor3);
+			var uGetMyFragment = uMod.ImportReference (getMyFragment);
+			var uGetMyStyle = uMod.ImportReference (getMyStyle);
+
+			Mono.Cecil.TypeDefinition AddPeerType (string name)
+			{
+				var td = new Mono.Cecil.TypeDefinition ("Example", name,
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uFrag);
+				var ca = new Mono.Cecil.CustomAttribute (uRegCtor1);
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, $"com/example/{name}"));
+				td.CustomAttributes.Add (ca);
+				uMod.Types.Add (td);
+				return td;
+			}
+
+			var appFragment = AddPeerType ("AppFragment");
+			var appFragCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			appFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			appFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 0x7f0b001c));
+			appFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			appFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			appFragment.Methods.Add (appFragCtor);
+
+			// Sibling `: this()` constructor must not block synthesis on `AppFragment()`.
+			var appFragSelfCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			appFragSelfCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			appFragSelfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			appFragSelfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, appFragCtor));
+			appFragSelfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			appFragment.Methods.Add (appFragSelfCtor);
+
+			var libFragCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyFragment));
+			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			AddPeerType ("LibFragment").Methods.Add (libFragCtor);
+
+			// Captured C# 12 primary-constructor parameter (`ldarg.0; ldarg.1; stfld <p>P` then `ldarg.0; ldarg.0; ldfld <p>P`).
+			var styledPeer = AddPeerType ("StyledPeer");
+			var capturedField = new Mono.Cecil.FieldDefinition ("<p>P", Mono.Cecil.FieldAttributes.Private, uMod.TypeSystem.String);
+			styledPeer.Fields.Add (capturedField);
+			var styledCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			styledCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, capturedField));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, capturedField));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			styledPeer.Methods.Add (styledCtor);
+
+			var conflictFrag = AddPeerType ("ConflictingFragment");
+			var conflictCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			conflictCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			conflictCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 0x7f0b001c));
+			conflictCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			conflictCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			conflictFrag.Methods.Add (conflictCtor0);
+
+			var conflictCtorBool = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			conflictCtorBool.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			conflictCtorBool.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			conflictCtorBool.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			conflictCtorBool.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			conflictFrag.Methods.Add (conflictCtorBool);
+
+			userAsm.Write (userPath);
+		}
 	}
 }

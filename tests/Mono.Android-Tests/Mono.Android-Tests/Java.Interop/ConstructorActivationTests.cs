@@ -66,6 +66,20 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void JavaSideDefaultConstructorForwardsBaseArgumentsToSuper ()
+		{
+			using (var fromJava = CreateFromJava<ConstructorActivationSynthesizedSuperPeer> ("()V")) {
+				Assert.AreEqual ("com.example.SYNTHESIZED_ACTION", fromJava.Action);
+				AssertRegisteredSame (fromJava);
+			}
+
+			using (var fromManaged = new ConstructorActivationSynthesizedSuperPeer ()) {
+				Assert.AreEqual ("com.example.SYNTHESIZED_ACTION", fromManaged.Action);
+				AssertRegisteredSame (fromManaged);
+			}
+		}
+
+		[TestMethod]
 		[TestCategory ("UnicodeJavaIdentifiers")]
 		public void JavaSideUnicodeIdentifierConstructorsRunAndRegisterPeers ()
 		{
@@ -859,6 +873,11 @@ namespace Java.InteropTests
 		{
 			ConstructorInvocations = 0;
 		}
+	}
+
+	[Register ("net/dot/android/test/ConstructorActivationSynthesizedSuperPeer")]
+	public sealed class ConstructorActivationSynthesizedSuperPeer () : Intent ("com.example.SYNTHESIZED_ACTION")
+	{
 	}
 
 	[Register ("com/\u00e9xample/\u0394elta")]

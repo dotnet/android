@@ -133,4 +133,12 @@
     <value>The value of '{0}.{1}' contains a character that is not valid in AndroidManifest.xml</value>
     <comment>{0} is the C# attribute type name and {1} is the property name. Do not translate AndroidManifest.xml.</comment>
   </data>
+  <data name="DNAA0003_Title" xml:space="preserve">
+    <value>Base constructor arguments are ignored when Java activates this constructor</value>
+    <comment>Do not translate Java.</comment>
+  </data>
+  <data name="DNAA0003_MessageFormat" xml:space="preserve">
+    <value>Constructor '{0}' passes base constructor arguments that cannot be represented in the generated Java Callable Wrapper and are ignored when Java activates the instance</value>
+    <comment>{0} is the class name. Do not translate Java Callable Wrapper or Java.</comment>
+  </data>
 </root>
