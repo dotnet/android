@@ -786,9 +786,18 @@ namespace Xamarin.Android.Build.Tests
 
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_LibraryIncrementalBuildData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void LibraryIncrementalBuild ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_LibraryIncrementalBuildData))]
+		public void LibraryIncrementalBuild (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {

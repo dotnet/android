@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -19,7 +21,7 @@ namespace MonoDroid.Generation
 				this.enum_type = enumType;
 		}
 
-		public string GetGenericType (Dictionary<string, string> mappings)
+		public string? GetGenericType (Dictionary<string, string> mappings)
 		{
 			return null;
 		}
@@ -32,7 +34,7 @@ namespace MonoDroid.Generation
 				return String.Format ("({0}) {1}", opt.GetOutputName (enum_type), var_name);
 		}
 	
-		public string ToNative (CodeGenerationOptions opt, string var_name, Dictionary<string, string> mappings = null)
+		public string ToNative (CodeGenerationOptions opt, string var_name, Dictionary<string, string>? mappings = null)
 		{
 			if (IsArray)
 				return String.Format ("JNIEnv.NewArray ({0})", var_name);
@@ -79,7 +81,7 @@ namespace MonoDroid.Generation
 
 		public string ReturnCast => string.Empty;
 
-		public string GetObjectHandleProperty (CodeGenerationOptions opt, string variable)
+		public string? GetObjectHandleProperty (CodeGenerationOptions opt, string variable)
 		{
 			return null;
 		}
