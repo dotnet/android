@@ -6794,7 +6794,7 @@ override Android.Animation.ObjectAnimator.Clone() -> Android.Animation.Animator?
 override Android.Animation.ObjectAnimator.SetDuration(long duration) -> Android.Animation.Animator!
 override Android.Animation.ValueAnimator.Clone() -> Android.Animation.Animator?
 override Android.Animation.ValueAnimator.Interpolator.get -> Android.Animation.ITimeInterpolator?
-override Android.App.AppSearch.AppSearchAccount.Builder.Build() -> Android.App.AppSearch.AppSearchAccount!
+override Android.App.AppSearch.AppSearchAccount.Builder.Build() -> Android.App.AppSearch.GenericDocument!
 override Android.Graphics.Drawables.Shapes.ArcShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
 override Android.Graphics.Drawables.Shapes.OvalShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
 override Android.Graphics.Drawables.Shapes.PathShape.Clone() -> Android.Graphics.Drawables.Shapes.Shape?
