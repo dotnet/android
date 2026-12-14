@@ -149,11 +149,17 @@ static class ComponentElementBuilder
 		}
 
 		// Map IntentFilter properties to XML attributes
+		if (intentFilter.Properties.TryGetValue ("AutoVerify", out var autoVerify) && autoVerify is bool autoVerifyBool) {
+			filter.SetAttributeValue (AndroidNs + "autoVerify", autoVerifyBool ? "true" : "false");
+		}
 		if (intentFilter.Properties.TryGetValue ("Label", out var label) && label is string labelStr) {
 			filter.SetAttributeValue (AndroidNs + "label", labelStr);
 		}
 		if (intentFilter.Properties.TryGetValue ("Icon", out var icon) && icon is string iconStr) {
 			filter.SetAttributeValue (AndroidNs + "icon", iconStr);
+		}
+		if (intentFilter.Properties.TryGetValue ("RoundIcon", out var roundIcon) && roundIcon is string roundIconStr) {
+			filter.SetAttributeValue (AndroidNs + "roundIcon", roundIconStr);
 		}
 		if (intentFilter.Properties.TryGetValue ("Priority", out var priority) && priority is int priorityInt) {
 			filter.SetAttributeValue (AndroidNs + "priority", priorityInt.ToString (CultureInfo.InvariantCulture));
