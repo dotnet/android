@@ -512,6 +512,9 @@ namespace MonoDroid.Generation
 			for (var gen = this; gen != null; gen = gen.BaseGen)
 				gen.GetAllDerivedInterfaces (allIfaces, allIfaceNames);
 
+			foreach (var iface in allIfaces)
+				iface.FixupMethodOverrides (opt);
+
 			foreach (var m in checkDimOverrideTargets.Where (m => !m.IsStatic)) {
 				foreach (var bt in allIfaces.Distinct ()) {
 					// We mark a method as an override if (1) it is a DIM, or (2) if the base method is DIM
@@ -520,6 +523,10 @@ namespace MonoDroid.Generation
 
 					if (bm != null) {
 						m.OverriddenInterfaceMethod = bm;
+						if (m.IsInterfaceDefaultMethod)
+							for (var overridden = bm; overridden != null; overridden = overridden.OverriddenInterfaceMethod)
+								if (m.ApiAvailableSince < overridden.ApiAvailableSince)
+									m.ApiAvailableSince = overridden.ApiAvailableSince;
 						break;
 					}
 				}

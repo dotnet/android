@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Java.Interop.Tools.Cecil;
+using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
 using Mono.Cecil;
 using Mono.Collections.Generic;
@@ -233,6 +234,7 @@ namespace MonoDroid.Generation
 			var reg_attr = GetRegisterAttribute (m.CustomAttributes, opt);
 
 			var method = new Method (declaringType) {
+				ApiAvailableSince = GetSupportedAndroidVersion (m.CustomAttributes),
 				AssemblyName = m.DeclaringType.Module.Assembly.FullName,
 				Deprecated = m.Deprecated (),
 				GenerateAsyncWrapper = false,
@@ -315,6 +317,38 @@ namespace MonoDroid.Generation
 
 		static CustomAttribute GetJavaDefaultInterfaceMethodAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.FirstOrDefault (a => a.AttributeType.FullName == "Java.Interop.JavaInterfaceDefaultMethodAttribute");
+
+		static AndroidSdkVersion GetSupportedAndroidVersion (Collection<CustomAttribute> attributes)
+		{
+			const string platform = "android";
+			var supportedVersion = default (AndroidSdkVersion);
+
+			foreach (var attribute in attributes)
+				if (attribute.AttributeType.FullName == "System.Runtime.Versioning.SupportedOSPlatformAttribute" &&
+						attribute.ConstructorArguments.Count > 0 &&
+						attribute.ConstructorArguments [0].Value is string name &&
+						name.StartsWith (platform, StringComparison.OrdinalIgnoreCase)) {
+					var versionString = name.Substring (platform.Length);
+					if (versionString.Length == 0)
+						return default;
+
+					var versionParts = versionString.Split ('.');
+					if (versionParts.Length > 4 ||
+							versionParts.Any (part => part.Length == 0 || part.Any (c => c < '0' || c > '9')) ||
+							versionParts.Skip (2).Any (part => part.Any (c => c != '0')))
+						continue;
+
+					// AndroidSdkVersion only keeps the major and minor components.
+					if (AndroidSdkVersion.TryParse (versionString, out var version)) {
+						if (version.ApiLevel == 0)
+							return default;
+						if (supportedVersion.ApiLevel == 0 || version < supportedVersion)
+							supportedVersion = version;
+					}
+				}
+
+			return supportedVersion;
+		}
 
 		static bool HasAllowNullAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.Any (a => a.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.AllowNullAttribute");

@@ -305,6 +305,63 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void ImportedPlatformSupportSurvivesInterfaceInheritance ()
+		{
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Parent")]
+					public interface IParent {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("readCount", "()I", "GetReadCountHandler")]
+						int ReadCount ();
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IParent"), options));
+
+			// The leaf precedes its base to verify fixups do not depend on XML order.
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='AChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				    </interface>
+				    <interface name='ZParent' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				  </package>
+				</api>
+				""");
+			string GenerateType (string name)
+			{
+				var start = builder.Length;
+				GetGeneratedTypeOutput (gens.Single (gen => gen.Name == name));
+				return builder.ToString (start, builder.Length - start).ReplaceLineEndings ("\n");
+			}
+
+			var platform = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]";
+			var inheritedSource = GenerateType ("IChild");
+			Assert.Contains ("__this.ReadCount ()", inheritedSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", inheritedSource);
+			Assert.Contains ($"{platform}\n\tpublic int ReadCount ()", inheritedSource);
+
+			var leafSource = GenerateType ("IAChild");
+			Assert.Contains ("__this.ReadCount ()", leafSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", leafSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", leafSource);
+			Assert.Contains ("\tint Com.Example.IParent.ReadCount ()", leafSource);
+		}
+
+		[TestMethodAttribute]
 		public void InterfaceInvokerToStringUsesImportedUnvalidatedJavaObject ()
 		{
 			options.SupportNullableReferenceTypes = true;
