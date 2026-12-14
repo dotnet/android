@@ -38,6 +38,8 @@ properties, workarounds, or links. Every URL you add must resolve.
   that another page lists in its `f1_keywords` or `# ` heading)
 - Codes that the source does not log anymore (report them in the `noop`
   message; removing them is a separate change)
+- Pages already added or changed by an open PR (excluded using the
+  workflow's OPEN_PR_FILES inventory)
 - Non-English `.resx` or `.lcl` files — never edit them
 GUIDANCE
 
@@ -47,6 +49,11 @@ echo "## Scan Data"
 RESX="src/Xamarin.Android.Build.Tasks/Properties/Resources.resx"
 DOCS="Documentation/docs-mobile/messages"
 INDEX="$DOCS/index.md"
+
+OPEN_PR_PATHS=""
+if [ -n "${OPEN_PR_FILES:-}" ]; then
+    OPEN_PR_PATHS=$(cat "$OPEN_PR_FILES") || exit 1
+fi
 
 # Codes that a shared page documents: index.md links the code to a page, or
 # another page names the code in its f1_keywords or in a "# " heading.
@@ -60,7 +67,9 @@ MISSING=$(grep -oP '<data name="\KXA[0-9]{4}(?=")' "$RESX" \
   | sort -u \
   | while IFS= read -r code; do
         lower=$(echo "$code" | tr 'A-Z' 'a-z')
-        if [ ! -f "$DOCS/$lower.md" ] && ! echo "$SHARED" | grep -qx "$code"; then
+        if [ ! -f "$DOCS/$lower.md" ] \
+            && ! echo "$SHARED" | grep -qx "$code" \
+            && ! grep -Fxq "$DOCS/$lower.md" <<< "$OPEN_PR_PATHS"; then
             echo "$code"
         fi
     done)

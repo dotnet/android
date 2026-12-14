@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Completely Dead Code
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: Completely Dead Code
 
@@ -42,6 +54,7 @@ OBVIOUS=$(grep -rnP '^\s*(#if\s+false\b|if\s*\(\s*false\s*\)|while\s*\(\s*false\
     --exclude-dir=Tests --exclude-dir=Test --exclude-dir=tests \
     --exclude='*.generated.cs' --exclude='*.Designer.cs' --exclude='*.g.cs' \
     src/ 2>/dev/null \
+  | skip_open_pr_files \
   | shuf -n 20)
 if [ -n "$OBVIOUS" ]; then
     echo "$OBVIOUS"
@@ -77,7 +90,7 @@ CANDIDATES=$(awk -F: '
     length ($NF) >= 4 && singleton [$NF] {
         print
     }
-' "$SINGLETON_TOKENS" "$PRIVATE_DECLARATIONS" | shuf -n 20)
+' "$SINGLETON_TOKENS" "$PRIVATE_DECLARATIONS" | skip_open_pr_files | shuf -n 20)
 
 if [ -n "$CANDIDATES" ]; then
     echo "$CANDIDATES"
