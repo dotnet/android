@@ -73,7 +73,8 @@ public class GenerateNativeAotLibraryLoadAssemblerSources : AndroidTask
 			assemblies.Add (name, item);
 		}
 
-		XAAssemblyResolver resolver = MonoAndroidHelper.MakeResolver (Log, useMarshalMethods: false, targetArch, assemblies, loadDebugSymbols: false);
+		// The resolver memory-maps each assembly. Dispose it, or ILLink cannot rewrite the files in a later build in the same process.
+		using XAAssemblyResolver resolver = MonoAndroidHelper.MakeResolver (Log, useMarshalMethods: false, targetArch, assemblies, loadDebugSymbols: false);
 		var pinvokeScanner = new PinvokeScanner (Log, debugLogging: false);
 		List<PinvokeScanner.PinvokeEntryInfo> pinfos = pinvokeScanner.Scan (targetArch, resolver, ResolvedAssemblies);
 
