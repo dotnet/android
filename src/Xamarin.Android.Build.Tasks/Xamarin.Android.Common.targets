@@ -908,6 +908,7 @@ because xbuild doesn't support framework reference assemblies.
 		<_PropertyCacheItems Include="AndroidDexTool=$(AndroidDexTool)" />
 		<_PropertyCacheItems Include="AndroidLinkTool=$(AndroidLinkTool)" />
 		<_PropertyCacheItems Include="AndroidR8ObfuscationMode=$(AndroidR8ObfuscationMode)" />
+		<_PropertyCacheItems Include="AndroidR8ShrinkResources=$(AndroidR8ShrinkResources)" />
 		<_PropertyCacheItems Include="AndroidLinkResources=$(AndroidLinkResources)" />
 		<_PropertyCacheItems Include="AndroidBundleToolExtraArgs=$(AndroidBundleToolExtraArgs)" />
 		<_PropertyCacheItems Include="AndroidBundleConfigurationFile=$(AndroidBundleConfigurationFile)" Condition=" '$(AndroidPackageFormat)' == 'aab' " />
@@ -1755,6 +1756,7 @@ because xbuild doesn't support framework reference assemblies.
 		_SetProguardMappingFileProperty;
 		_CalculateProguardConfigurationFiles;
 		_AndroidPrepareR8JniCompileToDalvikInputs;
+		_AndroidPrepareR8ResourcesCompileToDalvikInputs;
 	</_CompileToDalvikDependsOnTargets>
 	<_CompileToDalvikInputs>
 		@(_AndroidMSBuildAllProjects)
@@ -1794,6 +1796,45 @@ because xbuild doesn't support framework reference assemblies.
 			;$(AndroidR8JarPath)
 		</_CompileToDalvikInputs>
 	</PropertyGroup>
+</Target>
+
+<Target Name="_AndroidPrepareR8ResourcesCompileToDalvikInputs"
+		Condition=" '$(_AndroidR8ShrinkResources)' == 'true' "
+		DependsOnTargets="_AndroidGenerateR8ResourcesInput">
+	<PropertyGroup>
+		<_CompileToDalvikInputs>$(_CompileToDalvikInputs);$(_AndroidR8ResourcesInput)</_CompileToDalvikInputs>
+	</PropertyGroup>
+</Target>
+
+<Target Name="_AndroidGenerateR8ResourcesInputInputs"
+		DependsOnTargets="_PrepareAssemblies">
+	<WriteLinesToFile
+			File="$(_AndroidR8ResourcesInput).assemblies"
+			Lines="@(_ResolvedUserAssemblies->Distinct())"
+			Overwrite="true"
+			WriteOnlyWhenDifferent="true"
+	/>
+	<Delete Files="$(_AndroidR8ResourcesInput).stamp" Condition=" !Exists('$(_AndroidR8ResourcesInput)') " />
+	<ItemGroup>
+		<FileWrites Include="$(_AndroidR8ResourcesInput).assemblies" />
+	</ItemGroup>
+</Target>
+
+<!-- The stamp records scans that leave the resource archive unchanged. -->
+<Target Name="_AndroidGenerateR8ResourcesInput"
+		DependsOnTargets="_AndroidGenerateR8ResourcesInputInputs"
+		Inputs="$(_PackagedResources);$(IntermediateOutputPath)R.txt;@(_ResolvedUserAssemblies);$(_AndroidR8ResourcesInput).assemblies"
+		Outputs="$(_AndroidR8ResourcesInput).stamp">
+	<GenerateR8ResourcesInput
+			ResourcesArchive="$(_PackagedResources)"
+			RTxtFile="$(IntermediateOutputPath)R.txt"
+			Assemblies="@(_ResolvedUserAssemblies)"
+			OutputFile="$(_AndroidR8ResourcesInput)"
+	/>
+	<Touch Files="$(_AndroidR8ResourcesInput).stamp" AlwaysCreate="true" />
+	<ItemGroup>
+		<FileWrites Include="$(_AndroidR8ResourcesInput);$(_AndroidR8ResourcesInput).stamp" />
+	</ItemGroup>
 </Target>
 
 <!-- A generation stamp preserves unchanged keep-rule timestamps without rerunning
@@ -1935,7 +1976,6 @@ because xbuild doesn't support framework reference assemblies.
 <PropertyGroup>
 	<_BuildApkEmbedInputs>
 		@(_AndroidMSBuildAllProjects)
-		;$(_PackagedResources)
 		;@(_ShrunkAssemblies)
 		;@(AndroidNativeLibrary)
 		;@(_DexFile)
@@ -2007,7 +2047,7 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="_BuildApkEmbed"
   DependsOnTargets="_ProcessAssemblyCompressionFailures;_AndroidGenerateBinaryBlobs"
-  Inputs="$(_BuildApkEmbedInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
+  Inputs="$(_BuildApkEmbedInputs);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
   Outputs="$(_BuildApkEmbedOutputs)"
   Condition="'$(EmbedAssembliesIntoApk)' == 'True'">
 
@@ -2114,7 +2154,7 @@ because xbuild doesn't support framework reference assemblies.
   <!-- Create the actual zip archive -->
   <BuildArchive
       AndroidPackageFormat="$(AndroidPackageFormat)"
-      ApkInputPath="$(_PackagedResources)"
+      ApkInputPath="$(_AndroidPackagedResourcesForArchive)"
       ApkOutputPath="$(_ApkOutputPath)"
       FilesToAddToArchive="@(FilesToAddToArchive)"
       UncompressedFileExtensions="$(AndroidStoreUncompressedFileExtensions)" />
@@ -2164,14 +2204,13 @@ because xbuild doesn't support framework reference assemblies.
 		;@(_DexFileForFastDevInput)
 		;$(_AndroidBuildPropertiesCache)
 		;$(_AdbPropertiesCache)
-		;$(_PackagedResources)
 	</_BuildApkFastDevStaticInputs>
 </PropertyGroup>
 
 <Target Name="_BuildApkFastDev"
 		Condition=" '$(EmbedAssembliesIntoApk)' != 'True' "
 		DependsOnTargets="_PrepareBuildApk;_AndroidGenerateBinaryBlobs"
-		Inputs="$(_BuildApkFastDevStaticInputs);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
+		Inputs="$(_BuildApkFastDevStaticInputs);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
 		Outputs="$(_BuildApkEmbedOutputs)">
 
   <PropertyGroup Condition=" '$(AndroidPackageFormat)' != 'aab' ">
@@ -2255,7 +2294,7 @@ because xbuild doesn't support framework reference assemblies.
   <!-- Create the actual zip archive -->
   <BuildArchive
       AndroidPackageFormat="$(AndroidPackageFormat)"
-      ApkInputPath="$(_PackagedResources)"
+      ApkInputPath="$(_AndroidPackagedResourcesForArchive)"
       ApkOutputPath="$(_ApkOutputPath)"
       FilesToAddToArchive="@(FilesToAddToArchive)"
       UncompressedFileExtensions="$(AndroidStoreUncompressedFileExtensions)" />
@@ -2927,5 +2966,14 @@ because xbuild doesn't support framework reference assemblies.
 <Import Project="$(MSBuildThisFileDirectory)..\targets\Microsoft.Android.Sdk.TypeMap.Trimmable.targets"
     Condition=" '$(AndroidApplication)' == 'true' " />
 <Import Project="$(MSBuildThisFileDirectory)..\targets\Microsoft.Android.Sdk.TypeMap.Proguard.targets" />
+
+<PropertyGroup>
+  <AndroidR8ShrinkResources Condition=" '$(AndroidR8ShrinkResources)' == '' And '$(AndroidLinkTool)' == 'r8' ">true</AndroidR8ShrinkResources>
+  <_AndroidR8ShrinkResources Condition=" '$(AndroidR8ShrinkResources)' == 'true' And '$(AndroidLinkTool)' == 'r8' And '$(AndroidPackageFormat)' == 'aab' ">true</_AndroidR8ShrinkResources>
+  <_AndroidR8ResourcesInput Condition=" '$(_AndroidR8ShrinkResources)' == 'true' ">$(IntermediateOutputPath)android\bin\r8_resources_input.zip</_AndroidR8ResourcesInput>
+  <_AndroidR8ResourcesOutput Condition=" '$(_AndroidR8ShrinkResources)' == 'true' ">$(IntermediateOutputPath)android\bin\r8_resources_output.zip</_AndroidR8ResourcesOutput>
+  <_AndroidPackagedResourcesForArchive Condition=" '$(_AndroidR8ShrinkResources)' == 'true' ">$(_AndroidR8ResourcesOutput)</_AndroidPackagedResourcesForArchive>
+  <_AndroidPackagedResourcesForArchive Condition=" '$(_AndroidPackagedResourcesForArchive)' == '' ">$(_PackagedResources)</_AndroidPackagedResourcesForArchive>
+</PropertyGroup>
 
 </Project>
