@@ -2821,7 +2821,8 @@ because xbuild doesn't support framework reference assemblies.
 
 <Target Name="GetAndroidDependencies" DependsOnTargets="$(GetAndroidDependenciesDependsOn)" Returns="@(AndroidDependency);@(JavaDependency)">
   <PropertyGroup>
-    <_ProjectAndroidManifest>$([MSBuild]::NormalizePath ('$(ProjectDir)', '$(AndroidManifest)'))</_ProjectAndroidManifest>
+    <_ProjectAndroidManifest>$(ProjectDir)</_ProjectAndroidManifest>
+    <_ProjectAndroidManifest Condition=" '$(AndroidManifest)' != '' ">$([MSBuild]::NormalizePath ('$(ProjectDir)', '$(AndroidManifest)'))</_ProjectAndroidManifest>
     <_NdkRequired Condition="'$(_AndroidRuntime)' == 'NativeAOT' or '$(_AndroidStripNativeLibraries)' == 'true'">true</_NdkRequired>
     <_NdkRequired Condition="'$(_NdkRequired)' == ''">false</_NdkRequired>
   </PropertyGroup>
