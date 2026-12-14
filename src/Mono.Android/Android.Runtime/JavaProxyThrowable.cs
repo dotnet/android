@@ -54,7 +54,7 @@ namespace Android.Runtime {
 			var cause = InnerException.InnerException;
 			for (int depth = 0; cause != null && depth < MaxCauseDepth; depth++) {
 				try {
-					if (cause is Java.Lang.Throwable throwable) {
+					if (cause is Java.Lang.Throwable throwable && throwable.PeerReference.IsValid) {
 						proxy.InitCause (throwable);
 						return;
 					}

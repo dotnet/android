@@ -184,6 +184,26 @@ namespace Xamarin.Android.RuntimeTests {
 		}
 
 		[TestMethod]
+		public void DisposedJavaInnerExceptionIsTranslatedAsManagedCause ()
+		{
+			var javaCause = new Java.Lang.Throwable ("disposed Java inner exception");
+			var managedCause = new InvalidOperationException ("managed inner exception", javaCause);
+			javaCause.Dispose ();
+
+			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", managedCause));
+			using var managedCauseProxy = proxy.Cause;
+			Assert.IsInstanceOfType<JavaProxyThrowable> (managedCauseProxy);
+			if (managedCauseProxy is not JavaProxyThrowable causeProxy)
+				throw new AssertFailedException ("The managed cause should be translated to a proxy.");
+			Assert.AreSame (managedCause, causeProxy.InnerException);
+			using var disposedCauseProxy = causeProxy.Cause;
+			Assert.IsInstanceOfType<JavaProxyThrowable> (disposedCauseProxy);
+			if (disposedCauseProxy is not JavaProxyThrowable proxyForDisposedCause)
+				throw new AssertFailedException ("The disposed Java cause should be translated to a managed proxy.");
+			Assert.AreSame (javaCause, proxyForDisposedCause.InnerException);
+		}
+
+		[TestMethod]
 		public void CauseTranslationFailurePreservesOuterProxy ()
 		{
 			var managedCause = new InvalidOperationException ("managed inner exception", new ExceptionWithThrowingMessage ());
