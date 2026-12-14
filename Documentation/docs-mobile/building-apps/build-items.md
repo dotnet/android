@@ -269,7 +269,21 @@ automatically have a Build action of `AndroidJavaSource`, *and* will be
 bound prior to the Assembly build.  Allows C# code to easily use
 types and members present within the `**\*.java` files.
 
-Set `%(AndroidJavaSource.Bind)` to False to disable this behavior.
+By default, the build compiles Java source for binding before it compiles C#.
+Java callable wrappers for C# types are not available at this stage, even
+when those types are in a referenced .NET library.
+
+In an Android app, set `Bind="false"` on a Java file that uses these wrappers.
+The build compiles the file after it generates the wrappers and includes the
+compiled Java code in the app. It does not generate a C# binding for the file.
+If you own the C# type, use `[Android.Runtime.Register]` to give it a stable
+Java name rather than relying on its generated package name.
+
+```xml
+<ItemGroup>
+  <AndroidJavaSource Update="BaseApplication.java" Bind="false" />
+</ItemGroup>
+```
 
 ## AndroidLibrary
 

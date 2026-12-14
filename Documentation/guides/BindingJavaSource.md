@@ -89,8 +89,12 @@ public class MainActivity : Activity {
 
 This feature is only available in .NET 7.
 
-You will be limited to standard java types and any types that
+When you bind Java source, you are limited to standard Java types and types that
 are available in a `.jar` or `.aar` which you reference.
+To use a Java callable wrapper for a C# type from Java source in an
+Android app, set `Bind="false"` on the source item. See
+[`AndroidJavaSource`](../docs-mobile/building-apps/build-items.md#androidjavasource)
+for the build order and the effect on C# bindings.
 
 You *should not* use Java Generics. The Binding process currently does not
 really support Java Generic very well. Stick to primitive types
