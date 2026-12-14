@@ -75,6 +75,7 @@ namespace Xamarin.Android.Build.Tests
 			string fileDependencyConfiguration = fileDependency
 				? """implementation(files("src/vendor/vendor.jar"))"""
 				: "";
+			string classifiedDependency = $"""implementation("{group}:classified:1.0")""";
 			var proj = new XamarinAndroidApplicationProject {
 				OtherBuildItems = {
 					new BuildItem.NoActionResource ("build.gradle.kts") {
@@ -86,7 +87,7 @@ namespace Xamarin.Android.Build.Tests
 							    api("{{group}}:multiplatform:1.0")
 							    api(platform("{{group}}:bom:1.0"))
 							    implementation("{{group}}:runtime:1.0")
-							    implementation("{{group}}:classified:1.0")
+							    {{classifiedDependency}}
 							    implementation("{{group}}:classified:1.0:extra")
 							    {{fileDependencyConfiguration}}
 							}
@@ -197,6 +198,17 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Transitive.cs", SearchOption.AllDirectories).Any ());
 			if (customSourceDirectory) {
 				Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Custom;", dex, AndroidSdkPath));
+			}
+
+			if (!localSources && !customSourceDirectory && !manifestOnly && !fileDependency) {
+				classifiedDependency = "";
+				proj.Touch ("build.gradle.kts");
+				builder.BuildLogFile = "remove-gradle-dependency.log";
+				Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Removing a Gradle dependency should rebuild successfully.");
+				Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileToDalvik"), "A changed Gradle dependency set must rerun D8.");
+				dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+				Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Classified;", dex, AndroidSdkPath),
+					"Removing a Gradle dependency must remove its class from DEX.");
 			}
 
 			// File repositories return the original file. Simulate an evicted cache entry
@@ -448,6 +460,17 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp), "A project reference must restore the library's Maven payload.");
 			string projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath));
+
+			File.WriteAllText (Path.Combine (directory, "build.gradle"), "this is not valid Gradle");
+			projectReferenceBuilder.BuildLogFile = "project-reference-no-dependencies.log";
+			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp, doNotCleanupOnUpdate: true,
+				parameters: ["BuildProjectReferences=false"]), "Existing Gradle outputs must be forwarded without building references.");
+			string noDependenciesLog = File.ReadAllText (Path.Combine (Root, projectReferenceBuilder.ProjectDirectory, projectReferenceBuilder.BuildLogFile));
+			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", noDependenciesLog,
+				"BuildProjectReferences=false must not launch Gradle in a referenced project.");
+			projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath),
+				"Existing Gradle results must still be forwarded when reference builds are disabled.");
 		}
 
 		[TestMethod]
