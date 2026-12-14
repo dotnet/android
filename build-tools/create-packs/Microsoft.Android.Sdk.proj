@@ -24,7 +24,6 @@ native runtimes. Projects get it through the Microsoft.Android NuGet.
     <!-- A normal NuGet package; restore rejects the DotnetPlatform package type. -->
     <PackageType>Dependency</PackageType>
     <Description>C# Tools and Bindings for the Android SDK. Please do not reference directly; reference the Microsoft.Android package.</Description>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

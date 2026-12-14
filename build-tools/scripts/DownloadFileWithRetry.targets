@@ -136,6 +136,10 @@
          that wrap `<DownloadFile>` (see header comment). Attempt N waits
          `_DownloadBackoffBaseMs` * (N-1) before retrying: 30s, 60s, 90s, 120s. -->
     <_DownloadBackoffBaseMs>30000</_DownloadBackoffBaseMs>
+    <!-- Attempts before the last log XA6100 as a warning. Keep it a warning when
+         $(MSBuildTreatWarningsAsErrors) is true, so a later successful attempt
+         does not fail the build. The last attempt still logs XA6100 as an error. -->
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);$(WarningsNotAsErrors);XA6100</MSBuildWarningsNotAsErrors>
     <!-- Computed up-front (vs inside the target body) so the per-file
          destination and stamp paths are visible to the target's
          Inputs/Outputs incremental gate below. Each `<MSBuild>` build
