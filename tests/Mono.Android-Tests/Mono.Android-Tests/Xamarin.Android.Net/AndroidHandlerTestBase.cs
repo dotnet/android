@@ -42,8 +42,6 @@ using Android.OS;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.NetTests {
-	[TestCategory ("InetAccess")]
-	[TestCategory ("SSL")] // TODO: https://github.com/dotnet/android/issues/10079
 	public abstract class HttpClientHandlerTestBase
 	{
 		protected abstract HttpMessageHandler CreateHandler ();
@@ -85,152 +83,42 @@ namespace Xamarin.Android.NetTests {
 				Assert.IsTrue (e.InnerException is ObjectDisposedException, "#2");
 			}
 		}
-
-		protected Task<HttpResponseMessage> ConnectIgnoreFailure (Func<Task<HttpResponseMessage>> connector, out bool connectionFailed)
-		{
-			connectionFailed = false;
-			try {
-				return connector ();
-			} catch (Exception ex) when (IsConnectionFailure (ex)) {
-				connectionFailed = true;
-				return null;
-			}
-		}
-
-		protected void RunIgnoringNetworkIssues (Action runner, out bool connectionFailed)
-		{
-			connectionFailed = false;
-			try {
-				runner ();
-			} catch (Exception ex) when (IsConnectionFailure (ex)) {
-				connectionFailed = true;
-			}
-		}
-
-		protected bool IsConnectionFailure (Exception ex)
-		{
-			if (ex is AggregateException aex) {
-				foreach (var inner in aex.Flatten ().InnerExceptions) {
-					if (IsConnectionFailure (inner))
-						return true;
-				}
-				return false;
-			}
-
-			var current = ex;
-			while (current != null) {
-				if (current is WebException wex) {
-					switch (wex.Status) {
-						case WebExceptionStatus.ConnectFailure:
-						case WebExceptionStatus.NameResolutionFailure:
-						case WebExceptionStatus.Timeout:
-							return true;
-					}
-				}
-
-				if (current is Java.Net.ConnectException)
-					return true;
-
-				if (current is Java.Net.SocketException socketEx) {
-					var message = socketEx.Message ?? "";
-					if (message.Contains ("Broken pipe", StringComparison.OrdinalIgnoreCase) ||
-							message.Contains ("Connection reset", StringComparison.OrdinalIgnoreCase))
-						return true;
-				}
-
-				if (current is System.Net.Sockets.SocketException)
-					return true;
-
-				current = current.InnerException;
-			}
-
-			return false;
-		}
 	}
 
 	public abstract class AndroidHandlerTestBase : HttpClientHandlerTestBase
 	{
-		static IEnumerable<Exception> Exceptions (Exception e)
-		{
-			yield return e;
-			for (var i = e.InnerException; i != null; i = i.InnerException) {
-				yield return i;
-			}
-		}
-
-		static bool IsSecureChannelFailure (Exception e)
-		{
-			return Exceptions (e).Any (v => (v as WebException)?.Status == WebExceptionStatus.SecureChannelFailure);
-		}
-
 		[TestMethod]
 		public void Cancel_Client_Works ()
 		{
+			using var server = UnresponsiveServer.Start ();
 			var cts = new CancellationTokenSource ();
 			cts.Cancel (); //Cancel immediately
 			using (var c = new HttpClient (CreateHandler ())) {
-				var tr = ConnectIgnoreFailure (() => c.GetAsync ("http://10.255.255.1", cts.Token), out bool connectionFailed);
-				if (connectionFailed)
-					return;
-
-				try {
-					RunIgnoringNetworkIssues (() => tr.Wait (), out connectionFailed);
-					if (connectionFailed)
-						return;
-
-					Assert.Fail ("SHOULD NOT HAPPEN: Request is expected to cancel");
-				}
-				catch (AggregateException ex) {
-					Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-					Assert.IsTrue (cts.IsCancellationRequested, "The request was canceled before cancellation was requested");
-				}
+				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri, cts.Token).Wait ());
+				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
 			}
 		}
 
 		[TestMethod]
 		public void Token_Timeout_Works ()
 		{
+			using var server = UnresponsiveServer.Start ();
 			var cts = new CancellationTokenSource (2000); //Cancel after 2000ms through token
 			using (var c = new HttpClient (CreateHandler ())) {
-				var tr = ConnectIgnoreFailure (() => c.GetAsync ("http://10.255.255.1", cts.Token), out bool connectionFailed);
-				if (connectionFailed)
-					return;
-
-				try {
-					RunIgnoringNetworkIssues (() => tr.Wait (), out connectionFailed);
-					if (connectionFailed)
-						return;
-
-					Assert.Fail ("SHOULD NOT HAPPEN: Request is expected to cancel");
-				}
-				catch (AggregateException ex) {
-					Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-					Assert.IsTrue (cts.IsCancellationRequested, "The request was canceled before cancellation was requested");
-				}
+				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri, cts.Token).Wait ());
+				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
+				Assert.IsTrue (cts.IsCancellationRequested, "The request was canceled before cancellation was requested");
 			}
 		}
 
 		[TestMethod]
 		public void Property_Timeout_Works ()
 		{
-			using (var c = new HttpClient (CreateHandler ()))
-			{
+			using var server = UnresponsiveServer.Start ();
+			using (var c = new HttpClient (CreateHandler ())) {
 				c.Timeout = TimeSpan.FromMilliseconds (2000); //Cancel after 2000ms through Timeout property
-				var tr = ConnectIgnoreFailure (() => c.GetAsync ("http://10.255.255.1"), out bool connectionFailed);
-				if (connectionFailed)
-					return;
-
-				try {
-					RunIgnoringNetworkIssues (() => tr.Wait (), out connectionFailed);
-					if (connectionFailed)
-						return;
-
-					Assert.Fail ("SHOULD NOT HAPPEN: Request is expected to cancel");
-				}
-				catch (AggregateException ex)
-				{
-					Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
-				}
+				var ex = Assert.ThrowsExactly<AggregateException> (() => c.GetAsync (server.Uri).Wait ());
+				Assert.IsTrue (ex.InnerExceptions.Any (ie => ie is System.OperationCanceledException), $"Request did not throw cancellation exception; threw: {ex}");
 			}
 		}
 
@@ -242,16 +130,9 @@ namespace Xamarin.Android.NetTests {
 			var redirectedURI = server.OkUri;
 			using (var c = new HttpClient (CreateHandler ())) {
 				c.BaseAddress = server.Uri;
-				var tr = ConnectIgnoreFailure (() => c.GetAsync (requestURI), out bool connectionFailed);
-				if (connectionFailed)
-					return;
-
-				RunIgnoringNetworkIssues (() => tr.Wait (), out connectionFailed);
-				if (connectionFailed)
-					return;
-
-				EnsureSuccessStatusCode (tr.Result);
-				Assert.AreEqual (redirectedURI, tr.Result.RequestMessage.RequestUri, "Invalid redirected URI");
+				var response = c.GetAsync (requestURI).Result;
+				response.EnsureSuccessStatusCode ();
+				Assert.AreEqual (redirectedURI, response.RequestMessage.RequestUri, "Invalid redirected URI");
 			}
 			server.AssertNoUnhandledExceptions ();
 		}
@@ -266,46 +147,11 @@ namespace Xamarin.Android.NetTests {
 				c.BaseAddress = server.Uri;
 				var request = new HttpRequestMessage (HttpMethod.Post, requestURI);
 				request.Content = new StringContent ("{}", Encoding.UTF8, "application/json");
-				var t = ConnectIgnoreFailure (() => c.SendAsync (request), out bool connectionFailed);
-				if (connectionFailed)
-					return;
-
-				HttpResponseMessage response = null;
-				RunIgnoringNetworkIssues (() => response = t.Result, out connectionFailed);
-				if (connectionFailed)
-					return;
-
-				EnsureSuccessStatusCode (response);
+				var response = c.SendAsync (request).Result;
+				response.EnsureSuccessStatusCode ();
 				Assert.AreEqual (redirectedURI, response.RequestMessage.RequestUri, "Invalid redirected URI");
 			}
 			server.AssertNoUnhandledExceptions ();
-		}
-
-		public void EnsureSuccessStatusCode (HttpResponseMessage response)
-		{
-			// These status codes all indicate a temporary network/server failure,
-			// so just ignore the test if we hit them.
-			if (ShouldIgnoreSuccessStatusCode (response.StatusCode)) {
-				Assert.Inconclusive ($"Ignoring network/server failure: {response.StatusCode}");
-				return;
-			}
-
-			response.EnsureSuccessStatusCode ();
-		}
-
-		public bool ShouldIgnoreSuccessStatusCode (HttpStatusCode code)
-		{
-			// These status codes all indicate a temporary network/server failure,
-			// so just ignore the test if we hit them.
-			switch (code) {
-				case HttpStatusCode.InternalServerError:
-				case HttpStatusCode.BadGateway:
-				case HttpStatusCode.ServiceUnavailable:
-				case HttpStatusCode.GatewayTimeout:
-					return true;
-			}
-
-			return false;
 		}
 	}
 }

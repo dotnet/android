@@ -215,7 +215,7 @@
       Condition=" '$(DesignTimeBuild)' != 'true' and '@(ReferencePath->Count())' != '0' and '$(_OuterIntermediateOutputPath)' == '' "
       AfterTargets="Compile"
       DependsOnTargets="$(_GenerateTrimmableTypeMapDependsOn);_GenerateTrimmableTypeMapInputs;_InvalidateTrimmableTypeMapStampIfJavaInterfacesMissing"
-      Inputs="@(ReferencePath);@(PrivateSdkAssemblies);@(FrameworkAssemblies);@(ExtractedManifestDocuments);@(_AndroidTrimmableTypeMapExtraFrameworkAssembly);@(_AndroidTrimmableTypeMapImplementationAssembly);$(IntermediateOutputPath)$(TargetFileName);$(_AndroidManifestAbs);$(_CustomViewMapFile);$(_AndroidBuildPropertiesCache)"
+      Inputs="@(ReferencePath);@(PrivateSdkAssemblies);@(FrameworkAssemblies);@(ExtractedManifestDocuments);@(AndroidManifestOverlay);$(_AndroidLibraryImportsCache);@(_AndroidTrimmableTypeMapExtraFrameworkAssembly);@(_AndroidTrimmableTypeMapImplementationAssembly);$(IntermediateOutputPath)$(TargetFileName);$(_AndroidManifestAbs);$(_CustomViewMapFile);$(_AndroidBuildPropertiesCache)"
       Outputs="$(_TrimmableTypeMapOutputStamp)">
 
     <PropertyGroup>
@@ -267,6 +267,8 @@
         PackageNamingPolicy="$(_TrimmableTypeMapPackageNamingPolicy)"
         ManifestPlaceholders="$(AndroidManifestPlaceholders)"
         ApplicationJavaClass="$(AndroidApplicationJavaClass)"
+        LibraryManifests="@(ExtractedManifestDocuments)"
+        ManifestOverlays="@(AndroidManifestOverlay)"
         ErrorOnCustomJavaObject="$(AndroidErrorOnCustomJavaObject)"
         IncludeBuiltInValueTypeUniverses="$(_AndroidIncludeBuiltInValueTypeUniverses)"
         GeneratedAssembliesListFile="$(_TypeMapAssembliesListFile)"
@@ -580,40 +582,6 @@
 
     <MakeDir Directories="$(_AndroidStampDirectory)" Condition=" !Exists('$(_AndroidStampDirectory)') " />
     <Touch Files="$(_AndroidStampDirectory)_GenerateJavaStubs.stamp" AlwaysCreate="True" />
-  </Target>
-
-  <!--
-    Keep the resource designer assembly on the trimmable type map path.
-
-    Resource ids are resolved via reflection at
-    runtime (Android.Runtime.ResourceIdManager then ResourceDesignerAttribute then Type.GetType /
-    UpdateIdValues), which neither ILLink nor ILC can follow. If the designer assembly is left
-    trimmable it gets removed entirely, and accessing any resource id (e.g. from a reflection-only
-    code path) throws a TypeInitializationException wrapping
-    System.IO.FileNotFoundException: _Microsoft.Android.Resource.Designer at runtime.
-
-    Keep the whole _Microsoft.Android.Resource.Designer assembly. Two things are required on the
-    NativeAOT (ILC) path:
-      * ILC only loads the assemblies passed to it as references; the designer is a compile-time
-        reference but is NOT in @(IlcReference), so add it. Rooting an assembly ILC never loaded
-        fails hard with "Failed to load assembly '_Microsoft.Android.Resource.Designer'".
-      * Root it so ILC/ILLink keep it whole (TrimMode-based rooting can't be used here because
-        _AndroidComputeIlcCompileInputs clears @(_IlcManagedInputAssemblies)).
-
-    Drive both off @(ReferencePath) filtered to the designer: the item is empty when the designer
-    assembly was not generated (e.g. no resources / AndroidGenerateResourceDesigner=false), so we
-    never reference or root a non-existent assembly. @(IlcReference) is ignored by ILLink, so the
-    CoreCLR path just gets the root.
-  -->
-  <Target Name="_RootResourceDesignerForTrimmableTypeMap"
-      Condition=" '$(AndroidUseDesignerAssembly)' == 'True' and '$(PublishTrimmed)' == 'true' "
-      BeforeTargets="PrepareForILLink;WriteIlcRspFileForCompilation">
-    <ItemGroup>
-      <_ResourceDesignerReferenceToRoot Include="@(ReferencePath)"
-          Condition=" '%(Filename)' == '_Microsoft.Android.Resource.Designer' " />
-      <IlcReference Include="@(_ResourceDesignerReferenceToRoot->'%(FullPath)')" />
-      <TrimmerRootAssembly Include="@(_ResourceDesignerReferenceToRoot->'%(Filename)')" />
-    </ItemGroup>
   </Target>
 
   <!-- Imported last: it overrides $(_PreTrimTypeMapAcwMapOutputFile) and

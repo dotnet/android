@@ -54,26 +54,45 @@ namespace Xamarin.Android.Tools
 			Task output = Task.FromResult (true);
 			Task error = Task.FromResult (true);
 			Task exit = WaitForExitAsync (process);
+			var stopReading = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 			using (process) {
 				process.Start ();
-				if (onStarted != null)
-					onStarted (process);
+				try {
+					// Redirected streams without a writer must still be drained so the process cannot block.
+					using (cancellationToken.Register (() => KillProcess (process))) {
+						onStarted?.Invoke (process);
 
-				// If the token is cancelled while we're running, kill the process.
-				// Otherwise once we finish the Task.WhenAll we can remove this registration
-				// as there is no longer any need to Kill the process.
-				//
-				// We wrap `stdout` and `stderr` in syncronized wrappers for safety in case they
-				// end up writing to the same buffer, or they are the same object.
-				// Redirected streams without a writer must still be drained so the process cannot block.
-				using (cancellationToken.Register (() => KillProcess (process))) {
-					if (psi.RedirectStandardOutput)
-						output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null));
+						if (psi.RedirectStandardOutput)
+							output = ReadStreamAsync (process.StandardOutput, TextWriter.Synchronized (stdout ?? TextWriter.Null), stopReading.Task);
 
-					if (psi.RedirectStandardError)
-						error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null));
+						if (psi.RedirectStandardError)
+							error = ReadStreamAsync (process.StandardError, TextWriter.Synchronized (stderr ?? TextWriter.Null), stopReading.Task);
 
-					await Task.WhenAll (new [] { output, error, exit }).ConfigureAwait (false);
+						// Observe a failed reader immediately rather than waiting for the still-running process.
+						var pending = new List<Task> { output, error, exit };
+						while (pending.Count > 0) {
+							var completed = await Task.WhenAny (pending).ConfigureAwait (false);
+							await completed.ConfigureAwait (false);
+							pending.Remove (completed);
+						}
+					}
+				} catch (Exception failure) {
+					try {
+						try {
+							KillProcess (process);
+							await exit.ConfigureAwait (false);
+						} finally {
+							stopReading.SetResult (true);
+						}
+						try {
+							await Task.WhenAll (output, error).ConfigureAwait (false);
+						} catch (Exception streamFailure) when (ReferenceEquals (streamFailure, failure)) {
+							// The original reader failure is rethrown below.
+						}
+					} catch (Exception cleanupFailure) {
+						throw new AggregateException (failure, cleanupFailure);
+					}
+					throw;
 				}
 				// If we invoke 'KillProcess' our output, error and exit tasks will all complete normally.
 				// To protected against passing the user incomplete data we have to call
@@ -99,60 +118,50 @@ namespace Xamarin.Android.Tools
 			return exitDone.Task;
 		}
 
-		static async Task ReadStreamAsync (StreamReader stream, TextWriter destination)
+		static async Task ReadStreamAsync (StreamReader stream, TextWriter destination, Task stopReading)
 		{
-			int read;
-			var buffer = new char [4096];
-			while ((read = await stream.ReadAsync (buffer, 0, buffer.Length).ConfigureAwait (false)) > 0)
-				destination.Write (buffer, 0, read);
+			using (stream) {
+				var buffer = new char [4096];
+				while (!stopReading.IsCompleted) {
+					var readTask = stream.ReadAsync (buffer, 0, buffer.Length);
+					if (!readTask.IsCompleted && await Task.WhenAny (readTask, stopReading).ConfigureAwait (false) == stopReading) {
+						// On netstandard2.0 the read itself cannot be canceled; closing the reader
+						// can fault it later. Don't wait for a descendant to close its pipe.
+						_ = readTask.ContinueWith (t => _ = t.Exception, CancellationToken.None,
+							TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+						break;
+					}
+					int read = await readTask.ConfigureAwait (false);
+					if (read == 0 || stopReading.IsCompleted)
+						break;
+					destination.Write (buffer, 0, read);
+				}
+			}
 		}
 
 		/// <summary>
 		/// Executes an Android Sdk tool and returns a result. The result is based on a function of the command output.
 		/// </summary>
-		public static Task<TResult> ExecuteToolAsync<TResult> (string exe, Func<string, TResult> result, CancellationToken token, Action<Process>? onStarted = null)
+		public static async Task<TResult> ExecuteToolAsync<TResult> (string exe, Func<string, TResult> result, CancellationToken token, Action<Process>? onStarted = null)
 		{
-			var tcs = new TaskCompletionSource<TResult> ();
+			using var log = new StringWriter ();
+			using var error = new StringWriter ();
+			var psi = new ProcessStartInfo (exe) {
+				CreateNoWindow = true,
+				RedirectStandardInput = onStarted != null,
+			};
 
-			var log = new StringWriter ();
-			var error = new StringWriter ();
+			int exitCode = await StartProcess (psi, log, error, token, null, onStarted).ConfigureAwait (false);
+			if (exitCode == 0) {
+#pragma warning disable CS8603 // A null converter has historically returned default(TResult).
+				return result != null ? result (log.ToString ()) : default;
+#pragma warning restore CS8603
+			}
 
-			var psi = new ProcessStartInfo (exe);
-			psi.CreateNoWindow = true;
-			psi.RedirectStandardInput = onStarted != null;
-
-			var processTask = ProcessUtils.StartProcess (psi, log, error, token, null, onStarted);
-			var exeName = Path.GetFileName (exe);
-
-			processTask.ContinueWith (t => {
-				var output = log.ToString ();
-				var errorOutput = error.ToString ();
-				log.Dispose ();
-				error.Dispose ();
-
-				if (t.IsCanceled) {
-					tcs.TrySetCanceled ();
-					return;
-				}
-
-				if (t.IsFaulted) {
-					tcs.TrySetException (t.Exception?.Flatten ()?.InnerException ?? t.Exception!);
-					return;
-				}
-
-				if (t.Result == 0) {
-					tcs.TrySetResult (result != null ? result (output) : default (TResult)!);
-				} else {
-					var errorMessage = !string.IsNullOrEmpty (errorOutput) ? errorOutput : output;
-					errorMessage = string.IsNullOrEmpty (errorMessage)
-						? $"`{exeName}` returned non-zero exit code"
-						: $"{t.Result} : {errorMessage}";
-
-					tcs.TrySetException (new InvalidOperationException (errorMessage));
-				}
-			}, TaskContinuationOptions.ExecuteSynchronously);
-
-			return tcs.Task;
+			var message = error.GetStringBuilder ().Length > 0 ? error.ToString () : log.ToString ();
+			throw new InvalidOperationException (string.IsNullOrEmpty (message)
+				? $"`{Path.GetFileName (exe)}` returned non-zero exit code"
+				: $"{exitCode} : {message}");
 		}
 
 		internal static void Exec (ProcessStartInfo processStartInfo, DataReceivedEventHandler output, bool includeStderr = true)

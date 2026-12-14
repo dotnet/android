@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
+using System.Threading.Tasks;
 
 using Android.OS;
 using Android.Runtime;
@@ -44,14 +45,21 @@ namespace Android.App {
 				d (state);
 				return;
 			}
-			var m = new ManualResetEvent (false);
+			var completion = new TaskCompletionSource<bool> (TaskCreationOptions.RunContinuationsAsynchronously);
 			using (var h = new Handler (looper)) {
-				h.Post (() => {
-					d (state);
-					m.Set ();
-				});
+				if (!h.Post (() => {
+					try {
+						d (state);
+					} catch (Exception ex) {
+						completion.SetException (ex);
+						return;
+					}
+					completion.SetResult (true);
+				})) {
+					throw new InvalidOperationException ("The callback could not be posted to the Android main looper.");
+				}
 			}
-			m.WaitOne ();
+			completion.Task.GetAwaiter ().GetResult ();
 		}
 	}
 }

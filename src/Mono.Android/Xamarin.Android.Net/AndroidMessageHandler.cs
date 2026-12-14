@@ -858,14 +858,6 @@ namespace Xamarin.Android.Net
 		public TimeSpan ReadTimeout { get; set; } = TimeSpan.FromHours (24);
 
 		/// <summary>
-		/// A feature switch that determines whether the message handler should attempt to authenticate the user
-		/// using the NTLM/Negotiate authentication method. Enable the feature by adding
-		/// <c><AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication></c> to your project file.
-		/// </summary>
-		static bool NegotiateAuthenticationIsEnabled =>
-			AppContext.TryGetSwitch ("Xamarin.Android.Net.UseNegotiateAuthentication", out bool isEnabled) && isEnabled;
-
-		/// <summary>
 		/// <para>
 		/// Specifies the connect timeout
 		/// </para>
@@ -937,29 +929,7 @@ namespace Xamarin.Android.Net
 		/// <returns>Task in which the request is executed</returns>
 		/// <param name="request">Request provided by <see cref="System.Net.Http.HttpClient"/></param>
 		/// <param name="cancellationToken">Cancellation token.</param>
-		protected override Task <HttpResponseMessage> SendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
-		{
-			if (NegotiateAuthenticationIsEnabled) {
-				return SendWithNegotiateAuthenticationAsync (request, cancellationToken);
-			}
-
-			return DoSendAsync (request, cancellationToken);
-		}
-
-		async Task <HttpResponseMessage> SendWithNegotiateAuthenticationAsync (HttpRequestMessage request, CancellationToken cancellationToken)
-		{
-			var response = await DoSendAsync (request, cancellationToken).ConfigureAwait (false);
-
-			if (RequestNeedsAuthorization && NegotiateAuthenticationHelper.RequestNeedsNegotiateAuthentication (this, request, out var requestedAuth)) {
-				var authenticatedResponse = await NegotiateAuthenticationHelper.SendWithAuthAsync (this, request, requestedAuth, cancellationToken).ConfigureAwait (false);
-				if (authenticatedResponse != null)
-					return authenticatedResponse;
-			}
-
-			return response;
-		}
-
-		internal async Task <HttpResponseMessage> DoSendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
+		protected override async Task <HttpResponseMessage> SendAsync (HttpRequestMessage request, CancellationToken cancellationToken)
 		{
 			started = true;
 			AssertSelf ();
