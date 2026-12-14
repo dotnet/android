@@ -50,6 +50,39 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[DataRow ("")]
+		[DataRow ("generated")]
+		public void CopyGeneratedJavaResourceClassesUsesProjectDirectory (string destination)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			var subpath = Path.Combine ("com", "example", "R.java");
+			var source = Path.Combine (directory, "source", subpath);
+			Directory.CreateDirectory (Path.GetDirectoryName (source) ?? throw new InvalidOperationException ("Missing source directory."));
+			try {
+				File.WriteAllText (source, "package com.example; public class R {}\n");
+				var task = new CopyGeneratedJavaResourceClasses {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					SourceTopDirectory = "source",
+					DestinationTopDirectory = destination,
+					PrimaryPackageName = "COM.EXAMPLE",
+					ExtraPackages = "com.missing",
+				};
+				Assert.IsTrue (task.Execute ());
+				var expected = Path.Combine (destination == "" ? "source" : destination, subpath);
+				Assert.AreEqual (expected, task.PrimaryJavaResgenFile);
+				var output = Path.Combine (directory, expected);
+				Assert.AreEqual (File.ReadAllText (source), File.ReadAllText (output));
+				File.SetLastWriteTimeUtc (output, new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+				var timestamp = File.GetLastWriteTimeUtc (output);
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (output));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("bin")]
 		[DataRow ("")]
 		public void GetExtraPackagesUsesProjectDirectory (string manifestDirectory)
