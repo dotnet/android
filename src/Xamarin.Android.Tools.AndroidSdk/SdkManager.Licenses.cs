@@ -121,11 +121,12 @@ public partial class SdkManager
 		if (licenseIds is null || !licenseIds.Any ())
 			return;
 
-		if (string.IsNullOrEmpty (AndroidSdkPath))
+		var androidSdkPath = AndroidSdkPath;
+		if (androidSdkPath is null || androidSdkPath.Length == 0)
 			throw new InvalidOperationException ("AndroidSdkPath must be set before accepting individual licenses.");
 
 		// Accept licenses by writing the hash to the licenses directory
-		var licensesDir = Path.Combine (AndroidSdkPath!, "licenses");
+		var licensesDir = Path.Combine (androidSdkPath, "licenses");
 		Directory.CreateDirectory (licensesDir);
 
 		// Get pending licenses to find their hashes
