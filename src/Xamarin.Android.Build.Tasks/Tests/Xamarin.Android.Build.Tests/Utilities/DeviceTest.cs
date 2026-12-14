@@ -155,7 +155,12 @@ namespace Xamarin.Android.Build.Tests
 							DeviceAbi = RunAdbCommand ("shell getprop ro.product.cpu.abilist64").Trim ();
 
 						if (string.IsNullOrEmpty (DeviceAbi))
-							DeviceAbi = (RunAdbCommand ("shell getprop ro.product.cpu.abi") ?? RunAdbCommand ("shell getprop ro.product.cpu.abi2")) ?? "x86_64";
+							DeviceAbi = RunAdbCommand ("shell getprop ro.product.cpu.abi").Trim ();
+
+						if (string.IsNullOrEmpty (DeviceAbi)) {
+							Console.Error.WriteLine ($"Device ABI properties are empty; using host ABI {HostDefaultAbi}.");
+							DeviceAbi = HostDefaultAbi;
+						}
 
 						if (DeviceAbi.Contains (",")) {
 							DeviceAbi = DeviceAbi.Split (',')[0];
