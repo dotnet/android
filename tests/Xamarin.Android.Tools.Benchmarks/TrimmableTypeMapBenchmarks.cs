@@ -13,7 +13,6 @@ using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Toolchains.InProcess.NoEmit;
 using Microsoft.Android.Sdk.TrimmableTypeMap;
-using Microsoft.Android.Tasks;
 
 namespace Xamarin.Android.Tools.Benchmarks;
 
@@ -41,8 +40,7 @@ public class TrimmableTypeMapBenchmarks
 	List<JavaPeerInfo> peers = [];
 	List<JavaPeerInfo> jcwPeers = [];
 	List<TypeMapAssemblyData> models = [];
-	IReadOnlyList<string> registrations = [];
-	Func<IReadOnlyList<string>, string>? writeRegistrations;
+	IReadOnlyList<string>? registrations;
 	delegate bool TypeResolver (string typeName, string assemblyName, out TypeDefinitionHandle handle, out AssemblyIndex? index);
 	JavaPeerScanner? resolutionScanner;
 	TypeResolver? resolveType;
@@ -79,9 +77,6 @@ public class TrimmableTypeMapBenchmarks
 		models = peers.GroupBy (p => p.AssemblyName, StringComparer.Ordinal)
 			.Select (group => assemblyGenerator.CreateModel (group.ToList (), $"_{group.Key}.TypeMap")).ToList ();
 		DisposeAssemblies (result);
-		var method = typeof (GenerateTrimmableTypeMap).GetMethod ("GenerateApplicationRegistrationJava", BindingFlags.Static | BindingFlags.NonPublic)
-			?? throw new MissingMethodException (nameof (GenerateTrimmableTypeMap), "GenerateApplicationRegistrationJava");
-		writeRegistrations = method.CreateDelegate<Func<IReadOnlyList<string>, string>> ();
 		resolutionScanner = new JavaPeerScanner (null, null, frameworkNames, true, collectMarshalMethodsForNonAcw: false);
 		resolutionScanner.Scan (inputs);
 		var resolveMethod = typeof (JavaPeerScanner).GetMethod ("TryResolveType", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -201,7 +196,7 @@ public class TrimmableTypeMapBenchmarks
 
 	[Benchmark]
 	public string ApplicationRegistration () =>
-		(writeRegistrations ?? throw new InvalidOperationException ("Setup has not run.")) (registrations);
+		TrimmableTypeMapGenerator.GenerateApplicationRegistrationJava (registrations ?? throw new InvalidOperationException ("Setup has not run."));
 
 	TrimmableTypeMapResult Execute (bool emit = true) => generator.Execute (
 		inputs, runtimeVersion, frameworkNames,

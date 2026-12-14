@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Text;
 using System.Xml.Linq;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Android.Sdk.TrimmableTypeMap;
@@ -359,7 +358,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				if (!appRegDir.IsNullOrEmpty ()) {
 					Directory.CreateDirectory (appRegDir);
 				}
-				Files.CopyIfStringChanged (GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes), appRegPath);
+				Files.CopyIfStringChanged (TrimmableTypeMapGenerator.GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes), appRegPath);
 				Log.LogDebugMessage ($"Generated ApplicationRegistration.java with {result.ApplicationRegistrationTypes.Count} deferred registration(s).");
 			}
 		} finally {
@@ -659,24 +658,5 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			return version;
 		}
 		throw new ArgumentException ($"Cannot parse TargetFrameworkVersion '{tfv}' as a Version.");
-	}
-
-	static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)
-	{
-		var sb = new StringBuilder ();
-		sb.AppendLine ("package net.dot.android;");
-		sb.AppendLine ();
-		sb.AppendLine ("public class ApplicationRegistration {");
-		sb.AppendLine ();
-		sb.AppendLine ("\tpublic static android.content.Context Context;");
-		sb.AppendLine ();
-		sb.AppendLine ("\tpublic static void registerApplications ()");
-		sb.AppendLine ("\t{");
-		foreach (var javaClassName in registrationTypes) {
-			sb.AppendLine (CultureInfo.InvariantCulture, $"\t\tmono.android.Runtime.registerNatives ({javaClassName}.class);");
-		}
-		sb.AppendLine ("\t}");
-		sb.AppendLine ("}");
-		return sb.ToString ();
 	}
 }

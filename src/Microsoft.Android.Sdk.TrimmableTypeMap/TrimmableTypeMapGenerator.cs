@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using System.Xml.Linq;
 
 namespace Microsoft.Android.Sdk.TrimmableTypeMap;
@@ -113,6 +115,25 @@ public class TrimmableTypeMapGenerator
 			: null;
 
 		return new TrimmableTypeMapResult (generatedAssemblies, generatedJavaSources, allPeers, manifest, appRegTypes);
+	}
+
+	public static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)
+	{
+		var sb = new StringBuilder ();
+		sb.AppendLine ("package net.dot.android;");
+		sb.AppendLine ();
+		sb.AppendLine ("public class ApplicationRegistration {");
+		sb.AppendLine ();
+		sb.AppendLine ("\tpublic static android.content.Context Context;");
+		sb.AppendLine ();
+		sb.AppendLine ("\tpublic static void registerApplications ()");
+		sb.AppendLine ("\t{");
+		foreach (var javaClassName in registrationTypes) {
+			sb.AppendLine (CultureInfo.InvariantCulture, $"\t\tmono.android.Runtime.registerNatives ({javaClassName}.class);");
+		}
+		sb.AppendLine ("\t}");
+		sb.AppendLine ("}");
+		return sb.ToString ();
 	}
 
 	static List<string> GetAssemblyManifestComponentNames (AssemblyManifestInfo assemblyManifestInfo, ManifestConfig? manifestConfig)
