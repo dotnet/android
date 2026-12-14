@@ -243,10 +243,10 @@ public class CollectNativeFilesForArchive : AndroidTask
 					"XA4301",
 					Properties.Resources.XA4301_ABI_Ignoring,
 					string.Join (", ", libs.Where (lib => lib.Abi == null).Select (lib => lib.Path)));
-		libs = libs.Where (lib => lib.Abi != null);
-		libs = libs.Where (lib => supportedAbis.Contains (lib.Abi));
 		foreach (var info in libs) {
-			AddNativeLibrary (files, info.Path, info.Abi!, info.ArchiveFileName, info.Item);
+			if (info.Abi is string abi && supportedAbis.Contains (abi)) {
+				AddNativeLibrary (files, info.Path, abi, info.ArchiveFileName, info.Item);
+			}
 		}
 	}
 

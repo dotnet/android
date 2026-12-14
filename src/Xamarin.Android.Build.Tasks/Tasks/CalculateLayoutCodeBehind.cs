@@ -277,8 +277,8 @@ namespace Xamarin.Android.Tasks
 					mayNeedTypeFixup = !FixUpTypeName (ref managedType);
 
 				int idx = managedType?.IndexOf (',') ?? -1;
-				if (idx >= 0)
-					managedType = managedType!.Substring (0, idx).Trim ();
+				if (managedType != null && idx >= 0)
+					managedType = managedType.Substring (0, idx).Trim ();
 
 				if (mayNeedTypeFixup && managedType != null && (idx = managedType.LastIndexOf ('.')) >= 0) {
 					LogCodedWarning ("XA1005", Properties.Resources.XA1005, id, managedType);
@@ -451,7 +451,7 @@ namespace Xamarin.Android.Tasks
 		string SetNamespace (XPathNavigator nav, XmlNamespaceManager nsmgr, string nsName, string defaultValue)
 		{
 			string nsValue = nav.GetAttribute (nsName, XmlNamespaceUri);
-			if (String.IsNullOrEmpty (nsValue))
+			if (nsValue.IsNullOrEmpty ())
 				nsValue = defaultValue;
 
 			nsmgr.AddNamespace (nsName, nsValue);
@@ -468,7 +468,7 @@ namespace Xamarin.Android.Tasks
 
 			string ns;
 			bool capitalize = false;
-			if (id!.StartsWith ("@id/", StringComparison.Ordinal) || id.StartsWith ("@+id/", StringComparison.Ordinal))
+			if (id.StartsWith ("@id/", StringComparison.Ordinal) || id.StartsWith ("@+id/", StringComparison.Ordinal))
 				ns = "Resource.Id";
 			else if (id.StartsWith ("@android:id/", StringComparison.Ordinal)) {
 				ns = $"{GlobalIdPrefix}Android.Resource.Id";
@@ -540,7 +540,7 @@ namespace Xamarin.Android.Tasks
 		void CopyMetadataIfFound (string name, ITaskItem fromItem, ITaskItem toItem)
 		{
 			string meta = fromItem.GetMetadata (name);
-			if (String.IsNullOrEmpty (meta))
+			if (meta.IsNullOrEmpty ())
 				return;
 			toItem.SetMetadata (name, meta);
 		}
@@ -548,7 +548,7 @@ namespace Xamarin.Android.Tasks
 		void AddLayoutFile (ITaskItem item, ref Dictionary <string, LayoutGroup> layoutsByName)
 		{
 			string filePath = item.ItemSpec;
-			if (String.IsNullOrEmpty (filePath) || !File.Exists(filePath))
+			if (filePath.IsNullOrEmpty () || !File.Exists(filePath))
 				return;
 
 			string groupName = Path.GetFileNameWithoutExtension (filePath);
