@@ -37,8 +37,11 @@ variables:
   value: windows-2022
 - name: WindowsPoolImage1ESPT
   value: 1ESPT-Windows2022
+# Use MAUI-1ESPT-WEST for Linux: it provides 1ESPT-Ubuntu24.04.
+- name: LinuxPool1ESPT
+  value: MAUI-1ESPT-WEST
 - name: LinuxPoolImage1ESPT
-  value: 1ESPT-Ubuntu22.04
+  value: 1ESPT-Ubuntu24.04
 - name: VSEngMicroBuildPool
   value: VSEng-MicroBuildVSStable
 - name: TeamName

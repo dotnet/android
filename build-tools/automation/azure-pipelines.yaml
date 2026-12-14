@@ -455,6 +455,6 @@ extends:
       parameters:
         use1ESTemplate: true
         pool:
-          name: MAUI-1ESPT
+          name: $(LinuxPool1ESPT)
           image: $(LinuxPoolImage1ESPT)
           os: linux

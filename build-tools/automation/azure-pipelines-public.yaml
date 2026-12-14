@@ -52,8 +52,6 @@ resources:
 variables:
 - template: /build-tools/automation/yaml-templates/variables.yaml@self
 # Override pool images for public Microsoft-hosted agents
-- name: LinuxPoolImage
-  value: ubuntu-22.04
 - name: NetCorePublicPoolName
   value: NetCore-Public
 - name: WindowsPoolImageNetCorePublic

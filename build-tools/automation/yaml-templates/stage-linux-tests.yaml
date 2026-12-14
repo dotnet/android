@@ -14,7 +14,7 @@ stages:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
     pool:
-      name: MAUI-1ESPT
+      name: $(LinuxPool1ESPT)
       image: $(LinuxPoolImage1ESPT)
       os: linux
     timeoutInMinutes: 180
@@ -46,7 +46,7 @@ stages:
   - job: linux_tests_smoke_2
     displayName: Linux > Tests > MSBuild 2
     pool:
-      name: MAUI-1ESPT
+      name: $(LinuxPool1ESPT)
       image: $(LinuxPoolImage1ESPT)
       os: linux
     timeoutInMinutes: 180

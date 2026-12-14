@@ -75,8 +75,6 @@ variables:
 # fails with UnsatisfiedLinkError (architecture mismatch).
 - name: HostedMacImage
   value: macOS-15-arm64
-- name: LinuxPoolImage
-  value: ubuntu-22.04
 - name: NetCoreInternalPoolName
   value: NetCore1ESPool-Internal
 - name: WindowsPoolImageNetCoreInternal
