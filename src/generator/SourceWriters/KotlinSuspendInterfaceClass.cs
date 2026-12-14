@@ -59,6 +59,9 @@ namespace generator.SourceWriters
 			for (GenBase type = iface; type != null; type = type.DeclaringType)
 				if (type.Visibility != "public")
 					return false;
+			// Java callable wrappers use erased JNI signatures, not substituted type arguments.
+			if (new [] { iface }.Concat (iface.GetAllDerivedInterfaces ()).Any (i => i.ImplementedInterfaces.Any (name => name.Contains ('<'))))
+				return false;
 			var interfaces = Interfaces (iface, opt).ToList ();
 			// The Java peer declares every instance method; invalid names and Java keywords cannot appear in source.
 			// `ICharSequence` also implements `IEnumerable<char>`, which this class does not.
@@ -107,12 +110,9 @@ namespace generator.SourceWriters
 			var members = new HashSet<string> ();
 			var defaults = new HashSet<string> ();
 			foreach (var i in Interfaces (iface, opt)) {
-				if (opt.SupportDefaultInterfaceMethods) {
-					foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && p.Getter.IsInterfaceDefaultMethod))
-						members.Add (property.AdjustedName);
+				if (opt.SupportDefaultInterfaceMethods)
 					foreach (var method in i.Methods.Where (m => !m.IsStatic && m.IsInterfaceDefaultMethod))
 						defaults.Add (Signature (method, opt));
-				}
 				foreach (var property in i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod)) {
 					if (!members.Add (property.AdjustedName))
 						continue;

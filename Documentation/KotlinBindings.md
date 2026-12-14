@@ -1060,7 +1060,10 @@ the callback copies the array back to Java before the `Task` runs. Interfaces
 with conflicting inherited C# member signatures or explicit-interface metadata
 use the existing interface API instead of an async base class. This also applies
 when a default method implements only one of several inherited C# declarations
-with the same signature.
+with the same signature, or when the interface inherits a parameterized Java
+or Kotlin interface, such as `Callback<String>`. An inherited abstract property
+remains abstract on the async base class even if a derived Kotlin interface
+provides a default getter.
 
 ## Data classes
 
