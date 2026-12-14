@@ -1,8 +1,8 @@
 <Dependencies>
   <ProductDependencies>
-    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.406-servicing.26603.112">
+    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.406-servicing.26609.113">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4b077d74fa90f49a732215f10d2cbfaa81242b7e</Sha>
+      <Sha>e5020da559a956a18b141118eaee559caae75300</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NET.ILLink" Version="10.0.3-servicing.26065.102">
       <Uri>https://github.com/dotnet/dotnet</Uri>
@@ -40,13 +40,13 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="10.0.0-beta.26603.112">
+    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="10.0.0-beta.26609.113">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4b077d74fa90f49a732215f10d2cbfaa81242b7e</Sha>
+      <Sha>e5020da559a956a18b141118eaee559caae75300</Sha>
     </Dependency>
     <Dependency Name="Microsoft.TemplateEngine.Authoring.Tasks" Version="10.0.406">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4b077d74fa90f49a732215f10d2cbfaa81242b7e</Sha>
+      <Sha>e5020da559a956a18b141118eaee559caae75300</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
