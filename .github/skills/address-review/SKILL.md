@@ -57,7 +57,7 @@ Read the full thread and the current code at `path`; an outdated thread can stil
 For each thread, write one line for each question:
 
 - **Relevant?** Yes if the comment finds a real bug, breaks a rule in `.github/copilot-instructions.md` or `.github/skills/code-review/references/`, or is a clear improvement in scope. No if it is wrong, already fixed, out of scope, or conflicts with an earlier decision by the user. Verify the claim in the code; do not trust a reviewer or bot without a check.
-- **Test needed?** Default no. Apply "Adding tests" in `.github/copilot-instructions.md` and `.github/skills/code-review/references/testing-rules.md`. Add a test only if the user asked. A reviewer or bot request for a test is not enough; give the reason in the reply.
+- **Test needed?** Apply "Adding tests" in `.github/copilot-instructions.md` and `.github/skills/code-review/references/testing-rules.md`: check existing coverage, then add or extend a focused test only for changed behavior or a reproduced bug that is not covered. Preserve the required on-device Debug and Release test for changes that alter generated binding code. A reviewer or bot request alone is not enough; explain the coverage gap, or why no test is needed, in the reply.
 
 ## 3. Fix and validate
 

@@ -100,7 +100,7 @@ For each changed file, check against the review rules. Record issues as:
 2. **Safety** — thread safety, resource leaks, security vulnerabilities
 3. **Performance** — O(n²) patterns, unnecessary allocations, missing caches, startup-time regressions
 4. **Trimmer/NativeAOT compatibility** — reflection without `[DynamicallyAccessedMembers]`, `Type.GetType()` misuse
-5. **Tests** — don't ask for new tests; flag new tests that are redundant, low-value, or can fail nondeterministically (timing thresholds, sleeps, shared directories or state, network dependencies, stale logs; see `references/testing-rules.md`)
+5. **Tests** — check existing coverage before requesting a focused test for changed behavior or a reproduced bug; identify the specific uncovered behavior, not just the absence of a new test. Enforce the required on-device Debug and Release test for changes that alter generated binding code. Flag redundant, low-value, or nondeterministic tests (timing thresholds, sleeps, shared directories or state, network dependencies, stale logs; see `references/testing-rules.md`).
 6. **Code duplication** — near-identical methods that should be consolidated
 7. **Consistency** — dedup patterns mixed within the same PR, API return types inconsistent with repo conventions
 8. **Documentation** — misleading comments, undocumented behavioral decisions

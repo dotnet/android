@@ -28,7 +28,7 @@ Read the full diff. Remove the patterns in `.github/skills/code-review/reference
 
 ## 2. Tests
 
-Ask: are any new tests overkill? Apply "Adding tests" in `.github/copilot-instructions.md` and `.github/skills/code-review/references/testing-rules.md`. Remove tests that restate the implementation, duplicate other tests, or slow CI. Keep tests the user asked for. On release branches, remove all new tests unless the user asked for them.
+Ask: are any new tests overkill? Apply "Adding tests" in `.github/copilot-instructions.md` and `.github/skills/code-review/references/testing-rules.md`. Remove tests that restate the implementation, duplicate coverage, or add CI cost when cheaper coverage suffices. Keep focused tests for uncovered changed behavior or reproduced bugs, including required on-device Debug and Release coverage for changes that alter generated binding code. A separate user request is not required for relevant coverage. On release branches, follow the `backport` skill's test rules.
 
 ## 3. Validate
 

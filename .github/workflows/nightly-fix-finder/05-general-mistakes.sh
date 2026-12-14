@@ -36,19 +36,15 @@ Use the focused filesystem scan below as candidate data, not proof of a bug:
 - Prefer the task's existing captured-directory path helper, such as
   `GetFullPath (path)`, while preserving absolute paths and the owning TFM.
   Do not disable yielding or change the process current directory as the fix.
-- When practical, add a deterministic regression that captures directory A,
-  changes the current directory to B before the filesystem operation, and
-  verifies the output remains under A and is available to its consumer.
-  Restore the current directory in `finally`, keep such tests nonparallel,
-  and cover both relative and absolute inputs. The regression must fail before
-  the fix and pass afterward.
 
 Issue #12942 is an example: Aapt2Link used its captured directory for AAPT's
 per-manifest rules, but not for the merged `ProguardRuleOutput` write.
 
 ### How to fix
-Implement the smallest complete fix for the actual bug and add a focused
-regression test when practical.
+Implement the smallest complete fix for the actual bug. Follow Phase 4, step 3
+of the workflow and "Adding tests" in `.github/copilot-instructions.md`: check
+existing coverage before adding or extending a focused test for the reproduced
+bug. Do not add a test merely because code changed.
 
 ### What NOT to flag
 - Formatting, whitespace, or style — not actionable for a fix PR

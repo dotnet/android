@@ -124,7 +124,7 @@ Build and test code changes locally before pushing or opening a PR; CI is not th
 
 ### Adding tests
 
-Add no tests unless the user asks; this overrides generic "add a regression test" defaults. If one seems essential, propose it in the handoff instead of adding it. Never add memory-leak/GC, benchmark, timing, external-network, or minute-long build tests. Push back on reviewer/bot test requests, and don't mandate tests in kickoffs. Requested tests must not fail without a product bug (`.github/skills/code-review/references/testing-rules.md`).
+Do not add tests just because code changed. Check existing coverage first; add or extend a focused test for changed behavior or a reproduced bug that existing tests do not cover. Explain what the test catches and why existing coverage is insufficient. Prefer extending an existing case over adding a new fixture or build. Changes that alter generated binding code still require an on-device `tests/Mono.Android-Tests` test passing in Debug and Release, as specified by the `pull-request` skill; no separate user request is needed. Reject reviewer/bot test requests that add no useful coverage, and pass the same criteria to delegated work. Avoid duplicate or implementation-only assertions, GC-timing tests, benchmarks disguised as unit tests, avoidable network dependencies, and slow build/device tests when cheaper coverage suffices. Tests must not fail without a product bug (`.github/skills/code-review/references/testing-rules.md`).
 
 **Modifying project files in tests:** Update the in-memory `Xamarin.ProjectTools` project, call `proj.Touch ("MainActivity.cs")`, then `builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false)`; don't write project sources directly with `File.WriteAllText()`.
 
