@@ -432,6 +432,8 @@ public class TrimmableTypeMapGenerator
 			EmbedAssemblies = config.EmbedAssemblies,
 			ManifestPlaceholders = config.ManifestPlaceholders,
 			ApplicationJavaClass = config.ApplicationJavaClass,
+			LibraryManifestPaths = config.LibraryManifestPaths ?? [],
+			ManifestOverlayPaths = config.ManifestOverlayPaths ?? [],
 			WarnInvalidPlaceholder = placeholders => logger.LogInvalidManifestPlaceholderWarning (placeholders),
 		};
 

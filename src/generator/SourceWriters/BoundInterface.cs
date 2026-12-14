@@ -80,7 +80,8 @@ namespace generator.SourceWriters
 				return;
 
 			if (!iface.AssemblyQualifiedName.Contains ('/')) {
-				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) || KotlinFlowMethodWrapper.HasExtensions (iface, opt) || JavaOptionalMethodWrapper.HasExtensions (iface, opt))
+				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) ||
+					KotlinFlowMethodWrapper.HasExtensions (iface, opt) || JavaFutureMethodWrapper.HasExtensions (iface, opt) || JavaOptionalMethodWrapper.HasExtensions (iface, opt))
 					post_sibling_types.Add (new InterfaceExtensionsClass (iface, null, opt));
 			}
 
@@ -202,6 +203,9 @@ namespace generator.SourceWriters
 				if (prop.Getter.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
 					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
 
+				if (prop.Getter.IsStatic && JavaFutureMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new JavaFutureMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
+
 				if (prop.Getter.IsAbstract) {
 					var baseProp = iface.BaseSymbol != null ? iface.BaseSymbol.GetPropertyByName (prop.Name, true) : null;
 					if (baseProp != null) {
@@ -255,6 +259,9 @@ namespace generator.SourceWriters
 					Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: iface));
 				if (method.IsStatic && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt));
+
+				if (method.IsStatic && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new JavaFutureMethodWrapper (method, opt, ownerType: iface));
 
 				if (method.IsStatic)
 					foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt))

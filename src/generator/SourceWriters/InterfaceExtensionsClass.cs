@@ -45,6 +45,9 @@ namespace generator.SourceWriters
 				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
 					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, iface.FullName));
 
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new JavaFutureMethodWrapper (method, opt, iface.FullName, ownerType: iface));
+
 				foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt, iface.FullName))
 					Methods.Add (overload);
 			}
@@ -52,6 +55,9 @@ namespace generator.SourceWriters
 			foreach (var prop in iface.Properties.Where (p => !p.Getter.IsStatic)) {
 				if (KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
 					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, iface.FullName, prop, iface));
+
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new JavaFutureMethodWrapper (prop.Getter, opt, iface.FullName, prop, iface));
 			}
 		}
 

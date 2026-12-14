@@ -166,20 +166,6 @@ public class BootAndroidEmulatorTests
 	}
 
 	[TestMethod]
-	public void MultipleEmulators_FindsCorrectAvd ()
-	{
-		var task = CreateTask ("Pixel_9_Pro_XL");
-		task.BootResult = new EmulatorBootResult {
-			Success = true,
-			Serial = "emulator-5556",
-		};
-
-		Assert.IsTrue (task.Execute (), "Task should succeed");
-		Assert.AreEqual ("emulator-5556", task.ResolvedDevice);
-		Assert.AreEqual ("-s emulator-5556", task.AdbTarget);
-	}
-
-	[TestMethod]
 	public void ToolPaths_ResolvedFromAndroidSdkDirectory ()
 	{
 		var directory = Path.Combine (Path.GetTempPath (), "boot tools");

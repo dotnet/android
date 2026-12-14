@@ -179,19 +179,18 @@ not establish that every intended test ran. Normal TRX reporting is unchanged.
 ### Running On-Device Tests with Include/Exclude
 
 If an on-device test uses the MSTest `[TestCategory]` attribute, then those
-tests can be explicitly included or excluded from execution by setting the
-`$(IncludeCategories)` or `$(ExcludeCategories)` MSBuild properties when
-building the test app. These flow to the on-device instrumentation through
-`runtimeconfig.json`.
+tests can be limited to specific categories by setting the
+`$(IncludeCategories)` MSBuild property when building the test app. It flows
+to the on-device instrumentation through `runtimeconfig.json`.
 
-For example, to exclude tests that use the internet (`InetAccess`) category:
+For example, to run only the `Intune` category:
 
     $ export CONFIGURATION=Release
     $ ./dotnet-local.sh build -t:Install -c Release \
-        -p:ExcludeCategories=InetAccess \
+        -p:IncludeCategories=Intune \
         tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
 
-To specify multiple categories, separate each category with a `:` character.
+To specify multiple categories, separate each category with a `,` or `;` character.
 
 ### Isolated JNI reference leak checks
 

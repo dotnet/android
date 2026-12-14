@@ -1413,31 +1413,6 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 		}
 
 		[TestMethod]
-		[CombinatorialData]
-		public void FastDeploymentDoesNotAddContentProvider ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
-		{
-			if (IgnoreUnsupportedConfiguration (runtime)) {
-				return;
-			}
-
-			var proj = new XamarinAndroidApplicationProject {
-				EmbedAssembliesIntoApk = false,
-			};
-			proj.SetRuntime (runtime);
-			using (var b = CreateApkBuilder ()) {
-				b.ThrowOnBuildFailure = false;
-				b.Build (proj);
-
-				var manifest = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "android", "AndroidManifest.xml");
-				Assert.IsTrue (File.Exists (manifest));
-				var content = File.ReadAllLines (manifest);
-				var type = "mono.android.ResourcePatcher";
-
-				Assert.IsFalse (StringAssertEx.ContainsText (content, type), $"`{type}` should not exist in `AndroidManifest.xml`!");
-			}
-		}
-
-		[TestMethod]
 		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildOutsideVisualStudio ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)

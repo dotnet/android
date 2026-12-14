@@ -65,6 +65,11 @@ namespace Xamarin.Android.Tools.Aidl
 				node.AstNode = node.Token.ValueString;
 			};
 
+			NumberLiteral transaction_id = new NumberLiteral ("TransactionId", NumberOptions.IntOnly);
+			transaction_id.AstConfig.NodeCreator = delegate (AstContext ctx, ParseTreeNode node) {
+				node.AstNode = (int?) Convert.ToInt32 (node.Token.Value);
+			};
+
 			KeyTerm keyword_package = Keyword ("package");
 			KeyTerm keyword_import = Keyword ("import");
 			KeyTerm keyword_parcelable = Keyword ("parcelable");
@@ -90,6 +95,7 @@ namespace Xamarin.Android.Tools.Aidl
 			var method_decl = DefaultNonTerminal ("method_decl");
 			var opt_interface_modifier = DefaultNonTerminal ("opt_interface_modifier");
 			var opt_method_modifier = DefaultNonTerminal ("opt_method_modifier");
+			var opt_transaction_id = DefaultNonTerminal ("opt_transaction_id");
 			var argument_decls = DefaultNonTerminal ("argument_declarations");
 			var argument_decl = DefaultNonTerminal ("argument_declaration");
 			var type_name = DefaultNonTerminal ("type_name");
@@ -160,14 +166,22 @@ namespace Xamarin.Android.Tools.Aidl
 			interface_members.Rule = MakeStarRule (interface_members, null, method_decl);
 			interface_members.AstConfig.NodeCreator = CreateArrayCreator<Method> ();
 
-			method_decl.Rule = opt_method_modifier + type_name + identifier + "(" + argument_decls + ")" + ";";
+			method_decl.Rule = opt_method_modifier + type_name + identifier + "(" + argument_decls + ")" + opt_transaction_id + ";";
 			method_decl.AstConfig.NodeCreator = delegate (AstContext ctx, ParseTreeNode node) {
 				ProcessChildren (ctx, node);
 				node.AstNode = new Method (
 					(string) node.ChildNodes [0].AstNode,
 					(TypeName) node.ChildNodes [1].AstNode,
 					(string) node.ChildNodes [2].AstNode,
-					(Argument []) node.ChildNodes [4].AstNode);
+					(Argument []) node.ChildNodes [4].AstNode,
+					(int?) node.ChildNodes [6].AstNode);
+			};
+
+			// For example: `int add (int a, int b) = 2;`
+			opt_transaction_id.Rule = Empty | "=" + transaction_id;
+			opt_transaction_id.AstConfig.NodeCreator = delegate (AstContext ctx, ParseTreeNode node) {
+				ProcessChildren (ctx, node);
+				node.AstNode = node.ChildNodes.Count == 0 ? null : node.ChildNodes [1].AstNode;
 			};
 
 			opt_method_modifier.Rule = Empty | keyword_oneway;

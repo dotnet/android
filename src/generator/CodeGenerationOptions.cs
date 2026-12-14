@@ -47,6 +47,12 @@ namespace MonoDroid.Generation
 
 		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinFlows { get; set; }
+		internal bool UsesKotlinChannels { get; set; }
+
+		// Set when a method that returns a Java future gets an `*Async` wrapper; see JavaFuturesHelper.
+		internal bool UsesListenableFuture { get; set; }
+		internal bool UsesCompletableFuture { get; set; }
+
 		internal bool UsesJavaOptional { get; set; }
 
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
