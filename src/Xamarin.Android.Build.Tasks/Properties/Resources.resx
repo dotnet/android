@@ -1138,6 +1138,10 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <value>This package restores Gradle dependencies but does not include the custom repositories configured by the project. Make sure consumers can resolve these dependencies, for example by setting AndroidGradleRepositoryUrl to a repository that hosts them.</value>
     <comment>AndroidGradleRepositoryUrl is an MSBuild property name and should not be translated.</comment>
   </data>
+  <data name="XAGRDL1006" xml:space="preserve">
+    <value>Could not read NuGet dependencies for target framework '{1}' from '{0}'. Restore the project for this target framework and build again.</value>
+    <comment>{0} - NuGet assets file path; {1} - target framework</comment>
+  </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>
     <comment>The following are literal names and should not be translated: Gradle, '%(CreateAndroidLibrary)', metadata, 'false'

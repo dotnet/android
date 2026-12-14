@@ -1764,6 +1764,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not read NuGet dependencies for target framework &apos;{1}&apos; from &apos;{0}&apos;. Restore the project for this target framework and build again..
+        /// </summary>
+        public static string XAGRDL1006 {
+            get {
+                return ResourceManager.GetString("XAGRDL1006", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Adding reference to Gradle output: &apos;{0}&apos;. The &apos;%(CreateAndroidLibrary)&apos; metadata can be set to &apos;false&apos; to opt out of this behavior..
         /// </summary>
         public static string XAGRDLRefLibraryOutputs {

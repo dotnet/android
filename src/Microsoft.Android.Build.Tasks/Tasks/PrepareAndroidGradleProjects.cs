@@ -74,9 +74,13 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 		var files = new System.Collections.Generic.List<ITaskItem> ();
 		string [] dependencies = [];
 		if (!string.IsNullOrEmpty (ProjectAssetsLockFile) && !string.IsNullOrEmpty (TargetFramework)) {
-			var finder = NuGetPackageVersionFinder.Create (ProjectAssetsLockFile, Log, TaskEnvironment)
-				?? throw new InvalidDataException ($"Could not read NuGet assets file '{ProjectAssetsLockFile}'.");
-			dependencies = finder.GetArtifactsInTargetFramework (TargetFramework, Log)
+			var finder = NuGetPackageVersionFinder.Create (ProjectAssetsLockFile, Log, TaskEnvironment);
+			var artifacts = finder?.GetArtifactsInTargetFramework (TargetFramework, Log);
+			if (artifacts is null) {
+				Log.LogCodedError ("XAGRDL1006", Properties.Resources.XAGRDL1006, ProjectAssetsLockFile, TargetFramework);
+				return false;
+			}
+			dependencies = artifacts
 				.Select (artifact => artifact.VersionedArtifactString).Distinct (StringComparer.Ordinal)
 				.OrderBy (artifact => artifact, StringComparer.Ordinal).ToArray ();
 		}

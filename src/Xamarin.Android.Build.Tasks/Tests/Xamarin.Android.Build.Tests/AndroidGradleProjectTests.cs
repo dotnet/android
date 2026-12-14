@@ -145,8 +145,6 @@ namespace Xamarin.Android.Build.Tests
 				proj.OtherBuildItems.Add (new BuildItem.NoActionResource ("src/vendor/vendor.jar") {
 					BinaryContent = localJar.Build,
 				});
-				proj.SetProperty ("_AGPInitScriptPath", Path.GetFullPath (Path.Combine (Root, "..", "..", "src",
-					"Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts")));
 			}
 			using var builder = CreateApkBuilder ();
 			builder.Verbosity = LoggerVerbosity.Detailed;
@@ -542,6 +540,10 @@ namespace Xamarin.Android.Build.Tests
 				        }
 				        check(collectionArtifacts.all { it.moduleVersion.id.version == "1.4.5" }) {
 				            "Expected androidx.collection artifacts at 1.4.5, found: " + collectionArtifacts.map { it.moduleVersion.id }
+				        }
+				        val compileAnnotation = artifacts.filter { it.moduleVersion.id.group == "androidx.annotation" }
+				        check(compileAnnotation.any { it.moduleVersion.id.name == "annotation-jvm" && it.moduleVersion.id.version == "1.9.1" }) {
+				            "Gradle must resolve both explicit annotation versions normally: " + compileAnnotation.map { it.moduleVersion.id }
 				        }
 				        val runtimeAnnotationArtifacts = configurations.getByName("releaseRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
 				            .filter { it.moduleVersion.id.group == "androidx.annotation" }

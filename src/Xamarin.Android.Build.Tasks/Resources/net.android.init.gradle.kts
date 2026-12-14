@@ -32,27 +32,24 @@ gradle.projectsLoaded {
 	rootProject.allprojects {
 		val target = this
 		fun configureNuGetDependencies() {
-			val defaults = nugetDependencies.map { dependencies.add("compileOnly", it) }
-			val compileOnly = configurations.getByName("compileOnly")
-			val nugetCoordinates = nugetDependencies.flatMap {
-				val parts = it.split(':', limit = 4)
-				val group = parts [0]
-				val module = parts [1]
-				val version = parts [2]
-				listOf("$group:$module:$version", "$group:$module-android:$version", "$group:$module-jvm:$version")
-			}.toSet()
-			configurations.configureEach {
-				val configuration = this
-				resolutionStrategy.eachDependency {
-					// Rewrite only injected defaults on compile classpaths; leave runtime and transitive requests unchanged.
-					if (compileOnly in configuration.hierarchy && "${requested.group}:${requested.name}:${requested.version}" in nugetCoordinates) {
-						configuration.allDependencies.firstOrNull { dependency ->
-							defaults.none { it === dependency } && dependency.group == requested.group &&
-								(dependency.name == requested.name ||
-									dependency.name == "${requested.name}-android" || dependency.name == "${requested.name}-jvm" ||
-									requested.name == "${dependency.name}-android" || requested.name == "${dependency.name}-jvm") &&
-								!dependency.version.isNullOrEmpty()
-						}?.version?.let { useVersion(it) }
+			if (nugetDependencies.isEmpty()) return
+			fun moduleKey(group: String?, name: String) = group to name.removeSuffix("-android").removeSuffix("-jvm")
+			afterEvaluate {
+				val compileOnly = configurations.getByName("compileOnly")
+				configurations.filter { it.isCanBeResolved && compileOnly in it.hierarchy }.forEach { classpath ->
+					val defaults = configurations.dependencyScope("${classpath.name}NetAndroidNuGet").get()
+					classpath.extendsFrom(defaults)
+					defaults.withDependencies {
+						// Omit the NuGet default for this classpath without changing any Gradle requests.
+						val declared = classpath.hierarchy.filter { it !== defaults }
+							.flatMap { it.dependencies.filterIsInstance<ExternalModuleDependency>() }
+							.map { moduleKey(it.group, it.name) }.toSet()
+						nugetDependencies.forEach { coordinate ->
+							val parts = coordinate.split(':', limit = 3)
+							if (moduleKey(parts[0], parts[1]) !in declared) {
+								add(target.dependencies.create(coordinate))
+							}
+						}
 					}
 				}
 			}

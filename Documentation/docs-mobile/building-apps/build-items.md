@@ -240,9 +240,15 @@ NuGet packages, including transitive packages, are added to Gradle as
 `compileOnly` dependencies. Kotlin and Java sources can use these libraries
 without repeating their coordinates in `build.gradle.kts`. The .NET build
 packages the libraries from NuGet; Gradle does not package a second copy.
-Explicit Gradle dependency versions take precedence over the NuGet defaults
-on the compilation classpath, including per-variant declarations. Gradle
-uses the project's configured Maven repositories to resolve dependencies.
+Each Android module can use these libraries. Its configured Maven repositories
+must provide the artifacts. An explicit Gradle dependency replaces the matching
+NuGet default on that variant's compilation classpath. Gradle still resolves
+conflicts among the remaining dependencies as usual.
+
+If the Kotlin compiler can't read metadata from the NuGet-provided
+`kotlin-stdlib`, declare a compiler-compatible version with
+`compileOnly("org.jetbrains.kotlin:kotlin-stdlib:<version>")` in
+`build.gradle.kts`. This does not change the version packaged by .NET.
 
 ## AndroidJavaLibrary
 

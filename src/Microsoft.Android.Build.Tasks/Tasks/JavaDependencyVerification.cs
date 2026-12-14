@@ -394,7 +394,7 @@ public partial class NuGetPackageVersionFinder
 		if (lockFile.TryGetProperty ("targets", out var targets)) {
 			foreach (var target in targets.EnumerateObject ())
 				target_libraries.Add (target.Name, target.Value.EnumerateObject ()
-					.Where (entry => entry.Value.GetProperty ("type").GetString () == "package")
+					.Where (entry => entry.Value.TryGetProperty ("type", out var type) && type.GetString () == "package")
 					.Select (entry => entry.Name).ToArray ());
 		}
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
@@ -475,14 +475,18 @@ public partial class NuGetPackageVersionFinder
 		return artifacts;
 	}
 
-	public List<Artifact> GetArtifactsInTargetFramework (string targetFramework, TaskLoggingHelper log)
+	internal List<Artifact>? GetArtifactsInTargetFramework (string targetFramework, TaskLoggingHelper log)
 	{
 		if (!target_libraries.TryGetValue (targetFramework, out var packages))
-			throw new InvalidDataException ($"Missing target '{targetFramework}' in NuGet assets file.");
+			return null;
 
 		var artifacts = new List<Artifact> ();
 		foreach (var package in packages) {
 			var separator = package.LastIndexOf ('/');
+			if (separator <= 0 || separator == package.Length - 1) {
+				log.LogMessage ("Invalid NuGet target package '{0}' in assets file.", package);
+				return null;
+			}
 			artifacts.AddRange (GetArtifactsInNugetPackage (package.Substring (0, separator), package.Substring (separator + 1), log));
 		}
 		return artifacts;
