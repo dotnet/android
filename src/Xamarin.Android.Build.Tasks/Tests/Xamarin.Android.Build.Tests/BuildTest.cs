@@ -2253,6 +2253,7 @@ public class ToolbarEx {
 
 			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
+				UseSdkDefaultRuntimeIdentifiers = true,
 				Imports = {
 					new Import (() => "MockPrimaryCpuAbi.targets") {
 						TextContent = () =>
