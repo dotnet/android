@@ -187,7 +187,6 @@ namespace Xamarin.Android.RuntimeTests {
 
 		[TestMethod]
 		[TestCategory ("NativeAOTIgnore")] // NativeAOT has very limited stack traces
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
 		public void InnerExceptionIsSet ()
 		{
 			var ex = CreateThrownException ();
@@ -232,8 +231,8 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
-		[RequiresUnreferencedCode ("Tests trimming unsafe features")]
-		void CompareStackTraces (Exception ex, Java.Lang.Throwable throwable)
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test compares managed and Java stack traces for a known, rooted method.")]
+		static void CompareStackTraces (Exception ex, Java.Lang.Throwable throwable)
 		{
 			var managedTrace = new StackTrace (ex, fNeedFileInfo: true);
 			StackFrame[] managedFrames = managedTrace.GetFrames ();
