@@ -107,8 +107,12 @@ namespace generator.SourceWriters
 			Parameters.Add (new MethodParameterWriter ("jnienv", TypeReferenceWriter.IntPtr));
 			Parameters.Add (new MethodParameterWriter ("native__this", TypeReferenceWriter.IntPtr));
 
-			foreach (var p in method.Parameters)
-				Parameters.Add (new MethodParameterWriter (options.GetSafeIdentifier (p.UnsafeNativeName), new TypeReferenceWriter (p.NativeType)));
+			// Positional names keep Java parameters from colliding with inline boundary locals.
+			for (int i = 0; i < method.Parameters.Count; i++) {
+				var p = method.Parameters [i];
+				var name = UsesInlineMarshalBoundary ? $"arg{i}" : options.GetSafeIdentifier (p.UnsafeNativeName);
+				Parameters.Add (new MethodParameterWriter (name, new TypeReferenceWriter (p.NativeType)));
+			}
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (type, options) &&
 				!Attributes.OfType<ObsoleteAttr> ().Any () &&
@@ -149,7 +153,7 @@ namespace generator.SourceWriters
 		// Mirrors JniMarshal.SafeInvokeAction/SafeInvokeFunc.
 		void WriteInlineMarshalBoundary (CodeWriter writer)
 		{
-			var arguments = string.Join ("", method.Parameters.Select (p => $", {opt.GetSafeIdentifier (p.UnsafeNativeName)}"));
+			var arguments = string.Join ("", Parameters.Skip (2).Select (p => $", {p.Name}"));
 			var target = kind == UnmanagedCallbackKind.Legacy ? target_name : declaring_type + "." + target_name;
 			var call = $"{target} (jnienv, native__this{arguments});";
 

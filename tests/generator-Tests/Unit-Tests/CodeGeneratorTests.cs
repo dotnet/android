@@ -344,7 +344,9 @@ namespace generatortests
 		{
 			// JniMarshal.SafeInvoke* helpers accept at most 16 Java parameters.
 			const int parameterCount = 17;
-			var parameters = string.Concat (Enumerable.Range (0, parameterCount).Select (i => $"<parameter name='p{i}' type='int' jni-type='I' />"));
+			string[] boundaryLocalNames = ["__envp", "__r", "__e"];
+			var parameterNames = boundaryLocalNames.Concat (Enumerable.Range (boundaryLocalNames.Length, parameterCount - boundaryLocalNames.Length).Select (i => $"p{i}"));
+			var parameters = string.Concat (parameterNames.Select (name => $"<parameter name='{name}' type='int' jni-type='I' />"));
 			var jniParameters = new string ('I', parameterCount);
 			var xml = $$"""
 				<api>
