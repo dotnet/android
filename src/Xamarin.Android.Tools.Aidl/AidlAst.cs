@@ -50,16 +50,19 @@ namespace Xamarin.Android.Tools.Aidl
 
 	public class Method
 	{
-		public Method (string modifier, TypeName returnType, string name, Argument [] args)
+		public Method (string modifier, TypeName returnType, string name, Argument [] args, int? transactionId = null)
 		{
 			Modifier = modifier;
 			ReturnType = returnType;
 			JavaName = name;
 			Name = Util.ToPascalCase (name);
 			Arguments = args ?? Array.Empty<Argument> ();
+			TransactionId = transactionId;
 		}
 
 		public string Modifier { get; private set; }
+		// The user-defined ID from `method (...) = ID;`. The transaction code is FirstCallTransaction + ID.
+		public int? TransactionId { get; private set; }
 		public TypeName ReturnType { get; private set; }
 		public string JavaName { get; private set; }
 		public string Name { get; private set; }

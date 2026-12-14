@@ -82,6 +82,8 @@ Reference official Android documentation where helpful:
 
 **API Bindings:** Use `[Register]` attributes, follow `Android.*` namespace patterns.
 
+**Numeric constants:** Avoid unexplained numeric literals for limits, protocol values, offsets, and counts. Use named constants and derive related values from them; link to the source when a value comes from an external API or specification.
+
 **Native Code:** Use CMake, handle multiple ABIs (arm64-v8a, armeabi-v7a, x86_64, x86).
 
 ## Unsafe C# and Memory Safety
