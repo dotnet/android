@@ -140,6 +140,25 @@ Optional metadata (note that if any metadata is set, `visible` is assumed to be 
 - **obsolete** - A string describing the reason for this member being `[Obsolete ("reason")]`
 - **readonly** - Whether to generate the property with a `private set`; defaults to `false`
 
+## Emit the attribute in `AndroidManifest.xml`
+
+A surfaced attribute is only useful if the manifest generator writes it. The trimmable manifest
+generator in `src/Microsoft.Android.Sdk.TrimmableTypeMap` maps each property by hand
+(`PropertyMapper.cs`, `ComponentElementBuilder.cs` and `AssemblyLevelElementBuilder.cs`), so add
+the new property there too.
+
+`TrimmableTypeMapManifestAttributeParityTests` in
+`src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests` reads `metadata.xml`
+and the generated `*Attribute.cs` files, sets every surfaced property, and fails for each
+`android:` attribute that the generator does not emit. Run it after you surface an attribute or
+bind a new type:
+
+```dotnetcli
+dotnet test --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj --filter "FullyQualifiedName~TrimmableTypeMapManifestAttributeParityTests"
+```
+
+When you bind a new type, also tell the test where the attribute is applied (`GetOwner`).
+
 # Examples
 
 Running the `GenerateManifestAttributes` target emits a message such as:
