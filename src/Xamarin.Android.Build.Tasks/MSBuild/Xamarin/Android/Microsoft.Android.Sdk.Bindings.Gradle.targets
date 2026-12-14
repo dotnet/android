@@ -231,7 +231,7 @@ in the project directory is an AndroidGradleProject by default.
   <PropertyGroup>
     <_AndroidGradleResultsListFile>$(IntermediateOutputPath)gradle\gradle.results.files</_AndroidGradleResultsListFile>
     <_AndroidGradleResolveOutputsDependsOn>_CalculateAndroidGradleProjectOutputPath;_ResolveAndroidGradleProjectReferenceOutputs;_MavenRestore</_AndroidGradleResolveOutputsDependsOn>
-    <_AndroidGradleResolveOutputsDependsOn Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' ">_CalculateAndroidGradleProjectOutputPath;_AndroidPrepareGradleProjects;_ResolveAndroidGradleProjectReferenceOutputs</_AndroidGradleResolveOutputsDependsOn>
+    <_AndroidGradleResolveOutputsDependsOn Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' ">_CalculateAndroidGradleProjectOutputPath;_ResolveAndroidGradleProjectReferenceOutputs</_AndroidGradleResolveOutputsDependsOn>
     <_AndroidGradleProjectReferenceOutputsDependsOn>_BuildAndroidGradleProjects</_AndroidGradleProjectReferenceOutputsDependsOn>
     <_AndroidGradleProjectReferenceOutputsDependsOn Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' ">_ResolveAndroidGradleOutputs</_AndroidGradleProjectReferenceOutputsDependsOn>
   </PropertyGroup>
@@ -294,7 +294,7 @@ in the project directory is an AndroidGradleProject by default.
       Condition=" '@(ProjectReference->Count())' != '0' ">
     <ItemGroup>
       <_AndroidGradleProjectReference Include="@(_MSBuildProjectReferenceExistent)"
-          Condition=" '%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' " />
+          Condition=" '%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' And '%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false' " />
     </ItemGroup>
     <MSBuild
         Condition=" '@(_AndroidGradleProjectReference->Count())' != '0' "

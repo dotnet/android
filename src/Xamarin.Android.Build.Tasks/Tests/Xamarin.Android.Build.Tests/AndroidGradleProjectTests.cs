@@ -429,8 +429,9 @@ namespace Xamarin.Android.Build.Tests
 				"A package-provided Gradle project must not suppress auto-import of the consumer's build file.");
 
 			var projectReferenceApp = new XamarinAndroidApplicationProject { ProjectName = "GradleProjectReferenceConsumer" };
-			projectReferenceApp.References.Add (new BuildItem.ProjectReference (
-				@"..\GradleBinding\GradleBinding.csproj", library.ProjectName, library.ProjectGuid));
+			var gradleReference = new BuildItem.ProjectReference (
+				@"..\GradleBinding\GradleBinding.csproj", library.ProjectName, library.ProjectGuid);
+			projectReferenceApp.References.Add (gradleReference);
 			projectReferenceApp.OtherBuildItems.Add (new BuildItem.NoActionResource ("consumer.pom") {
 				TextContent = () => """
 					<project>
@@ -448,20 +449,21 @@ namespace Xamarin.Android.Build.Tests
 					</project>
 					""",
 			});
-			projectReferenceApp.OtherBuildItems.Add (new BuildItem ("AndroidLibrary", "consumer.jar") {
+			var consumerJar = new BuildItem ("AndroidLibrary", "consumer.jar") {
 				TestResourceFileName = "gson-2.7.jar",
 				Metadata = {
 					{ "Manifest", "consumer.pom" },
 					{ "Bind", "false" },
 				},
-			});
+			};
+			projectReferenceApp.OtherBuildItems.Add (consumerJar);
 			projectReferenceApp.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
 			using var projectReferenceBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, projectReferenceApp.ProjectName));
 			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp), "A project reference must restore the library's Maven payload.");
 			string projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath));
 
-			File.WriteAllText (Path.Combine (directory, "build.gradle"), "this is not valid Gradle");
+			projectReferenceBuilder.Verbosity = LoggerVerbosity.Detailed;
 			projectReferenceBuilder.BuildLogFile = "project-reference-no-dependencies.log";
 			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp, doNotCleanupOnUpdate: true,
 				parameters: ["BuildProjectReferences=false"]), "Existing Gradle outputs must be forwarded without building references.");
@@ -471,6 +473,20 @@ namespace Xamarin.Android.Build.Tests
 			projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath),
 				"Existing Gradle results must still be forwarded when reference builds are disabled.");
+
+			projectReferenceBuilder.BuildLogFile = "project-reference-after-no-dependencies.log";
+			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp, doNotCleanupOnUpdate: true, saveProject: false));
+			string normalBuildLog = File.ReadAllText (Path.Combine (Root, projectReferenceBuilder.ProjectDirectory, projectReferenceBuilder.BuildLogFile));
+			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", normalBuildLog,
+				"Forwarding existing results must not invalidate an unchanged Gradle project.");
+
+			gradleReference.Metadata ["ReferenceOutputAssembly"] = "false";
+			projectReferenceApp.OtherBuildItems.Remove (consumerJar);
+			projectReferenceBuilder.BuildLogFile = "project-reference-build-order-only.log";
+			Assert.IsTrue (projectReferenceBuilder.Build (projectReferenceApp, doNotCleanupOnUpdate: true));
+			projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsFalse (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath),
+				"A build-order-only reference must not forward Gradle dependencies.");
 		}
 
 		[TestMethod]
