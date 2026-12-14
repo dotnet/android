@@ -473,7 +473,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		}
 
 		public override ConstantPoolItemType Type {
-			get { return ConstantPoolItemType.InvokeDynamic; }
+			get { return ConstantPoolItemType.Dynamic; }
 		}
 	}
 
@@ -533,7 +533,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		}
 
 		public override ConstantPoolItemType Type {
-			get { return ConstantPoolItemType.Module; }
+			get { return ConstantPoolItemType.Package; }
 		}
 
 		public ConstantPoolUtf8Item Name {
