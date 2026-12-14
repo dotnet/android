@@ -1511,6 +1511,9 @@ architectures:
 </PropertyGroup>
 ```
 
+In .NET 12 and later, `dotnet publish -r android-arm64` packages only
+`android-arm64`, even when the project file lists multiple `RuntimeIdentifiers`.
+
 ## AndroidTlsProvider
 
 This property is obsolete and should not be used.

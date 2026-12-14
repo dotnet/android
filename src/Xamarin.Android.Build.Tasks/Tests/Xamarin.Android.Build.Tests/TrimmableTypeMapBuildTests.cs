@@ -1169,13 +1169,15 @@ namespace Xamarin.Android.Build.Tests {
 
 			Assert.IsTrue (
 				builder.Build (proj, doNotCleanupOnUpdate: true, parameters: ["RuntimeIdentifier=android-arm64"], saveProject: false),
-				"Build with conflicting global RID properties should have succeeded.");
-			var conflictingReferenceImplementations = builder.Output.GetIntermediaryPath (
+				"Build with a global RuntimeIdentifier should have succeeded.");
+			var explicitRidReferenceImplementations = builder.Output.GetIntermediaryPath (
 				Path.Combine ("android-arm64", "typemap", "reference-implementation-assemblies.txt"));
-			Assert.IsTrue (File.Exists (conflictingReferenceImplementations));
-			referenceImplementationPaths = File.ReadAllLines (conflictingReferenceImplementations);
-			Assert.IsTrue (referenceImplementationPaths.Any (path => path.Contains ("android-x64", StringComparison.OrdinalIgnoreCase)),
-				"RuntimeIdentifiers should take precedence over RuntimeIdentifier, matching the packaging RID set.");
+			Assert.IsTrue (File.Exists (explicitRidReferenceImplementations));
+			referenceImplementationPaths = File.ReadAllLines (explicitRidReferenceImplementations);
+			Assert.IsTrue (referenceImplementationPaths.Any (path => path.Contains ("android-arm64", StringComparison.OrdinalIgnoreCase)),
+				"The trimmable typemap should resolve package implementations for android-arm64.");
+			Assert.IsFalse (referenceImplementationPaths.Any (path => path.Contains ("android-x64", StringComparison.OrdinalIgnoreCase)),
+				"A global RuntimeIdentifier should override the project RID list for the typemap, matching the packaging RID set.");
 			Assert.IsTrue (File.Exists (frameworkImplementations));
 			Assert.IsTrue (File.Exists (referenceImplementations));
 		}
