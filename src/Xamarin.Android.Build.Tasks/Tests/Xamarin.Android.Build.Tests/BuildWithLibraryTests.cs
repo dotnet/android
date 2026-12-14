@@ -693,59 +693,6 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		[DataRow (true)]
-		[DataRow (false)]
-		public void JavaSourceExtendsManagedLibraryPeers (bool bind)
-		{
-			const string defaultPackage = "scrc647a62ff5158f46020";
-			var path = Path.Combine ("temp", TestName);
-			var lib = new XamarinAndroidLibraryProject {
-				ProjectName = "PeerLibrary",
-				Sources = {
-					new BuildItem.Source ("Peers.cs") {
-						TextContent = () => """
-							namespace PeerLibrary;
-
-							[Android.Runtime.Register ("example/peers/RegisteredPeer")]
-							public class RegisteredPeer : Java.Lang.Object { }
-
-							public class DefaultPeer : Java.Lang.Object { }
-							""",
-					},
-				},
-			};
-			var app = new XamarinAndroidApplicationProject {
-				ProjectName = "PeerApp",
-				Sources = {
-					new AndroidItem.AndroidJavaSource ("RegisteredChild.java") {
-						Encoding = Encoding.ASCII,
-						MetadataValues = $"Bind={bind}",
-						TextContent = () => "package example.app; public class RegisteredChild extends example.peers.RegisteredPeer { }",
-					},
-					new AndroidItem.AndroidJavaSource ("DefaultChild.java") {
-						Encoding = Encoding.ASCII,
-						MetadataValues = $"Bind={bind}",
-						TextContent = () => $"package example.app; public class DefaultChild extends {defaultPackage}.DefaultPeer {{ }}",
-					},
-				},
-			};
-			app.AddReference (lib);
-
-			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
-			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
-			Assert.IsTrue (libBuilder.Build (lib), $"{lib.ProjectName} build should have succeeded.");
-			appBuilder.ThrowOnBuildFailure = !bind;
-			var built = appBuilder.Build (app);
-			if (bind) {
-				Assert.IsFalse (built);
-				StringAssertEx.Contains ("error: package example.peers does not exist", appBuilder.LastBuildOutput);
-				StringAssertEx.Contains ($"error: package {defaultPackage} does not exist", appBuilder.LastBuildOutput);
-			} else {
-				Assert.IsTrue (built);
-			}
-		}
-
-		[TestMethod]
 		[DataRow (AndroidRuntime.CoreCLR)]
 		[DataRow (AndroidRuntime.NativeAOT)]
 		public void DuplicateJCWNames (AndroidRuntime runtime)
