@@ -278,6 +278,8 @@ in the project directory is an AndroidGradleProject by default.
         Overwrite="true" WriteOnlyWhenDifferent="true"
         Condition=" '@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)') " />
     <ItemGroup>
+      <_AndroidGradleResultsListFiles Remove="@(_AndroidGradleResultsListFiles)" />
+      <_AndroidGradleResultsListFiles Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <_AndroidGradleResultsFile Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <FileWrites Include="@(_AndroidGradleResultsFile)" />
       <None Include="@(_AndroidGradleProjectAppOutputs)" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
