@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using MonoDroid.Generation;
 using MonoDroid.Utils;
 using Xamarin.SourceWriter;
@@ -158,12 +159,39 @@ namespace generator.SourceWriters
 			// A value class struct has a `Value` field.
 			if (receiver.IsKotlinInlineClass)
 				return name == "Value";
+			var projectedType = GetProjectedType (receiver.Symbol);
+			if (projectedType != null && HasPublicInstanceMember (projectedType, name))
+				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
 				if (gen.ContainsName (name) || gen.Fields.Any (f => f.Name == name) || gen.GetAllImplementedInterfaces ().Any (i => i.ContainsName (name)))
 					return true;
 			return false;
 		}
+
+		static Type GetProjectedType (ISymbol symbol)
+		{
+			if (symbol is StringSymbol)
+				return typeof (string);
+			if (symbol is ArraySymbol)
+				return typeof (Array);
+			if (symbol is not CollectionSymbol collection)
+				return null;
+			var name = collection.FullName;
+			return name switch {
+				"System.Collections.IList" => typeof (System.Collections.IList),
+				"System.Collections.ICollection" => typeof (System.Collections.ICollection),
+				"System.Collections.IDictionary" => typeof (System.Collections.IDictionary),
+				_ when name.StartsWith ("System.Collections.Generic.IList<", StringComparison.Ordinal) => typeof (IList<>),
+				_ when name.StartsWith ("System.Collections.Generic.ICollection<", StringComparison.Ordinal) => typeof (ICollection<>),
+				_ when name.StartsWith ("System.Collections.Generic.IDictionary<", StringComparison.Ordinal) => typeof (IDictionary<,>),
+				_ => null,
+			};
+		}
+
+		static bool HasPublicInstanceMember (Type type, string name) =>
+			type.GetMember (name, BindingFlags.Instance | BindingFlags.Public).Length > 0 ||
+			type.GetInterfaces ().Any (i => i.GetMember (name, BindingFlags.Instance | BindingFlags.Public).Length > 0);
 
 		public override void WriteMembers (CodeWriter writer)
 		{

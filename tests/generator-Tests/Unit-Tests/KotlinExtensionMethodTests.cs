@@ -134,6 +134,13 @@ namespace generatortests
 			Assert.Contains ("extension (Xat.Bytecode.Tests.MyColor obj) {", output);
 			Assert.Contains ("extension (uint obj) {", output);
 
+			// Projected CLR members hide extension properties, so keep the accessors as extension methods.
+			Assert.DoesNotContain ("public int Length {", output);
+			Assert.DoesNotContain ("public int Count {", output);
+			Assert.Contains ("public static int GetLength (this string? obj)", output);
+			Assert.Contains ("public static int GetLength (this string[] obj)", output);
+			Assert.Contains ("public static int GetCount (this System.Collections.Generic.IList<string> obj)", output);
+
 			// The `Count ()` extension method and the `Shadowed` member keep their names; a generic receiver keeps only the methods.
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetCount", output);
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetShadowed", output);
@@ -159,6 +166,15 @@ namespace generatortests
 						ExtensionPropertiesKt.SetLabel (target, ExtensionPropertiesKt.GetLabel (target));
 						target.GetCount ();
 					}
+				}
+
+				public class ProjectedMemberExtensionCalls {
+					public int ReadStringLength (string? value) => value.Length;
+					public int ReadArrayLength (string[] value) => value.Length;
+					public int ReadListCount (System.Collections.Generic.IList<string> value) => value.Count;
+					public int ReadStringLengthExtension (string? value) => value.GetLength ();
+					public int ReadArrayLengthExtension (string[] value) => value.GetLength ();
+					public int ReadListCountExtension (System.Collections.Generic.IList<string> value) => value.GetCount ();
 				}
 				""", "Xat.Bytecode.Tests");
 		}

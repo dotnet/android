@@ -39,6 +39,12 @@ var UInt.unsignedText: String
     set(value) {}
 val <T> List<T>.second: T
     get() = this[1]
+val String?.length: Int
+    get() = this?.length ?: 0
+val Array<String>.length: Int
+    get() = size
+val List<String>.count: Int
+    get() = size
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER")
 val PropertyTarget.shadowed: Int
     get() = 2
