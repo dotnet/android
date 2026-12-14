@@ -3,13 +3,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 //
 // Adapted from https://github.com/dotnet/msbuild/blob/main/src/Tasks/DownloadFile.cs
-// and https://github.com/dotnet/msbuild/pull/15800. Remove this task once the
-// pinned SDK includes DownloadFile.InactivityTimeout.
+// and https://github.com/dotnet/msbuild/pull/15800.
 
 using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
@@ -20,6 +20,9 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 	[MSBuildMultiThreadableTask]
 	public sealed class DownloadFileWithInactivityTimeout : MultithreadedAndroidTask, ICancelableTask
 	{
+		const int MaxAttempts = 5;
+		const int DefaultTimeoutMilliseconds = 100_000;
+
 		readonly CancellationTokenSource cancellation = new ();
 
 		public override string TaskPrefix => "DownloadFile";
@@ -33,13 +36,10 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 		[Required]
 		public string DestinationFileName { get; set; } = "";
 
-		public int Retries { get; set; }
-
-		public int RetryDelayMilliseconds { get; set; } = 5000;
-
-		public int Timeout { get; set; } = 100_000;
-
-		public int InactivityTimeout { get; set; }
+		public int RetryBackoffMilliseconds { get; set; } = 30_000;
+		public int HeaderTimeoutMilliseconds { get; set; } = DefaultTimeoutMilliseconds;
+		public int InactivityTimeoutMilliseconds { get; set; } = DefaultTimeoutMilliseconds;
+		public int AttemptTimeoutMilliseconds { get; set; } = 15 * 60 * 1000;
 
 		public void Cancel () => cancellation.Cancel ();
 
@@ -49,6 +49,8 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			engine?.Yield ();
 			try {
 				return DownloadWithRetriesAsync ().GetAwaiter ().GetResult ();
+			} catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+				return false;
 			} finally {
 				engine?.Reacquire ();
 			}
@@ -56,56 +58,87 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 
 		async System.Threading.Tasks.Task<bool> DownloadWithRetriesAsync ()
 		{
-			var uri = new Uri (SourceUrl, UriKind.Absolute);
 			AbsolutePath destination = TaskEnvironment.GetAbsolutePath (Path.Combine (DestinationFolder, DestinationFileName));
+			if (!Uri.TryCreate (SourceUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) {
+				Log.LogCodedError ("XA6100", Properties.Resources.XA6100, "<invalid endpoint>", destination, "Expected an absolute HTTP or HTTPS URL.");
+				return false;
+			}
+			if (HeaderTimeoutMilliseconds <= 0 || InactivityTimeoutMilliseconds <= 0 || AttemptTimeoutMilliseconds <= 0 ||
+				RetryBackoffMilliseconds is < 0 or > int.MaxValue / (MaxAttempts - 1)) {
+				Log.LogCodedError ("XA6100", Properties.Resources.XA6100, GetEndpoint (uri), destination, "Invalid download timeout or retry delay.");
+				return false;
+			}
+
+			using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds (HeaderTimeoutMilliseconds) };
 			var token = cancellation.Token;
 
-			for (int attempt = 0; ; attempt++) {
-				try {
-					await DownloadAsync (uri, destination, token).ConfigureAwait (false);
+			for (int attempt = 1; ; attempt++) {
+				var failure = await TryDownloadAsync (client, uri, destination, token).ConfigureAwait (false);
+				if (failure is null) {
 					return true;
-				} catch (OperationCanceledException) when (token.IsCancellationRequested) {
-					return false;
-				} catch (Exception e) when (e is HttpRequestException or IOException or TimeoutException or OperationCanceledException) {
-					if (!IsRetriable (e) || attempt >= Retries) {
-						Log.LogDebugMessage ("{0}", e);
-						Log.LogCodedError ("XA6100", Properties.Resources.XA6100, SourceUrl, destination, e.Message);
-						return false;
-					}
-					Log.LogMessage (MessageImportance.High, "Download failed: {0}. Retrying '{1}' in {2} ms (retry {3} of {4}).",
-						e.Message, SourceUrl, RetryDelayMilliseconds, attempt + 1, Retries);
-					try {
-						await Task.Delay (RetryDelayMilliseconds, token).ConfigureAwait (false);
-					} catch (OperationCanceledException) when (token.IsCancellationRequested) {
-						return false;
-					}
 				}
+				var (endpoint, error, retry) = failure.Value;
+				if (!retry || attempt == MaxAttempts) {
+					Log.LogCodedError ("XA6100", Properties.Resources.XA6100, endpoint, destination, error);
+					return false;
+				}
+
+				int delay = RetryBackoffMilliseconds * attempt;
+				Log.LogMessage (MessageImportance.High, "Could not download from '{0}' to '{1}' (attempt {2} of {3}): {4} Retrying in {5} ms.",
+					endpoint, destination, attempt, MaxAttempts, error, delay);
+				await Task.Delay (delay, token).ConfigureAwait (false);
 			}
 		}
 
-		async Task DownloadAsync (Uri uri, AbsolutePath destination, CancellationToken token)
+		async System.Threading.Tasks.Task<(string Endpoint, string Error, bool Retry)?> TryDownloadAsync (HttpClient client, Uri uri, AbsolutePath destination, CancellationToken token)
 		{
-			using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds (Timeout) };
-			using var response = await client.GetAsync (uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait (false);
-			response.EnsureSuccessStatusCode ();
+			using var attempt = CancellationTokenSource.CreateLinkedTokenSource (token);
+			attempt.CancelAfter (AttemptTimeoutMilliseconds);
+			string endpoint = GetEndpoint (uri);
+			try {
+				using var response = await client.GetAsync (uri, HttpCompletionOption.ResponseHeadersRead, attempt.Token).ConfigureAwait (false);
+				endpoint = GetEndpoint (response.RequestMessage?.RequestUri ?? uri);
+				response.EnsureSuccessStatusCode ();
+				Log.LogMessage (MessageImportance.High, "Downloading from '{0}' to '{1}' ({2} bytes).", endpoint, destination, response.Content.Headers.ContentLength);
+				await SaveAsync (response.Content, destination, attempt.Token).ConfigureAwait (false);
+				return null;
+			} catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or InactivityTimeoutException) {
+				token.ThrowIfCancellationRequested ();
+				var (error, retry) = e switch {
+					OperationCanceledException when attempt.IsCancellationRequested => ($"The transfer exceeded {AttemptTimeoutMilliseconds} ms.", true),
+					OperationCanceledException { InnerException: TimeoutException } => ($"No response headers received within {HeaderTimeoutMilliseconds} ms.", true),
+					InactivityTimeoutException => (e.Message, true),
+					HttpRequestException { StatusCode: { } status } => ($"HTTP {(int) status} ({status}).", IsTransientStatus (status)),
+					HttpRequestException { InnerException: SocketException socket } http => ($"HTTP request failed: {http.HttpRequestError} ({socket.SocketErrorCode}).",
+						(http.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError) && IsTransientSocketError (socket.SocketErrorCode)),
+					HttpRequestException http => ($"HTTP request failed: {http.HttpRequestError}.", http.HttpRequestError == HttpRequestError.ResponseEnded),
+					HttpIOException http => ($"HTTP response failed: {http.HttpRequestError}.", http.HttpRequestError == HttpRequestError.ResponseEnded),
+					IOException { InnerException: SocketException socket } => ($"Network transfer failed: {socket.SocketErrorCode}.", IsTransientSocketError (socket.SocketErrorCode)),
+					_ => ($"{e.GetType ().Name} (0x{e.HResult:X8}).", false),
+				};
+				return (endpoint, error, retry);
+			}
+		}
+
+		async Task SaveAsync (HttpContent content, AbsolutePath destination, CancellationToken token)
+		{
 			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (DestinationFolder));
 
-			bool completed = false;
+			// Publish only complete files, including downloads that have no checksum.
+			AbsolutePath stagingFile = TaskEnvironment.GetAbsolutePath (destination.Value + "." + Path.GetRandomFileName () + ".download");
+			bool stagingFileCreated = false;
 			try {
-				using (var target = new FileStream (destination, FileMode.Create, FileAccess.Write, FileShare.None)) {
-					Log.LogMessage (MessageImportance.High, "Downloading '{0}' to '{1}' ({2} bytes).", SourceUrl, destination, response.Content.Headers.ContentLength);
-					using var source = await response.Content.ReadAsStreamAsync (token).ConfigureAwait (false);
-					if (InactivityTimeout > 0) {
-						await CopyWithInactivityTimeoutAsync (source, target, token).ConfigureAwait (false);
-					} else {
-						await source.CopyToAsync (target, token).ConfigureAwait (false);
-					}
+				using (var target = new FileStream (stagingFile, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Options = FileOptions.Asynchronous })) {
+					stagingFileCreated = true;
+					using var source = await content.ReadAsStreamAsync (token).ConfigureAwait (false);
+					await CopyWithInactivityTimeoutAsync (source, target, token).ConfigureAwait (false);
 				}
-				completed = true;
+				token.ThrowIfCancellationRequested ();
+				File.Move (stagingFile, destination, overwrite: true);
+				stagingFileCreated = false;
 			} finally {
-				// A partial file must never satisfy the caller's !Exists() gate.
-				if (!completed) {
-					File.Delete (destination);
+				if (stagingFileCreated) {
+					File.Delete (stagingFile);
 				}
 			}
 		}
@@ -118,13 +151,14 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			// Dispose to unblock streams that do not observe cancellation during a read.
 			using var registration = readCancellation.Token.Register (source.Dispose);
 			while (true) {
-				readCancellation.CancelAfter (InactivityTimeout);
+				readCancellation.CancelAfter (InactivityTimeoutMilliseconds);
 				int read;
 				try {
 					read = await source.ReadAsync (buffer.AsMemory (), readCancellation.Token).ConfigureAwait (false);
-				} catch (Exception e) when (readCancellation.IsCancellationRequested) {
+					readCancellation.Token.ThrowIfCancellationRequested ();
+				} catch (Exception e) when (readCancellation.IsCancellationRequested && (e is OperationCanceledException or IOException or ObjectDisposedException)) {
 					token.ThrowIfCancellationRequested ();
-					throw new TimeoutException ($"No response-body data received for {InactivityTimeout} ms after {received} bytes.", e);
+					throw new InactivityTimeoutException (InactivityTimeoutMilliseconds, received);
 				}
 				readCancellation.CancelAfter (System.Threading.Timeout.Infinite);
 				if (read == 0) {
@@ -135,9 +169,19 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 			}
 		}
 
-		static bool IsRetriable (Exception e) =>
-			e is TimeoutException ||
-			e is HttpRequestException { InnerException: IOException } ||
-			e is HttpRequestException { StatusCode: HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout };
+		static string GetEndpoint (Uri uri) => uri.GetComponents (UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+
+		static bool IsTransientStatus (HttpStatusCode status) =>
+			status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError
+				or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
+		static bool IsTransientSocketError (SocketError error) =>
+			error is SocketError.TryAgain or SocketError.ConnectionAborted or SocketError.ConnectionReset or SocketError.ConnectionRefused
+				or SocketError.NetworkDown or SocketError.NetworkReset or SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.TimedOut;
+
+		sealed class InactivityTimeoutException (int milliseconds, long received)
+			: TimeoutException ($"No response-body data received for {milliseconds} ms after {received} bytes.")
+		{
+		}
 	}
 }
