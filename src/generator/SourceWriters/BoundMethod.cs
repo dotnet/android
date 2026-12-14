@@ -107,7 +107,7 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0809");
 		}
 
-		static string GetDeclaringTypeOfExplicitInterfaceMethod (Method method)
+		internal static string GetDeclaringTypeOfExplicitInterfaceMethod (Method method)
 		{
 			return method.OverriddenInterfaceMethod != null ?
 				     GetDeclaringTypeOfExplicitInterfaceMethod (method.OverriddenInterfaceMethod) :

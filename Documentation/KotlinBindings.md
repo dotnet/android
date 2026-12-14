@@ -1058,7 +1058,9 @@ whose `*Async` name is already in use, a method whose generated name would
 collide with the async base class, and a method with an array parameter, because
 the callback copies the array back to Java before the `Task` runs. Interfaces
 with conflicting inherited C# member signatures or explicit-interface metadata
-use the existing interface API instead of an async base class.
+use the existing interface API instead of an async base class. This also applies
+when a default method implements only one of several inherited C# declarations
+with the same signature.
 
 ## Data classes
 

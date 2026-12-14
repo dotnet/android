@@ -72,6 +72,21 @@ namespace generatortests
 			Assert.Contains ("Reset", diamond);
 		}
 
+		[TestMethod]
+		[DataRow ("IIndependentDefaults")]
+		[DataRow ("IRedeclaredDefaults")]
+		public void SkipsAsyncBaseWhenDefaultMethodLeavesAnAbstractDeclaration (string name)
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"Resettable.class", "OtherResettable.class", "RedeclaredResettable.class", "IndependentDefaults.class", "RedeclaredDefaults.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), defaultInterfaceMethods: true).Output;
+
+			Assert.Contains ($"class {name}Invoker", output);
+			Assert.DoesNotContain ($"class {name}Async", output);
+		}
+
 		static string GetGeneratedType (string output, string name)
 		{
 			var start = output.IndexOf ($"public abstract partial class {name}", System.StringComparison.Ordinal);

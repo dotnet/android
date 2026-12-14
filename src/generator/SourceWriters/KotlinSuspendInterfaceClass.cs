@@ -68,12 +68,23 @@ namespace generator.SourceWriters
 				return false;
 			var methods = interfaces.SelectMany (i => i.Methods).Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod).ToList ();
 			var properties = interfaces.SelectMany (i => i.Properties).Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod).ToList ();
+			var methodSignatures = methods.ToLookup (m => Signature (m, opt));
 			// Leave unusual interface conflicts to the existing interface API rather than adding an invalid class.
 			if (methods.Any (m => !string.IsNullOrEmpty (m.ExplicitInterface) || m.AdjustedName == iface.Name + "Async") ||
 					properties.Any (p => !string.IsNullOrEmpty (p.ExplicitInterface) || p.AdjustedName == iface.Name + "Async" || methods.Any (m => m.AdjustedName == p.AdjustedName)) ||
 					properties.GroupBy (p => p.AdjustedName).Any (g => g.Select (p => p.Type).Distinct ().Count () > 1) ||
-					methods.GroupBy (m => Signature (m, opt)).Any (g => g.Select (m => (m.RetVal.FullName, m.KotlinSuspendReturnType)).Distinct ().Count () > 1))
+					methodSignatures.Any (g => g.Select (m => (m.RetVal.FullName, m.KotlinSuspendReturnType)).Distinct ().Count () > 1))
 				return false;
+			if (opt.SupportDefaultInterfaceMethods) {
+				foreach (var method in interfaces.SelectMany (i => i.Methods).Where (m => !m.IsStatic && m.IsInterfaceDefaultMethod)) {
+					// BoundMethod implements one C# declaration, not every declaration with the same signature.
+					var target = method.IsValid && string.IsNullOrEmpty (method.ExplicitInterface) && method.OverriddenInterfaceMethod is Method overridden
+						? BoundMethod.GetDeclaringTypeOfExplicitInterfaceMethod (overridden)
+						: null;
+					if (methodSignatures [Signature (method, opt)].Any (m => m.DeclaringType.FullName != target))
+						return false;
+				}
+			}
 			return methods.Any (m => CanAdapt (m, iface, opt)) &&
 				methods.All (m => m.KotlinSuspendReturnType != "kotlin/Unit" || KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit") != null);
 		}
