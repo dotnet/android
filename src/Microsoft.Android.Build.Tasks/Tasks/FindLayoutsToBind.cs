@@ -11,7 +11,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Microsoft.Android.Tasks
 {
-	public partial class FindLayoutsToBind : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public partial class FindLayoutsToBind : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "FLB";
 
@@ -56,9 +57,9 @@ namespace Microsoft.Android.Tasks
 				}
 			}
 
-			if (!String.IsNullOrEmpty (BindingDependenciesCacheFile) && File.Exists (BindingDependenciesCacheFile)) {
+			if (!String.IsNullOrEmpty (BindingDependenciesCacheFile) && File.Exists (TaskEnvironment.GetAbsolutePath (BindingDependenciesCacheFile))) {
 				Log.LogDebugMessage ("Collecting cached dependencies");
-				foreach (string line in File.ReadAllLines (BindingDependenciesCacheFile)) {
+				foreach (string line in File.ReadAllLines (TaskEnvironment.GetAbsolutePath (BindingDependenciesCacheFile))) {
 					AddLayoutFile (line, layouts);
 				}
 			}
@@ -70,7 +71,7 @@ namespace Microsoft.Android.Tasks
 
 		void AddLayoutFile (string filePath, Dictionary <string, ITaskItem> layouts)
 		{
-			if (String.IsNullOrEmpty (filePath) || !File.Exists (filePath))
+			if (String.IsNullOrEmpty (filePath) || !File.Exists (TaskEnvironment.GetAbsolutePath (filePath)))
 				return;
 
 			if (layouts.ContainsKey (filePath) || !LayoutPathRegex.IsMatch (filePath))

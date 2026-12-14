@@ -1605,10 +1605,15 @@ refresh `Resource.designer.cs`; design-time builds do not regenerate it.
 
 ## AndroidUseNegotiateAuthentication
 
-A boolean property that enables support for NTLMv2/Negotiate authentication in
-`AndroidMessageHandler`.  The default value is False.
+This property was introduced in .NET 7 to opt in to NTLMv2/Negotiate
+authentication in `AndroidMessageHandler`. It was `false` by default.
 
-Added in .NET 7.
+The property and the handler's built-in NTLM/Negotiate support were removed
+in .NET 12. For NTLM authentication, use `System.Net.Http.SocketsHttpHandler`,
+the default HTTP handler on Android starting in .NET 12. If your app explicitly
+uses `AndroidMessageHandler` or sets
+[`$(UseNativeHttpHandler)`](#usenativehttphandler) to `true`, switch to
+`SocketsHttpHandler` or remove the native-handler opt-in.
 
 ## AndroidUseSharedRuntime
 

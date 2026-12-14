@@ -17,6 +17,7 @@ public class JavaConvertBenchmarks
 	readonly float [] values = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
 	readonly float [] destination = new float [Count];
 	readonly string [] keys = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
+	readonly Type [] floatTypes = Enumerable.Repeat (typeof (float), Count).ToArray ();
 
 	readonly JavaList<float> list;
 	readonly JavaList<float?> nullableList;
@@ -65,7 +66,9 @@ public class JavaConvertBenchmarks
 		if (!destination.SequenceEqual (values))
 			throw new InvalidOperationException ("Unexpected JavaCollection<float>.CopyTo () result.");
 		BoxedArrayCopy ();
-		if (!destination.SequenceEqual (values) || BoxedArrayGetNullableArray ()?.SequenceEqual (values.Select (v => (float?) v)) != true)
+		if (!destination.SequenceEqual (values) || BoxedArrayGetNullableArray ()?.SequenceEqual (values.Select (v => (float?) v)) != true ||
+				BoxedArrayGetUntypedNullableArray ()?.Cast<float?> ().SequenceEqual (values.Select (v => (float?) v)) != true ||
+				BoxedArrayGetObjectArray ()?.SequenceEqual (values.Cast<object?> ()) != true)
 			throw new InvalidOperationException ("Unexpected array conversion result.");
 	}
 
@@ -181,6 +184,14 @@ public class JavaConvertBenchmarks
 	// java.lang.Float[] -> new float?[], through the nullable converter; also allocates the result array.
 	[Benchmark (OperationsPerInvoke = Count)]
 	public float? []? BoxedArrayGetNullableArray () => JNIEnv.GetArray<float?> (boxedArray);
+
+	// java.lang.Float[] -> float?[] selected by a runtime Type, through JavaConvert's untyped nullable converter.
+	[Benchmark (OperationsPerInvoke = Count)]
+	public Array? BoxedArrayGetUntypedNullableArray () => JNIEnv.GetArray (boxedArray, JniHandleOwnership.DoNotTransfer, typeof (float?));
+
+	// java.lang.Float[] -> object?[] of boxed floats, with a float element type per index.
+	[Benchmark (OperationsPerInvoke = Count)]
+	public object? []? BoxedArrayGetObjectArray () => JNIEnv.GetObjectArray (boxedArray, floatTypes);
 
 	// Reference: float[] -> float[], which never boxes.
 	[Benchmark (OperationsPerInvoke = Count)]

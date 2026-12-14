@@ -25,6 +25,16 @@ namespace Java.Interop {
 			{ typeof (long), (handle, transfer) => unsafe (FromBoxedPrimitive<long> (handle, transfer)) },
 			{ typeof (float), (handle, transfer) => unsafe (FromBoxedPrimitive<float> (handle, transfer)) },
 			{ typeof (double), (handle, transfer) => unsafe (FromBoxedPrimitive<double> (handle, transfer)) },
+			// Nullable<T> converters map a null reference to null.
+			{ typeof (bool?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<bool> (handle, transfer)) },
+			{ typeof (byte?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<byte> (handle, transfer)) },
+			{ typeof (sbyte?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<sbyte> (handle, transfer)) },
+			{ typeof (char?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<char> (handle, transfer)) },
+			{ typeof (short?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<short> (handle, transfer)) },
+			{ typeof (int?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<int> (handle, transfer)) },
+			{ typeof (long?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<long> (handle, transfer)) },
+			{ typeof (float?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<float> (handle, transfer)) },
+			{ typeof (double?), (handle, transfer) => unsafe (FromNullableBoxedPrimitive<double> (handle, transfer)) },
 			{ typeof (string), (handle, transfer) => {
 				using (var value = new Java.Lang.String (handle, transfer | JniHandleOwnership.DoNotRegister))
 					return value.ToString ();
@@ -46,15 +56,69 @@ namespace Java.Interop {
 		}
 
 		/// <safety>
+		/// <paramref name="handle"/> must be null or a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed.
+		/// </safety>
+		static unsafe object? FromNullableBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer)
+			where T : struct
+		{
+			if (handle == IntPtr.Zero)
+				return null;
+			// SAFETY: the caller's contract covers the nonnull handle and its transfer.
+			return unsafe (FromBoxedPrimitive<T> (handle, transfer));
+		}
+
+		/// <summary>
+		/// Reads <paramref name="handle"/> without creating a peer when it is the <c>java.lang</c> box of the
+		/// primitive <paramref name="type"/> (<c>java.lang.Float</c> for <see cref="float"/>, ...). Otherwise,
+		/// returns its peer, so that the caller's <see cref="Convert.ChangeType(object, Type, IFormatProvider)"/>
+		/// keeps .NET rounding and overflow checks for cross-type conversions. <see cref="byte"/> always returns
+		/// the peer: <c>java.lang.Byte</c> is signed, and its <see cref="IConvertible.ToByte"/> rejects negative values.
+		/// </summary>
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread.
+		/// Own the indicated <paramref name="transfer"/>; it is consumed.
+		/// </safety>
+		internal static unsafe object? FromExactBoxedPrimitiveOrPeer (IntPtr handle, JniHandleOwnership transfer, Type type)
+		{
+			unsafe {
+				// SAFETY: the caller's contract covers handle and transfer.
+				if (type == typeof (bool))   return FromExactBoxedPrimitiveOrPeer<bool> (handle, transfer);
+				if (type == typeof (sbyte))  return FromExactBoxedPrimitiveOrPeer<sbyte> (handle, transfer);
+				if (type == typeof (char))   return FromExactBoxedPrimitiveOrPeer<char> (handle, transfer);
+				if (type == typeof (short))  return FromExactBoxedPrimitiveOrPeer<short> (handle, transfer);
+				if (type == typeof (int))    return FromExactBoxedPrimitiveOrPeer<int> (handle, transfer);
+				if (type == typeof (long))   return FromExactBoxedPrimitiveOrPeer<long> (handle, transfer);
+				if (type == typeof (float))  return FromExactBoxedPrimitiveOrPeer<float> (handle, transfer);
+				if (type == typeof (double)) return FromExactBoxedPrimitiveOrPeer<double> (handle, transfer);
+			}
+			return Java.Lang.Object.GetObject (handle, transfer);
+		}
+
+		/// <safety>
+		/// Same contract as <see cref="FromExactBoxedPrimitiveOrPeer(IntPtr, JniHandleOwnership, Type)"/>.
+		/// </safety>
+		static unsafe object? FromExactBoxedPrimitiveOrPeer<T> (IntPtr handle, JniHandleOwnership transfer)
+		{
+			// SAFETY: the caller's contract covers handle and transfer; a failed read leaves both to GetObject ().
+			if (unsafe (TryFromBoxedPrimitive (handle, transfer, out T? value, exactBox: true)))
+				return value;
+			return Java.Lang.Object.GetObject (handle, transfer);
+		}
+
+		/// <safety>
 		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread. Own the indicated
 		/// <paramref name="transfer"/>; it is consumed when this returns <see langword="true"/> or throws, and kept otherwise.
+		/// With <paramref name="exactBox"/>, numeric types are read only from their own <c>java.lang</c> box.
 		/// </safety>
-		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value)
+		internal static unsafe bool TryFromBoxedPrimitive<T> (IntPtr handle, JniHandleOwnership transfer, [MaybeNullWhen (false)] out T value, bool exactBox = false)
 		{
 			bool read;
 			try {
 				// SAFETY: the caller keeps handle live; the read only borrows it.
-				read = unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
+				read = exactBox
+					? unsafe (JniBoxedValue.TryGetExactValue (new JniObjectReference (handle), out value))
+					: unsafe (JniBoxedValue.TryGetValue (new JniObjectReference (handle), out value));
 			} catch {
 				// SAFETY: the caller's transfer contract covers handle.
 				unsafe {
@@ -79,12 +143,6 @@ namespace Java.Interop {
 			if (JniHandleConverters.TryGetValue (target, out var converter))
 				return converter;
 
-			// For Nullable<T>, look up the converter for the underlying element type and
-			// wrap it so that a null Java reference maps to a null value.
-			var underlyingType = Nullable.GetUnderlyingType (target);
-			if (underlyingType != null && JniHandleConverters.TryGetValue (underlyingType, out var underlyingConverter))
-				return GetNullableConverter (underlyingConverter);
-
 			if (target.IsArray)
 				return GetArrayConverter (target.GetElementType ());
 
@@ -108,9 +166,6 @@ namespace Java.Interop {
 		}
 
 		// Capturing lambdas live in helpers; captured locals would make GetJniHandleConverter allocate a closure on every call.
-		static Func<IntPtr, JniHandleOwnership, object?> GetNullableConverter (Func<IntPtr, JniHandleOwnership, object?> converter)
-			=> (h, t) => h == IntPtr.Zero ? null : converter (h, t);
-
 		static Func<IntPtr, JniHandleOwnership, object?> GetArrayConverter (Type? elementType)
 			// SAFETY: conversion supplies h's live array reference and t's owned transfer.
 			=> (h, t) => unsafe (JNIEnv.GetArray (h, t, elementType));
