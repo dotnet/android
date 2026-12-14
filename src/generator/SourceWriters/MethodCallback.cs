@@ -97,6 +97,8 @@ namespace generator.SourceWriters
 
 			if (kind != UnmanagedCallbackKind.Legacy)
 				Attributes.Add (new CustomAttr ("[global::System.Runtime.InteropServices.UnmanagedCallersOnly]"));
+			if (UsesInlineMarshalBoundary)
+				Attributes.Add (new CustomAttr ("[global::System.Diagnostics.DebuggerDisableUserUnhandledExceptions]"));
 
 			SourceWriterExtensions.AddObsolete (Attributes, null, opt, forceDeprecate: !string.IsNullOrWhiteSpace (method.Deprecated), deprecatedSince: method.DeprecatedSince);
 
@@ -113,8 +115,20 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.ReferencesObsoleteType (method, options);
 		}
 
+		// The largest Java parameter count which the JniMarshal.SafeInvokeAction/SafeInvokeFunc helpers
+		// accept; see src/Java.Interop/Java.Interop/JniMarshal.SafeInvoke.tt.
+		const int MaxSafeInvokeParameterCount = 16;
+
+		// Callbacks with more parameters than the helpers accept emit the same JNI boundary inline.
+		bool UsesInlineMarshalBoundary => typed_shape == null && method.Parameters.Count > MaxSafeInvokeParameterCount;
+
 		protected override void WriteBody (CodeWriter writer)
 		{
+			if (UsesInlineMarshalBoundary) {
+				WriteInlineMarshalBoundary (writer);
+				return;
+			}
+
 			string call;
 			if (typed_shape != null) {
 				call = typed_shape.GetHelperInvocation (declaring_type, target_name);
@@ -128,6 +142,32 @@ namespace generator.SourceWriters
 			writer.Indent ();
 			writer.WriteLine ("// SAFETY: JNI supplies this thread's environment and live typed references; the static target pointer is synchronous.");
 			writer.WriteLine (method.IsVoid ? call + ";" : "return " + call + ";");
+			writer.Unindent ();
+			writer.WriteLine ("}");
+		}
+
+		// Mirrors JniMarshal.SafeInvokeAction/SafeInvokeFunc.
+		void WriteInlineMarshalBoundary (CodeWriter writer)
+		{
+			var arguments = string.Join ("", method.Parameters.Select (p => $", {opt.GetSafeIdentifier (p.UnsafeNativeName)}"));
+			var target = kind == UnmanagedCallbackKind.Legacy ? target_name : declaring_type + "." + target_name;
+			var call = $"{target} (jnienv, native__this{arguments});";
+
+			writer.WriteLine ("unsafe {");
+			writer.Indent ();
+			writer.WriteLine ("// SAFETY: JNI supplies this thread's environment and live typed references; the static target call is synchronous.");
+			writer.WriteLine ("if (!global::Java.Interop.JniEnvironment.BeginMarshalMethod (jnienv, out var __envp, out var __r))");
+			writer.WriteLine (method.IsVoid ? "\treturn;" : "\treturn default;");
+			writer.WriteLine ();
+			writer.WriteLine ("try {");
+			writer.WriteLine (method.IsVoid ? "\t" + call : "\treturn " + call);
+			writer.WriteLine ("} catch (global::System.Exception __e) {");
+			writer.WriteLine ("\t__r.OnUserUnhandledException (ref __envp, __e);");
+			if (!method.IsVoid)
+				writer.WriteLine ("\treturn default;");
+			writer.WriteLine ("} finally {");
+			writer.WriteLine ("\tglobal::Java.Interop.JniEnvironment.EndMarshalMethod (ref __envp);");
+			writer.WriteLine ("}");
 			writer.Unindent ();
 			writer.WriteLine ("}");
 		}

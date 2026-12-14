@@ -338,6 +338,41 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		[DataRow (false)]
+		[DataRow (true)]
+		public void CallbacksWithMoreThanSixteenParametersCompile (bool unmanagedCallersOnly)
+		{
+			// JniMarshal.SafeInvoke* helpers accept at most 16 Java parameters.
+			const int parameterCount = 17;
+			var parameters = string.Concat (Enumerable.Range (0, parameterCount).Select (i => $"<parameter name='p{i}' type='int' jni-type='I' />"));
+			var jniParameters = new string ('I', parameterCount);
+			var xml = $$"""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Widget' static='false' visibility='public' jni-signature='Lcom/example/Widget;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='run' jni-signature='({{jniParameters}})V' return='void' static='false' visibility='public'>{{parameters}}</method>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='sum' jni-signature='({{jniParameters}})I' return='int' static='false' visibility='public'>{{parameters}}</method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, addReferences: o => o.UseUnmanagedCallersOnlyCallbacks = unmanagedCallersOnly).Output;
+			Assert.AreEqual (2, output.Split ("__r.OnUserUnhandledException (ref __envp, __e);").Length - 1, output);
+			Assert.AreEqual (2, output.Split ("[global::System.Diagnostics.DebuggerDisableUserUnhandledExceptions]").Length - 1, output);
+
+			var delegateParameters = string.Concat (Enumerable.Range (0, parameterCount).Select (i => $", int p{i}"));
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + $"""
+
+				delegate void _JniMarshal_PP{jniParameters}_V (IntPtr jnienv, IntPtr native__this{delegateParameters});
+				delegate int _JniMarshal_PP{jniParameters}_I (IntPtr jnienv, IntPtr native__this{delegateParameters});
+				""");
+		}
+
+		[TestMethodAttribute]
 		public void CovariantReturn_AbstractPropertyWithInterfaceReturn ()
 		{
 			var xml = """
