@@ -109,6 +109,8 @@ using System.Globalization;");
 		[TestCleanup]
 		public override void CleanupTest ()
 		{
+			if (TestContext.CurrentTestOutcome == UnitTestOutcome.Failed)
+				CaptureDeviceState (Root);
 			// MSTest also runs cleanup after a failed [TestInitialize], before the app was built.
 			if (builder is null)
 				return;

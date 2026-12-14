@@ -19,6 +19,37 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow (true)]
+		[DataRow (false)]
+		public void CheckForInvalidDesignerConfigUsesProjectDirectory (bool referencesDesigner)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			Directory.CreateDirectory (directory);
+			try {
+				using var assembly = AssemblyDefinition.CreateAssembly (
+					new AssemblyNameDefinition ("Library", new Version (1, 0)), "Library", ModuleKind.Dll);
+				if (referencesDesigner) {
+					assembly.MainModule.AssemblyReferences.Add (
+						new AssemblyNameReference ("_Microsoft.Android.Resource.Designer", new Version (1, 0)));
+				}
+				assembly.Write (Path.Combine (directory, "Library.dll"));
+				var errors = new List<BuildErrorEventArgs> ();
+				var task = new CheckForInvalidDesignerConfig {
+					BuildEngine = new MockBuildEngine (TextWriter.Null, errors: errors),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					Assemblies = [new TaskItem ("Library.dll")],
+				};
+				Assert.AreEqual (!referencesDesigner, task.Execute ());
+				Assert.AreEqual (referencesDesigner ? 1 : 0, errors.Count);
+				if (referencesDesigner) {
+					Assert.AreEqual ("XA1034", errors [0].Code);
+				}
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("bin")]
 		[DataRow ("")]
 		public void GetExtraPackagesUsesProjectDirectory (string manifestDirectory)
@@ -185,7 +216,6 @@ namespace Xamarin.Android.Build.Tests
 				"Microsoft.Android.Build.BaseTasks.dll",
 				"Xamarin.Android.Build.Tasks.dll",
 				"Xamarin.Android.Build.Debugging.Tasks.dll",
-				"Xamarin.Installer.Build.Tasks.dll",
 				Path.Combine ("net", "Microsoft.Android.Build.Tasks.dll"),
 			];
 			using var resolver = new DefaultAssemblyResolver ();

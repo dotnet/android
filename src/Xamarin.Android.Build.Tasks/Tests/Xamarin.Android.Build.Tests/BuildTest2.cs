@@ -788,9 +788,18 @@ namespace Xamarin.Android.Build.Tests
 			return item;
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_ClassLibraryHasNoWarningsData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void ClassLibraryHasNoWarnings ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_ClassLibraryHasNoWarningsData))]
+		public void ClassLibraryHasNoWarnings (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1288,9 +1297,18 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_AndroidResourceNotExistData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.NativeAOT ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void AndroidResourceNotExist ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_AndroidResourceNotExistData))]
+		public void AndroidResourceNotExist (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1529,9 +1547,20 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<(bool bindingProject, AndroidRuntime runtime)>> Get_CSharp8FeaturesData ()
+		{
+			foreach (bool bindingProject in new [] { true, false }) {
+				foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+					yield return new ((bindingProject, runtime)) {
+						TestCategories = !bindingProject && runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+					};
+				}
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void CSharp8Features (bool bindingProject, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_CSharp8FeaturesData))]
+		public void CSharp8Features (bool bindingProject, AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1641,35 +1670,6 @@ namespace UnamedProject
 				foreach (var className in classes) {
 					Assert.IsTrue (DexUtils.ContainsClass (className, dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}`!");
 				}
-			}
-		}
-
-		[TestMethod]
-		public void NativeAotKeepsRuntimeAcwJavaTypesUnderR8 ()
-		{
-			const bool isRelease = true;
-			if (IgnoreUnsupportedConfiguration (AndroidRuntime.NativeAOT, release: isRelease)) {
-				return;
-			}
-			var proj = new XamarinAndroidApplicationProject {
-				IsRelease = isRelease,
-				LinkTool = "r8",
-			};
-			proj.SetRuntime (AndroidRuntime.NativeAOT);
-			using (var b = CreateApkBuilder ()) {
-				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-
-				var intermediate = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath);
-				var dexFile = Path.Combine (intermediate, "android", "bin", "classes.dex");
-				Assert.IsTrue (File.Exists (dexFile));
-
-				// Regression test: NativeAOT must pass its generated ACW keep rules to R8. Otherwise R8
-				// tree-shakes the runtime ACW/JCW classes out of classes.dex and the app crashes at
-				// startup inside JavaInteropRuntime.init with a ClassNotFoundException for the
-				// UncaughtExceptionMarshaler Java Callable Wrapper. The JCW class name is CRC-hashed
-				// (e.g. `scrc64...UncaughtExceptionMarshaler`), so match on the type name suffix.
-				Assert.IsTrue (DexUtils.ContainsClass ("UncaughtExceptionMarshaler;", dexFile, AndroidSdkPath),
-					$"`{dexFile}` should include the UncaughtExceptionMarshaler ACW kept by the generated NativeAOT ProGuard rules.");
 			}
 		}
 

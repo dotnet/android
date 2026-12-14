@@ -59,7 +59,7 @@ namespace Java.Interop.Tools.Generator
 					break;
 
 				// Append the unmodified portion of search space
-				result.Append (source.Substring (pos, index));
+				result.Append (source.Substring (pos, index - pos));
 
 				// Append the replacement
 				result.Append (newValue);
