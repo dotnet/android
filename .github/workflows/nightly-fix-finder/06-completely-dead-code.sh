@@ -27,8 +27,10 @@ the owning project. "Probably unused" is not sufficient.
 
 ### How to fix
 Delete the smallest complete dead member or block, then remove imports or helper
-code that became unused as a direct result. Add or update a focused test only
-when removal changes a code path that can be exercised.
+code that became unused as a direct result. Proven dead-code removal needs no
+new test. If removal changes a reachable code path, recheck the finding: it does
+not meet this category's requirement for no execution path. Follow Phase 4,
+step 3 of the workflow and "Adding tests" in `.github/copilot-instructions.md`.
 
 Before deleting a private member, search the full repository for its identifier
 and inspect attributes, interfaces, partial declarations, build targets, and
