@@ -171,6 +171,9 @@ and `double?`. For `Optional<T>`, the element comes from the Java generic
 signature. For example, `Optional<String>` returns `string?`, and
 `Optional<MyType>` returns `MyType?`. A raw optional, an unbounded or
 lower-bounded wildcard, or an erased type parameter uses `Java.Lang.Object?`.
+Collections whose elements require a stream or XML reader adapter also fall
+back to `Java.Lang.Object?`. A direct `Optional<InputStream>` still returns
+`Stream?`.
 Reference-type `?` annotations are emitted when nullable reference types are
 enabled.
 
@@ -187,7 +190,7 @@ is:
 ```csharp
 public string? NameOrNull ()
 {
-	var __optional = Name ();
+	var __optional = this.Name ();
 	if (__optional == null || !__optional.IsPresent)
 		return null;
 	var __value = global::__JavaOptional.GetValue (__optional);

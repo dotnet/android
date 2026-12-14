@@ -92,22 +92,23 @@ namespace generator.SourceWriters
 			Body.Add ("}");
 		}
 
-		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt) => element switch {
+		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection = false) => element switch {
 			InterfaceGen iface => iface.IsValid && iface.RawVisibility == "public" && !iface.IsConstSugar (opt),
 			ClassGen { IsKotlinInlineClass: true } => false,
 			GenBase gen => gen.IsValid && gen.RawVisibility == "public",
-			GenericSymbol generic => CanMarshalElement (generic.Gen, opt) && generic.TypeParams.All (p => CanMarshalElement (p, opt)),
-			ArraySymbol array => CanMarshalArrayElement (array.ElementSymbol, opt),
-			CollectionSymbol collection => collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt)),
-			StringSymbol => true,
-			CharSequenceSymbol or StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol => true,
+			GenericSymbol generic => CanMarshalElement (generic.Gen, opt, insideCollection) && generic.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection)),
+			ArraySymbol array => CanMarshalArrayElement (array.ElementSymbol, opt, insideCollection),
+			CollectionSymbol collection => collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection: true)),
+			StringSymbol or CharSequenceSymbol => true,
+			// Collection wrappers use JavaConvert for their elements, not the symbol's adapter.
+			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol => !insideCollection,
 			_ => false,
 		};
 
-		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt) =>
+		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection) =>
 			!IsAdapterBacked (element) && element switch {
 				SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
-				_ => CanMarshalElement (element, opt),
+				_ => CanMarshalElement (element, opt, insideCollection),
 			};
 
 		static bool IsAdapterBacked (ISymbol element) => element switch {

@@ -57,6 +57,9 @@ namespace generatortests
 						<method name='bytes' return='java.util.Optional&lt;byte[]&gt;' visibility='public' static='false' final='true' />
 						<method name='text' return='java.util.Optional&lt;java.lang.CharSequence&gt;' visibility='public' static='false' final='true' />
 						<method name='input' return='java.util.Optional&lt;java.io.InputStream&gt;' visibility='public' static='false' final='true' />
+						<method name='inputs' return='java.util.Optional&lt;java.util.List&lt;java.io.InputStream&gt;&gt;' visibility='public' static='false' final='true' />
+						<method name='parsers' return='java.util.Optional&lt;java.util.Map&lt;java.lang.String, java.util.List&lt;org.xmlpull.v1.XmlPullParser&gt;&gt;&gt;' visibility='public' static='false' final='true' />
+						<method name='names' return='java.util.Optional&lt;java.util.List&lt;java.lang.String&gt;&gt;' visibility='public' static='false' final='true' />
 					</class>
 					<interface name='Marker' visibility='public' />
 					<class name='Secret' extends='java.lang.Object' visibility='internal' />
@@ -93,6 +96,9 @@ namespace generatortests
 			Assert.Contains ("byte[]? BytesOrNull ()", output);
 			Assert.Contains ("Java.Lang.ICharSequence? TextOrNull ()", output);
 			Assert.Contains ("System.IO.Stream? InputOrNull ()", output);
+			Assert.Contains ("Java.Lang.Object? InputsOrNull ()", output);
+			Assert.Contains ("Java.Lang.Object? ParsersOrNull ()", output);
+			Assert.Contains ("System.Collections.Generic.IList<string>? NamesOrNull ()", output);
 			var experimentalMarker = "Experimental (\"PreviewFeature\")";
 			var firstExperimentalMarker = output.IndexOf (experimentalMarker, System.StringComparison.Ordinal);
 			Assert.IsTrue (firstExperimentalMarker >= 0);
