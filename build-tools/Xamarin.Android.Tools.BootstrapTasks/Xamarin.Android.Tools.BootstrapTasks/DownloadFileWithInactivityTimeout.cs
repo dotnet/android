@@ -109,11 +109,12 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 					OperationCanceledException { InnerException: TimeoutException } => ($"No response headers received within {HeaderTimeoutMilliseconds} ms.", true),
 					InactivityTimeoutException => (e.Message, true),
 					HttpRequestException { StatusCode: { } status } => ($"HTTP {(int) status} ({status}).", IsTransientStatus (status)),
-					HttpRequestException { InnerException: SocketException socket } http => ($"HTTP request failed: {http.HttpRequestError} ({socket.SocketErrorCode}).",
-						(http.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError) && IsTransientSocketError (socket.SocketErrorCode)),
+					HttpRequestException http when GetSocketError (http) is { } socketError =>
+						($"HTTP request failed: {http.HttpRequestError} ({socketError}).", IsTransientSocketError (socketError)),
 					HttpRequestException http => ($"HTTP request failed: {http.HttpRequestError}.", http.HttpRequestError == HttpRequestError.ResponseEnded),
 					HttpIOException http => ($"HTTP response failed: {http.HttpRequestError}.", http.HttpRequestError == HttpRequestError.ResponseEnded),
-					IOException { InnerException: SocketException socket } => ($"Network transfer failed: {socket.SocketErrorCode}.", IsTransientSocketError (socket.SocketErrorCode)),
+					IOException io when GetSocketError (io) is { } socketError =>
+						($"Network transfer failed: {socketError}.", IsTransientSocketError (socketError)),
 					_ => ($"{e.GetType ().Name} (0x{e.HResult:X8}).", false),
 				};
 				return (endpoint, error, retry);
@@ -170,6 +171,16 @@ namespace Xamarin.Android.Tools.BootstrapTasks
 		}
 
 		static string GetEndpoint (Uri uri) => uri.GetComponents (UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+
+		static SocketError? GetSocketError (Exception exception)
+		{
+			for (Exception? current = exception; current is not null; current = current.InnerException) {
+				if (current is SocketException socket) {
+					return socket.SocketErrorCode;
+				}
+			}
+			return null;
+		}
 
 		static bool IsTransientStatus (HttpStatusCode status) =>
 			status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError
