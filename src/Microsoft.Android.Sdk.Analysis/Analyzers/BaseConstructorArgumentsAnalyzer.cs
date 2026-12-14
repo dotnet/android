@@ -49,7 +49,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		if (classSymbol.TypeKind != TypeKind.Class ||
 		    classSymbol.TypeParameters.Length > 0 ||
 		    DoesNotGenerateAcw (classSymbol) ||
-		    !IsJavaActivatedType (classSymbol)) {
+		    (!IsJavaActivatedType (classSymbol) && !HasExportedConstructor (classSymbol))) {
 			return;
 		}
 
@@ -70,10 +70,18 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		foreach (var kvp in initializers) {
 			var ctorSymbol = kvp.Key;
 			if (kvp.Value is not IInvocationOperation initializer ||
-			    ctorSymbol.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal) ||
-			    IsActivationConstructor (ctorSymbol) ||
-			    HasExplicitJniOrSuperArgs (ctorSymbol) ||
-			    !IsImplicitlyJavaActivatedConstructor (classSymbol, ctorSymbol)) {
+			    IsActivationConstructor (ctorSymbol)) {
+				continue;
+			}
+
+			TryGetRegistrationState (ctorSymbol, out bool skipAnalysis, out bool isExportWithoutSuperArgs);
+			if (skipAnalysis) {
+				continue;
+			}
+
+			if (!isExportWithoutSuperArgs &&
+			    (ctorSymbol.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal) ||
+			     !IsImplicitlyJavaActivatedConstructor (classSymbol, ctorSymbol))) {
 				continue;
 			}
 
@@ -91,7 +99,9 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 
-			if (!IsJavaVisibleBaseConstructor (targetCtor) ||
+			if (isExportWithoutSuperArgs ||
+			    ParametersMatch (targetCtor, ctorSymbol) ||
+			    !IsJavaVisibleBaseConstructor (targetCtor) ||
 			    HasConflictingSiblingConstructor (classSymbol, ctorSymbol, initializers)) {
 				context.ReportDiagnostic (Diagnostic.Create (Rule, location, classSymbol.Name));
 				continue;
@@ -267,24 +277,29 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			}
 
 			var target = siblingInit.TargetMethod;
-			if (SymbolEqualityComparer.Default.Equals (target.ContainingType, classSymbol) ||
-			    target.Parameters.Length != analyzedCtor.Parameters.Length) {
+			if (SymbolEqualityComparer.Default.Equals (target.ContainingType, classSymbol)) {
 				continue;
 			}
 
-			bool matches = true;
-			for (int i = 0; i < target.Parameters.Length; i++) {
-				if (!SymbolEqualityComparer.Default.Equals (target.Parameters [i].Type, analyzedCtor.Parameters [i].Type)) {
-					matches = false;
-					break;
-				}
-			}
-			if (matches) {
+			if (ParametersMatch (target, analyzedCtor)) {
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	static bool ParametersMatch (IMethodSymbol first, IMethodSymbol second)
+	{
+		if (first.Parameters.Length != second.Parameters.Length) {
+			return false;
+		}
+		for (int i = 0; i < first.Parameters.Length; i++) {
+			if (!SymbolEqualityComparer.Default.Equals (first.Parameters [i].Type, second.Parameters [i].Type)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static bool IsJavaActivatedType (INamedTypeSymbol classSymbol)
@@ -334,22 +349,38 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		return false;
 	}
 
-	static bool HasExplicitJniOrSuperArgs (IMethodSymbol ctorSymbol)
+	static bool HasExportedConstructor (INamedTypeSymbol classSymbol)
 	{
-		foreach (var attr in ctorSymbol.GetAttributes ()) {
-			if (IsExactType (attr.AttributeClass, "Android.Runtime", "RegisterAttribute") ||
-			    IsExactType (attr.AttributeClass, "Java.Interop", "JniConstructorSignatureAttribute")) {
-				return true;
-			}
-			if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
-				foreach (var named in attr.NamedArguments) {
-					if (named.Key == "SuperArgumentsString" && named.Value.Value is string) {
-						return true;
-					}
+		foreach (var ctor in classSymbol.InstanceConstructors) {
+			foreach (var attr in ctor.GetAttributes ()) {
+				if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
+					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	static void TryGetRegistrationState (IMethodSymbol ctorSymbol, out bool skipAnalysis, out bool isExportWithoutSuperArgs)
+	{
+		skipAnalysis = false;
+		isExportWithoutSuperArgs = false;
+		foreach (var attr in ctorSymbol.GetAttributes ()) {
+			if (IsExactType (attr.AttributeClass, "Android.Runtime", "RegisterAttribute") ||
+			    IsExactType (attr.AttributeClass, "Java.Interop", "JniConstructorSignatureAttribute")) {
+				skipAnalysis = true;
+				return;
+			}
+			if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
+				foreach (var named in attr.NamedArguments) {
+					if (named.Key == "SuperArgumentsString" && named.Value.Value is string) {
+						skipAnalysis = true;
+						return;
+					}
+				}
+				isExportWithoutSuperArgs = true;
+			}
+		}
 	}
 
 	static bool IsActivationConstructor (IMethodSymbol ctor)

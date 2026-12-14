@@ -13,6 +13,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 
 public sealed partial class JavaPeerScanner
 {
+	const int MaxBaseSynthesisDepth = 4;
 	const string ResourceDesignerTypePrefix = "_Microsoft.Android.Resource.Designer.Resource+";
 
 	enum RawArgKind { Int32, Int64, Null, String, Param }
@@ -23,13 +24,15 @@ public sealed partial class JavaPeerScanner
 		AssemblyIndex index,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		out HashSet<string> directlyUsedBaseSignatures,
-		out bool hasUnresolvedBaseCall)
+		out bool hasUnresolvedBaseCall,
+		int depth = 0)
 	{
 		directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
 		hasUnresolvedBaseCall = false;
 		var results = new Dictionary<MethodDefinitionHandle, (string, string)> ();
 
-		if (typeDef.GetGenericParameters ().Count > 0 ||
+		if (depth >= MaxBaseSynthesisDepth ||
+		    typeDef.GetGenericParameters ().Count > 0 ||
 		    !TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
 			return results;
 		}
@@ -76,6 +79,7 @@ public sealed partial class JavaPeerScanner
 				    availableBaseSignatures,
 				    baseRegisteredCtors,
 				    scratchArgs,
+				    depth,
 				    out var targetBaseJniSignature,
 				    out var capturedArgs,
 				    out bool isSelfChain)) {
@@ -134,6 +138,7 @@ public sealed partial class JavaPeerScanner
 		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		List<RawArg> scratchArgs,
+		int depth,
 		out string? baseJniSignature,
 		out RawArg []? capturedArgs,
 		out bool isSelfChain)
@@ -144,16 +149,26 @@ public sealed partial class JavaPeerScanner
 		scratchArgs.Clear ();
 
 		Dictionary<EntityHandle, int>? capturedParamFields = null;
+		Dictionary<int, RawArg>? spilledLocals = null;
 		bool collecting = false;
 		bool pendingFieldLoadThis = false;
 		int baseCallCount = 0;
 		int selfCallCount = 0;
 		var reader = body.GetILReader ();
 
+		void ResetCollecting ()
+		{
+			collecting = false;
+			pendingFieldLoadThis = false;
+			scratchArgs.Clear ();
+			spilledLocals?.Clear ();
+		}
+
 		void ResetBeforePush ()
 		{
 			if (pendingFieldLoadThis) {
 				scratchArgs.Clear ();
+				spilledLocals?.Clear ();
 				pendingFieldLoadThis = false;
 			}
 		}
@@ -285,6 +300,59 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
+			if (op is ILOpCode.Stloc_0 or ILOpCode.Stloc_1 or ILOpCode.Stloc_2 or ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc) {
+				int localIdx;
+				if (op == ILOpCode.Stloc_s && reader.RemainingBytes >= 1) {
+					localIdx = reader.ReadByte ();
+				} else if (op == ILOpCode.Stloc && reader.RemainingBytes >= 2) {
+					localIdx = reader.ReadUInt16 ();
+				} else if (op is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3) {
+					localIdx = (int) op - (int) ILOpCode.Stloc_0;
+				} else {
+					return false;
+				}
+
+				if (collecting && !pendingFieldLoadThis && scratchArgs.Count > 0) {
+					(spilledLocals ??= new ()) [localIdx] = scratchArgs [^1];
+					scratchArgs.RemoveAt (scratchArgs.Count - 1);
+				} else {
+					ResetCollecting ();
+				}
+				continue;
+			}
+
+			if (op is ILOpCode.Ldloc_0 or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3 or ILOpCode.Ldloc_s or ILOpCode.Ldloc) {
+				int localIdx;
+				if (op == ILOpCode.Ldloc_s && reader.RemainingBytes >= 1) {
+					localIdx = reader.ReadByte ();
+				} else if (op == ILOpCode.Ldloc && reader.RemainingBytes >= 2) {
+					localIdx = reader.ReadUInt16 ();
+				} else if (op is >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3) {
+					localIdx = (int) op - (int) ILOpCode.Ldloc_0;
+				} else {
+					return false;
+				}
+
+				if (collecting && spilledLocals is not null && spilledLocals.TryGetValue (localIdx, out var spilled)) {
+					ResetBeforePush ();
+					scratchArgs.Add (spilled);
+				} else {
+					ResetCollecting ();
+				}
+				continue;
+			}
+
+			if (op is ILOpCode.Ldloca_s or ILOpCode.Ldloca) {
+				int need = op == ILOpCode.Ldloca_s ? 1 : 2;
+				if (reader.RemainingBytes < need) {
+					return false;
+				}
+				int localIdx = op == ILOpCode.Ldloca_s ? reader.ReadByte () : reader.ReadUInt16 ();
+				spilledLocals?.Remove (localIdx);
+				ResetCollecting ();
+				continue;
+			}
+
 			if (op == ILOpCode.Stfld) {
 				if (reader.RemainingBytes < 4) {
 					return false;
@@ -301,9 +369,7 @@ public sealed partial class JavaPeerScanner
 				} else {
 					capturedParamFields?.Remove (fieldHandle);
 				}
-				collecting = false;
-				pendingFieldLoadThis = false;
-				scratchArgs.Clear ();
+				ResetCollecting ();
 				continue;
 			}
 
@@ -312,9 +378,7 @@ public sealed partial class JavaPeerScanner
 					return false;
 				}
 				capturedParamFields?.Remove (MetadataTokens.EntityHandle (reader.ReadInt32 ()));
-				collecting = false;
-				pendingFieldLoadThis = false;
-				scratchArgs.Clear ();
+				ResetCollecting ();
 				continue;
 			}
 
@@ -330,9 +394,7 @@ public sealed partial class JavaPeerScanner
 					pendingFieldLoadThis = false;
 					scratchArgs.Add (new RawArg (RawArgKind.Param, capturedIdx));
 				} else {
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
+					ResetCollecting ();
 				}
 				continue;
 			}
@@ -344,9 +406,7 @@ public sealed partial class JavaPeerScanner
 				var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
 				if (IsSameTypeConstructorCall (callHandle, currentTypeDef, index)) {
 					selfCallCount++;
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
+					ResetCollecting ();
 				} else if (TryMatchBaseConstructor (
 					callHandle,
 					index,
@@ -356,27 +416,22 @@ public sealed partial class JavaPeerScanner
 					baseDoNotGenerateAcw,
 					availableBaseSignatures,
 					baseRegisteredCtors,
+					depth,
 					out var matchedSig)) {
 					baseCallCount++;
 					baseJniSignature = matchedSig;
 					capturedArgs = collecting && !pendingFieldLoadThis ? scratchArgs.ToArray () : null;
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
+					ResetCollecting ();
 				} else if (collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
 					ResetBeforePush ();
 					scratchArgs.Add (new RawArg (RawArgKind.Int32, resId));
 				} else {
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
+					ResetCollecting ();
 				}
 				continue;
 			}
 
-			collecting = false;
-			pendingFieldLoadThis = false;
-			scratchArgs.Clear ();
+			ResetCollecting ();
 			if (!TrySkipOperand (op, ref reader)) {
 				return false;
 			}
@@ -421,6 +476,7 @@ public sealed partial class JavaPeerScanner
 		bool baseDoNotGenerateAcw,
 		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
+		int depth,
 		[NotNullWhen (true)] out string? baseJniSignature)
 	{
 		baseJniSignature = null;
@@ -490,7 +546,8 @@ public sealed partial class JavaPeerScanner
 				string candidateSig = sb.ToString ();
 				bool isPublicBaseCtor = (baseMethodDef.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
 				if (availableBaseSignatures.Contains (candidateSig) ||
-				    (isPublicBaseCtor && availableBaseSignatures.Contains ("()V"))) {
+				    (isPublicBaseCtor && (availableBaseSignatures.Contains ("()V") ||
+				                          HasSynthesizedConstructorOnBase (baseTypeDef, baseMethodHandle, baseIndex, depth + 1)))) {
 					baseJniSignature = candidateSig;
 					return true;
 				}
@@ -499,6 +556,19 @@ public sealed partial class JavaPeerScanner
 		}
 
 		return false;
+	}
+
+	bool HasSynthesizedConstructorOnBase (TypeDefinition baseTypeDef, MethodDefinitionHandle baseMethodHandle, AssemblyIndex baseIndex, int nextDepth)
+	{
+		if (nextDepth >= MaxBaseSynthesisDepth) {
+			return false;
+		}
+		var ancestorCtors = CollectBaseRegisteredCtors (baseTypeDef, baseIndex);
+		if (ancestorCtors.Count == 0) {
+			return false;
+		}
+		return AnalyzeConstructorSuperArguments (baseTypeDef, baseIndex, ancestorCtors, out _, out _, nextDepth)
+			.ContainsKey (baseMethodHandle);
 	}
 
 	static bool ParametersMatch (
@@ -520,7 +590,7 @@ public sealed partial class JavaPeerScanner
 		return true;
 	}
 
-	static bool TryFormatCapturedArguments (
+	bool TryFormatCapturedArguments (
 		RawArg [] capturedArgs,
 		IReadOnlyList<JniParameterInfo> ownJniParams,
 		IReadOnlyList<JniParameterInfo> targetBaseJniParams,
@@ -538,7 +608,10 @@ public sealed partial class JavaPeerScanner
 		for (int i = 0; i < capturedArgs.Length; i++) {
 			var arg = capturedArgs [i];
 			string targetJni = targetBaseJniParams [i].JniType;
-			if (arg.Kind != RawArgKind.Param || arg.Value != i) {
+			if (arg.Kind != RawArgKind.Param ||
+			    arg.Value < 0 ||
+			    arg.Value >= ownJniParams.Count ||
+			    ownJniParams [(int) arg.Value].JniType != targetJni) {
 				isIdentityForwarding = false;
 			}
 
@@ -551,16 +624,14 @@ public sealed partial class JavaPeerScanner
 				},
 				RawArgKind.Int64 => targetJni == "J" ? $"{arg.Value.ToString (CultureInfo.InvariantCulture)}L" : null,
 				RawArgKind.Null => targetJni.Length > 0 && targetJni [0] is 'L' or '['
-					? $"(({JniSignatureHelper.JniTypeToJava (targetJni)}) null)"
+					? $"(({FormatJavaCastType (targetJni)}) null)"
 					: null,
-				RawArgKind.String => arg.Text is not null && targetJni is "Ljava/lang/String;" or "Ljava/lang/CharSequence;" or "Ljava/lang/Object;"
-					? EscapeJavaString (arg.Text)
-					: null,
-				RawArgKind.Param => arg.Value >= 0 &&
-				                    arg.Value < ownJniParams.Count &&
-				                    IsCompatibleParameterJniType (ownJniParams [(int) arg.Value].JniType, targetJni)
-					? $"p{arg.Value}"
-					: null,
+				RawArgKind.String => arg.Text is null ? null : targetJni switch {
+					"Ljava/lang/String;" => EscapeJavaString (arg.Text),
+					"Ljava/lang/CharSequence;" or "Ljava/lang/Object;" => $"(({FormatJavaCastType (targetJni)}) {EscapeJavaString (arg.Text)})",
+					_ => null,
+				},
+				RawArgKind.Param => FormatParameterArgument ((int) arg.Value, ownJniParams, targetJni),
 				_ => null,
 			};
 			if (formatted is null) {
@@ -573,9 +644,67 @@ public sealed partial class JavaPeerScanner
 		return true;
 	}
 
-	static bool IsCompatibleParameterJniType (string ownJni, string targetJni) =>
-		ownJni == targetJni ||
-		(ownJni == "Ljava/lang/String;" && targetJni is "Ljava/lang/CharSequence;" or "Ljava/lang/Object;");
+	string? FormatParameterArgument (int paramIndex, IReadOnlyList<JniParameterInfo> ownJniParams, string targetJni)
+	{
+		if (paramIndex < 0 || paramIndex >= ownJniParams.Count) {
+			return null;
+		}
+		string ownJni = ownJniParams [paramIndex].JniType;
+		if (ownJni == targetJni) {
+			return $"p{paramIndex}";
+		}
+		if (ownJni == "Ljava/lang/String;" && targetJni is "Ljava/lang/CharSequence;" or "Ljava/lang/Object;") {
+			return $"(({FormatJavaCastType (targetJni)}) p{paramIndex})";
+		}
+		return null;
+	}
+
+	string FormatJavaCastType (string jniType)
+	{
+		int arrayDepth = 0;
+		while (arrayDepth < jniType.Length && jniType [arrayDepth] == '[') {
+			arrayDepth++;
+		}
+
+		string elementJni = jniType.Substring (arrayDepth);
+		string elementJava;
+		if (elementJni.Length >= 3 && elementJni [0] == 'L' && elementJni [elementJni.Length - 1] == ';') {
+			string internalName = elementJni.Substring (1, elementJni.Length - 2);
+			elementJava = IsGeneratedPeerJniName (internalName)
+				? JniSignatureHelper.JniNameToJavaBinaryName (internalName)
+				: JniSignatureHelper.JniNameToJavaName (internalName);
+		} else {
+			elementJava = JniSignatureHelper.JniTypeToJava (elementJni);
+		}
+
+		if (arrayDepth == 0) {
+			return elementJava;
+		}
+
+		var sb = new StringBuilder (elementJava.Length + arrayDepth * 2);
+		sb.Append (elementJava);
+		for (int i = 0; i < arrayDepth; i++) {
+			sb.Append ("[]");
+		}
+		return sb.ToString ();
+	}
+
+	bool IsGeneratedPeerJniName (string jniName)
+	{
+		foreach (var candidateIndex in assemblyCache.Values) {
+			foreach (var kvp in candidateIndex.RegisterInfoByType) {
+				if (kvp.Value.JniName == jniName) {
+					return !kvp.Value.DoNotGenerateAcw;
+				}
+			}
+			foreach (var kvp in candidateIndex.AttributesByType) {
+				if (kvp.Value.JniName == jniName) {
+					return true;
+				}
+			}
+		}
+		return jniName.StartsWith ("crc64", StringComparison.OrdinalIgnoreCase);
+	}
 
 	bool TryResolveResourceDesignerGetter (EntityHandle callHandle, AssemblyIndex callerIndex, out int resourceId)
 	{

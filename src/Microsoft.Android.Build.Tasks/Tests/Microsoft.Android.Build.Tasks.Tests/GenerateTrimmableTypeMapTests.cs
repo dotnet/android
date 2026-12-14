@@ -1079,6 +1079,11 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("super (p0);", jcwSources ["AppFragment.java"]);
 				Assert.Contains ("super (2131427356);", jcwSources ["LibFragment.java"]);
 				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["StyledPeer.java"]);
+				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["ReorderedPeer.java"]);
+				Assert.Contains ("super (((java.lang.Object) \"hello\"));", jcwSources ["CharSequencePeer.java"]);
+				Assert.Contains ("super (((java.lang.CharSequence) p0), 1);", jcwSources ["CharSequencePeer.java"]);
+				Assert.Contains ("super (((com.example.Outer$NestedPeer) null));", jcwSources ["NestedNullPeer.java"]);
+				Assert.Contains ("super (p0, true);", jcwSources ["DerivedNoDefaultView.java"]);
 				Assert.Contains ("public ConflictingFragment ()\n\t{\n\t\tsuper ();", jcwSources ["ConflictingFragment.java"].Replace ("\r\n", "\n"));
 				Assert.IsFalse (jcwSources ["ConflictingFragment.java"].Contains ("2131427356", StringComparison.Ordinal));
 			} finally {
@@ -1141,6 +1146,27 @@ namespace Xamarin.Android.Build.Tests {
 			AddRegCtor (jlo, "()V");
 			fwMod.Types.Add (jlo);
 
+			var charSeq = new Mono.Cecil.TypeDefinition ("Java.Lang", "ICharSequence",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Interface | Mono.Cecil.TypeAttributes.Abstract, null);
+			var csAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			csAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "java/lang/CharSequence"));
+			csAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.Boolean, true)));
+			charSeq.CustomAttributes.Add (csAttr);
+			fwMod.Types.Add (charSeq);
+
+			var noDefaultView = new Mono.Cecil.TypeDefinition ("Android.Views", "NoDefaultView",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, jlo);
+			var ndvAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			ndvAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "android/view/NoDefaultView"));
+			ndvAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.Boolean, true)));
+			noDefaultView.CustomAttributes.Add (ndvAttr);
+			AddRegCtor (noDefaultView, "(Ljava/lang/String;I)V", fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
+			var ndvCtor3 = AddRegCtor (noDefaultView, "(Ljava/lang/String;Ljava/lang/String;I)V",
+				fwMod.TypeSystem.String, fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
+			fwMod.Types.Add (noDefaultView);
+
 			var fragmentType = new Mono.Cecil.TypeDefinition ("AndroidX.Fragment.App", "Fragment",
 				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, jlo);
 			var fragAttr = new Mono.Cecil.CustomAttribute (regCtor1);
@@ -1151,6 +1177,8 @@ namespace Xamarin.Android.Build.Tests {
 			var fragCtor0 = AddRegCtor (fragmentType, "()V");
 			var fragCtorInt = AddRegCtor (fragmentType, "(I)V", fwMod.TypeSystem.Int32);
 			AddRegCtor (fragmentType, "(Ljava/lang/String;)V", fwMod.TypeSystem.String);
+			var fragCtorCsInt = AddRegCtor (fragmentType, "(Ljava/lang/CharSequence;I)V", fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
+			var fragCtorObj = AddRegCtor (fragmentType, "(Ljava/lang/Object;)V", fwMod.TypeSystem.Object);
 			var fragCtor3 = AddRegCtor (fragmentType, "(Ljava/lang/String;Ljava/lang/String;I)V",
 				fwMod.TypeSystem.String, fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
 			fwMod.Types.Add (fragmentType);
@@ -1170,7 +1198,11 @@ namespace Xamarin.Android.Build.Tests {
 			var uFrag = uMod.ImportReference (fragmentType);
 			var uFragCtor0 = uMod.ImportReference (fragCtor0);
 			var uFragCtorInt = uMod.ImportReference (fragCtorInt);
+			var uFragCtorObj = uMod.ImportReference (fragCtorObj);
+			var uFragCtorCsInt = uMod.ImportReference (fragCtorCsInt);
 			var uFragCtor3 = uMod.ImportReference (fragCtor3);
+			var uNoDefaultView = uMod.ImportReference (noDefaultView);
+			var uNdvCtor3 = uMod.ImportReference (ndvCtor3);
 			var uGetMyFragment = uMod.ImportReference (getMyFragment);
 			var uGetMyStyle = uMod.ImportReference (getMyStyle);
 
@@ -1225,6 +1257,96 @@ namespace Xamarin.Android.Build.Tests {
 			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
 			styledCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			styledPeer.Methods.Add (styledCtor);
+
+			// Reordered named arguments spilling to local (`ldarg.0; call get_my_style; stloc.0; ldarg.1; ldnull; ldloc.0; call uFragCtor3`).
+			var reorderedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			reorderedCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			reorderedCtor.Body.InitLocals = true;
+			reorderedCtor.Body.Variables.Add (new Mono.Cecil.Cil.VariableDefinition (uMod.TypeSystem.Int32));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stloc_0));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			reorderedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			AddPeerType ("ReorderedPeer").Methods.Add (reorderedCtor);
+
+			// String literal and String parameter forwarded to `Object`/`CharSequence` overloads when `(String)` also exists on Fragment.
+			var csPeer = AddPeerType ("CharSequencePeer");
+			var csLitCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			csLitCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			csLitCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldstr, "hello"));
+			csLitCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorObj));
+			csLitCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			csPeer.Methods.Add (csLitCtor);
+
+			var csParamCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			csParamCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			csParamCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			csParamCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			csParamCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_1));
+			csParamCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorCsInt));
+			csParamCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			csPeer.Methods.Add (csParamCtor);
+
+			// Generated nested peer (`com/example/Outer$NestedPeer`) preserves `$` in null cast.
+			var nestedPeer = AddPeerType ("Outer$NestedPeer");
+			var nestedBaseCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			nestedBaseCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (nestedPeer));
+			nestedBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			nestedBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			nestedBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			var nestedBase = AddPeerType ("NestedBase");
+			nestedBase.Methods.Add (nestedBaseCtor);
+
+			var nestedNullPeer = new Mono.Cecil.TypeDefinition ("Example", "NestedNullPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, nestedBase);
+			var nnpAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			nnpAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/NestedNullPeer"));
+			nestedNullPeer.CustomAttributes.Add (nnpAttr);
+			var nnpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			nnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			nnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			nnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, nestedBaseCtor));
+			nnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			nestedNullPeer.Methods.Add (nnpCtor);
+			uMod.Types.Add (nestedNullPeer);
+
+			// Intermediate managed ACW base without `()V` (`BaseNoDefaultView(string, bool)` -> `NoDefaultView(string, string, int)`).
+			var baseNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "BaseNoDefaultView",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uNoDefaultView);
+			var bndAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			bndAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/BaseNoDefaultView"));
+			baseNoDefaultView.CustomAttributes.Add (bndAttr);
+			var bndCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			bndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			bndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 123));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uNdvCtor3));
+			bndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			baseNoDefaultView.Methods.Add (bndCtor);
+			uMod.Types.Add (baseNoDefaultView);
+
+			var derivedNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "DerivedNoDefaultView",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, baseNoDefaultView);
+			var dndAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			dndAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/DerivedNoDefaultView"));
+			derivedNoDefaultView.CustomAttributes.Add (dndAttr);
+			var dndCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			dndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			dndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_1));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, bndCtor));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			derivedNoDefaultView.Methods.Add (dndCtor);
+			uMod.Types.Add (derivedNoDefaultView);
 
 			var conflictFrag = AddPeerType ("ConflictingFragment");
 			var conflictCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);

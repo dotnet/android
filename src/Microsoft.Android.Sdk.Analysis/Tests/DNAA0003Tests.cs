@@ -47,6 +47,17 @@ public class DNAA0003Tests
 				public ConflictingFragment(bool empty) : base() {}
 			}
 
+			class BadSameSignatureView : View
+			{
+				public BadSameSignatureView(Context context, IAttributeSet attrs) : base{|#5:(context, null)|} {}
+			}
+
+			class BadExportedFragment : Fragment
+			{
+				[Export]
+				public BadExportedFragment() : base{|#6:(AppResource.Layout.my_fragment)|} {}
+			}
+
 			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
 			{
 				public GoodAppFragment(string tag) : this() {}
@@ -57,6 +68,12 @@ public class DNAA0003Tests
 			class GoodCustomView(Context context, IAttributeSet attrs) : View(context, attrs, AppResource.Attribute.my_style)
 			{
 				public Context CapturedContext => context;
+			}
+
+			class GoodReorderedCustomView : View
+			{
+				public GoodReorderedCustomView(Context context, IAttributeSet attrs)
+					: base(defStyleAttr: AppResource.Attribute.my_style, attrs: attrs, context: context) {}
 			}
 
 			class GoodOverloadedCustomView : View
@@ -156,6 +173,8 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (2).WithArguments ("BadChainedFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (3).WithArguments ("BadCustomView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (4).WithArguments ("ConflictingFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (5).WithArguments ("BadSameSignatureView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (6).WithArguments ("BadExportedFragment"),
 			},
 		};
 		await test.RunAsync (CancellationToken.None);
