@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 
-using Java.Interop;
 using StackTraceElement = Java.Lang.StackTraceElement;
 
 namespace Android.Runtime {
@@ -24,70 +23,51 @@ namespace Android.Runtime {
 		{
 			ArgumentNullException.ThrowIfNull (innerException);
 
-			var proxy = CreateProxy (innerException);
-			proxy.TranslateInnerExceptions (innerException.InnerException);
+			var proxy = CreateProxy (innerException, appendJavaStackTrace: true);
+			proxy.TranslateInnerExceptions ();
 
 			return proxy;
 		}
 
-		static JavaProxyThrowable CreateProxy (Exception innerException, bool chainTruncated = false)
+		static JavaProxyThrowable CreateProxy (Exception innerException, bool appendJavaStackTrace)
 		{
 			// We prepend managed exception type to message since Java will see `JavaProxyThrowable` instead.
-			string message = $"[{innerException.GetType ()}]: {innerException.Message}";
-			if (chainTruncated) {
-				message += " [remaining managed InnerException chain omitted]";
-			}
-			var proxy = new JavaProxyThrowable (message, innerException);
+			var proxy = new JavaProxyThrowable ($"[{innerException.GetType ()}]: {innerException.Message}", innerException);
 
 			try {
-				proxy.TranslateStackTrace ();
+				proxy.TranslateStackTrace (appendJavaStackTrace);
 			} catch (Exception ex) {
 				// We shouldn't throw here, just try to do the best we can do
 				Console.WriteLine ($"JavaProxyThrowable: translation threw an exception: {ex}");
-				proxy.Dispose ();
-				proxy = new JavaProxyThrowable (message, innerException);
+				proxy = new JavaProxyThrowable (innerException.ToString (), innerException);
 			}
 
 			return proxy;
 		}
 
-		void TranslateInnerExceptions (Exception? innerException)
+		void TranslateInnerExceptions ()
 		{
+			// Limit the number of Java peers created for very long InnerException chains.
 			const int MaxCauseDepth = 64;
-			var currentProxy = this;
-			for (int depth = 1; innerException != null && depth <= MaxCauseDepth; depth++) {
-				JavaProxyThrowable? causeProxy = null;
+
+			var proxy = this;
+			var cause = InnerException.InnerException;
+			for (int depth = 0; cause != null && depth < MaxCauseDepth; depth++) {
 				try {
-					if (innerException is JavaException javaException && javaException.PeerReference.IsValid) {
-						SetCause (currentProxy, javaException);
+					if (cause is Java.Lang.Throwable throwable) {
+						proxy.InitCause (throwable);
 						return;
 					}
 
-					var next = innerException.InnerException;
-					causeProxy = CreateProxy (innerException, depth == MaxCauseDepth && next != null);
-					SetCause (currentProxy, causeProxy);
-					currentProxy = causeProxy;
-					innerException = next;
+					// Every proxy is created at the same Java location, so only the outermost proxy needs the Java frames.
+					var causeProxy = CreateProxy (cause, appendJavaStackTrace: false);
+					proxy.InitCause (causeProxy);
+					proxy = causeProxy;
+					cause = cause.InnerException;
 				} catch (Exception ex) {
-					causeProxy?.Dispose ();
-					Console.WriteLine ($"JavaProxyThrowable: translating a Java cause threw {ex.GetType ()}.");
+					Console.WriteLine ($"JavaProxyThrowable: setting the Java cause threw {ex.GetType ()}.");
 					return;
 				}
-			}
-		}
-
-		static void SetCause (JavaProxyThrowable proxy, JavaException cause)
-		{
-			const string id = "initCause.(Ljava/lang/Throwable;)Ljava/lang/Throwable;";
-			try {
-				unsafe {
-					// SAFETY: initCause takes one Throwable slot; the caller supplies a valid peer and finally keeps it alive.
-					var argument = new JniArgumentValue (cause.PeerReference);
-					var result = proxy.JniPeerMembers.InstanceMethods.InvokeVirtualObjectMethod (id, proxy, &argument);
-					JniObjectReference.Dispose (ref result);
-				}
-			} finally {
-				GC.KeepAlive (cause);
 			}
 		}
 
@@ -166,7 +146,7 @@ namespace Android.Runtime {
 			return (lineNumber, methodName, className);
 		}
 
-		void TranslateStackTrace ()
+		void TranslateStackTrace (bool appendJavaStackTrace)
 		{
 			var trace = new StackTrace (InnerException, fNeedFileInfo: true);
 			if (trace.FrameCount <= 0) {
@@ -175,7 +155,9 @@ namespace Android.Runtime {
 
 			StackTraceElement[]? javaTrace = null;
 			try {
-				javaTrace = GetStackTrace ();
+				if (appendJavaStackTrace) {
+					javaTrace = GetStackTrace ();
+				}
 			} catch (Exception ex) {
 				// Report...
 				Console.WriteLine ($"JavaProxyThrowable: obtaining Java stack trace threw an exception: {ex}");
