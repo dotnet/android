@@ -7,18 +7,36 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace Java.Interop {
 
 	public static partial class JniEnvironment {
 
-		internal    static  readonly    ThreadLocal<JniEnvironmentInfo>     Info    = new ThreadLocal<JniEnvironmentInfo> (() => new JniEnvironmentInfo (), trackAllValues: true);
+		[ThreadStatic]
+		static  JniEnvironmentInfo?     t_info;
+
+		// Every live JniEnvironmentInfo, so JniRuntime.Dispose() can still reach the ones
+		// belonging to it. Touched once per thread and once per teardown, never per call.
+		static  readonly    List<JniEnvironmentInfo>    AllInfos    = new List<JniEnvironmentInfo> ();
+
+		internal    static  JniEnvironmentInfo[]    GetAllEnvironmentInfos ()
+		{
+			lock (AllInfos)
+				return AllInfos.ToArray ();
+		}
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static  JniEnvironmentInfo  CreateCurrentInfo ()
+		{
+			var info = new JniEnvironmentInfo ();
+			SetEnvironmentInfo (info);
+			return info;
+		}
 
 		internal    static  JniEnvironmentInfo      CurrentInfo {
 			[MethodImpl (MethodImplOptions.AggressiveInlining)]
 			get {
-				var e = Info.Value!;
+				var e = t_info ?? CreateCurrentInfo ();
 				if (!e.IsValid)
 					throw new NotSupportedException ("JNI Environment Information has been invalidated on this thread.");
 				return e;
@@ -55,12 +73,16 @@ namespace Java.Interop {
 			"Design",
 			"CA1031:Do not catch general exception types",
 			Justification = "Exceptions cannot cross a JNI boundary.")]
+		[SuppressMessage (
+			"Reliability",
+			"CA2000:Dispose objects before losing scope",
+			Justification = "Ownership of the JniEnvironmentInfo moves to the per-thread field and the registry; JniRuntime.Dispose() disposes it.")]
 		public static bool BeginMarshalMethod (IntPtr jnienv, out JniTransition transition, [NotNullWhen (true)] out JniRuntime? runtime)
 		{
 			runtime = null;
 			Exception?          ex  = null;
 			try {
-				runtime = Info.Value?.Runtime;
+				runtime = (t_info ?? CreateCurrentInfo ()).Runtime;
 			}
 			catch (Exception e) {
 				ex  = e;
@@ -102,8 +124,8 @@ namespace Java.Interop {
 
 		internal    static  void    SetEnvironmentPointer (IntPtr environmentPointer, JniRuntime runtime)
 		{
-			if (!Info.IsValueCreated) {
-				Info.Value = new JniEnvironmentInfo (environmentPointer, runtime);
+			if (t_info is null) {
+				SetEnvironmentInfo (new JniEnvironmentInfo (environmentPointer, runtime));
 				return;
 			}
 			CurrentInfo.EnvironmentPointer  = environmentPointer;
@@ -111,7 +133,18 @@ namespace Java.Interop {
 
 		internal    static  void    SetEnvironmentInfo (JniEnvironmentInfo info)
 		{
-			Info.Value  = info;
+			lock (AllInfos) {
+				var previous = t_info;
+				t_info  = info;
+				if (previous != null) {
+					int index = AllInfos.IndexOf (previous);
+					if (index >= 0) {
+						AllInfos [index] = info;
+						return;
+					}
+				}
+				AllInfos.Add (info);
+			}
 		}
 
 		internal    static  Exception?  GetExceptionForLastThrowable ()
