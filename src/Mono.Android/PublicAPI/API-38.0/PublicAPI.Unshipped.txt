@@ -1,11 +1,7 @@
 #nullable enable
 *REMOVED*abstract Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
 *REMOVED*abstract Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
-*REMOVED*Android.AdServices.AdServicesVersion
-*REMOVED*Android.AdServices.AdServicesVersion.AdServicesVersion(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
 *REMOVED*Android.OS.HandlerThread.HandlerThread(string? name, int priority) -> void
-*REMOVED*override Android.AdServices.AdServicesVersion.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
-*REMOVED*static Android.AdServices.AdServicesVersion.ApiVersion.get -> int
 *REMOVED*static Java.Lang.Character.ToChars(int codePoint) -> char[]?
 *REMOVED*virtual Android.Views.Animations.Animation.GetTransformation(long currentTime, Android.Views.Animations.Transformation? outTransformation, float scale) -> bool
 *REMOVED*virtual Android.Views.Animations.Animation.GetTransformation(long currentTime, Android.Views.Animations.Transformation? outTransformation) -> bool
@@ -52,7 +48,6 @@ override Android.App.AppSearch.EmbeddingVector.QuantizedData.JniPeerMembers.get 
 override Android.Widget.PhotoPicker.NavigationTabConstants.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
 static Android.App.AppSearch.EmbeddingVector.QuantizedData.Creator.get -> Android.OS.IParcelableCreator!
 static Android.App.AppSearch.EmbeddingVector.QuantizedData.FromUnquantizedValues(float[]! values) -> Android.App.AppSearch.EmbeddingVector.QuantizedData!
-static Android.Icu.Text.DateFormat.BooleanAttribute.ParsePartialMatch.get -> Android.Icu.Text.DateFormat.BooleanAttribute?
 static Android.Runtime.JavaList<T>.FromJniHandle(nint handle, Android.Runtime.JniHandleOwnership transfer, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> System.Collections.Generic.IList<T>?
 static Android.Runtime.JavaList<T>.ToLocalJniHandle(System.Collections.Generic.IList<T>? items, System.Func<nint, Android.Runtime.JniHandleOwnership, T>! fromJniHandle, System.Func<T, nint>! toLocalJniHandle) -> nint
 *REMOVED*virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> Android.Locations.GnssNavigationStatus
@@ -63,9 +58,6 @@ static Android.Systems.OsConstants.PosixFadvNormal.get -> int
 static Android.Systems.OsConstants.PosixFadvRandom.get -> int
 static Android.Systems.OsConstants.PosixFadvSequential.get -> int
 static Android.Systems.OsConstants.PosixFadvWillneed.get -> int
-static Android.Text.Layout.Alignment.AlignLeft.get -> Android.Text.Layout.Alignment?
-static Android.Text.Layout.Alignment.AlignRight.get -> Android.Text.Layout.Alignment?
-static Android.Text.TextUtils.TruncateAt.EndSmall.get -> Android.Text.TextUtils.TruncateAt?
 static Java.Lang.Character.ToChars(int codePoint) -> char[]!
 virtual Android.App.AppSearch.PackageIdentifier.MultiSignerSha256Certificates.get -> System.Collections.Generic.IList<byte[]!>!
 virtual Android.Hardware.Camera2.CaptureResult.Close() -> void
@@ -103,6 +95,8 @@ static unsafe Android.Runtime.JNIEnv.InvokeConstructor(nint instance, System.Rea
 *REMOVED*override Android.AccessibilityServices.GestureDescription.StrokeDescription.ThresholdType.get -> System.Type!
 *REMOVED*override Android.AccessibilityServices.InputMethod.ThresholdClass.get -> nint
 *REMOVED*override Android.AccessibilityServices.InputMethod.ThresholdType.get -> System.Type!
+*REMOVED*override Android.AdServices.AdServicesVersion.ThresholdClass.get -> nint
+*REMOVED*override Android.AdServices.AdServicesVersion.ThresholdType.get -> System.Type!
 *REMOVED*override Android.Accounts.AbstractAccountAuthenticator.ThresholdClass.get -> nint
 *REMOVED*override Android.Accounts.AbstractAccountAuthenticator.ThresholdType.get -> System.Type!
 *REMOVED*override Android.Accounts.Account.ThresholdClass.get -> nint
@@ -151,8 +145,6 @@ static unsafe Android.Runtime.JNIEnv.InvokeConstructor(nint instance, System.Rea
 *REMOVED*override Android.AdServices.AdSelection.UpdateAdCounterHistogramRequest.ThresholdType.get -> System.Type!
 *REMOVED*override Android.AdServices.AdServicesState.ThresholdClass.get -> nint
 *REMOVED*override Android.AdServices.AdServicesState.ThresholdType.get -> System.Type!
-*REMOVED*override Android.AdServices.AdServicesVersion.ThresholdClass.get -> nint
-*REMOVED*override Android.AdServices.AdServicesVersion.ThresholdType.get -> System.Type!
 *REMOVED*override Android.AdServices.AppSetIds.AppSetId.ThresholdClass.get -> nint
 *REMOVED*override Android.AdServices.AppSetIds.AppSetId.ThresholdType.get -> System.Type!
 *REMOVED*override Android.AdServices.AppSetIds.AppSetIdManager.ThresholdClass.get -> nint
