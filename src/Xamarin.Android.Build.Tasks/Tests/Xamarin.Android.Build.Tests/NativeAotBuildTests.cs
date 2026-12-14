@@ -321,6 +321,53 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void NativeAotIncludesRuntimeHostConfigurationOptionsFromTargets ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.NativeAOT);
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
+			proj.Imports.Add (new Import ("RuntimeHostConfigurationOption.targets") {
+				TextContent = () => """
+					<Project>
+					  <ItemGroup>
+					    <RuntimeHostConfigurationOption Include="TestOverride" Value="Original" />
+					    <RuntimeHostConfigurationOption Include="TestRid" Value="$(RuntimeIdentifier)" />
+					  </ItemGroup>
+					  <Target Name="_AddTestRuntimeHostConfigurationOption" BeforeTargets="CoreCompile">
+					    <ItemGroup>
+					      <RuntimeHostConfigurationOption Include="TestVar" Value="A" />
+					      <RuntimeHostConfigurationOption Remove="TestOverride" />
+					      <RuntimeHostConfigurationOption Include="TestOverride" Value="Updated" />
+					      <RuntimeHostConfigurationOption Remove="Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging" />
+					      <RuntimeHostConfigurationOption Include="TestFeature" Value="true" Trim="true" />
+					    </ItemGroup>
+					  </Target>
+					</Project>
+					""",
+			});
+
+			using var builder = CreateApkBuilder ();
+			var parameters = new [] { "BuildingInsideVisualStudio=true" };
+			Assert.IsTrue (builder.RunTarget (proj, "Build", parameters: parameters), "Build should have succeeded.");
+			Assert.IsTrue (builder.RunTarget (proj, "SignAndroidPackage", doNotCleanupOnUpdate: true, parameters: parameters, saveProject: false), "SignAndroidPackage should have succeeded.");
+			builder.Output.AssertTargetIsSkipped ("IlcCompile", defaultIfNotUsed: true);
+
+			string intermediateDirectory = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
+			string responseFile = Directory.GetFiles (intermediateDirectory, "*.ilc.rsp", SearchOption.AllDirectories).Single ();
+			var responseFileLines = File.ReadAllLines (responseFile);
+			Assert.Contains ("--runtimeknob:TestVar=A", responseFileLines);
+			Assert.Contains ("--runtimeknob:TestOverride=Updated", responseFileLines);
+			Assert.DoesNotContain ("--runtimeknob:TestOverride=Original", responseFileLines);
+			Assert.Contains ("--runtimeknob:TestRid=android-arm64", responseFileLines);
+			Assert.DoesNotContain ("--runtimeknob:Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging=false", responseFileLines);
+			Assert.DoesNotContain ("--feature:Microsoft.Android.Runtime.RuntimeFeature.GCBridgeLogging=false", responseFileLines);
+			Assert.Contains ("--runtimeknob:TestFeature=true", responseFileLines);
+			Assert.Contains ("--feature:TestFeature=true", responseFileLines);
+		}
+
+		[TestMethod]
 		[DoNotParallelize]
 		public void BootstrapUpdatesForCommandLineFlavorChanges ()
 		{
