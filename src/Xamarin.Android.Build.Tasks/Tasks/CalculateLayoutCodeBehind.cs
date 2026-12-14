@@ -277,8 +277,8 @@ namespace Xamarin.Android.Tasks
 					mayNeedTypeFixup = !FixUpTypeName (ref managedType);
 
 				int idx = managedType?.IndexOf (',') ?? -1;
-				if (idx >= 0)
-					managedType = managedType!.Substring (0, idx).Trim ();
+				if (managedType != null && idx >= 0)
+					managedType = managedType.Substring (0, idx).Trim ();
 
 				if (mayNeedTypeFixup && managedType != null && (idx = managedType.LastIndexOf ('.')) >= 0) {
 					LogCodedWarning ("XA1005", Properties.Resources.XA1005, id, managedType);
