@@ -118,10 +118,12 @@ If the command fails, stop the CI verdict/retry flow after reporting the error; 
 The analyzer:
 
 - follows `previousAttempts` so original failures remain visible while targeted retries run;
+- maps each test run to the stage attempt that produced it and reports per-attempt outcomes (for example `Failed (attempt 1) -> Failed (attempt 2)`);
 - associates tasks/jobs/tests with the ancestor stage and stable stage `refName`;
+- reads the full test name, error message, and stack trace from the run results, because `ResultsByBuild` strips test parameters and omits them;
 - reads failed task logs when timeline issues are generic;
 - matches cross-configuration/retry evidence by test name and assembly, keeping normalized error signatures separate;
-- suppresses the synthetic `fail if any issues occurred` gate only when the same stage/attempt has underlying test or incomplete-run evidence;
+- suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence exists in the same job and attempt and no other task reported an error; otherwise reports the job's `succeededWithIssues` tasks as the roots;
 - emits normalized fingerprints, classification/confidence, issue-search terms, and a stage-safe retry plan;
 - never PATCHes Azure or mutates GitHub.
 
