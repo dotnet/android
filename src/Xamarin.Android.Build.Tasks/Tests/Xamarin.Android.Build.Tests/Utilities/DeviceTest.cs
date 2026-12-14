@@ -156,7 +156,12 @@ namespace Xamarin.Android.Build.Tests
 							DeviceAbi = RunAdbCommand ("shell getprop ro.product.cpu.abilist64").Trim ();
 
 						if (string.IsNullOrEmpty (DeviceAbi))
-							DeviceAbi = (RunAdbCommand ("shell getprop ro.product.cpu.abi") ?? RunAdbCommand ("shell getprop ro.product.cpu.abi2")) ?? "x86_64";
+							DeviceAbi = RunAdbCommand ("shell getprop ro.product.cpu.abi").Trim ();
+
+						if (string.IsNullOrEmpty (DeviceAbi)) {
+							Console.Error.WriteLine ($"Device ABI properties are empty; using host ABI {HostDefaultAbi}.");
+							DeviceAbi = HostDefaultAbi;
+						}
 
 						if (DeviceAbi.Contains (",")) {
 							DeviceAbi = DeviceAbi.Split (',')[0];
@@ -167,14 +172,18 @@ namespace Xamarin.Android.Build.Tests
 					}
 				} catch (Exception ex) {
 					Console.Error.WriteLine ("Failed to determine whether there is Android target emulator or not: " + ex);
+					DeviceAbi = HostDefaultAbi;
 				}
 				SetAdbLogcatBufferSize (128);
 				CreateGuestUser (GuestUserName);
-				return;
+			} else {
+				Console.Out.WriteLine ($"LOG DeviceSetup: No Device!!!!");
+				DeviceAbi = HostDefaultAbi;
 			}
-			Console.Out.WriteLine ($"LOG DeviceSetup: No Device!!!!");
-			DeviceAbi = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64-v8a" : "x86_64";
+			XamarinAndroidApplicationProject.DefaultRuntimeIdentifier = AbiUtils.AbiToRuntimeIdentifier (DeviceAbi);
 		}
+
+		static string HostDefaultAbi => RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64-v8a" : "x86_64";
 
 		[ClassCleanup (InheritanceBehavior.BeforeEachDerivedClass)]
 		public static void DeviceTearDown (TestContext context)
