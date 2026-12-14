@@ -123,7 +123,7 @@ The analyzer:
 - reads the full test name, error message, and stack trace from the run results, because `ResultsByBuild` strips test parameters and omits them;
 - reads failed task logs when timeline issues are generic;
 - matches cross-configuration/retry evidence by test name and assembly, keeping normalized error signatures separate;
-- suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence exists in the same job and attempt and no other task reported an error; otherwise reports the job's `succeededWithIssues` tasks as the roots;
+- suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence explains it and no other task reported an error. When the test run has no job name, the analyzer matches by stage and attempt only if the stage has one job; otherwise it keeps the gate or reports the job's `succeededWithIssues` tasks;
 - emits normalized fingerprints, classification/confidence, issue-search terms, and a stage-safe retry plan;
 - never PATCHes Azure or mutates GitHub.
 

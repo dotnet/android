@@ -128,16 +128,19 @@ void AnalyzeTimelineFailures ()
 				continue;
 			var isGate = type == "Task" && Str (record ["name"]) == "fail if any issues occurred";
 			var gatedRoots = isGate ? TasksWithIssues (record, records) : [];
-			var jobName = JobFor (record, records) is JsonNode gateJob ? Str (gateJob ["name"]) : "";
-			// This task only propagates continueOnError failures; keep the underlying test roots.
-			if (isGate && gatedRoots.Count == 0 &&
-					failures.Any (failure =>
+			if (isGate && gatedRoots.Count == 0 && JobFor (record, records) is JsonNode gateJob) {
+				var jobName = Str (gateJob ["name"]);
+				// Without a job name on the test run, only a single-job stage is unambiguous.
+				var singleJob = !records.Any (r => r is not null && r != gateJob &&
+					Str (r ["type"]) == "Job" && StageFor (r, records) == stage);
+				if (failures.Any (failure =>
 						(failure.Test is not null || failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal)) &&
 						failure.Stage.RefName.Length > 0 && failure.Stage.RefName == Str (stage ["refName"]) &&
 						failure.Stage.Attempt == Math.Max (1, ToInt (stage ["attempt"])) &&
 						failure.Stage.IsCurrent == timeline.IsCurrent &&
-						(failure.Job.Length == 0 || jobName.Length == 0 || failure.Job == jobName)))
-				continue;
+						(failure.Job.Length == 0 ? singleJob : failure.Job == jobName)))
+					continue;
+			}
 			// If tests do not explain this job's gate, report the tasks that ended with errors.
 			foreach (var root in gatedRoots.Count > 0 ? gatedRoots : [record])
 				AddTimelineFailure (root, type, stage, records, timeline.IsCurrent, gatedRoots.Count > 0);
