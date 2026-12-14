@@ -789,6 +789,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not package CoreCLR native debug symbols for &apos;{0}&apos;. {1} Make sure dotnet-symbol is installed in the local tool manifest and run &apos;dotnet tool restore&apos;.
+        /// </summary>
+        public static string XA3009 {
+            get {
+                return ResourceManager.GetString("XA3009", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to AndroidManifest.xml //uses-sdk/@android:targetSdkVersion &apos;{0}&apos; is less than $(TargetPlatformVersion) &apos;{1}&apos;. Using API-{2} for ACW compilation..
         /// </summary>
         public static string XA4211 {

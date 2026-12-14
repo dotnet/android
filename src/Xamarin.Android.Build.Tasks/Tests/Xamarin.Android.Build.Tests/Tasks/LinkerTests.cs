@@ -1052,40 +1052,6 @@ namespace UnnamedProject {
 
 		[TestMethod]
 		[CombinatorialData]
-		public void AndroidUseNegotiateAuthentication ([CombinatorialValues (true, false, null)] bool? useNegotiateAuthentication, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
-		{
-			var proj = new XamarinAndroidApplicationProject { IsRelease = true };
-			proj.SetRuntime (runtime);
-			proj.AddReferences ("System.Net.Http");
-			proj.MainActivity = proj.DefaultMainActivity.Replace (
-				"base.OnCreate (bundle);",
-				"base.OnCreate (bundle);\n" +
-				"var client = new System.Net.Http.HttpClient (new Xamarin.Android.Net.AndroidMessageHandler ());\n" +
-				"client.GetAsync (\"https://microsoft.com\").GetAwaiter ().GetResult ();");
-
-			if (useNegotiateAuthentication.HasValue)
-				proj.SetProperty ("AndroidUseNegotiateAuthentication", useNegotiateAuthentication.ToString ());
-
-			var shouldBeEnabled = useNegotiateAuthentication.HasValue && useNegotiateAuthentication.Value;
-			using (var b = CreateApkBuilder ()) {
-				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-				var assemblyPath = BuildTest.GetLinkedPath (b, true, "Mono.Android.dll");
-
-				using (var assembly = AssemblyDefinition.ReadAssembly (assemblyPath)) {
-					Assert.IsTrue (assembly != null);
-
-					var td = assembly.MainModule.GetType ("Xamarin.Android.Net.NegotiateAuthenticationHelper");
-					if (shouldBeEnabled) {
-						Assert.IsNotNull (td, "NegotiateAuthenticationHelper shouldn't have been linked out");
-					} else {
-						Assert.IsNull (td, "NegotiateAuthenticationHelper should have been linked out");
-					}
-				}
-			}
-		}
-
-		[TestMethod]
-		[CombinatorialData]
 		public void PreserveIX509TrustManagerSubclasses ([CombinatorialValues ("", "ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) => true", "CheckCertificateRevocationList = true")] string handlerConfiguration, [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;

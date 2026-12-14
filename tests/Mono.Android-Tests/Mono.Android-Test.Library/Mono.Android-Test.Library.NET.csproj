@@ -31,6 +31,8 @@
     <!-- The Kotlin test library uses kotlin-stdlib and kotlinx.coroutines (Flow). -->
     <PackageReference Include="Xamarin.Kotlin.StdLib" Version="$(AndroidGradleKotlinVersion)" />
     <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="$(XamarinKotlinXCoroutinesCorePackageVersion)" />
+    <!-- The Java test library returns Guava ListenableFuture. -->
+    <PackageReference Include="Xamarin.Google.Guava.ListenableFuture" Version="$(XamarinGoogleGuavaListenableFuturePackageVersion)" />
   </ItemGroup>
 
   <ItemGroup>
