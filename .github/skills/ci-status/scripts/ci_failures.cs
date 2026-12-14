@@ -135,7 +135,8 @@ void AnalyzeTimelineFailures ()
 						(failure.Test is not null || failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal)) &&
 						failure.Stage.RefName.Length > 0 && failure.Stage.RefName == Str (stage ["refName"]) &&
 						failure.Stage.Attempt == Math.Max (1, ToInt (stage ["attempt"])) &&
-						failure.Stage.IsCurrent == timeline.IsCurrent && failure.Job == jobName))
+						failure.Stage.IsCurrent == timeline.IsCurrent &&
+						(failure.Job.Length == 0 || jobName.Length == 0 || failure.Job == jobName)))
 				continue;
 			// If tests do not explain this job's gate, report the tasks that ended with errors.
 			foreach (var root in gatedRoots.Count > 0 ? gatedRoots : [record])
@@ -155,7 +156,7 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 	messages = DistinctMeaningful (messages);
 	var job = JobFor (record, records);
 	if (messages.Count == 0) {
-		if (type == "Task" && job is not null && IssueMessages (job).Count > 0)
+		if (!surfacedByGate && type == "Task" && job is not null && IssueMessages (job).Count > 0)
 			return;
 		if (type == "Job" && HasFailedTaskDescendant (record, records))
 			return;
@@ -345,7 +346,7 @@ void AnalyzeFailedTests ()
 		foreach (var group in failedStages) {
 			var (run, stage) = group.First ();
 			failures.Add (new Failure {
-				Fingerprint = TestFingerprint (testName, storage, error),
+				Fingerprint = TestFingerprint (testName, storage, errorSignature),
 				Stage = stage,
 				Job = StageJobForRun (run),
 				Classification = classification.Category,
@@ -599,7 +600,7 @@ string StageJobForRun (JsonNode? run)
 			continue;
 		var job = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Job" &&
 			Str (r ["refName"]) == jobName && Str (r ["parentId"]) == Str (phase ["id"]));
-		return job is null ? Str (phase ["name"]) : Str (job ["name"]);
+		return job is null ? "" : Str (job ["name"]);
 	}
 	return "";
 }
