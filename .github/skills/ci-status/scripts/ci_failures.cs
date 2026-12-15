@@ -629,9 +629,12 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
 
+	var crashOrIncompleteRun = Regex.IsMatch (lower, @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete");
+	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
+		return new Classification ("likely-pr-regression", 0.70, "The evidence identifies a crash or incomplete test run, and the PR changes runtime/native code. Inspect logcat before retrying.");
 	if (Regex.IsMatch (lower, @"ran longer than the maximum time of \d+ minutes"))
 		return new Classification ("timeout-or-crash", 0.99, "Azure terminated the job at its configured maximum duration.");
-	if (Regex.IsMatch (lower, @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete"))
+	if (crashOrIncompleteRun)
 		return new Classification ("timeout-or-crash", 0.94, "The evidence identifies a crash or incomplete test run.");
 	if (lower.Contains ("atcpu") && Regex.IsMatch (lower, @"500|internal server error|rate limit"))
 		return new Classification ("transient-infrastructure", 0.99, "Azure Artifacts rejected the request because of service-side ATCPU/rate limiting.");
