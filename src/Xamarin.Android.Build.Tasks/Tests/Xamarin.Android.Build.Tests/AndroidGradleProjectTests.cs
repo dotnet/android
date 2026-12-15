@@ -28,6 +28,12 @@ namespace Xamarin.Android.Build.Tests
 		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate, bool divergent)
 		{
 			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
+			module.JavaSources.Add (new AndroidItem.AndroidJavaSource ("Greeting.kt") {
+				TextContent = () => """
+					package example.lib
+					fun greeting() = listOf("Hello").first()
+					""",
+			});
 			module.BuildGradleFileContent = $$"""
 				plugins { id("com.android.library") }
 				android {
@@ -53,7 +59,10 @@ namespace Xamarin.Android.Build.Tests
 				    }
 				    {{(!aggregate || divergent ? """add("paidImplementation", "example:dependency:2.0")""" : "")}}
 				}
-				afterEvaluate { dependencies.add("releaseApi", "example:late:1.0") }
+				afterEvaluate {
+				    dependencies.add("releaseApi", "example:late:1.0")
+				    {{(aggregate && !divergent ? """dependencies.add("sharedDependencies", "org.jetbrains.kotlin:kotlin-stdlib")""" : "")}}
+				}
 				""";
 			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
 				AgpVersion = "9.5.1",
@@ -150,6 +159,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreEqual (aggregate, File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-paid-release.aar")));
 
 			using var json = JsonDocument.Parse (File.ReadAllText (manifest));
+			var stdlib = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("org.jetbrains.kotlin:kotlin-stdlib:", StringComparison.Ordinal) == true);
+			Assert.AreEqual (aggregate, stdlib.GetProperty ("bind").GetBoolean (),
+				"Bind the Kotlin standard library only if the project explicitly exposes it through API.");
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());

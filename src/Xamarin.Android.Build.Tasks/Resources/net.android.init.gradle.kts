@@ -79,14 +79,27 @@ gradle.beforeProject {
 	require(assembleTask.startsWith("assemble")) {
 		"Expected an Android assemble task, got '$requested'."
 	}
+	fun kotlinStdlibDeclarations() = target.configurations.findByName("api")?.dependencies
+		.orEmpty().filter { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-stdlib" }
+	var declaredStdlib = emptyList<Dependency>()
+	afterEvaluate {
+		declaredStdlib = kotlinStdlibDeclarations()
+	}
 	fun configureExport() {
+		// AGP adds the implicit Kotlin runtime in its afterEvaluate callback. Keep it
+		// in the runtime export, but do not treat it as a user API declaration.
+		var implicitStdlib = emptyList<Dependency>()
+		afterEvaluate {
+			implicitStdlib = kotlinStdlibDeclarations().filter { dependency -> declaredStdlib.none { it === dependency } }
+		}
 		gradle.projectsEvaluated {
 			val userApiModules = mutableMapOf<String, MutableList<Pair<String, NetAndroidApiArtifact>>>()
 			target.configurations.filter { it.name.endsWith("Api", ignoreCase = true) }.forEach { api ->
 				api.allDependencies.filterIsInstance<ExternalModuleDependency>()
 					.filter {
 						val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
-						category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM
+						category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM &&
+							implicitStdlib.none { implicit -> implicit === it }
 					}.forEach { dependency ->
 						val module = "${dependency.group}:${dependency.name}"
 						val capabilities = dependency.requestedCapabilities
