@@ -172,6 +172,68 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
+		[TestMethod]
+		public void InnerExceptionsAreJavaCauses ()
+		{
+			using var javaCause = new Java.Lang.Throwable ("Java inner exception");
+			var managedCause = new ArgumentException ("managed inner exception", javaCause);
+			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", managedCause));
+			var cause = (JavaProxyThrowable?) proxy.Cause;
+			Assert.AreSame (managedCause, cause?.InnerException);
+			Assert.AreSame (javaCause, cause?.Cause);
+		}
+
+		[TestMethod]
+		public void DisposedJavaInnerExceptionIsTranslatedAsManagedCause ()
+		{
+			var javaCause = new Java.Lang.Throwable ("disposed Java inner exception");
+			var managedCause = new InvalidOperationException ("managed inner exception", javaCause);
+			javaCause.Dispose ();
+
+			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", managedCause));
+			using var managedCauseProxy = proxy.Cause;
+			Assert.IsInstanceOfType<JavaProxyThrowable> (managedCauseProxy);
+			if (managedCauseProxy is not JavaProxyThrowable causeProxy)
+				throw new AssertFailedException ("The managed cause should be translated to a proxy.");
+			Assert.AreSame (managedCause, causeProxy.InnerException);
+			using var disposedCauseProxy = causeProxy.Cause;
+			Assert.IsInstanceOfType<JavaProxyThrowable> (disposedCauseProxy);
+			if (disposedCauseProxy is not JavaProxyThrowable proxyForDisposedCause)
+				throw new AssertFailedException ("The disposed Java cause should be translated to a managed proxy.");
+			Assert.AreSame (javaCause, proxyForDisposedCause.InnerException);
+		}
+
+		[TestMethod]
+		public void CauseTranslationFailurePreservesOuterProxy ()
+		{
+			var managedCause = new InvalidOperationException ("managed inner exception", new ExceptionWithThrowingMessage ());
+			using var proxy = JavaProxyThrowable.Create (new InvalidOperationException ("managed outer exception", managedCause));
+			var cause = (JavaProxyThrowable?) proxy.Cause;
+			Assert.AreSame (managedCause, cause?.InnerException);
+			Assert.IsNull (cause?.Cause);
+		}
+
+		sealed class ExceptionWithThrowingMessage : Exception
+		{
+			public override string Message => throw new InvalidOperationException ("Cannot read the exception message.");
+		}
+
+		[TestMethod]
+		public void DeepManagedInnerExceptionChainDoesNotOverflow ()
+		{
+			Exception exception = new InvalidOperationException ("innermost exception");
+			for (int i = 0; i < 8192; i++) {
+				exception = new InvalidOperationException ("wrapper exception", exception);
+			}
+
+			using var proxy = JavaProxyThrowable.Create (exception);
+			int causeCount = 0;
+			for (var cause = proxy.Cause; cause != null; cause = cause.Cause) {
+				causeCount++;
+			}
+			Assert.AreEqual (64, causeCount, "The Java cause chain should be limited.");
+		}
+
 		static JniObjectReference GetPendingThrowable (Exception exception, bool directThrow)
 		{
 			try {

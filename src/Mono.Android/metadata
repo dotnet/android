@@ -1668,6 +1668,10 @@
   <attr api-since="28" path="/api/package[@name='android.media']/class[@name='MediaPlayer']/method[@name='setOnMediaTimeDiscontinuityListener' and count(parameter)=1 and parameter[1][@type='android.media.MediaPlayer.OnMediaTimeDiscontinuityListener']]/parameter[1]" name="not-null">false</attr>
   <attr api-since="28" path="/api/package[@name='android.media']/class[@name='MediaPlayer']/method[@name='setOnSubtitleDataListener' and count(parameter)=1 and parameter[1][@type='android.media.MediaPlayer.OnSubtitleDataListener']]/parameter[1]" name="not-null">false</attr>
 
+  <!-- API-38 incorrectly marks these nullable Java API returns as non-null. -->
+  <attr api-since="38.0" path="/api/package[@name='java.lang']/class[@name='Class']/method[@name='getEnumConstants' and count(parameter)=0]" name="return-not-null">false</attr>
+  <attr api-since="38.0" path="/api/package[@name='java.lang']/class[@name='Class']/method[@name='getSigners' and count(parameter)=0]" name="return-not-null">false</attr>
+
   <!-- Some things that are not annotated as not-null, but should never return null -->
   <attr path="/api/package[@name='java.lang']/interface[@name='Comparable']/method[@name='compareTo' and count(parameter)=1 and parameter[1][@type='T']]/parameter" name="not-null">true</attr>
   <attr api-since="9" path="/api/package[@name='java.sql']/class[@name='SQLException']/method[@name='iterator' and count(parameter)=0]" name="return-not-null">true</attr>
@@ -1995,6 +1999,12 @@
       name="managedOverride"
   >none</attr>
 
+  <!-- Fix CS0549 errors about adding new `protected` methods in `sealed` types -->
+  <remove-node
+      api-since="38.0"
+      path="/api/package[@name='android.companion']/class[@final='true']/method[@visibility='protected']"
+  />
+
   <!-- Covariant return type methods need to be emitted as `override` -->
   <attr
       api-since="37"
@@ -2110,6 +2120,10 @@
   <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.0.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.1" path="/api/package[contains(@merge.SourceFile,'api-37.1.xml.in')]/interface" name="no-alternatives">true</attr>
   <attr api-since="37.2" path="/api/package[contains(@merge.SourceFile,'api-37.2.xml.in')]/interface" name="no-alternatives">true</attr>
+  <!-- currently matches no nodes, resulting in error BG8A04
+  <attr api-since="38.0" path="/api/package[contains(@merge.SourceFile,'api-38.0.xml.in')]/interface" name="no-alternatives">true</attr>
+   -->
+  <attr api-since="38.0" path="/api/package/interface[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="no-alternatives">true</attr>
 
   <!-- Set ApiSince based on merge sourcefile. -->
   <attr api-since="22" path="/api//*[contains(@merge.SourceFile,'api-22.xml.in')]" name="api-since">22</attr>
@@ -2131,6 +2145,7 @@
   <attr api-since="37" path="/api//*[contains(@merge.SourceFile,'api-37.xml.in') or contains(@merge.SourceFile,'api-37.0.xml.in')]" name="api-since">37.0</attr>
   <attr api-since="37.1" path="/api//*[contains(@merge.SourceFile,'api-37.1.xml.in')]" name="api-since">37.1</attr>
   <attr api-since="37.2" path="/api//*[contains(@merge.SourceFile,'api-37.2.xml.in')]" name="api-since">37.2</attr>
+  <attr api-since="38.0" path="/api//*[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="api-since">38.0</attr>
 
   <!-- Erase some 'api-since' attributes (This has to be done after they are set above) -->
 

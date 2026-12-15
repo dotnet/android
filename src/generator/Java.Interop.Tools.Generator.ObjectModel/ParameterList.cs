@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -212,7 +213,7 @@ namespace MonoDroid.Generation {
 			StringBuilder sb = new StringBuilder ();
 			foreach (Parameter p in items) {
 				if (p.Name == "__self") {
-					sb.AppendFormat ("L\" + global::Android.Runtime.JNIEnv.GetJniName (GetType ().DeclaringType{0}) + \";", opt.NullForgivingOperator);
+					sb.AppendFormat (CultureInfo.InvariantCulture, "L\" + global::Android.Runtime.JNIEnv.GetJniName (GetType ().DeclaringType{0}) + \";", opt.NullForgivingOperator);
 					continue;
 				}
 				sb.Append (p.JniType);
