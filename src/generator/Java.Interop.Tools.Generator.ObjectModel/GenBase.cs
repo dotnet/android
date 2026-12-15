@@ -502,8 +502,8 @@ namespace MonoDroid.Generation
 				}
 			}
 
-			// Interface default methods can be overriden. We want to process them differently.
-			var checkDimOverrideTargets = opt.SupportDefaultInterfaceMethods ? Methods : Methods.Where (m => m.IsInterfaceDefaultMethod);
+			// Include accessors that FillProperties moved out of Methods.
+			var checkDimOverrideTargets = GetAllMethods ().Where (m => !m.IsStatic && (opt.SupportDefaultInterfaceMethods || m.IsInterfaceDefaultMethod));
 
 			// We need to check all the implemented interfaces of all the base types.
 			var allIfaces = new List<InterfaceGen> ();
@@ -515,11 +515,11 @@ namespace MonoDroid.Generation
 			foreach (var iface in allIfaces)
 				iface.FixupMethodOverrides (opt);
 
-			foreach (var m in checkDimOverrideTargets.Where (m => !m.IsStatic)) {
+			foreach (var m in checkDimOverrideTargets) {
 				foreach (var bt in allIfaces.Distinct ()) {
 					// We mark a method as an override if (1) it is a DIM, or (2) if the base method is DIM
 					// (i.e. we don't mark as override if a class method "implements" normal iface method.)
-					var bm = bt.Methods.FirstOrDefault (mm => (m.IsInterfaceDefaultMethod || !mm.IsAbstract) && mm.Name == m.Name && ParameterList.Equals (mm.Parameters, m.Parameters));
+					var bm = bt.GetAllMethods ().FirstOrDefault (mm => (m.IsInterfaceDefaultMethod || !mm.IsAbstract) && mm.Name == m.Name && ParameterList.Equals (mm.Parameters, m.Parameters));
 
 					if (bm != null) {
 						m.OverriddenInterfaceMethod = bm;

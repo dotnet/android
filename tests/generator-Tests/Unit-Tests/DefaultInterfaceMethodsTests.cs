@@ -314,6 +314,14 @@ namespace generatortests
 						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
 						[Android.Runtime.Register ("readCount", "()I", "GetReadCountHandler")]
 						int ReadCount ();
+
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("getCount", "()I", "GetGetCountHandler")]
+						int GetCount ();
+
+						[System.Runtime.Versioning.SupportedOSPlatform ("android36.0")]
+						[Android.Runtime.Register ("setCount", "(I)V", "GetSetCount_IHandler")]
+						void SetCount (int value);
 					}
 				}
 				"""], out var hasErrors, out var output, out var reference);
@@ -330,6 +338,10 @@ namespace generatortests
 				    <interface name='AChild' visibility='public' abstract='true' deprecated='not deprecated'>
 				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
 				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='getCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='setCount' return='void' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
 				    </interface>
 				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
 				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
@@ -337,6 +349,10 @@ namespace generatortests
 				    <interface name='ZParent' visibility='public' abstract='true' deprecated='not deprecated'>
 				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
 				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='getCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='setCount' return='void' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
 				    </interface>
 				  </package>
 				</api>
@@ -359,6 +375,12 @@ namespace generatortests
 			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", leafSource);
 			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", leafSource);
 			Assert.Contains ("\tint Com.Example.IParent.ReadCount ()", leafSource);
+
+			var setterPlatform = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android36.0\")]";
+			Assert.Contains ($"{platform}\n\tnew virtual int Count", leafSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", leafSource);
+			Assert.Contains ($"{setterPlatform}\n\t\t[Register (\"setCount\", \"(I)V\"", leafSource);
+			Assert.Contains ($"{setterPlatform}\n\tprivate static unsafe void __n_SetCount", leafSource);
 		}
 
 		[TestMethodAttribute]
