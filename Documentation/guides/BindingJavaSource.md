@@ -87,7 +87,7 @@ public class MainActivity : Activity {
 
 # Limitations
 
-This feature is only available in .NET 7.
+This feature was introduced in .NET 7.
 
 When you bind Java source, you are limited to standard Java types and types that
 are available in a `.jar` or `.aar` which you reference.
