@@ -91,10 +91,16 @@ This feature was introduced in .NET 7.
 
 When you bind Java source, you are limited to standard Java types and types that
 are available in a `.jar` or `.aar` which you reference.
-To use a Java callable wrapper for a C# type from Java source in an
-Android app, set `Bind="false"` on the source item. See
+To use a Java callable wrapper for a C# type from Java source compiled by
+.NET for Android, set `Bind="false"` on the source item. This does not apply
+to Java source owned and compiled by Gradle, such as source under
+`src/main/java` when the project has a root Gradle build file. If that source
+refers to a generated C# Android Callable Wrapper (ACW), use a Java interface
+implemented by C# instead. See
 [`AndroidJavaSource`](../docs-mobile/building-apps/build-items.md#androidjavasource)
-for the build order and the effect on C# bindings.
+for the build order and the effect on C# bindings, and
+[Java and Kotlin source in the Gradle integration guide](GradleIntegration.md#add-java-and-kotlin-source)
+for Gradle-owned source.
 
 You *should not* use Java Generics. The Binding process currently does not
 really support Java Generic very well. Stick to primitive types

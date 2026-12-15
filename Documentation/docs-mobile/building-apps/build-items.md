@@ -273,11 +273,17 @@ By default, the build compiles Java source for binding before it compiles C#.
 Java callable wrappers for C# types are not available at this stage, even
 when those types are in a referenced .NET library.
 
-In an Android app, set `Bind="false"` on a Java file that uses these wrappers.
-The build compiles the file after it generates the wrappers and includes the
-compiled Java code in the app. It does not generate a C# binding for the file.
-If you own the C# type, use `[Android.Runtime.Register]` to give it a stable
-Java name rather than relying on its generated package name.
+For a Java file compiled by .NET for Android, set `Bind="false"` to use these
+wrappers. The build compiles the file after it generates the wrappers and
+includes the compiled Java code in the app. It does not generate a C# binding
+for the file. If you own the C# type, use `[Android.Runtime.Register]` to give
+it a stable Java name rather than relying on its generated package name.
+
+This workaround does not apply to Java source owned and compiled by Gradle,
+such as source under `src/main/java` when the project has a root Gradle build
+file. If that source refers to a generated C# Android Callable Wrapper (ACW),
+use a Java interface implemented by C# instead. See
+[Java and Kotlin source in the Gradle integration guide](../../guides/GradleIntegration.md#add-java-and-kotlin-source).
 
 ```xml
 <ItemGroup>
