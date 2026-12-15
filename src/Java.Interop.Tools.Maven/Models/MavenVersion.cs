@@ -140,12 +140,23 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 
 	static int CompareQualifierNames (string left, string right)
 	{
+		left = NormalizeQualifierName (left);
+		right = NormalizeQualifierName (right);
 		int left_rank = GetQualifierRank (left);
 		int right_rank = GetQualifierRank (right);
 		return left_rank != right_rank
 			? left_rank.CompareTo (right_rank)
 			: string.Compare (left, right, StringComparison.OrdinalIgnoreCase);
 	}
+
+	static string NormalizeQualifierName (string qualifier) => qualifier.ToLowerInvariant () switch {
+		"a" => "alpha",
+		"b" => "beta",
+		"m" => "milestone",
+		"cr" => "rc",
+		"ga" or "final" or "release" => "",
+		_ => qualifier.ToLowerInvariant (),
+	};
 
 	static string GetQualifierName (string qualifier)
 	{
@@ -155,13 +166,13 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		return length == 0 ? qualifier : qualifier.Substring (0, length);
 	}
 
-	static int GetQualifierRank (string qualifier) => qualifier.ToLowerInvariant () switch {
+	static int GetQualifierRank (string qualifier) => NormalizeQualifierName (qualifier) switch {
 		"alpha" or "a" => 0,
 		"beta" or "b" => 1,
 		"milestone" or "m" => 2,
 		"rc" or "cr" => 3,
 		"snapshot" => 4,
-		"" or "ga" or "final" or "release" => 6,
+		"" => 6,
 		"sp" => 7,
 		_ => 5,
 	};

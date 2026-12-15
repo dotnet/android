@@ -54,6 +54,18 @@ public class MavenVersionTests
 	}
 
 	[TestMethod]
+	public void ReleaseQualifierAliasesCompareEqual ()
+	{
+		var release = MavenVersion.Parse ("1.0");
+		var ga = MavenVersion.Parse ("1.0-ga");
+		var final = MavenVersion.Parse ("1.0-final");
+
+		Assert.AreEqual (0, release.CompareTo (ga));
+		Assert.AreEqual (0, release.CompareTo (final));
+		Assert.AreEqual (0, ga.CompareTo (final));
+	}
+
+	[TestMethod]
 	public void QualifierComparisonsAreCultureIndependent ()
 	{
 		var culture = CultureInfo.CurrentCulture;
