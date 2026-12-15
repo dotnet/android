@@ -91,6 +91,7 @@ namespace Android.OS {
 				if (@params != null) {
 					JNIEnv.DeleteLocalRef (native__params);
 				}
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -100,7 +101,9 @@ namespace Android.OS {
 		{
 			if (id_get == IntPtr.Zero)
 				id_get = JNIEnv.GetMethodID (class_ref, "get", "()Ljava/lang/Object;");
-			return JavaConvert.FromJniHandle<TResult>(JNIEnv.CallObjectMethod  (Handle, id_get), JniHandleOwnership.TransferLocalRef);
+			IntPtr lref = JNIEnv.CallObjectMethod (Handle, id_get);
+			GC.KeepAlive (this);
+			return JavaConvert.FromJniHandle<TResult> (lref, JniHandleOwnership.TransferLocalRef);
 		}
 
 		protected override void OnPostExecute (Java.Lang.Object? result)

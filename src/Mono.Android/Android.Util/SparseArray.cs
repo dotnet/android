@@ -32,6 +32,7 @@ namespace Android.Util
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_append_ILjava_lang_Object_, new JValue (key), new JValue (lref));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 		
 		static IntPtr id_get_I;
@@ -40,7 +41,11 @@ namespace Android.Util
 		{
 			if (id_get_I == IntPtr.Zero)
 				id_get_I = JNIEnv.GetMethodID (class_ref, "get", "(I)Ljava/lang/Object;");
-			return JavaConvert.FromJniHandle<E>(JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_get_I, new JValue (key)), JniHandleOwnership.TransferLocalRef)!;
+			try {
+				return JavaConvert.FromJniHandle<E>(JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_get_I, new JValue (key)), JniHandleOwnership.TransferLocalRef)!;
+			} finally {
+				GC.KeepAlive (this);
+			}
 		}
 
 		static IntPtr id_get_ILjava_lang_Object_;
@@ -51,6 +56,7 @@ namespace Android.Util
 				id_get_ILjava_lang_Object_ = JNIEnv.GetMethodID (class_ref, "get", "(ILjava/lang/Object;)Ljava/lang/Object;");
 			IntPtr value = JavaConvert.WithLocalJniHandle (valueIfKeyNotFound,
 					lref => JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_get_ILjava_lang_Object_, new JValue (key), new JValue (lref)));
+			GC.KeepAlive (this);
 			return JavaConvert.FromJniHandle<E> (value, JniHandleOwnership.TransferLocalRef)!;
 		}
 
@@ -60,8 +66,10 @@ namespace Android.Util
 		{
 			if (id_indexOfValue_Ljava_lang_Object_ == IntPtr.Zero)
 				id_indexOfValue_Ljava_lang_Object_ = JNIEnv.GetMethodID (class_ref, "indexOfValue", "(Ljava/lang/Object;)I");
-			return JavaConvert.WithLocalJniHandle (value,
+			int result = JavaConvert.WithLocalJniHandle (value,
 					lref => JNIEnv.CallNonvirtualIntMethod (Handle, class_ref, id_indexOfValue_Ljava_lang_Object_, new JValue (lref)));
+			GC.KeepAlive (this);
+			return result;
 		}
 
 		static IntPtr id_put_ILjava_lang_Object_;
@@ -74,6 +82,7 @@ namespace Android.Util
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_put_ILjava_lang_Object_, new JValue (key), new JValue (lref));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_setValueAt_ILjava_lang_Object_;
@@ -86,6 +95,7 @@ namespace Android.Util
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_setValueAt_ILjava_lang_Object_, new JValue (index), new JValue (lref));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 		
 		static IntPtr id_valueAt_I;
@@ -94,9 +104,13 @@ namespace Android.Util
 		{
 			if (id_valueAt_I == IntPtr.Zero)
 				id_valueAt_I = JNIEnv.GetMethodID (class_ref, "valueAt", "(I)Ljava/lang/Object;");
-			return JavaConvert.FromJniHandle<E> (
-					JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_valueAt_I, new JValue (index)),
-					JniHandleOwnership.TransferLocalRef)!;
+			try {
+				return JavaConvert.FromJniHandle<E> (
+						JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_valueAt_I, new JValue (index)),
+						JniHandleOwnership.TransferLocalRef)!;
+			} finally {
+				GC.KeepAlive (this);
+			}
 		}
 	}
 }

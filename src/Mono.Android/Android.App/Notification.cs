@@ -19,14 +19,22 @@ namespace Android.App {
 			get {
 				if (vibrate_jfieldId == IntPtr.Zero)
 					vibrate_jfieldId = JNIEnv.GetFieldID (class_ref, "vibrate", "[J");
-				return (long[]) JNIEnv.GetArray (JNIEnv.GetObjectField (Handle, vibrate_jfieldId), JniHandleOwnership.TransferLocalRef, typeof (long))!;
+				try {
+					return (long[]) JNIEnv.GetArray (JNIEnv.GetObjectField (Handle, vibrate_jfieldId), JniHandleOwnership.TransferLocalRef, typeof (long))!;
+				} finally {
+					GC.KeepAlive (this);
+				}
 			}
 			set {
 				if (vibrate_jfieldId == IntPtr.Zero)
 					vibrate_jfieldId = JNIEnv.GetFieldID (class_ref, "vibrate", "[J");
 				IntPtr native_pattern = JNIEnv.NewArray (value);
-				JNIEnv.SetField (Handle, vibrate_jfieldId, native_pattern);
-				JNIEnv.DeleteLocalRef (native_pattern);
+				try {
+					JNIEnv.SetField (Handle, vibrate_jfieldId, native_pattern);
+				} finally {
+					JNIEnv.DeleteLocalRef (native_pattern);
+					GC.KeepAlive (this);
+				}
 			}
 		}
 	}
