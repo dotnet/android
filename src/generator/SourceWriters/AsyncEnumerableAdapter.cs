@@ -24,9 +24,9 @@ namespace generator.SourceWriters
 				null, ReactiveStreamsHelper.IsSupported, ReactiveStreamsHelper.Generate),
 		];
 
-		public static AsyncEnumerableAdapter? Find (Method method, CodeGenerationOptions opt)
+		public static AsyncEnumerableAdapter? Find (Method method, CodeGenerationOptions? opt)
 		{
-			if (method.RetVal.IsArray || !string.IsNullOrEmpty (method.ManagedReturn) ||
+			if (opt == null || method.RetVal.IsArray || !string.IsNullOrEmpty (method.ManagedReturn) ||
 					method.KotlinReturnTypeNullable ||
 					opt.SymbolTable.Lookup (method.RetVal.JavaName) is not GenBase result)
 				return null;
