@@ -190,10 +190,50 @@ public class AndroidGradleTargetsTests : BaseTest
 			Assert.Contains ("--console=plain", args);
 			Assert.Contains ("--no-daemon", args);
 			Assert.Contains ("--init-script", args);
+			Assert.IsFalse (args.Any (a => a.StartsWith ("-PnetAndroidDependencyManifest=", StringComparison.Ordinal)));
 			Assert.IsTrue (args.Any (a => a.Replace ('\\', '/') == initScript.Replace ('\\', '/')), string.Join ("\n", args));
 			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
 			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);
 		}
+	}
+
+	[TestMethod]
+	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		Directory.CreateDirectory (directory);
+		string manifest = Path.Combine (directory, "net-android-gradle.dependencies.json");
+		File.WriteAllText (manifest, "stale");
+		string invocation = Path.Combine (directory, "invocation.log");
+		string wrapper = Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
+		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
+			@echo off
+			> "%~dp0invocation.log" echo %*
+			exit /b 1
+			""" : """
+			#!/bin/sh
+			printf '%s\n' "$@" > "$(dirname "$0")/invocation.log"
+			exit 1
+			""");
+		if (!OperatingSystem.IsWindows ()) {
+			File.SetUnixFileMode (wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+		}
+
+		var task = new RunAndroidGradle {
+			BuildEngine = new MockBuildEngine (Console.Out),
+			WrapperPath = wrapper,
+			ProjectDirectory = directory,
+			OutputPath = directory,
+			GradleTask = "parent:lib:assembleDemoRelease",
+			InitScript = Path.Combine (directory, "init.gradle.kts"),
+			ResolveDependencies = true,
+		};
+		Assert.IsFalse (task.RunTask ());
+		Assert.IsFalse (File.Exists (manifest));
+		string arguments = File.ReadAllText (invocation).TrimStart ('"', ' ');
+		Assert.StartsWith (":parent:lib:netAndroidBuild", arguments);
+		Assert.Contains ("-PnetAndroidAssembleTask=parent:lib:assembleDemoRelease", arguments);
+		Assert.Contains ($"-PnetAndroidDependencyManifest={manifest}", arguments);
 	}
 
 	[TestMethod]

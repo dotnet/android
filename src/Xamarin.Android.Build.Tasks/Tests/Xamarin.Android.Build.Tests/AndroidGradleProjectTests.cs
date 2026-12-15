@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text.Json;
 
 using Microsoft.Build.Framework;
 
@@ -18,6 +20,71 @@ namespace Xamarin.Android.Build.Tests
 	public class AndroidGradleProjectTests : BaseTest
 	{
 		string GradleTestProjectDir = string.Empty;
+
+		[TestMethod]
+		public void ExportDependenciesForSelectedLibraryVariant ()
+		{
+			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
+			module.BuildGradleFileContent = $$"""
+				plugins { id("com.android.library") }
+				android {
+				    namespace = "example.lib"
+				    compileSdk = {{module.CompileSdk}}
+				    flavorDimensions += "edition"
+				    productFlavors {
+				        create("demo") { dimension = "edition" }
+				        create("paid") { dimension = "edition" }
+				    }
+				}
+				dependencies {
+				    add("releaseApi", "example:dependency:1.0")
+				    implementation("example:dependency:1.0:extra")
+				    add("paidImplementation", "example:dependency:2.0")
+				}
+				""";
+			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
+				AgpVersion = "9.5.1",
+				GradleVersion = null,
+				Modules = { module },
+			};
+			gradle.Create ();
+			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
+			File.WriteAllText (settings, File.ReadAllText (settings).Replace (
+				"dependencyResolutionManagement {", """
+				dependencyResolutionManagement {
+				    repositories { maven { url = uri("repo"); content { includeGroup("example") } } }
+				""", StringComparison.Ordinal));
+			string repository = Path.Combine (GradleTestProjectDir, "repo", "example", "dependency", "1.0");
+			Directory.CreateDirectory (repository);
+			File.WriteAllText (Path.Combine (repository, "dependency-1.0.pom"), """
+				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>dependency</artifactId><version>1.0</version></project>
+				""");
+			foreach (string name in new [] { "dependency-1.0.jar", "dependency-1.0-extra.jar" }) {
+				using var jar = ZipFile.Open (Path.Combine (repository, name), ZipArchiveMode.Create);
+			}
+
+			string jdk = AndroidSdkResolver.GetJavaSdkPath ();
+			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
+			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
+			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
+			var result = RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
+				$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" :lib:netAndroidBuild --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask=lib:assembleDemoRelease \"-PnetAndroidDependencyManifest={manifest}\"",
+				timeoutInSeconds: 180, environment: new Dictionary<string, string> {
+					["ANDROID_HOME"] = AndroidSdkPath,
+					["JAVA_HOME"] = jdk,
+					["RUNNINGONCI"] = "true",
+				});
+			Assert.AreEqual (0, result.code, result.stdOutput + result.stdError);
+			Assert.IsTrue (File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-demo-release.aar")));
+
+			using var json = JsonDocument.Parse (File.ReadAllText (manifest));
+			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
+				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
+			Assert.HasCount (2, dependencies);
+			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
+			Assert.IsFalse (dependencies ["example:dependency:1.0:extra"], "The implementation-only classifier must not be bound.");
+		}
 
 		[TestMethod]
 		public void SdkWrapperWithStandaloneBuildFiles ()
