@@ -231,13 +231,13 @@ in the project directory is an AndroidGradleProject by default.
   <PropertyGroup>
     <_AndroidGradleResultsListFile>$(IntermediateOutputPath)gradle\gradle.results.files</_AndroidGradleResultsListFile>
     <_AndroidGradleResolveOutputsDependsOn>_CalculateAndroidGradleProjectOutputPath;_ResolveAndroidGradleProjectReferenceOutputs;_MavenRestore</_AndroidGradleResolveOutputsDependsOn>
-    <_AndroidGradleResolveOutputsDependsOn Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' ">_CalculateAndroidGradleProjectOutputPath;_ResolveAndroidGradleProjectReferenceOutputs</_AndroidGradleResolveOutputsDependsOn>
+    <_AndroidGradleResolveOutputsDependsOn Condition=" '$(_AndroidGradleReadReferenceOutputs)' == 'true' ">_CalculateAndroidGradleProjectOutputPath;_ResolveAndroidGradleProjectReferenceOutputs</_AndroidGradleResolveOutputsDependsOn>
     <_AndroidGradleProjectReferenceOutputsDependsOn>_BuildAndroidGradleProjects</_AndroidGradleProjectReferenceOutputsDependsOn>
-    <_AndroidGradleProjectReferenceOutputsDependsOn Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' ">_ResolveAndroidGradleOutputs</_AndroidGradleProjectReferenceOutputsDependsOn>
+    <_AndroidGradleProjectReferenceOutputsDependsOn Condition=" '$(_AndroidGradleReadReferenceOutputs)' == 'true' ">_ResolveAndroidGradleOutputs</_AndroidGradleProjectReferenceOutputsDependsOn>
   </PropertyGroup>
   <Target Name="_ResolveAndroidGradleOutputs"
       DependsOnTargets="$(_AndroidGradleResolveOutputsDependsOn)">
-    <PropertyGroup Condition=" '$(AndroidApplication)' != 'true' And '$(IsPackable)' == 'true' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', '')->Count())' != '0' ">
+    <PropertyGroup Condition=" '$(_AndroidGradleReadReferenceOutputs)' != 'true' And '$(AndroidApplication)' != 'true' And '$(IsPackable)' == 'true' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', '')->Count())' != '0' ">
       <_AndroidGradlePackTargetsPath>$(IntermediateOutputPath)gradle-pack\$(PackageId).targets</_AndroidGradlePackTargetsPath>
     </PropertyGroup>
     <GetNuGetShortFolderName
@@ -276,7 +276,7 @@ in the project directory is an AndroidGradleProject by default.
     <WriteLinesToFile File="$(_AndroidGradleResultsListFile)"
         Lines="# Gradle outputs;@(_AndroidGradleResultsFile);@(_AndroidGradleProjectLibraryOutputs->'%(Identity)|%(JavaArtifact)|%(JavaVersion)|%(Bind)');@(_AndroidGradleProjectReferenceOutputs->'%(Identity)|%(JavaArtifact)|%(JavaVersion)|%(Bind)')"
         Overwrite="true" WriteOnlyWhenDifferent="true"
-        Condition=" '@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)') " />
+        Condition=" '$(_AndroidGradleReadReferenceOutputs)' != 'true' And ('@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)')) " />
     <ItemGroup>
       <_AndroidGradleResultsListFiles Remove="@(_AndroidGradleResultsListFiles)" />
       <_AndroidGradleResultsListFiles Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
@@ -292,6 +292,9 @@ in the project directory is an AndroidGradleProject by default.
   <Target Name="_ResolveAndroidGradleProjectReferenceOutputs"
       DependsOnTargets="PrepareProjectReferences"
       Condition=" '@(ProjectReference->Count())' != '0' ">
+    <PropertyGroup Condition=" '$(BuildProjectReferences)' == 'false' Or '$(NoBuild)' == 'true' Or '$(_AndroidGradleReadReferenceOutputs)' == 'true' ">
+      <_AndroidGradleReferenceProperties>_AndroidGradleReadReferenceOutputs=true</_AndroidGradleReferenceProperties>
+    </PropertyGroup>
     <ItemGroup>
       <_AndroidGradleProjectReference Include="@(_MSBuildProjectReferenceExistent)"
           Condition=" '%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' And '%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false' " />
@@ -301,7 +304,7 @@ in the project directory is an AndroidGradleProject by default.
         Projects="@(_AndroidGradleProjectReference)"
         Targets="_GetAndroidGradleProjectReferenceOutputs"
         BuildInParallel="$(BuildInParallel)"
-        Properties="%(_AndroidGradleProjectReference.SetConfiguration);%(_AndroidGradleProjectReference.SetPlatform);%(_AndroidGradleProjectReference.SetTargetFramework)"
+        Properties="%(_AndroidGradleProjectReference.SetConfiguration);%(_AndroidGradleProjectReference.SetPlatform);%(_AndroidGradleProjectReference.SetTargetFramework);$(_AndroidGradleReferenceProperties)"
         RemoveProperties="%(_AndroidGradleProjectReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
         SkipNonexistentTargets="true">
       <Output TaskParameter="TargetOutputs" ItemName="_AndroidGradleProjectReferenceOutputs" />

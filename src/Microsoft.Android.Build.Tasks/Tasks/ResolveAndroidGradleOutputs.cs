@@ -84,10 +84,11 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			}
 			var outputs = Read (results, TaskEnvironment, out _, out bool projectHasCustomRepositories);
 			if (outputs is null) {
-				if (!ValidateOnly) {
+				if (ValidateOnly) {
+					File.Delete (results);
+				} else {
 					Log.LogDebugMessage ("Ignoring invalid or stale Gradle results '{0}'.", results);
 				}
-				File.Delete (results);
 				continue;
 			}
 			if (ValidateOnly) {

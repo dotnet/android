@@ -370,27 +370,45 @@ namespace Xamarin.Android.Build.Tests
 			};
 			library.SetProperty ("EnableDefaultAndroidGradleItems", "true");
 			library.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			library.OtherBuildItems.Add (new AndroidItem.AndroidMavenLibrary ("com.google.auto.value:auto-value-annotations") {
+				Metadata = {
+					{ "Version", "1.6.3" },
+					{ "Repository", TestEnvironment.DotNetPublicMaven },
+					{ "Bind", "false" },
+					{ "VerifyDependencies", "false" },
+				},
+			});
 			library.SetProperty ("IsPackable", "true");
 			string packageId = "GradleDependencyPack." + Guid.NewGuid ().ToString ("N");
 			library.SetProperty ("PackageId", packageId);
 			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, library.ProjectName));
-			libraryBuilder.Save (library);
+			Assert.IsTrue (libraryBuilder.Build (library, parameters: ["BuildProjectReferences=false"]),
+				"Building without project references must still bind the local Maven artifact requested by Gradle.");
+			Assert.IsTrue (File.Exists (libraryBuilder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Com.Google.Auto.Value.IAutoValue.cs"))));
 			string directory = Path.Combine (Root, libraryBuilder.ProjectDirectory);
 			var dotnet = new DotNetCLI (Path.Combine (directory, library.ProjectFilePath));
-			Assert.IsTrue (dotnet.Pack (parameters: ["Configuration=Debug"]), "Packing resolved Maven dependencies must succeed.");
+			Assert.IsTrue (dotnet.Pack (parameters: ["Configuration=Debug"], msbuildArguments: ["--no-build"]),
+				"Packing previously built Maven dependencies must succeed.");
 			string package = Path.Combine (directory, library.OutputPath, $"{packageId}.1.0.0.nupkg");
 			using (var zip = System.IO.Compression.ZipFile.OpenRead (package)) {
 				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.FullName.EndsWith (".targets", StringComparison.Ordinal)));
-				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.FullName.EndsWith (".gradle.kts", StringComparison.Ordinal)));
+				var script = zip.Entries.Single (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.FullName.EndsWith (".gradle.kts", StringComparison.Ordinal));
+				using var reader = new StreamReader (script.Open ());
+				string restoreScript = reader.ReadToEnd ();
+				Assert.Contains ("org.jetbrains.kotlin:kotlin-stdlib:2.4.21", restoreScript);
+				Assert.DoesNotContain ("com.google.auto.value:auto-value-annotations", restoreScript,
+					"The package already supplies the Maven artifact; consumers must not restore it through Gradle.");
 				Assert.IsFalse (zip.Entries.Any (e => e.FullName.EndsWith (".jar", StringComparison.Ordinal)));
 				var aars = zip.Entries.Where (e => e.FullName.EndsWith (".aar", StringComparison.Ordinal)).ToArray ();
 				Assert.IsTrue (aars.Length > 0, "The Gradle project's own output must remain in the package.");
+				int embeddedJars = 0;
 				foreach (var aar in aars) {
 					using var stream = aar.Open ();
 					using var contents = new System.IO.Compression.ZipArchive (stream, System.IO.Compression.ZipArchiveMode.Read);
-					Assert.IsFalse (contents.Entries.Any (e => e.FullName.StartsWith ("libs/", StringComparison.Ordinal) &&
-						e.FullName.EndsWith (".jar", StringComparison.Ordinal)), aar.FullName);
+					embeddedJars += contents.Entries.Count (e => e.FullName.StartsWith ("libs/", StringComparison.Ordinal) &&
+						e.FullName.EndsWith (".jar", StringComparison.Ordinal));
 				}
+				Assert.AreEqual (1, embeddedJars, "Only the artifact supplied by AndroidMavenLibrary should be embedded.");
 			}
 			var app = new XamarinAndroidApplicationProject {
 				ProjectName = "GradleConsumer",
@@ -470,6 +488,8 @@ namespace Xamarin.Android.Build.Tests
 			string noDependenciesLog = File.ReadAllText (Path.Combine (Root, projectReferenceBuilder.ProjectDirectory, projectReferenceBuilder.BuildLogFile));
 			Assert.DoesNotContain ("Task \"RunAndroidGradle\"", noDependenciesLog,
 				"BuildProjectReferences=false must not launch Gradle in a referenced project.");
+			Assert.DoesNotContain ("Task \"MavenDownload\"", noDependenciesLog,
+				"BuildProjectReferences=false must not restore Maven artifacts in a referenced project.");
 			projectReferenceDex = projectReferenceBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lkotlin/Unit;", projectReferenceDex, AndroidSdkPath),
 				"Existing Gradle results must still be forwarded when reference builds are disabled.");
