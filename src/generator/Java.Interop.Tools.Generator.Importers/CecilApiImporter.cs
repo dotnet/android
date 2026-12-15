@@ -234,7 +234,7 @@ namespace MonoDroid.Generation
 			var reg_attr = GetRegisterAttribute (m.CustomAttributes, opt);
 
 			var method = new Method (declaringType) {
-				ApiAvailableSince = GetSupportedAndroidVersion (m.CustomAttributes),
+				ApiAvailableSince = GetSupportedAndroidVersion (m),
 				AssemblyName = m.DeclaringType.Module.Assembly.FullName,
 				Deprecated = m.Deprecated (),
 				GenerateAsyncWrapper = false,
@@ -348,6 +348,19 @@ namespace MonoDroid.Generation
 				}
 
 			return supportedVersion;
+		}
+
+		static AndroidSdkVersion GetSupportedAndroidVersion (MethodDefinition method)
+		{
+			var version = GetSupportedAndroidVersion (method.CustomAttributes);
+			var property = method.DeclaringType.Properties.FirstOrDefault (p => p.GetMethod == method || p.SetMethod == method);
+			if (property != null) {
+				var propertyVersion = GetSupportedAndroidVersion (property.CustomAttributes);
+				if (version < propertyVersion)
+					version = propertyVersion;
+			}
+
+			return version;
 		}
 
 		static bool HasAllowNullAttribute (Collection<CustomAttribute> attributes) =>

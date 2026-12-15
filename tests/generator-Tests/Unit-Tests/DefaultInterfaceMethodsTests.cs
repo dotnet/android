@@ -316,12 +316,13 @@ namespace generatortests
 						int ReadCount ();
 
 						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
-						[Android.Runtime.Register ("getCount", "()I", "GetGetCountHandler")]
-						int GetCount ();
-
-						[System.Runtime.Versioning.SupportedOSPlatform ("android36.0")]
-						[Android.Runtime.Register ("setCount", "(I)V", "GetSetCount_IHandler")]
-						void SetCount (int value);
+						int Count {
+							[Android.Runtime.Register ("getCount", "()I", "GetGetCountHandler")]
+							get => 0;
+							[System.Runtime.Versioning.SupportedOSPlatform ("android36.0")]
+							[Android.Runtime.Register ("setCount", "(I)V", "GetSetCount_IHandler")]
+							set { }
+						}
 					}
 				}
 				"""], out var hasErrors, out var output, out var reference);
