@@ -30,6 +30,17 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public async Task CompletesInsideFlowScope ()
+		{
+			using var lambdas = new AsyncLambdas ();
+			Assert.AreEqual ("value=3", await lambdas.CombineAsync (async (value, token) => {
+				await Task.Yield ();
+				token.ThrowIfCancellationRequested ();
+				return $"value={value}";
+			}));
+		}
+
+		[TestMethod]
 		public async Task Exception ()
 		{
 			using var lambdas = new AsyncLambdas ();

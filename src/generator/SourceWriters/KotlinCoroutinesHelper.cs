@@ -26,8 +26,9 @@ namespace generator.SourceWriters
 			var intrinsics = GetTypeName (opt, "kotlin.coroutines.intrinsics.IntrinsicsKt");
 			var job = GetTypeName (opt, "kotlinx.coroutines.Job");
 			var job_kt = GetTypeName (opt, "kotlinx.coroutines.JobKt");
+			var completable_job = GetTypeName (opt, "kotlinx.coroutines.CompletableJob");
 			var disposable = GetTypeName (opt, "kotlinx.coroutines.DisposableHandle");
-			var use_job = job != null && job_kt != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
+			var use_job = job != null && job_kt != null && completable_job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
 			if (use_job)
 				opt.KotlinFunctionArities.Add (1);
 
@@ -44,7 +45,7 @@ namespace generator.SourceWriters
 								}
 								return {{KotlinFunctionsHelper.TypeName}}.Unit;
 							});
-							{{job}} childJob = null;
+							{{completable_job}} childJob = null;
 							{{disposable}} registration = null;
 				""" : "";
 			var register = use_job ? $$"""
@@ -62,7 +63,7 @@ namespace generator.SourceWriters
 									pendingCancellation = cancellationTask;
 								}
 								registration?.Dispose ();
-								childJob?.Cancel (null);
+								childJob?.Complete ();
 								GC.KeepAlive (handler);
 				""" : "";
 			var finish = use_job ? """
