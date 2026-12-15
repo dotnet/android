@@ -249,6 +249,25 @@ namespace Xamarin.Android.Build.Tests
 			dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
 
+			includeRuntime = true;
+			var library = new XamarinAndroidBindingProject { ProjectName = "GradleBinding" };
+			foreach (var item in proj.OtherBuildItems.Where (item => item.Include () is "build.gradle.kts" or "settings.gradle.kts")) {
+				library.OtherBuildItems.Add (item);
+			}
+			library.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			library.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library));
+
+			var consumer = new XamarinAndroidApplicationProject { ProjectName = "GradleConsumer" };
+			consumer.AddReference (library);
+			consumer.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var consumerBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, consumer.ProjectName));
+			Assert.IsTrue (consumerBuilder.Build (consumer));
+			dex = consumerBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Api;", dex, AndroidSdkPath), "The consumer must package the bound Java class from the project reference.");
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath), "The consumer must also package implementation-only dependencies.");
+
 			void AddArtifact (string name, string className)
 			{
 				string path = Path.Combine (repository, "example", name, "1.0");

@@ -54,6 +54,155 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	[DataRow ("2.0", true, "XAGRDL1004")]
+	[DataRow ("0.9", true, "XAGRDL1003")]
+	[DataRow ("0.9", false, "XAGRDL1003")]
+	public void GradleReconcilesPayloadWithUpstreamBinding (string version, bool bind, string diagnostic)
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory, bind);
+		string referenceJar = Path.Combine (directory, "reference.jar");
+		File.WriteAllBytes (referenceJar, []);
+		var reference = new TaskItem (referenceJar);
+		reference.SetMetadata ("_AndroidGradleDependencyArtifact", $"example:dependency:{version}");
+		reference.SetMetadata ("_AndroidGradleUpstreamBindingVersion", version);
+		task.ProjectReferenceLibraries = [reference];
+		var engine = (MockBuildEngine) task.BuildEngine;
+
+		Assert.AreEqual (diagnostic != "XAGRDL1003", task.RunTask ());
+		if (diagnostic == "XAGRDL1003") {
+			Assert.AreEqual (diagnostic, engine.Errors.Single ().Code);
+			Assert.IsEmpty (task.AndroidLibraries ?? []);
+			return;
+		}
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (referenceJar, library.ItemSpec);
+		Assert.AreEqual ("false", library.GetMetadata ("Bind"));
+		Assert.AreEqual (diagnostic, engine.Warnings.Single ().Code);
+	}
+
+	[TestMethod]
+	public void GradleChecksBindingVersionSeparatelyFromReferencePayload ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, jar) = CreateConsumptionTask (directory);
+		task.Projects = [];
+		var bound = new TaskItem (jar);
+		bound.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		bound.SetMetadata ("_AndroidGradleUpstreamBindingVersion", "1.0");
+		var runtime = new TaskItem (jar);
+		runtime.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:2.0");
+		task.ProjectReferenceLibraries = [runtime, bound];
+		var engine = (MockBuildEngine) task.BuildEngine;
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XAGRDL1003", engine.Errors.Single ().Code);
+		Assert.IsEmpty (task.AndroidLibraries ?? []);
+	}
+
+	[TestMethod]
+	public void GradleReferenceBuildReadsPrebuiltAarWithoutRunningDependencyBuild ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName, Guid.NewGuid ().ToString ("N"));
+		Directory.CreateDirectory (directory);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.ResultsFileName), """{"schemaVersion":1,"outputs":[]}""");
+		string repo = NativeAotBootstrapTestTools.FindRepositoryRoot ();
+		string targets = Path.Combine (repo, "src", "Xamarin.Android.Build.Tasks", "MSBuild", "Xamarin", "Android");
+		string aar = Path.Combine (directory, "reused.aar");
+		File.WriteAllBytes (aar, []);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] { new { path = aar, kind = "aar", origin = "dependency", bind = true, javaArtifact = "example:dependency:1.0" } },
+		}));
+		string library = Path.Combine (directory, "library.csproj");
+		Directory.CreateDirectory (Path.Combine (directory, "app"));
+		string app = Path.Combine (directory, "app", "app.csproj");
+		string forwarded = Path.Combine (directory, "forwarded.txt");
+		string invoked = Path.Combine (directory, "library-built.txt");
+		string properties = """
+			<TargetFramework>net12.0</TargetFramework>
+			<SkipResolvePackageAssets>true</SkipResolvePackageAssets>
+			<_AndroidGradleResolveDependencies>true</_AndroidGradleResolveDependencies>
+			""";
+		string imports = $"""
+			<UsingTask TaskName="ResolveAndroidGradleOutputs" AssemblyFile="{typeof (ResolveAndroidGradleOutputs).Assembly.Location}" />
+			<UsingTask TaskName="AndroidMessage" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+			  <ParameterGroup><ResourceName /><FormatArguments /></ParameterGroup>
+			  <Task><Code Type="Fragment" Language="cs">return true;</Code></Task>
+			</UsingTask>
+			<Import Project="{Path.Combine (targets, "Xamarin.Android.AvailableItems.targets")}" />
+			<Import Project="{Path.Combine (targets, "Microsoft.Android.Sdk.Bindings.Gradle.targets")}" />
+			""";
+		File.WriteAllText (library, $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>{properties}</PropertyGroup>
+			  <ItemGroup>
+			    <AndroidGradleProject Include="build.gradle.kts" />
+			    <AndroidLibrary Include="{aar}" Pack="false" Bind="false" />
+			  </ItemGroup>
+			  {imports}
+			  <Target Name="_CalculateAndroidGradleProjectOutputPath">
+			    <ItemGroup>
+			      <AndroidGradleProject>
+			        <OutputPath>$(MSBuildProjectDirectory)</OutputPath>
+			        <_AndroidGradleResolveDependencies>true</_AndroidGradleResolveDependencies>
+			      </AndroidGradleProject>
+			    </ItemGroup>
+			  </Target>
+			  <Target Name="_RunAndroidGradleProjects">
+			    <WriteLinesToFile File="{invoked}" Lines="ran" />
+			  </Target>
+			  <Target Name="_AndroidRestoreMavenLibrariesForGradle">
+			    <WriteLinesToFile File="{invoked}" Lines="restored" />
+			  </Target>
+			  <Target Name="CheckAarCopy" DependsOnTargets="_BuildAndroidGradleProjects;_CategorizeAndroidLibraries">
+			    <Error Condition=" '@(None->WithMetadataValue('CopyToOutputDirectory', 'PreserveNewest')->Count())' != '0' "
+			        Text="The reused Gradle AAR must not be copied next to the library." />
+			  </Target>
+			</Project>
+			""");
+		File.WriteAllText (app, $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>{properties}</PropertyGroup>
+			  <ItemGroup>
+			    <ProjectReference Include="../library.csproj" ReferenceOutputAssembly="$(ReferenceOutputAssembly)" />
+			    <AndroidGradleProject Include="build.gradle.kts" OutputPath="$(MSBuildProjectDirectory)" Condition=" '$(NoBuild)' == 'true' " />
+			  </ItemGroup>
+			  {imports}
+			  <Target Name="_CalculateAndroidGradleProjectOutputPath" />
+			  <Target Name="CollectGradlePayload" DependsOnTargets="_BuildAndroidGradleProjects">
+			    <WriteLinesToFile File="{forwarded}" Lines="@(AndroidLibrary->'%(Identity)|%(Bind)')" Overwrite="true" />
+			  </Target>
+			</Project>
+			""");
+		string dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
+		Run (library, "CheckAarCopy");
+		File.Delete (invoked);
+		Run (app, "CollectGradlePayload", "-p:NoBuild=true;ReferenceOutputAssembly=true");
+		Assert.AreEqual ($"{aar}|false", File.ReadAllText (forwarded).Trim ());
+		Assert.IsFalse (File.Exists (invoked));
+		string appObj = Path.Combine (directory, "app", "obj");
+		Assert.IsFalse (Directory.Exists (appObj) && Directory.EnumerateFiles (appObj, "gradle.*", SearchOption.AllDirectories).Any (),
+			"NoBuild must not write new Gradle results in the consuming project.");
+		Run (app, "CollectGradlePayload", "-p:BuildProjectReferences=false;ReferenceOutputAssembly=true");
+		Assert.AreEqual ($"{aar}|false", File.ReadAllText (forwarded).Trim ());
+		Assert.IsFalse (File.Exists (invoked));
+		Run (app, "CollectGradlePayload", "-p:ReferenceOutputAssembly=false");
+		Assert.IsEmpty (File.ReadAllText (forwarded).Trim ());
+		Assert.IsFalse (File.Exists (invoked));
+		Run (app, "CollectGradlePayload", "-p:ReferenceOutputAssembly=true");
+		Assert.AreEqual ($"{aar}|false", File.ReadAllText (forwarded).Trim ());
+		Assert.IsTrue (File.Exists (invoked));
+
+		void Run (string project, string target, params string [] properties)
+		{
+			var result = NativeAotBootstrapTestTools.Run (dotnet, ["msbuild", project, $"-t:{target}", "-nr:false",
+				"-m", "-mt", "-warnaserror:MSB4286,MSB4287,MSB4288", .. properties]);
+			Assert.AreEqual (0, result.ExitCode, result.Output + result.Error);
+		}
+	}
+
+	[TestMethod]
 	public void ResolveGradleDependenciesIgnoresInactiveNuGetTargets ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
@@ -137,7 +286,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.IsFalse (File.Exists (manifest), "Deleting an invalid sidecar makes the Gradle target run again.");
 	}
 
-	static (ResolveAndroidGradleOutputs Task, ITaskItem Project, string Jar) CreateConsumptionTask (string directory)
+	static (ResolveAndroidGradleOutputs Task, ITaskItem Project, string Jar) CreateConsumptionTask (string directory, bool bind = true)
 	{
 		Directory.CreateDirectory (directory);
 		string jar = Path.Combine (directory, "dependency.jar");
@@ -145,7 +294,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.ResultsFileName), """{"schemaVersion":1,"outputs":[]}""");
 		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
 			schemaVersion = 1,
-			outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind = true, javaArtifact = "example:dependency:1.0" } },
+			outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind, javaArtifact = "example:dependency:1.0" } },
 		}));
 		var project = new TaskItem ("build.gradle.kts");
 		project.SetMetadata ("OutputPath", directory);

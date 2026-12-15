@@ -26,7 +26,7 @@ that Java binding dependencies are satisfied.
     
     <!-- Use downloaded POM files to ensure all Java dependencies are met. -->
     <JavaDependencyVerification
-        AndroidLibraries="@(AndroidLibrary->WithoutMetadataValue('_AndroidGradleDependency', 'true'))"
+        AndroidLibraries="@(AndroidLibrary->WithoutMetadataValue('_AndroidGradleDependency', 'true')->WithoutMetadataValue('_AndroidGradleDependency', 'ProjectReference'))"
         GradleDependencies="@(AndroidLibrary->HasMetadata('_AndroidGradleDependencyArtifact'))"
         AdditionalManifests="@(AndroidAdditionalJavaManifest)"
         PackageReferences="@(PackageReference)"

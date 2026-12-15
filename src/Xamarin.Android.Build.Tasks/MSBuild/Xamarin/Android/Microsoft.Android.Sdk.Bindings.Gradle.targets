@@ -184,7 +184,7 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_RunAndroidGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' And '$(DesignTimeBuild)' != 'true' "
+      Condition=" '@(AndroidGradleProject->Count())' != '0' And '$(DesignTimeBuild)' != 'true' And '$(NoBuild)' != 'true' "
       DependsOnTargets="AndroidPrepareForBuild;_CalculateAndroidGradleProjectOutputPath;_AndroidPrepareGradleProjects;_GetBuildAndroidGradleProjectsInputs"
       Inputs="@(_GradleInputs)"
       Outputs="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json');@(_AndroidGradleDependencyManifest)">
@@ -235,25 +235,31 @@ in the project directory is an AndroidGradleProject by default.
     <_AndroidGradleResultsListFile>$(IntermediateOutputPath)gradle\gradle.results.files</_AndroidGradleResultsListFile>
   </PropertyGroup>
   <Target Name="_AndroidRestoreMavenLibrariesForGradle"
-      Condition=" '@(AndroidMavenLibrary->Count())' != '0' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradleResolveDependencies', 'true')->Count())' != '0' "
+      Condition=" '$(NoBuild)' != 'true' And '@(AndroidMavenLibrary->Count())' != '0' And ('@(AndroidGradleProject->WithMetadataValue('_AndroidGradleResolveDependencies', 'true')->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0') "
       DependsOnTargets="_MavenRestore" />
 
   <Target Name="_ResolveAndroidGradleOutputs"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)') "
-      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_AndroidRestoreMavenLibrariesForGradle">
+      Condition=" '@(AndroidGradleProject->Count())' != '0' Or '$(_AndroidGradleResolveDependencies)' == 'true' Or Exists('$(_AndroidGradleResultsListFile)') "
+      DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_AndroidResolveGradleProjectReferences;_AndroidRestoreMavenLibrariesForGradle">
+    <PropertyGroup Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And '$(NoBuild)' != 'true' ">
+      <_AndroidGradleReferenceCacheFile>$(IntermediateOutputPath)gradle\gradle.references.json</_AndroidGradleReferenceCacheFile>
+    </PropertyGroup>
     <ResolveAndroidGradleOutputs
         Projects="@(AndroidGradleProject)"
         DesignTimeBuild="$(DesignTimeBuild)"
         ExistingAndroidLibraries="@(AndroidLibrary)"
-        References="@(ProjectReference->WithoutMetadataValue('ReferenceOutputAssembly', 'false'));@(Reference);@(ReferencePath)"
+        ProjectReferenceLibraries="@(_AndroidGradleProjectReferenceOutputs)"
+        References="@(ProjectReference->WithoutMetadataValue('ReferenceOutputAssembly', 'false')->WithoutMetadataValue('BuildReference', 'false'));@(Reference);@(ReferencePath)"
         PackageReferences="@(PackageReference)"
         ProjectAssetsFile="$(ProjectAssetsFile)"
         TargetFramework="$(TargetFramework)"
         RuntimeIdentifier="$(RuntimeIdentifier)"
-        Condition=" '@(AndroidGradleProject->Count())' != '0' ">
+        ReferenceCacheFile="$(_AndroidGradleReferenceCacheFile)"
+        Condition=" '@(AndroidGradleProject->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleReferenceCacheFile)') ">
       <Output TaskParameter="AndroidLibraries" ItemName="_AndroidGradleProjectLibraryOutputs" />
       <Output TaskParameter="ReplacedAndroidLibraries" ItemName="_AndroidGradleReplacedLibraries" />
       <Output TaskParameter="AppOutputs" ItemName="_AndroidGradleProjectAppOutputs" />
+      <Output TaskParameter="ReferenceOutputs" ItemName="_AndroidGradleReferenceOutputs" />
     </ResolveAndroidGradleOutputs>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
         Condition=" '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' " />
@@ -265,12 +271,14 @@ in the project directory is an AndroidGradleProject by default.
     </ItemGroup>
     <!-- Track selected paths and metadata too: a removed or older Java input does not make timestamp checks fail. -->
     <WriteLinesToFile File="$(_AndroidGradleResultsListFile)"
-        Lines="# Gradle results files;@(_AndroidGradleResultsFile);@(_AndroidGradleProjectLibraryOutputs->'%(Identity)|%(Bind)|%(Pack)|%(_AndroidGradleDependencyArtifact)')"
-        Overwrite="true" WriteOnlyWhenDifferent="true" Condition=" '$(DesignTimeBuild)' != 'true' " />
+        Lines="# Gradle results files;@(_AndroidGradleResultsFile);@(_AndroidGradleProjectLibraryOutputs->'%(Identity)|%(Bind)|%(Pack)|%(_AndroidGradleDependencyArtifact)|%(_AndroidGradleUpstreamBindingVersion)')"
+        Overwrite="true" WriteOnlyWhenDifferent="true"
+        Condition=" '$(DesignTimeBuild)' != 'true' And '$(NoBuild)' != 'true' And ('@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)')) " />
     <ItemGroup>
       <_AndroidGradleResultsFile Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <_AndroidGradleResultsList Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <FileWrites Include="@(_AndroidGradleResultsFile)" />
+      <FileWrites Include="$(_AndroidGradleReferenceCacheFile)" Condition=" Exists('$(_AndroidGradleReferenceCacheFile)') " />
       <None Include="@(_AndroidGradleProjectAppOutputs)" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
       <AndroidLibrary Remove="@(_AndroidGradleReplacedLibraries)" />
       <AndroidLibrary Include="@(_AndroidGradleProjectLibraryOutputs)" />
@@ -279,6 +287,37 @@ in the project directory is an AndroidGradleProject by default.
 
   <Target Name="_BuildAndroidGradleProjects"
       DependsOnTargets="_RemoveAndroidGradleDefaultItems;_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
+
+  <Target Name="_AndroidResolveGradleProjectReferences"
+      Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And '@(ProjectReference->Count())' != '0' "
+      DependsOnTargets="PrepareProjectReferences">
+    <PropertyGroup>
+      <_AndroidGradleReferenceTarget>_AndroidGetGradleReferenceOutputs</_AndroidGradleReferenceTarget>
+      <_AndroidGradleReferenceTarget Condition=" '$(BuildProjectReferences)' != 'true' Or '$(NoBuild)' == 'true' Or '$(DesignTimeBuild)' == 'true' Or '$(BuildingInsideVisualStudio)' == 'true' ">_AndroidReadGradleReferenceOutputs</_AndroidGradleReferenceTarget>
+    </PropertyGroup>
+    <MSBuild Projects="@(_MSBuildProjectReferenceExistent)"
+        Condition=" '%(_MSBuildProjectReferenceExistent.BuildReference)' == 'true' And '%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' == 'true' "
+        Targets="$(_AndroidGradleReferenceTarget)" BuildInParallel="$(BuildInParallel)"
+        Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration);%(_MSBuildProjectReferenceExistent.SetPlatform);%(_MSBuildProjectReferenceExistent.SetTargetFramework)"
+        RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+        SkipNonexistentTargets="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_AndroidGradleProjectReferenceOutputs" />
+    </MSBuild>
+  </Target>
+
+  <Target Name="_AndroidGetGradleReferenceOutputs"
+      DependsOnTargets="_BuildAndroidGradleProjects" Returns="@(_AndroidGradleReferenceOutputs)" />
+
+  <!-- Prebuilt references supply the resolved payload without evaluating Gradle or Maven targets. -->
+  <Target Name="_AndroidReadGradleReferenceOutputs"
+      Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' "
+      Returns="@(_AndroidGradleReferenceOutputs)">
+    <ResolveAndroidGradleOutputs ReadReferenceCache="true"
+        DesignTimeBuild="$(DesignTimeBuild)"
+        ReferenceCacheFile="$(IntermediateOutputPath)gradle\gradle.references.json">
+      <Output TaskParameter="ReferenceOutputs" ItemName="_AndroidGradleReferenceOutputs" />
+    </ResolveAndroidGradleOutputs>
+  </Target>
 
   <!-- Visual Studio's fast up-to-date check builds the project when a Gradle input changes. -->
   <Target Name="_AndroidGradleUpToDateCheckInputs"
@@ -294,11 +333,11 @@ in the project directory is an AndroidGradleProject by default.
   </Target>
 
   <Target Name="_CleanAndroidGradleProjects"
-      Condition=" '@(AndroidGradleProject->Count())' != '0' And '$(DesignTimeBuild)' != 'true' "
+      Condition=" '$(DesignTimeBuild)' != 'true' And ('@(AndroidGradleProject->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)') Or Exists('$(IntermediateOutputPath)gradle\gradle.references.json')) "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
     <!-- All redirected outputs and project caches are SDK-owned. Clean must also work
          before an SDK/JDK has been resolved, without configuring AGP or starting Java. -->
     <RemoveDir Directories="@(AndroidGradleProject->'%(OutputPath)')" />
-    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files;$(_AndroidGradleResultsListFile)" />
+    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files;$(_AndroidGradleResultsListFile);$(IntermediateOutputPath)gradle\gradle.references.json" />
   </Target>
 </Project>
