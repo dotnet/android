@@ -80,11 +80,21 @@ public partial class MyClass : Java.Lang.Object {
 
 	public string[]? Echo (string[]? messages)
 	{
-		var jlca_messages = CharSequence.ArrayFromStringArray (messages);
-		Java.Lang.ICharSequence[]? __result = EchoFormatted (jlca_messages);
-		var __rsval = CharSequence.ArrayToStringArray (__result);
-		if (jlca_messages != null) foreach (var s in jlca_messages) s?.Dispose ();
-		return __rsval;
+		const string __id = "echo.([Ljava/lang/CharSequence;)[Ljava/lang/CharSequence;";
+		unsafe {
+			// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
+			IntPtr native_messages = CharSequence.ToLocalJniHandle (messages);
+			global::Java.Interop.JniObjectReference __rm = default;
+			try {
+				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
+				__args [0] = new JniArgumentValue (native_messages);
+				__rm = _members.InstanceMethods.InvokeAbstractObjectMethod (__id, this, __args);
+				return CharSequence.ArrayToStringArray (__rm.Handle, JniHandleOwnership.DoNotTransfer)!;
+			} finally {
+				JNIEnv.DeleteLocalRef (native_messages);
+				global::Java.Interop.JniObjectReference.Dispose (ref __rm);
+			}
+		}
 	}
 
 }

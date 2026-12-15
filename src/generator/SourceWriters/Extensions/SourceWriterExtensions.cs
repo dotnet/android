@@ -406,20 +406,9 @@ namespace generator.SourceWriters
 			var invokeType = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix);
 
 			var return_var = method.IsVoid ? string.Empty : "var __rm = ";
-			var method_type = method.IsStatic ? "StaticMethods" : "InstanceMethods";
-			var virt_type = method switch
-			{
-				{ IsStatic: true } => string.Empty,
-				{ IsFinal: true } => "Nonvirtual",
-				{ IsVirtual: true, IsAbstract: false } => "Virtual",
-				{ IsInterfaceDefaultMethod: true } => "Virtual",
-				_ => "Abstract"
-			};
-			var call_args = method.Parameters.GetCallArgs (opt, invoker: false);
-			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
 
 			// Example: var __rm = _members.InstanceMethods.InvokeVirtualObjectMethod (__id, this, __args);
-			body.Add ($"{indentation}{return_var}{invokeExpression ?? $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})"};");
+			body.Add ($"{indentation}{return_var}{invokeExpression ?? GetMethodInvocation (method, opt, members)};");
 
 			if (!method.IsVoid) {
 				var r = "__rm";
@@ -432,6 +421,26 @@ namespace generator.SourceWriters
 						: (forceReturnNotNull ? opt.NullForgivingOperator : opt.GetNullForgiveness (method.RetVal));
 				body.Add ($"{indentation}{(deferReturn ? "var __result = " : "return ")}{method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false) + returnCheck};");
 			}
+		}
+
+		// `alwaysDispatchVirtually` uses `InvokeAbstract*`, which always makes a Java virtual call.
+		// `InvokeVirtual*` makes a nonvirtual call when `this` is a managed subclass, because the
+		// managed virtual member has already dispatched to any managed override.
+		static string GetMethodInvocation (Method method, CodeGenerationOptions opt, string members, bool alwaysDispatchVirtually = false)
+		{
+			var invokeType = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix);
+			var method_type = method.IsStatic ? "StaticMethods" : "InstanceMethods";
+			var virt_type = method switch
+			{
+				{ IsStatic: true } => string.Empty,
+				{ IsFinal: true } => "Nonvirtual",
+				{ IsVirtual: true, IsAbstract: false } => alwaysDispatchVirtually ? "Abstract" : "Virtual",
+				{ IsInterfaceDefaultMethod: true } => "Virtual",
+				_ => "Abstract"
+			};
+			var call_args = method.Parameters.GetCallArgs (opt, invoker: false);
+			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
+			return $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})";
 		}
 
 		public static void AddParameterListCallArgs (List<string> body, ParameterList parameters, CodeGenerationOptions opt, bool indent = true)
@@ -687,6 +696,130 @@ namespace generator.SourceWriters
 
 			// We consider all scopes to be "internal" API we need to warn about
 			attributes.Add (new RestrictToAttr (isType));
+		}
+
+		// `string` overloads of class members can call the Java method directly: `string` values become
+		// `java.lang.String` references and `CharSequence` results are read through `toString ()`, so no
+		// short-lived `Java.Lang.String` peers are created. Overridable members always make a Java virtual
+		// call, which reaches managed overrides of the `ICharSequence` member through their Java callable wrappers.
+		public static bool CanWriteDirectStringOverloadBody (Method method)
+		{
+			if (method.IsCompatVirtualMethod || method.IsGeneric || method.IsInterfaceDefaultMethod ||
+					method.ManagedOverride.HasValue () || method.ExplicitInterface.HasValue () ||
+					(method.GenericArguments?.Count ?? 0) > 0)
+				return false;
+
+			if (method.IsReturnCharSequence && GetCharSequenceKind (method.RetVal.FullName) == CharSequenceKind.None)
+				return false;
+
+			foreach (var p in method.Parameters) {
+				if (p.Type.Contains ("Java.Lang.ICharSequence") && GetCharSequenceKind (p.Type) == CharSequenceKind.None)
+					return false;
+			}
+
+			return true;
+		}
+
+		enum CharSequenceKind {
+			None,
+			Single,
+			Array,
+		}
+
+		static CharSequenceKind GetCharSequenceKind (string type)
+		{
+			switch (type) {
+				case "Java.Lang.ICharSequence":
+					return CharSequenceKind.Single;
+				case "Java.Lang.ICharSequence[]":
+				case "params Java.Lang.ICharSequence[]":
+					return CharSequenceKind.Array;
+				default:
+					return CharSequenceKind.None;
+			}
+		}
+
+		// `valueName` replaces the name of the single parameter of a property setter.
+		public static void AddDirectStringOverloadBody (List<string> body, Method method, CodeGenerationOptions opt, string valueName = null)
+		{
+			var returnKind = GetCharSequenceKind (method.RetVal.FullName);
+
+			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			body.Add ("unsafe {");
+			body.Add ("\t// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.");
+
+			var cleanup = new List<string> ();
+			var args = new List<string> ();
+			foreach (var p in method.Parameters) {
+				var managed = valueName ?? opt.GetSafeIdentifier (p.Name);
+				var native = opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (p.Name));
+				switch (GetCharSequenceKind (p.Type)) {
+					case CharSequenceKind.Single:
+						body.Add ($"\tglobal::Java.Interop.JniObjectReference {native} = global::Java.Interop.JniEnvironment.Strings.NewString ({managed});");
+						cleanup.Add ($"global::Java.Interop.JniObjectReference.Dispose (ref {native});");
+						args.Add (native);
+						break;
+					case CharSequenceKind.Array:
+						body.Add ($"\tIntPtr {native} = CharSequence.ToLocalJniHandle ({managed});");
+						cleanup.Add ($"JNIEnv.DeleteLocalRef ({native});");
+						args.Add (native);
+						break;
+					default:
+						foreach (var prep in p.GetPreCall (opt))
+							body.Add ("\t" + prep);
+						if (p.NeedsPrep)
+							cleanup.AddRange (p.GetPostCall (opt));
+						args.Add (p.GetCall (opt));
+						break;
+				}
+			}
+
+			if (returnKind != CharSequenceKind.None) {
+				body.Add ("\tglobal::Java.Interop.JniObjectReference __rm = default;");
+				cleanup.Add ("global::Java.Interop.JniObjectReference.Dispose (ref __rm);");
+			}
+
+			foreach (var p in method.Parameters) {
+				if (GetCharSequenceKind (p.Type) == CharSequenceKind.None && p.ShouldGenerateKeepAlive ())
+					cleanup.Add ($"global::System.GC.KeepAlive ({opt.GetSafeIdentifier (p.Name)});");
+			}
+
+			body.Add ("\ttry {");
+
+			if (args.Count > 0) {
+				body.Add ($"\t\tJniArgumentValue* __args = stackalloc JniArgumentValue [{args.Count}];");
+				for (var i = 0; i < args.Count; i++)
+					body.Add ($"\t\t__args [{i}] = new JniArgumentValue ({args [i]});");
+			}
+
+			var invocation = GetMethodInvocation (method, opt, "_members", alwaysDispatchVirtually: true);
+			var returnCheck = opt.GetNullForgiveness (method.RetVal);
+			switch (returnKind) {
+				case CharSequenceKind.Single:
+					body.Add ($"\t\t__rm = {invocation};");
+					body.Add ($"\t\treturn JNIEnv.GetCharSequence (__rm.Handle, JniHandleOwnership.DoNotTransfer){returnCheck};");
+					break;
+				case CharSequenceKind.Array:
+					// The helper returns `string?[]?`; string overloads have always declared non-null elements.
+					body.Add ($"\t\t__rm = {invocation};");
+					body.Add ($"\t\treturn CharSequence.ArrayToStringArray (__rm.Handle, JniHandleOwnership.DoNotTransfer){opt.NullForgivingOperator};");
+					break;
+				default:
+					if (method.IsVoid) {
+						body.Add ($"\t\t{invocation};");
+					} else {
+						body.Add ($"\t\tvar __rm = {invocation};");
+						var r = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix) == "Object" ? "__rm.Handle" : "__rm";
+						body.Add ($"\t\treturn {method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false)}{returnCheck};");
+					}
+					break;
+			}
+
+			body.Add ("\t} finally {");
+			foreach (var statement in cleanup)
+				body.Add ("\t\t" + statement);
+			body.Add ("\t}");
+			body.Add ("}");
 		}
 
 		public static void WriteMethodStringOverloadBody (CodeWriter writer, Method method, CodeGenerationOptions opt, bool haveSelf)

@@ -350,7 +350,7 @@ namespace generator.SourceWriters
 			Methods.Add (new BoundMethodAbstractDeclaration (iface, method, opt, klass));
 
 			if (klass.MethodEmitsStringOverload (method, isAbstractDecl: true))
-				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass, directJniCall: iface == null));
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
@@ -377,7 +377,7 @@ namespace generator.SourceWriters
 			Methods.Add (new BoundMethod(klass, method, opt, true));
 
 			if (klass.MethodEmitsStringOverload (method))
-				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass, directJniCall: true));
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));

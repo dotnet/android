@@ -2285,34 +2285,38 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			if (final == "true") {
-				Assert.IsTrue (writer.ToString ().Contains (
-		@"set {
-			const string __id = ""setText.(Ljava/lang/CharSequence;)V"";
-			global::Java.Interop.JniObjectReference native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
-			try {
-				unsafe {
-					// SAFETY: __id takes one string reference; the initialized argument slot is synchronous and finally releases the local.
+			// Both accessors call Java directly. Overridable members always make a Java virtual call (`InvokeAbstract*`),
+			// which reaches managed overrides through their Java callable wrappers.
+			var invoke = final == "true" ? "Nonvirtual" : "Abstract";
+			Assert.Contains ($$"""
+		get {
+			const string __id = "getText.()Ljava/lang/CharSequence;";
+			unsafe {
+				// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
+				global::Java.Interop.JniObjectReference __rm = default;
+				try {
+					__rm = _members.InstanceMethods.Invoke{{invoke}}ObjectMethod (__id, this, null);
+					return JNIEnv.GetCharSequence (__rm.Handle, JniHandleOwnership.DoNotTransfer);
+				} finally {
+					global::Java.Interop.JniObjectReference.Dispose (ref __rm);
+				}
+			}
+		}
+		set {
+			const string __id = "setText.(Ljava/lang/CharSequence;)V";
+			unsafe {
+				// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
+				global::Java.Interop.JniObjectReference native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
+				try {
 					JniArgumentValue* __args = stackalloc JniArgumentValue [1];
 					__args [0] = new JniArgumentValue (native_text);
-					_members.InstanceMethods.InvokeNonvirtualVoidMethod (__id, this, __args);
+					_members.InstanceMethods.Invoke{{invoke}}VoidMethod (__id, this, __args);
+				} finally {
+					global::Java.Interop.JniObjectReference.Dispose (ref native_text);
 				}
-			} finally {
-				global::Java.Interop.JniObjectReference.Dispose (ref native_text);
 			}
-		}"), $"was: `{writer}`");
-			} else {
-				Assert.IsTrue (writer.ToString ().Contains (
-		@"set {
-			global::Java.Lang.String jls;
-			unsafe {
-				// SAFETY: The constructor copies a managed string into a new Java peer; no raw reference is supplied.
-				jls = value == null ? null : new global::Java.Lang.String (value);
-			}
-			TextFormatted = jls;
-			if (jls != null) jls.Dispose ();
-		}"), $"was: `{writer}`");
-			}
+		}
+""", writer.ToString ());
 		}
 
 		[TestMethodAttribute]
