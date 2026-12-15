@@ -182,6 +182,10 @@ public class TrimmableTypeMapManifestAliasTests
 	[DataRow ("android:appComponentFactory=\".Factory\"", "", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "my.app.Factory")]
 	[DataRow ("", ".app.CoreComponentFactory", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "androidx.core.app.CoreComponentFactory")]
 	[DataRow ("", ".app.CoreComponentFactory;.app.OtherFactory", null, null, null)]
+	[DataRow ("", "${factoryClass}", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "com.lib.Factory")]
+	[DataRow ("", "${applicationId}.Factory", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "my.app.Factory")]
+	[DataRow ("", "${undefined}.Factory", null, null, null)]
+	[DataRow ("", "overlay:.Factory", null, null, null)]
 	public void AppComponentFactoryDelegatesToDeclaredFactory (string applicationAttributes, string libraryFactories, string? expectedFactory, string? expectedReplace, string? expectedDelegate)
 	{
 		var manifest = XDocument.Parse ($$"""
@@ -195,15 +199,19 @@ public class TrimmableTypeMapManifestAliasTests
 		var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
 		Directory.CreateDirectory (directory);
 		try {
+			const string overlayPrefix = "overlay:";
 			var libraryManifests = new List<string> ();
-			foreach (var factory in libraryFactories.Split (';', StringSplitOptions.RemoveEmptyEntries)) {
-				var path = Path.Combine (directory, $"{libraryManifests.Count}.xml");
+			var overlayManifests = new List<string> ();
+			foreach (var entry in libraryFactories.Split (';', StringSplitOptions.RemoveEmptyEntries)) {
+				bool overlay = entry.StartsWith (overlayPrefix, StringComparison.Ordinal);
+				var manifests = overlay ? overlayManifests : libraryManifests;
+				var path = Path.Combine (directory, $"{libraryManifests.Count + overlayManifests.Count}.xml");
 				File.WriteAllText (path, $$"""
 					<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="androidx.core">
-					  <application android:appComponentFactory="{{factory}}" />
+					  <application android:appComponentFactory="{{(overlay ? entry.Substring (overlayPrefix.Length) : entry)}}" />
 					</manifest>
 					""");
-				libraryManifests.Add (path);
+				manifests.Add (path);
 			}
 			var manifestGenerator = new ManifestGenerator {
 				PackageName = "my.app",
@@ -212,6 +220,8 @@ public class TrimmableTypeMapManifestAliasTests
 				RuntimeProviderJavaName = "mono.MonoRuntimeProvider",
 				AppComponentFactoryJavaName = "net.dot.android.CoreClrAppComponentFactory",
 				LibraryManifestPaths = libraryManifests,
+				ManifestOverlayPaths = overlayManifests,
+				ManifestPlaceholders = ["factoryClass=com.lib.Factory"],
 			};
 
 			var (document, _) = manifestGenerator.Generate (manifest, [], new AssemblyManifestInfo ());

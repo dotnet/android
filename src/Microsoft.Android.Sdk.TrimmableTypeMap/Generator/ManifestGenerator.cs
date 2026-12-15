@@ -200,6 +200,11 @@ class ManifestGenerator
 	//
 	// A factory declared by the app's manifest template, or otherwise by a library manifest (for example
 	// androidx.core's CoreComponentFactory), is replaced by ours, which delegates to it.
+	//
+	// Ours isn't added when the manifest merger's result wouldn't name it, and the merger then handles the
+	// factory as it would without ours: a manifest overlay declares a factory (overlays take precedence
+	// over the generated manifest), several libraries declare different factories (a merge conflict), or
+	// a factory name still has an unresolved placeholder.
 	void AddAppComponentFactory (XElement manifest, XElement app)
 	{
 		DelegateAppComponentFactoryJavaName = null;
@@ -207,16 +212,23 @@ class ManifestGenerator
 			return;
 		}
 
+		var replacements = GetPlaceholderReplacements (ManifestPlaceholders, PackageName);
+		if (ManifestOverlayPaths.Any (path => ReadApplicationAttribute (path, "appComponentFactory", replacements).Value is not null)) {
+			return;
+		}
+
 		string? existing = (string?) app.Attribute (AndroidNs + "appComponentFactory");
 		if (existing is not null) {
-			existing = ResolveClassName (existing, PackageName);
+			existing = ResolveClassName (ReplacePlaceholders (existing, replacements), PackageName);
 		} else {
-			var libraryFactories = GetLibraryAppComponentFactories ();
+			var libraryFactories = GetLibraryAppComponentFactories (replacements);
 			if (libraryFactories.Count > 1) {
-				// The manifest merger reports the conflict, as it would without our factory.
 				return;
 			}
 			existing = libraryFactories.FirstOrDefault ();
+		}
+		if (existing is not null && existing.Contains ("${", StringComparison.Ordinal)) {
+			return;
 		}
 		if (existing != AppComponentFactoryJavaName) {
 			DelegateAppComponentFactoryJavaName = existing;
@@ -237,21 +249,12 @@ class ManifestGenerator
 		}
 	}
 
-	List<string> GetLibraryAppComponentFactories ()
+	List<string> GetLibraryAppComponentFactories (Dictionary<string, string> replacements)
 	{
 		var factories = new List<string> ();
 		foreach (var path in LibraryManifestPaths) {
-			using var stream = File.OpenRead (path);
-			using var reader = XmlReader.Create (stream);
-			if (!reader.ReadToFollowing ("manifest")) {
-				continue;
-			}
-			string package = reader.GetAttribute ("package") ?? "";
-			if (!reader.ReadToFollowing ("application")) {
-				continue;
-			}
-			string? factory = reader.GetAttribute ("appComponentFactory", AndroidNs.NamespaceName);
-			if (!factory.IsNullOrEmpty ()) {
+			var (package, factory) = ReadApplicationAttribute (path, "appComponentFactory", replacements);
+			if (factory is not null) {
 				factory = ResolveClassName (factory, package);
 				if (!factories.Contains (factory)) {
 					factories.Add (factory);
@@ -259,6 +262,23 @@ class ManifestGenerator
 			}
 		}
 		return factories;
+	}
+
+	// Reads the manifest package and an <application> attribute, with placeholders expanded as the
+	// manifest merger does.
+	static (string Package, string? Value) ReadApplicationAttribute (string path, string attribute, Dictionary<string, string> replacements)
+	{
+		using var stream = File.OpenRead (path);
+		using var reader = XmlReader.Create (stream);
+		if (!reader.ReadToFollowing ("manifest")) {
+			return ("", null);
+		}
+		string package = ReplacePlaceholders (reader.GetAttribute ("package") ?? "", replacements);
+		if (!reader.ReadToFollowing ("application")) {
+			return (package, null);
+		}
+		string? value = reader.GetAttribute (attribute, AndroidNs.NamespaceName);
+		return (package, value.IsNullOrEmpty () ? null : ReplacePlaceholders (value, replacements));
 	}
 
 	// Android resolves ".Name" and "Name" relative to the declaring manifest's package.
