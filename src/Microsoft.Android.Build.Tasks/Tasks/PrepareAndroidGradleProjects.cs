@@ -181,7 +181,8 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
-			bool resolveDependencies = ResolveDependencies && DefaultInitScript &&
+			bool packageProject = string.Equals (project.GetMetadata ("_AndroidGradlePackage"), "true", StringComparison.OrdinalIgnoreCase);
+			bool resolveDependencies = ResolveDependencies && (DefaultInitScript || packageProject) &&
 				!string.Equals (project.GetMetadata ("ResolveDependencies"), "false", StringComparison.OrdinalIgnoreCase);
 			project.SetMetadata ("_AndroidGradleResolveDependencies", resolveDependencies ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);

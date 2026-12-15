@@ -56,6 +56,13 @@ namespace Xamarin.Android.Build.Tests
 			using (var zip = ZipFile.OpenRead (Path.Combine (feed, $"{packageId}.1.0.0.nupkg"))) {
 				var targets = zip.Entries.Single (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.Name == $"{packageId}.targets");
 				var script = zip.Entries.Single (e => e.FullName == Path.ChangeExtension (targets.FullName, ".gradle.kts"));
+				using (var targetsReader = new StreamReader (targets.Open ())) {
+					string packageTargets = targetsReader.ReadToEnd ();
+					Assert.Contains ("Configuration=\"Release\"", packageTargets);
+					Assert.Contains ("ModuleName=\"\"", packageTargets);
+					Assert.Contains ("OutputPath=\"\"", packageTargets);
+					Assert.Contains ("ResolveDependencies=\"true\"", packageTargets);
+				}
 				using var reader = new StreamReader (script.Open ());
 				string restore = reader.ReadToEnd ();
 				Assert.Contains ("implementation(\"com.google.auto.value:auto-value-annotations:1.6.3\") { isTransitive = false }", restore);
@@ -90,22 +97,36 @@ namespace Xamarin.Android.Build.Tests
 					new BuildItem.NoActionResource ("build.gradle.kts") {
 						TextContent = () => """
 							plugins { id("com.android.library") }
-							dependencies { api("com.google.auto.value:auto-value-annotations:1.6.3") }
+							dependencies { }
 							""",
 					},
-					new BuildItem.NoActionResource ("src/main/java/example/Local.java") {
-						Encoding = new System.Text.UTF8Encoding (false),
-						TextContent = () => "package example; public class Local { public static String greet() { return \"local\"; } }",
+					new BuildItem.NoActionResource ("custom.init.gradle.kts") {
+						TextContent = () => "gradle.settingsEvaluated { }",
+					},
+					new BuildItem.NoActionResource ("Directory.Build.targets") {
+						TextContent = () => """
+							<Project>
+							  <ItemDefinitionGroup>
+							    <AndroidGradleProject>
+							      <Configuration>DemoRelease</Configuration>
+							      <ModuleName>missing</ModuleName>
+							      <OutputPath>shared-output</OutputPath>
+							      <ResolveDependencies>false</ResolveDependencies>
+							    </AndroidGradleProject>
+							  </ItemDefinitionGroup>
+							</Project>
+							""",
 					},
 				},
 				Sources = {
 					new BuildItem.Source ("UseGradle.cs") {
-						TextContent = () => "public class UseGradle { public string Greet () => Example.Local.Greet (); public System.Type Binding => typeof (Com.Google.Auto.Value.IAutoValue); }",
+						TextContent = () => "public class UseGradle { public System.Type Binding => typeof (Com.Google.Auto.Value.IAutoValue); }",
 					},
 				},
 			};
 			app.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
-			app.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			app.SetProperty ("EnableDefaultAndroidGradleItems", "false");
+			app.SetProperty ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)\\custom.init.gradle.kts");
 			app.SetProperty ("RestoreAdditionalProjectSources", feed);
 			app.PackageReferences.Add (new Package { Id = parentPackageId, Version = "1.0.0" });
 			using var appBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, app.ProjectName));
@@ -113,7 +134,6 @@ namespace Xamarin.Android.Build.Tests
 			string dex = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lcom/google/auto/value/AutoValue;", dex, AndroidSdkPath));
 			Assert.IsTrue (DexUtils.ContainsClass ("Landroidx/annotation/experimental/Experimental;", dex, AndroidSdkPath));
-			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Local;", dex, AndroidSdkPath));
 		}
 
 		[TestMethod]
@@ -268,6 +288,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
 			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
 			Assert.IsTrue (dependencies ["example:renamed:1.0:extra"], "Use the resolved classifier when artifact names differ from the module.");
+			var renamed = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString () == "example:renamed:1.0:extra");
+			Assert.AreEqual ("alternate", renamed.GetProperty ("artifactSelector").GetProperty ("name").GetString ());
+			Assert.AreEqual ("jar", renamed.GetProperty ("artifactSelector").GetProperty ("extension").GetString ());
 			Assert.IsTrue (dependencies ["example:capability:1.0:test-fixtures"], "Bind the artifact selected by an API capability.");
 		}
 

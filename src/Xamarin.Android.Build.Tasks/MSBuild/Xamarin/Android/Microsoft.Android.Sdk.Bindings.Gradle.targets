@@ -91,7 +91,7 @@ in the project directory is an AndroidGradleProject by default.
       </AndroidGradleProject>
       <AndroidGradleProject>
         <OutputPath>$([MSBuild]::EnsureTrailingSlash('%(OutputPath)'))</OutputPath>
-        <_AndroidGradleResolveDependencies Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '%(AndroidGradleProject.ResolveDependencies)' != 'false' ">true</_AndroidGradleResolveDependencies>
+        <_AndroidGradleResolveDependencies Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And ($(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) Or '%(AndroidGradleProject._AndroidGradlePackage)' == 'true') And '%(AndroidGradleProject.ResolveDependencies)' != 'false' ">true</_AndroidGradleResolveDependencies>
       </AndroidGradleProject>
       <_AndroidGradleDependencyManifest Include="%(AndroidGradleProject.OutputPath)net-android-gradle.dependencies.json"
           Condition=" '%(AndroidGradleProject._AndroidGradleResolveDependencies)' == 'true' " />
@@ -194,6 +194,9 @@ in the project directory is an AndroidGradleProject by default.
       DependsOnTargets="AndroidPrepareForBuild;_CalculateAndroidGradleProjectOutputPath;_AndroidPrepareGradleProjects;_GetBuildAndroidGradleProjectsInputs"
       Inputs="@(_GradleInputs)"
       Outputs="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json');@(_AndroidGradleDependencyManifest)">
+    <PropertyGroup Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', 'true')->Count())' != '0' ">
+      <_AndroidGradleDependencyInitScript>$(_AGPInitScriptTemplate)</_AndroidGradleDependencyInitScript>
+    </PropertyGroup>
     <AndroidError Code="XA0116" ResourceName="XA0116" FormatArguments="$(_AGPInitScriptTemplate)"
         Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And !Exists('$(_AGPInitScriptTemplate)') " />
     <CopyIfChanged Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) "
@@ -218,6 +221,7 @@ in the project directory is an AndroidGradleProject by default.
         GradleTask="%(_AndroidGradleProjectsToRun._AndroidGradleAssembleTask)"
         ResultsFile="%(_AndroidGradleProjectsToRun.OutputPath)net-android-gradle.results.json"
         InitScript="$(_AGPInitScriptPath)"
+        DependencyInitScript="$(_AndroidGradleDependencyInitScript)"
         AndroidSdkDirectory="$(AndroidSdkDirectory)" JavaSdkDirectory="$(JavaSdkDirectory)"
         DefaultNamespace="$(_AndroidGradleDefaultNamespace)"
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
@@ -281,11 +285,12 @@ in the project directory is an AndroidGradleProject by default.
         Libraries="@(_AndroidGradleBindingOnlyAars)"
         OutputJarsDirectory="$(IntermediateOutputPath)gradle-binding-jars"
         OutputAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-annotations"
-        OutputReferenceJarsDirectory="$(IntermediateOutputPath)gradle-binding-jars"
-        OutputReferenceAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-annotations" />
+        OutputReferenceJarsDirectory="$(IntermediateOutputPath)gradle-binding-reference-jars"
+        OutputReferenceAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-reference-annotations" />
     <ItemGroup Condition=" '@(_AndroidGradleBindingOnlyAars)' != '' ">
       <_AndroidGradleBindingOnlyJars Include="$(IntermediateOutputPath)gradle-binding-jars\%(_AndroidGradleBindingOnlyAars.Filename)%(_AndroidGradleBindingOnlyAars.Extension)\**\*.jar" />
       <InputJar Include="@(_AndroidGradleBindingOnlyJars)" />
+      <AnnotationsZip Include="$(IntermediateOutputPath)gradle-binding-annotations\**\*.zip" />
       <FileWrites Include="@(_AndroidGradleBindingOnlyJars);$(IntermediateOutputPath)gradle-binding-annotations\**\*" />
     </ItemGroup>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
