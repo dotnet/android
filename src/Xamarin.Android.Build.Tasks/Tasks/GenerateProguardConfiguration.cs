@@ -9,7 +9,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class GenerateProguardConfiguration : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class GenerateProguardConfiguration : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "GPC";
 
@@ -23,22 +24,18 @@ namespace Xamarin.Android.Tasks
 
 		public override bool RunTask ()
 		{
-			var dir = Path.GetDirectoryName (OutputFile);
-			if (!dir.IsNullOrEmpty () && !Directory.Exists (dir)) {
-				Directory.CreateDirectory (dir);
-			}
 			using var writer = new StringWriter ();
 
 			foreach (var assembly in LinkedAssemblies) {
-				ProcessAssembly (assembly.ItemSpec, writer);
+				ProcessAssembly (TaskEnvironment.GetAbsolutePath (assembly.ItemSpec), writer);
 			}
 
-			Files.CopyIfStringChanged (writer.ToString (), TaskEnvironment.Fallback.GetAbsolutePath (OutputFile));
+			Files.CopyIfStringChanged (writer.ToString (), TaskEnvironment.GetAbsolutePath (OutputFile));
 
 			return !Log.HasLoggedErrors;
 		}
 
-		void ProcessAssembly (string assemblyPath, TextWriter writer)
+		void ProcessAssembly (AbsolutePath assemblyPath, TextWriter writer)
 		{
 			try {
 				using var stream = File.OpenRead (assemblyPath);
