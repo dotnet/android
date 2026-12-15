@@ -226,6 +226,10 @@ The following MSBuild metadata are supported:
 - `%(CreateAndroidLibrary)`: Output AAR files will be added as an [`AndroidLibrary`](#androidlibrary) to the project.
   Metadata supported by `<AndroidLibrary>` like `%(Bind)` or `%(Pack)` will be forwarded if set.
   The default value is `true`.
+- `%(ResolveDependencies)`: Resolve and consume the selected Gradle variant's Maven dependencies.
+  The default is `true`. Set it to `false` to consume only the Gradle project's own output.
+  NuGet packages record the Maven dependencies in `buildTransitive` assets instead of embedding
+  their JAR and AAR files.
 
 This build action was introduced in .NET 9.
 

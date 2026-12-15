@@ -82,6 +82,38 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	public void GradlePackKeepsLocalDependencyWhenProjectReferenceSuppliesPayload ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, jar) = CreateConsumptionTask (directory);
+		string referenceJar = Path.Combine (directory, "reference.jar");
+		File.Copy (jar, referenceJar, overwrite: true);
+		var reference = new TaskItem (referenceJar);
+		reference.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		task.ProjectReferenceLibraries = [reference];
+		task.PackTargetsPath = Path.Combine (directory, "restore.targets");
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual (referenceJar, (task.AndroidLibraries ?? []).Single ().ItemSpec);
+		Assert.Contains ("example:dependency:1.0", File.ReadAllText (Path.Combine (directory, "restore.gradle.kts")));
+	}
+
+	[TestMethod]
+	public void GradleCanBindPayloadAlreadyPackagedWithoutBindings ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, jar) = CreateConsumptionTask (directory);
+		var provider = new TaskItem ("PackageWithJavaPayload");
+		provider.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		provider.SetMetadata ("Bind", "false");
+		task.PackageArtifacts = [provider];
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (task.AndroidLibraries ?? []);
+		Assert.AreEqual (jar, (task.BindingOnlyLibraries ?? []).Single ().ItemSpec);
+	}
+
+	[TestMethod]
 	public void GradleChecksBindingVersionSeparatelyFromReferencePayload ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);

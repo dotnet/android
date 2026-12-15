@@ -52,8 +52,23 @@ dependencies {
 }
 ```
 
-The build resolves `releaseRuntimeClasspath` and includes its selected
-artifacts in the Android package:
+By default, the build resolves the runtime classpath selected by
+`%(AndroidGradleProject.Configuration)` and includes its artifacts in the
+Android package. If an aggregate assemble task selects variants with different
+dependencies, set `Configuration` to a single variant, such as `DemoRelease`.
+Set `ResolveDependencies="false"` on an `AndroidGradleProject` item to build
+its own output without importing its Maven dependencies.
+For an auto-discovered build file, set the metadata in an item definition:
+
+```xml
+<ItemDefinitionGroup>
+  <AndroidGradleProject>
+    <ResolveDependencies>false</ResolveDependencies>
+  </AndroidGradleProject>
+</ItemDefinitionGroup>
+```
+
+This setting doesn't disable restoration of dependencies declared by NuGet packages.
 
 | Declaration | C# bindings |
 |---|---|
@@ -109,6 +124,13 @@ External Maven artifacts aren't embedded in the NuGet package produced by
 `dotnet pack`. Dependency information flows through `buildTransitive` assets,
 so consuming projects resolve the required artifacts. The `Pack` metadata on
 an `AndroidGradleProject` controls whether its own output is included.
+
+The package records the resolved Maven artifacts, including classifiers, but
+not the producer's repositories or credentials. If the default repositories
+do not provide those artifacts, set `AndroidGradleRepositoryUrl` in the
+consuming project to a repository that does. Pack reports `XAGRDL1005` when
+the producer sets `AndroidGradleRepositoryUrl` and the package needs Gradle
+restore assets.
 
 ## Add Java and Kotlin source
 
@@ -296,6 +318,7 @@ those additional outputs.
 | `XAGRDL1002` | Gradle did not produce valid dependency results. |
 | `XAGRDL1003` | The selected Maven version is newer than the NuGet binding supports. |
 | `XAGRDL1004` | NuGet and Gradle both supply bindings for the same artifact. |
+| `XAGRDL1005` | Gradle restore assets do not include the producer's configured repository. |
 
 ## References
 
