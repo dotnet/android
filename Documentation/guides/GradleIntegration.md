@@ -85,6 +85,10 @@ binding or select a compatible Maven version.
 If both NuGet and Gradle would generate bindings for the same artifact, the
 build retains the NuGet binding and reports `XAGRDL1004`.
 
+The build checks NuGet packages selected for the current target framework and
+runtime identifier. A package used only by another target doesn't replace the
+Gradle artifact. Maven variants with different classifiers are separate artifacts.
+
 ### Pack a library
 
 External Maven artifacts aren't embedded in the NuGet package produced by
@@ -275,6 +279,7 @@ those additional outputs.
 |---|---|
 | `XAGRDL1000` | The selected Gradle wrapper is missing. |
 | `XAGRDL1001` | A Gradle command failed. Check the Gradle output for details. |
+| `XAGRDL1002` | Gradle did not produce valid dependency results. |
 | `XAGRDL1003` | The selected Maven version is newer than the NuGet binding supports. |
 | `XAGRDL1004` | NuGet and Gradle both supply bindings for the same artifact. |
 

@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Java.Interop.Tools.Maven.Models;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+using Xamarin.Android.Tasks;
+using Properties = Xamarin.Android.Tasks.Properties;
 
 namespace Microsoft.Android.Tasks;
 
@@ -18,6 +21,7 @@ namespace Microsoft.Android.Tasks;
 public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 {
 	public const string ResultsFileName = "net-android-gradle.results.json";
+	public const string DependenciesFileName = "net-android-gradle.dependencies.json";
 	const int SchemaVersion = 1;
 
 	public override string TaskPrefix => "RAGO";
@@ -25,8 +29,20 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	[Required]
 	public ITaskItem [] Projects { get; set; } = [];
 
+	public bool ValidateOnly { get; set; }
+	public bool DesignTimeBuild { get; set; }
+	public ITaskItem []? ExistingAndroidLibraries { get; set; }
+	public ITaskItem []? References { get; set; }
+	public ITaskItem []? PackageReferences { get; set; }
+	public string? ProjectAssetsFile { get; set; }
+	public string? TargetFramework { get; set; }
+	public string? RuntimeIdentifier { get; set; }
+
 	[Output]
 	public ITaskItem []? AndroidLibraries { get; set; }
+
+	[Output]
+	public ITaskItem []? ReplacedAndroidLibraries { get; set; }
 
 	[Output]
 	public ITaskItem []? AppOutputs { get; set; }
@@ -35,6 +51,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	{
 		var libraries = new List<ITaskItem> ();
 		var apps = new List<ITaskItem> ();
+		var dependencies = new Dictionary<string, DependencyOutput> (StringComparer.Ordinal);
 		foreach (var project in Projects) {
 			string results = TaskEnvironment.GetAbsolutePath (Path.Combine (project.GetMetadata ("OutputPath"), ResultsFileName));
 			if (!File.Exists (results)) {
@@ -44,6 +61,32 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			if (outputs is null) {
 				Log.LogDebugMessage ("Ignoring invalid or stale Gradle results '{0}'.", results);
 				File.Delete (results);
+				continue;
+			}
+			if (IsTrue (project, "_AndroidGradleResolveDependencies")) {
+				string manifest = TaskEnvironment.GetAbsolutePath (Path.Combine (project.GetMetadata ("OutputPath"), DependenciesFileName));
+				if (ReadDependencies (manifest) is { } resolved) {
+					if (!ValidateOnly) {
+						foreach (var dependency in resolved) {
+							string identity = GetArtifactIdentity (dependency.Artifact);
+							if (dependencies.TryGetValue (identity, out var previous)) {
+								int order = CompareVersions (dependency.Artifact, previous.Artifact);
+								var selected = order > 0 || (order == 0 && StringComparer.Ordinal.Compare (dependency.Path, previous.Path) < 0)
+									? dependency : previous;
+								dependencies [identity] = selected with { Bind = dependency.Bind || previous.Bind };
+							} else {
+								dependencies.Add (identity, dependency);
+							}
+						}
+					}
+				} else if (ValidateOnly) {
+					Log.LogDebugMessage ("Ignoring invalid or stale Gradle dependency results '{0}'.", manifest);
+					File.Delete (manifest);
+				} else if (!DesignTimeBuild) {
+					Log.LogCodedError ("XAGRDL1002", Properties.Resources.XAGRDL1002, manifest);
+				}
+			}
+			if (ValidateOnly) {
 				continue;
 			}
 			foreach (var (path, kind) in outputs) {
@@ -58,9 +101,175 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				}
 			}
 		}
+		var replaced = new List<ITaskItem> ();
+		if (dependencies.Count != 0) {
+			ResolveDependencies (dependencies.Values, libraries, replaced);
+		}
 		AndroidLibraries = libraries.ToArray ();
+		ReplacedAndroidLibraries = replaced.ToArray ();
 		AppOutputs = apps.ToArray ();
 		return !Log.HasLoggedErrors;
+	}
+
+	void ResolveDependencies (IEnumerable<DependencyOutput> dependencies, List<ITaskItem> libraries, List<ITaskItem> replaced)
+	{
+		var providers = GetExistingArtifacts ();
+		var paths = new Dictionary<string, ITaskItem> (OperatingSystem.IsWindows () ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+		foreach (var item in (ExistingAndroidLibraries ?? []).Concat (libraries)) {
+			paths.TryAdd (CanonicalPath (item.ItemSpec), item);
+		}
+		var replacements = new Dictionary<ITaskItem, ITaskItem> ();
+		foreach (var dependency in dependencies) {
+			var artifact = dependency.Artifact;
+			string path = CanonicalPath (dependency.Path);
+			ITaskItem? existing = null;
+			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var provider)) {
+				if (CompareVersions (artifact, provider.Artifact) > 0) {
+					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, provider.Artifact.Version, provider.Name);
+					continue;
+				}
+				if (dependency.Bind && provider.HasBinding) {
+					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, provider.Name, provider.Artifact.Version);
+				}
+				if (provider.Library is not ITaskItem library) {
+					continue;
+				}
+				existing = library;
+				artifact = provider.Artifact;
+			} else {
+				paths.TryGetValue (path, out existing);
+			}
+			if (existing is not null) {
+				if (existing.GetMetadata ("NuGetPackageId").Length != 0) {
+					continue;
+				}
+				if (!replacements.TryGetValue (existing, out var replacement)) {
+					replacement = new TaskItem (existing);
+					replacements.Add (existing, replacement);
+					if (!libraries.Remove (existing)) {
+						replaced.Add (existing);
+					}
+					libraries.Add (replacement);
+				}
+				if (dependency.Bind) {
+					replacement.SetMetadata ("Bind", "true");
+				}
+				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
+				replacement.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
+				continue;
+			}
+			var item = new TaskItem (path);
+			item.SetMetadata ("Bind", dependency.Bind ? "true" : "false");
+			item.SetMetadata ("Pack", "false");
+			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);
+			item.SetMetadata ("JavaVersion", artifact.Version);
+			if (artifact.Classifier is string classifier) {
+				item.SetMetadata ("JavaClassifier", classifier);
+			}
+			item.SetMetadata ("VerifyDependencies", "false");
+			item.SetMetadata ("_AndroidGradleDependency", "true");
+			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
+			paths.Add (path, item);
+			libraries.Add (item);
+		}
+	}
+
+	Dictionary<string, ExistingArtifact> GetExistingArtifacts ()
+	{
+		var existing = new Dictionary<string, ExistingArtifact> (StringComparer.Ordinal);
+		foreach (var item in ExistingAndroidLibraries ?? []) {
+			Add (item, item, IsTrue (item, "Bind") || item.GetMetadata ("NuGetPackageId").Length != 0);
+		}
+		foreach (var item in References ?? []) {
+			Add (item, null, true);
+		}
+		foreach (var item in PackageReferences ?? []) {
+			Add (item, null, true);
+		}
+		if (ProjectAssetsFile is { Length: > 0 } assetsFile && TargetFramework is { Length: > 0 } framework) {
+			string assets = TaskEnvironment.GetAbsolutePath (assetsFile);
+			if (File.Exists (assets) && NuGetPackageVersionFinder.Create (assets, Log, TaskEnvironment, framework, RuntimeIdentifier) is { } finder) {
+				foreach (var (name, version) in finder.TargetPackages) {
+					if ((PackageReferences ?? []).Any (p => string.Equals (p.ItemSpec, name, StringComparison.OrdinalIgnoreCase) && p.GetMetadata ("JavaArtifact").Length != 0)) {
+						continue;
+					}
+					foreach (var artifact in finder.GetArtifactsInNugetPackage (name, version, Log)) {
+						Register (new (artifact, name, null, true));
+					}
+				}
+			}
+		}
+		return existing;
+
+		void Add (ITaskItem item, ITaskItem? library, bool hasBinding)
+		{
+			foreach (var artifact in GetArtifacts (item)) {
+				Register (new (artifact, item.ItemSpec, library, hasBinding));
+			}
+		}
+
+		void Register (ExistingArtifact candidate)
+		{
+			string identity = GetArtifactIdentity (candidate.Artifact);
+			if (!existing.TryGetValue (identity, out var previous)) {
+				existing.Add (identity, candidate);
+				return;
+			}
+			int comparison = CompareVersions (candidate.Artifact, previous.Artifact);
+			if (comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding)) {
+				existing [identity] = candidate;
+			}
+		}
+	}
+
+	internal static IEnumerable<Artifact> GetArtifacts (ITaskItem item)
+	{
+		foreach (string coordinate in item.GetJavaArtifactSpecs ()) {
+			if (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact)) {
+				yield return artifact;
+			}
+		}
+	}
+
+	internal static string GetArtifactIdentity (Artifact artifact) => GetArtifactIdentity (artifact.ArtifactString, artifact.Classifier);
+	internal static string GetArtifactIdentity (string module, string? classifier) => string.IsNullOrEmpty (classifier) ? module : $"{module}:{classifier}";
+	internal static int CompareVersions (Artifact left, Artifact right) => MavenVersion.Parse (left.Version).CompareTo (MavenVersion.Parse (right.Version));
+	static bool IsTrue (ITaskItem item, string metadata) => string.Equals (item.GetMetadata (metadata), "true", StringComparison.OrdinalIgnoreCase);
+	string CanonicalPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
+
+	record DependencyOutput (string Path, Artifact Artifact, bool Bind);
+	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding);
+
+	List<DependencyOutput>? ReadDependencies (string manifest)
+	{
+		if (!File.Exists (TaskEnvironment.GetAbsolutePath (manifest))) {
+			return null;
+		}
+		try {
+			using var document = JsonDocument.Parse (File.ReadAllBytes (TaskEnvironment.GetAbsolutePath (manifest)));
+			var root = document.RootElement;
+			if (root.ValueKind != JsonValueKind.Object ||
+					!root.TryGetProperty ("schemaVersion", out var version) || version.GetInt32 () != SchemaVersion ||
+					!root.TryGetProperty ("outputs", out var outputs) || outputs.ValueKind != JsonValueKind.Array) {
+				return null;
+			}
+			var dependencies = new List<DependencyOutput> ();
+			foreach (var output in outputs.EnumerateArray ()) {
+				if (output.ValueKind != JsonValueKind.Object ||
+						!output.TryGetProperty ("origin", out var origin) || origin.GetString () != "dependency" ||
+						!output.TryGetProperty ("path", out var p) || p.GetString () is not string path || !Path.IsPathFullyQualified (path) ||
+						!output.TryGetProperty ("kind", out var k) || k.GetString () is not ("jar" or "aar") ||
+						!string.Equals (Path.GetExtension (path), $".{k.GetString ()}", StringComparison.OrdinalIgnoreCase) ||
+						!output.TryGetProperty ("javaArtifact", out var javaArtifact) || !Artifact.TryParse (javaArtifact.GetString (), allowClassifier: true, out var artifact) ||
+						!output.TryGetProperty ("bind", out var bind) || !File.Exists (TaskEnvironment.GetAbsolutePath (path))) {
+					return null;
+				}
+				dependencies.Add (new (path, artifact, bind.GetBoolean ()));
+			}
+			return dependencies;
+		} catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) {
+			return null;
+		}
 	}
 
 	static List<(string Path, string Kind)>? Read (string results, TaskEnvironment environment)
