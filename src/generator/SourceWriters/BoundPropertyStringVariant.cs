@@ -53,7 +53,7 @@ namespace generator.SourceWriters
 			if (is_array)
 				GetBody.Add ($"return {arrayConvertMethod} ({property.AdjustedName});");
 			else
-				GetBody.Add ($"return {property.AdjustedName} == null ? null : {property.AdjustedName}.ToString ();");
+				GetBody.Add ($"return {property.AdjustedName}?.ToString ();");
 
 			if (property.Setter is null)
 				return;

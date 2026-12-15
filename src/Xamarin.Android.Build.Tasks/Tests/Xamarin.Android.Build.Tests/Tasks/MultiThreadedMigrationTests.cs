@@ -19,6 +19,37 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow ("")]
+		[DataRow ("generated")]
+		public void GenerateProguardConfigurationUsesProjectDirectory (string outputDirectory)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			Directory.CreateDirectory (directory);
+			try {
+				using var assembly = AssemblyDefinition.CreateAssembly (
+					new AssemblyNameDefinition ("Library", new Version (1, 0)), "Library", ModuleKind.Dll);
+				assembly.MainModule.AssemblyReferences.Add (
+					new AssemblyNameReference ("Mono.Android", new Version (1, 0)));
+				assembly.Write (Path.Combine (directory, "Library.dll"));
+				var task = new GenerateProguardConfiguration {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					LinkedAssemblies = [new TaskItem ("Library.dll")],
+					OutputFile = Path.Combine (outputDirectory, "proguard.cfg"),
+				};
+				Assert.IsTrue (task.Execute ());
+				var output = Path.Combine (directory, task.OutputFile);
+				Assert.AreEqual ($"# ACW for Library{Environment.NewLine}", File.ReadAllText (output));
+				File.SetLastWriteTimeUtc (output, new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+				var timestamp = File.GetLastWriteTimeUtc (output);
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (output));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow (true)]
 		[DataRow (false)]
 		public void CheckForInvalidDesignerConfigUsesProjectDirectory (bool referencesDesigner)
