@@ -29,6 +29,7 @@ sealed class ScanDiagnosticRecorder (ITrimmableTypeMapLogger? inner) : ITrimmabl
 	public void LogGeneratedJcwFilesInfo (int sourceCount) => Log (l => l.LogGeneratedJcwFilesInfo (sourceCount));
 	public void LogRootingManifestReferencedTypeInfo (string javaTypeName, string managedTypeName) => Log (l => l.LogRootingManifestReferencedTypeInfo (javaTypeName, managedTypeName));
 	public void LogManifestReferencedTypeNotFoundWarning (string javaTypeName) => Log (l => l.LogManifestReferencedTypeNotFoundWarning (javaTypeName));
+	public void LogActivityAliasTargetNotFoundWarning (string targetActivity) => Log (l => l.LogActivityAliasTargetNotFoundWarning (targetActivity));
 	public void LogInvalidManifestPlaceholderWarning (string placeholders) => Log (l => l.LogInvalidManifestPlaceholderWarning (placeholders));
 	public void LogUnresolvableJavaPeerSkippedWarning (string managedTypeName, string assemblyName, string unresolvedTypeName, string unresolvedAssemblyName, string unresolvedAssemblyPath) =>
 		Log (l => l.LogUnresolvableJavaPeerSkippedWarning (managedTypeName, assemblyName, unresolvedTypeName, unresolvedAssemblyName, unresolvedAssemblyPath));

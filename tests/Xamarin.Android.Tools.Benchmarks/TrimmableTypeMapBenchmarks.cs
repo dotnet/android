@@ -257,6 +257,7 @@ public class TrimmableTypeMapBenchmarks
 		public void LogGeneratedJcwFilesInfo (int sourceCount) { }
 		public void LogRootingManifestReferencedTypeInfo (string javaTypeName, string managedTypeName) { }
 		public void LogManifestReferencedTypeNotFoundWarning (string javaTypeName) { }
+		public void LogActivityAliasTargetNotFoundWarning (string targetActivity) { }
 		public void LogInvalidManifestPlaceholderWarning (string placeholders) { }
 		public void LogUnresolvableJavaPeerSkippedWarning (string managedTypeName, string assemblyName, string unresolvedTypeName, string unresolvedAssemblyName, string unresolvedAssemblyPath) { }
 		public void LogInvalidJavaNameError (string javaName, string invalidIdentifier) => throw new InvalidOperationException ($"{javaName}: {invalidIdentifier}");
