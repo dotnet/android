@@ -49,6 +49,7 @@ namespace Xamarin.Android.Build.Tests
 				configurations.getByName("releaseApi").extendsFrom(sharedDependencies)
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
+				    add("releaseApi", "example:classified:1.0")
 				    implementation("example:dependency:1.0:extra")
 				    add("sharedDependencies", "example:shared:1.0")
 				    val renamed = create("example:renamed:1.0") as org.gradle.api.artifacts.ExternalModuleDependency
@@ -94,6 +95,30 @@ namespace Xamarin.Android.Build.Tests
 			}
 			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar", "dependency-1.0-extra.jar");
 			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar", "dependency-2.0-extra.jar");
+			string classifiedRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "classified", "1.0");
+			CreateMavenModule ("classified", "1.0", "classified-1.0-runtime.jar");
+			File.WriteAllText (Path.Combine (classifiedRepository, "classified-1.0.pom"), """
+				<!-- do_not_remove: published-with-gradle-metadata -->
+				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>classified</artifactId><version>1.0</version></project>
+				""");
+			File.WriteAllText (Path.Combine (classifiedRepository, "classified-1.0.module"), """
+				{
+				  "formatVersion": "1.1",
+				  "component": { "group": "example", "module": "classified", "version": "1.0" },
+				  "variants": [
+				    {
+				      "name": "apiElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
+				      "files": [{ "name": "classified-1.0-runtime.jar", "url": "classified-1.0-runtime.jar" }]
+				    },
+				    {
+				      "name": "runtimeElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
+				      "files": [{ "name": "classified-1.0-runtime.jar", "url": "classified-1.0-runtime.jar" }]
+				    }
+				  ]
+				}
+				""");
 			CreateMavenModule ("shared", "1.0", "shared-1.0.jar");
 			CreateMavenModule ("late", "1.0", "late-1.0.jar");
 			CreateMavenModule ("renamed", "1.0", "alternate-1.0-extra.jar");
@@ -166,8 +191,10 @@ namespace Xamarin.Android.Build.Tests
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
-			Assert.HasCount (6, dependencies);
+			Assert.HasCount (7, dependencies);
 			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
+			Assert.IsTrue (dependencies ["example:classified:1.0:runtime"],
+				"A classified artifact in the selected default API variant must be bound.");
 			Assert.IsFalse (dependencies ["example:dependency:1.0:extra"], "The implementation-only classifier must not be bound.");
 			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
