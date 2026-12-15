@@ -35,6 +35,7 @@ string repo = "dotnet/android";
 string format = "markdown";
 var fetchErrors = new List<string> ();
 bool prDiffAvailable = false;
+var taskLogs = new Dictionary<string, (bool available, string text)> (StringComparer.Ordinal);
 
 for (int i = 0; i < args.Length; i++) {
 	switch (args [i]) {
@@ -155,9 +156,11 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 {
 	var messages = IssueMessages (record);
 	if (type == "Task" && NeedsTaskLog (messages)) {
-		var logText = TaskLog (record);
-		foreach (var line in SignificantLogLines (logText))
-			messages.Add (line);
+		var (available, logText) = TaskLog (record);
+		if (available) {
+			foreach (var line in SignificantLogLines (logText))
+				messages.Add (line);
+		}
 	}
 	messages = DistinctMeaningful (messages);
 	var job = JobFor (record, records);
@@ -216,7 +219,10 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 		issueMessages.Any (message => !IsGenericRunnerMessage (message)))
 		return false;
 
-	var logMessages = SignificantLogLines (TaskLog (task));
+	var (logAvailable, logText) = TaskLog (task);
+	if (!logAvailable)
+		return false;
+	var logMessages = SignificantLogLines (logText);
 	if (logMessages.Any (message => !IsGenericRunnerMessage (message)))
 		return false;
 
@@ -225,7 +231,7 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 	var taskName = Str (task ["name"]);
 	if (!taskName.StartsWith ("run ", StringComparison.OrdinalIgnoreCase))
 		return false;
-	var runName = taskName ["run ".Length..].Trim ();
+	var testRunTitle = taskName ["run ".Length..].Trim ();
 	var job = JobFor (task, records);
 	var jobName = Str (job? ["name"]);
 	var jobId = Str (job? ["id"]);
@@ -234,7 +240,7 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 		Str (record ["id"]) != jobId);
 	return failures.Any (failure =>
 		failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal) &&
-		failure.Evidence.Any (evidence => evidence.Contains ($"did not complete in {runName};", StringComparison.OrdinalIgnoreCase)) &&
+		failure.Evidence.Any (evidence => IsMatchingTestRun (evidence, testRunTitle)) &&
 		stageRef.Length > 0 && failure.Stage.RefName == stageRef &&
 		failure.Stage.Attempt == stageAttempt && failure.Stage.IsCurrent == isCurrent &&
 		(failure.Job.Length > 0 && jobName.Length > 0
@@ -242,12 +248,23 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 			: singleJob));
 }
 
+bool IsMatchingTestRun (string evidence, string testRunTitle)
+	=> Regex.IsMatch (evidence,
+		$@"did not complete in {Regex.Escape (testRunTitle)}(?:-\d+)?(?: \(Auto-Retry\))?;",
+		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
 bool IsTestRunExitMessage (string message)
-	=> Regex.IsMatch (message, @"(?i)^\s*(?:##\[error\]\s*)?test run failed with exit code -?\d+\.?\s*$");
+	=> Regex.IsMatch (StripLogTimestamp (message), @"(?i)^\s*(?:##\[error\]\s*)?test run failed with exit code -?\d+\.?\s*$");
 
 bool IsGenericRunnerMessage (string message)
-	=> IsTestRunExitMessage (message) ||
-		Regex.IsMatch (message, @"(?i)^\s*(?:##\[error\]\s*)?(?:powershell|bash|process|command).*(?:exited|failed)\b.*$");
+{
+	var normalized = StripLogTimestamp (message);
+	return IsTestRunExitMessage (normalized) ||
+		Regex.IsMatch (normalized, @"(?i)^\s*(?:##\[error\]\s*)?(?:powershell|bash|process|command).*(?:exited|failed)\b.*$");
+}
+
+string StripLogTimestamp (string message)
+	=> Regex.Replace (message, @"^\d{4}-\d{2}-\d{2}T\S+\s+", "");
 
 void AnalyzeFailedTests ()
 {
@@ -510,12 +527,14 @@ JsonArray ResultsForRun (int runId)
 	return runResults.GetOrAdd (runId, id => AzPagedArray ($"{ORG}/{PROJECT}/_apis/test/Runs/{id}/results?api-version=7.1"));
 }
 
-string TaskLog (JsonNode record)
+(bool available, string text) TaskLog (JsonNode record)
 {
 	var logId = IntString (record ["log"]? ["id"]) ?? StrN (record ["log"]? ["id"]);
 	if (string.IsNullOrEmpty (logId))
-		return "";
-	return AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+		return (false, "");
+	if (!taskLogs.TryGetValue (logId, out var result))
+		taskLogs [logId] = result = AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+	return result;
 }
 
 JsonNode? StageFor (JsonNode record, JsonArray records)
@@ -1219,21 +1238,21 @@ JsonArray AzPagedArray (string baseUrl)
 	return result;
 }
 
-string AzText (string url)
+(bool available, string text) AzText (string url)
 {
 	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
 	if (code != 0) {
 		Console.Error.WriteLine ($"az log error {url}\n{Trunc (stderr, 300)}");
-		return "";
+		return (false, "");
 	}
 	if (stdout.Length >= 2 && stdout [0] == '"' && stdout [^1] == '"') {
 		try {
-			return JsonNode.Parse (stdout)?.GetValue<string> () ?? "";
+			return (true, JsonNode.Parse (stdout)?.GetValue<string> () ?? "");
 		} catch (JsonException) {
-			return stdout;
+			return (true, stdout);
 		}
 	}
-	return stdout;
+	return (true, stdout);
 }
 
 static (int code, string stdout, string stderr) Run (string file, params string [] cliArgs)
