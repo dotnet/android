@@ -46,7 +46,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public bool Daemon { get; set; } = true;
 
 	/// <summary>
-	/// Use the SDK init script to export the runtime dependencies for one Android library variant.
+	/// Use the SDK init script to export the runtime dependencies for the selected Android variants.
 	/// The dependency manifest is separate from ResultsFile and is not consumed by this task.
 	/// </summary>
 	public bool ResolveDependencies { get; set; }

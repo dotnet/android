@@ -22,7 +22,9 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
-		public void ExportDependenciesForSelectedLibraryVariant ()
+		[DataRow (false)]
+		[DataRow (true)]
+		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate)
 		{
 			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
 			module.BuildGradleFileContent = $$"""
@@ -39,7 +41,7 @@ namespace Xamarin.Android.Build.Tests
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
 				    implementation("example:dependency:1.0:extra")
-				    add("paidImplementation", "example:dependency:2.0")
+				    {{(aggregate ? "" : """add("paidImplementation", "example:dependency:2.0")""")}}
 				}
 				""";
 			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
@@ -67,8 +69,9 @@ namespace Xamarin.Android.Build.Tests
 			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
 			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
 			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
+			string assemble = aggregate ? "assembleRelease" : "assembleDemoRelease";
 			var result = RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
-				$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" :lib:netAndroidBuild --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask=lib:assembleDemoRelease \"-PnetAndroidDependencyManifest={manifest}\"",
+				$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" :lib:netAndroidBuild --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask=lib:{assemble} \"-PnetAndroidDependencyManifest={manifest}\"",
 				timeoutInSeconds: 180, environment: new Dictionary<string, string> {
 					["ANDROID_HOME"] = AndroidSdkPath,
 					["JAVA_HOME"] = jdk,
@@ -76,6 +79,7 @@ namespace Xamarin.Android.Build.Tests
 				});
 			Assert.AreEqual (0, result.code, result.stdOutput + result.stdError);
 			Assert.IsTrue (File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-demo-release.aar")));
+			Assert.AreEqual (aggregate, File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-paid-release.aar")));
 
 			using var json = JsonDocument.Parse (File.ReadAllText (manifest));
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
