@@ -27,13 +27,15 @@ that Java binding dependencies are satisfied.
     <!-- Use downloaded POM files to ensure all Java dependencies are met. -->
     <JavaDependencyVerification
         AndroidLibraries="@(AndroidLibrary->WithoutMetadataValue('_AndroidGradleDependency', 'true'))"
-        GradleDependencies="@(AndroidLibrary->HasMetadata('_AndroidGradleDependencyArtifact'))"
+        GradleDependencies="@(AndroidLibrary->HasMetadata('_AndroidGradleDependencyArtifact'));@(_AndroidGradleDependencyVerification)"
         AdditionalManifests="@(AndroidAdditionalJavaManifest)"
         PackageReferences="@(PackageReference)"
         ProjectReferences="@(ProjectReference)"
         IgnoredDependencies="@(AndroidIgnoredJavaDependency)"
         MicrosoftPackagesFile="$(_ResolvedPackageMap)"
         ProjectAssetsLockFile="$(ProjectAssetsFile)"
+        TargetFramework="$(TargetFramework)"
+        RuntimeIdentifier="$(RuntimeIdentifier)"
     />
     
   </Target>

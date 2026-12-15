@@ -394,11 +394,15 @@ namespace Xamarin.Android.Build.Tests
 					}
 					""",
 			};
+			var responseFile = new BuildItem.NoActionResource ("gradle.rsp") {
+				TextContent = () => "first",
+			};
 			var proj = new XamarinAndroidApplicationProject {
 				OtherBuildItems = {
 					new BuildItem.NoActionResource ("build.gradle.kts") {
 						TextContent = () => """plugins { id("com.android.library") }""",
 					},
+					responseFile,
 					kotlin,
 				},
 			};
@@ -443,6 +447,12 @@ namespace Xamarin.Android.Build.Tests
 			builder.BuildLogFile = "build3.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Third build should have succeeded.");
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A Kotlin change must run Gradle.");
+
+			responseFile.TextContent = () => "second";
+			proj.Touch ("gradle.rsp");
+			builder.BuildLogFile = "response-file-changed.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Changing a root response file should succeed.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A user response file is a Gradle input.");
 		}
 
 		[TestMethod]
@@ -513,10 +523,14 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			proj.SetRuntime (runtime);
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{moduleName}-release-unsigned.apk")));
+			string referenceJars = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "reference_library_project_jars");
+			Assert.IsTrue (Directory.Exists (referenceJars) && Directory.GetFiles (referenceJars, "*.jar", SearchOption.AllDirectories).Length > 0,
+				"Unbound application dependencies must be extracted as class-parse reference JARs.");
 		}
 
 		static IEnumerable<object[]> Get_AGPMetadataTestSources ()

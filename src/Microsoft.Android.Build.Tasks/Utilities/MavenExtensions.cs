@@ -34,9 +34,28 @@ static class MavenExtensions
 		string classifier = item.GetMetadata ("JavaClassifier");
 		foreach (string coordinate in item.GetMetadata ("JavaArtifact").Split (artifacts_separators, StringSplitOptions.RemoveEmptyEntries)) {
 			int separators = coordinate.Count (c => c == ':');
+			if (separators == 1 && !version.HasValue ()) {
+				yield return coordinate;
+				continue;
+			}
 			string value = separators == 1 ? $"{coordinate}:{version}" : coordinate;
 			yield return classifier.Length != 0 && separators is 1 or 2 ? $"{value}:{classifier}" : value;
 		}
+	}
+
+	public static bool IncludesBindingAssets (this ITaskItem item)
+	{
+		static bool ContainsAsset (string assets, string name) =>
+			assets.Split ([';', ','], StringSplitOptions.RemoveEmptyEntries)
+				.Any (asset => string.Equals (asset.Trim (), name, StringComparison.OrdinalIgnoreCase));
+
+		string include = item.GetMetadata ("IncludeAssets");
+		string exclude = item.GetMetadata ("ExcludeAssets");
+		bool includesCompile = !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, "compile") &&
+			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, "compile"));
+		bool includesRuntime = !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, "runtime") &&
+			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, "runtime"));
+		return includesCompile || includesRuntime;
 	}
 
 	public static bool TryParseArtifacts (string id, TaskLoggingHelper log, out List<Artifact> artifacts)

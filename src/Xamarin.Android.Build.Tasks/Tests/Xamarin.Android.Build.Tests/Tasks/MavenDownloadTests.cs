@@ -328,6 +328,20 @@ public class MavenDownloadTests
 		}
 	}
 
+	[TestMethod]
+	public void ArtifactFilenameClassifierIsIncludedInJavaIdentity ()
+	{
+		var library = new TaskItem ("com.facebook.react:react-android");
+		var artifact = Artifact.Parse ("com.facebook.react:react-android:0.76.1");
+
+		string identity = MavenDownload.GetJavaArtifactIdentity (
+			artifact,
+			library,
+			@"C:\cache\react-android-0.76.1-release.aar");
+
+		Assert.AreEqual ("com.facebook.react:react-android:0.76.1:release", identity);
+	}
+
 	// The tests below route every download through TestEnvironment.DotNetPublicMaven, so the
 	// "Central"/"Google" shorthands are never exercised there. Cover them directly instead --
 	// this needs no network, so it also runs under CI's network isolation.

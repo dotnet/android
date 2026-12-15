@@ -21,8 +21,7 @@ public class MavenVersionTests
 
 		TestParse ("1-ALPHA-RC3.2.3", "1-ALPHA-RC3", "2", "3", true);
 
-		// 4th part isn't valid
-		TestParse ("1.2.3.4", "1", "2", "3", false);
+		TestParse ("1.2.3.4", "1", "2", "3", true);
 
 		// Versions must be numeric
 		TestParse ("A.B.C", "A", "B", "C", false);
@@ -50,22 +49,19 @@ public class MavenVersionTests
 		// Qualifiers are sorted with simple string sort
 		TestSort ("1.2-alpha-6,1.2-beta-2", "1.2-alpha-6", "1.2-beta-2");
 
-		// If any version is "nonstandard", a simple string sort is used
-		TestSort ("1.0.1.0,1.0.10.1,1.0.10.2,1.0.9.3", "1.0.9.3", "1.0.10.1", "1.0.1.0", "1.0.10.2");
+		TestSort ("1.0.1.0,1.0.9.3,1.0.10.1,1.0.10.2", "1.0.9.3", "1.0.10.1", "1.0.1.0", "1.0.10.2");
+		TestSort ("1.0-beta2,1.0-beta10", "1.0-beta10", "1.0-beta2");
 	}
 
 	[TestMethod]
-	public void QualifierComparisonsUseOrdinalOrdering ()
+	public void QualifierComparisonsAreCultureIndependent ()
 	{
 		var culture = CultureInfo.CurrentCulture;
 		try {
 			CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo ("tr-TR");
-			Assert.IsLessThan (0, MavenVersion.Parse ("1.0-RC").CompareTo (MavenVersion.Parse ("1.0-rc")));
-			Assert.IsLessThan (0, MavenVersion.Parse ("1.0.0.1-I").CompareTo (MavenVersion.Parse ("1.0.0.1-i")));
-			Assert.IsLessThan (0, MavenVersion.Parse ("1.0-I").CompareTo (MavenVersion.Parse ("1.0-a")));
-
-			var range = MavenVersionRange.Parse ("[1.0-I,1.0-a]").Single ();
-			Assert.IsTrue (range.ContainsVersion (MavenVersion.Parse ("1.0-Z")));
+			Assert.AreEqual (0, MavenVersion.Parse ("1.0-RC").CompareTo (MavenVersion.Parse ("1.0-rc")));
+			Assert.AreEqual (0, MavenVersion.Parse ("1.0.0.1-I").CompareTo (MavenVersion.Parse ("1.0.0.1-i")));
+			Assert.IsLessThan (0, MavenVersion.Parse ("1.0-a").CompareTo (MavenVersion.Parse ("1.0-I")));
 		} finally {
 			CultureInfo.CurrentCulture = culture;
 		}

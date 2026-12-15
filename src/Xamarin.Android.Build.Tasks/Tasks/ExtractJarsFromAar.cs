@@ -3,6 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tools;
 using Microsoft.Android.Build.Tasks;
@@ -50,11 +53,17 @@ namespace Xamarin.Android.Tasks
 			var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 			var jars = new HashSet<string> (comparer);
 			var annotations = new HashSet<string> (comparer);
+			var libraryNameCounts = libraries?
+				.GroupBy (library => Path.GetFileName (library) ?? "", comparer)
+				.ToDictionary (group => group.Key, group => group.Count (), comparer);
 			if (libraries != null) {
 				foreach (var library in libraries) {
 					bool isAar = library.EndsWith (".aar", StringComparison.OrdinalIgnoreCase);
-					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, Path.GetFileName (library)));
-					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, Path.GetFileName (library)));
+					string libraryName = Path.GetFileName (library) ?? "";
+					if (libraryNameCounts is not null && libraryNameCounts [libraryName] > 1)
+						libraryName += "-" + GetPathHash (library);
+					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, libraryName));
+					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, libraryName));
 					using (var zip = MonoAndroidHelper.ReadZipFile (library)) {
 						var entries = new List<(ZipArchiveEntry Entry, bool IsAnnotation)> ();
 						foreach (var entry in zip.Entries) {
@@ -84,6 +93,16 @@ namespace Xamarin.Android.Tasks
 			}
 			DeleteUnknownFiles (outputJarsDirectory, jars);
 			DeleteUnknownFiles (outputAnnotationsDirectory, annotations);
+		}
+
+		static string GetPathHash (string path)
+		{
+			using var sha = SHA256.Create ();
+			string canonicalPath = Path.GetFullPath (path);
+			if (Path.DirectorySeparatorChar == '\\')
+				canonicalPath = canonicalPath.ToUpperInvariant ();
+			byte [] hash = sha.ComputeHash (Encoding.UTF8.GetBytes (canonicalPath));
+			return Convert.ToBase64String (hash).Replace ('/', '_').Replace ('+', '-').Substring (0, 16);
 		}
 
 		static void Extract (ZipArchiveEntry entry, MemoryStream stream, AbsolutePath destination)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
@@ -127,12 +128,42 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (File.Exists (extractedReference), "Stale reference JAR should be deleted.");
 		}
 
+		[TestMethod]
+		public void ExtractsAarsWithTheSameFilenameToDifferentDirectories ()
+		{
+			string firstDirectory = Path.Combine (path, "first");
+			string secondDirectory = Path.Combine (path, "second");
+			Directory.CreateDirectory (firstDirectory);
+			Directory.CreateDirectory (secondDirectory);
+			string firstAar = CreateAarWithEntry (Path.Combine ("first", "shared.aar"), "classes.jar", "first");
+			string secondAar = CreateAarWithEntry (Path.Combine ("second", "shared.aar"), "classes.jar", "second");
+			string output = Path.Combine (path, "jars");
+			var task = new ExtractJarsFromAar {
+				BuildEngine = engine,
+				OutputJarsDirectory = output,
+				OutputAnnotationsDirectory = Path.Combine (path, "annotations"),
+				OutputReferenceJarsDirectory = Path.Combine (path, "reference-jars"),
+				OutputReferenceAnnotationsDirectory = Path.Combine (path, "reference-annotations"),
+				Libraries = [firstAar, secondAar],
+			};
+
+			Assert.IsTrue (task.Execute ());
+			string [] extracted = Directory.GetFiles (output, "classes.jar", SearchOption.AllDirectories);
+			Assert.HasCount (2, extracted);
+			var contents = extracted.Select (File.ReadAllText).ToArray ();
+			Assert.Contains ("first", contents);
+			Assert.Contains ("second", contents);
+		}
+
 		string CreateAarWithEntry (string entryName)
 		{
 			return CreateAarWithEntry ("test.aar", entryName);
 		}
 
 		string CreateAarWithEntry (string fileName, string entryName)
+			=> CreateAarWithEntry (fileName, entryName, "dummy content");
+
+		string CreateAarWithEntry (string fileName, string entryName, string content)
 		{
 			var aarPath = Path.Combine (path, fileName);
 			using (var stream = new FileStream (aarPath, FileMode.Create))
@@ -140,7 +171,7 @@ namespace Xamarin.Android.Build.Tests
 				var entry = archive.CreateEntry (entryName);
 				using (var entryStream = entry.Open ())
 				using (var writer = new StreamWriter (entryStream)) {
-					writer.Write ("dummy content");
+					writer.Write (content);
 				}
 			}
 			return aarPath;

@@ -20,7 +20,7 @@ public class AndroidGradleTargetsTests : BaseTest
 	[TestMethod]
 	[DataRow ("", "false", "")]
 	[DataRow ("1.0", "false", "")]
-	[DataRow ("2.0", "true", "XAGRDL1004")]
+	[DataRow ("2.0", "true", "")]
 	[DataRow ("0.9", "true", "XAGRDL1003")]
 	public void GradleReusesExistingJavaPayload (string existingVersion, string existingBind, string diagnostic)
 	{
@@ -54,6 +54,28 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	public void GradleReusesLocalLibraryWithoutCreatingDuplicateBinding ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string localJar = Path.Combine (directory, "local.jar");
+		File.WriteAllBytes (localJar, []);
+		var localLibrary = new TaskItem (localJar);
+		localLibrary.SetMetadata ("JavaArtifact", "example:dependency:2.0");
+		localLibrary.SetMetadata ("Bind", "false");
+		var managedBinding = new TaskItem ("Example.Binding.dll");
+		managedBinding.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		task.ExistingAndroidLibraries = [localLibrary];
+		task.References = [managedBinding];
+
+		Assert.IsTrue (task.RunTask ());
+		var engine = (MockBuildEngine) task.BuildEngine;
+		Assert.AreEqual ("XAGRDL1004", engine.Warnings.Single ().Code);
+		Assert.AreEqual ("example:dependency:1.0", (task.VerificationDependencies ?? []).Single ().GetMetadata ("_AndroidGradleDependencyArtifact"));
+		Assert.AreEqual ("false", (task.AndroidLibraries ?? []).Single ().GetMetadata ("Bind"));
+	}
+
+	[TestMethod]
 	public void ResolveGradleDependenciesIgnoresInactiveNuGetTargets ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
@@ -72,7 +94,18 @@ public class AndroidGradleTargetsTests : BaseTest
 				["files"] = new JsonArray ("example.binding.nuspec"),
 			},
 		};
-		var activePackage = new JsonObject { ["Example.Binding/1.0.0"] = new JsonObject { ["type"] = "package" } };
+		var activePackage = new JsonObject {
+			["Example.Binding/1.0.0"] = new JsonObject {
+				["type"] = "package",
+				["compile"] = new JsonObject { ["lib/netstandard2.0/example.binding.dll"] = new JsonObject () },
+			},
+		};
+		var excludedPackage = new JsonObject {
+			["Example.Binding/1.0.0"] = new JsonObject {
+				["type"] = "package",
+				["compile"] = new JsonObject { ["_._"] = new JsonObject () },
+			},
+		};
 		var assets = new JsonObject {
 			["libraries"] = inventory,
 			["packageFolders"] = new JsonObject { [cache] = new JsonObject () },
@@ -80,7 +113,7 @@ public class AndroidGradleTargetsTests : BaseTest
 				["net12.0"] = activePackage,
 				["net12.0-android37.0"] = new JsonObject (),
 				["net12.0-android37.0/android-arm64"] = activePackage.DeepClone (),
-				["net12.0-android37.0/android-x64"] = new JsonObject (),
+				["net12.0-android37.0/android-x64"] = excludedPackage,
 			},
 			["project"] = new JsonObject {
 				["frameworks"] = new JsonObject {
@@ -102,6 +135,15 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.IsTrue (task.RunTask ());
 		Assert.IsEmpty (task.AndroidLibraries ?? []);
 		Assert.AreEqual ("XAGRDL1004", engine.Warnings.Single ().Code);
+
+		var excludedReference = new TaskItem ("Example.Binding");
+		excludedReference.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		excludedReference.SetMetadata ("ExcludeAssets", "all");
+		task.PackageReferences = [excludedReference];
+		task.RuntimeIdentifier = "android-x64";
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual (gradleJar, (task.AndroidLibraries ?? []).Single ().ItemSpec);
+		Assert.IsEmpty (task.VerificationDependencies ?? []);
 	}
 
 	[TestMethod]
@@ -124,7 +166,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.HasCount (2, libraries);
 		Assert.AreEqual ("true", libraries.Single (l => l.ItemSpec == gradleJar).GetMetadata ("Bind"));
 		Assert.AreEqual ("false", libraries.Single (l => l.ItemSpec == classifierJar).GetMetadata ("Bind"));
-		Assert.AreEqual ("extra", libraries.Single (l => l.ItemSpec == classifierJar).GetMetadata ("JavaClassifier"));
+		Assert.AreEqual ("example:dependency:1.0:extra", libraries.Single (l => l.ItemSpec == classifierJar).GetMetadata ("JavaArtifact"));
 		project.SetMetadata ("_AndroidGradleResolveDependencies", "false");
 		Assert.IsTrue (task.RunTask ());
 		Assert.IsEmpty (task.AndroidLibraries ?? []);
@@ -135,6 +177,62 @@ public class AndroidGradleTargetsTests : BaseTest
 		task.ValidateOnly = true;
 		Assert.IsTrue (task.RunTask ());
 		Assert.IsFalse (File.Exists (manifest), "Deleting an invalid sidecar makes the Gradle target run again.");
+	}
+
+	[TestMethod]
+	public void GradleResultsMergeDependenciesAcrossProjects ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var projects = new List<ITaskItem> ();
+		foreach (var (name, version, bind) in new [] { ("first", "1.0", false), ("second", "2.0", true) }) {
+			string output = Path.Combine (directory, name);
+			Directory.CreateDirectory (output);
+			string jar = Path.Combine (output, $"{name}.jar");
+			File.WriteAllBytes (jar, []);
+			File.WriteAllText (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), """{"schemaVersion":1,"outputs":[]}""");
+			File.WriteAllText (Path.Combine (output, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { path = jar, kind = "jar", origin = "dependency", bind, javaArtifact = $"example:dependency:{version}" } },
+			}));
+			var project = new TaskItem (Path.Combine (name, "build.gradle.kts"));
+			project.SetMetadata ("OutputPath", output);
+			project.SetMetadata ("_AndroidGradleResolveDependencies", "true");
+			projects.Add (project);
+		}
+		var task = new ResolveAndroidGradleOutputs {
+			BuildEngine = new MockBuildEngine (Console.Out, [], [], []),
+			TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+			Projects = projects.ToArray (),
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		var dependency = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (Path.Combine (directory, "second", "second.jar"), dependency.ItemSpec);
+		Assert.AreEqual ("example:dependency:2.0", dependency.GetMetadata ("JavaArtifact"));
+		Assert.AreEqual ("true", dependency.GetMetadata ("Bind"));
+	}
+
+	[TestMethod]
+	public void InvalidGradleDependencyManifestReportsDetailsAndIsSuppressedAtDesignTime ()
+	{
+		foreach (bool designTime in new [] { false, true }) {
+			string directory = Path.Combine (Root, "temp", TestName, designTime ? "design-time" : "build");
+			var (task, _, _) = CreateConsumptionTask (directory);
+			File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+				schemaVersion = 1,
+				outputs = new [] { new { origin = "dependency", path = Path.Combine (directory, "missing.jar"), kind = "jar", bind = true, javaArtifact = "example:dependency:1.0" } },
+			}));
+			task.DesignTimeBuild = designTime;
+
+			Assert.AreEqual (designTime, task.RunTask ());
+			var engine = (MockBuildEngine) task.BuildEngine;
+			if (designTime) {
+				Assert.IsEmpty (engine.Errors);
+			} else {
+				Assert.AreEqual ("XAGRDL1002", engine.Errors.Single ().Code);
+				Assert.Contains ("outputs[0] references missing artifact", engine.Errors.Single ().Message);
+			}
+		}
 	}
 
 	static (ResolveAndroidGradleOutputs Task, ITaskItem Project, string Jar) CreateConsumptionTask (string directory)
@@ -465,7 +563,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/Directory.Build.props", StringComparison.Ordinal) == true), result.Output);
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.binlog", StringComparison.Ordinal) == true), result.Output);
 		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/build.log", StringComparison.Ordinal) == true), result.Output);
-		Assert.IsFalse (inputs.Any (input => input?.EndsWith ("/project.rsp", StringComparison.Ordinal) == true), result.Output);
+		Assert.IsTrue (inputs.Any (input => input?.EndsWith ("/project.rsp", StringComparison.Ordinal) == true), result.Output);
 	}
 
 	[TestMethod]
@@ -596,6 +694,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			var project = new TaskItem ("build.gradle.kts");
 			project.SetMetadata ("OutputPath", "obj/gradle");
 			project.SetMetadata ("Configuration", "Release");
+			project.SetMetadata ("ResolveDependencies", "true");
 			string output = Path.Combine (directory, "obj", "gradle");
 			string manifest = Path.Combine (output, ResolveAndroidGradleOutputs.DependenciesFileName);
 			Directory.CreateDirectory (output);

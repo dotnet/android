@@ -1140,8 +1140,8 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <comment>{0} - Gradle task name; {1} - process exit code</comment>
   </data>
   <data name="XAGRDL1002" xml:space="preserve">
-    <value>Gradle did not produce valid dependency results in '{0}'.</value>
-    <comment>{0} - Gradle dependency results file</comment>
+    <value>Gradle did not produce valid dependency results in '{0}': {1}.</value>
+    <comment>{0} - Gradle dependency results file; {1} - reason the manifest is invalid</comment>
   </data>
   <data name="XAGRDL1003" xml:space="preserve">
     <value>Gradle resolved Java dependency '{0}' version '{1}', but '{3}' already provides version '{2}'. Update the existing dependency to version '{1}' or later, or align the Gradle dependency versions.</value>

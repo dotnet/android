@@ -45,6 +45,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	public ITaskItem []? ReplacedAndroidLibraries { get; set; }
 
 	[Output]
+	public ITaskItem []? VerificationDependencies { get; set; }
+
+	[Output]
 	public ITaskItem []? AppOutputs { get; set; }
 
 	public override bool RunTask ()
@@ -65,7 +68,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			}
 			if (IsTrue (project, "_AndroidGradleResolveDependencies")) {
 				string manifest = TaskEnvironment.GetAbsolutePath (Path.Combine (project.GetMetadata ("OutputPath"), DependenciesFileName));
-				if (ReadDependencies (manifest) is { } resolved) {
+				if (ReadDependencies (manifest, out string invalidReason) is { } resolved) {
 					if (!ValidateOnly) {
 						foreach (var dependency in resolved) {
 							string identity = GetArtifactIdentity (dependency.Artifact);
@@ -80,10 +83,14 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 						}
 					}
 				} else if (ValidateOnly) {
-					Log.LogDebugMessage ("Ignoring invalid or stale Gradle dependency results '{0}'.", manifest);
-					File.Delete (manifest);
+					Log.LogMessage (MessageImportance.High, "Ignoring invalid or stale Gradle dependency results '{0}': {1}.", manifest, invalidReason);
+					try {
+						File.Delete (manifest);
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						Log.LogCodedError ("XAGRDL1002", Properties.Resources.XAGRDL1002, manifest, $"{invalidReason}; could not delete the invalid manifest: {e.Message}");
+					}
 				} else if (!DesignTimeBuild) {
-					Log.LogCodedError ("XAGRDL1002", Properties.Resources.XAGRDL1002, manifest);
+					Log.LogCodedError ("XAGRDL1002", Properties.Resources.XAGRDL1002, manifest, invalidReason);
 				}
 			}
 			if (ValidateOnly) {
@@ -102,18 +109,20 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			}
 		}
 		var replaced = new List<ITaskItem> ();
+		var verificationDependencies = new List<ITaskItem> ();
 		if (dependencies.Count != 0) {
-			ResolveDependencies (dependencies.Values, libraries, replaced);
+			ResolveDependencies (dependencies.Values, libraries, replaced, verificationDependencies);
 		}
 		AndroidLibraries = libraries.ToArray ();
 		ReplacedAndroidLibraries = replaced.ToArray ();
+		VerificationDependencies = verificationDependencies.ToArray ();
 		AppOutputs = apps.ToArray ();
 		return !Log.HasLoggedErrors;
 	}
 
-	void ResolveDependencies (IEnumerable<DependencyOutput> dependencies, List<ITaskItem> libraries, List<ITaskItem> replaced)
+	void ResolveDependencies (IEnumerable<DependencyOutput> dependencies, List<ITaskItem> libraries, List<ITaskItem> replaced, List<ITaskItem> verificationDependencies)
 	{
-		var providers = GetExistingArtifacts ();
+		var providers = GetExistingArtifacts (verificationDependencies);
 		var paths = new Dictionary<string, ITaskItem> (OperatingSystem.IsWindows () ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 		foreach (var item in (ExistingAndroidLibraries ?? []).Concat (libraries)) {
 			paths.TryAdd (CanonicalPath (item.ItemSpec), item);
@@ -123,7 +132,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			var artifact = dependency.Artifact;
 			string path = CanonicalPath (dependency.Path);
 			ITaskItem? existing = null;
+			bool hasBindingProvider = false;
 			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var provider)) {
+				hasBindingProvider = provider.HasBinding;
 				if (CompareVersions (artifact, provider.Artifact) > 0) {
 					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, provider.Artifact.Version, provider.Name);
 					continue;
@@ -151,7 +162,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					}
 					libraries.Add (replacement);
 				}
-				if (dependency.Bind) {
+				if (dependency.Bind && !hasBindingProvider) {
 					replacement.SetMetadata ("Bind", "true");
 				}
 				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
@@ -162,10 +173,6 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			item.SetMetadata ("Bind", dependency.Bind ? "true" : "false");
 			item.SetMetadata ("Pack", "false");
 			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);
-			item.SetMetadata ("JavaVersion", artifact.Version);
-			if (artifact.Classifier is string classifier) {
-				item.SetMetadata ("JavaClassifier", classifier);
-			}
 			item.SetMetadata ("VerifyDependencies", "false");
 			item.SetMetadata ("_AndroidGradleDependency", "true");
 			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
@@ -174,37 +181,49 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		}
 	}
 
-	Dictionary<string, ExistingArtifact> GetExistingArtifacts ()
+	Dictionary<string, ExistingArtifact> GetExistingArtifacts (List<ITaskItem> verificationDependencies)
 	{
 		var existing = new Dictionary<string, ExistingArtifact> (StringComparer.Ordinal);
 		foreach (var item in ExistingAndroidLibraries ?? []) {
-			Add (item, item, IsTrue (item, "Bind") || item.GetMetadata ("NuGetPackageId").Length != 0);
+			Add (item, item, false);
 		}
 		foreach (var item in References ?? []) {
-			Add (item, null, true);
+			Add (item, null, true, addToVerification: true);
 		}
-		foreach (var item in PackageReferences ?? []) {
-			Add (item, null, true);
-		}
+		NuGetPackageVersionFinder? finder = null;
+		bool hasAssetsFile = false;
 		if (ProjectAssetsFile is { Length: > 0 } assetsFile && TargetFramework is { Length: > 0 } framework) {
 			string assets = TaskEnvironment.GetAbsolutePath (assetsFile);
-			if (File.Exists (assets) && NuGetPackageVersionFinder.Create (assets, Log, TaskEnvironment, framework, RuntimeIdentifier) is { } finder) {
-				foreach (var (name, version) in finder.TargetPackages) {
-					if ((PackageReferences ?? []).Any (p => string.Equals (p.ItemSpec, name, StringComparison.OrdinalIgnoreCase) && p.GetMetadata ("JavaArtifact").Length != 0)) {
-						continue;
-					}
-					foreach (var artifact in finder.GetArtifactsInNugetPackage (name, version, Log)) {
-						Register (new (artifact, name, null, true));
-					}
+			hasAssetsFile = File.Exists (assets);
+			if (hasAssetsFile) {
+				finder = NuGetPackageVersionFinder.Create (assets, Log, TaskEnvironment, framework, RuntimeIdentifier);
+			}
+		}
+		bool hasActiveTarget = hasAssetsFile && TargetFramework is { Length: > 0 };
+		foreach (var item in PackageReferences ?? []) {
+			if (item.IncludesBindingAssets () && (!hasActiveTarget || finder?.HasBindingAssets (item.ItemSpec) == true))
+				Add (item, null, true);
+		}
+		if (finder is not null) {
+			foreach (var (name, version) in finder.TargetPackages) {
+				if ((PackageReferences ?? []).Any (p => string.Equals (p.ItemSpec, name, StringComparison.OrdinalIgnoreCase) && p.GetMetadata ("JavaArtifact").Length != 0)) {
+					continue;
+				}
+				foreach (var artifact in finder.GetArtifactsInNugetPackage (name, version, Log)) {
+					Register (new (artifact, name, null, true));
+					verificationDependencies.Add (CreateVerificationItem (artifact));
 				}
 			}
 		}
 		return existing;
 
-		void Add (ITaskItem item, ITaskItem? library, bool hasBinding)
+		void Add (ITaskItem item, ITaskItem? library, bool hasBinding, bool addToVerification = false)
 		{
 			foreach (var artifact in GetArtifacts (item)) {
 				Register (new (artifact, item.ItemSpec, library, hasBinding));
+				if (addToVerification) {
+					verificationDependencies.Add (CreateVerificationItem (artifact));
+				}
 			}
 		}
 
@@ -216,9 +235,17 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				return;
 			}
 			int comparison = CompareVersions (candidate.Artifact, previous.Artifact);
-			if (comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding)) {
-				existing [identity] = candidate;
-			}
+			var selected = comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding)
+				? candidate
+				: previous;
+			existing [identity] = selected with { HasBinding = candidate.HasBinding || previous.HasBinding };
+		}
+
+		ITaskItem CreateVerificationItem (Artifact artifact)
+		{
+			var item = new TaskItem (artifact.VersionedArtifactString);
+			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
+			return item;
 		}
 	}
 
@@ -240,9 +267,11 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	record DependencyOutput (string Path, Artifact Artifact, bool Bind);
 	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding);
 
-	List<DependencyOutput>? ReadDependencies (string manifest)
+	List<DependencyOutput>? ReadDependencies (string manifest, out string invalidReason)
 	{
+		invalidReason = "";
 		if (!File.Exists (TaskEnvironment.GetAbsolutePath (manifest))) {
+			invalidReason = "the manifest file does not exist";
 			return null;
 		}
 		try {
@@ -251,23 +280,41 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			if (root.ValueKind != JsonValueKind.Object ||
 					!root.TryGetProperty ("schemaVersion", out var version) || version.GetInt32 () != SchemaVersion ||
 					!root.TryGetProperty ("outputs", out var outputs) || outputs.ValueKind != JsonValueKind.Array) {
+				invalidReason = $"the document must contain schemaVersion {SchemaVersion} and an outputs array";
 				return null;
 			}
 			var dependencies = new List<DependencyOutput> ();
+			int index = 0;
 			foreach (var output in outputs.EnumerateArray ()) {
 				if (output.ValueKind != JsonValueKind.Object ||
 						!output.TryGetProperty ("origin", out var origin) || origin.GetString () != "dependency" ||
-						!output.TryGetProperty ("path", out var p) || p.GetString () is not string path || !Path.IsPathFullyQualified (path) ||
-						!output.TryGetProperty ("kind", out var k) || k.GetString () is not ("jar" or "aar") ||
-						!string.Equals (Path.GetExtension (path), $".{k.GetString ()}", StringComparison.OrdinalIgnoreCase) ||
-						!output.TryGetProperty ("javaArtifact", out var javaArtifact) || !Artifact.TryParse (javaArtifact.GetString (), allowClassifier: true, out var artifact) ||
-						!output.TryGetProperty ("bind", out var bind) || !File.Exists (TaskEnvironment.GetAbsolutePath (path))) {
+						!output.TryGetProperty ("path", out var p) || p.GetString () is not string path || !Path.IsPathFullyQualified (path)) {
+					invalidReason = $"outputs[{index}] must be a dependency entry with an absolute path";
+					return null;
+				}
+				if (!output.TryGetProperty ("kind", out var k) || k.GetString () is not ("jar" or "aar") ||
+						!string.Equals (Path.GetExtension (path), $".{k.GetString ()}", StringComparison.OrdinalIgnoreCase)) {
+					invalidReason = $"outputs[{index}] has a kind that does not match '{path}'";
+					return null;
+				}
+				if (!output.TryGetProperty ("javaArtifact", out var javaArtifact) || !Artifact.TryParse (javaArtifact.GetString (), allowClassifier: true, out var artifact)) {
+					invalidReason = $"outputs[{index}] has an invalid javaArtifact coordinate";
+					return null;
+				}
+				if (!output.TryGetProperty ("bind", out var bind) || bind.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) {
+					invalidReason = $"outputs[{index}] must have a boolean bind value";
+					return null;
+				}
+				if (!File.Exists (TaskEnvironment.GetAbsolutePath (path))) {
+					invalidReason = $"outputs[{index}] references missing artifact '{path}'";
 					return null;
 				}
 				dependencies.Add (new (path, artifact, bind.GetBoolean ()));
+				index++;
 			}
 			return dependencies;
-		} catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException) {
+			invalidReason = e.Message;
 			return null;
 		}
 	}
@@ -297,7 +344,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				list.Add ((path, kind));
 			}
 			return list;
-		} catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException) {
 			return null;
 		}
 	}

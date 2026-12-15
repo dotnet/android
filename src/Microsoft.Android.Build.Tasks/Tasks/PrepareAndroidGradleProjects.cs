@@ -175,7 +175,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
 			bool resolveDependencies = ResolveDependencies && DefaultInitScript &&
-				!string.Equals (project.GetMetadata ("ResolveDependencies"), "false", StringComparison.OrdinalIgnoreCase);
+				string.Equals (project.GetMetadata ("ResolveDependencies"), "true", StringComparison.OrdinalIgnoreCase);
 			project.SetMetadata ("_AndroidGradleResolveDependencies", resolveDependencies ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
 			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.

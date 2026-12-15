@@ -63,6 +63,7 @@ public class MavenDownload : AsyncTask
 			// Check for repository files
 			if (await GetRepositoryArtifactOrDefault (artifact, library, additional_poms) is TaskItem result) {
 				library.CopyMetadataTo (result);
+				result.SetMetadata ("JavaArtifact", GetJavaArtifactIdentity (artifact, library, result.ItemSpec));
 				resolved.Add (result);
 				continue;
 			}
@@ -70,6 +71,20 @@ public class MavenDownload : AsyncTask
 
 		ResolvedAndroidMavenLibraries = resolved.ToArray ();
 		AndroidAdditionalJavaManifest = additional_poms.ToArray ();
+	}
+
+	internal static string GetJavaArtifactIdentity (Artifact artifact, ITaskItem library, string artifactFile)
+	{
+		string classifier = library.GetMetadata ("JavaClassifier");
+		if (!classifier.HasValue ()) {
+			string prefix = $"{artifact.Id}-{artifact.Version}-";
+			string fileName = Path.GetFileNameWithoutExtension (artifactFile);
+			if (fileName.StartsWith (prefix, StringComparison.Ordinal))
+				classifier = fileName.Substring (prefix.Length);
+		}
+		return classifier.HasValue ()
+			? $"{artifact.ArtifactString}:{artifact.Version}:{classifier}"
+			: artifact.VersionedArtifactString;
 	}
 
 	async System.Threading.Tasks.Task<TaskItem?> GetRepositoryArtifactOrDefault (Artifact artifact, ITaskItem item, List<ITaskItem> additionalPoms)

@@ -72,6 +72,47 @@ public class NuGetPackageVersionFinderTests : BaseTest
 	}
 
 	[TestMethod]
+	public void PackageWithoutSelectedBindingAssetsDoesNotSatisfyDependency ()
+	{
+		var cache = Path.Combine (TestDirectory, "packages");
+		CreateNuspec (cache);
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithDependency ("com.google.android", "material-core", "1.0")
+			.BuildTemporary ();
+		var library = new TaskItem ("material.jar");
+		library.SetMetadata ("Manifest", pom.FilePath);
+		var assets = CreateAssets ("1.0.0", [cache]);
+		assets ["project"] = new JsonObject {
+			["frameworks"] = new JsonObject {
+				["net11.0-android"] = new JsonObject {
+					["targetAlias"] = "net11.0-android",
+				},
+			},
+		};
+		assets ["targets"] = new JsonObject {
+			["net11.0-android"] = new JsonObject {
+				[$"{PackageName}/1.0.0"] = new JsonObject {
+					["type"] = "package",
+					["compile"] = new JsonObject {
+						["_._"] = new JsonObject (),
+					},
+				},
+			},
+		};
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [library],
+			PackageReferences = [new TaskItem (PackageName)],
+			ProjectAssetsLockFile = WriteAssets (assets.ToJsonString ()),
+			TargetFramework = "net11.0-android",
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreSequenceEqual (new [] { "XA4241" }, engine.Errors.Select (error => error.Code).ToArray ());
+	}
+
+	[TestMethod]
 	public void AmbiguousCentralPackageVersionLogsRestoreError ()
 	{
 		var assets = CreateAssets ("1.0.0", []);

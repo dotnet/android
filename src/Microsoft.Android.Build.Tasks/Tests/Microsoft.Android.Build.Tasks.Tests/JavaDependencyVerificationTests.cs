@@ -272,6 +272,25 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	public void PackageReferenceWithExcludedAssetsDoesNotSatisfyDependency ()
+	{
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithDependency ("com.google.android", "material-core", "1.0")
+			.BuildTemporary ();
+		var excluded = CreateAndroidLibraryTaskItem ("Xamarin.Google.Material.Core", null, "com.google.android:material-core:1.0");
+		excluded.SetMetadata ("ExcludeAssets", "all");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("material.jar", pom.FilePath)],
+			PackageReferences = [excluded],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
 	public void DependencyIgnored ()
 	{
 		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
@@ -340,6 +359,37 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow ("1.0")]
+	[DataRow (null)]
+	public void UnboundUnclassifiedArtifactDoesNotSatisfyClassifiedPomDependency (string? version)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", version, "extra")
+			.BuildTemporary ();
+		var consumer = CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath);
+		var unbound = CreateAndroidLibraryTaskItem ("dependency.jar", null, "example:dependency:1.0");
+		unbound.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [consumer, unbound],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
+	public void GetJavaArtifactSpecsPreservesTwoPartCoordinateWithoutVersion ()
+	{
+		var item = new TaskItem ("dependency.jar");
+		item.SetMetadata ("JavaArtifact", "example:dependency");
+		item.SetMetadata ("JavaClassifier", "extra");
+
+		Assert.AreEqual ("example:dependency", item.GetJavaArtifactSpecs ().Single ());
+	}
+
+	[TestMethod]
 	public void DependencyWithoutVersionFulfilled ()
 	{
 		// The dependency is fulfilled but the version isn't checked
@@ -392,6 +442,7 @@ public class JavaDependencyVerificationTests
 	[DataRow ("artifact_versioned=androidx.core:core:1.2.0 artifact_versioned=androidx.window.extensions.core:core:1.0.0", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.0.0")]
 	[DataRow ("artifact_versioned=androidx.core:core:1.2.0 artifact=androidx.window.extensions.core:core:1.13.1", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.13.1")]
 	[DataRow ("artifact=androidx.core:core:1.2.0 artifact=androidx.window.extensions.core:core:1.13.1", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.13.1")]
+	[DataRow ("artifact_versioned=example:dependency:1.0:extra", "example:dependency:1.0:extra")]
 	public void AddArtifactsFromNuspecTagsTests (string tags, string expected)
 	{
 		var results = new List<Artifact> ();
@@ -514,6 +565,8 @@ class PomBuilder
 
 				if (dependency.Version.HasValue ())
 					xw.WriteElementString ("version", dependency.Version);
+				if (dependency.Classifier.HasValue ())
+					xw.WriteElementString ("classifier", dependency.Classifier);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -534,6 +587,8 @@ class PomBuilder
 
 				if (dependency.Version.HasValue ())
 					xw.WriteElementString ("version", dependency.Version);
+				if (dependency.Classifier.HasValue ())
+					xw.WriteElementString ("classifier", dependency.Classifier);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -546,12 +601,13 @@ class PomBuilder
 		return sw.ToString ();
 	}
 
-	public PomBuilder WithDependency (string groupId, string artifactId, string? version)
+	public PomBuilder WithDependency (string groupId, string artifactId, string? version, string? classifier = null)
 	{
 		Dependencies.Add (new Dependency {
 			GroupId = groupId,
 			ArtifactId = artifactId,
 			Version = version,
+			Classifier = classifier,
 		});
 
 		return this;
