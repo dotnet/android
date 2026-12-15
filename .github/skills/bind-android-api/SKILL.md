@@ -54,6 +54,7 @@ Get each value from an official source. Do not guess. The examples are for API-3
 | Framework version | `v17.99` | New major level: `v<previous major>.99`, so that it sorts before the stable `v18.0`. New minor level: its planned stable value (for example, `v17.2`) |
 | Codename (`Name`) | `Daifuku` | Google's announcement, or `flash.android.com/preview/<codename>-beta1`. #14107 first used the wrong codename |
 | Previous framework version | `v17.2` | The last `Stable=True` `AndroidApiInfo` in `Mono.Android.Apis.projitems` |
+| Previous API level | `37.2` | The preceding API-level directory in `src/Mono.Android/PublicAPI/` |
 
 Use the helper scripts of the `update-androidsdk-packages` skill from the repository root:
 
@@ -254,7 +255,7 @@ CI builds the PR merged into `main`. When `main` adds public API, it changes onl
 them to the new level's `Unshipped` file:
 
 ```bash
-git diff <old-merge-base> origin/main -- src/Mono.Android/PublicAPI/API-37.2/PublicAPI.Unshipped.txt
+git diff <old-merge-base> origin/main -- src/Mono.Android/PublicAPI/API-<previous-level>/PublicAPI.Unshipped.txt
 ```
 
 Then do the step 4 build again. If the merge changed `AndroidPlatformPackages.props`, also
@@ -264,7 +265,7 @@ do step 3 again.
 
 - The step 4 build completes with 0 errors.
 - `git diff --check` passes, and the path check in step 3 prints 0.
-- `git diff --no-index src/Mono.Android/PublicAPI/API-37.2/PublicAPI.Shipped.txt src/Mono.Android/PublicAPI/API-38.0/PublicAPI.Shipped.txt`
+- `git diff --no-index src/Mono.Android/PublicAPI/API-<previous-level>/PublicAPI.Shipped.txt src/Mono.Android/PublicAPI/API-<level>/PublicAPI.Shipped.txt`
   shows no difference.
 - Build the full SDK (`local-build` skill) to build all registered levels and create the new
   reference pack. Then run `DotNetInstallAndRunLatestAPILevel` on a device (`tests` and
