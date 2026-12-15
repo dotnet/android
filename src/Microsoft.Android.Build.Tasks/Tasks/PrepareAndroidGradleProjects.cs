@@ -73,7 +73,8 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 		var projects = new System.Collections.Generic.List<ITaskItem> ();
 		var files = new System.Collections.Generic.List<ITaskItem> ();
 		string [] dependencies = [];
-		if (!string.IsNullOrEmpty (ProjectAssetsLockFile) && !string.IsNullOrEmpty (TargetFramework)) {
+		if (Projects.Any (project => !string.Equals (project.GetMetadata ("ImportNuGetDependencies"), "false", StringComparison.OrdinalIgnoreCase)) &&
+				!string.IsNullOrEmpty (ProjectAssetsLockFile) && !string.IsNullOrEmpty (TargetFramework)) {
 			var finder = NuGetPackageVersionFinder.Create (ProjectAssetsLockFile, Log, TaskEnvironment);
 			var artifacts = finder?.GetArtifactsInTargetFramework (TargetFramework, Log);
 			if (artifacts is null) {
@@ -188,7 +189,10 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
 			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.
-			Write (Path.Combine (output, "nuget-dependencies.txt"), string.Join ("\n", dependencies));
+			string projectDependencies = string.Equals (input.GetMetadata ("ImportNuGetDependencies"), "false", StringComparison.OrdinalIgnoreCase)
+				? ""
+				: string.Join ("\n", dependencies);
+			Write (Path.Combine (output, "nuget-dependencies.txt"), projectDependencies);
 			Write (Path.Combine (output, "gradle.inputs.cache"), $"""
 				PluginVersion={PluginVersion}
 				KotlinVersion={KotlinVersion}

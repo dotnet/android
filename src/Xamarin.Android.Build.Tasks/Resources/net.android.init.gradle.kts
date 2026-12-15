@@ -34,20 +34,37 @@ gradle.projectsLoaded {
 		fun configureNuGetDependencies() {
 			if (nugetDependencies.isEmpty()) return
 			fun moduleKey(group: String?, name: String) = group to name.removeSuffix("-android").removeSuffix("-jvm")
-			afterEvaluate {
+			gradle.projectsEvaluated {
+				val requested = properties["netAndroidAssembleTask"]
+				val requestedPath = requested?.let {
+					val taskPath = if (it.startsWith(":")) it else ":$it"
+					taskPath.substringBeforeLast(':').ifEmpty { ":" }
+				}
+				val requestedProject = requestedPath?.let { rootProject.findProject(it) }
+				if (requestedProject?.plugins?.hasPlugin("com.android.application") == true) {
+					return@projectsEvaluated
+				}
 				val compileOnly = configurations.getByName("compileOnly")
 				configurations.filter { it.isCanBeResolved && compileOnly in it.hierarchy }.forEach { classpath ->
-					val defaults = configurations.dependencyScope("${classpath.name}NetAndroidNuGet").get()
+					val defaults = configurations.create("${classpath.name}NetAndroidNuGet") {
+						isCanBeConsumed = false
+						isCanBeResolved = false
+					}
 					classpath.extendsFrom(defaults)
 					defaults.withDependencies {
 						// Omit the NuGet default for this classpath without changing any Gradle requests.
 						val declared = classpath.hierarchy.filter { it !== defaults }
-							.flatMap { it.dependencies.filterIsInstance<ExternalModuleDependency>() }
+							.flatMap {
+								it.dependencies.filterIsInstance<ExternalModuleDependency>()
+									.filter { dependency -> dependency.artifacts.isEmpty() }
+							}
 							.map { moduleKey(it.group, it.name) }.toSet()
 						nugetDependencies.forEach { coordinate ->
 							val parts = coordinate.split(':', limit = 3)
 							if (moduleKey(parts[0], parts[1]) !in declared) {
-								add(target.dependencies.create(coordinate))
+								val dependency = target.dependencies.create(coordinate) as ExternalModuleDependency
+								dependency.isTransitive = false
+								add(dependency)
 							}
 						}
 					}

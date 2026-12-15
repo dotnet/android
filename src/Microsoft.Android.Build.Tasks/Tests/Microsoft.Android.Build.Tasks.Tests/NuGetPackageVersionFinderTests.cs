@@ -19,7 +19,6 @@ public class NuGetPackageVersionFinderTests : BaseTest
 	const string PackageName = "Xamarin.Google.Material.Core";
 	const string PackagePath = "xamarin.google.material.core/1.0.0";
 	const string NuspecFile = "xamarin.google.material.core.nuspec";
-	const string ArtifactTag = "artifact_versioned=com.google.android:material-core:1.0";
 
 	string TestDirectory => Path.Combine (Root, "temp", TestName);
 
@@ -36,6 +35,59 @@ public class NuGetPackageVersionFinderTests : BaseTest
 			?? throw new InvalidOperationException ("Could not read assets file.");
 
 		var artifacts = finder.GetArtifactsInNugetPackage (PackageName.ToUpperInvariant (), "1.0", task.Log);
+
+		Assert.AreEqual (1, artifacts.Count);
+		Assert.AreEqual ("com.google.android:material-core:1.0", artifacts [0].VersionedArtifactString);
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void TargetFrameworkAliasIncludesOnlyPackagesWithSelectedAssets ()
+	{
+		var cache = Path.Combine (TestDirectory, "packages");
+		CreateNuspec (cache);
+		CreateNuspec (cache, "2.0.0", "2.0");
+		var assets = CreateAssets ("1.0.0", [cache]);
+		var libraries = assets ["libraries"]?.AsObject ()
+			?? throw new InvalidOperationException ("Missing libraries.");
+		libraries [$"{PackageName}/2.0.0"] = new JsonObject {
+			["type"] = "package",
+			["path"] = $"{PackageName.ToLowerInvariant ()}/2.0.0",
+			["files"] = new JsonArray (NuspecFile),
+		};
+		assets ["targets"] = new JsonObject {
+			["net12.0-android37.0"] = new JsonObject {
+				[$"{PackageName}/1.0.0"] = new JsonObject {
+					["type"] = "package",
+					["compile"] = new JsonObject {
+						["lib/net10.0/material.dll"] = new JsonObject (),
+					},
+				},
+				[$"{PackageName}/2.0.0"] = new JsonObject {
+					["type"] = "package",
+					["compile"] = new JsonObject {
+						["_._"] = new JsonObject (),
+					},
+					["runtime"] = new JsonObject {
+						["_._"] = new JsonObject (),
+					},
+				},
+			},
+		};
+		assets ["project"] = new JsonObject {
+			["frameworks"] = new JsonObject {
+				["net12.0-android37.0"] = new JsonObject {
+					["targetAlias"] = "net12.0-android",
+				},
+			},
+		};
+
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification { BuildEngine = engine };
+		var finder = NuGetPackageVersionFinder.Create (WriteAssets (assets.ToJsonString ()), task.Log)
+			?? throw new InvalidOperationException ("Could not read assets file.");
+		var artifacts = finder.GetArtifactsInTargetFramework ("net12.0-android", task.Log)
+			?? throw new InvalidOperationException ("Could not find the aliased target framework.");
 
 		Assert.AreEqual (1, artifacts.Count);
 		Assert.AreEqual ("com.google.android:material-core:1.0", artifacts [0].VersionedArtifactString);
@@ -300,16 +352,18 @@ public class NuGetPackageVersionFinderTests : BaseTest
 		};
 	}
 
-	static void CreateNuspec (string cache, string packageNamespace = "", string metadataNamespace = "")
+	static void CreateNuspec (string cache, string packageVersion = "1.0.0", string artifactVersion = "1.0", string packageNamespace = "", string metadataNamespace = "")
 	{
-		var directory = Path.Combine (cache, PackagePath);
+		var packagePath = $"{PackageName.ToLowerInvariant ()}/{packageVersion}";
+		var nuspecFile = $"{PackageName.ToLowerInvariant ()}.nuspec";
+		var directory = Path.Combine (cache, packagePath);
 		Directory.CreateDirectory (directory);
-		File.WriteAllText (Path.Combine (directory, NuspecFile), $"""
+		File.WriteAllText (Path.Combine (directory, nuspecFile), $"""
 			<package xmlns="{packageNamespace}">
 				<metadata xmlns="{metadataNamespace}">
 					<id>{PackageName}</id>
-					<version>1.0.0</version>
-					<Tags>{ArtifactTag}</Tags>
+					<version>{packageVersion}</version>
+					<Tags>artifact_versioned=com.google.android:material-core:{artifactVersion}</Tags>
 				</metadata>
 			</package>
 			""");

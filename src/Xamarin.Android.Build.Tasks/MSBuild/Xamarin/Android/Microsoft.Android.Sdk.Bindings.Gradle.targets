@@ -69,6 +69,7 @@ in the project directory is an AndroidGradleProject by default.
       <Pack>true</Pack>
       <CreateAndroidLibrary>true</CreateAndroidLibrary>
       <ResolveDependencies>true</ResolveDependencies>
+      <ImportNuGetDependencies>true</ImportNuGetDependencies>
       <Visible></Visible>
     </AndroidGradleProject>
   </ItemDefinitionGroup>

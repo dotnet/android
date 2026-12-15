@@ -232,6 +232,10 @@ The following MSBuild metadata are supported:
   Set this metadata to `false` to consume only the project output.
   External Maven libraries aren't embedded by `dotnet pack`; consuming projects restore
   them through generated `buildTransitive` assets.
+- `%(ImportNuGetDependencies)`: Add Maven coordinates from the .NET project's restored
+  NuGet packages to this Gradle library module's compile classpaths. The default is
+  `true`. Set this metadata to `false` if Gradle should not resolve these NuGet-derived
+  Maven coordinates.
 
 This build action was introduced in .NET 9.
 

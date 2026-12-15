@@ -380,6 +380,8 @@ partial class MicrosoftNuGetPackageFinder
 
 public partial class NuGetPackageVersionFinder
 {
+	static readonly string [] PackageAssetGroups = ["compile", "runtime", "runtimeTargets", "native", "build", "buildMultitargeting", "buildTransitive", "contentFiles", "analyzers"];
+
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly Dictionary<string, string []> target_libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
@@ -394,8 +396,16 @@ public partial class NuGetPackageVersionFinder
 		if (lockFile.TryGetProperty ("targets", out var targets)) {
 			foreach (var target in targets.EnumerateObject ())
 				target_libraries.Add (target.Name, target.Value.EnumerateObject ()
-					.Where (entry => entry.Value.TryGetProperty ("type", out var type) && type.GetString () == "package")
+					.Where (entry => entry.Value.TryGetProperty ("type", out var type) && type.GetString () == "package" && HasSelectedAssets (entry.Value))
 					.Select (entry => entry.Name).ToArray ());
+		}
+		if (lockFile.TryGetProperty ("project", out var project) && project.TryGetProperty ("frameworks", out var frameworks)) {
+			foreach (var framework in frameworks.EnumerateObject ()) {
+				if (framework.Value.TryGetProperty ("targetAlias", out var alias) && alias.ValueKind == JsonValueKind.String &&
+						alias.GetString () is string targetAlias && target_libraries.TryGetValue (framework.Name, out var packages)) {
+					target_libraries [targetAlias] = packages;
+				}
+			}
 		}
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
 			? folders.EnumerateObject ().Select (folder => folder.Name).ToArray ()
@@ -426,6 +436,17 @@ public partial class NuGetPackageVersionFinder
 			if (!versions.ContainsKey (version))
 				versions.Add (version, new Package (path, nuspec));
 		}
+	}
+
+	static bool HasSelectedAssets (JsonElement entry)
+	{
+		foreach (string name in PackageAssetGroups) {
+			if (entry.TryGetProperty (name, out var assets) && assets.ValueKind == JsonValueKind.Object &&
+					assets.EnumerateObject ().Any (asset => asset.Name != "_._")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log)
