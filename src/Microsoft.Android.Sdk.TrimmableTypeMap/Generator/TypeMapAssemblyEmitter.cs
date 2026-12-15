@@ -1141,7 +1141,7 @@ sealed class TypeMapAssemblyEmitter
 
 		var callbackRef = CreateCallbackMemberRef (uco);
 
-		var parameterTypes = GetCallbackParameterTypes (uco, jniParams);
+		var parameterTypes = uco.CallbackParameterTypeNames ?? jniParams.Select (GetCallbackTypeName).ToArray ();
 		string returnType = uco.CallbackReturnTypeName ?? GetCallbackTypeName (returnKind);
 		bool useHelper = !uco.CallbackOwnsBoundary && jniParams.Count <= 16 &&
 			!parameterTypes.Any (t => t.EndsWith ("*", StringComparison.Ordinal)) && !returnType.EndsWith ("*", StringComparison.Ordinal);
@@ -1193,9 +1193,6 @@ sealed class TypeMapAssemblyEmitter
 
 	static string GetAbiTypeName (JniParamKind kind) => kind == JniParamKind.Boolean ? "System.Byte" : GetCallbackTypeName (kind);
 
-	static IReadOnlyList<string> GetCallbackParameterTypes (UcoMethodData uco, IReadOnlyList<JniParamKind> parameters)
-		=> uco.CallbackParameterTypeNames ?? parameters.Select (GetCallbackTypeName).ToArray ();
-
 	static void EmitAbiConversion (TrackedInstructionEncoder encoder, string type)
 	{
 		switch (type) {
@@ -1216,48 +1213,35 @@ sealed class TypeMapAssemblyEmitter
 		int genericCount = parameterTypes.Count + (isVoid ? 0 : 1);
 		var marshal = _pe.Metadata.AddTypeReference (_javaInteropRef,
 			_pe.Metadata.GetOrAddString ("Java.Interop"), _pe.Metadata.GetOrAddString ("JniMarshal"));
-		var signature = new BlobBuilder ();
-		signature.WriteByte (genericCount == 0 ? (byte) 0 : (byte) SignatureAttributes.Generic);
-		if (genericCount > 0)
-			signature.WriteCompressedInteger (genericCount);
-		signature.WriteCompressedInteger (parameterTypes.Count + 3);
-		void WriteReturn ()
+		void EncodeReturn (ReturnTypeEncoder encoder)
 		{
 			if (isVoid)
-				signature.WriteByte ((byte) SignatureTypeCode.Void);
+				encoder.Void ();
 			else
-				WriteGenericParameter (parameterTypes.Count);
+				encoder.Type ().GenericMethodTypeParameter (parameterTypes.Count);
 		}
-		void WriteGenericParameter (int index)
+		void EncodeParameters (ParametersEncoder encoder)
 		{
-			signature.WriteByte ((byte) SignatureTypeCode.GenericMethodParameter);
-			signature.WriteCompressedInteger (index);
-		}
-		void WriteParameters ()
-		{
-			signature.WriteByte ((byte) SignatureTypeCode.IntPtr);
-			signature.WriteByte ((byte) SignatureTypeCode.IntPtr);
+			encoder.AddParameter ().Type ().IntPtr ();
+			encoder.AddParameter ().Type ().IntPtr ();
 			for (int i = 0; i < parameterTypes.Count; i++)
-				WriteGenericParameter (i);
+				encoder.AddParameter ().Type ().GenericMethodTypeParameter (i);
 		}
-		WriteReturn ();
-		WriteParameters ();
-		signature.WriteByte ((byte) SignatureTypeCode.FunctionPointer);
-		signature.WriteByte (0); // managed static calling convention
-		signature.WriteCompressedInteger (parameterTypes.Count + 2);
-		WriteReturn ();
-		WriteParameters ();
-		var member = _pe.Metadata.AddMemberReference (marshal,
-			_pe.Metadata.GetOrAddString (isVoid ? "SafeInvokeAction" : "SafeInvokeFunc"), _pe.Metadata.GetOrAddBlob (signature));
+		var member = _pe.AddMemberRef (marshal, isVoid ? "SafeInvokeAction" : "SafeInvokeFunc",
+			sig => sig.MethodSignature (genericParameterCount: genericCount).Parameters (parameterTypes.Count + 3,
+				EncodeReturn, parameters => {
+					EncodeParameters (parameters);
+					parameters.AddParameter ().Type ().FunctionPointer ().Parameters (parameterTypes.Count + 2,
+						EncodeReturn, EncodeParameters);
+				}));
 		if (genericCount == 0)
 			return member;
 		var instantiation = new BlobBuilder ();
-		instantiation.WriteByte ((byte) SignatureKind.MethodSpecification);
-		instantiation.WriteCompressedInteger (genericCount);
+		var arguments = new BlobEncoder (instantiation).MethodSpecificationSignature (genericCount);
 		foreach (var parameterType in parameterTypes)
-			JniSignatureHelper.EncodeClrTypeName (new SignatureTypeEncoder (instantiation), parameterType);
+			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), parameterType);
 		if (!isVoid)
-			JniSignatureHelper.EncodeClrTypeName (new SignatureTypeEncoder (instantiation), returnType);
+			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), returnType);
 		return _pe.Metadata.AddMethodSpecification (member, _pe.Metadata.GetOrAddBlob (instantiation));
 	}
 

@@ -73,6 +73,11 @@ Different RID assets must agree on those decisions, including legacy callbacks;
 different helper and inline bodies are equivalent when both own their boundary.
 Debug-level build logging reports the classification and reason for each callback.
 
+The optional implementation corpus test uses `JNI_CALLBACK_MONO_ANDROID` for the
+in-tree API 37.2 implementation and `JNI_CALLBACK_CORPUS` for extracted pinned
+package DLLs. Its framework counts are a snapshot of that API level; the test
+does not download missing inputs.
+
 ## Target pipeline (CoreCLR, non-trimmed Debug build)
 
 ```

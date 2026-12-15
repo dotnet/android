@@ -246,9 +246,10 @@ public class CallbackBoundaryOwnershipTests
 		string corpus = Environment.GetEnvironmentVariable ("JNI_CALLBACK_CORPUS")
 			?? throw new InvalidOperationException ("Set JNI_CALLBACK_CORPUS to the extracted pinned public-package corpus.");
 		var framework = ClassifyAssembly (mono);
-		Assert.AreEqual (29967, framework.Count (b => b.Kind == CallbackBoundaryKind.ProtectedHelper));
+		// Snapshot of the in-tree API 37.2 implementation; package assets below are pinned separately.
+		Assert.AreEqual (30156, framework.Count (b => b.Kind == CallbackBoundaryKind.ProtectedHelper));
 		Assert.AreEqual (9, framework.Count (b => b.Kind == CallbackBoundaryKind.ProtectedInline));
-		Assert.AreEqual (29976, framework.Count);
+		Assert.AreEqual (30165, framework.Count);
 		foreach (var (asset, count, kind) in new [] {
 			("karamunting.android.chrisbanes.photoview.2.3.0/lib/monoandroid90", 78, CallbackBoundaryKind.Raw),
 			("square.okhttp3.4.12.0.1/lib/monoandroid12.0", 120, CallbackBoundaryKind.Raw),

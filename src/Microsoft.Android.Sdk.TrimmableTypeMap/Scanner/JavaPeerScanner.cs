@@ -189,14 +189,14 @@ public sealed class JavaPeerScanner : IDisposable
 	/// Captures the real n_* callback signature on the resolved callback owner. A missing callback in
 	/// the versioned format cannot safely be assumed to be a managed-callable legacy callback.
 	/// </summary>
-	(IReadOnlyList<string>? ParameterTypeNames, string? ReturnTypeName, bool IsUnmanagedCallersOnly, CallbackBoundary Boundary) CaptureNativeCallbackSignature (
+	(IReadOnlyList<string>? ParameterTypeNames, string? ReturnTypeName, CallbackBoundary Boundary) CaptureNativeCallbackSignature (
 		TypeRefData declaringType, string nativeCallbackName, string jniSignature, bool mustResolve)
 	{
 		if (TryResolveType (declaringType.ManagedTypeName, declaringType.AssemblyName, out var handle, out var index)) {
 			int jniParameterCount = JniSignatureHelper.ParseParameterTypes (jniSignature).Count;
 			if (TryReadNativeCallbackSignature (index, handle, nativeCallbackName, jniParameterCount, out var parameterTypeNames, out var returnTypeName, out var boundary)) {
 				logger?.LogCallbackBoundaryInfo (declaringType.AssemblyName, declaringType.ManagedTypeName, nativeCallbackName, boundary.Kind.ToString (), boundary.Reason);
-				return (parameterTypeNames, returnTypeName, boundary.Kind == CallbackBoundaryKind.UnmanagedCallersOnly, boundary);
+				return (parameterTypeNames, returnTypeName, boundary);
 			}
 		}
 		if (mustResolve) {
@@ -206,7 +206,7 @@ public sealed class JavaPeerScanner : IDisposable
 		}
 		logger?.LogCallbackBoundaryInfo (declaringType.AssemblyName, declaringType.ManagedTypeName, nativeCallbackName,
 			CallbackBoundaryKind.Unavailable.ToString (), CallbackBoundary.Unavailable.Reason);
-		return (null, null, false, CallbackBoundary.Unavailable);
+		return (null, null, CallbackBoundary.Unavailable);
 	}
 
 	/// <summary>
@@ -1618,11 +1618,11 @@ public sealed class JavaPeerScanner : IDisposable
 		bool isConstructor = registerInfo.JniName == "<init>" || registerInfo.JniName == ".ctor";
 		string nativeCallbackName = GetNativeCallbackName (registerInfo.Connector, methodName, isConstructor);
 		var callbackType = GetNativeCallbackDeclaringType (result.Value.DeclaringType, registerInfo.Connector);
-		var (callbackParameterTypeNames, callbackReturnTypeName, isUnmanagedCallersOnlyCallback, boundary) =
+		var (callbackParameterTypeNames, callbackReturnTypeName, boundary) =
 			!isConstructor
 				? CaptureNativeCallbackSignature (callbackType, nativeCallbackName, registerInfo.Signature,
 					MustResolveNativeCallback (callbackType, result.Value.DeclaringType.AssemblyName))
-				: (null, null, false, CallbackBoundary.Unavailable);
+				: (null, null, CallbackBoundary.Unavailable);
 		return new MarshalMethodInfo {
 			JniName = registerInfo.JniName,
 			JniSignature = registerInfo.Signature,
@@ -1632,7 +1632,7 @@ public sealed class JavaPeerScanner : IDisposable
 			NativeCallbackParameterTypeNames = callbackParameterTypeNames,
 			NativeCallbackReturnTypeName = callbackReturnTypeName,
 			NativeCallbackBoundary = boundary,
-			IsUnmanagedCallersOnlyCallback = isUnmanagedCallersOnlyCallback,
+			IsUnmanagedCallersOnlyCallback = boundary.Kind == CallbackBoundaryKind.UnmanagedCallersOnly,
 			IsConstructor = isConstructor,
 			DeclaringTypeName = callbackType.ManagedTypeName,
 			DeclaringAssemblyName = callbackType.AssemblyName,
@@ -1675,7 +1675,7 @@ public sealed class JavaPeerScanner : IDisposable
 			if (propRegister is not null && propRegister.Signature is not null) {
 				string nativeCallbackName = GetNativeCallbackName (propRegister.Connector, getterName, false);
 				var callbackType = GetNativeCallbackDeclaringType (baseTypeRef, propRegister.Connector);
-				var (callbackParameterTypeNames, callbackReturnTypeName, isUnmanagedCallersOnlyCallback, boundary) =
+				var (callbackParameterTypeNames, callbackReturnTypeName, boundary) =
 					CaptureNativeCallbackSignature (callbackType, nativeCallbackName, propRegister.Signature,
 						MustResolveNativeCallback (callbackType, baseIndex.AssemblyName));
 				return new MarshalMethodInfo {
@@ -1687,7 +1687,7 @@ public sealed class JavaPeerScanner : IDisposable
 					NativeCallbackParameterTypeNames = callbackParameterTypeNames,
 					NativeCallbackReturnTypeName = callbackReturnTypeName,
 					NativeCallbackBoundary = boundary,
-					IsUnmanagedCallersOnlyCallback = isUnmanagedCallersOnlyCallback,
+					IsUnmanagedCallersOnlyCallback = boundary.Kind == CallbackBoundaryKind.UnmanagedCallersOnly,
 					IsConstructor = false,
 					DeclaringTypeName = callbackType.ManagedTypeName,
 					DeclaringAssemblyName = callbackType.AssemblyName,
@@ -1765,16 +1765,15 @@ public sealed class JavaPeerScanner : IDisposable
 		// For methods that forward to a generated static n_* callback, capture the real n_* signature
 		// so the emitted MemberRef mirrors it exactly. This is essential for JNI boolean/char, which
 		// older bindings declare as bool/char and post-#1296 bindings declare as sbyte/ushort. We
-		// capture whenever the signature has an ambiguous (boolean/char) type, regardless of whether
-		// this method currently dispatches directly — a caller may re-target it to n_* forwarding.
+		// capture the signature and boundary ownership regardless of whether this method currently
+		// dispatches directly — a caller may re-target it to n_* forwarding.
 		IReadOnlyList<string>? nativeCallbackParameterTypeNames = null;
 		string? nativeCallbackReturnTypeName = null;
-		bool isUnmanagedCallersOnlyCallback = false;
 		var boundary = CallbackBoundary.Unavailable;
 		if (!isConstructor && !isExport) {
 			var callbackType = GetNativeCallbackDeclaringType (
 				index.GetTypeRef (methodDef.GetDeclaringType (), rawTypeKind: 0), registerInfo.Connector);
-			(nativeCallbackParameterTypeNames, nativeCallbackReturnTypeName, isUnmanagedCallersOnlyCallback, boundary) =
+			(nativeCallbackParameterTypeNames, nativeCallbackReturnTypeName, boundary) =
 				CaptureNativeCallbackSignature (callbackType, nativeCallbackName, jniSignature,
 					!callManagedMethodDirectly && MustResolveNativeCallback (callbackType, index.AssemblyName));
 			if (!declaringTypeName.IsNullOrEmpty ()) {
@@ -1808,7 +1807,7 @@ public sealed class JavaPeerScanner : IDisposable
 			ThrownNames = exportInfo?.ThrownNames,
 			SuperArgumentsString = exportInfo?.SuperArgumentsString,
 			CallManagedMethodDirectly = callManagedMethodDirectly,
-			IsUnmanagedCallersOnlyCallback = isUnmanagedCallersOnlyCallback,
+			IsUnmanagedCallersOnlyCallback = boundary.Kind == CallbackBoundaryKind.UnmanagedCallersOnly,
 			Annotations = exportInfo?.IsField == true ? [] : annotationParser.Parse (methodDef.GetCustomAttributes (), index),
 		});
 	}
