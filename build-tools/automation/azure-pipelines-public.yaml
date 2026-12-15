@@ -51,13 +51,16 @@ resources:
 # Global variables
 variables:
 - template: /build-tools/automation/yaml-templates/variables.yaml@self
-# Override pool images for public Microsoft-hosted agents
+# Keep the NetCore-Public pool for non-Linux jobs; Linux uses the 24.04 image
+# in MAUI-DNCENG.
 - name: NetCorePublicPoolName
   value: NetCore-Public
+- name: LinuxPoolNameNetCorePublic
+  value: MAUI-DNCENG
 - name: WindowsPoolImageNetCorePublic
   value: windows.vs2026.amd64.open
 - name: LinuxPoolImageNetCorePublic
-  value: build.Ubuntu.2204.amd64.open
+  value: 1ESPT-Ubuntu24.04
 # Manual override; PR change detection supplies an additional runtime test gate.
 - name: SkipTestStages
   ${{ if eq(parameters.skipTests, 'true') }}:
@@ -74,7 +77,7 @@ stages:
   - job: classify
     displayName: Classify PR changes
     pool:
-      name: $(NetCorePublicPoolName)
+      name: $(LinuxPoolNameNetCorePublic)
       demands:
       - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
     timeoutInMinutes: 10
@@ -218,7 +221,7 @@ stages:
   - job: linux_build_create_sdk_pack
     displayName: Linux > Build
     pool:
-      name: $(NetCorePublicPoolName)
+      name: $(LinuxPoolNameNetCorePublic)
       demands:
       - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
     timeoutInMinutes: 240
@@ -272,7 +275,7 @@ stages:
   - job: linux_tests_smoke_1
     displayName: Linux > Tests > MSBuild 1
     pool:
-      name: $(NetCorePublicPoolName)
+      name: $(LinuxPoolNameNetCorePublic)
       demands:
       - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
     timeoutInMinutes: 180
@@ -307,7 +310,7 @@ stages:
   - job: linux_tests_smoke_2
     displayName: Linux > Tests > MSBuild 2
     pool:
-      name: $(NetCorePublicPoolName)
+      name: $(LinuxPoolNameNetCorePublic)
       demands:
       - ImageOverride -equals $(LinuxPoolImageNetCorePublic)
     timeoutInMinutes: 180
@@ -816,6 +819,6 @@ stages:
     - classify_changes
     condition: and(succeeded(), ne(dependencies.classify_changes.outputs['classify.detect.RunBuildStages'], 'false'))
     pool:
-      name: $(NetCorePublicPoolName)
+      name: $(LinuxPoolNameNetCorePublic)
       demands:
       - ImageOverride -equals $(LinuxPoolImageNetCorePublic)

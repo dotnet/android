@@ -37,9 +37,9 @@ variables:
   value: windows-2022
 - name: WindowsPoolImage1ESPT
   value: 1ESPT-Windows2022
-# Use MAUI-1ESPT-WEST for Linux: it provides 1ESPT-Ubuntu24.04.
-- name: LinuxPool1ESPT
-  value: MAUI-1ESPT-WEST
+# The shared DevDiv pool has the Ubuntu 24.04 1ESPT image.
+- name: LinuxPoolNameDevDiv
+  value: AzurePipelines-EO
 - name: LinuxPoolImage1ESPT
   value: 1ESPT-Ubuntu24.04
 - name: VSEngMicroBuildPool
