@@ -18,6 +18,7 @@ namespace Android.Content {
 					return (bool) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -34,6 +35,7 @@ namespace Android.Content {
 					return (sbyte) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -50,6 +52,7 @@ namespace Android.Content {
 					return (double) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -66,6 +69,7 @@ namespace Android.Content {
 					return  (float) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -82,6 +86,7 @@ namespace Android.Content {
 					return (int) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -98,6 +103,7 @@ namespace Android.Content {
 					return (long) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -114,6 +120,7 @@ namespace Android.Content {
 					return (short) ret;
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -130,6 +137,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Boolean_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -146,6 +154,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Byte_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -162,6 +171,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Short_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -178,6 +188,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Integer_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -194,6 +205,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Long_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -210,6 +222,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Float_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 
@@ -226,6 +239,7 @@ namespace Android.Content {
 					JNIEnv.CallVoidMethod (Handle, id_put_Ljava_lang_String_Ljava_lang_Double_, new JValue (jkey), new JValue (val));
 			} finally {
 				JNIEnv.DeleteLocalRef (jkey);
+				GC.KeepAlive (this);
 			}
 		}
 	}

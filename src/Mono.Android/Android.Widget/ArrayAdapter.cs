@@ -180,6 +180,7 @@ namespace Android.Widget {
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_add_Ljava_lang_Object_, new JValue (lref));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_createFromResource_Landroid_content_Context_II;
@@ -201,9 +202,9 @@ namespace Android.Widget {
 		{
 			if (id_getItem_I == IntPtr.Zero)
 				id_getItem_I = JNIEnv.GetMethodID (class_ref, "getItem", "(I)Ljava/lang/Object;");
-			return JavaConvert.FromJniHandle<T>(
-					JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_getItem_I, new JValue (position)),
-					JniHandleOwnership.TransferLocalRef);
+			IntPtr lref = JNIEnv.CallNonvirtualObjectMethod (Handle, class_ref, id_getItem_I, new JValue (position));
+			GC.KeepAlive (this);
+			return JavaConvert.FromJniHandle<T> (lref, JniHandleOwnership.TransferLocalRef);
 		}
 
 		static IntPtr id_getPosition_Ljava_lang_Object_;
@@ -212,8 +213,10 @@ namespace Android.Widget {
 		{
 			if (id_getPosition_Ljava_lang_Object_ == IntPtr.Zero)
 				id_getPosition_Ljava_lang_Object_ = JNIEnv.GetMethodID (class_ref, "getPosition", "(Ljava/lang/Object;)I");
-			return JavaConvert.WithLocalJniHandle (item,
+			int result = JavaConvert.WithLocalJniHandle (item,
 					lref => JNIEnv.CallNonvirtualIntMethod (Handle, class_ref, id_getPosition_Ljava_lang_Object_, new JValue (lref)));
+			GC.KeepAlive (this);
+			return result;
 		}
 
 		static IntPtr id_insert_Ljava_lang_Object_I;
@@ -226,6 +229,7 @@ namespace Android.Widget {
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_insert_Ljava_lang_Object_I, new JValue (lref), new JValue (index));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_remove_Ljava_lang_Object_;
@@ -238,6 +242,7 @@ namespace Android.Widget {
 					JNIEnv.CallNonvirtualVoidMethod (Handle, class_ref, id_remove_Ljava_lang_Object_, new JValue (lref));
 					return IntPtr.Zero;
 			});
+			GC.KeepAlive (this);
 		}
 
 		static IntPtr id_sort_Ljava_util_Comparator_;
