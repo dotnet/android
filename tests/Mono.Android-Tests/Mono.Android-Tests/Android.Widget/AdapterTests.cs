@@ -70,7 +70,7 @@ namespace Android.WidgetTests {
 			var list = new List<string> { "alpha" };
 			Context nullContext = null;
 
-			Action [] ctors = [
+			TestDelegate [] ctors = [
 				() => _ = new ArrayAdapter<string> (nullContext, layout, array),
 				() => _ = new ArrayAdapter<string> (nullContext, layout, textViewId, array),
 				() => _ = new ArrayAdapter<string> (nullContext, layout, list),
