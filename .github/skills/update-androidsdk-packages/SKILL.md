@@ -38,7 +38,7 @@ entry's `Include`, `Hash`, and any `IsLatestStable` in place. Only the base pack
 level counts; never switch an entry to a `platforms;android-<N>-ext<M>` extension package (see
 workflow step 4). But if Google has published an entirely new API level not yet in the catalog
 (e.g. the catalog tops out at `37.0` but the manifest also lists a stable `37.1`), do not add it —
-that decision is out of scope here. **Every time this happens, you must still surface it**: always
+that decision is out of scope here (for a new preview level, see the `bind-android-api` skill). **Every time this happens, you must still surface it**: always
 check the manifest for any stable platform level newer than the highest one already in
 `_PlatformPackage` (not just when the user happens to ask), and call it out explicitly in your
 final summary (step 6 below) — even if the user didn't ask about platform levels at all and even if

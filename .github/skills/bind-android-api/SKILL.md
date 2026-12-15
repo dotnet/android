@@ -1,0 +1,274 @@
+---
+name: bind-android-api
+description: >-
+  Binds a new preview Android API level (e.g. API-38.0 Beta 1) or updates a bound preview
+  to a later beta. Not for SDK package refreshes (update-androidsdk-packages) or
+  enumification.
+---
+
+# Bind a preview Android API level
+
+Reference change: [#14107](https://github.com/dotnet/android/pull/14107)
+(`d5dbfd260c`, "Bind API-38.0 Beta 1"). The full manual process is in
+[`Documentation/workflow/HowToAddNewApiLevel.md`](../../../Documentation/workflow/HowToAddNewApiLevel.md).
+This skill is the short, ordered checklist, plus the mistakes that review and CI found in #14107.
+
+There are two cases:
+
+- **New level** (for example, the first beta of API-39.0): do steps 0–4, 6, and 7.
+- **Later beta of a level that is already bound** (for example, API-38.0 Beta 2): do steps 0 and 5.
+
+Before you start, look for existing work:
+`gh pr list --repo dotnet/android --state all --search "Bind API-<level>"`.
+
+Past binding commits to compare with (`git show --stat <commit>`). Older commits pin
+platforms in `xaprepare` or `src/androidsdk/androidsdk.targets`; today the pin is in
+`src/androidsdk/AndroidPlatformPackages.props`.
+
+| Kind | Commits |
+|---|---|
+| First beta of a new major level | `d5dbfd260c` API-38.0 Beta 1 (#14107), `8da55910af` CinnamonBun Beta 1 (#10824), `2dd4f7473f` Baklava DP1 (#9594) |
+| First binding of a new minor level | `35d471e71c` CANARY (36.1) Beta 1 (#10438), `05889b032f` API-37.2 Beta 3 (#12421) |
+| Later beta of a bound level | `7850a1b1df` CinnamonBun Beta 2 (#10866), `11623064bc` API-37.2 Beta 4 (#12605) |
+| Stable minor level | `52096b5b2f` API-37.1 (#12388), with an ApiCompat acceptable-breakages file |
+| Stabilization and enumification (out of scope) | `d5152b6aea` API-36 (#9814) |
+
+## 0. Build the local SDK before you change files
+
+Build the local SDK on the unchanged branch (`local-build` skill). Profile generation needs the
+tools that this build makes. Do not build `Microsoft.Android.slnx` again before step 4
+completes: the solution build also builds the registered preview level
+(`BuildExtraApiLevels`), and that fails while `Profiles/api-<platform ID>.xml` does not exist.
+
+## 1. Collect the values
+
+Get each value from an official source. Do not guess. The examples are for API-38.0 Beta 1.
+
+| Value | Example | Source |
+|---|---|---|
+| API level (`VersionCodeFull`, `AndroidApiLevel`) | `38.0` | The `platforms;android-<level>-beta<N>` path in Google's manifest (command below) |
+| Platform ID (`Id`, `AndroidPlatformId`, `_PlatformPackage` `ApiLevel`) | `38.0` | Use the numeric `<major>.<minor>` API level. `androidsdk.targets` extracts the package to `platforms/android-<ID>`, and the packs use it in the target framework (`net12.0-android38.0`). Do not use a codename, also when Google's package path has one. Old levels such as 36.1 used the codename `CANARY`; that does not work on `main` |
+| Integer `Level` | `38` | The major part of the API level |
+| Package base file name | `platform-38.0-beta1_r01` | The archive URL in the manifest, without `.zip` |
+| SHA-256 | `3CB6…08FF` | `sha256_of_url.cs` (the manifest has only SHA-1) |
+| Framework version | `v17.99` | New major level: `v<previous major>.99`, so that it sorts before the stable `v18.0`. New minor level: its planned stable value (for example, `v17.2`) |
+| Codename (`Name`) | `Daifuku` | Google's announcement, or `flash.android.com/preview/<codename>-beta1`. #14107 first used the wrong codename |
+| Previous framework version | `v17.2` | The last `Stable=True` `AndroidApiInfo` in `Mono.Android.Apis.projitems` |
+
+Use the helper scripts of the `update-androidsdk-packages` skill from the repository root:
+
+```bash
+dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-38.0" --all --archives
+# platforms;android-38.0-beta1  rev=1 ... [PREVIEW-LOOKING]
+#   [generic] https://dl.google.com/android/repository/platform-38.0-beta1_r01.zip  sha1=…  size=…
+dotnet run .github/skills/update-androidsdk-packages/scripts/sha256_of_url.cs -- <url> --sha1 <sha1> --size <size>
+```
+
+`--all` is necessary, because the tool hides preview packages by default.
+
+## 2. Register the new level
+
+Each item names the file and shows the #14107 change.
+
+1. **`src/Mono.Android/Mono.Android.Apis.projitems`**: add an `AndroidApiInfo` with `Stable=False`:
+   ```xml
+   <AndroidApiInfo Include="v17.99">
+     <Name>Daifuku</Name>
+     <Level>38</Level>
+     <VersionCodeFull>38.0</VersionCodeFull>
+     <Id>38.0</Id>
+     <Stable>False</Stable>
+   </AndroidApiInfo>
+   ```
+2. **`src/androidsdk/AndroidPlatformPackages.props`**: add the platform package with
+   `IsLatestStable=false`. `ApiLevel` here is the platform ID:
+   ```xml
+   <_PlatformPackage Include="platform-38.0-beta1_r01">  <ApiLevel>38.0</ApiLevel> <IsLatestStable>false</IsLatestStable> <Hash>…</Hash></_PlatformPackage>
+   ```
+3. **`Configuration.props`**: set the three `AndroidLatestUnstable*` properties to the API
+   level, the platform ID, and the framework version. The conditional `AndroidBuildApiLevel` item for the
+   latest unstable level then schedules the binding with `Unstable=true`. Make sure that this
+   item is still there. If an earlier preview level must stay supported, add an explicit
+   `AndroidBuildApiLevel` item for it with `<Unstable>true</Unstable>`. With `Unstable=false`,
+   the preview `Mono.Android.dll` is built without `ANDROID_UNSTABLE`, so it does not get
+   `[RequiresPreviewFeatures]`.
+4. **`build-tools/api-merge/merge-configuration.xml`**: add the input and move the output.
+   File names use the platform ID; `Level` uses the API level:
+   ```xml
+   <File Path="api-38.0.xml.in"  Level="38.0" />
+   …
+   <File Path="api-38.0.xml"     LastLevel="38.0" />
+   ```
+5. **`build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks/CheckApiCompatibility.cs`**:
+   map the new framework version to the previous one: `{ "v17.99","v17.2" },`. Then build
+   `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj`
+   with `dotnet-local`. Other builds do not rebuild it when it exists, and the step 4 build
+   then fails with `Please add ApiLevel:v17.99 to the list of supported apis`.
+6. **`build-tools/automation/yaml-templates/variables.yaml`**: append the platform ID to
+   `DefaultTestSdkPlatforms`. If you forget this, `DotNetPublish` and `MauiTargetFramework`
+   fail on CI with `XA5207` (`platforms/android-38.0/android.jar` is missing). Do not remove
+   older levels. For example, the `JcwGen` tests use `compileSdk 36`.
+7. **`src/Mono.Android/PublicAPI/API-<level>/`**: copy the two files from the previous level.
+   The directory name uses the API level, not the platform ID or the framework version. Do not change
+   `PublicAPI.Shipped.txt`; it must stay identical to the previous level's file. Put all new
+   entries in `PublicAPI.Unshipped.txt` (step 4).
+8. **`src/Mono.Android/metadata`**: add the per-level lines after the previous level's lines.
+   The file name is `api-<platform ID>.xml.in`; `api-since` is the API level:
+   ```xml
+   <attr api-since="38.0" path="/api/package/interface[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="no-alternatives">true</attr>
+   …
+   <attr api-since="38.0" path="/api//*[contains(@merge.SourceFile,'api-38.0.xml.in')]" name="api-since">38.0</attr>
+   ```
+   - Change **both** the `api-since` value and the `api-NN.xml.in` file name. In #14107, a
+     copied line still selected `api-37.2.xml.in`. This gave the 37.2 members the wrong
+     availability.
+   - There are two `no-alternatives` forms. The api-merge tool puts `merge.SourceFile` on a
+     new package node, and on a new interface in an existing package. Add each form that
+     matches the generated profile (step 3), and omit a form that matches nothing, because a
+     rule that matches no nodes fails the build with `BG8A04`:
+     - Package form, for interfaces in new packages:
+       `/api/package[contains(@merge.SourceFile,'api-38.0.xml.in')]/interface`. API-38.0 Beta 1
+       has no new packages, so #14107 has this form only in a comment.
+     - Interface form, for new interfaces in existing packages (shown above).
+
+     If you add this rule before step 3, check it again after step 3.
+9. **`tests/MSBuildDeviceIntegration/Tests/InstallAndRunTests.cs`**: in
+   `GetDotNetInstallAndRunLatestAPILevelData`, change the unstable row to the new version
+   (`>= new Version (38, 0)` and `IsAndroidVersionAtLeast (38, 0)`). Use a member that is new
+   in this level; get it from `PublicAPI.Unshipped.txt`. #14107 used
+   `TelecomManager.ActionPhoneAccountChanged`. Keep `enablePreviewFeatures` set to `true` for
+   the unstable row, because the preview assembly has `[RequiresPreviewFeatures]`.
+
+## 3. Generate the profiles
+
+`ParamApiLevel` is the platform ID:
+
+```bash
+./dotnet-local.sh build src/androidsdk/androidsdk.csproj -p:AndroidSdkPlatforms=all
+./dotnet-local.sh build build-tools/create-android-api/create-android-api.csproj -t:GenerateParamsFile -p:ParamApiLevel=38.0
+./dotnet-local.sh build build-tools/create-android-api/create-android-api.csproj -t:GenerateApiDescription
+```
+
+On Windows, use `dotnet-local.cmd` with the same arguments. Install the platform with
+`androidsdk.csproj`, not with `sdkmanager`: profile generation checks the extraction stamp
+that `androidsdk.csproj` writes. The commands write
+`src/Mono.Android/Profiles/api-<platform ID>.params.txt` and the profile of the `<Outputs>`
+level in `merge-configuration.xml`, `src/Mono.Android/Profiles/api-<platform ID>.xml`.
+
+**Replace the local paths in `api-<platform ID>.xml`.** The generator writes absolute paths in
+the `merge.SourceFile` values. The committed form is `..\..\bin\BuildDebug\api\`. These
+commands keep the line endings and the UTF-8 BOM, and you can run them more than one time.
+
+```bash
+perl -pi -e 's{merge\.SourceFile="[^"]*?bin[\\/]Build\w+[\\/]api[\\/]}{merge.SourceFile="..\\..\\bin\\BuildDebug\\api\\}g' src/Mono.Android/Profiles/api-38.0.xml
+# Must print 0:
+perl -ne '$n++ if /merge\.SourceFile="(?!\.\.\\\.\.\\bin\\BuildDebug\\api\\)/; END { print $n+0, "\n" }' src/Mono.Android/Profiles/api-38.0.xml
+```
+
+```powershell
+$f = 'src/Mono.Android/Profiles/api-38.0.xml'
+$t = [IO.File]::ReadAllText($f)
+$t = [regex]::Replace($t, 'merge\.SourceFile="[^"]*?bin[\\/]Build\w+[\\/]api[\\/]', 'merge.SourceFile="..\..\bin\BuildDebug\api\')
+[IO.File]::WriteAllText($f, $t, [Text.UTF8Encoding]::new($true))
+# Must print 0:
+(Select-String -Path $f -Pattern 'merge\.SourceFile="(?!\.\.\\\.\.\\bin\\BuildDebug\\api\\)').Count
+```
+
+**Compare the availability with the previous profile.** Existing members must usually keep
+their `merge.SourceFile` level. A new `removed-since` means that the member is not in the new
+`android.jar`; confirm this in the new SDK before you accept it. In #14107, a profile
+that was generated before a platform-pin change moved some APIs to an earlier level and
+marked ICU fields `removed-since="29"` incorrectly. Generate the profile again after each change to
+`AndroidPlatformPackages.props`, also when the change comes from a merge of `main`.
+
+## 4. Build the binding and fix the errors
+
+```bash
+./dotnet-local.sh build -bl src/Mono.Android/Mono.Android.csproj -p:AndroidApiLevel=38.0 -p:AndroidPlatformId=38.0 -p:AndroidFrameworkVersion=v17.99 -p:IsUnstableVersion=true -p:RunAnalyzersDuringBuild=true
+```
+
+- Set **all four** level properties. `AndroidApiLevel` selects the `PublicAPI/API-<level>`
+  files, and `AndroidPlatformId` selects `Profiles/api-<platform ID>.xml`. If
+  `AndroidPlatformId` is missing, the generator uses the XML of the stable level.
+- `-p:RunAnalyzersDuringBuild=true` is necessary. Local builds skip the PublicAPI analyzers by
+  default, but CI runs them (`src/Mono.Android/Mono.Android.csproj`).
+- Local and CI builds can use different annotations. Step 3 installs the preview platform, so
+  the local build reads `platforms/android-<platform ID>/data/annotations.zip`. CI installs
+  only `IsLatestStable` platforms, so it reads `platform-tools/api/annotations.zip`
+  (`Mono.Android.targets`). Nullability can then differ. To build as CI does, add
+  `-p:_AndroidPlatformAnnotations=none`.
+
+Fix generator and compiler errors in `src/Mono.Android/metadata`. Use `partial` C# classes
+only when metadata cannot do the fix. Put `api-since="<level>"` on new rules. #14107 needed
+these fixes:
+
+- `CS0549` (a new `protected` method in a `sealed` type): `remove-node` with
+  `class[@final='true']/method[@visibility='protected']` in the affected package.
+- Incorrect nullability in the Android annotations: set `return-not-null` to `false`. Compare
+  with the Android reference documentation. For example, `Class.getEnumConstants()` can
+  return null.
+- New packages: make sure that the namespaces are PascalCase (see HowToAddNewApiLevel.md).
+
+Then update `src/Mono.Android/PublicAPI/API-<level>/PublicAPI.Unshipped.txt`:
+
+- `RS0016` (the API is not in the baseline): add the signature in the analyzer's format.
+  The analyzer code fix can write the lines for you:
+  `./dotnet-local.sh format analyzers src/Mono.Android/Mono.Android.csproj --diagnostics RS0016`.
+  `dotnet format` does not accept `-p:`, so put the level properties from the build command
+  and `<RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>` in
+  `Configuration.Override.props` (`Configuration.props` imports it). If that file already
+  exists, keep its other content and restore it after. This code-fix procedure is not
+  verified; if it does not add the lines, add them from the error messages.
+- `RS0017` (the baseline has an API that the build does not have): if the signature is in
+  `PublicAPI.Shipped.txt`, add `*REMOVED*` followed by the exact text from the error. The code
+  fix does not do this. If the signature is only in `Unshipped`, delete or replace the line.
+  Before you add `*REMOVED*`, find out why the API changed. An unexpected removal can show a
+  profile or metadata problem (see step 3).
+- Build again until there are no errors. Make sure that `Csc` ran; touch the `Unshipped` file
+  if the build was incremental.
+
+If ApiCompat reports breaks, fix them with metadata, or record the accepted breaks as the
+"ApiCompat" section of HowToAddNewApiLevel.md describes.
+
+## 5. Later beta of an existing preview level
+
+1. Change `Include` and `Hash` of the level's existing `_PlatformPackage` (step 1 gives the values).
+2. Do step 3 again: install, generate both profiles, replace the paths, and compare the
+   availability. `GenerateApiDescription` writes only the `<Outputs>` levels of
+   `merge-configuration.xml`, and copies every `bin/Build*/api/*.xml` file to `Profiles/`.
+   If a newer preview level is the only output, add an `<Outputs>` entry for this level (in
+   ascending `LastLevel` order), and replace the local paths in both profiles.
+3. Check the `no-alternatives` rules of step 2.8 against the new profile. Then do step 4
+   again: remove the baseline entries for APIs that Google removed, and add the new ones.
+4. Make sure that the member in the test of step 2.9 is still in the new beta. The test
+   compiles it into the app, so a removed member fails the build. Replace it if necessary.
+5. Do step 7.
+
+Usually, no other files change.
+
+## 6. After a merge of `main`
+
+CI builds the PR merged into `main`. When `main` adds public API, it changes only the
+`PublicAPI.Unshipped.txt` files of the levels that `main` has. Find these additions and add
+them to the new level's `Unshipped` file:
+
+```bash
+git diff <old-merge-base> origin/main -- src/Mono.Android/PublicAPI/API-37.2/PublicAPI.Unshipped.txt
+```
+
+Then do the step 4 build again. If the merge changed `AndroidPlatformPackages.props`, also
+do step 3 again.
+
+## 7. Validate and open the PR
+
+- The step 4 build completes with 0 errors.
+- `git diff --check` passes, and the path check in step 3 prints 0.
+- `git diff --no-index src/Mono.Android/PublicAPI/API-37.2/PublicAPI.Shipped.txt src/Mono.Android/PublicAPI/API-38.0/PublicAPI.Shipped.txt`
+  shows no difference.
+- Build the full SDK (`local-build` skill) to build all registered levels and create the new
+  reference pack. Then run `DotNetInstallAndRunLatestAPILevel` on a device (`tests` and
+  `android-devices` skills).
+
+Follow the `pull-request` skill. As #14107 did, link Google's release notes and the API diff
+report (`https://developer.android.com/sdk/api_diff/<letter>-beta<N>`), and list each
+metadata fix with the error that it fixes.
