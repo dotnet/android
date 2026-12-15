@@ -37,7 +37,7 @@ namespace Java.InteropTests {
 				await Task.Yield ();
 				token.ThrowIfCancellationRequested ();
 				return $"value={value}";
-			}));
+			}).WaitAsync (TimeSpan.FromSeconds (30)));
 		}
 
 		[TestMethod]

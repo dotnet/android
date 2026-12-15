@@ -1467,14 +1467,21 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 		global::Java.Lang.Object result;
 		var cancellation = new CancellationTokenSource ();
 		Task pendingCancellation = Task.CompletedTask;
+		global::Xamarin.KotlinX.Coroutines.ICompletableJob childJob = null;
+		global::Xamarin.KotlinX.Coroutines.IDisposableHandle registration = null;
 		// ...
 		try {
-			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var parentJob = GetJob (continuation);
+			if (parentJob != null) {
+				childJob = global::Xamarin.KotlinX.Coroutines.JobKt.Job (parentJob);
+				registration = childJob.InvokeOnCompletion (handler);
+			}
 			result = await invoke (cancellation.Token).ConfigureAwait (false);
 		} catch (Exception e) {
 			// ... a `kotlin.Result.Failure` with the exception
 		} finally {
-			// ...
+			registration?.Dispose ();
+			childJob?.Complete ();
 		}
 		try {
 			continuation.ResumeWith (result);
@@ -1493,8 +1500,10 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 The continuation resumes through its dispatcher. Exceptions
 return to Kotlin as a failed result. The managed callback runs on the thread
 pool. With the kotlinx.coroutines bindings, its token is cancelled when the
-coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
-the token cannot be cancelled. No public `Mono.Android` API is added.
+coroutine's `Job` is cancelled. The helper completes the child job after the
+callback finishes so successful callbacks do not cancel flow scopes. Without a
+`Job` in the continuation's context, the token cannot be cancelled. No public
+`Mono.Android` API is added.
 
 ### Limitations
 
