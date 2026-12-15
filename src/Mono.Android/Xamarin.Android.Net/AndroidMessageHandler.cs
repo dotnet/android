@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -1066,7 +1067,13 @@ namespace Xamarin.Android.Net
 			try {
 				try {
 					stream = await request.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-					await stream.CopyToAsync(httpConnection.OutputStream!, 4096, cancellationToken).ConfigureAwait(false);
+					var output = httpConnection.OutputStream ?? throw new InvalidOperationException ("The HTTP connection has no output stream.");
+					if (stream.GetType () == typeof (MemoryStream) && stream.Length - stream.Position > JavaStreamBuffer.MaxCachedLength) {
+						// MemoryStream.CopyToAsync ignores the requested chunk size and writes the entire body at once.
+						await CopyMemoryStreamToOutput (stream, output, cancellationToken).ConfigureAwait (false);
+					} else {
+						await stream.CopyToAsync (output, 4096, cancellationToken).ConfigureAwait (false);
+					}
 					uploadCompleted = true;
 				} finally {
 					//
@@ -1106,6 +1113,19 @@ namespace Xamarin.Android.Net
 			} catch (global::System.IO.IOException ex) {
 				// Content acquisition, copying, and rewinding can surface managed I/O failures.
 				throw CreateHttpRequestException (ex.Message, ex, WebExceptionStatus.UnknownError);
+			}
+		}
+
+		static async Task CopyMemoryStreamToOutput (Stream source, Stream destination, CancellationToken cancellationToken)
+		{
+			byte [] buffer = ArrayPool<byte>.Shared.Rent (JavaStreamBuffer.MaxCachedLength);
+			try {
+				int count;
+				while ((count = await source.ReadAsync (buffer.AsMemory (0, JavaStreamBuffer.MaxCachedLength), cancellationToken).ConfigureAwait (false)) > 0) {
+					await destination.WriteAsync (buffer.AsMemory (0, count), cancellationToken).ConfigureAwait (false);
+				}
+			} finally {
+				ArrayPool<byte>.Shared.Return (buffer);
 			}
 		}
 

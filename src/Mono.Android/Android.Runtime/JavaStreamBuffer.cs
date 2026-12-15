@@ -6,7 +6,7 @@ namespace Android.Runtime
 	sealed class JavaStreamBuffer : IDisposable
 	{
 		// Covers the default Stream.CopyTo request, including ArrayPool rounding.
-		const int MaxCachedLength = 128 * 1024;
+		internal const int MaxCachedLength = 128 * 1024;
 
 		JavaSByteArray? buffer;
 		int capacity;
