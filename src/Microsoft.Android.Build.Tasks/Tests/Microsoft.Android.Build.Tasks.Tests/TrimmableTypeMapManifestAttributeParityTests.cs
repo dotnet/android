@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -28,6 +29,7 @@ public class TrimmableTypeMapManifestAttributeParityTests
 {
 	const string AppAssemblyName = "ParityApp";
 	const string ActivityType = "Example.ParityActivity";
+	const string ActivityJavaName = "parity.activity.name";
 	const string ApplicationType = "Example.ParityApplication";
 	const string InstrumentationType = "Example.ParityInstrumentation";
 	const string ProviderType = "Example.ParityProvider";
@@ -68,20 +70,20 @@ public class TrimmableTypeMapManifestAttributeParityTests
 		var baseline = GenerateManifest (types, assemblyLevel, property => property.ReadOnly || property.PropertyName == "Name" ? CreateFixedSample (property) : null);
 		var samples = new Dictionary<ManifestProperty, object> ();
 		foreach (var property in types.SelectMany (type => type.Properties)) {
-			samples [property] = CreateSample (property, GetValues (baseline, property));
+			samples [property] = CreateSample (property, GetValues (baseline, property, assemblyLevel));
 		}
 		var document = GenerateManifest (types, assemblyLevel, property => samples [property]);
 
 		var missing = new List<string> ();
 		foreach (var (property, sample) in samples) {
-			var baselineValues = GetValues (baseline, property);
-			var values = GetValues (document, property);
+			var baselineValues = GetValues (baseline, property, assemblyLevel);
+			var values = GetValues (document, property, assemblyLevel);
 			bool emitted = sample switch {
 				string value => values.Contains (value),
 				string [] array => values.Contains (array [0]),
 				bool value => values.Contains (value ? "true" : "false"),
-				int => values.Overlaps (["1", "0x00000001"]),
-				float => values.Contains ("1.5"),
+				int value => values.Contains (FormatInteger (property, value)),
+				float value => values.Contains (value.ToString (CultureInfo.InvariantCulture)),
 				TypeSample type => values.Any (value => value != type.TypeName &&
 					value.EndsWith (type.TypeName.Substring (type.TypeName.LastIndexOf ('.')), StringComparison.Ordinal)),
 				_ => values.Except (baselineValues).Any (),
@@ -99,11 +101,23 @@ public class TrimmableTypeMapManifestAttributeParityTests
 		}
 	}
 
-	static HashSet<string> GetValues (XDocument document, ManifestProperty property) =>
-		new (document.Descendants (property.Element)
+	static HashSet<string> GetValues (XDocument document, ManifestProperty property, bool assemblyLevel)
+	{
+		var elements = document.Descendants (property.Element);
+		if (property.Element is "meta-data" or "property") {
+			var applications = document.Descendants ("application");
+			var owners = assemblyLevel ? applications : applications.Elements ("activity")
+				.Where (element => (string?) element.Attribute (AndroidNs + "name") == ActivityJavaName);
+			elements = owners.Elements (property.Element);
+		}
+		return new (elements
 			.Where (element => !((string?) element.Attribute (AndroidNs + "name") ?? "").StartsWith (RuntimeProviderJavaName, StringComparison.Ordinal))
 			.Select (element => (string?) element.Attribute (AndroidNs + property.XmlName))
 			.OfType<string> (), StringComparer.Ordinal);
+	}
+
+	static string FormatInteger (ManifestProperty property, int value) =>
+		property.Path == "uses-feature.glEsVersion" ? $"0x{value:X8}" : value.ToString (CultureInfo.InvariantCulture);
 
 	static string FormatSample (object sample) => sample switch {
 		string [] array => $"[{string.Join (", ", array)}]",
@@ -113,6 +127,7 @@ public class TrimmableTypeMapManifestAttributeParityTests
 	};
 
 	static object CreateFixedSample (ManifestProperty property) => property.Type switch {
+		"string" when property.Path == "activity.name" => ActivityJavaName,
 		"string[]" => new [] { $"parity.{property.Element}.{property.XmlName}" },
 		_ => $"parity.{property.Element}.{property.XmlName}",
 	};
@@ -122,8 +137,9 @@ public class TrimmableTypeMapManifestAttributeParityTests
 	static object CreateSample (ManifestProperty property, HashSet<string> baselineValues) => property.Type switch {
 		"string" or "string[]" => CreateFixedSample (property),
 		"bool" => !baselineValues.Contains ("true"),
-		"int" => 1,
-		"float" => 1.5f,
+		"int" => Enumerable.Range (1, baselineValues.Count + 1).First (value => !baselineValues.Contains (FormatInteger (property, value))),
+		"float" => Enumerable.Range (1, baselineValues.Count + 1).Select (value => value + 0.5f)
+			.First (value => !baselineValues.Contains (value.ToString (CultureInfo.InvariantCulture))),
 		// Roslyn omits the assembly name for a typeof () that refers to the same assembly.
 		"Type" => new TypeSample (property.PropertyName == "BackupAgent" ? BackupAgentType : TargetActivityType),
 		_ => new EnumSample ($"{property.Type}, Mono.Android", 1),
