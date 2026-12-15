@@ -22,6 +22,126 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
+		public void PackMavenDependenciesTransitively ()
+		{
+			string packageId = "GradleDependencyPack." + Guid.NewGuid ().ToString ("N");
+			var library = new XamarinAndroidBindingProject {
+				ProjectName = "GradleBinding",
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => """
+							plugins { id("com.android.library") }
+							dependencies {
+							    api("com.google.auto.value:auto-value-annotations:1.6.3")
+							    implementation("androidx.annotation:annotation-experimental:1.3.0")
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("src/main/java/example/Producer.java") {
+						Encoding = new System.Text.UTF8Encoding (false),
+						TextContent = () => "package example; public class Producer {}",
+					},
+				},
+			};
+			library.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			library.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			library.SetProperty ("IsPackable", "false");
+			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library));
+			string libraryDirectory = Path.Combine (Root, libraryBuilder.ProjectDirectory);
+			var dotnet = new DotNetCLI (Path.Combine (libraryDirectory, library.ProjectFilePath));
+			Assert.IsTrue (dotnet.Pack (parameters: ["Configuration=Debug", "IsPackable=true", $"PackageId={packageId}"], msbuildArguments: ["--no-build"]));
+			Assert.IsTrue (dotnet.LastBuildOutput.Any (line => line.Contains ("warning XAGRDL1005", StringComparison.Ordinal)));
+			string feed = Path.Combine (libraryDirectory, library.OutputPath);
+			using (var zip = ZipFile.OpenRead (Path.Combine (feed, $"{packageId}.1.0.0.nupkg"))) {
+				var targets = zip.Entries.Single (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.Name == $"{packageId}.targets");
+				var script = zip.Entries.Single (e => e.FullName == Path.ChangeExtension (targets.FullName, ".gradle.kts"));
+				using (var targetsReader = new StreamReader (targets.Open ())) {
+					string packageTargets = targetsReader.ReadToEnd ();
+					Assert.Contains ("Configuration=\"Release\"", packageTargets);
+					Assert.Contains ("ModuleName=\"\"", packageTargets);
+					Assert.Contains ("OutputPath=\"\"", packageTargets);
+					Assert.Contains ("ResolveDependencies=\"true\"", packageTargets);
+				}
+				using var reader = new StreamReader (script.Open ());
+				string restore = reader.ReadToEnd ();
+				Assert.Contains ("implementation(\"com.google.auto.value:auto-value-annotations:1.6.3\") { isTransitive = false }", restore);
+				Assert.Contains ("implementation(\"androidx.annotation:annotation-experimental:1.3.0\") { isTransitive = false }", restore);
+				Assert.DoesNotContain (libraryDirectory, restore);
+				Assert.IsFalse (zip.Entries.Any (e => e.Name.EndsWith (".jar", StringComparison.Ordinal) ||
+					e.Name.StartsWith ("annotation-experimental", StringComparison.Ordinal)));
+				var aars = zip.Entries.Where (e => e.Name.EndsWith (".aar", StringComparison.Ordinal)).ToArray ();
+				Assert.IsTrue (aars.Length > 0, "The Gradle project's own AAR must remain in the package.");
+				foreach (var aar in aars) {
+					using var archive = new ZipArchive (aar.Open (), ZipArchiveMode.Read);
+					Assert.IsFalse (archive.Entries.Any (e => e.FullName.StartsWith ("libs/", StringComparison.Ordinal) && e.Name.EndsWith (".jar", StringComparison.Ordinal)));
+				}
+			}
+
+			string parentPackageId = packageId + ".Parent";
+			using (var zip = ZipFile.Open (Path.Combine (feed, $"{parentPackageId}.1.0.0.nupkg"), ZipArchiveMode.Create))
+			using (var nuspec = new StreamWriter (zip.CreateEntry ($"{parentPackageId}.nuspec").Open ())) {
+				nuspec.Write ($"""
+					<package>
+					  <metadata>
+					    <id>{parentPackageId}</id><version>1.0.0</version>
+					    <authors>Android tests</authors><description>Transitive Gradle dependency fixture.</description>
+					    <dependencies><dependency id="{packageId}" version="[1.0.0]" /></dependencies>
+					  </metadata>
+					</package>
+					""");
+			}
+			var app = new XamarinAndroidApplicationProject {
+				ProjectName = "GradleConsumer",
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => """
+							plugins { id("com.android.library") }
+							dependencies { }
+							""",
+					},
+					new BuildItem.NoActionResource ("custom.init.gradle.kts") {
+						TextContent = () => "gradle.settingsEvaluated { }",
+					},
+					new BuildItem.NoActionResource ("Directory.Build.targets") {
+						TextContent = () => """
+							<Project>
+							  <ItemDefinitionGroup>
+							    <AndroidGradleProject>
+							      <Configuration>DemoRelease</Configuration>
+							      <ModuleName>missing</ModuleName>
+							      <OutputPath>shared-output</OutputPath>
+							      <ResolveDependencies>false</ResolveDependencies>
+							    </AndroidGradleProject>
+							  </ItemDefinitionGroup>
+							  <Target Name="RecordGradleInputsForTest" AfterTargets="_GetBuildAndroidGradleProjectsInputs">
+							    <WriteLinesToFile File="$(IntermediateOutputPath)gradle.inputs.txt" Lines="@(_GradleInputs)" Overwrite="true" />
+							  </Target>
+							</Project>
+							""",
+					},
+				},
+				Sources = {
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => "public class UseGradle { public System.Type Binding => typeof (Com.Google.Auto.Value.IAutoValue); }",
+					},
+				},
+			};
+			app.SetProperty ("AndroidGradleRepositoryUrl", TestEnvironment.DotNetPublicMaven);
+			app.SetProperty ("EnableDefaultAndroidGradleItems", "false");
+			app.SetProperty ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)\\custom.init.gradle.kts");
+			app.SetProperty ("RestoreAdditionalProjectSources", feed);
+			app.PackageReferences.Add (new Package { Id = parentPackageId, Version = "1.0.0" });
+			using var appBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, app.ProjectName));
+			Assert.IsTrue (appBuilder.Build (app));
+			string dex = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lcom/google/auto/value/AutoValue;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Landroidx/annotation/experimental/Experimental;", dex, AndroidSdkPath));
+			string gradleInputs = File.ReadAllText (Path.Combine (Root, appBuilder.ProjectDirectory, app.IntermediateOutputPath, "gradle.inputs.txt"));
+			Assert.Contains ("net.android.init.gradle.kts", gradleInputs);
+		}
+
+		[TestMethod]
 		[DataRow (false, false)]
 		[DataRow (true, false)]
 		[DataRow (true, true)]
@@ -173,6 +293,10 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
 			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
 			Assert.IsTrue (dependencies ["example:renamed:1.0:extra"], "Use the resolved classifier when artifact names differ from the module.");
+			var renamed = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString () == "example:renamed:1.0:extra");
+			Assert.AreEqual ("alternate", renamed.GetProperty ("artifactSelector").GetProperty ("name").GetString ());
+			Assert.AreEqual ("jar", renamed.GetProperty ("artifactSelector").GetProperty ("extension").GetString ());
 			Assert.IsTrue (dependencies ["example:capability:1.0:test-fixtures"], "Bind the artifact selected by an API capability.");
 		}
 

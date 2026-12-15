@@ -11,6 +11,8 @@ in the project directory is an AndroidGradleProject by default.
     <AndroidGradleDaemon Condition=" '$(AndroidGradleDaemon)' == '' ">true</AndroidGradleDaemon>
     <EnableDefaultAndroidGradleItems Condition=" '$(EnableDefaultAndroidGradleItems)' == '' ">$(EnableDefaultAndroidItems)</EnableDefaultAndroidGradleItems>
     <AndroidBindGradleSources Condition=" '$(AndroidBindGradleSources)' == '' ">true</AndroidBindGradleSources>
+    <_AndroidGradleResolveDependencies Condition=" '$(_AndroidGradleResolveDependencies)' == '' ">true</_AndroidGradleResolveDependencies>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AndroidPackGradleDependencies</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
   <!--
@@ -48,7 +50,7 @@ in the project directory is an AndroidGradleProject by default.
     </ItemGroup>
   </Target>
 
-  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->Count())' == '0' ">
+  <ItemGroup Condition=" '$(EnableDefaultAndroidGradleItems)' == 'true' And '@(AndroidGradleProject->WithoutMetadataValue('_AndroidGradlePackage', 'true')->Count())' == '0' ">
     <AndroidGradleProject Include="$(MSBuildProjectDirectory)\build.gradle.kts" Bind="$(AndroidBindGradleSources)"
         Condition=" Exists('$(MSBuildProjectDirectory)\build.gradle.kts') ">
       <_AndroidGradleDefaultProject>true</_AndroidGradleDefaultProject>
@@ -85,10 +87,11 @@ in the project directory is an AndroidGradleProject by default.
     <ItemGroup>
       <AndroidGradleProject Condition=" '%(AndroidGradleProject.OutputPath)' == '' ">
         <OutputPath>$(_AGPOutDirAbs)%(ModuleName)%(Configuration)-$([System.String]::Copy('$(_AndroidGradleProjectHash)').Substring(0, 5))</OutputPath>
+        <OutputPath Condition=" '%(AndroidGradleProject._AndroidGradlePackage)' == 'true' ">$(_AGPOutDirAbs)package-$(_AndroidGradleProjectHash)</OutputPath>
       </AndroidGradleProject>
       <AndroidGradleProject>
         <OutputPath>$([MSBuild]::EnsureTrailingSlash('%(OutputPath)'))</OutputPath>
-        <_AndroidGradleResolveDependencies Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '%(AndroidGradleProject.ResolveDependencies)' != 'false' ">true</_AndroidGradleResolveDependencies>
+        <_AndroidGradleResolveDependencies Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And ($(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) Or '%(AndroidGradleProject._AndroidGradlePackage)' == 'true') And '%(AndroidGradleProject.ResolveDependencies)' != 'false' ">true</_AndroidGradleResolveDependencies>
       </AndroidGradleProject>
       <_AndroidGradleDependencyManifest Include="%(AndroidGradleProject.OutputPath)net-android-gradle.dependencies.json"
           Condition=" '%(AndroidGradleProject._AndroidGradleResolveDependencies)' == 'true' " />
@@ -134,6 +137,9 @@ in the project directory is an AndroidGradleProject by default.
   <Target Name="_GetBuildAndroidGradleProjectsInputs"
       Condition=" '@(AndroidGradleProject->Count())' != '0' "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
+    <PropertyGroup Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', 'true')->Count())' != '0' ">
+      <_AndroidGradleDependencyInitScript>$(_AGPInitScriptTemplate)</_AndroidGradleDependencyInitScript>
+    </PropertyGroup>
     <PropertyGroup>
       <_AndroidGradleMSBuildProjectDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_AndroidGradleMSBuildProjectDirectory>
       <!-- .NET folders and Gradle outputs. They are never Gradle inputs. -->
@@ -166,10 +172,13 @@ in the project directory is an AndroidGradleProject by default.
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/.*/**;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/build/**;
                    $(_AndroidGradleMSBuildProjectDirectory)*.binlog;$(_AndroidGradleMSBuildProjectDirectory)*.log;$(_AndroidGradleMSBuildProjectDirectory)*.rsp;
                    %(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.cs;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.xaml;%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)**/*.*proj"
-          Condition=" Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)')
+          Condition=" '%(AndroidGradleProject._AndroidGradlePackage)' != 'true' And Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)')
                   And ('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)' != '$(_AndroidGradleMSBuildProjectDirectory)'
                     Or Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle')
                     Or Exists('%(AndroidGradleProject.RootDir)%(AndroidGradleProject.Directory)settings.gradle.kts')) " />
+    </ItemGroup>
+    <ItemGroup>
+      <_GradleInputs Include="@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', 'true'))" />
     </ItemGroup>
     <!-- The list of files, so that a deleted file also runs Gradle again. -->
     <WriteLinesToFile File="$(_AGPOutDirAbs)gradle.inputs.files" Lines="@(_GradleInputs)" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -178,6 +187,7 @@ in the project directory is an AndroidGradleProject by default.
       <_GradleInputs Include="@(_AndroidGradleGeneratedFiles)" />
       <_GradleInputs Include="$(_AGPInitScriptTemplate)" Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) " />
       <_GradleInputs Include="$(_AGPInitScriptPath)" Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And Exists('$(_AGPInitScriptPath)') " />
+      <_GradleInputs Include="$(_AndroidGradleDependencyInitScript)" Condition=" '$(_AndroidGradleDependencyInitScript)' != '' " />
     </ItemGroup>
     <!-- Delete results that are not valid any more, so that _RunAndroidGradleProjects is out of date. -->
     <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)" ValidateOnly="true" Condition=" '$(DesignTimeBuild)' != 'true' " />
@@ -212,6 +222,7 @@ in the project directory is an AndroidGradleProject by default.
         GradleTask="%(_AndroidGradleProjectsToRun._AndroidGradleAssembleTask)"
         ResultsFile="%(_AndroidGradleProjectsToRun.OutputPath)net-android-gradle.results.json"
         InitScript="$(_AGPInitScriptPath)"
+        DependencyInitScript="$(_AndroidGradleDependencyInitScript)"
         AndroidSdkDirectory="$(AndroidSdkDirectory)" JavaSdkDirectory="$(JavaSdkDirectory)"
         DefaultNamespace="$(_AndroidGradleDefaultNamespace)"
         CompileSdk="$(_AndroidApiLevel)" MinSdk="$(SupportedOSPlatformVersion)"
@@ -244,6 +255,9 @@ in the project directory is an AndroidGradleProject by default.
     <PropertyGroup Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And '$(NoBuild)' != 'true' ">
       <_AndroidGradleReferenceCacheFile>$(IntermediateOutputPath)gradle\gradle.references.json</_AndroidGradleReferenceCacheFile>
     </PropertyGroup>
+    <PropertyGroup Condition=" '$(AndroidApplication)' != 'true' And '$(NoBuild)' != 'true' ">
+      <_AndroidGradlePackTargetsPath>$(IntermediateOutputPath)gradle-pack\restore.targets</_AndroidGradlePackTargetsPath>
+    </PropertyGroup>
     <ResolveAndroidGradleOutputs
         Projects="@(AndroidGradleProject)"
         DesignTimeBuild="$(DesignTimeBuild)"
@@ -255,12 +269,31 @@ in the project directory is an AndroidGradleProject by default.
         TargetFramework="$(TargetFramework)"
         RuntimeIdentifier="$(RuntimeIdentifier)"
         ReferenceCacheFile="$(_AndroidGradleReferenceCacheFile)"
-        Condition=" '@(AndroidGradleProject->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleReferenceCacheFile)') ">
+        PackageArtifacts="@(_AndroidGradlePackageArtifact)"
+        PackTargetsPath="$(_AndroidGradlePackTargetsPath)"
+        Condition=" '@(AndroidGradleProject->Count())' != '0' Or '@(_AndroidGradleProjectReferenceOutputs->Count())' != '0' Or Exists('$(_AndroidGradleReferenceCacheFile)') Or Exists('$(_AndroidGradlePackTargetsPath)') ">
       <Output TaskParameter="AndroidLibraries" ItemName="_AndroidGradleProjectLibraryOutputs" />
+      <Output TaskParameter="BindingOnlyLibraries" ItemName="_AndroidGradleBindingOnlyLibraries" />
       <Output TaskParameter="ReplacedAndroidLibraries" ItemName="_AndroidGradleReplacedLibraries" />
       <Output TaskParameter="AppOutputs" ItemName="_AndroidGradleProjectAppOutputs" />
       <Output TaskParameter="ReferenceOutputs" ItemName="_AndroidGradleReferenceOutputs" />
     </ResolveAndroidGradleOutputs>
+    <ItemGroup>
+      <_AndroidGradleBindingOnlyAars Include="@(_AndroidGradleBindingOnlyLibraries->WithMetadataValue('Extension', '.aar'))" />
+      <InputJar Include="@(_AndroidGradleBindingOnlyLibraries->WithMetadataValue('Extension', '.jar'))" />
+    </ItemGroup>
+    <ExtractJarsFromAar Condition=" '@(_AndroidGradleBindingOnlyAars)' != '' "
+        Libraries="@(_AndroidGradleBindingOnlyAars)"
+        OutputJarsDirectory="$(IntermediateOutputPath)gradle-binding-jars"
+        OutputAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-annotations"
+        OutputReferenceJarsDirectory="$(IntermediateOutputPath)gradle-binding-reference-jars"
+        OutputReferenceAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-reference-annotations" />
+    <ItemGroup Condition=" '@(_AndroidGradleBindingOnlyAars)' != '' ">
+      <_AndroidGradleBindingOnlyJars Include="$(IntermediateOutputPath)gradle-binding-jars\%(_AndroidGradleBindingOnlyAars.Filename)%(_AndroidGradleBindingOnlyAars.Extension)\**\*.jar" />
+      <InputJar Include="@(_AndroidGradleBindingOnlyJars)" />
+      <AnnotationsZip Include="$(IntermediateOutputPath)gradle-binding-annotations\**\*.zip" />
+      <FileWrites Include="@(_AndroidGradleBindingOnlyJars);$(IntermediateOutputPath)gradle-binding-annotations\**\*" />
+    </ItemGroup>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
         Condition=" '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' " />
     <ItemGroup>
@@ -279,6 +312,9 @@ in the project directory is an AndroidGradleProject by default.
       <_AndroidGradleResultsList Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <FileWrites Include="@(_AndroidGradleResultsFile)" />
       <FileWrites Include="$(_AndroidGradleReferenceCacheFile)" Condition=" Exists('$(_AndroidGradleReferenceCacheFile)') " />
+      <FileWrites Include="$(_AndroidGradlePackTargetsPath)" Condition=" Exists('$(_AndroidGradlePackTargetsPath)') " />
+      <FileWrites Include="$(IntermediateOutputPath)gradle-pack\restore.gradle.kts"
+          Condition=" Exists('$(IntermediateOutputPath)gradle-pack\restore.gradle.kts') " />
       <None Include="@(_AndroidGradleProjectAppOutputs)" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
       <AndroidLibrary Remove="@(_AndroidGradleReplacedLibraries)" />
       <AndroidLibrary Include="@(_AndroidGradleProjectLibraryOutputs)" />
@@ -287,6 +323,25 @@ in the project directory is an AndroidGradleProject by default.
 
   <Target Name="_BuildAndroidGradleProjects"
       DependsOnTargets="_RemoveAndroidGradleDefaultItems;_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
+
+  <Target Name="AndroidGradleRestore"
+      DependsOnTargets="_SetupDesignTimeBuildForBuild;_BuildAndroidGradleProjects" />
+
+  <Target Name="_AndroidPackGradleDependencies"
+      Condition=" '$(IncludeBuildOutput)' != 'false' And '$(AndroidApplication)' != 'true' And Exists('$(IntermediateOutputPath)gradle-pack\restore.targets') ">
+    <AndroidWarning Code="XAGRDL1005" ResourceName="XAGRDL1005"
+        Condition=" '$(AndroidGradleRepositoryUrl)' != '' And Exists('$(IntermediateOutputPath)gradle-pack\restore.gradle.kts') " />
+    <GetNuGetShortFolderName TargetFrameworkMoniker="$(TargetFrameworkMoniker)" TargetPlatformMoniker="$(TargetPlatformMoniker)">
+      <Output TaskParameter="NuGetShortFolderName" PropertyName="_AndroidGradlePackFramework" />
+    </GetNuGetShortFolderName>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(IntermediateOutputPath)gradle-pack\restore.targets"
+          PackagePath="buildTransitive/$(_AndroidGradlePackFramework)/$(PackageId).targets" />
+      <TfmSpecificPackageFile Include="$(IntermediateOutputPath)gradle-pack\restore.gradle.kts"
+          Condition=" Exists('$(IntermediateOutputPath)gradle-pack\restore.gradle.kts') "
+          PackagePath="buildTransitive/$(_AndroidGradlePackFramework)/$(PackageId).gradle.kts" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="_AndroidResolveGradleProjectReferences"
       Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And '@(ProjectReference->Count())' != '0' "

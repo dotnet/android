@@ -31,6 +31,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string GradleTask { get; set; } = "";
 
 	public string? InitScript { get; set; }
+	public string? DependencyInitScript { get; set; }
 	public string? AndroidSdkDirectory { get; set; }
 	public string? JavaSdkDirectory { get; set; }
 	public string? DefaultNamespace { get; set; }
@@ -90,6 +91,10 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidCompileSdk", CompileSdk);
 			AddProperty ("netAndroidMinSdk", MinSdk);
 			AddProperty ("netAndroidSyntheticModule", SyntheticModule);
+		}
+		if (ResolveDependencies && DependencyInitScript is { Length: > 0 } dependencyInitScript &&
+				!string.Equals (TaskEnvironment.GetAbsolutePath (InitScript ?? ""), TaskEnvironment.GetAbsolutePath (dependencyInitScript), StringComparison.OrdinalIgnoreCase)) {
+			arguments.AddRange (["--init-script", TaskEnvironment.GetAbsolutePath (dependencyInitScript)]);
 		}
 		if (ResolveDependencies) {
 			AddProperty ("netAndroidAssembleTask", GradleTask);

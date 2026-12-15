@@ -82,6 +82,13 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			}
 			string directory = Path.GetDirectoryName (buildFile) ?? throw new InvalidOperationException (buildFile);
 			string output = TaskEnvironment.GetAbsolutePath (input.GetMetadata ("OutputPath")).GetCanonicalForm ().Value;
+			if (string.Equals (input.GetMetadata ("_AndroidGradlePackage"), "true", StringComparison.OrdinalIgnoreCase)) {
+				// Gradle must not use a directory in the shared NuGet package cache as its project directory.
+				directory = Path.Combine (output, "package");
+				string localScript = Path.Combine (directory, "build.gradle.kts");
+				Write (localScript, File.ReadAllText (TaskEnvironment.GetAbsolutePath (buildFile)));
+				buildFile = localScript;
+			}
 			string wrapper = !string.IsNullOrEmpty (WrapperDirectory) ?
 				Path.Combine (TaskEnvironment.GetAbsolutePath (WrapperDirectory), tool) :
 				File.Exists (TaskEnvironment.GetAbsolutePath (Path.Combine (directory, tool))) ? Path.Combine (directory, tool) :
@@ -174,7 +181,8 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
-			bool resolveDependencies = ResolveDependencies && DefaultInitScript &&
+			bool packageProject = string.Equals (project.GetMetadata ("_AndroidGradlePackage"), "true", StringComparison.OrdinalIgnoreCase);
+			bool resolveDependencies = ResolveDependencies && (DefaultInitScript || packageProject) &&
 				!string.Equals (project.GetMetadata ("ResolveDependencies"), "false", StringComparison.OrdinalIgnoreCase);
 			project.SetMetadata ("_AndroidGradleResolveDependencies", resolveDependencies ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);

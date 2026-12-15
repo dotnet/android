@@ -203,8 +203,12 @@ object NetAndroidDependencies {
 			}
 			val artifactName = artifact.id.javaClass.methods
 				.firstOrNull { it.name == "getName" && it.parameterCount == 0 }?.invoke(artifact.id)
-			val metadataClassifier = artifactName?.javaClass?.methods
-				?.firstOrNull { it.name == "getClassifier" && it.parameterCount == 0 }?.invoke(artifactName) as? String
+			fun artifactProperty(name: String): String? = artifactName?.javaClass?.methods
+				?.firstOrNull { it.name == "get$name" && it.parameterCount == 0 }?.invoke(artifactName) as? String
+			val selectorName = artifactProperty("Name")
+			val selectorType = artifactProperty("Type")
+			val selectorExtension = artifactProperty("Extension")
+			val metadataClassifier = artifactProperty("Classifier")
 			val prefix = "${id.module}-${id.version}-"
 			val name = artifact.file.nameWithoutExtension
 			// Gradle module metadata variants do not always expose a classifier in the artifact identifier.
@@ -215,7 +219,10 @@ object NetAndroidDependencies {
 				"kind" to artifact.file.extension,
 				"origin" to "dependency",
 				"bind" to ((key(id) to classifier) in bound || (key(id) to artifactCapabilities) in boundVariants),
-				"javaArtifact" to "${id.group}:${id.module}:${id.version}" + (classifier?.let { ":$it" } ?: "")
+				"javaArtifact" to "${id.group}:${id.module}:${id.version}" + (classifier?.let { ":$it" } ?: ""),
+				"artifactSelector" to if (selectorName != null && selectorType != null && selectorExtension != null) {
+					mapOf("name" to selectorName, "type" to selectorType, "extension" to selectorExtension, "classifier" to metadataClassifier)
+				} else null
 			)
 		}
 		return JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to true, "outputs" to dependencies))
