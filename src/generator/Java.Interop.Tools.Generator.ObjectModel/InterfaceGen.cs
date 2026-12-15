@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,7 +46,7 @@ namespace MonoDroid.Generation
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
-			return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
+			return string.Format (CultureInfo.InvariantCulture, "global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
 			/*
 			if (String.IsNullOrEmpty (Marshaler))
 				return String.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
@@ -341,7 +342,7 @@ namespace MonoDroid.Generation
 
 		public override string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)
 		{
-			return string.Format ("JNIEnv.ToLocalJniHandle ({0})", varname);
+			return string.Format (CultureInfo.InvariantCulture, "JNIEnv.ToLocalJniHandle ({0})", varname);
 			/*
 			if (String.IsNullOrEmpty (Marshaler))
 				return String.Format ("JNIEnv.ToLocalJniHandle ({0})", varname);

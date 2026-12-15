@@ -942,6 +942,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Unable to find specified //activity-alias/@android:targetActivity: &apos;{0}&apos;.
+        /// </summary>
+        public static string XA4228 {
+            get {
+                return ResourceManager.GetString("XA4228", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Unrecognized `TransformFile` root element: {0}..
         /// </summary>
         public static string XA4229 {
