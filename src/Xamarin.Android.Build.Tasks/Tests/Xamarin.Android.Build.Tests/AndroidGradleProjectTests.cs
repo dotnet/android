@@ -114,6 +114,9 @@ namespace Xamarin.Android.Build.Tests
 							      <ResolveDependencies>false</ResolveDependencies>
 							    </AndroidGradleProject>
 							  </ItemDefinitionGroup>
+							  <Target Name="RecordGradleInputsForTest" AfterTargets="_GetBuildAndroidGradleProjectsInputs">
+							    <WriteLinesToFile File="$(IntermediateOutputPath)gradle.inputs.txt" Lines="@(_GradleInputs)" Overwrite="true" />
+							  </Target>
 							</Project>
 							""",
 					},
@@ -134,6 +137,8 @@ namespace Xamarin.Android.Build.Tests
 			string dex = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsTrue (DexUtils.ContainsClass ("Lcom/google/auto/value/AutoValue;", dex, AndroidSdkPath));
 			Assert.IsTrue (DexUtils.ContainsClass ("Landroidx/annotation/experimental/Experimental;", dex, AndroidSdkPath));
+			string gradleInputs = File.ReadAllText (Path.Combine (Root, appBuilder.ProjectDirectory, app.IntermediateOutputPath, "gradle.inputs.txt"));
+			Assert.Contains ("net.android.init.gradle.kts", gradleInputs);
 		}
 
 		[TestMethod]

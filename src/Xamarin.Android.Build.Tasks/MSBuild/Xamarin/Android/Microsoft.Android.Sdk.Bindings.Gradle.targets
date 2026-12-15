@@ -137,6 +137,9 @@ in the project directory is an AndroidGradleProject by default.
   <Target Name="_GetBuildAndroidGradleProjectsInputs"
       Condition=" '@(AndroidGradleProject->Count())' != '0' "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath">
+    <PropertyGroup Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', 'true')->Count())' != '0' ">
+      <_AndroidGradleDependencyInitScript>$(_AGPInitScriptTemplate)</_AndroidGradleDependencyInitScript>
+    </PropertyGroup>
     <PropertyGroup>
       <_AndroidGradleMSBuildProjectDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_AndroidGradleMSBuildProjectDirectory>
       <!-- .NET folders and Gradle outputs. They are never Gradle inputs. -->
@@ -184,6 +187,7 @@ in the project directory is an AndroidGradleProject by default.
       <_GradleInputs Include="@(_AndroidGradleGeneratedFiles)" />
       <_GradleInputs Include="$(_AGPInitScriptTemplate)" Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) " />
       <_GradleInputs Include="$(_AGPInitScriptPath)" Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And Exists('$(_AGPInitScriptPath)') " />
+      <_GradleInputs Include="$(_AndroidGradleDependencyInitScript)" Condition=" '$(_AndroidGradleDependencyInitScript)' != '' " />
     </ItemGroup>
     <!-- Delete results that are not valid any more, so that _RunAndroidGradleProjects is out of date. -->
     <ResolveAndroidGradleOutputs Projects="@(AndroidGradleProject)" ValidateOnly="true" Condition=" '$(DesignTimeBuild)' != 'true' " />
@@ -194,9 +198,6 @@ in the project directory is an AndroidGradleProject by default.
       DependsOnTargets="AndroidPrepareForBuild;_CalculateAndroidGradleProjectOutputPath;_AndroidPrepareGradleProjects;_GetBuildAndroidGradleProjectsInputs"
       Inputs="@(_GradleInputs)"
       Outputs="@(AndroidGradleProject->'%(OutputPath)net-android-gradle.results.json');@(_AndroidGradleDependencyManifest)">
-    <PropertyGroup Condition=" !$(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradlePackage', 'true')->Count())' != '0' ">
-      <_AndroidGradleDependencyInitScript>$(_AGPInitScriptTemplate)</_AndroidGradleDependencyInitScript>
-    </PropertyGroup>
     <AndroidError Code="XA0116" ResourceName="XA0116" FormatArguments="$(_AGPInitScriptTemplate)"
         Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) And !Exists('$(_AGPInitScriptTemplate)') " />
     <CopyIfChanged Condition=" $(_AGPInitScriptPath.StartsWith('$(_AGPOutDirAbs)')) "
