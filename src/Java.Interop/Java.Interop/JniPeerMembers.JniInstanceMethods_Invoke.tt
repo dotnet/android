@@ -82,7 +82,7 @@ namespace Java.Interop {
 					var m   = GetMethodInfo (encodedMember);
 					unsafe {
 						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
+						if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
 							<#= returnByRefParam #>;
 						}
 
@@ -112,7 +112,7 @@ namespace Java.Interop {
 						var m   = GetMethodInfo (encodedMember);
 						unsafe {
 							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
+							if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
 								<#= returnByRefParam #>;
 							}
 							<#= setByRefParam #>JniEnvironment.InstanceMethods.Call<#= returnType.JniCallType #>Method (self.PeerReference, m, parameters);
@@ -124,7 +124,7 @@ namespace Java.Interop {
 					do {
 						unsafe {
 							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvoke<#= returnType.ManagedType #>StaticRedirect (n, self, parameters<#= byRefParamDecl #>)) {
+							if (n.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (n, self, parameters<#= byRefParamDecl #>)) {
 								<#= returnByRefParam #>;
 							}
 							<#= setByRefParam #>JniEnvironment.InstanceMethods.CallNonvirtual<#= returnType.JniCallType #>Method (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
@@ -152,7 +152,7 @@ namespace Java.Interop {
 				try {
 					unsafe {
 						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
+						if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
 							<#= returnByRefParam #>;
 						}
 						<#= setByRefParam #>JniEnvironment.InstanceMethods.CallNonvirtual<#= returnType.JniCallType #>Method (self.PeerReference, JniPeerType.PeerReference, m, parameters);
