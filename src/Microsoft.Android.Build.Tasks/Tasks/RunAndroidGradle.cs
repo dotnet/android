@@ -71,6 +71,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 		string task = GradleTask;
 		string? dependencyManifest = null;
 		if (ResolveDependencies) {
+			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (output));
 			dependencyManifest = Path.Combine (output, "net-android-gradle.dependencies.json");
 			File.Delete (dependencyManifest);
 			// Use a qualified task name so a root build does not select tasks in other modules.

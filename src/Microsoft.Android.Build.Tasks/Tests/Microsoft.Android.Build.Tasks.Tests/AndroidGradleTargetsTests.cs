@@ -198,12 +198,20 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
-	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest ()
+	[DataRow (false)]
+	[DataRow (true)]
+	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest (bool staleManifest)
 	{
-		string directory = Path.Combine (Root, "temp", TestName);
+		string directory = Path.Combine (Root, "temp", TestName, staleManifest ? "stale" : "fresh");
 		Directory.CreateDirectory (directory);
-		string manifest = Path.Combine (directory, "net-android-gradle.dependencies.json");
-		File.WriteAllText (manifest, "stale");
+		string output = Path.Combine (directory, "output");
+		string manifest = Path.Combine (output, "net-android-gradle.dependencies.json");
+		if (staleManifest) {
+			Directory.CreateDirectory (output);
+			File.WriteAllText (manifest, "stale");
+		} else if (Directory.Exists (output)) {
+			Directory.Delete (output);
+		}
 		string invocation = Path.Combine (directory, "invocation.log");
 		string wrapper = Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
 		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
@@ -223,7 +231,7 @@ public class AndroidGradleTargetsTests : BaseTest
 			BuildEngine = new MockBuildEngine (Console.Out),
 			WrapperPath = wrapper,
 			ProjectDirectory = directory,
-			OutputPath = directory,
+			OutputPath = output,
 			GradleTask = "parent:lib:assembleDemoRelease",
 			InitScript = Path.Combine (directory, "init.gradle.kts"),
 			ResolveDependencies = true,
