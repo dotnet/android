@@ -170,6 +170,7 @@ namespace Android.Runtime
 			JavaNativeTypeManager.PackageNamingPolicy = (PackageNamingPolicy)args.packageNamingPolicy;
 		}
 
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "Startup hook reflection is reachable only when startup hook support is enabled on CoreCLR.")]
 		static void RunStartupHooksIfNeeded ()
 		{
 			// Return if startup hooks are disabled or not CoreCLR

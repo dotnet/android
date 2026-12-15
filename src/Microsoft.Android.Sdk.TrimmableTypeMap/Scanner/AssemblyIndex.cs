@@ -1049,6 +1049,7 @@ sealed class AssemblyIndex : IDisposable
 			Name = name.Length > 0 ? name : null,
 			GLESVersion = glesVersion,
 			Required = required,
+			Version = props.TryGetValue ("Version", out var v) && v is int version ? version : null,
 		};
 	}
 
