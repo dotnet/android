@@ -448,7 +448,12 @@ public class AndroidGradleTargetsTests : BaseTest
 		File.WriteAllText (Path.Combine (directory, "project.assets.json"), $$"""
 			{
 			  "targets": {
-			    "net12.0-android37.0": { "Example/1.0": { "type": "package" } },
+			    "net12.0-android37.0": {
+			      "Example/1.0": {
+			        "type": "package",
+			        "compile": { "lib/net8.0/example.dll": {} }
+			      }
+			    },
 			    "net11.0": { "Example/2.0": { "type": "package" } }
 			  },
 			  "libraries": {

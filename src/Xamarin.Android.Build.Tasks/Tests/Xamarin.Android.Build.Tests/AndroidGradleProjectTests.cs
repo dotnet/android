@@ -594,6 +594,9 @@ namespace Xamarin.Android.Build.Tests
 				    debugImplementation("androidx.collection:collection:1.4.5")
 				    releaseCompileOnly("androidx.annotation:annotation:1.8.0")
 				}
+				afterEvaluate {
+				    configurations.getByName("releaseCompileClasspath").resolve()
+				}
 				val verifyNuGetDefaults = tasks.register("verifyNuGetDefaults") {
 				    doLast {
 				        val artifacts = configurations.getByName("releaseCompileClasspath").resolvedConfiguration.resolvedArtifacts
@@ -697,17 +700,12 @@ namespace Xamarin.Android.Build.Tests
 				""");
 			File.AppendAllText (Path.Combine (libraryModule.ModuleDirectory, "build.gradle.kts"), """
 
-				val verifyNuGetDefaults = tasks.register("verifyNuGetDefaults") {
-				    doLast {
-				        val nugetDefaults = configurations.getByName("releaseCompileClasspath").hierarchy
-				            .filter { it.name.endsWith("NetAndroidNuGet") }
-				            .flatMap { it.dependencies }
-				        check(nugetDefaults.none { it.group == "androidx.collection" }) {
-				            "An application build must not inject NuGet dependencies into its library projects"
-				        }
+				gradle.projectsEvaluated {
+				    val releaseCompileClasspath = configurations.getByName("releaseCompileClasspath")
+				    check(releaseCompileClasspath.dependencies.none { it.group == "androidx.collection" }) {
+				        "An application build must not inject NuGet dependencies into its library projects"
 				    }
 				}
-				tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn(verifyNuGetDefaults) }
 				""");
 			Assert.IsTrue (File.Exists (Path.Combine (GradleTestProjectDir, TestEnvironment.IsWindows ? "gradlew.bat" : "gradlew")));
 			var moduleName = gradleProject.Modules.First ().Name;
@@ -717,7 +715,6 @@ namespace Xamarin.Android.Build.Tests
 				OtherBuildItems = {
 					new BuildItem (KnownProperties.AndroidGradleProject, gradleProject.BuildFilePath) {
 						Metadata = {
-							{ "ModuleName", moduleName },
 							{ "Configuration", "Release" },
 						},
 					},

@@ -66,10 +66,10 @@ public class NuGetPackageVersionFinderTests : BaseTest
 				[$"{PackageName}/2.0.0"] = new JsonObject {
 					["type"] = "package",
 					["compile"] = new JsonObject {
-						["_._"] = new JsonObject (),
+						["lib/net8.0/_._"] = new JsonObject (),
 					},
 					["runtime"] = new JsonObject {
-						["_._"] = new JsonObject (),
+						["lib/net8.0/_._"] = new JsonObject (),
 					},
 				},
 			},

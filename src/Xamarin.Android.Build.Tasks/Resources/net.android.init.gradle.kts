@@ -16,8 +16,12 @@ fun ArtifactRepository.isSdkRepository(): Boolean =
 	)
 
 var customSettingsRepositories = false
+val allProjectsEvaluated = java.util.concurrent.atomic.AtomicBoolean()
 gradle.settingsEvaluated {
 	customSettingsRepositories = dependencyResolutionManagement.repositories.any { !it.isSdkRepository() }
+}
+gradle.projectsEvaluated {
+	allProjectsEvaluated.set(true)
 }
 
 /**
@@ -33,27 +37,27 @@ gradle.projectsLoaded {
 		val target = this
 		fun configureNuGetDependencies() {
 			if (nugetDependencies.isEmpty()) return
-			fun moduleKey(group: String?, name: String) = group to name.removeSuffix("-android").removeSuffix("-jvm")
-			gradle.projectsEvaluated {
-				val requested = properties["netAndroidAssembleTask"]
-				val requestedPath = requested?.let {
-					val taskPath = if (it.startsWith(":")) it else ":$it"
-					taskPath.substringBeforeLast(':').ifEmpty { ":" }
-				}
-				val requestedProject = requestedPath?.let { rootProject.findProject(it) }
-				if (requestedProject?.plugins?.hasPlugin("com.android.application") == true) {
-					return@projectsEvaluated
-				}
-				val compileOnly = configurations.getByName("compileOnly")
-				configurations.filter { it.isCanBeResolved && compileOnly in it.hierarchy }.forEach { classpath ->
-					val defaults = configurations.create("${classpath.name}NetAndroidNuGet") {
-						isCanBeConsumed = false
-						isCanBeResolved = false
-					}
-					classpath.extendsFrom(defaults)
-					defaults.withDependencies {
-						// Omit the NuGet default for this classpath without changing any Gradle requests.
-						val declared = classpath.hierarchy.filter { it !== defaults }
+			val requested = properties["netAndroidAssembleTask"] ?: return
+			val taskPath = if (requested.startsWith(":")) requested else ":$requested"
+			val requestedPath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
+			val taskName = taskPath.substringAfterLast(':')
+			val unqualifiedSelector = ':' !in requested
+			if (!unqualifiedSelector && target.path != requestedPath) return
+			configurations.configureEach {
+				val classpath = this
+				if (classpath.name.endsWith("CompileClasspath", ignoreCase = true)) {
+					classpath.withDependencies {
+						val matchingApplicationTask = unqualifiedSelector && rootProject.allprojects.any {
+							it.plugins.hasPlugin("com.android.application") && taskName in it.tasks.names
+						}
+						// An unqualified selector can still match an application plugin in a
+						// later subproject when this classpath is resolved during evaluation.
+						val applicationMayNotBeConfigured = unqualifiedSelector &&
+							rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
+						if (matchingApplicationTask || applicationMayNotBeConfigured) return@withDependencies
+						fun moduleKey(group: String?, name: String) = group to name.removeSuffix("-android").removeSuffix("-jvm")
+						// Omit the NuGet default without changing any Gradle requests.
+						val declared = classpath.hierarchy
 							.flatMap {
 								it.dependencies.filterIsInstance<ExternalModuleDependency>()
 									.filter { dependency -> dependency.artifacts.isEmpty() }

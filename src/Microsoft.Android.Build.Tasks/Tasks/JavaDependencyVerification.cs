@@ -442,7 +442,7 @@ public partial class NuGetPackageVersionFinder
 	{
 		foreach (string name in PackageAssetGroups) {
 			if (entry.TryGetProperty (name, out var assets) && assets.ValueKind == JsonValueKind.Object &&
-					assets.EnumerateObject ().Any (asset => asset.Name != "_._")) {
+					assets.EnumerateObject ().Any (asset => Path.GetFileName (asset.Name) != "_._")) {
 				return true;
 			}
 		}
