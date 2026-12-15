@@ -58,9 +58,23 @@ public class DNAA0003Tests
 				public BadExportedFragment() : base{|#6:(AppResource.Layout.my_fragment)|} {}
 			}
 
+			class BadExportedNarrowingFragment : Fragment
+			{
+				[Export]
+				public BadExportedNarrowingFragment(int layoutId) : base{|#7:((int)(byte)layoutId)|} {}
+			}
+
+			class BadUnregisteredBindingHelperFragment() : Fragment{|#8:("my_fragment")|} {}
+
 			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
 			{
 				public GoodAppFragment(string tag) : this() {}
+			}
+
+			class GoodExportedIdentityFragment : Fragment
+			{
+				[Export]
+				public GoodExportedIdentityFragment(int layoutId) : base(layoutId) {}
 			}
 
 			class GoodLibFragment() : Fragment(LibResource.Layout.my_fragment) {}
@@ -125,7 +139,16 @@ public class DNAA0003Tests
 				public class ExportAttribute : Attribute { public string? SuperArgumentsString { get; set; } }
 			}
 
-			namespace Android.Runtime { public enum JniHandleOwnership { DoNotTransfer } }
+			namespace Android.Runtime
+			{
+				public enum JniHandleOwnership { DoNotTransfer }
+				public class RegisterAttribute : Attribute
+				{
+					public RegisterAttribute(string name) {}
+					public RegisterAttribute(string name, string signature, string connector) {}
+					public bool DoNotGenerateAcw { get; set; }
+				}
+			}
 			namespace Android.Content { public class Context : Java.Lang.Object {} }
 			namespace Android.Util { public interface IAttributeSet {} }
 
@@ -150,10 +173,14 @@ public class DNAA0003Tests
 
 			namespace AndroidX.Fragment.App
 			{
+				[Android.Runtime.Register("androidx/fragment/app/Fragment", DoNotGenerateAcw = true)]
 				public class Fragment : Java.Lang.Object
 				{
+					[Android.Runtime.Register(".ctor", "()V", "")]
 					public Fragment() {}
+					[Android.Runtime.Register(".ctor", "(I)V", "")]
 					public Fragment(int contentLayoutId) {}
+					public Fragment(string bindingHelper) : this(bindingHelper.Length) {}
 					protected Fragment(IntPtr handle, Android.Runtime.JniHandleOwnership transfer) {}
 				}
 			}
@@ -175,6 +202,8 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (4).WithArguments ("ConflictingFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (5).WithArguments ("BadSameSignatureView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (6).WithArguments ("BadExportedFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (7).WithArguments ("BadExportedNarrowingFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (8).WithArguments ("BadUnregisteredBindingHelperFragment"),
 			},
 		};
 		await test.RunAsync (CancellationToken.None);

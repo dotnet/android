@@ -544,10 +544,12 @@ public sealed partial class JavaPeerScanner
 				}
 				sb.Append (")V");
 				string candidateSig = sb.ToString ();
-				bool isPublicBaseCtor = (baseMethodDef.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
+				var baseAccess = baseMethodDef.Attributes & MethodAttributes.MemberAccessMask;
+				bool isPublicBaseCtor = baseAccess == MethodAttributes.Public;
+				bool isFamilyBaseCtor = baseAccess is MethodAttributes.Family or MethodAttributes.FamORAssem;
 				if (availableBaseSignatures.Contains (candidateSig) ||
-				    (isPublicBaseCtor && (availableBaseSignatures.Contains ("()V") ||
-				                          HasSynthesizedConstructorOnBase (baseTypeDef, baseMethodHandle, baseIndex, depth + 1)))) {
+				    ((isPublicBaseCtor || isFamilyBaseCtor) && availableBaseSignatures.Contains ("()V")) ||
+				    (isPublicBaseCtor && HasSynthesizedConstructorOnBase (baseTypeDef, baseMethodHandle, baseIndex, depth + 1))) {
 					baseJniSignature = candidateSig;
 					return true;
 				}

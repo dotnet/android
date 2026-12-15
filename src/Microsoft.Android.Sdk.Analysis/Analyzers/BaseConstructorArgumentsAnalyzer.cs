@@ -218,8 +218,11 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 			if (current is IConversionOperation conversion) {
-				bool isBoxing = conversion.Operand.Type?.IsValueType == true && conversion.Type?.IsReferenceType == true;
-				if (conversion.Conversion.IsUserDefined || isBoxing) {
+				bool isImplicitReference = conversion.Conversion.IsImplicit &&
+				                           conversion.Conversion.IsReference &&
+				                           conversion.Operand.Type?.IsReferenceType == true &&
+				                           conversion.Type?.IsReferenceType == true;
+				if (!conversion.Conversion.IsIdentity && !isImplicitReference) {
 					return null;
 				}
 				current = conversion.Operand;
@@ -256,10 +259,9 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				return true;
 			}
 		}
-		return targetCtor.DeclaredAccessibility == Accessibility.Public ||
-		       (targetCtor.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedOrInternal &&
-		        targetCtor.ContainingType is not null &&
-		        !DoesNotGenerateAcw (targetCtor.ContainingType));
+		return targetCtor.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal &&
+		       targetCtor.ContainingType is not null &&
+		       !DoesNotGenerateAcw (targetCtor.ContainingType);
 	}
 
 	static bool HasConflictingSiblingConstructor (
