@@ -461,6 +461,7 @@ public class TrimmableTypeMapGenerator
 			LibraryManifestPaths = config.LibraryManifestPaths ?? [],
 			ManifestOverlayPaths = config.ManifestOverlayPaths ?? [],
 			WarnInvalidPlaceholder = placeholders => logger.LogInvalidManifestPlaceholderWarning (placeholders),
+			WarnActivityAliasTargetNotFound = targetActivity => logger.LogActivityAliasTargetNotFoundWarning (targetActivity),
 		};
 
 		var (doc, providerNames) = generator.Generate (manifestTemplate, allPeers, assemblyManifestInfo);
@@ -659,7 +660,12 @@ public class TrimmableTypeMapGenerator
 		var componentNames = new HashSet<string> (StringComparer.Ordinal);
 		var deferredRegistrationNames = new HashSet<string> (StringComparer.Ordinal);
 		var generatedNames = new HashSet<string> (StringComparer.Ordinal);
+		XName toolsNodeName = (XNamespace) "http://schemas.android.com/tools" + "node";
 		foreach (var element in root.Descendants ()) {
+			// tools:node="remove" only tells the manifest merger to drop a library node; it doesn't reference a type.
+			if ((string?) element.Attribute (toolsNodeName) == "remove") {
+				continue;
+			}
 			switch (element.Name.LocalName) {
 			case "application":
 			case "activity":

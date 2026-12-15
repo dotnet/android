@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -308,7 +309,8 @@ namespace Xamarin.Android.Build.Tests
 			AssertUnchangedBuild ("unchanged-build.log");
 
 			var item = proj.AndroidResources.First (x => x.Include () == "Resources\\values\\Strings.xml");
-			item.TextContent = () => proj.StringsXml.Replace ("${PROJECT_NAME}", "Foo");
+			// R8 removes unused strings from the bundle; change the string referenced by Main.axml.
+			item.TextContent = () => proj.StringsXml.Replace ("Hello World, Click Me!", "Hello from the resource rebuild check");
 			proj.Touch ("Resources\\values\\Strings.xml");
 			builder.BuildLogFile = "resource-change-build.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Build after a resource change should succeed.");
@@ -928,7 +930,7 @@ public class TestMe {
 					"the _BuildApkEmbed target should not be skipped");
 				var expectedOutput = Path.Combine (Root, b.ProjectDirectory, app.IntermediateOutputPath, "android", "bin", "classes",
 					"com", "android", "test", "TestMe.class");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 				Assert.IsTrue (b.Build (app), "Second build should have succeeded");
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_CompileJava"),
@@ -936,7 +938,7 @@ public class TestMe {
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_BuildApkEmbed"),
 					"the _BuildApkEmbed target should be skipped");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 			}
 		}
 
