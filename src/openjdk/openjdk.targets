@@ -36,7 +36,16 @@
     <_OpenJDKStripComponents Condition=" '$(HostOS)' == 'Darwin' ">4</_OpenJDKStripComponents>
   </PropertyGroup>
 
+  <!-- The downloader lives in BootstrapTasks; paths such as _InstallGradleJdk build this project without Prepare. -->
+  <Target Name="_BuildBootstrapTasksForOpenJDK" Condition=" !Exists('$(BootstrapTasksAssembly)') ">
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(MSBuildThisFileDirectory)..\..\build-tools\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj&quot; -p:Configuration=$(Configuration)"
+        WorkingDirectory="$(MSBuildThisFileDirectory)..\.."
+    />
+  </Target>
+
   <Target Name="_DownloadOpenJDK"
+      DependsOnTargets="_BuildBootstrapTasksForOpenJDK"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="$(_OpenJDKArchive)">
     <!-- Phase 1: download the .sha256sum.txt to learn the expected hash.
