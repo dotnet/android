@@ -11,6 +11,8 @@ namespace Java.Interop.Tools.Generator.Transformation
 	{
 		public static void Fixup (List<GenBase> gens, CodeGenerationOptions opt)
 		{
+			foreach (var gen in gens)
+				RemoveCollidingDeprecatedAliases (gen, opt);
 			foreach (var c in gens.OfType<ClassGen> ())
 				FixupClass (c, opt);
 			foreach (var i in gens.OfType<InterfaceGen> ())
@@ -63,14 +65,7 @@ namespace Java.Interop.Tools.Generator.Transformation
 			if (renamed.Count == 0)
 				return;
 
-			// class-parse marks value classes from other libraries without knowing whether a
-			// referenced binding has their struct (an older binding has a peer class). Such a
-			// parameter stays the primitive, so it must also collide like the primitive.
-			foreach (var p in gen.Methods.SelectMany (m => m.Parameters)) {
-				if (p.KotlinInlineClassJniType is string jni &&
-				    opt.SymbolTable.Lookup (TypeNameUtilities.JniSignatureToJavaTypeName (jni)) is not ClassGen { IsKotlinInlineClass: true })
-					p.KotlinInlineClassJniType = null;
-			}
+			NormalizeInlineClassParameters (gen, opt);
 
 			foreach (var method in renamed) {
 				// Value-class instance bridges are not emitted on the struct. Their
@@ -95,6 +90,36 @@ namespace Java.Interop.Tools.Generator.Transformation
 
 				Report.LogCodedWarning (0, Report.WarningKotlinNameMangledCollision, method, gen.FullName, method.Name, method.JavaName);
 				gen.Methods.Remove (method);
+			}
+		}
+
+		private static void RemoveCollidingDeprecatedAliases (GenBase gen, CodeGenerationOptions opt)
+		{
+			// Kotlin's @JvmName can give a compatibility alias and its replacement
+			// the same C# name. Keep the alias only if it is a distinct overload.
+			var aliases = gen.Methods.Where (m => m.IsDeprecatedError && m.JavaName.StartsWith ("-deprecated_", StringComparison.Ordinal)).ToList ();
+			if (aliases.Count > 0) {
+				NormalizeInlineClassParameters (gen, opt);
+				foreach (var alias in aliases)
+					if (gen.Methods.Any (m => !m.IsDeprecatedError
+						&& (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == alias.IsStatic)
+						&& m.MatchesManagedSignature (alias)))
+						gen.Methods.Remove (alias);
+			}
+
+			foreach (var nested in gen.NestedTypes)
+				RemoveCollidingDeprecatedAliases (nested, opt);
+		}
+
+		private static void NormalizeInlineClassParameters (GenBase gen, CodeGenerationOptions opt)
+		{
+			// class-parse marks value classes from other libraries without knowing whether a
+			// referenced binding has their struct (an older binding has a peer class). Such a
+			// parameter stays the primitive, so it must also collide like the primitive.
+			foreach (var p in gen.Methods.SelectMany (m => m.Parameters)) {
+				if (p.KotlinInlineClassJniType is string jni &&
+				    opt.SymbolTable.Lookup (TypeNameUtilities.JniSignatureToJavaTypeName (jni)) is not ClassGen { IsKotlinInlineClass: true })
+					p.KotlinInlineClassJniType = null;
 			}
 		}
 

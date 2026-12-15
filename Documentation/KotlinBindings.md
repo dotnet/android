@@ -2087,6 +2087,11 @@ kotlinc marks `HIDDEN` members as `synthetic` in the bytecode. Kotlin callers
 cannot use them, and the generator does not bind synthetic members. They stay
 unbound, so C# callers cannot use them either.
 
+If an `ERROR` or `HIDDEN` method with a `-deprecated_` JVM name appears in
+`api.xml` and has the same C# signature as a non-error-deprecated method,
+the generator keeps the replacement. Deprecated overloads with distinct
+signatures are not removed by this rule.
+
 `error: true` is used on methods, constructors, properties, and overrides.
 Types and the generated `n_*` callbacks keep `[Obsolete]` without
 `error: true`, so that a derived class or a callback still compiles.

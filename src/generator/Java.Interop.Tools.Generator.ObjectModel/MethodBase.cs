@@ -114,6 +114,9 @@ namespace MonoDroid.Generation
 		}
 
 		public virtual bool Matches (MethodBase other)
+			=> MatchesManagedSignature (other);
+
+		internal bool MatchesManagedSignature (MethodBase other)
 		{
 			if (Name != other.Name)
 				return false;

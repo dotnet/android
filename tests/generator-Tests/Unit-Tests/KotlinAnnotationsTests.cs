@@ -9,6 +9,35 @@ namespace generatortests
 	public class KotlinAnnotationsTests
 	{
 		[TestMethodAttribute]
+		[DataRow ("ERROR", "int", "I", "Client")]
+		[DataRow ("HIDDEN", "long", "J", "Container.Client")]
+		public void DeprecatedJvmNameDoesNotHideReplacement (string level, string aliasReturn, string aliasJniReturn, string type)
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($$"""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Container' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
+				    <class name='{{type}}' extends='java.lang.Object' visibility='public' static='true' final='true' deprecated='not deprecated'>
+				      <method name='-deprecated_certificatePinner' managedName='CertificatePinner' return='{{aliasReturn}}' visibility='public' final='true' deprecated='Use certificatePinner' kotlin-deprecated-level='{{level}}' />
+				      <method name='certificatePinner' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_certificatePinner' managedName='CertificatePinner' return='int' visibility='public' final='true' deprecated='Use certificatePinner' kotlin-deprecated-level='{{level}}'>
+				        <parameter name='index' type='int' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("certificatePinner.()I", output);
+			Assert.DoesNotContain ($"-deprecated_certificatePinner.(){aliasJniReturn}", output);
+			Assert.Contains ("-deprecated_certificatePinner.(I)I", output);
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedAndOptInAnnotations ()
 		{
 			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
