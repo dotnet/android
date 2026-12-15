@@ -8,7 +8,7 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.ResolvedVariantResult
 import org.gradle.api.attributes.Category
 
-data class NetAndroidApiArtifact(val classifier: String?, val capabilities: Set<String>)
+data class NetAndroidApiArtifact(val explicit: Boolean, val classifier: String?, val capabilities: Set<String>)
 
 /**
  * This is a generated file used by the .NET for Android build process to override the build output directory of a Gradle project.
@@ -105,8 +105,8 @@ gradle.beforeProject {
 						val capabilities = dependency.requestedCapabilities
 							.map { "${it.group}:${it.name}" }.toSet()
 						val declaredArtifacts = dependency.artifacts.map {
-							NetAndroidApiArtifact(it.classifier, capabilities)
-						}.ifEmpty { listOf(NetAndroidApiArtifact(null, capabilities)) }
+							NetAndroidApiArtifact(true, it.classifier, capabilities)
+						}.ifEmpty { listOf(NetAndroidApiArtifact(false, null, capabilities)) }
 						userApiModules.getOrPut(api.name) { mutableListOf() }
 							.addAll(declaredArtifacts.map { module to it })
 					}
@@ -155,13 +155,11 @@ gradle.beforeProject {
 }
 
 object NetAndroidDependencies {
+	// The same variant is a different object in the graph and in the artifact results.
 	fun variantKey(variant: ResolvedVariantResult): String {
-		val displayName = variant.displayName
-		val name = displayName.substringAfter(" variant ", displayName).let {
-			it.substringAfter(" configuration ", it)
-		}
-		val capabilities = variant.capabilities.map { "${it.group}:${it.name}:${it.version}" }.sorted().joinToString(",")
-		return "$name|$capabilities"
+		val name = variant.displayName.let { it.substringAfter(" variant ", it) }.let { it.substringAfter(" configuration ", it) }
+		val capabilities = variant.capabilities.map { "${it.group}:${it.name}:${it.version}" }.sorted()
+		return "${variant.owner.displayName}|$name|$capabilities"
 	}
 
 	fun manifest(
@@ -171,36 +169,24 @@ object NetAndroidDependencies {
 	): String {
 		val libraries = resolved.filter { it.file.extension == "jar" || it.file.extension == "aar" }
 		fun key(id: ModuleComponentIdentifier) = "${id.group}:${id.module}"
-		val artifactModules = libraries.mapNotNull { (it.id.componentIdentifier as? ModuleComponentIdentifier)?.let(::key) }.toSet()
 		val bound = mutableSetOf<Pair<String, String?>>()
-		val boundVariants = mutableSetOf<Pair<String, String>>()
+		val boundVariants = mutableSetOf<String>()
 		for (dependency in root.dependencies.filterIsInstance<ResolvedDependencyResult>()) {
 			val selector = dependency.requested as? ModuleComponentSelector ?: continue
 			if (dependency.isConstraint) continue
-			val declarations = apiModules["${selector.group}:${selector.module}"] ?: continue
-			val component = dependency.selected
-			val id = component.id as? ModuleComponentIdentifier ?: continue
-			for (declaration in declarations) {
-				val selectedVariant = dependency.resolvedVariant
-				val requestedCapabilities = declaration.capabilities
-				if (requestedCapabilities.isNotEmpty() && selectedVariant.capabilities.none {
-					"${it.group}:${it.name}" in requestedCapabilities
+			val id = dependency.selected.id as? ModuleComponentIdentifier ?: continue
+			val selectedVariant = dependency.resolvedVariant
+			for (declaration in apiModules["${selector.group}:${selector.module}"].orEmpty()) {
+				if (declaration.capabilities.isNotEmpty() && selectedVariant.capabilities.none {
+					"${it.group}:${it.name}" in declaration.capabilities
 				}) {
 					continue
 				}
-				if (declaration.classifier == null) {
-					boundVariants.add(key(id) to variantKey(selectedVariant))
-				} else {
+				if (declaration.explicit) {
 					bound.add(key(id) to declaration.classifier)
-				}
-			}
-			// A metadata-only Kotlin module can forward to a single platform module.
-			if (declarations.any { it.classifier == null } && key(id) !in artifactModules) {
-				val children = component.dependencies.filterIsInstance<ResolvedDependencyResult>().filter { !it.isConstraint }
-				val redirected = children.singleOrNull()?.selected?.id as? ModuleComponentIdentifier
-				if (redirected != null && redirected.group == id.group &&
-					redirected.module in setOf("${id.module}-android", "${id.module}-jvm")) {
-					bound.add(key(redirected) to null)
+				} else {
+					// A Kotlin Multiplatform variant can be "available at" a platform module.
+					boundVariants.add(variantKey(selectedVariant.externalVariant.orElse(selectedVariant)))
 				}
 			}
 		}
@@ -220,12 +206,11 @@ object NetAndroidDependencies {
 			val name = artifact.file.nameWithoutExtension
 			// Gradle module metadata variants do not always expose a classifier in the artifact identifier.
 			val classifier = metadataClassifier ?: name.removePrefix(prefix).takeIf { it != name && it.isNotEmpty() }
-			val artifactVariant = variantKey(artifact.variant)
 			mapOf(
 				"path" to artifact.file.absolutePath,
 				"kind" to artifact.file.extension,
 				"origin" to "dependency",
-				"bind" to ((key(id) to classifier) in bound || (key(id) to artifactVariant) in boundVariants),
+				"bind" to ((key(id) to classifier) in bound || artifact.variant.let(::variantKey) in boundVariants),
 				"javaArtifact" to "${id.group}:${id.module}:${id.version}" + (classifier?.let { ":$it" } ?: "")
 			)
 		}

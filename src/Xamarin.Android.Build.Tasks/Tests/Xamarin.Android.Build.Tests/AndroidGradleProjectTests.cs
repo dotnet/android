@@ -50,6 +50,8 @@ namespace Xamarin.Android.Build.Tests
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
 				    add("releaseApi", "example:classified:1.0")
+				    add("releaseApi", "example:multiplatform:1.0")
+				    add("releaseApi", "example:direct:1.0@jar")
 				    implementation("example:dependency:1.0:extra")
 				    add("sharedDependencies", "example:shared:1.0")
 				    val renamed = create("example:renamed:1.0") as org.gradle.api.artifacts.ExternalModuleDependency
@@ -119,7 +121,28 @@ namespace Xamarin.Android.Build.Tests
 				  ]
 				}
 				""");
+			string multiplatformRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "multiplatform", "1.0");
+			CreateMavenModule ("multiplatform", "1.0");
+			CreateMavenModule ("multiplatform-android", "1.0", "multiplatform-android-1.0.jar");
+			File.WriteAllText (Path.Combine (multiplatformRepository, "multiplatform-1.0.pom"), """
+				<!-- do_not_remove: published-with-gradle-metadata -->
+				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>multiplatform</artifactId><version>1.0</version></project>
+				""");
+			File.WriteAllText (Path.Combine (multiplatformRepository, "multiplatform-1.0.module"), """
+				{
+				  "formatVersion": "1.1",
+				  "component": { "group": "example", "module": "multiplatform", "version": "1.0" },
+				  "variants": [
+				    {
+				      "name": "androidRuntimeElements-published",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.usage": "java-runtime" },
+				      "available-at": { "url": "../../multiplatform-android/1.0/multiplatform-android-1.0.module", "group": "example", "module": "multiplatform-android", "version": "1.0" }
+				    }
+				  ]
+				}
+				""");
 			CreateMavenModule ("shared", "1.0", "shared-1.0.jar");
+			CreateMavenModule ("direct", "1.0", "direct-1.0.jar");
 			CreateMavenModule ("late", "1.0", "late-1.0.jar");
 			CreateMavenModule ("renamed", "1.0", "alternate-1.0-extra.jar");
 			string capabilityRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "capability", "1.0");
@@ -188,13 +211,18 @@ namespace Xamarin.Android.Build.Tests
 				.Single (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("org.jetbrains.kotlin:kotlin-stdlib:", StringComparison.Ordinal) == true);
 			Assert.AreEqual (aggregate, stdlib.GetProperty ("bind").GetBoolean (),
 				"Bind the Kotlin standard library only if the project explicitly exposes it through API.");
+			var annotations = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("org.jetbrains:annotations:", StringComparison.Ordinal) == true);
+			Assert.IsFalse (annotations.GetProperty ("bind").GetBoolean (), "Transitive dependencies of API dependencies must not be bound.");
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
-			Assert.HasCount (7, dependencies);
+			Assert.HasCount (9, dependencies);
 			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
 			Assert.IsTrue (dependencies ["example:classified:1.0:runtime"],
 				"A classified artifact in the selected default API variant must be bound.");
+			Assert.IsTrue (dependencies ["example:multiplatform-android:1.0"], "Bind the platform artifact of a Kotlin Multiplatform API dependency.");
+			Assert.IsTrue (dependencies ["example:direct:1.0"], "Bind an API artifact selected with @jar notation.");
 			Assert.IsFalse (dependencies ["example:dependency:1.0:extra"], "The implementation-only classifier must not be bound.");
 			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
