@@ -51,7 +51,7 @@ public class TrimmableTypeMapRidCallbackTests
 		Assert.Contains (X64Path, error.Message);
 	}
 
-	static MemoryStream CreateCallbackAssembly (bool includeCallback)
+	internal static MemoryStream CreateCallbackAssembly (bool includeCallback)
 	{
 		var stream = new MemoryStream ();
 		var pe = new PEAssemblyBuilder (new Version (11, 0, 0, 0));
