@@ -8,6 +8,8 @@ namespace Android.Runtime
 	{
 		public Java.IO.OutputStream BaseOutputStream {get; private set;}
 
+		readonly JavaStreamBuffer javaBuffer = new ();
+
 		// False for C# subclasses of Java.IO.OutputStream, whose Write () overrides must keep being called directly.
 		readonly bool isBoundPeer;
 
@@ -52,6 +54,7 @@ namespace Android.Runtime
 		protected override void Dispose (bool disposing)
 		{
 			if (disposing && BaseOutputStream != null) {
+				javaBuffer.Dispose ();
 				try {
 					if (BaseOutputStream.PeerReference.IsValid) {
 						BaseOutputStream.Close ();
@@ -146,10 +149,10 @@ namespace Android.Runtime
 		// Copy only the bytes being written, and don't copy them back.
 		void WriteToJava (ReadOnlySpan<byte> buffer)
 		{
-			var array = JniEnvironment.Arrays.NewByteArray (buffer.Length);
+			var array = javaBuffer.Rent (buffer.Length);
 			try {
 				unsafe {
-					// SAFETY: the local array reference holds buffer.Length elements and stays live on this thread until the
+					// SAFETY: the rented array holds at least buffer.Length elements and stays live until the
 					// finally block; the span is pinned for the copy, and write.([BII)V matches the initialized stack arguments.
 					if (!buffer.IsEmpty) {
 						fixed (byte* p = buffer)
@@ -162,7 +165,7 @@ namespace Android.Runtime
 					BaseOutputStream.JniPeerMembers.InstanceMethods.InvokeVirtualVoidMethod ("write.([BII)V", BaseOutputStream, args);
 				}
 			} finally {
-				JniObjectReference.Dispose (ref array);
+				javaBuffer.Return (ref array);
 			}
 		}
 
