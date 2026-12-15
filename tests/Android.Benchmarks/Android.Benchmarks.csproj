@@ -22,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Listed explicitly because ndk-build creates them after the default **/*.so glob is evaluated. -->
+    <AndroidNativeLibrary Remove="native\**" />
     <AndroidNativeLibrary Include="native\libs\arm64-v8a\libbenchmark-malloc-hooks.so" />
     <AndroidNativeLibrary Include="native\libs\x86_64\libbenchmark-malloc-hooks.so" />
   </ItemGroup>
