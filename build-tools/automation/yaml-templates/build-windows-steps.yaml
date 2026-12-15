@@ -50,12 +50,14 @@ steps:
     env:
       AndroidSdkInstallEmulator: false
 
-- pwsh: >-
-    dotnetup dotnet build Microsoft.Android.slnx
-    -c $(XA.Build.Configuration) -t:Build -p:RunningOnCI=false
-    -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\configure-local-workload.binlog
-  displayName: Configure local workload for smoke tests
-  workingDirectory: $(System.DefaultWorkingDirectory)
+- template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
+  parameters:
+    project: build-tools/create-packs/Microsoft.Android.Sdk.proj
+    arguments: >-
+      -t:ConfigureLocalWorkload -c $(XA.Build.Configuration) -p:RunningOnCI=false
+      -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\configure-local-workload.binlog
+    displayName: Configure local workload for smoke tests
+    continueOnError: false
 
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
 
