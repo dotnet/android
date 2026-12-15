@@ -1,0 +1,65 @@
+{
+  "$comment": "Selection units for PR test selection. Heavy test projects are split into categories (MSTest ClassName filters); light projects are one unit. 'minutes' are rough PR agent-minute estimates (summed across OS jobs) used only to weight scores. NightlyOnly/excluded categories (Localization, TimeZoneInfo, SystemApplication) do not run on PRs and are not units.",
+  "projects": {
+    "Xamarin.Android.Build.Tests": "src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/",
+    "MSBuildDeviceIntegration": "tests/MSBuildDeviceIntegration/Tests/"
+  },
+  "notRunOnPullRequests": ["SystemApplicationTests", "TimeZoneInfoTests", "LocalizationTests"],
+  "units": [
+    { "id": "host.build_core", "project": "Xamarin.Android.Build.Tests", "minutes": 140, "classes": ["BuildTest", "BuildTest3", "ApplicationBuildTests", "BuildOrderTests", "DeferredBuildTest", "SingleProjectTest"] },
+    { "id": "host.build_release", "project": "Xamarin.Android.Build.Tests", "minutes": 110, "description": "Release, R8/multidex and .apkdesc size checks", "classes": ["BuildTest2"] },
+    { "id": "host.incremental", "project": "Xamarin.Android.Build.Tests", "minutes": 110, "classes": ["IncrementalBuildTest"] },
+    { "id": "host.packaging", "project": "Xamarin.Android.Build.Tests", "minutes": 90, "classes": ["PackagingTest", "PackagingUtilsTests", "DexUtilsTests", "AssetPackTests", "BuildAssetsTest"] },
+    { "id": "host.resources", "project": "Xamarin.Android.Build.Tests", "minutes": 90, "classes": ["AndroidUpdateResourcesTest", "ManagedResourceParserTests", "GenerateLibraryResourcesTests", "AndroidComputeResPathsTests", "AndroidResourceTests", "ConvertResourcesCasesTests", "GenerateResourceCaseMapTests", "ResolveLibraryProjectImportsTests"] },
+    { "id": "host.codebehind", "project": "Xamarin.Android.Build.Tests", "minutes": 30, "classes": ["CodeBehindTests"] },
+    { "id": "host.bindings", "project": "Xamarin.Android.Build.Tests", "minutes": 140, "classes": ["BindingBuildTest", "AndroidGradleProjectTests", "AidlTest", "ExtractJarsFromAarTests", "MergeRemapXmlTests", "CheckDuplicateJavaLibrariesTests", "MavenDownloadTests", "GetDependenciesTest", "ReadImportedLibrariesCacheTests"] },
+    { "id": "host.manifest", "project": "Xamarin.Android.Build.Tests", "minutes": 50, "classes": ["ManifestTest", "WearTests"] },
+    { "id": "host.typemap", "project": "Xamarin.Android.Build.Tests", "minutes": 100, "classes": ["TrimmableTypeMapBuildTests"] },
+    { "id": "host.nativeaot", "project": "Xamarin.Android.Build.Tests", "minutes": 40, "classes": ["NativeAotBuildTests"] },
+    { "id": "host.library", "project": "Xamarin.Android.Build.Tests", "minutes": 45, "classes": ["BuildWithLibraryTests"] },
+    { "id": "host.sdk_config", "project": "Xamarin.Android.Build.Tests", "minutes": 40, "description": "SDK/JDK/NDK resolution and configuration validation", "classes": ["XASdkTests", "InvalidConfigTests", "AndroidDependenciesTests", "ResolveSdksTaskTests", "ResolveMonoAndroidSdksTests", "ValidateJavaVersionTests", "OpenJdkSignatureTests", "GoogleSdkRequirementsTests", "GetMicrosoftNuGetPackagesMapTests", "AndroidNdkToolsTests"] },
+    { "id": "host.device_tasks", "project": "Xamarin.Android.Build.Tests", "minutes": 5, "description": "unit tests of device/emulator/run/debug tasks", "classes": ["GetAvailableAndroidDevicesTests", "BootAndroidEmulatorTests", "AppDetectionTests", "ComputeRunArgumentsDiscoveryTests", "AndroidDotnetToolTests", "DebuggingTasksTests"] },
+    { "id": "host.linker_dex", "project": "Xamarin.Android.Build.Tests", "minutes": 20, "description": "linker, assembly processing and d8/r8 task tests", "classes": ["LinkerTests", "R8Tests", "D8Tests", "ProcessAssembliesTests", "FilterAssembliesTests", "ProcessNativeLibrariesTests"] },
+    { "id": "host.task_utils", "project": "Xamarin.Android.Build.Tests", "minutes": 5, "description": "unit tests of shared task utilities", "classes": ["RemoveDirTests", "CopyIfChangedTests", "MultiThreadedMigrationTests", "MonoAndroidHelperTests", "SymbolicLinkTests", "JsonExtensionsTests", "JavaToolTaskTests", "AndroidRegExTests", "CollectNonEmptyDirectoriesTests", "ZipAlignTests", "BundleToolTaskTests", "AndroidCreateDebugKeyTests"] },
+
+    { "id": "device.install_run", "project": "MSBuildDeviceIntegration", "minutes": 200, "classes": ["InstallAndRunTests", "UncaughtExceptionTests", "NativeLibraryLoadTests", "ExportAttributeBuildTest", "WebViewJavascriptInterfaceTests", "InterfaceCollectionTests", "KotlinSuspendTests"] },
+    { "id": "device.install", "project": "MSBuildDeviceIntegration", "minutes": 110, "description": "install, fast deployment and bundletool", "classes": ["InstallTests", "BundleToolTests", "BundleToolNoAbiSplitTests", "FastDevTest"] },
+    { "id": "device.r8", "project": "MSBuildDeviceIntegration", "minutes": 60, "classes": ["R8RuntimeRemappingBuildTests", "R8RuntimeRemappingTests", "ScopedTypeMapR8Tests", "R8ObfuscationTests"] },
+    { "id": "device.debugging", "project": "MSBuildDeviceIntegration", "minutes": 30, "classes": ["DebuggingTest"] },
+
+    { "id": "trimming.coreclr_full", "project": "TrimmingTests", "minutes": 50, "filter": "Name~CoreClrFullTrimming" },
+    { "id": "trimming.nativeaot", "project": "TrimmingTests", "minutes": 50, "filter": "Name~NativeAot" },
+    { "id": "trimming.partial", "project": "TrimmingTests", "minutes": 50, "filter": "Name!~CoreClrFullTrimming&Name!~NativeAot" },
+
+    { "id": "runtime_device", "project": "Mono.Android.NET-Tests", "minutes": 120 },
+    { "id": "jcwgen_device", "project": "Xamarin.Android.JcwGen-Tests", "minutes": 30 },
+    { "id": "hello_world", "project": "HelloWorld smoke test", "minutes": 10 },
+    { "id": "aidl", "project": "Xamarin.Android.Tools.Aidl-Tests", "minutes": 2 },
+    { "id": "base_tasks", "project": "Microsoft.Android.Build.BaseTasks-Tests", "minutes": 3 },
+    { "id": "android_sdk_tools", "project": "Xamarin.Android.Tools.AndroidSdk-Tests", "minutes": 3 },
+    { "id": "build_tasks_modern", "project": "Microsoft.Android.Build.Tasks.Tests", "minutes": 15 },
+    { "id": "sdk_analysis", "project": "Microsoft.Android.Sdk.Analysis tests", "minutes": 2 },
+    { "id": "generator", "project": "generator-Tests", "minutes": 10 },
+    { "id": "generator_tools", "project": "Java.Interop.Tools.Generator-Tests", "minutes": 3 },
+    { "id": "bytecode", "project": "Xamarin.Android.Tools.Bytecode-Tests", "minutes": 3 },
+    { "id": "api_xml_adjuster", "project": "Xamarin.Android.Tools.ApiXmlAdjuster-Tests", "minutes": 2 },
+    { "id": "java_type_system", "project": "Java.Interop.Tools.JavaTypeSystem-Tests", "minutes": 2 },
+    { "id": "java_source", "project": "Java.Interop.Tools.JavaSource-Tests", "minutes": 2 },
+    { "id": "java_callable_wrappers", "project": "Java.Interop.Tools.JavaCallableWrappers-Tests", "minutes": 3 },
+    { "id": "source_writer", "project": "Xamarin.SourceWriter-Tests", "minutes": 1 },
+    { "id": "maven", "project": "Java.Interop.Tools.Maven-Tests", "minutes": 2 }
+  ],
+  "aliases": {
+    "@host": ["host.*"],
+    "@host_build": ["host.build_core", "host.build_release", "host.incremental", "host.packaging", "host.resources", "host.codebehind", "host.bindings", "host.manifest", "host.typemap", "host.nativeaot", "host.library", "host.sdk_config"],
+    "@device": ["device.*"],
+    "@trimming": ["trimming.*"],
+    "@device_apps": ["runtime_device", "jcwgen_device", "hello_world"],
+    "@apps": ["@host_build", "@device", "@trimming", "@device_apps"],
+    "@sdk": ["@host", "@device", "@trimming", "@device_apps"],
+    "@managed_runtime": ["@device_apps", "@trimming", "device.install_run", "host.build_release", "host.nativeaot"],
+    "@native_runtime": ["@device_apps", "@device", "@trimming", "host.build_release", "host.nativeaot"],
+    "@jitools": ["generator", "generator_tools", "bytecode", "api_xml_adjuster", "java_type_system", "java_source", "java_callable_wrappers", "source_writer", "maven"],
+    "@all": ["*"]
+  }
+}

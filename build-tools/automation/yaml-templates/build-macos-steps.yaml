@@ -11,6 +11,9 @@ parameters:
   use1ESTemplate: true
   # Set to false on persistent agents (e.g. AcesShared) that keep $HOME/android-archives between runs
   useAndroidArchivesCache: true
+  # Trial: build the PR base first, then the PR incrementally, and select test
+  # stages from the build outputs that changed. See select-test-stages.cs.
+  selectTestsFromOutputs: false
 
 steps:
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
@@ -46,6 +49,15 @@ steps:
     xaSourcePath: ${{ parameters.xaSourcePath }}
     useCache: ${{ parameters.useAndroidArchivesCache }}
 
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-build-base.yaml
+    parameters:
+      xaSourcePath: ${{ parameters.xaSourcePath }}
+      buildCommand: >-
+        CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh &&
+        PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH"
+        bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }}
+
 # Prepare and Build everything
 - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) ${{ parameters.makeMSBuildArgs }} -bl:bin/Build$(XA.Build.Configuration)/build.binlog
   workingDirectory: ${{ parameters.xaSourcePath }}
@@ -54,6 +66,11 @@ steps:
   env:
     # The build agent never boots an emulator; skip the emulator and system image archives
     AndroidSdkInstallEmulator: false
+
+- ${{ if eq(parameters.selectTestsFromOutputs, true) }}:
+  - template: /build-tools/automation/yaml-templates/select-tests-from-outputs.yaml
+    parameters:
+      xaSourcePath: ${{ parameters.xaSourcePath }}
 
 - template: /build-tools/automation/yaml-templates/generate-cgmanifest.yaml
   parameters:

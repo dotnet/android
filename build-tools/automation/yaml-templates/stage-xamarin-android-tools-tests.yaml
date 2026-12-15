@@ -23,6 +23,9 @@ parameters:
 - name: use1ESTemplate
   type: boolean
   default: false
+- name: testSelection
+  type: object
+  default: {}
 - name: windowsPool
   type: object
   # NOTE: This default is a Microsoft-hosted Azure Pipelines pool, which is NOT
@@ -46,6 +49,7 @@ stages:
   dependsOn: ${{ parameters.dependsOn }}
   condition: ${{ parameters.condition }}
   variables:
+    ${{ insert }}: ${{ parameters.testSelection }}
     XatBuildProperties: -p:AndroidToolsDisableMultiTargeting=false -p:DotNetTargetFrameworkVersion=$(DotNetSdkChannel)
   jobs:
 
@@ -90,6 +94,7 @@ stages:
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Microsoft.Android.Build.BaseTasks-Tests
+      condition: and(succeeded(), ne(variables['RunBaseTasksTests'], 'false'))
 
     - script: >-
         dotnet test
@@ -97,7 +102,7 @@ stages:
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Xamarin.Android.Tools.AndroidSdk-Tests
-      condition: succeededOrFailed()
+      condition: and(succeededOrFailed(), ne(variables['RunAndroidSdkTests'], 'false'))
 
     - task: PublishTestResults@2
       displayName: Publish test results
@@ -158,6 +163,7 @@ stages:
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Microsoft.Android.Build.BaseTasks-Tests
+      condition: and(succeeded(), ne(variables['RunBaseTasksTests'], 'false'))
 
     - script: >-
         dotnet test
@@ -165,7 +171,7 @@ stages:
         -c Debug $(XatBuildProperties)
         --report-trx --results-directory $(Agent.TempDirectory)/TestResults
       displayName: Run Xamarin.Android.Tools.AndroidSdk-Tests
-      condition: succeededOrFailed()
+      condition: and(succeededOrFailed(), ne(variables['RunAndroidSdkTests'], 'false'))
 
     - task: PublishTestResults@2
       displayName: Publish test results

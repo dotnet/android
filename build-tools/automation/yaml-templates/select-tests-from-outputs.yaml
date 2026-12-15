@@ -1,0 +1,33 @@
+# Trial: select test stages from the build outputs that differ between the PR
+# base build (select-tests-build-base.yaml) and the incremental PR build.
+# Emits `select_tests.<Flag>` and category filters. On failure every flag is
+# true and category outputs are absent (downstream jobs keep their filters).
+
+parameters:
+  xaSourcePath: $(System.DefaultWorkingDirectory)
+  condition: succeeded()
+
+steps:
+- bash: |
+    set -uo pipefail
+    state="$(cygpath -u "$AGENT_TEMPDIRECTORY" 2>/dev/null || echo "$AGENT_TEMPDIRECTORY")/select-tests"
+    stages=(RunPackageTests RunMSBuildTests RunMSBuildDeviceTests RunToolsTests)
+    projects=(RunMonoAndroidTests RunJcwGenTests RunAidlTests RunHelloWorld RunMSBuildDeviceIntegrationTests RunTrimmingTests RunBaseTasksTests RunAndroidSdkTests)
+    runAll() {
+      echo "$1; running all test stages."
+      for s in "${stages[@]}" "${projects[@]}"; do echo "##vso[task.setvariable variable=$s;isOutput=true]true"; done
+      exit 0
+    }
+    [[ -s "$state/base-sha" && -s "$state/base-outputs.txt" ]] || runAll "No PR base build outputs (see the base build step)"
+    base="$(cat "$state/base-sha")"
+    dotnet run "$state/select-test-stages.cs" hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/head-outputs.txt" ||
+      runAll "##vso[task.logissue type=warning]Could not hash the PR build outputs"
+    git diff --no-renames --name-only -z "$base" HEAD > "$state/changed-paths" ||
+      runAll "##vso[task.logissue type=warning]Could not calculate the PR diff"
+    dotnet run "$state/select-test-stages.cs" outputs "$state/base-outputs.txt" "$state/head-outputs.txt" --categories < "$state/changed-paths" > "$state/selection.txt" ||
+      runAll "##vso[task.logissue type=warning]Test stage selection from build outputs failed"
+    cat "$state/selection.txt"
+  workingDirectory: ${{ parameters.xaSourcePath }}
+  name: select_tests
+  displayName: select test stages and categories after the PR build
+  condition: ${{ parameters.condition }}

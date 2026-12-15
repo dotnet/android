@@ -6,17 +6,22 @@ parameters:
   use1ESTemplate: true
   dependsOn: mac_build
   condition: succeeded()
+  # Empty for official builds; missing project selections run every project.
+  testSelection: {}
 
 stages:
 - stage: smoke_tests
   displayName: Package Tests
   dependsOn: ${{ parameters.dependsOn }}
   condition: ${{ parameters.condition }}
+  variables:
+    ${{ insert }}: ${{ parameters.testSelection }}
   jobs:
 # Check - "Xamarin.Android (Package Tests macOS > Tests > APKs .NET)"
   # NOTE: AcesShared pool cannot boot Android emulators, so APK test jobs must use hosted images
   - job: mac_apk_tests_net_1
     displayName: macOS > Tests > APKs 1
+    condition: and(succeeded(), ne(variables['RunMonoAndroidTests'], 'false'))
     pool:
       name: Azure Pipelines
       vmImage: $(HostedMacImageWithEmulator)
@@ -111,6 +116,7 @@ stages:
   # NOTE: AcesShared pool cannot boot Android emulators, so APK test jobs must use hosted images
   - job: mac_apk_tests_net_2
     displayName: macOS > Tests > APKs 2
+    condition: and(succeeded(), or(ne(variables['RunMonoAndroidTests'], 'false'), ne(variables['RunJcwGenTests'], 'false'), ne(variables['RunAidlTests'], 'false'), ne(variables['RunHelloWorld'], 'false')))
     pool:
       name: Azure Pipelines
       vmImage: $(HostedMacImageWithEmulator)
@@ -164,6 +170,7 @@ stages:
         buildConfiguration: $(XA.Build.Configuration)
         configuration: Debug
         testName: Mono.Android.NET_Tests-JniReferenceLeaks
+        condition: and(succeeded(), ne(variables['RunMonoAndroidTests'], 'false'))
         project: tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
         extraBuildArgs: -p:TestsFlavor=JniReferenceLeaks -p:IncludeCategories=JniReferenceLeak
         artifactSource: bin/TestDebug/$(DotNetTargetFramework)-android/Mono.Android.NET_Tests-Signed.apk
@@ -173,6 +180,7 @@ stages:
       parameters:
         configuration: $(XA.Build.Configuration)
         testName: Mono.Android.NET_Tests-NativeAOT
+        condition: and(succeeded(), ne(variables['RunMonoAndroidTests'], 'false'))
         project: tests/Mono.Android-Tests/Mono.Android-Tests/Mono.Android.NET-Tests.csproj
         extraBuildArgs: -p:TestsFlavor=NativeAOT -p:PublishAot=true
         artifactSource: bin/Test$(XA.Build.Configuration)/$(DotNetTargetFramework)-android/Mono.Android.NET_Tests-Signed.aab
@@ -183,6 +191,7 @@ stages:
       parameters:
         configuration: $(XA.Build.Configuration)
         testName: Xamarin.Android.JcwGen_Tests-JniReferenceLeaks
+        condition: and(succeeded(), ne(variables['RunJcwGenTests'], 'false'))
         project: tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests/Xamarin.Android.JcwGen-Tests.csproj
         extraBuildArgs: -p:IncludeCategories=JniReferenceLeak
         artifactSource: bin/Test$(XA.Build.Configuration)/$(DotNetTargetFramework)-android/Xamarin.Android.JcwGen_Tests-Signed.apk
@@ -192,6 +201,7 @@ stages:
       parameters:
         configuration: $(XA.Build.Configuration)
         testName: Xamarin.Android.JcwGen_Tests
+        condition: and(succeeded(), ne(variables['RunJcwGenTests'], 'false'))
         project: tests/CodeGen-Binding/Xamarin.Android.JcwGen-Tests/Xamarin.Android.JcwGen-Tests.csproj
         artifactSource: bin/Test$(XA.Build.Configuration)/$(DotNetTargetFramework)-android/Xamarin.Android.JcwGen_Tests-Signed.apk
         artifactFolder: $(DotNetTargetFramework)-Default
@@ -199,10 +209,12 @@ stages:
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testRunTitle: Xamarin.Android.Tools.Aidl-Tests - macOS
+        condition: and(succeeded(), ne(variables['RunAidlTests'], 'false'))
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/$(DotNetStableTargetFramework)/Xamarin.Android.Tools.Aidl-Tests.dll
 
     - task: ShellScript@2
       displayName: Test dotnet-local.sh
+      condition: and(succeeded(), ne(variables['RunHelloWorld'], 'false'))
       inputs:
         scriptPath: dotnet-local.sh
         args: build samples/HelloWorld/HelloWorld/HelloWorld.DotNet.csproj

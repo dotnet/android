@@ -1,0 +1,78 @@
+# Trial: build the PR base so the following PR build is incremental and its
+# changed outputs can be diffed by select-tests-from-outputs.yaml.
+# A failed base build only disables output-based selection; the job fails only
+# if the PR tree cannot be restored afterwards.
+
+parameters:
+  xaSourcePath: $(System.DefaultWorkingDirectory)
+  # bash command that builds the checked-out tree the same way as the job's PR build
+  buildCommand: ''
+  condition: succeeded()
+
+steps:
+- bash: |
+    set -uo pipefail
+    state="$(cygpath -u "$AGENT_TEMPDIRECTORY" 2>/dev/null || echo "$AGENT_TEMPDIRECTORY")/select-tests"
+    rm -rf "$state" && mkdir -p "$state"
+    if [[ "$BUILD_SOURCEBRANCH" != refs/pull/*/merge ]]; then
+      echo "Not a PR merge build; skipping the base build."
+      exit 0
+    fi
+    parents=($(git cat-file -p HEAD | awk '/^parent /{ print $2 }'))
+    if [[ ${#parents[@]} -ne 2 ]]; then
+      echo "##vso[task.logissue type=warning]HEAD is not a PR merge commit; test stages will not be selected from build outputs."
+      exit 0
+    fi
+    base="${parents[0]}"
+    if ! git cat-file -e "$base^{tree}" 2>/dev/null && ! git fetch --no-tags --depth=1 origin "$base"; then
+      echo "##vso[task.logissue type=warning]Could not fetch PR base $base; test stages will not be selected from build outputs."
+      exit 0
+    fi
+    if ! git diff --quiet "$base" HEAD -- eng/Versions.props; then
+      echo "SDK version pins changed or could not be compared; skipping the base build and output-based test selection."
+      exit 0
+    fi
+
+    # The PR base may not have the selector yet; run the PR copy in both steps.
+    cp build-tools/automation/select-test-stages.cs "$state/"
+    git update-index -q --refresh
+    # Swap only the working tree, keeping HEAD so version numbers match the PR build.
+    # read-tree updates just the differing files, so restoring the PR gives them newer timestamps.
+    restore() {
+      git read-tree --reset -u HEAD && git submodule update --init --recursive --force
+    }
+    run_build() {
+      (
+        if [[ "$AGENT_OS" == "Windows_NT" ]]; then
+          # Keep MSYS tar out of the PATH inherited by PowerShell and dotnet.
+          local path_entry build_path=''
+          local -a path_entries
+          IFS=: read -r -a path_entries <<< "$PATH"
+          for path_entry in "${path_entries[@]}"; do
+            case "$path_entry" in /usr/bin|*/usr/bin|/bin) continue ;; esac
+            build_path="${build_path:+$build_path:}$path_entry"
+          done
+          export PATH="$build_path"
+        fi
+        ${{ parameters.buildCommand }}
+      )
+    }
+    built=false
+    if git read-tree --reset -u "$base" && git submodule update --init --recursive &&
+        run_build &&
+        dotnet run "$state/select-test-stages.cs" hash bin $(XA.Build.Configuration) Test$(XA.Build.Configuration) > "$state/base-outputs.txt"; then
+      built=true
+    else
+      echo "##vso[task.logissue type=warning]The PR base build failed; test stages will not be selected from build outputs."
+    fi
+    # Never let the PR build run on the base tree.
+    if ! restore; then
+      echo "##vso[task.logissue type=error]Could not restore the PR tree after the base build."
+      exit 1
+    fi
+    if $built; then echo "$base" > "$state/base-sha"; fi
+  workingDirectory: ${{ parameters.xaSourcePath }}
+  displayName: build PR base for test selection
+  condition: ${{ parameters.condition }}
+  env:
+    AndroidSdkInstallEmulator: false
