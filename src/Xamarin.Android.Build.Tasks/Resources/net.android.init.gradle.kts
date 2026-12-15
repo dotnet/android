@@ -87,7 +87,6 @@ gradle.projectsLoaded {
 		}
 		plugins.withId("com.android.application") {
 			configureAndroidDefaults("ApplicationExtension", target.plugins.getPlugin("com.android.application").javaClass.classLoader)
-			configureNuGetDependencies()
 		}
 		properties["netAndroidBuildDirOverride"]?.let { buildDir ->
 			// Register before AGP's afterEvaluate callbacks, but run after the project script.
