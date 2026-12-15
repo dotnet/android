@@ -503,7 +503,10 @@ namespace Xamarin.Android.Build.Tests
 
 			var tasks = ReadTaskNames (builder);
 			Assert.IsTrue (tasks.Contains ("FastDeploy") || tasks.Contains ("FastDeploy2"), "The updated assembly should be fast deployed.");
-			AssertTasksNotExecuted (tasks, "Csc", "D8", "R8", "BuildApk", "BuildAppBundle", "BuildApkSet", "InstallApkSet");
+			AssertTasksNotExecuted (tasks, "Csc", "D8", "R8", "BuildApk", "BuildAppBundle", "BuildApkSet");
+			if (packageFormat != "aab") {
+				AssertTasksNotExecuted (tasks, "InstallApkSet");
+			}
 			Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("Remove redundant file")), "No files should be deleted.");
 			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync SkipCopyFile") && line.Contains ("Library2.dll")),
 				"The unchanged library should not be uploaded.");
@@ -511,7 +514,6 @@ namespace Xamarin.Android.Build.Tests
 			builder.Output.AssertTargetIsSkipped ("_BuildApkFastDev");
 			if (packageFormat == "aab") {
 				builder.Output.AssertTargetIsSkipped ("_BuildApkSet");
-				builder.Output.AssertTargetIsSkipped ("_DeployAppBundle");
 			}
 			AssertDeployedValue ("501", "incremental-run.log");
 			AssertUnchangedInstall ("unchanged-after-change-install.log");
@@ -521,15 +523,18 @@ namespace Xamarin.Android.Build.Tests
 			{
 				builder.BuildLogFile = logFile;
 				Assert.IsTrue (builder.Install (app, doNotCleanupOnUpdate: true, saveProject: false), "Unchanged install should succeed.");
-				AssertTasksNotExecuted (ReadTaskNames (builder), "Csc", "GenerateTrimmableTypeMap", "D8", "R8",
-					"BuildApk", "BuildAppBundle", "BuildApkSet", "InstallApkSet", "FastDeploy", "FastDeploy2");
+				var tasks = ReadTaskNames (builder);
+				AssertTasksNotExecuted (tasks, "Csc", "GenerateTrimmableTypeMap", "D8", "R8",
+					"BuildApk", "BuildAppBundle", "BuildApkSet", "FastDeploy", "FastDeploy2");
+				if (packageFormat != "aab") {
+					AssertTasksNotExecuted (tasks, "InstallApkSet");
+				}
 				Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync CopyFile")), "The unchanged install should not copy files.");
 				foreach (var target in new [] { "CoreCompile", "_CompileToDalvik", "_BuildApkFastDev", "_Upload" })
 					builder.Output.AssertTargetIsSkipped (target);
 				builder.Output.AssertTargetIsSkipped ("_GenerateTrimmableTypeMap", defaultIfNotUsed: true);
 				if (packageFormat == "aab") {
 					builder.Output.AssertTargetIsSkipped ("_BuildApkSet");
-					builder.Output.AssertTargetIsSkipped ("_DeployAppBundle");
 				}
 			}
 

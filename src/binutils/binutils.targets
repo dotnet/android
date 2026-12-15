@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <Target Name="_DownloadBinutils"
+      DependsOnTargets="_BuildBootstrapTasksForDownloads"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="$(_BinutilsArchive)">
     <ItemGroup>

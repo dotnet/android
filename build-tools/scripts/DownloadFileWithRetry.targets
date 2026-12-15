@@ -100,6 +100,13 @@
     <_DownloadStamp Condition=" '$(_DownloadSha256)' == '' ">$(_DownloadPath).stamp</_DownloadStamp>
   </PropertyGroup>
 
+  <Target Name="_BuildBootstrapTasksForDownloads">
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(MSBuildThisFileDirectory)..\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj&quot; -p:Configuration=$(Configuration)"
+        WorkingDirectory="$(MSBuildThisFileDirectory)..\.."
+    />
+  </Target>
+
   <Target Name="DownloadOneFileWithRetry"
       DependsOnTargets="_PrepareDownloadOneFileWithRetry"
       Inputs="$(MSBuildThisFileFullPath)"
