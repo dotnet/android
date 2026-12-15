@@ -118,10 +118,10 @@ If the command fails, stop the CI verdict/retry flow after reporting the error; 
 The analyzer:
 
 - follows `previousAttempts` so original failures remain visible while targeted retries run;
-- maps each test run to the stage attempt that produced it and reports per-attempt outcomes (for example `Failed (attempt 1) -> Failed (attempt 2)`);
+- maps test runs to stage attempts when the timeline identifies them, reports per-attempt outcomes (for example `Failed (attempt 1) -> Failed (attempt 2)`), and leaves ambiguous attempts unknown;
 - associates tasks/jobs/tests with the ancestor stage and stable stage `refName`;
 - reads the full test name, error message, and stack trace from the run results, because `ResultsByBuild` strips test parameters and omits them;
-- reads failed task logs when timeline issues are generic;
+- reads failed task logs when timeline issues are generic, including test-run exit-code summaries;
 - excludes crash or incomplete-run evidence from retry recommendations when the PR changes runtime/native code, even when only a task log reports the crash;
 - matches cross-configuration/retry evidence by test name and assembly, keeping normalized error signatures separate;
 - suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence explains it and no other task reported an error. When the test run has no job name, the analyzer matches by stage and attempt only if the stage has one job; otherwise it keeps the gate or reports the job's `succeededWithIssues` tasks;
