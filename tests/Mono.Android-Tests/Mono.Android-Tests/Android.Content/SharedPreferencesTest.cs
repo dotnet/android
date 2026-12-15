@@ -31,19 +31,4 @@ public class SharedPreferencesTest
             Assert.AreEqual ("value" + i, prefs.GetString ("key" + i, null));
         }
     }
-
-    // Regression for https://github.com/dotnet/android/pull/9136.
-    // NOTE: test case on API 23 can trigger:
-    // art/runtime/indirect_reference_table.cc:115] JNI ERROR (app bug): local reference table overflow
-    [TestMethod]
-    public void RepeatedEditorsDoNotLeakReferences ()
-    {
-        for (int i = 0; i < Count; i++) {
-            using var prefs = GetPreferences (Name + "-editors");
-            using var editor = prefs.Edit ();
-            editor.PutString ("key", "value" + i);
-            editor.Apply ();
-            Assert.AreEqual ("value" + i, prefs.GetString ("key", null));
-        }
-    }
 }

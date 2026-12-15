@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -286,6 +287,18 @@ class AndroidTestAdapter(
 			properties.Add (new TrxFullyQualifiedTypeNameProperty (className));
 		if (outcome == InstrumentationProtocol.OutcomeFailed && (!string.IsNullOrEmpty (errorMessage) || !string.IsNullOrEmpty (stackTrace)))
 			properties.Add (new TrxExceptionProperty (errorMessage, stackTrace));
+		if (status.Values.TryGetValue (InstrumentationProtocol.KeyDurationMs, out var durationMs) &&
+				double.TryParse (durationMs, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) && milliseconds >= 0) {
+			// The device reports only the duration; the result arrives as the test ends.
+			// Timing is optional: omit an out-of-range duration instead of losing the outcome.
+			var end = DateTimeOffset.UtcNow;
+			var available = end - DateTimeOffset.MinValue;
+			if (milliseconds <= available.TotalMilliseconds) {
+				var duration = TimeSpan.FromMilliseconds (milliseconds);
+				if (duration <= available)
+					properties.Add (new TimingProperty (new TimingInfo (end - duration, end, duration)));
+			}
+		}
 
 		var testNode = new TestNode {
 			Uid = new TestNodeUid (fullyQualifiedName),
