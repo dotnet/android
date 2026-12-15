@@ -80,10 +80,10 @@ namespace generator.SourceWriters
 
 		bool AddFields (InterfaceGen iface, bool shouldObsolete, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
-			var seen = new HashSet<string> ();
+			var seen = new Dictionary<string, GenBase> ();
 
 			var original_fields = DeprecateFields (iface, shouldObsolete);
-			var needs_peer_members = AddInterfaceFields (iface, iface.Fields, seen, opt, context);
+			var needs_peer_members = AddInterfaceFields (iface, iface, iface.Fields, seen, opt, context);
 			RestoreDeprecatedFields (original_fields);
 
 			foreach (var i in iface.GetAllImplementedInterfaces ().OfType<InterfaceGen> ()) {
@@ -92,7 +92,7 @@ namespace generator.SourceWriters
 				original_fields = DeprecateFields (i, shouldObsolete);
 				var useDeclaringType = i.RawVisibility == "public" && (!i.IsConstSugar (opt) || !i.NoAlternatives);
 				var membersField = useDeclaringType ? $"_members_{i.JavaFullNameId}" : "_members";
-				if (AddInterfaceFields (i, i.Fields, seen, opt, context, membersField)) {
+				if (AddInterfaceFields (iface, i, i.Fields, seen, opt, context, membersField)) {
 					if (useDeclaringType) {
 						var managedPeerType = i.IsConstSugar (opt)
 							? GetAlternativeTypeName (i, opt)
@@ -108,7 +108,7 @@ namespace generator.SourceWriters
 			return needs_peer_members;
 		}
 
-		bool AddInterfaceFields (InterfaceGen iface, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context, string membersField = "_members")
+		bool AddInterfaceFields (InterfaceGen enclosingIface, InterfaceGen iface, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context, string membersField = "_members")
 		{
 			var needs_property = false;
 
@@ -118,13 +118,14 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, iface.FullName, f.Name, iface.JavaName);
+				if (seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!SourceWriterExtensions.IsShadowedInterfaceField (existingOwner, iface) && !enclosingIface.IsWarningSuppressed ("BG8402"))
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, iface.FullName, f.Name, iface.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, iface.TypeParameters, context)) {
-					seen.Add (f.Name);
+					seen [f.Name] = iface;
 					needs_property = needs_property || f.NeedsProperty;
 
 					var isShadow = GenBase.RequiresNewForJavaObject (f.Name, null, opt);

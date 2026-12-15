@@ -1562,7 +1562,7 @@
 21, android.media.session, MediaController, adjustVolume, flags, Android.Media.AudioFlags
 21, android.media.session, MediaController, getRatingType, return, Android.Media.RatingStyle
 21, android.media.session, MediaController.PlaybackInfo, getPlaybackType, return, Android.Media.MediaPlaybackType
-21, android.media.session, MediaController.PlaybackInfo, getVolumeControl, return, Android.Media.MediaVolumeControlType
+21, android.media.session, MediaController.PlaybackInfo, getVolumeControl, return, Android.Media.VolumeControl
 21, android.media.session, MediaController, setVolumeTo, flags, Android.Media.AudioFlags
 21, android.media.session, MediaSession, setFlags, flags, Android.Media.Session.MediaSessionFlags
 21, android.media.session, PlaybackState, getState, return, Android.Media.Session.PlaybackStateCode
@@ -1744,7 +1744,7 @@
 
 23, android.security.keystore, KeyGenParameterSpec.Builder, ctor, purposes, Android.Security.Keystore.KeyStorePurpose
 23, android.security.keystore, KeyGenParameterSpec, getPurposes, return, Android.Security.Keystore.KeyStorePurpose
-23, android.security.keystore, KeyInfo, getOrigin, return, Android.Security.Keystore.KeyInfoOrigin
+23, android.security.keystore, KeyInfo, getOrigin, return, Android.Security.Keystore.KeyStoreOrigin
 23, android.security.keystore, KeyInfo, getPurposes, return, Android.Security.Keystore.KeyStorePurpose
 23, android.security.keystore, KeyProtection.Builder, ctor, purposes, Android.Security.Keystore.KeyStorePurpose
 23, android.security.keystore, KeyProtection, getPurposes, return, Android.Security.Keystore.KeyStorePurpose
@@ -2011,7 +2011,7 @@
 24, android.service.notification, Condition, ctor, flags, Android.Service.Notification.ConditionFlags
 24, android.service.notification, Condition, ctor, state, Android.Service.Notification.ConditionState
 24, android.service.notification, ConditionProviderService, onRequestConditions, relevance, Android.Service.Notification.ConditionFlags
-24, android.service.notification, NotificationListenerService.Ranking, getImportance, return, Android.Service.Notification.NotificationImportance
+24, android.service.notification, NotificationListenerService.Ranking, getImportance, return, Android.App.NotificationImportance
 24, android.service.notification, NotificationListenerService.Ranking, getSuppressedVisualEffects, return, Android.Service.Notification.SuppressEffect
 24, android.service.quicksettings, Tile, getState, return, Android.Service.QuickSettings.TileState
 24, android.service.quicksettings, Tile, setState, state, Android.Service.QuickSettings.TileState
@@ -2323,7 +2323,7 @@
 28, android.net, MacAddress, getAddressType, return, Android.Net.MacAddressType
 28, android.net.wifi.rtt, RangingResult, getStatus, return, Android.Net.Wifi.Rtt.RangingStatus
 28, android.net.wifi.rtt, RangingResultCallback, onRangingFailure, code, Android.Net.Wifi.Rtt.RangingResultStatusCode
-28, android.os, PowerManager, getLocationPowerSaveMode, return, Android.OS, LocationPowerSaveMode
+28, android.os, PowerManager, getLocationPowerSaveMode, return, Android.OS.LocationPowerSaveMode
 28, android.os, UserManager.UserOperationException, getUserOperationResult, return, Android.OS.UserOperationResultCode
 28, android.service.autofill, FillResponse.Builder, setFlags, flags, Android.Service.Autofill.AutofillResponseFlags
 28, android.service.notification, NotificationListenerService.Ranking, getUserSentiment, return, Android.Service.Notification.UserSentiment
@@ -3218,7 +3218,7 @@
 36,android.os,CpuHeadroomParams,getCalculationType,return,Android.OS.CpuHeadroomCalculationType
 36,android.os.flagging,AconfigStorageReadException,ctor,errorCode,Android.OS.Flagging.AconfigStorageReadErrorType
 36,android.os.flagging,AconfigStorageReadException,getErrorCode,return,Android.OS.Flagging.AconfigStorageReadErrorType
-36,android.os,GpuHeadroomParams,getCalculationType,return,Android.OSGpuHeadroomCalculationType
+36,android.os,GpuHeadroomParams,getCalculationType,return,Android.OS.GpuHeadroomCalculationType
 36,android.os,ProfilingTrigger,getTriggerType,return,Android.OS.ProfilingTriggerType
 36,android.os,RemoteCallbackList,getFrozenCalleePolicy,return,Android.OS.FrozenCalleePolicy
 36,android.os.vibrator,VibratorEnvelopeEffectInfo,writeToParcel,flags,Android.OS.ParcelableWriteFlags
@@ -3296,11 +3296,11 @@
 37.1,android.hardware.input,SimpleCustomizationAction,getType,return,Android.Hardware.Input.SimpleCustomizationActionType
 37.1,android.hardware.input,UriCustomizationAction,ctor,actionType,Android.Hardware.Input.UriCustomizationActionType
 37.1,android.hardware.input,UriCustomizationAction,getType,return,Android.Hardware.Input.UriCustomizationActionType
-37.1,android.widget.photopicker,EmbeddedPhotoPickerFeatureInfo,getLaunchTab,return,Android.Widget.Photopicker.EmbeddedPhotoPickerLaunchTab
-37.1,android.widget.photopicker,EmbeddedPhotoPickerFeatureInfo.Builder,setLaunchTab,launchTab,Android.Widget.Photopicker.EmbeddedPhotoPickerLaunchTab
-37.1,android.widget.photopicker,EmbeddedPhotoPickerUiCustomizationParams,getAspectRatio,return,Android.Widget.Photopicker.AspectRatio
+37.1,android.widget.photopicker,EmbeddedPhotoPickerFeatureInfo,getLaunchTab,return,Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab
+37.1,android.widget.photopicker,EmbeddedPhotoPickerFeatureInfo.Builder,setLaunchTab,launchTab,Android.Widget.PhotoPicker.EmbeddedPhotoPickerLaunchTab
+37.1,android.widget.photopicker,EmbeddedPhotoPickerUiCustomizationParams,getAspectRatio,return,Android.Widget.PhotoPicker.AspectRatio
 37.1,android.widget.photopicker,EmbeddedPhotoPickerUiCustomizationParams,writeToParcel,flags,Android.OS.ParcelableWriteFlags
-37.1,android.widget.photopicker,EmbeddedPhotoPickerUiCustomizationParams.Builder,setAspectRatio,aspectRatio,Android.Widget.Photopicker.AspectRatio
+37.1,android.widget.photopicker,EmbeddedPhotoPickerUiCustomizationParams.Builder,setAspectRatio,aspectRatio,Android.Widget.PhotoPicker.AspectRatio
 37.2,android.app,ActivityOptions.LaunchCookie,writeToParcel,flags,Android.OS.ParcelableWriteFlags
 37.2,android.app.admin,DevicePolicyManager,generateKeyPair,idAttestationFlags,Android.App.Admin.IdAttestationFlags
 37.2,android.app.admin,DevicePolicyManager,generateKeyPair,scope,Android.Security.KeyChainManagerKeyPairScope

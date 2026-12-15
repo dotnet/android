@@ -65,7 +65,7 @@ ms.date: 04/11/2024
 + [XA0034](xa0034.md): Legacy Java version retrieval warning; no longer emitted starting in .NET 12.
 + [XA0035](xa0035.md): Failed to determine the Android ABI for the project.
 + [XA0036](xa0036.md): $(AndroidSupportedAbis) is not supported in .NET 6 and higher.
-+ XA0100: EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
++ [XA0100](xa0100.md): EmbeddedNativeLibrary is invalid in Android Application projects. Please use AndroidNativeLibrary instead.
 + [XA0101](xa0101.md): warning XA0101: @(Content) build action is not supported.
 + [XA0102](xa0102.md): No longer emitted by current SDKs.
 + [XA0103](xa0103.md): No longer emitted by current SDKs.
@@ -113,6 +113,8 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + [XA0140](xa0140.md):
 + [XA0141](xa0141.md): NuGet package '{0}' version '{1}' contains a shared library '{2}' which is not correctly aligned. See https://developer.android.com/guide/practices/page-sizes for more details
 + [XA0142](xa0142.md): Command '{0}' failed.\n{1}
++ [XA0144](xa0144.md): The Android emulator for AVD '{0}' failed with error '{1}': {2}
++ [XA0145](xa0145.md): The Android emulator for AVD '{0}' did not finish booting within {1} seconds. Increase 'BootTimeoutSeconds' or check the emulator configuration.
 + [XA0146](xa0146.md): Attempt to check whether '{0}' is a correctly aligned ELF file failed with exception, ignoring alignment check for the file.
 + [XA0147](xa0147.md): Attempt to check whether '{0}' is a valid ELF file failed with exception, ignoring AOT check for the file.
 + [XA0148](xa0148.md): Attempt to check whether '{0}' is a valid ELF file failed with exception, ignoring symbol '{1}@{2}' check for the file.
@@ -138,11 +140,11 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
 + XA1017: No longer emitted by current SDKs.
-+ XA1018: Specified AndroidManifest file does not exist: {file}.
++ [XA1018](xa1018.md): Specified AndroidManifest file does not exist: {file}.
 + XA1019: No longer emitted by current SDKs.
 + XA1020: At least one Java library is required for binding. Check that a Java library is included in the project and has the appropriate build action: 'LibraryProjectZip' (for AAR or ZIP), 'EmbeddedJar', 'InputJar' (for JAR), or 'LibraryProjectProperties' (project.properties).
 + XA1021: No longer emitted by current SDKs.
-+ XA1022: Specified reference Java library not found: {file}
++ [XA1022](xa1022.md): Specified reference Java library not found: {file}
 + [XA1023](xa1023.md): Using the DX DEX Compiler is deprecated.
 + XA1024: Removed in .NET 11.
 + [XA1025](xa1025.md): The experimental 'Hybrid' value for the 'AndroidAotMode' MSBuild property is not currently compatible with the armeabi-v7a target ABI.
@@ -185,6 +187,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA3005: The detected Android NDK version is incompatible with the targeted LLVM configuration.
 + [XA3007](xa3007.md): Could not link native shared library: {library}
 + [XA3008](xa3008.md): Failed to extract debug info from '{library}'
++ [XA3009](xa3009.md): Could not package CoreCLR native debug symbols.
 
 ## XA4xxx: Code generation
 

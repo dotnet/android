@@ -47,13 +47,14 @@ namespace xamarin::android {
 		[[gnu::flatten, gnu::always_inline]]
 		static void create_xdg_directory (jstring_wrapper &home, std::string_view const& relative_path, std::string_view const& environment_variable_name) noexcept
 		{
-			const char *home_path = home.get_cstr ();
+			std::string_view home_path = home.get_string_view ();
+			abort_unless (home_path.data () != nullptr, "Application home directory must not be null");
 			char stack_buffer [Util::LocalPathBufferSize];
 			ssize_t result = Util::format_joined_path (stack_buffer, sizeof (stack_buffer), home_path, relative_path);
 			abort_unless (result >= 0, "XDG directory path is too long");
 
 			log_debugf (LOG_DEFAULT, "Creating XDG directory: %s", stack_buffer);
-			int rv = Util::create_directory (stack_buffer, Constants::DEFAULT_DIRECTORY_MODE);
+			int rv = Util::create_directory ({ stack_buffer, static_cast<size_t>(result) }, Constants::DEFAULT_DIRECTORY_MODE);
 			if (rv < 0 && errno != EEXIST) {
 				log_warnf (LOG_DEFAULT, "Failed to create XDG directory %s. %s", stack_buffer, ErrorMessage (errno).c_str ());
 			}

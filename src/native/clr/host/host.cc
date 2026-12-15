@@ -89,7 +89,7 @@ void Host::load_assembly_store_from_filesystem () noexcept
 		return;
 	}
 
-	const char *native_lib_dir = AndroidSystem::get_native_libraries_dir ();
+	std::string_view native_lib_dir = AndroidSystem::get_native_libraries_dir ();
 	char stack_buffer [Util::LocalPathBufferSize];
 	char *store_path = Util::join_paths (stack_buffer, sizeof (stack_buffer), native_lib_dir, Constants::assembly_store_file_name);
 
@@ -268,7 +268,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 	AndroidSystem::detect_embedded_dso_mode (applicationDirs);
 	AndroidSystem::set_running_in_emulator (isEmulator);
 	AndroidSystem::set_primary_override_dir (files_dir);
-	AndroidSystem::create_update_dir (AndroidSystem::get_primary_override_dir ());
+	AndroidSystem::create_update_dir (AndroidSystem::get_primary_override_dir_view ());
 	AndroidSystem::setup_environment ();
 
 	jstring_array_wrapper runtimeApks (env, runtimeApksJava);
@@ -310,7 +310,7 @@ void Host::Java_mono_android_Runtime_initInternal (
 	static char *app_context_base_directory = nullptr;
 	std::free (app_context_base_directory);
 	// A null stack buffer makes `join_paths` return a `malloc`ed result with explicit ownership.
-	app_context_base_directory = Util::join_paths (nullptr, 0uz, files_dir.get_cstr (), "/"sv);
+	app_context_base_directory = Util::join_paths (nullptr, 0uz, files_dir.get_string_view (), "/"sv);
 	CoreClrBootstrap::property_values[RUNTIME_PROPERTY_INDEX_APP_CONTEXT_BASE_DIRECTORY] = app_context_base_directory;
 
 	// Java calculated the device's current UTC offset in seconds; the blob only reserves the slot.

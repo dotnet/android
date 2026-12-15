@@ -6,7 +6,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 {
 	public abstract class ManagedTypeFinder : AnnotationParserExtension
 	{
-		#region type system abstraction
 
 		public interface IType { }
 		public interface IProperty { }
@@ -43,7 +42,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 
 		public abstract string GetParameterManagedTypeName (IMethodBase m, int index);
 
-		#endregion
 
 		List<string> errors = new List<string> ();
 
@@ -58,7 +56,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			get { return extensions; }
 		}
 
-		#region Context-sensitive members, which works only within LoadManagedMappings().
 
 		public IType GetContextManagedType (string javaTypeName)
 		{
@@ -85,7 +82,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			get { return typemap; }
 		}
 
-		#endregion
 
 		public void LoadManagedMappings (IEnumerable<AnnotatedItem> anns, IType [] types)
 		{
@@ -128,7 +124,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			}
 		}
 
-		#region JNI signature parsing
 
 		public static bool AreArgumentsEqualLax (string [] arguments1, string [] arguments2, IEnumerable<string> genericArguments)
 		{
@@ -198,7 +193,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			FromJniToFullName (s, l, next);
 		}
 
-		#endregion
 	}
 }
 

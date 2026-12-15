@@ -198,8 +198,34 @@ namespace MonoDroid.Generation
 				populate ();
 
 			iface.MayHaveManagedGenericArguments = !iface.IsAcw;
+			iface.IsFunctionalInterface = IsFunctionalInterface (t, opt);
 
 			return iface;
+		}
+
+		// The same check as class-parse: no Java base interfaces, and one abstract Java method
+		// that is not a `java.lang.Object` method or a C# property.
+		static bool IsFunctionalInterface (TypeDefinition t, CodeGenerationOptions opt)
+		{
+			if (GetRegisterAttribute (t.CustomAttributes, opt) == null)
+				return false;
+			// The internal adapter in another assembly must be able to implement it.
+			for (var type = t; type != null; type = type.DeclaringType)
+				if (!type.IsPublic && !type.IsNestedPublic)
+					return false;
+			// Every bound interface implements these; `Java.Lang.Object` implements them too.
+			if (t.Interfaces.Any (i => i.InterfaceType.FullName is not ("Android.Runtime.IJavaObject" or "Java.Interop.IJavaPeerable" or "System.IDisposable")))
+				return false;
+			var methods = t.Methods.Where (m => m.IsAbstract && !m.IsStatic && GetJavaDefaultInterfaceMethodAttribute (m.CustomAttributes) == null)
+				.Select (m => (Method: m, Register: GetRegisterAttribute (m.CustomAttributes, opt)))
+				.ToList ();
+			// A hand-written abstract member has no [Register]; the adapter cannot implement it.
+			if (methods.Any (m => m.Register == null))
+				return false;
+			methods.RemoveAll (m => m.Register.ConstructorArguments.Count > 1 &&
+				((string) m.Register.ConstructorArguments [0].Value, (string) m.Register.ConstructorArguments [1].Value) is
+					("equals", "(Ljava/lang/Object;)Z") or ("hashCode", "()I") or ("toString", "()Ljava/lang/String;"));
+			return methods.Count == 1 && !methods [0].Method.IsGetter && !methods [0].Method.IsSetter;
 		}
 
 		public static Method CreateMethod (GenBase declaringType, MethodDefinition m, CodeGenerationOptions opt)

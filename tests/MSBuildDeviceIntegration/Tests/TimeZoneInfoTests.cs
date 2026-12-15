@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
-using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 using Xamarin.ProjectTools;
@@ -59,9 +58,10 @@ namespace Xamarin.Android.Build.Tests
 				IsRelease = isRelease,
 			};
 			proj.SetRuntime (runtime);
+			proj.SetDefaultTargetDevice ();
 			proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", @"button.Text = $""TimeZoneInfo={TimeZoneInfo.Local.Id}"";
 			Console.WriteLine ($""TimeZoneInfoNative={Java.Util.TimeZone.Default.ID}"");
-			Console.WriteLine ($""TimeZoneInfoTests.TimeZoneInfo={TimeZoneInfo.Local.Id}"");
+			Console.WriteLine ($""TimeZoneInfoTests.TimeZoneInfo={TimeZoneInfo.Local.Id}; StartupId={Intent?.GetStringExtra (""startupId"")}"");
 ");
 
 			builder = CreateApkBuilder (Path.Combine ("temp", $"TimeZoneInfoTests{runtime}"));
@@ -255,15 +255,17 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.AreEqual (timeZone, deviceTz, $"The command to set the device timezone to {timeZone} failed. Current device timezone is {deviceTz}");
 			ClearAdbLogcat ();
-			Thread.Sleep (1000);
-			StartActivityAndAssert (proj);
+			string startupId = Guid.NewGuid ().ToString ("N");
+			StartActivityAndAssert (proj, new Dictionary<string, string> { ["startupId"] = startupId });
 
-			string logcatSearchString = "TimeZoneInfoTests.TimeZoneInfo=";
-			string expectedLogcatOutput = $"{logcatSearchString}{timeZone}";
+			const string logcatSearchString = "TimeZoneInfoTests.TimeZoneInfo=";
+			string startupMarker = $"; StartupId={startupId}";
+			string expectedLogcatOutput = $"{logcatSearchString}{timeZone}{startupMarker}";
 			string logLine = string.Empty;
 
 			Assert.IsTrue (MonitorAdbLogcat ((line) => {
-				if (line.Contains (logcatSearchString)) {
+				// The buffered log can still contain startup output from a previous launch.
+				if (line.Contains (logcatSearchString, StringComparison.Ordinal) && line.EndsWith (startupMarker, StringComparison.Ordinal)) {
 					logLine = line;
 					return true;
 				}

@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Multithreaded Task Migration
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: Multithreaded Task Migration
 
@@ -36,8 +48,9 @@ before you start. Example migrations: #13802 (in-memory tasks), #13587
 6. Do not change task parameters, outputs, messages, or the `.targets` files.
 
 The `Microsoft.Build.TaskAuthoring.Analyzer` reports unsafe calls in a
-marked task as build errors. Build the local SDK with `make prepare &&
-make leeroy` so all task assemblies are current, then run the task's existing
+marked task as build errors. Build the local SDK with
+`dotnet build Microsoft.Android.slnx` (after the SDK setup in Phase 4) so all
+task assemblies are current, then run the task's existing
 unit tests and `MultiThreadedMigrationTests` (in
 `src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Tasks/`).
 
@@ -61,6 +74,7 @@ LEGACY=$(grep -rlP '^\s*(public|internal)\s+(sealed\s+|partial\s+)*class\s+\w+\s
     --include='*.cs' --exclude-dir=obj --exclude-dir=bin \
     $TASK_DIRS 2>/dev/null \
   | xargs -r grep -L 'MSBuildMultiThreadableTask' \
+  | skip_open_pr_files \
   | sort)
 
 if [ -z "$LEGACY" ]; then

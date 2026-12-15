@@ -51,7 +51,7 @@ namespace Xamarin.Android.Build.Tests
 
 			using var builder = CreateDllBuilder ();
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
-			Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("__KotlinFunInterfaces__.cs") && line.Contains ("warning CS0618")),
+			Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("__FunctionalInterfaces__.cs") && line.Contains ("warning CS0618")),
 				"The adapter must not add obsolete type warnings.");
 		}
 	}

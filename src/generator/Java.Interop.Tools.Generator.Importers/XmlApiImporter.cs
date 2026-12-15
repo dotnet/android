@@ -295,6 +295,10 @@ namespace MonoDroid.Generation
 				foreach (var m in skip.Split (new char [] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
 					support.SkippedInvokerMethods.Add (m);
 
+			if (elem.Attribute ("noWarn")?.Value is string noWarn)
+				foreach (var code in noWarn.Split (new char [] { ';', ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+					support.NoWarn.Add (code);
+
 			if (support.IsDeprecated) {
 				support.DeprecatedComment = elem.XGetAttribute ("deprecated");
 
@@ -361,7 +365,8 @@ namespace MonoDroid.Generation
 		{
 			var iface = new InterfaceGen (CreateGenBaseSupport (pkg, elem, options, true, packageElementCount)) {
 				ArgsType = elem.XGetAttribute ("argsType"),
-				IsKotlinFunInterface = elem.XGetAttribute ("kotlin-fun-interface") == "true",
+				// Metadata can add a base interface; the adapter implements only the one method.
+				IsFunctionalInterface = elem.XGetAttribute ("functional-interface") == "true" && !elem.Elements ("implements").Any (),
 				HasManagedName = elem.Attribute ("managedName") != null,
 				NoAlternatives = elem.XGetAttribute ("no-alternatives") == "true",
 				// Only use an explicitly set XML attribute
@@ -428,6 +433,7 @@ namespace MonoDroid.Generation
 				KotlinInlineClassReturnNullable = elem.XGetAttribute ("kotlin-inline-class-return-nullable") == "true",
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
+				KotlinChannelElementType = elem.Attribute ("kotlin-channel-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
 				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,

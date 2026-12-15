@@ -2077,7 +2077,7 @@ namespace Xamarin.Java.Interop
 			new JniFunction {
 				DeclaringType = StringOperationsCategory,
 				Name          = "GetStringRegion",
-				Visibility    = "private",
+				Visibility    = "internal",
 				Prototype     = "void        (*GetStringRegion)(JNIEnv*, jstring, jsize, jsize, jchar*);",
 				ReturnType    = "void",
 				Parameters    = new ParamInfo [] {new ParamInfo ("jstring", "stringInstance"), new ParamInfo ("jsize", "start"), new ParamInfo ("jsize", "length"), new ParamInfo ("jchar*", "buffer")},
