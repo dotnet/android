@@ -22,9 +22,10 @@ namespace Xamarin.Android.Build.Tests
 		string GradleTestProjectDir = string.Empty;
 
 		[TestMethod]
-		[DataRow (false)]
-		[DataRow (true)]
-		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate)
+		[DataRow (false, false)]
+		[DataRow (true, false)]
+		[DataRow (true, true)]
+		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate, bool divergent)
 		{
 			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
 			module.BuildGradleFileContent = $$"""
@@ -38,11 +39,21 @@ namespace Xamarin.Android.Build.Tests
 				        create("paid") { dimension = "edition" }
 				    }
 				}
+				val sharedDependencies = configurations.create("sharedDependencies")
+				configurations.getByName("releaseApi").extendsFrom(sharedDependencies)
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
 				    implementation("example:dependency:1.0:extra")
-				    {{(aggregate ? "" : """add("paidImplementation", "example:dependency:2.0")""")}}
+				    add("sharedDependencies", "example:shared:1.0")
+				    val renamed = create("example:renamed:1.0") as org.gradle.api.artifacts.ExternalModuleDependency
+				    renamed.artifact { name = "alternate"; type = "jar"; classifier = "extra" }
+				    add("releaseApi", renamed)
+				    add("releaseApi", "example:capability:1.0") {
+				        capabilities { requireCapability("example:capability-test-fixtures") }
+				    }
+				    {{(!aggregate || divergent ? """add("paidImplementation", "example:dependency:2.0")""" : "")}}
 				}
+				afterEvaluate { dependencies.add("releaseApi", "example:late:1.0") }
 				""";
 			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
 				AgpVersion = "9.5.1",
@@ -54,16 +65,67 @@ namespace Xamarin.Android.Build.Tests
 			File.WriteAllText (settings, File.ReadAllText (settings).Replace (
 				"dependencyResolutionManagement {", """
 				dependencyResolutionManagement {
-				    repositories { maven { url = uri("repo"); content { includeGroup("example") } } }
+				    repositories {
+				        maven {
+				            url = uri("repo")
+				            content { includeGroup("example") }
+				            metadataSources { gradleMetadata(); mavenPom() }
+				        }
+				    }
 				""", StringComparison.Ordinal));
-			string repository = Path.Combine (GradleTestProjectDir, "repo", "example", "dependency", "1.0");
-			Directory.CreateDirectory (repository);
-			File.WriteAllText (Path.Combine (repository, "dependency-1.0.pom"), """
-				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>dependency</artifactId><version>1.0</version></project>
-				""");
-			foreach (string name in new [] { "dependency-1.0.jar", "dependency-1.0-extra.jar" }) {
-				using var jar = ZipFile.Open (Path.Combine (repository, name), ZipArchiveMode.Create);
+			void CreateMavenModule (string name, string version, params string[] artifacts)
+			{
+				string repository = Path.Combine (GradleTestProjectDir, "repo", "example", name, version);
+				Directory.CreateDirectory (repository);
+				File.WriteAllText (Path.Combine (repository, $"{name}-{version}.pom"),
+					$"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>{name}</artifactId><version>{version}</version></project>");
+				foreach (string artifact in artifacts) {
+					using var jar = ZipFile.Open (Path.Combine (repository, artifact), ZipArchiveMode.Create);
+				}
 			}
+			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar", "dependency-1.0-extra.jar");
+			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar", "dependency-2.0-extra.jar");
+			CreateMavenModule ("shared", "1.0", "shared-1.0.jar");
+			CreateMavenModule ("late", "1.0", "late-1.0.jar");
+			CreateMavenModule ("renamed", "1.0", "alternate-1.0-extra.jar");
+			string capabilityRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "capability", "1.0");
+			CreateMavenModule ("capability", "1.0", "capability-1.0.jar", "capability-1.0-test-fixtures.jar");
+			File.WriteAllText (Path.Combine (capabilityRepository, "capability-1.0.pom"), """
+				<!-- do_not_remove: published-with-gradle-metadata -->
+				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>capability</artifactId><version>1.0</version></project>
+				""");
+			File.WriteAllText (Path.Combine (capabilityRepository, "capability-1.0.module"), $$"""
+				{
+				  "formatVersion": "1.1",
+				  "component": { "group": "example", "module": "capability", "version": "1.0" },
+				  "variants": [
+				    {
+				      "name": "apiElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
+				      "capabilities": [{ "group": "example", "name": "capability", "version": "1.0" }],
+				      "files": [{ "name": "capability-1.0.jar", "url": "capability-1.0.jar" }]
+				    },
+				    {
+				      "name": "runtimeElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
+				      "capabilities": [{ "group": "example", "name": "capability", "version": "1.0" }],
+				      "files": [{ "name": "capability-1.0.jar", "url": "capability-1.0.jar" }]
+				    },
+				    {
+				      "name": "testFixturesApiElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
+				      "capabilities": [{ "group": "example", "name": "capability-test-fixtures", "version": "1.0" }],
+				      "files": [{ "name": "capability-1.0-test-fixtures.jar", "url": "capability-1.0-test-fixtures.jar" }]
+				    },
+				    {
+				      "name": "testFixturesRuntimeElements",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
+				      "capabilities": [{ "group": "example", "name": "capability-test-fixtures", "version": "1.0" }],
+				      "files": [{ "name": "capability-1.0-test-fixtures.jar", "url": "capability-1.0-test-fixtures.jar" }]
+				    }
+				  ]
+				}
+				""");
 
 			string jdk = AndroidSdkResolver.GetJavaSdkPath ();
 			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
@@ -77,6 +139,12 @@ namespace Xamarin.Android.Build.Tests
 					["JAVA_HOME"] = jdk,
 					["RUNNINGONCI"] = "true",
 				});
+			if (divergent) {
+				Assert.AreNotEqual (0, result.code, result.stdOutput + result.stdError);
+				Assert.Contains ("Select a single Android variant", result.stdOutput + result.stdError);
+				Assert.IsFalse (File.Exists (manifest));
+				return;
+			}
 			Assert.AreEqual (0, result.code, result.stdOutput + result.stdError);
 			Assert.IsTrue (File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-demo-release.aar")));
 			Assert.AreEqual (aggregate, File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-paid-release.aar")));
@@ -85,9 +153,14 @@ namespace Xamarin.Android.Build.Tests
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
-			Assert.HasCount (2, dependencies);
+			Assert.HasCount (6, dependencies);
 			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
 			Assert.IsFalse (dependencies ["example:dependency:1.0:extra"], "The implementation-only classifier must not be bound.");
+			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
+			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
+			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
+			Assert.IsTrue (dependencies ["example:renamed:1.0:extra"], "Use the resolved classifier when artifact names differ from the module.");
+			Assert.IsTrue (dependencies ["example:capability:1.0:test-fixtures"], "Bind the artifact selected by an API capability.");
 		}
 
 		[TestMethod]
