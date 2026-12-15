@@ -2108,7 +2108,8 @@ to these types and members (see the example above).
   * C# code that uses the API gets an error with the ID. To opt in, add the ID
     to `<NoWarn/>` or use `#pragma warning disable <ID>`.
   * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
-    that the binding uses, so that the binding itself compiles.
+    from the binding and its referenced assemblies. These directives do not
+    suppress diagnostics in handwritten C# code.
 
 `class-parse` finds the markers in the input `.jar` files and in the
 `--reference` `.jar` files. For example, a binding of a library that uses
