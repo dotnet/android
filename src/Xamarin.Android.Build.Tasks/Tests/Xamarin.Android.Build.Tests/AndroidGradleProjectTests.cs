@@ -697,15 +697,23 @@ namespace Xamarin.Android.Build.Tests
 				dependencies {
 				    implementation(project(":TestLibModule"))
 				}
-				""");
-			File.AppendAllText (Path.Combine (libraryModule.ModuleDirectory, "build.gradle.kts"), """
 
-				gradle.projectsEvaluated {
-				    val releaseCompileClasspath = configurations.getByName("releaseCompileClasspath")
-				    check(releaseCompileClasspath.dependencies.none { it.group == "androidx.collection" }) {
-				        "An application build must not inject NuGet dependencies into its library projects"
+				val verifyNuGetDefaults = tasks.register("verifyNuGetDefaults") {
+				    notCompatibleWithConfigurationCache("The test resolves another project's compile classpath")
+				    doLast {
+				        val libraryCompileClasspath = project(":TestLibModule")
+				            .configurations.getByName("releaseCompileClasspath")
+				        val collectionArtifacts = libraryCompileClasspath.resolvedConfiguration.resolvedArtifacts
+				            .filter {
+				                it.moduleVersion.id.group == "androidx.collection" &&
+				                    it.moduleVersion.id.version == "1.5.0"
+				            }
+				        check(collectionArtifacts.isEmpty()) {
+				            "An application build must not inject NuGet dependencies into its library projects: $collectionArtifacts"
+				        }
 				    }
 				}
+				tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn(verifyNuGetDefaults) }
 				""");
 			Assert.IsTrue (File.Exists (Path.Combine (GradleTestProjectDir, TestEnvironment.IsWindows ? "gradlew.bat" : "gradlew")));
 			var moduleName = gradleProject.Modules.First ().Name;
