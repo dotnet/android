@@ -38,7 +38,7 @@ steps:
   parameters:
     configuration: $(XA.Build.Configuration)
 
-# Build Xamarin.Android and configure local workloads to test improved local build loop
+# Build Xamarin.Android, then configure the worktree-local workload for the smoke tests.
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
     project: Microsoft.Android.slnx
@@ -49,6 +49,13 @@ steps:
     continueOnError: false
     env:
       AndroidSdkInstallEmulator: false
+
+- pwsh: >-
+    dotnetup dotnet build Microsoft.Android.slnx
+    -c $(XA.Build.Configuration) -t:Build -p:RunningOnCI=false
+    -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\configure-local-workload.binlog
+  displayName: Configure local workload for smoke tests
+  workingDirectory: $(System.DefaultWorkingDirectory)
 
 - template: /build-tools/automation/yaml-templates/log-disk-space.yaml
 
@@ -94,13 +101,6 @@ steps:
     testResultsFormat: VSTest
     testResultsFiles: "$(Agent.TempDirectory)/microsoft-android-build-tasks-tests/*.trx"
     testRunTitle: Microsoft.Android.Build.Tasks.Tests
-
-- pwsh: >-
-    dotnetup dotnet build Microsoft.Android.slnx
-    -c $(XA.Build.Configuration) -t:Build -p:RunningOnCI=false
-    -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\configure-local-workload.binlog
-  displayName: Configure local workload for dotnet-local smoke tests
-  workingDirectory: $(System.DefaultWorkingDirectory)
 
 - task: BatchScript@1
   displayName: Test dotnet-local.cmd - create template

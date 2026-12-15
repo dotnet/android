@@ -149,18 +149,7 @@ stages:
 
     - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 
-    - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
-      parameters:
-        project: src/openjdk/openjdk.csproj
-        arguments: -c Debug -bl:$(Build.ArtifactStagingDirectory)/openjdk.binlog
-        displayName: Install repository OpenJDK
-        continueOnError: false
-
-    - template: /build-tools/automation/yaml-templates/setup-jdk-variables.yaml
-      parameters:
-        jdkMajorVersion: $(LatestJavaSdkMajorVersion)
-        useAgentJdkPath: false
-
+    # Keep the agent JDK: an android-toolchain JDK takes precedence over PATH in discovery tests.
     - pwsh: |
         foreach ($project in @(
           'src/Xamarin.Android.Tools.AndroidSdk/Xamarin.Android.Tools.AndroidSdk.csproj',
