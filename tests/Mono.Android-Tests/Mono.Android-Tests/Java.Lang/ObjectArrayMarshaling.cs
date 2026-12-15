@@ -142,10 +142,6 @@ namespace Java.LangTests {
 				? () => array.ToArray<Java.Lang.String> ()
 				: () => array.ToArray<string> ();
 			Assert.ThrowsExactly<InvalidCastException> (convert);
-			int localReferences = Java.Interop.Runtime.LocalReferenceCount;
-			for (int i = 0; i < 4; i++)
-				Assert.ThrowsExactly<InvalidCastException> (convert);
-			Assert.AreEqual (localReferences, Java.Interop.Runtime.LocalReferenceCount);
 		}
 
 		[TestMethod]

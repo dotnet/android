@@ -21,7 +21,8 @@ Guidance for test code. The repo-specific conventions (e.g., `BaseTest`,
 | **Expected codegen output tests** | Generator tests that compare against expected output files should be updated when the expected format changes. Stale expected-output files cause spurious test failures that mask real regressions. |
 | **Test nested Java/JNI names at boundaries** | Name-conversion tests must include a `$` nested type and assert the final manifest, map, rule, or generated-source output—not only the helper. |
 | **Retain temporary peers in JNI tests** | Don't chain `.Class.Handle` on temporaries (e.g., `peer.Class.Handle`): on CoreCLR/NativeAOT, `JavaMarshalGCBridge` deletes grefs of unreachable peers (even `java.lang.Class`), causing CheckJNI aborts. Reuse `using var klass = peer.Class;` (or `GC.KeepAlive`). |
-| **No GC-timing tests for `GC.KeepAlive` fixes** | Don't require or add `GC.Collect ()`, `WeakReference.IsAlive`, or GC stress tests — JIT liveness and GC timing aren't deterministic and make tests flaky. Use deterministic coverage only where it catches a real regression: codegen expected-output assertions, `JniEnvironment.LocalReferenceCount` leak checks, or targeted functional tests. |
+| **No GC-timing tests for `GC.KeepAlive` fixes** | Don't require or add `GC.Collect ()`, `WeakReference.IsAlive`, or GC stress tests — JIT liveness and GC timing aren't deterministic and make tests flaky. Use deterministic coverage only where it catches a real regression: codegen expected-output assertions or targeted functional tests. |
+| **No leak-detection tests** | Flag new tests that detect memory or JNI reference leaks: JNI reference-count assertions (`LocalReferenceCount`, `GlobalReferenceCount`), `WeakReference`/collectibility checks, or loops sized to overflow a reference table. They are local diagnostics, not committed tests; don't request them in reviews. Accept them only when the PR author says the developer explicitly asked for one. |
 
 ---
 
