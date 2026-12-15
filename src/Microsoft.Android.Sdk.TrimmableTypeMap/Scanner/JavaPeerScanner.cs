@@ -230,22 +230,12 @@ public sealed class JavaPeerScanner : IDisposable
 
 	public List<JavaPeerInfo> Scan (IEnumerable<AssemblyInput> assemblies)
 	{
+		var implementations = new List<(AssemblyIndex Left, AssemblyIndex Right)> ();
 		foreach (var assembly in assemblies) {
 			var index = AssemblyIndex.Create (assembly.Reader, assembly.Name, assembly.Path);
 			if (assemblyCache.TryGetValue (index.AssemblyName, out var existingIndex)) {
 				if (!existingIndex.IsReferenceAssembly && !index.IsReferenceAssembly) {
-					if (!HasEquivalentCallbackMetadata (existingIndex, index)) {
-						if (logger is not null) {
-							logger.LogRidSpecificCallbackMetadataMismatchError (
-								index.AssemblyName,
-								existingIndex.AssemblyPath,
-								index.AssemblyPath);
-							return [];
-						}
-						throw new InvalidOperationException (
-							$"Assembly '{index.AssemblyName}' has different Java peer callback metadata across runtime-specific implementations " +
-							$"'{existingIndex.AssemblyPath}' and '{index.AssemblyPath}'. A shared trimmable typemap requires equivalent callback metadata for every RuntimeIdentifier.");
-					}
+					implementations.Add ((existingIndex, index));
 					continue;
 				}
 				if (!existingIndex.IsReferenceAssembly && index.IsReferenceAssembly) {
@@ -254,6 +244,22 @@ public sealed class JavaPeerScanner : IDisposable
 			}
 			assemblyCache [index.AssemblyName] = index;
 			resolvabilityCache [index.AssemblyName] = new ResolvabilityResult? [index.Reader.TypeDefinitions.Count + 1];
+		}
+
+		if (implementations.Count > 0) {
+			// Resolve peer inheritance and qualified connector owners only after every assembly is indexed.
+			var callbackTypes = CollectCallbackTypes (assemblyCache.Values.Concat (implementations.Select (p => p.Right)));
+			foreach (var (left, right) in implementations) {
+				if (HasEquivalentCallbackMetadata (left, right, callbackTypes))
+					continue;
+				if (logger is not null) {
+					logger.LogRidSpecificCallbackMetadataMismatchError (right.AssemblyName, left.AssemblyPath, right.AssemblyPath);
+					return [];
+				}
+				throw new InvalidOperationException (
+					$"Assembly '{right.AssemblyName}' has different Java peer callback metadata across runtime-specific implementations " +
+					$"'{left.AssemblyPath}' and '{right.AssemblyPath}'. A shared trimmable typemap requires equivalent callback metadata for every RuntimeIdentifier.");
+			}
 		}
 
 		// Key by (managedTypeName, assemblyName) to avoid collisions when two assemblies
@@ -267,13 +273,49 @@ public sealed class JavaPeerScanner : IDisposable
 		return new List<JavaPeerInfo> (resultsByQualifiedName.Values);
 	}
 
-	static bool HasEquivalentCallbackMetadata (AssemblyIndex left, AssemblyIndex right)
+	HashSet<(string Assembly, string Type)> CollectCallbackTypes (IEnumerable<AssemblyIndex> indices)
 	{
+		var types = new HashSet<(string Assembly, string Type)> ();
+		foreach (var index in indices) {
+			if (!index.HasJavaInteropMetadata)
+				continue;
+			foreach (var typeHandle in index.Reader.TypeDefinitions) {
+				var type = index.Reader.GetTypeDefinition (typeHandle);
+				if (index.RegisterInfoByType.ContainsKey (typeHandle) ||
+				    index.AttributesByType.TryGetValue (typeHandle, out var attributes) && attributes.IsComponentAttribute ||
+				    ExtendsJavaPeer (typeHandle, type, index))
+					types.Add ((index.MetadataAssemblyName, index.GetTypeFullName (typeHandle)));
+				foreach (var method in type.GetMethods ())
+					AddRegistrations (index.Reader.GetMethodDefinition (method).GetCustomAttributes ());
+				foreach (var property in type.GetProperties ())
+					AddRegistrations (index.Reader.GetPropertyDefinition (property).GetCustomAttributes ());
+
+				void AddRegistrations (CustomAttributeHandleCollection attributes)
+				{
+					foreach (var handle in attributes) {
+						var attribute = index.Reader.GetCustomAttribute (handle);
+						if (!AssemblyIndex.IsCustomAttributeMatch (attribute, index.Reader, "Android.Runtime", "RegisterAttribute"))
+							continue;
+						types.Add ((index.MetadataAssemblyName, index.GetTypeFullName (typeHandle)));
+						var registration = index.ParseRegisterAttribute (attribute);
+						var owner = GetNativeCallbackDeclaringType (index.GetTypeRef (typeHandle, rawTypeKind: 0), registration.Connector);
+						types.Add ((owner.AssemblyName, owner.ManagedTypeName));
+					}
+				}
+			}
+		}
+		return types;
+	}
+
+	static bool HasEquivalentCallbackMetadata (AssemblyIndex left, AssemblyIndex right, IReadOnlySet<(string Assembly, string Type)> callbackTypes)
+	{
+		var leftMetadata = left.GetCallbackMetadata (callbackTypes);
+		var rightMetadata = right.GetCallbackMetadata (callbackTypes);
+		if (leftMetadata.Count == 0 && rightMetadata.Count == 0)
+			return true;
 		if (left.CallbackFormatVersion != right.CallbackFormatVersion) {
 			return false;
 		}
-		var leftMetadata = left.GetCallbackMetadata ();
-		var rightMetadata = right.GetCallbackMetadata ();
 		if (leftMetadata.Count != rightMetadata.Count) {
 			return false;
 		}
@@ -2562,7 +2604,7 @@ public sealed class JavaPeerScanner : IDisposable
 		assemblyCache.Clear ();
 	}
 
-	readonly Dictionary<(string AssemblyName, int TypeRow), bool> extendsJavaPeerCache = new ();
+	readonly Dictionary<(AssemblyIndex Index, int TypeRow), bool> extendsJavaPeerCache = new ();
 
 	const string IJavaObjectFullName = "Android.Runtime.IJavaObject";
 
@@ -2675,7 +2717,7 @@ public sealed class JavaPeerScanner : IDisposable
 	/// </summary>
 	bool ExtendsJavaPeer (TypeDefinitionHandle typeHandle, TypeDefinition typeDef, AssemblyIndex index)
 	{
-		var key = (index.AssemblyName, MetadataTokens.GetRowNumber (typeHandle));
+		var key = (index, MetadataTokens.GetRowNumber (typeHandle));
 
 		if (extendsJavaPeerCache.TryGetValue (key, out var cached)) {
 			return cached;

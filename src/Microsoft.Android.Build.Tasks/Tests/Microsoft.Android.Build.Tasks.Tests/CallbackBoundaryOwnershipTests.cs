@@ -18,8 +18,14 @@ public class CallbackBoundaryOwnershipTests
 	[TestMethod]
 	[DataRow ("raw", false)]
 	[DataRow ("helper", true)]
+	[DataRow ("helper-debug", true)]
+	[DataRow ("helper-debug-wrong-local", false)]
+	[DataRow ("helper-debug-escape", false)]
 	[DataRow ("typed", true)]
 	[DataRow ("inline", true)]
+	[DataRow ("inline-debug", true)]
+	[DataRow ("inline-debug-wrong-guard", false)]
+	[DataRow ("inline-debug-wrong-return", false)]
 	[DataRow ("inline-guard-nop", true)]
 	[DataRow ("missing-attribute", false)]
 	[DataRow ("fake-attribute", false)]
@@ -50,7 +56,7 @@ public class CallbackBoundaryOwnershipTests
 	[DataRow ("reference-stub", false)]
 	public void RecognizesOnlyCompleteTrustedBoundaries (string shape, bool protectedCallback)
 	{
-		using var stream = CreateFixture (shape);
+		using var stream = CreateFixture (shape, shape.StartsWith ("helper-debug", StringComparison.Ordinal) ? "System.Int32" : "System.Void");
 		using var pe = new PEReader (stream);
 		var index = AssemblyIndex.Create (pe, "BoundaryFixture");
 		var result = index.ClassifyCallback (FindCallback (index));
@@ -67,12 +73,50 @@ public class CallbackBoundaryOwnershipTests
 	[DataRow ("System.Int64", "J")]
 	[DataRow ("System.Single", "F")]
 	[DataRow ("System.Double", "D")]
+	[DataRow ("System.Void", "V")]
 	public void InlineReturnDefaultsAreRecognized (string type, string jniReturn)
 	{
-		using var stream = CreateFixture ("inline", type);
+		foreach (string shape in new [] { "inline", "inline-debug" }) {
+			using var stream = CreateFixture (shape, type);
+			using var pe = new PEReader (stream);
+			var index = AssemblyIndex.Create (pe, "BoundaryFixture");
+			Assert.IsTrue (index.ClassifyCallback (FindCallback (index)).IsProtected, $"{shape}: {type}");
+		}
+	}
+
+	[TestMethod]
+	[DataRow ("System.Int32")]
+	[DataRow ("System.IntPtr")]
+	[DataRow ("System.Boolean")]
+	[DataRow ("System.Char")]
+	[DataRow ("System.Double")]
+	public void BlockBodiedHelperReturnIsRecognized (string type)
+	{
+		using var stream = CreateFixture ("helper-debug", type);
 		using var pe = new PEReader (stream);
 		var index = AssemblyIndex.Create (pe, "BoundaryFixture");
-		Assert.IsTrue (index.ClassifyCallback (FindCallback (index)).IsProtected);
+		Assert.AreEqual (CallbackBoundaryKind.ProtectedHelper, index.ClassifyCallback (FindCallback (index)).Kind);
+	}
+
+	[TestMethod]
+	[DataRow ("missing-attribute")]
+	[DataRow ("fake-attribute")]
+	[DataRow ("narrow-catch")]
+	[DataRow ("wrong-transition")]
+	[DataRow ("mutated-runtime")]
+	[DataRow ("mutated-transition")]
+	[DataRow ("conditional-escape")]
+	[DataRow ("extra-finally")]
+	[DataRow ("before-inline")]
+	[DataRow ("after-inline")]
+	[DataRow ("missing-finally")]
+	[DataRow ("missing-notify")]
+	public void UnoptimizedLoweringDoesNotWeakenBoundaryProof (string shape)
+	{
+		using var stream = CreateFixture (shape, "System.Int32", unoptimized: true);
+		using var pe = new PEReader (stream);
+		var index = AssemblyIndex.Create (pe, "BoundaryFixture");
+		Assert.IsFalse (index.ClassifyCallback (FindCallback (index)).IsProtected, shape);
 	}
 
 	[TestMethod]
@@ -87,15 +131,21 @@ public class CallbackBoundaryOwnershipTests
 	[TestMethod]
 	[DataRow ("helper", false)]
 	[DataRow ("inline", false)]
+	[DataRow ("inline-debug", false)]
+	[DataRow ("helper-debug", false)]
 	[DataRow ("raw", true)]
 	[DataRow ("missing-attribute", true)]
 	[DataRow ("reference-stub", true)]
 	public void EmittedForwarderUsesClassifiedOwnership (string shape, bool safeInvoke)
 	{
-		using var fixture = CreateFixture (shape);
+		using var fixture = CreateFixture (shape, shape == "helper-debug" ? "System.Int32" : "System.Void");
 		using var pe = new PEReader (fixture);
 		var index = AssemblyIndex.Create (pe, "BoundaryFixture");
 		var peer = CreatePeer (index.ClassifyCallback (FindCallback (index)));
+		if (shape == "helper-debug")
+			peer = peer with { MarshalMethods = [peer.MarshalMethods.Single () with {
+				JniSignature = "()I", NativeCallbackReturnTypeName = "System.Int32",
+			}] };
 		var generator = new TypeMapAssemblyGenerator (new Version (11, 0));
 		using var output = new MemoryStream ();
 		generator.Generate ([peer], output, "_BoundaryFixture.TypeMap");
@@ -142,6 +192,34 @@ public class CallbackBoundaryOwnershipTests
 		Assert.AreEqual (3, pointer.Parameters.Count);
 		Assert.AreEqual ("!!0", pointer.Parameters [2].ParameterType.FullName);
 		Assert.AreEqual ("!!1", pointer.ReturnType.FullName);
+	}
+
+	[TestMethod]
+	[DataRow (true, false)]
+	[DataRow (true, true)]
+	[DataRow (false, false)]
+	[DataRow (false, true)]
+	public void SafeInvokeMetadataIsSharedBySignature (bool isVoid, bool hasParameter)
+	{
+		var methods = Enumerable.Range (0, 4).Select (i => {
+			string type = i % 2 == 0 ? "System.Int32" : "System.Double";
+			string jniType = i % 2 == 0 ? "I" : "D";
+			return CreateMethod (CallbackBoundary.Unavailable) with {
+				JniName = $"invoke{i}", NativeCallbackName = $"n_Invoke{i}",
+				JniSignature = $"({(hasParameter ? jniType : "")}){(isVoid ? "V" : jniType)}",
+				NativeCallbackParameterTypeNames = hasParameter ? [type] : [],
+				NativeCallbackReturnTypeName = isVoid ? "System.Void" : type,
+			};
+		}).ToArray ();
+		using var stream = Emit (CreatePeer (CallbackBoundary.Unavailable) with { MarshalMethods = methods });
+		using var assembly = AssemblyDefinition.ReadAssembly (stream);
+		var module = assembly.MainModule;
+		Assert.AreEqual (1, module.GetTypeReferences ().Count (t => t.FullName == "Java.Interop.JniMarshal"));
+		Assert.AreEqual (1, module.GetMemberReferences ().Count (m => m.Name is "SafeInvokeAction" or "SafeInvokeFunc"));
+		var helpers = module.Types.SelectMany (t => t.Methods).Where (m => m.HasBody).SelectMany (Calls)
+			.Where (m => m.Name is "SafeInvokeAction" or "SafeInvokeFunc").ToArray ();
+		Assert.AreEqual (4, helpers.Length);
+		Assert.AreEqual (isVoid && !hasParameter ? 1 : 2, helpers.Select (m => m.MetadataToken).Distinct ().Count ());
 	}
 
 	[TestMethod]
@@ -230,8 +308,104 @@ public class CallbackBoundaryOwnershipTests
 		using var inline = CreateFixture ("inline");
 		using var left = new PEReader (helper);
 		using var right = new PEReader (inline);
-		Assert.AreSequenceEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata ().ToArray (),
-			AssemblyIndex.Create (right, "BoundaryFixture").GetCallbackMetadata ().ToArray ());
+		var types = new HashSet<(string Assembly, string Type)> { ("BoundaryFixture", "Test.BoundaryFixture") };
+		Assert.AreSequenceEqual (AssemblyIndex.Create (left, "BoundaryFixture").GetCallbackMetadata (types).ToArray (),
+			AssemblyIndex.Create (right, "BoundaryFixture").GetCallbackMetadata (types).ToArray ());
+	}
+
+	[TestMethod]
+	[DataRow (true)]
+	[DataRow (false)]
+	public void RidSpecificQualifiedConnectorOwnershipMismatchIsRejected (bool connectorFirst)
+	{
+		MemoryStream CallbackHost (string shape)
+		{
+			using var input = CreateFixture (shape);
+			using var assembly = AssemblyDefinition.ReadAssembly (input);
+			assembly.Name.Name = "CallbackHost";
+			var owner = assembly.MainModule.Types.Single (t => t.Name == "BoundaryFixture");
+			owner.CustomAttributes.Clear ();
+			owner.Methods.Single (m => m.Name == "Invoke").CustomAttributes.Clear ();
+			var output = new MemoryStream ();
+			assembly.Write (output);
+			output.Position = 0;
+			return output;
+		}
+		using var registrationInput = CreateFixture ("raw");
+		using var registration = AssemblyDefinition.ReadAssembly (registrationInput);
+		var peer = registration.MainModule.Types.Single (t => t.Name == "BoundaryFixture");
+		var attribute = peer.Methods.Single (m => m.Name == "Invoke").CustomAttributes.Single ();
+		attribute.ConstructorArguments [2] = new CustomAttributeArgument (registration.MainModule.TypeSystem.String,
+			"GetInvokeHandler:Test.BoundaryFixture, CallbackHost");
+		using var registrationStream = new MemoryStream ();
+		registration.Write (registrationStream);
+		registrationStream.Position = 0;
+		using var registrationReader = new PEReader (registrationStream);
+		using var raw = CallbackHost ("raw");
+		using var inline = CallbackHost ("inline");
+		using var left = new PEReader (raw);
+		using var right = new PEReader (inline);
+		using var scanner = new JavaPeerScanner ();
+		var inputs = new [] {
+			new AssemblyInput ("BoundaryFixture", "/BoundaryFixture.dll", registrationReader),
+			new AssemblyInput ("CallbackHost", "/arm64/CallbackHost.dll", left),
+			new AssemblyInput ("CallbackHost", "/x64/CallbackHost.dll", right),
+		};
+		Assert.ThrowsExactly<InvalidOperationException> (() => scanner.Scan (connectorFirst ? inputs : inputs.Reverse ()));
+	}
+
+	[TestMethod]
+	[DataRow ("no-java-references")]
+	[DataRow ("java-references-only")]
+	[DataRow ("unrelated-type")]
+	[DataRow ("instance")]
+	[DataRow ("wrong-signature")]
+	[DataRow ("non-jni-uco")]
+	public void RidSpecificNonJavaCallbacksAreIgnored (string shape)
+	{
+		using var original = CreateFixture ("raw");
+		using var modified = AssemblyDefinition.ReadAssembly (original);
+		var module = modified.MainModule;
+		var peer = module.Types.Single (t => t.Name == "BoundaryFixture");
+		if (shape is "no-java-references" or "java-references-only") {
+			peer.CustomAttributes.Clear ();
+			foreach (var method in peer.Methods)
+				method.CustomAttributes.Clear ();
+			if (shape == "no-java-references")
+				peer.Methods.Remove (peer.Methods.Single (m => m.Name == ".ctor"));
+			if (shape == "no-java-references")
+				foreach (var reference in module.AssemblyReferences.Where (r => r.Name is "Mono.Android" or "Java.Interop").ToArray ())
+					module.AssemblyReferences.Remove (reference);
+		}
+		using var leftStream = new MemoryStream ();
+		modified.Write (leftStream);
+		leftStream.Position = 0;
+		var owner = peer;
+		if (shape == "unrelated-type") {
+			owner = new TypeDefinition ("Test", "NativeHost", TypeAttributes.Public, module.TypeSystem.Object);
+			module.Types.Add (owner);
+		}
+		var native = new MethodDefinition (shape == "non-jni-uco" ? "NativeInvoke" : "n_Platform",
+			MethodAttributes.Public | (shape == "instance" ? 0 : MethodAttributes.Static), module.TypeSystem.Void);
+		if (shape != "wrong-signature") {
+			native.Parameters.Add (new ParameterDefinition (module.TypeSystem.IntPtr));
+			native.Parameters.Add (new ParameterDefinition (module.TypeSystem.IntPtr));
+		}
+		native.CustomAttributes.Add (new CustomAttribute (module.ImportReference (
+			typeof (System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute).GetConstructor (Type.EmptyTypes)
+				?? throw new InvalidOperationException ("Missing UCO attribute constructor."))));
+		native.Body.GetILProcessor ().Emit (OpCodes.Ret);
+		owner.Methods.Add (native);
+		using var rightStream = new MemoryStream ();
+		modified.Write (rightStream);
+		rightStream.Position = 0;
+		using var left = new PEReader (leftStream);
+		using var right = new PEReader (rightStream);
+		using var scanner = new JavaPeerScanner ();
+		scanner.Scan ([
+			new AssemblyInput ("BoundaryFixture", "/arm64/BoundaryFixture.dll", left),
+			new AssemblyInput ("BoundaryFixture", "/x64/BoundaryFixture.dll", right),
+		]);
 	}
 
 	[TestMethod]
@@ -322,7 +496,7 @@ public class CallbackBoundaryOwnershipTests
 		NativeCallbackBoundary = boundary,
 	};
 
-	internal static MemoryStream CreateFixture (string shape, string returnType = "System.Void")
+	internal static MemoryStream CreateFixture (string shape, string returnType = "System.Void", bool unoptimized = false)
 	{
 		using var assembly = AssemblyDefinition.CreateAssembly (new AssemblyNameDefinition ("BoundaryFixture", new Version (1, 0)), "BoundaryFixture", ModuleKind.Dll);
 		var module = assembly.MainModule;
@@ -378,6 +552,7 @@ public class CallbackBoundaryOwnershipTests
 		activation.Body.GetILProcessor ().Emit (OpCodes.Ret);
 		owner.Methods.Add (activation);
 		var il = callback.Body.GetILProcessor ();
+		bool debug = unoptimized || shape.Contains ("debug", StringComparison.Ordinal);
 		void Default ()
 		{
 			switch (returnType) {
@@ -407,14 +582,20 @@ public class CallbackBoundaryOwnershipTests
 			};
 			module.AssemblyReferences.Add (monoAndroid);
 			var helperOwner = typed ? Type ("Java.Interop.JniMarshalTyped", monoAndroid) : Type ("Java.Interop.JniMarshal", interop);
-			var helper = new MethodReference (typed ? "Invoke_X" : "SafeInvokeAction", module.TypeSystem.Void, helperOwner);
+			bool returnsValue = returnType != "System.Void";
+			var helper = new MethodReference (typed ? "Invoke_X" : returnsValue ? "SafeInvokeFunc" : "SafeInvokeAction", module.TypeSystem.Void, helperOwner);
+			if (returnsValue) {
+				var generic = new GenericParameter (helper);
+				helper.GenericParameters.Add (generic);
+				helper.ReturnType = generic;
+			}
 			if (shape == "wrong-helper-signature")
 				helper.Name = "SafeInvokeFunc";
 			helper.Parameters.Add (new ParameterDefinition (module.TypeSystem.IntPtr));
 			helper.Parameters.Add (new ParameterDefinition (module.TypeSystem.IntPtr));
 			if (shape == "modified-helper")
 				helper.Parameters [0].ParameterType = new RequiredModifierType (Type ("System.Runtime.CompilerServices.IsReadOnlyAttribute", runtime), module.TypeSystem.IntPtr);
-			var pointer = new FunctionPointerType { ReturnType = module.TypeSystem.Void };
+			var pointer = new FunctionPointerType { ReturnType = helper.ReturnType };
 			if (typed) {
 				var generic = new GenericParameter (helper);
 				helper.GenericParameters.Add (generic);
@@ -427,9 +608,9 @@ public class CallbackBoundaryOwnershipTests
 			}
 			helper.Parameters.Add (new ParameterDefinition (pointer));
 			MethodReference helperCall = helper;
-			if (typed) {
+			if (typed || returnsValue) {
 				var instance = new GenericInstanceMethod (helper);
-				instance.GenericArguments.Add (module.TypeSystem.Object);
+				instance.GenericArguments.Add (typed ? module.TypeSystem.Object : resultType);
 				helperCall = instance;
 			}
 			il.Emit (shape == "wrong-arguments" ? OpCodes.Ldarg_1 : OpCodes.Ldarg_0);
@@ -438,6 +619,17 @@ public class CallbackBoundaryOwnershipTests
 			il.Emit (OpCodes.Call, helperCall);
 			if (shape == "helper-after")
 				il.Emit (OpCodes.Call, target);
+			if (debug && returnsValue) {
+				callback.Body.InitLocals = true;
+				callback.Body.Variables.Add (new VariableDefinition (resultType));
+				callback.Body.Variables.Add (new VariableDefinition (resultType));
+				var load = Instruction.Create (OpCodes.Ldloc_0);
+				il.Emit (OpCodes.Stloc_0);
+				il.Emit (OpCodes.Br_S, shape == "helper-debug-escape" ? callback.Body.Instructions [0] : load);
+				il.Append (load);
+				if (shape == "helper-debug-wrong-local")
+					load.OpCode = OpCodes.Ldloc_1;
+			}
 			il.Emit (OpCodes.Ret);
 		} else {
 			var transition = Type ("Java.Interop.JniTransition", shape == "fake-transition-scope" ? runtime : interop, true);
@@ -459,6 +651,7 @@ public class CallbackBoundaryOwnershipTests
 			callback.Body.Variables.Add (new VariableDefinition (exception));
 			callback.Body.Variables.Add (new VariableDefinition (resultType == module.TypeSystem.Void ? module.TypeSystem.Int32 : resultType));
 			callback.Body.Variables.Add (new VariableDefinition (transition));
+			callback.Body.Variables.Add (new VariableDefinition (module.TypeSystem.Boolean));
 			var start = Instruction.Create (OpCodes.Ldarg_0);
 			var guardNop = Instruction.Create (OpCodes.Nop);
 			var catchStart = Instruction.Create (OpCodes.Stloc_2);
@@ -472,10 +665,21 @@ public class CallbackBoundaryOwnershipTests
 			il.Emit (OpCodes.Call, begin);
 			if (shape == "missing-guard")
 				il.Emit (OpCodes.Pop);
-			else
+			else if (debug) {
+				il.Emit (OpCodes.Ldc_I4_0);
+				il.Emit (OpCodes.Ceq);
+				il.Emit (OpCodes.Stloc_S, callback.Body.Variables [5]);
+				il.Emit (OpCodes.Ldloc_S, callback.Body.Variables [5]);
+				il.Emit (shape == "inline-debug-wrong-guard" ? OpCodes.Brtrue : OpCodes.Brfalse, start);
+			} else
 				il.Emit (OpCodes.Brtrue, shape == "inline-guard-nop" ? guardNop : start);
 			Default ();
-			il.Emit (OpCodes.Ret);
+			if (debug) {
+				if (returnType != "System.Void")
+					il.Emit (OpCodes.Stloc, callback.Body.Variables [3]);
+				il.Emit (OpCodes.Br, shape == "inline-debug-wrong-return" ? start : after);
+			} else
+				il.Emit (OpCodes.Ret);
 			if (shape == "inline-guard-nop")
 				il.Append (guardNop);
 			il.Append (start);

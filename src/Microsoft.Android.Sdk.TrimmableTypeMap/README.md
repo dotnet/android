@@ -60,8 +60,8 @@ Exception policy runs through virtual `JniRuntime.OnUserUnhandledException`.
 The Android runtime raises `UnhandledExceptionRaiser` and honors `Handled`
 before base policy records the managed exception and debugger notification;
 `EndMarshalMethod` subsequently publishes the JNI exception. Forwarders do not
-call the legacy bridge-wait or immediate exception-reporting APIs. Equivalent
-NativeAOT event policy requires the corresponding `JreRuntime` override.
+call the legacy bridge-wait or immediate exception-reporting APIs. CoreCLR and
+NativeAOT both construct `AndroidRuntime` and share that event policy.
 Historical LLVM/Cecil wrappers did not universally give all legacy callback
 bodies this modern transition/policy sequence.
 

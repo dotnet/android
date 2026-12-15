@@ -39,6 +39,18 @@ sealed class AssemblyIndex : IDisposable
 	public string MetadataAssemblyName { get; }
 	public string AssemblyPath { get; }
 	public bool IsReferenceAssembly { get; private set; }
+	internal bool HasJavaInteropMetadata {
+		get {
+			if (RegisterInfoByType.Count > 0 || AttributesByType.Count > 0)
+				return true;
+			foreach (var handle in Reader.AssemblyReferences) {
+				var reference = Reader.GetAssemblyReference (handle);
+				if (Reader.StringComparer.Equals (reference.Name, "Mono.Android") || Reader.StringComparer.Equals (reference.Name, "Java.Interop"))
+					return true;
+			}
+			return false;
+		}
+	}
 	internal TypeRefSignatureTypeProvider TypeRefSignatureProvider { get; }
 
 	/// <summary>
@@ -487,12 +499,14 @@ sealed class AssemblyIndex : IDisposable
 		}
 	}
 
-	IReadOnlyList<string> BuildCallbackMetadata ()
+	IReadOnlyList<string> BuildCallbackMetadata (IReadOnlySet<(string Assembly, string Type)> callbackTypes)
 	{
 		var entries = new List<string> ();
 		foreach (var typeHandle in Reader.TypeDefinitions) {
 			var typeDef = Reader.GetTypeDefinition (typeHandle);
 			var typeName = GetTypeFullName (typeHandle);
+			if (!callbackTypes.Contains ((MetadataAssemblyName, typeName)))
+				continue;
 
 			if (RegisterInfoByType.TryGetValue (typeHandle, out var typeRegister)) {
 				entries.Add (CreateCallbackMetadataEntry ("type", typeName, null, null, typeRegister));
@@ -501,6 +515,11 @@ sealed class AssemblyIndex : IDisposable
 			foreach (var methodHandle in typeDef.GetMethods ()) {
 				var methodDef = Reader.GetMethodDefinition (methodHandle);
 				var methodName = Reader.GetString (methodDef.Name);
+				var signature = methodDef.DecodeSignature (SignatureTypeProvider.Instance, genericContext: null);
+				bool isJniCallback = methodName.StartsWith ("n_", StringComparison.Ordinal) &&
+					(methodDef.Attributes & System.Reflection.MethodAttributes.Static) != 0 &&
+					signature.ParameterTypes.Length >= 2 &&
+					signature.ParameterTypes [0] == "System.IntPtr" && signature.ParameterTypes [1] == "System.IntPtr";
 				RegisterInfo? register = null;
 				bool isUnmanagedCallersOnly = false;
 				List<string>? registrationAttributes = null;
@@ -522,7 +541,7 @@ sealed class AssemblyIndex : IDisposable
 					}
 				}
 
-				if (register is null && registrationAttributes is null && !isUnmanagedCallersOnly && !methodName.StartsWith ("n_", StringComparison.Ordinal)) {
+				if (register is null && registrationAttributes is null && !isJniCallback) {
 					continue;
 				}
 
@@ -540,7 +559,6 @@ sealed class AssemblyIndex : IDisposable
 					}
 				}
 				parameterAttributes.Sort (StringComparer.Ordinal);
-				var signature = methodDef.DecodeSignature (SignatureTypeProvider.Instance, genericContext: null);
 				var signatureText = string.Join (":",
 					signature.Header.RawValue.ToString (CultureInfo.InvariantCulture),
 					signature.GenericParameterCount.ToString (CultureInfo.InvariantCulture),
@@ -553,7 +571,7 @@ sealed class AssemblyIndex : IDisposable
 					signatureText,
 					register,
 					((int) methodDef.Attributes).ToString (CultureInfo.InvariantCulture),
-					$"{isUnmanagedCallersOnly}:{(methodName.StartsWith ("n_", StringComparison.Ordinal) ? ClassifyCallback (methodHandle).IsProtected : false)}",
+					$"{isUnmanagedCallersOnly}:{(isJniCallback ? ClassifyCallback (methodHandle).IsProtected : false)}",
 					registrationAttributes is null ? null : string.Join (",", registrationAttributes),
 					parameterAttributes.Count == 0 ? null : string.Join (",", parameterAttributes)));
 			}
@@ -579,8 +597,8 @@ sealed class AssemblyIndex : IDisposable
 		return entries;
 	}
 
-	internal IReadOnlyList<string> GetCallbackMetadata ()
-		=> callbackMetadata ??= BuildCallbackMetadata ();
+	internal IReadOnlyList<string> GetCallbackMetadata (IReadOnlySet<(string Assembly, string Type)> callbackTypes)
+		=> callbackMetadata ??= BuildCallbackMetadata (callbackTypes);
 
 	static string CreateCallbackMetadataEntry (
 		string kind,

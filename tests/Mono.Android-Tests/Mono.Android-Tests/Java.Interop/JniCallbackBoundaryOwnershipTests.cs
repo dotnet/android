@@ -169,9 +169,13 @@ public sealed class HelperCallbackOwnershipPeer : CallbackOwnershipPeer
 	[Register ("invoke", "()I", "GetInvokeHandler:Xamarin.Android.RuntimeTests.HelperCallbackOwnershipPeer, Mono.Android.NET-Tests")]
 	public override int Invoke () => JniCallbackBoundaryOwnershipTests.Callback (IntPtr.Zero, IntPtr.Zero);
 	static Delegate GetInvokeHandler () => throw new InvalidOperationException ("The scanner must not invoke a connector factory.");
-	// SAFETY: The managed callback pointer exactly matches the helper's signature and does not escape.
 	static int n_Invoke (IntPtr env, IntPtr self)
-		=> unsafe (JniMarshal.SafeInvokeFunc (env, self, &JniCallbackBoundaryOwnershipTests.Callback));
+	{
+		// SAFETY: The managed callback pointer exactly matches the helper's signature and does not escape.
+		unsafe {
+			return JniMarshal.SafeInvokeFunc (env, self, &JniCallbackBoundaryOwnershipTests.Callback);
+		}
+	}
 }
 
 [Register ("net/dot/android/test/InlineCallbackOwnershipPeer")]

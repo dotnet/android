@@ -103,6 +103,20 @@ public class TrimmableTypeMapRidCallbackTests
 				callback,
 				unmanagedCallersOnlyCtor,
 				pe.BuildAttributeBlob (_ => { }));
+			var registerAttribute = pe.Metadata.AddTypeReference (
+				pe.MonoAndroidRef,
+				pe.Metadata.GetOrAddString ("Android.Runtime"),
+				pe.Metadata.GetOrAddString ("RegisterAttribute"));
+			var registerCtor = pe.AddMemberRef (registerAttribute, ".ctor",
+				sig => sig.MethodSignature (isInstanceMethod: true).Parameters (3, rt => rt.Void (), p => {
+					for (int i = 0; i < 3; i++)
+						p.AddParameter ().Type ().String ();
+				}));
+			pe.Metadata.AddCustomAttribute (callback, registerCtor, pe.BuildAttributeBlob (blob => {
+				blob.WriteSerializedString ("invoke");
+				blob.WriteSerializedString ("()V");
+				blob.WriteSerializedString ("n_Invoke");
+			}));
 		}
 
 		pe.WritePE (stream);

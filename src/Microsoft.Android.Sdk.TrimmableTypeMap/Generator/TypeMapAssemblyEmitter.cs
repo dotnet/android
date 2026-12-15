@@ -146,6 +146,9 @@ sealed class TypeMapAssemblyEmitter
 	TypeReferenceHandle _typeMapAttrOpenRef;
 
 	readonly Dictionary<string, MemberReferenceHandle> _callbackMemberRefs = new (StringComparer.Ordinal);
+	TypeReferenceHandle _jniMarshalRef;
+	readonly Dictionary<(bool IsVoid, int Arity), MemberReferenceHandle> _safeInvokeMemberRefs = new ();
+	readonly Dictionary<string, MethodSpecificationHandle> _safeInvokeMethodSpecs = new (StringComparer.Ordinal);
 
 	/// <summary>
 	/// Creates a new emitter.
@@ -1211,8 +1214,12 @@ sealed class TypeMapAssemblyEmitter
 	{
 		bool isVoid = returnType == "System.Void";
 		int genericCount = parameterTypes.Count + (isVoid ? 0 : 1);
-		var marshal = _pe.Metadata.AddTypeReference (_javaInteropRef,
-			_pe.Metadata.GetOrAddString ("Java.Interop"), _pe.Metadata.GetOrAddString ("JniMarshal"));
+		string key = string.Join ("\u001f", parameterTypes.Append (returnType));
+		if (_safeInvokeMethodSpecs.TryGetValue (key, out var existing))
+			return existing;
+		if (_jniMarshalRef.IsNil)
+			_jniMarshalRef = _pe.Metadata.AddTypeReference (_javaInteropRef,
+				_pe.Metadata.GetOrAddString ("Java.Interop"), _pe.Metadata.GetOrAddString ("JniMarshal"));
 		void EncodeReturn (ReturnTypeEncoder encoder)
 		{
 			if (isVoid)
@@ -1227,13 +1234,16 @@ sealed class TypeMapAssemblyEmitter
 			for (int i = 0; i < parameterTypes.Count; i++)
 				encoder.AddParameter ().Type ().GenericMethodTypeParameter (i);
 		}
-		var member = _pe.AddMemberRef (marshal, isVoid ? "SafeInvokeAction" : "SafeInvokeFunc",
-			sig => sig.MethodSignature (genericParameterCount: genericCount).Parameters (parameterTypes.Count + 3,
-				EncodeReturn, parameters => {
-					EncodeParameters (parameters);
-					parameters.AddParameter ().Type ().FunctionPointer ().Parameters (parameterTypes.Count + 2,
-						EncodeReturn, EncodeParameters);
-				}));
+		if (!_safeInvokeMemberRefs.TryGetValue ((isVoid, parameterTypes.Count), out var member)) {
+			member = _pe.AddMemberRef (_jniMarshalRef, isVoid ? "SafeInvokeAction" : "SafeInvokeFunc",
+				sig => sig.MethodSignature (genericParameterCount: genericCount).Parameters (parameterTypes.Count + 3,
+					EncodeReturn, parameters => {
+						EncodeParameters (parameters);
+						parameters.AddParameter ().Type ().FunctionPointer ().Parameters (parameterTypes.Count + 2,
+							EncodeReturn, EncodeParameters);
+					}));
+			_safeInvokeMemberRefs.Add ((isVoid, parameterTypes.Count), member);
+		}
 		if (genericCount == 0)
 			return member;
 		var instantiation = new BlobBuilder ();
@@ -1242,7 +1252,9 @@ sealed class TypeMapAssemblyEmitter
 			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), parameterType);
 		if (!isVoid)
 			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), returnType);
-		return _pe.Metadata.AddMethodSpecification (member, _pe.Metadata.GetOrAddBlob (instantiation));
+		var specification = _pe.Metadata.AddMethodSpecification (member, _pe.Metadata.GetOrAddBlob (instantiation));
+		_safeInvokeMethodSpecs.Add (key, specification);
+		return specification;
 	}
 
 	void EmitUcoForwarderBoundary (TrackedInstructionEncoder encoder, ControlFlowBuilder cfb, JniParamKind returnKind, Action<TrackedInstructionEncoder> emitCallback)

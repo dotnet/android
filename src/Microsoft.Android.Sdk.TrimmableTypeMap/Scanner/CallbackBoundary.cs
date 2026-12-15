@@ -92,15 +92,25 @@ sealed class CallbackBoundaryClassifier
 		return new (CallbackBoundaryKind.Unrecognized, "Callback does not match a complete supported debugger-aware boundary.");
 	}
 
-	static bool IsHelperThunk (Instruction [] code, MethodBodyBlock body, MethodSignature<string> signature)
+	bool IsHelperThunk (Instruction [] code, MethodBodyBlock body, MethodSignature<string> signature)
 	{
 		int count = signature.ParameterTypes.Length;
-		if (body.ExceptionRegions.Length != 0 || code.Length != count + 3 ||
+		if (body.ExceptionRegions.Length != 0 || code.Length < count + 3 ||
 		    !code.Take (count).Select (ArgumentIndex).SequenceEqual (Enumerable.Range (0, count)) ||
 		    code [count].Op != "ldftn" || code [count].Api is not { Signature.Header.IsInstance: false } target ||
 		    code [count + 1].Op != "call" || !IsHelper (code [count + 1].Api) ||
 		    code [count + 1].Api is not Api helper || code [^1].Op != "ret")
 			return false;
+		if (code.Length != count + 3) {
+			// Roslyn's unoptimized block-bodied return stores the call result, then branches to its load.
+			int result = LocalIndex (code [count + 2], "stloc");
+			var locals = ReadLocals (body);
+			if (signature.ReturnType == "System.Void" || code.Length != count + 6 ||
+			    result < 0 || result >= locals.Length || locals [result] != signature.ReturnType ||
+			    code [count + 3].Op is not ("br" or "br.s") || code [count + 3].Operand is not int destination ||
+			    destination != code [count + 4].Offset || LocalIndex (code [count + 4], "ldloc") != result)
+				return false;
+		}
 		var helperSignature = helper.Signature;
 		return helperSignature.ParameterTypes.Length == count + 1 &&
 			helperSignature.ParameterTypes.Take (count).SequenceEqual (signature.ParameterTypes) &&
@@ -184,11 +194,21 @@ sealed class CallbackBoundaryClassifier
 		var finalizer = finalizers [0];
 		int transition = LocalIndex (code [1], "ldloca");
 		int runtime = LocalIndex (code [2], "ldloca");
-		var locals = body.LocalSignature.IsNil ? [] : reader.GetStandaloneSignature (body.LocalSignature).DecodeLocalSignature (signatures, []);
+		var locals = ReadLocals (body);
+		int guard = 4;
+		if (code.Length > 8 && code [4].Op == "ldc.i4.0" && code [5].Op == "ceq") {
+			int condition = LocalIndex (code [6], "stloc");
+			if (condition < 0 || condition >= locals.Length || locals [condition] != "System.Boolean" ||
+			    LocalIndex (code [7], "ldloc") != condition || code [8].Op is not ("brfalse" or "brfalse.s"))
+				return false;
+			guard = 8;
+		} else if (code [4].Op is not ("brtrue" or "brtrue.s")) {
+			return false;
+		}
 		if (code [3] != begin [0] || ArgumentIndex (code [0]) != 0 || transition < 0 || runtime < 0 || transition == runtime ||
 		    transition >= locals.Length || runtime >= locals.Length ||
 		    locals [transition] != "Java.Interop.JniTransition" || locals [runtime] != "Java.Interop.JniRuntime" ||
-		    code [4].Op is not ("brtrue" or "brtrue.s") || code [4].Operand is not int target ||
+		    code [guard].Operand is not int target ||
 		    target > catcher.TryOffset || !instructions.Any (i => i.Offset == target) ||
 		    instructions.Any (i => i.Offset >= target && i.Offset < catcher.TryOffset && i.Op != "nop") ||
 		    finalizer.TryOffset != catcher.TryOffset ||
@@ -196,14 +216,13 @@ sealed class CallbackBoundaryClassifier
 		    catcher.HandlerOffset + catcher.HandlerLength != finalizer.TryOffset + finalizer.TryLength ||
 		    finalizer.TryOffset + finalizer.TryLength != finalizer.HandlerOffset)
 			return false;
-		if (!DefaultValue (code.Skip (5).TakeWhile (i => i.Offset < catcher.TryOffset).ToArray (), returnType, locals, "ret"))
-			return false;
 		if (body.ExceptionRegions.Any (r => !r.Equals (catcher) && !r.Equals (finalizer) &&
 		    !(r.TryOffset >= catcher.TryOffset && r.HandlerOffset + r.HandlerLength <= catcher.TryOffset + catcher.TryLength)))
 			return false;
 		var handler = code.Where (i => InHandler (i, catcher)).ToArray ();
 		var cleanup = code.Where (i => InHandler (i, finalizer)).ToArray ();
 		var epilogue = code.Where (i => i.Offset >= finalizer.HandlerOffset + finalizer.HandlerLength).ToArray ();
+		var earlyReturn = code.Skip (guard + 1).TakeWhile (i => i.Offset < catcher.TryOffset).ToArray ();
 		int exception = handler.Length == 0 ? -1 : LocalIndex (handler [0], "stloc");
 		if (handler.Length < 6 || exception < 0 || exception >= locals.Length || locals [exception] != "System.Exception" ||
 		    LocalIndex (handler [1], "ldloc") != runtime || LocalIndex (handler [2], "ldloca") != transition ||
@@ -213,14 +232,18 @@ sealed class CallbackBoundaryClassifier
 		    cleanup.Length != 3 || LocalIndex (cleanup [0], "ldloca") != transition || cleanup [1] != end [0] || cleanup [2].Op != "endfinally")
 			return false;
 		if (returnType == "System.Void") {
-			if (handler.Length != 6 || epilogue.Length != 1 || epilogue [0].Op != "ret")
+			if (handler.Length != 6 || epilogue.Length != 1 || epilogue [0].Op != "ret" ||
+			    !(DefaultValue (earlyReturn, returnType, locals, "ret") || ReturnsViaEpilogue (earlyReturn)))
 				return false;
 		} else {
 			int resultLocal = LocalIndex (handler [^2], "stloc");
 			if (resultLocal < 0 || resultLocal == transition || resultLocal == runtime || resultLocal == exception ||
 			    resultLocal >= locals.Length || locals [resultLocal] != returnType ||
 			    epilogue.Length != 2 || LocalIndex (epilogue [0], "ldloc") != resultLocal || epilogue [1].Op != "ret" ||
-			    !DefaultValue (handler [5..^2], returnType, locals, null))
+			    !DefaultValue (handler [5..^2], returnType, locals, null) ||
+			    !(DefaultValue (earlyReturn, returnType, locals, "ret") ||
+			      earlyReturn.Length >= 2 && LocalIndex (earlyReturn [^2], "stloc") == resultLocal &&
+			      DefaultValue (earlyReturn [..^2], returnType, locals, null) && ReturnsViaEpilogue (earlyReturn [^1..])))
 				return false;
 		}
 		// A callback must not mutate, publish, or expose its boundary-owned locals in the user body.
@@ -236,7 +259,14 @@ sealed class CallbackBoundaryClassifier
 			=> instructions.Any (i => i.Offset == branch) &&
 				(branch >= catcher.TryOffset && branch < catcher.TryOffset + catcher.TryLength ||
 				 instruction.Op is "leave" or "leave.s" && branch == finalizer.HandlerOffset + finalizer.HandlerLength);
+
+		bool ReturnsViaEpilogue (Instruction [] code)
+			=> code.Length == 1 && code [0].Op is "br" or "br.s" &&
+				code [0].Operand is int destination && destination == finalizer.HandlerOffset + finalizer.HandlerLength;
 	}
+
+	ImmutableArray<string> ReadLocals (MethodBodyBlock body)
+		=> body.LocalSignature.IsNil ? [] : reader.GetStandaloneSignature (body.LocalSignature).DecodeLocalSignature (signatures, []);
 
 	static bool InTry (Instruction i, ExceptionRegion r) => i.Offset >= r.TryOffset && i.End <= r.TryOffset + r.TryLength;
 	static bool InHandler (Instruction i, ExceptionRegion r) => i.Offset >= r.HandlerOffset && i.End <= r.HandlerOffset + r.HandlerLength;
