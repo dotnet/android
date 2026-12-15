@@ -130,7 +130,7 @@ void AnalyzeTimelineFailures ()
 			if (stage is null)
 				continue;
 			var isGate = type == "Task" && Str (record ["name"]) == "fail if any issues occurred";
-			var gatedRoots = isGate ? TasksWithIssues (record, records) : [];
+			var gatedRoots = isGate ? TasksWithIssues (record, records, stage, timeline.IsCurrent) : [];
 			if (isGate && gatedRoots.Count == 0 && JobFor (record, records) is JsonNode gateJob) {
 				var jobName = Str (gateJob ["name"]);
 				// Without a job name on the test run, only a single-job stage is unambiguous.
@@ -196,17 +196,58 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 	});
 }
 
-List<JsonNode> TasksWithIssues (JsonNode gate, JsonArray records)
+List<JsonNode> TasksWithIssues (JsonNode gate, JsonArray records, JsonNode stage, bool isCurrent)
 {
 	var parentId = Str (gate ["parentId"]);
 	return records
 		.Where (r => r is not null && r != gate && parentId.Length > 0 && Str (r ["parentId"]) == parentId &&
 			Str (r ["type"]) == "Task" && Str (r ["result"]) == "succeededWithIssues" &&
-			(ToInt (r ["errorCount"]) > 0 || (r ["issues"] as JsonArray ?? []).Any (issue => Str (issue? ["type"]) == "error")))
+			(ToInt (r ["errorCount"]) > 0 || (r ["issues"] as JsonArray ?? []).Any (issue => Str (issue? ["type"]) == "error")) &&
+			!IsExplainedTestRunnerExit (r, stage, records, isCurrent))
 		.Cast<JsonNode> ()
 		.OrderBy (r => ToInt (r ["order"]))
 		.ToList ();
 }
+
+bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records, bool isCurrent)
+{
+	var issueMessages = IssueMessages (task);
+	if (issueMessages.Count == 0 || !issueMessages.Any (IsTestRunExitMessage) ||
+		issueMessages.Any (message => !IsGenericRunnerMessage (message)))
+		return false;
+
+	var logMessages = SignificantLogLines (TaskLog (task));
+	if (logMessages.Any (message => !IsGenericRunnerMessage (message)))
+		return false;
+
+	var stageRef = Str (stage ["refName"]);
+	var stageAttempt = Math.Max (1, ToInt (stage ["attempt"]));
+	var taskName = Str (task ["name"]);
+	if (!taskName.StartsWith ("run ", StringComparison.OrdinalIgnoreCase))
+		return false;
+	var runName = taskName ["run ".Length..].Trim ();
+	var job = JobFor (task, records);
+	var jobName = Str (job? ["name"]);
+	var jobId = Str (job? ["id"]);
+	var singleJob = !records.Any (record => record is not null &&
+		Str (record ["type"]) == "Job" && StageFor (record, records) == stage &&
+		Str (record ["id"]) != jobId);
+	return failures.Any (failure =>
+		failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal) &&
+		failure.Evidence.Any (evidence => evidence.Contains ($"did not complete in {runName};", StringComparison.OrdinalIgnoreCase)) &&
+		stageRef.Length > 0 && failure.Stage.RefName == stageRef &&
+		failure.Stage.Attempt == stageAttempt && failure.Stage.IsCurrent == isCurrent &&
+		(failure.Job.Length > 0 && jobName.Length > 0
+			? failure.Job == jobName
+			: singleJob));
+}
+
+bool IsTestRunExitMessage (string message)
+	=> Regex.IsMatch (message, @"(?i)^\s*(?:##\[error\]\s*)?test run failed with exit code -?\d+\.?\s*$");
+
+bool IsGenericRunnerMessage (string message)
+	=> IsTestRunExitMessage (message) ||
+		Regex.IsMatch (message, @"(?i)^\s*(?:##\[error\]\s*)?(?:powershell|bash|process|command).*(?:exited|failed)\b.*$");
 
 void AnalyzeFailedTests ()
 {

@@ -124,6 +124,7 @@ The analyzer:
 - reads failed task logs when timeline issues are generic, including test-run exit-code summaries;
 - excludes crash or incomplete-run evidence from retry recommendations when the PR changes runtime/native code, even when only a task log reports the crash;
 - matches cross-configuration/retry evidence by test name and assembly, keeping normalized error signatures separate;
+- suppresses a generic test-runner exit task only when the matching test run has incomplete-run evidence for the same stage, attempt, and job (or a single-job fallback), and its log has no additional failure; unrelated task errors remain roots;
 - suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence explains it and no other task reported an error. When the test run has no job name, the analyzer matches by stage and attempt only if the stage has one job; otherwise it keeps the gate or reports the job's `succeededWithIssues` tasks;
 - emits normalized fingerprints, classification/confidence, issue-search terms, and a stage-safe retry plan;
 - never PATCHes Azure or mutates GitHub.
