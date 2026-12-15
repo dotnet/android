@@ -19,6 +19,10 @@ interface AsyncNamedSource : SuspendSource {
     val loadAsync: String
 }
 
+interface ShadowedAsyncNameSource {
+    suspend fun load(LoadAsync: String): String?
+}
+
 interface WorkerMethods {
     suspend fun iWorker(): String?
 }

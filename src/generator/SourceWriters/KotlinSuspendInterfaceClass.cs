@@ -45,11 +45,19 @@ namespace generator.SourceWriters
 			method.AdjustedName + "(" + string.Join (",", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)) + ")";
 
 		// The callback copies array arguments back to Java when the method returns, before the Task runs.
-		static bool CanAdapt (Method method, InterfaceGen owner, CodeGenerationOptions opt) =>
+		static bool CanAdaptDeclaration (Method method, InterfaceGen owner, CodeGenerationOptions opt) =>
 			KotlinSuspendMethodWrapper.ShouldGenerate (method, method.DeclaringType, opt) &&
 			method.AdjustedName + "Async" != owner.Name + "Async" &&
 			!method.Parameters.Any (p => p.Symbol is ArraySymbol) &&
 			!Interfaces (owner, opt).Any (i => i.ContainsName (method.AdjustedName + "Async"));
+
+		static bool CanAdapt (Method method, InterfaceGen owner, CodeGenerationOptions opt)
+		{
+			var signature = Signature (method, opt);
+			return Interfaces (owner, opt).SelectMany (i => i.Methods)
+				.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && Signature (m, opt) == signature)
+				.All (m => CanAdaptDeclaration (m, owner, opt));
+		}
 
 		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
 		{
@@ -190,7 +198,7 @@ namespace generator.SourceWriters
 			bridge.IsPublic = false;
 			bridge.ExplicitInterfaceImplementation = opt.GetOutputName (iface.FullName);
 			var args = string.Join (", ", parameters.Select (p => opt.GetSafeIdentifier (p.Name)).Append (token));
-			var call = $"await {implementation.Name} ({args}).ConfigureAwait (false)";
+			var call = $"await this.{implementation.Name} ({args}).ConfigureAwait (false)";
 			var body = result.Type == null
 				? $"{{ {call}; return {KotlinFunctionsHelper.GetTypeName (opt, "kotlin.Unit")}.Instance; }}"
 				: $"{{ var {value} = {call}; return {result.ToJava}; }}";

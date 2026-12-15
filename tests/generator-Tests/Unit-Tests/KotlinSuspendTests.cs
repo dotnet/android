@@ -25,9 +25,9 @@ namespace generatortests
 			Assert.Contains ("public abstract partial class ISuspendSourceAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.ISuspendSource", output);
 			Assert.Contains ($"public abstract global::System.Threading.Tasks.Task<string?> LoadAsync (string id, {Token});", output);
 			Assert.Contains ("Java.Lang.Object? Xat.Bytecode.Tests.ISuspendSource.Load (string id, Kotlin.Coroutines.IContinuation p1)", output);
-			Assert.Contains ("global::__KotlinCoroutines.InvokeSuspend (p1, async cancellationToken => { var __result = await LoadAsync (id, cancellationToken).ConfigureAwait (false); return (global::Java.Lang.Object?) __result; });", output);
+			Assert.Contains ("global::__KotlinCoroutines.InvokeSuspend (p1, async cancellationToken => { var __result = await this.LoadAsync (id, cancellationToken).ConfigureAwait (false); return (global::Java.Lang.Object?) __result; });", output);
 			Assert.Contains ("Task<int> CountAsync (int cancellationToken, global::System.Threading.CancellationToken _cancellationToken = default)", output);
-			Assert.Contains ("await SaveAsync (cancellationToken).ConfigureAwait (false); return global::Kotlin.Unit.Instance;", output);
+			Assert.Contains ("await this.SaveAsync (cancellationToken).ConfigureAwait (false); return global::Kotlin.Unit.Instance;", output);
 			Assert.Contains ("public abstract string Label {", output);
 			Assert.Contains ("public abstract void Reset ();", output);
 			// The callback copies arrays back to Java before the Task runs, so these methods stay unadapted.
@@ -70,6 +70,36 @@ namespace generatortests
 			diamond = GetGeneratedType (withoutDefaultInterfaceMethods, "ISuspendDiamondAsync");
 			Assert.Contains ("LoadAsync", diamond);
 			Assert.Contains ("Reset", diamond);
+		}
+
+		[TestMethod]
+		public void LeavesInheritedSuspendSignatureUnadaptedWhenOneDeclarationIsIneligible ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class", "DerivedSuspendSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+			var method = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "DerivedSuspendSource")
+				.Elements ("method").Single (e => (string) e.Attribute ("name") == "load");
+			method.SetAttributeValue ("generateAsyncWrapper", "true");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var derived = GetGeneratedType (output, "IDerivedSuspendSourceAsync");
+
+			Assert.Contains ("public abstract Java.Lang.Object Load (string id, Kotlin.Coroutines.IContinuation", derived);
+			Assert.DoesNotContain ("LoadAsync", derived);
+		}
+
+		[TestMethod]
+		public void QualifiesAsyncImplementationCallWhenParameterShadowsName ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ShadowedAsyncNameSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var generated = GetGeneratedType (output, "IShadowedAsyncNameSourceAsync");
+
+			Assert.Contains ("await this.LoadAsync (LoadAsync, cancellationToken).ConfigureAwait (false)", generated);
 		}
 
 		[TestMethod]
