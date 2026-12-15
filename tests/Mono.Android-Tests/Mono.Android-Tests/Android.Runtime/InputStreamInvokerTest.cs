@@ -34,14 +34,15 @@ namespace Android.RuntimeTests
 			}
 
 			var buffer = new byte [] { 9, 9, 9, 9, 9, 9, 9 };
-			using (var input = new InputStreamInvoker (new Java.IO.ByteArrayInputStream (new byte [] { 1, 2, 3, 4 }))) {
+			using (var input = new InputStreamInvoker (new Java.IO.ByteArrayInputStream (new byte [] { 1, 2, 3, 4, 5 }))) {
 				Assert.AreEqual (1, input.Read (buffer.AsSpan (1, 1)));
 				Assert.AreEqual (2, input.Read (buffer, 2, 2));
+				Assert.AreEqual (1, input.Read (buffer.AsSpan (4, 1)));
 				// Only one byte remains; the rest of the requested range must keep its contents.
-				Assert.AreEqual (1, input.Read (buffer.AsSpan (4, 2)));
-				Assert.AreEqual (0, input.Read (buffer, 5, 1));
+				Assert.AreEqual (1, input.Read (buffer, 5, 2));
+				Assert.AreEqual (0, input.Read (buffer.AsSpan (6, 1)));
 			}
-			Assert.AreEqual ("9,1,2,3,4,9,9", string.Join (",", buffer));
+			Assert.AreEqual ("9,1,2,3,4,5,9", string.Join (",", buffer));
 		}
 
 		[TestMethod]
@@ -49,9 +50,8 @@ namespace Android.RuntimeTests
 		{
 			using var readCanFinish = new ManualResetEventSlim ();
 			using var stream = new BlockingReadStream (readCanFinish);
-			using var adapter = new InputStreamAdapter (stream);
 			// Use a bound Java stream so the read goes through the JNI buffer path.
-			using var invoker = new InputStreamInvoker (new Java.IO.DataInputStream (adapter));
+			using var invoker = new InputStreamInvoker (new Java.IO.DataInputStream (stream));
 			var timeout = TimeSpan.FromSeconds (10);
 			var buffer = new byte [1];
 			var read = Task.Run (() => invoker.Read (buffer.AsSpan ()));
