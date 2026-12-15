@@ -297,6 +297,38 @@ public class ManifestGeneratorTests
 		], GetDataAttributes (filter));
 	}
 
+	[Theory]
+	[InlineData (true, "true")]
+	[InlineData (false, "false")]
+	[InlineData (null, null)]
+	public void Activity_IntentFilterAppLinkAttributes (bool? autoVerify, string? expectedAutoVerify)
+	{
+		var properties = new Dictionary<string, object?> {
+			["DataScheme"] = "https",
+			["DataHost"] = "example.com",
+			["RoundIcon"] = "@mipmap/ic_launcher_round",
+		};
+		if (autoVerify is bool value) {
+			properties ["AutoVerify"] = value;
+		}
+
+		var peer = CreatePeer ("com/example/app/AppLinkActivity", new ComponentInfo {
+			Kind = ComponentKind.Activity,
+			IntentFilters = [
+				new IntentFilterInfo {
+					Actions = ["android.intent.action.VIEW"],
+					Categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+					Properties = properties,
+				},
+			],
+		});
+
+		var doc = GenerateAndLoad (CreateDefaultGenerator (), [peer]);
+		var filter = Assert.Single (doc.Descendants ("intent-filter"));
+		Assert.Equal (expectedAutoVerify, (string?)filter.Attribute (AndroidNs + "autoVerify"));
+		Assert.Equal ("@mipmap/ic_launcher_round", (string?)filter.Attribute (AndroidNs + "roundIcon"));
+	}
+
 	[Fact]
 	public void Activity_IntentFilterPluralDataProperties ()
 	{
