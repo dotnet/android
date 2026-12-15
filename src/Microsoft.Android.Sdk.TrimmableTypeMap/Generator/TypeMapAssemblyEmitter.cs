@@ -43,11 +43,9 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 ///     // UCO wrappers — [UnmanagedCallersOnly] entry points for JNI native methods (ACWs only):
 ///     public static void n_OnCreate_uco_0(IntPtr jnienv, IntPtr self, IntPtr p0)
 ///     {
-///         try {
-///             Activity.n_OnCreate(jnienv, self, p0);
-///         } catch (Exception e) {
-///             AndroidEnvironment.UnhandledException(e);
-///         }
+///         Activity.n_OnCreate(jnienv, self, p0); // callback already owns its boundary
+///         // For an unrecognized legacy callback instead:
+///         // JniMarshal.SafeInvokeAction(jnienv, self, p0, &amp;Activity.n_OnCreate);
 ///     }
 ///
 ///     [UnmanagedCallersOnly]
@@ -109,7 +107,6 @@ sealed class TypeMapAssemblyEmitter
 	MemberReferenceHandle _getActivationPeerRef;
 	MemberReferenceHandle _setActivationPeerReferenceRef;
 	MemberReferenceHandle _markActivationPeerReplaceableRef;
-	MemberReferenceHandle _androidEnvironmentUnhandledExceptionRef;
 	MemberReferenceHandle _ucoAttrCtorRef;
 	BlobHandle _ucoAttrBlobHandle;
 	MemberReferenceHandle _typeMapAttrCtorRef2Arg;
@@ -124,7 +121,6 @@ sealed class TypeMapAssemblyEmitter
 	TypeReferenceHandle _jniTransitionRef;
 	TypeReferenceHandle _jniRuntimeRef;
 	TypeReferenceHandle _exceptionRef;
-	TypeReferenceHandle _androidEnvironmentRef;
 
 	MemberReferenceHandle _beginMarshalMethodRef;
 	MemberReferenceHandle _endMarshalMethodRef;
@@ -150,6 +146,9 @@ sealed class TypeMapAssemblyEmitter
 	TypeReferenceHandle _typeMapAttrOpenRef;
 
 	readonly Dictionary<string, MemberReferenceHandle> _callbackMemberRefs = new (StringComparer.Ordinal);
+	TypeReferenceHandle _jniMarshalRef;
+	readonly Dictionary<(bool IsVoid, int Arity), MemberReferenceHandle> _safeInvokeMemberRefs = new ();
+	readonly Dictionary<string, MethodSpecificationHandle> _safeInvokeMethodSpecs = new (StringComparer.Ordinal);
 
 	/// <summary>
 	/// Creates a new emitter.
@@ -369,8 +368,6 @@ sealed class TypeMapAssemblyEmitter
 			metadata.GetOrAddString ("Java.Interop"), metadata.GetOrAddString ("JniRuntime"));
 		_exceptionRef = metadata.AddTypeReference (_pe.SystemRuntimeRef,
 			metadata.GetOrAddString ("System"), metadata.GetOrAddString ("Exception"));
-		_androidEnvironmentRef = metadata.AddTypeReference (_pe.MonoAndroidRef,
-			metadata.GetOrAddString ("Android.Runtime"), metadata.GetOrAddString ("AndroidEnvironment"));
 
 		// ReadOnlySpan<JniNativeMethod> — TypeSpec for generic instantiation
 		_readOnlySpanOpenRef = metadata.AddTypeReference (_pe.SystemRuntimeRef,
@@ -496,11 +493,6 @@ sealed class TypeMapAssemblyEmitter
 			sig => sig.MethodSignature ().Parameters (1,
 				rt => rt.Void (),
 				p => p.AddParameter ().Type ().IntPtr ()));
-
-		_androidEnvironmentUnhandledExceptionRef = _pe.AddMemberRef (_androidEnvironmentRef, "UnhandledException",
-			sig => sig.MethodSignature ().Parameters (1,
-				rt => rt.Void (),
-				p => p.AddParameter ().Type ().Type (_exceptionRef, false)));
 
 		// JniNativeMethod..ctor(byte*, byte*, IntPtr)
 		_jniNativeMethodCtorRef = _pe.AddMemberRef (_jniNativeMethodRef, ".ctor",
@@ -1152,59 +1144,172 @@ sealed class TypeMapAssemblyEmitter
 
 		var callbackRef = CreateCallbackMemberRef (uco);
 
-		var handle = _pe.EmitBody (uco.WrapperName,
-			MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
-			encodeSig,
-			(encoder, cfb) => EmitUcoForwarderBody (encoder, cfb, returnKind, enc => {
-				for (int p = 0; p < paramCount; p++)
-					enc.LoadArgument (p);
-				enc.Call (callbackRef, paramCount, returnsValue: !isVoid);
-			}),
-			blob => EncodeUcoForwarderLegacyLocals (blob, returnKind));
+		var parameterTypes = uco.CallbackParameterTypeNames ?? jniParams.Select (GetCallbackTypeName).ToArray ();
+		string returnType = uco.CallbackReturnTypeName ?? GetCallbackTypeName (returnKind);
+		bool useHelper = !uco.CallbackOwnsBoundary && jniParams.Count <= 16 &&
+			!parameterTypes.Any (t => t.EndsWith ("*", StringComparison.Ordinal)) && !returnType.EndsWith ("*", StringComparison.Ordinal);
+		EntityHandle helper = useHelper ? CreateSafeInvokeRef (parameterTypes, returnType) : default;
+		void EmitCall (TrackedInstructionEncoder encoder)
+		{
+			for (int p = 0; p < paramCount; p++) {
+				encoder.LoadArgument (p);
+				if (p >= 2)
+					EmitAbiConversion (encoder, parameterTypes [p - 2]);
+			}
+			if (useHelper) {
+				encoder.LoadFunction (callbackRef);
+				encoder.Call (helper, paramCount + 1, returnsValue: !isVoid);
+			} else {
+				encoder.Call (callbackRef, paramCount, returnsValue: !isVoid);
+			}
+			if (!isVoid)
+				EmitAbiConversion (encoder, GetAbiTypeName (returnKind));
+		}
+		MethodDefinitionHandle handle;
+		if (uco.CallbackOwnsBoundary || useHelper) {
+			handle = _pe.EmitBody (uco.WrapperName,
+				MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+				encodeSig, encoder => {
+					EmitCall (encoder);
+					encoder.Return (returnsValue: !isVoid);
+				});
+		} else {
+			// SafeInvoke's finite overload set cannot represent every valid JNI signature.
+			handle = _pe.EmitBody (uco.WrapperName,
+				MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+				encodeSig,
+				(encoder, cfb) => EmitUcoForwarderBoundary (encoder, cfb, returnKind, EmitCall),
+				blob => EncodeUcoForwarderLocals (blob, returnKind));
+			_pe.AddDebuggerDisableUserUnhandledExceptionsAttribute (handle);
+		}
 
 		AddUnmanagedCallersOnlyAttribute (handle);
 		return handle;
 	}
 
-	void EmitUcoForwarderBody (TrackedInstructionEncoder encoder, ControlFlowBuilder cfb, JniParamKind returnKind, Action<TrackedInstructionEncoder> emitCallback)
+	static string GetCallbackTypeName (JniParamKind kind) => kind switch {
+		JniParamKind.Void => "System.Void", JniParamKind.Boolean or JniParamKind.Byte => "System.SByte",
+		JniParamKind.Char => "System.UInt16", JniParamKind.Short => "System.Int16", JniParamKind.Int => "System.Int32",
+		JniParamKind.Long => "System.Int64", JniParamKind.Float => "System.Single", JniParamKind.Double => "System.Double",
+		JniParamKind.Object => "System.IntPtr", _ => throw new ArgumentException ($"Unsupported JNI kind {kind}."),
+	};
+
+	static string GetAbiTypeName (JniParamKind kind) => kind == JniParamKind.Boolean ? "System.Byte" : GetCallbackTypeName (kind);
+
+	static void EmitAbiConversion (TrackedInstructionEncoder encoder, string type)
+	{
+		switch (type) {
+		case "System.Boolean":
+			encoder.LoadConstantI4 (0);
+			encoder.OpCode (ILOpCode.Cgt_un);
+			break;
+		case "System.Byte": encoder.OpCode (ILOpCode.Conv_u1); break;
+		case "System.SByte": encoder.OpCode (ILOpCode.Conv_i1); break;
+		case "System.Char":
+		case "System.UInt16": encoder.OpCode (ILOpCode.Conv_u2); break;
+		}
+	}
+
+	EntityHandle CreateSafeInvokeRef (IReadOnlyList<string> parameterTypes, string returnType)
+	{
+		bool isVoid = returnType == "System.Void";
+		int genericCount = parameterTypes.Count + (isVoid ? 0 : 1);
+		string key = string.Join ("\u001f", parameterTypes.Append (returnType));
+		if (_safeInvokeMethodSpecs.TryGetValue (key, out var existing))
+			return existing;
+		if (_jniMarshalRef.IsNil)
+			_jniMarshalRef = _pe.Metadata.AddTypeReference (_javaInteropRef,
+				_pe.Metadata.GetOrAddString ("Java.Interop"), _pe.Metadata.GetOrAddString ("JniMarshal"));
+		void EncodeReturn (ReturnTypeEncoder encoder)
+		{
+			if (isVoid)
+				encoder.Void ();
+			else
+				encoder.Type ().GenericMethodTypeParameter (parameterTypes.Count);
+		}
+		void EncodeParameters (ParametersEncoder encoder)
+		{
+			encoder.AddParameter ().Type ().IntPtr ();
+			encoder.AddParameter ().Type ().IntPtr ();
+			for (int i = 0; i < parameterTypes.Count; i++)
+				encoder.AddParameter ().Type ().GenericMethodTypeParameter (i);
+		}
+		if (!_safeInvokeMemberRefs.TryGetValue ((isVoid, parameterTypes.Count), out var member)) {
+			member = _pe.AddMemberRef (_jniMarshalRef, isVoid ? "SafeInvokeAction" : "SafeInvokeFunc",
+				sig => sig.MethodSignature (genericParameterCount: genericCount).Parameters (parameterTypes.Count + 3,
+					EncodeReturn, parameters => {
+						EncodeParameters (parameters);
+						parameters.AddParameter ().Type ().FunctionPointer ().Parameters (parameterTypes.Count + 2,
+							EncodeReturn, EncodeParameters);
+					}));
+			_safeInvokeMemberRefs.Add ((isVoid, parameterTypes.Count), member);
+		}
+		if (genericCount == 0)
+			return member;
+		var instantiation = new BlobBuilder ();
+		var arguments = new BlobEncoder (instantiation).MethodSpecificationSignature (genericCount);
+		foreach (var parameterType in parameterTypes)
+			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), parameterType);
+		if (!isVoid)
+			JniSignatureHelper.EncodeClrTypeName (arguments.AddArgument (), returnType);
+		var specification = _pe.Metadata.AddMethodSpecification (member, _pe.Metadata.GetOrAddBlob (instantiation));
+		_safeInvokeMethodSpecs.Add (key, specification);
+		return specification;
+	}
+
+	void EmitUcoForwarderBoundary (TrackedInstructionEncoder encoder, ControlFlowBuilder cfb, JniParamKind returnKind, Action<TrackedInstructionEncoder> emitCallback)
 	{
 		bool isVoid = returnKind == JniParamKind.Void;
 		var tryStart = encoder.DefineLabel ();
 		var catchStart = encoder.DefineLabel ();
+		var finallyStart = encoder.DefineLabel ();
 		var afterAll = encoder.DefineLabel ();
 
+		encoder.LoadArgument (0);
+		encoder.LoadLocalAddress (0);
+		encoder.LoadLocalAddress (1);
+		encoder.Call (_beginMarshalMethodRef, parameterCount: 3, returnsValue: true);
+		encoder.Branch (ILOpCode.Brfalse, afterAll);
 		encoder.MarkLabel (tryStart);
 		emitCallback (encoder);
 		if (!isVoid) {
-			encoder.StoreLocal (0);
+			encoder.StoreLocal (3);
 		}
 		encoder.Branch (ILOpCode.Leave, afterAll);
 
 		encoder.MarkLabel (catchStart, stackDepth: 1);
-		encoder.StoreLocal (isVoid ? 0 : 1);
-		encoder.LoadLocal (isVoid ? 0 : 1);
-		encoder.Call (_androidEnvironmentUnhandledExceptionRef, parameterCount: 1);
+		encoder.StoreLocal (2);
+		encoder.LoadLocal (1);
+		encoder.LoadLocalAddress (0);
+		encoder.LoadLocal (2);
+		encoder.Callvirt (_onUserUnhandledExceptionRef, parameterCount: 2);
 		encoder.Branch (ILOpCode.Leave, afterAll);
 
+		encoder.MarkLabel (finallyStart);
+		encoder.LoadLocalAddress (0);
+		encoder.Call (_endMarshalMethodRef, parameterCount: 1);
+		encoder.OpCode (ILOpCode.Endfinally);
 		encoder.MarkLabel (afterAll);
 		if (!isVoid) {
-			encoder.LoadLocal (0);
+			encoder.LoadLocal (3);
 		}
 		encoder.Return (returnsValue: !isVoid);
 
-		cfb.AddCatchRegion (tryStart, catchStart, catchStart, afterAll, _exceptionRef);
+		cfb.AddCatchRegion (tryStart, catchStart, catchStart, finallyStart, _exceptionRef);
+		cfb.AddFinallyRegion (tryStart, finallyStart, finallyStart, afterAll);
 	}
 
-	void EncodeUcoForwarderLegacyLocals (BlobBuilder blob, JniParamKind returnKind)
+	void EncodeUcoForwarderLocals (BlobBuilder blob, JniParamKind returnKind)
 	{
 		bool isVoid = returnKind == JniParamKind.Void;
 		blob.WriteByte ((byte) SignatureKind.LocalVariables);
-		blob.WriteCompressedInteger (isVoid ? 1 : 2);
-		if (!isVoid) {
-			JniSignatureHelper.EncodeClrType (new SignatureTypeEncoder (blob), returnKind);
-		}
-		blob.WriteByte ((byte) SignatureTypeKind.Class);
-		blob.WriteCompressedInteger (CodedIndex.TypeDefOrRefOrSpec (_exceptionRef));
+		blob.WriteCompressedInteger (isVoid ? 3 : 4);
+		var locals = new SignatureTypeEncoder (blob);
+		locals.Type (_jniTransitionRef, true);
+		locals.Type (_jniRuntimeRef, false);
+		locals.Type (_exceptionRef, false);
+		if (!isVoid)
+			JniSignatureHelper.EncodeClrType (locals, returnKind);
 	}
 
 	MethodDefinitionHandle EmitUcoConstructor (UcoConstructorData uco, JavaPeerProxyData proxy)

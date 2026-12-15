@@ -159,43 +159,19 @@ static class JniSignatureHelper
 	}
 
 	/// <summary>
-	/// True when a JNI kind maps to a CLR type that the MCW <c>n_*</c> callback may declare as either
-	/// its managed form or a blittable form depending on the generator version that compiled the
-	/// binding: JNI boolean is <c>bool</c> (pre-#1296) or <c>sbyte</c> (post-#1296), and JNI char is
-	/// <c>char</c> or <c>ushort</c>. For these, the callback MemberRef is captured from the real
-	/// <c>n_*</c> method's metadata when available; if it can't be read (framework callbacks live in
-	/// reference assemblies that strip the private static <c>n_*</c>), it falls back to the blittable
-	/// encoding via <see cref="EncodeClrTypeForCallback"/>.
-	/// </summary>
-	public static bool IsAmbiguousCallbackKind (JniParamKind kind)
-		=> kind == JniParamKind.Boolean || kind == JniParamKind.Char;
-
-	/// <summary>
-	/// True when a JNI method signature contains a boolean or char parameter/return — the kinds whose
-	/// <c>n_*</c> callback CLR type is ambiguous across generator versions and must therefore be
-	/// captured from the real method's metadata (see <see cref="IsAmbiguousCallbackKind"/>).
-	/// </summary>
-	public static bool HasAmbiguousCallbackType (string jniSignature)
-	{
-		int i = 1;
-		while (i < jniSignature.Length && jniSignature [i] != ')') {
-			if (IsAmbiguousCallbackKind (ParseSingleType (jniSignature, ref i))) {
-				return true;
-			}
-		}
-		if (i >= jniSignature.Length) {
-			throw new ArgumentException ($"Malformed JNI signature '{jniSignature}': missing ')'");
-		}
-		i++;
-		return IsAmbiguousCallbackKind (ParseSingleType (jniSignature, ref i));
-	}
-
-	/// <summary>
 	/// Encodes a captured CLR type-name string (e.g. "System.Boolean", "System.SByte", "System.IntPtr")
 	/// onto a signature, used to emit a callback MemberRef that mirrors the real <c>n_*</c> method.
 	/// </summary>
 	public static void EncodeClrTypeName (SignatureTypeEncoder encoder, string clrTypeName)
 	{
+		if (clrTypeName.EndsWith ("*", StringComparison.Ordinal)) {
+			string element = clrTypeName.Substring (0, clrTypeName.Length - 1);
+			if (element == "System.Void")
+				encoder.VoidPointer ();
+			else
+				EncodeClrTypeName (encoder.Pointer (), element);
+			return;
+		}
 		switch (clrTypeName) {
 		case "System.Boolean": encoder.Boolean (); break;
 		case "System.SByte":   encoder.SByte (); break;
@@ -210,6 +186,7 @@ static class JniSignatureHelper
 		case "System.Single":  encoder.Single (); break;
 		case "System.Double":  encoder.Double (); break;
 		case "System.IntPtr":  encoder.IntPtr (); break;
+		case "System.UIntPtr": encoder.UIntPtr (); break;
 		default: throw new ArgumentException ($"Cannot encode CLR type '{clrTypeName}' in a native callback MemberRef");
 		}
 	}
