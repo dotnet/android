@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
@@ -10,7 +9,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.ExceptionServices;
-using System.Text;
 using System.Threading;
 
 using Java.Interop;
@@ -335,35 +333,15 @@ namespace Java.Interop {
 		internal bool TryGetInstanceMethod (string name, string signature, [NotNullWhen(true)] out JniMethodInfo? method)
 		{
 			AssertValid ();
+			ArgumentNullException.ThrowIfNull (name);
+			ArgumentNullException.ThrowIfNull (signature);
 
-			IntPtr thrown;
 			method  = null;
-			var env = JniEnvironment.EnvironmentPointer;
-			var id  = RawGetMethodID (env, name, signature, out thrown);
-			if (thrown != IntPtr.Zero) {
-				JniEnvironment.Exceptions.ExceptionClear ();
-				JniEnvironment.References.RawDeleteLocalRef (env, thrown);
+			var id = GetMemberID (name, signature, MemberKind.InstanceMethod, throwOnError: false);
+			if (id == IntPtr.Zero)
 				return false;
-			}
-			Debug.Assert (id != IntPtr.Zero);
-			if (id == IntPtr.Zero) {
-				// …huh?  Should only happen if `thrown != IntPtr.Zero`, handled above.
-				return false;
-			}
 			method  = new JniMethodInfo (name, signature, id, isStatic: false);
 			return true;
-		}
-
-		IntPtr RawGetMethodID (IntPtr env, string name, string signature, out IntPtr thrown)
-		{
-			using var nativeName = new JniUtf8String (name);
-			using var nativeSignature = new JniUtf8String (signature);
-			unsafe {
-				// SAFETY: Both terminated buffers remain owned through lookup and exception capture.
-				var id      = JniNativeMethods.GetMethodID (env, PeerReference.Handle, nativeName.Pointer, nativeSignature.Pointer);
-				thrown      = JniNativeMethods.ExceptionOccurred (env);
-				return id;
-			}
 		}
 
 		public JniMethodInfo GetCachedInstanceMethod ([NotNull] ref JniMethodInfo? cachedMethod, string name, string signature)
@@ -390,35 +368,15 @@ namespace Java.Interop {
 		internal bool TryGetStaticMethod (string name, string signature, [NotNullWhen(true)] out JniMethodInfo? method)
 		{
 			AssertValid ();
+			ArgumentNullException.ThrowIfNull (name);
+			ArgumentNullException.ThrowIfNull (signature);
 
-			IntPtr thrown;
 			method  = null;
-			var env = JniEnvironment.EnvironmentPointer;
-			var id  = RawGetStaticMethodID (env, name, signature, out thrown);
-			if (thrown != IntPtr.Zero) {
-				JniEnvironment.Exceptions.ExceptionClear ();
-				JniEnvironment.References.RawDeleteLocalRef (env, thrown);
+			var id = GetMemberID (name, signature, MemberKind.StaticMethod, throwOnError: false);
+			if (id == IntPtr.Zero)
 				return false;
-			}
-			Debug.Assert (id != IntPtr.Zero);
-			if (id == IntPtr.Zero) {
-				// …huh?  Should only happen if `thrown != IntPtr.Zero`, handled above.
-				return false;
-			}
 			method  = new JniMethodInfo (name, signature, id, isStatic: true);
 			return true;
-		}
-
-		IntPtr RawGetStaticMethodID (IntPtr env, string name, string signature, out IntPtr thrown)
-		{
-			using var nativeName = new JniUtf8String (name);
-			using var nativeSignature = new JniUtf8String (signature);
-			unsafe {
-				// SAFETY: Both terminated buffers remain owned through static lookup and exception capture.
-				var id      = JniNativeMethods.GetStaticMethodID (env, PeerReference.Handle, nativeName.Pointer, nativeSignature.Pointer);
-				thrown      = JniNativeMethods.ExceptionOccurred (env);
-				return id;
-			}
 		}
 
 		public JniMethodInfo GetCachedStaticMethod ([NotNull] ref JniMethodInfo? cachedMethod, string name, string signature)
@@ -822,28 +780,11 @@ namespace Java.Interop {
 
 		IntPtr GetMemberID (ReadOnlySpan<char> name, ReadOnlySpan<char> signature, MemberKind kind, bool throwOnError = true)
 		{
-			// Match StringToCoTaskMemUTF8, including unpaired-surrogate replacement
-			// and embedded-NUL termination, rather than changing to JNI modified UTF-8.
-			int nameLength = checked (Encoding.UTF8.GetByteCount (name) + 1);
-			byte[]? rentedName = null;
-			try {
-				if (nameLength > 512)
-					rentedName = ArrayPool<byte>.Shared.Rent (nameLength);
-
-				Span<byte> nameBuffer = rentedName == null
-					? stackalloc byte [nameLength]
-					: rentedName.AsSpan (0, nameLength);
-				Encoding.UTF8.GetBytes (name, nameBuffer);
-				nameBuffer [nameLength - 1] = 0;
-
-				unsafe {
-					// SAFETY: checked size reserves the NUL; fixed keeps stack/pooled bytes stable until JNI returns or throws.
-					fixed (byte* nameStart = nameBuffer)
-						return GetMemberID (nameStart, signature, kind, throwOnError);
-				}
-			} finally {
-				if (rentedName != null)
-					ArrayPool<byte>.Shared.Return (rentedName);
+			using var nativeName = new JniUtf8String (name, stackalloc byte [JniUtf8String.StackBufferSize]);
+			unsafe {
+				// SAFETY: The terminated name stays pinned until JNI returns or throws.
+				fixed (byte* nameStart = nativeName.Bytes)
+					return GetMemberID (nameStart, signature, kind, throwOnError);
 			}
 		}
 
@@ -924,29 +865,14 @@ namespace Java.Interop {
 		/// </safety>
 		unsafe IntPtr GetMemberID (ReadOnlySpan<char> value, byte* otherValue, bool valueIsName, MemberKind kind, bool throwOnError)
 		{
-			int valueLength = checked (Encoding.UTF8.GetByteCount (value) + 1);
-			byte[]? rentedValue = null;
-			try {
-				if (valueLength > 512)
-					rentedValue = ArrayPool<byte>.Shared.Rent (valueLength);
-
-				Span<byte> valueBuffer = rentedValue == null
-					? stackalloc byte [valueLength]
-					: rentedValue.AsSpan (0, valueLength);
-				Encoding.UTF8.GetBytes (value, valueBuffer);
-				valueBuffer [valueLength - 1] = 0;
-
-				unsafe {
-					// SAFETY: the checked buffer includes its NUL; fixed lasts through JNI, and finally returns pooled bytes on failure.
-					fixed (byte* valueStart = valueBuffer) {
-						return valueIsName
-							? GetMemberID (valueStart, otherValue, kind, throwOnError)
-							: GetMemberID (otherValue, valueStart, kind, throwOnError);
-					}
+			using var nativeValue = new JniUtf8String (value, stackalloc byte [JniUtf8String.StackBufferSize]);
+			unsafe {
+				// SAFETY: The terminated value stays pinned through JNI; the caller keeps otherValue live.
+				fixed (byte* valueStart = nativeValue.Bytes) {
+					return valueIsName
+						? GetMemberID (valueStart, otherValue, kind, throwOnError)
+						: GetMemberID (otherValue, valueStart, kind, throwOnError);
 				}
-			} finally {
-				if (rentedValue != null)
-					ArrayPool<byte>.Shared.Return (rentedValue);
 			}
 		}
 	}

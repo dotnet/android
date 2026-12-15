@@ -163,11 +163,13 @@ namespace Java.Interop
 			/// </safety>
 			static unsafe bool TryRawFindClass (IntPtr env, string classname, out IntPtr klass, out IntPtr thrown)
 			{
-				using var nativeName = new JniUtf8String (classname);
+				using var nativeName = new JniUtf8String (classname, stackalloc byte [JniUtf8String.StackBufferSize]);
 				unsafe {
-					// SAFETY: This helper owns the terminated allocation through lookup and exception polling; env belongs to this thread.
-					klass   = JniNativeMethods.FindClass (env, nativeName.Pointer);
-					thrown  = JniNativeMethods.ExceptionOccurred (env);
+					// SAFETY: The terminated name stays pinned through lookup and exception polling; env belongs to this thread.
+					fixed (byte* name = nativeName.Bytes) {
+						klass   = JniNativeMethods.FindClass (env, (IntPtr) name);
+						thrown  = JniNativeMethods.ExceptionOccurred (env);
+					}
 				}
 				if (thrown == IntPtr.Zero) {
 					return true;
