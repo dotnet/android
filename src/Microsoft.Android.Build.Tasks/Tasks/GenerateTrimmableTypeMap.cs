@@ -48,6 +48,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			log.LogCodedWarning ("XA4250", Properties.Resources.XA4250, javaTypeName);
 		public void LogInvalidManifestPlaceholderWarning (string placeholders) =>
 			log.LogCodedWarning ("XA1010", Properties.Resources.XA1010, placeholders);
+		public void LogActivityAliasTargetNotFoundWarning (string targetActivity) =>
+			log.LogCodedWarning ("XA4228", Properties.Resources.XA4228, targetActivity);
 		public void LogUnresolvableJavaPeerSkippedWarning (
 			string managedTypeName,
 			string assemblyName,
@@ -129,7 +131,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	public bool EmbedAssemblies { get; set; }
 	public string? PackageNamingPolicy { get; set; }
 
-	public string? ManifestPlaceholders { get; set; }
+	public string []? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
 	public ITaskItem [] LibraryManifests { get; set; } = [];
 	public ITaskItem [] ManifestOverlays { get; set; } = [];

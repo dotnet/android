@@ -284,7 +284,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA5205](xa5205.md): Cannot find `{ToolName}` in the Android SDK.
 + [XA5207](xa5207.md): Could not find android.jar for API level `{compileSdk}`.
 + XA5211: No longer emitted by current SDKs.
-+ XA5213: java.lang.OutOfMemoryError. Consider increasing the value of $(JavaMaximumHeapSize). Java ran out of memory while executing '{tool} {arguments}'
++ [XA5213](xa5213.md): java.lang.OutOfMemoryError. Consider increasing the value of $(JavaMaximumHeapSize). Java ran out of memory while executing '{tool} {arguments}'
 + [XA5300](xa5300.md): The Android/Java SDK Directory could not be found.
 + [XA5301](xa5301.md): No longer emitted by current SDKs.
 + [XA5302](xa5302.md): Two processes may be building this project at once. Lock file exists at path: {path}

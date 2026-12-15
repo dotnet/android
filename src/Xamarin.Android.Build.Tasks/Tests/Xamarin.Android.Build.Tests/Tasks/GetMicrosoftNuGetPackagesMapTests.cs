@@ -52,16 +52,24 @@ namespace Xamarin.Android.Build.Tests
 			var temp_cache_dir = Path.Combine (Path.GetTempPath (), Guid.NewGuid ().ToString ());
 			var today = DateTime.Today;
 			var today_file = Path.Combine (temp_cache_dir, GetFileName (today));
+			var yesterday_file = Path.Combine (temp_cache_dir, GetFileName (today.AddDays (-1)));
+			var older_file = Path.Combine (temp_cache_dir, GetFileName (today.AddDays (-2)));
 
 			// Date formatting must not depend on the current culture (fa-IR uses the Persian calendar).
 			var culture = CultureInfo.CurrentCulture;
 			CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo ("fa-IR");
 			try {
 				Directory.CreateDirectory (temp_cache_dir);
+				File.WriteAllText (older_file, "older file");
+				File.WriteAllText (yesterday_file, "yesterday file");
 				File.WriteAllText (today_file, "dummy file");
 				Assert.AreEqual (Path.GetFileName (today_file), PackagesFile.GetFileName (today));
 				Assert.IsTrue (PackagesFile.TryParse (today_file, out var cachedFile));
 				Assert.AreEqual (today, cachedFile?.DownloadDate);
+				var cachedFiles = PackagesFile.FindAll (temp_cache_dir);
+				Assert.AreEqual (today_file, cachedFiles [0].FileName);
+				Assert.AreEqual (yesterday_file, cachedFiles [1].FileName);
+				Assert.AreEqual (older_file, cachedFiles [2].FileName);
 
 				var task = new GetMicrosoftNuGetPackagesMap {
 					BuildEngine = engine,
@@ -73,6 +81,8 @@ namespace Xamarin.Android.Build.Tests
 				Assert.AreEqual (0, engine.Errors.Count);
 				Assert.AreEqual (today_file, task.ResolvedPackageMap);
 				Assert.IsTrue (File.Exists (today_file));
+				Assert.IsFalse (File.Exists (yesterday_file));
+				Assert.IsFalse (File.Exists (older_file));
 
 				// Ensure file didn't change
 				var text = File.ReadAllText (today_file);

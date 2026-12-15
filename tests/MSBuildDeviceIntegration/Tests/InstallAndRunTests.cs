@@ -2553,12 +2553,56 @@ namespace UnnamedProject
 				"MainActivity should have run managed code.");
 		}
 
-		[TestMethod]
-		[CombinatorialData]
-		public void DotNetInstallAndRunLatestAPILevel ([CombinatorialValues (false, true)] bool isRelease)
+		static IEnumerable<TestDataRow<(bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)>> GetDotNetInstallAndRunLatestAPILevelData ()
 		{
-			var stableApiLevel = XABuildConfig.AndroidLatestStableApiLevel;
-			var apiLevel = stableApiLevel.ToString (stableApiLevel.Minor == 0 ? 1 : 2);
+			foreach (var isRelease in new [] { false, true }) {
+				yield return CreateTestCase (
+					isRelease,
+					XABuildConfig.AndroidLatestStableApiLevel,
+					false,
+					"""
+					// The value `ignore` is not used.
+					#pragma warning disable 0219
+						if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
+							var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
+						}
+					#pragma warning restore 0219
+					"""
+				);
+				if (XABuildConfig.AndroidLatestUnstableApiLevel >= new Version (38, 0)) {
+					yield return CreateTestCase (
+						isRelease,
+						XABuildConfig.AndroidLatestUnstableApiLevel,
+						true,
+						"""
+						// The value `ignore` is not used.
+						#pragma warning disable 0219
+							if (OperatingSystem.IsAndroidVersionAtLeast (38, 0)) {
+								var ignore = global::Android.Telecom.TelecomManager.ActionPhoneAccountChanged;
+							}
+						#pragma warning restore 0219
+						"""
+					);
+				}
+			}
+
+			static TestDataRow<(bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)> CreateTestCase (
+				bool isRelease,
+				Version targetFramework,
+				bool enablePreviewFeatures,
+				string statements)
+			{
+				return new ((isRelease, targetFramework, enablePreviewFeatures, statements)) {
+					DisplayName = $"DotNetInstallAndRunLatestAPILevel_Release={isRelease}_tfm={targetFramework}",
+				};
+			}
+		}
+
+		[TestMethod]
+		[DynamicData (nameof (GetDotNetInstallAndRunLatestAPILevelData))]
+		public void DotNetInstallAndRunLatestAPILevel (bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)
+		{
+			var apiLevel = targetFramework.ToString (targetFramework.Minor == 0 ? 1 : 2);
 			var proj = new XamarinAndroidApplicationProject () {
 				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android{apiLevel}",
 				IsRelease = isRelease,
@@ -2567,17 +2611,14 @@ namespace UnnamedProject
 				}
 			};
 
+			if (enablePreviewFeatures) {
+				proj.SetProperty ("EnablePreviewFeatures", "true");
+			}
+
 			proj.Imports.Add (CreateAndroidReferencePackageAssertion (proj.TargetFramework, apiLevel));
 
 			proj.MainActivity = proj.DefaultMainActivity
-				.Replace ("//${AFTER_ONCREATE}", """
-				// The value `ignore` is not used.
-				#pragma warning disable 0219
-					if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
-						var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
-					}
-				#pragma warning restore 0219
-				""");
+				.Replace ("//${AFTER_ONCREATE}", statements);
 
 			var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "`dotnet build` should succeed");

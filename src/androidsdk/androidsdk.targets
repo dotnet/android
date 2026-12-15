@@ -337,7 +337,7 @@
       <_AndroidSdkPackageToExtract Remove="@(_AndroidSdkPackageToExtract)" />
       <_AndroidSdkPackageToExtract Include="@(_AndroidSdkPackage)"
           Condition=" !Exists('%(_AndroidSdkPackage.Destination)\.extracted-%(_AndroidSdkPackage.Identity)-%(_AndroidSdkPackage.Hash)') ">
-        <AdditionalProperties>_ExtractPackage=%(_AndroidSdkPackage.Identity);_ExtractHash=%(_AndroidSdkPackage.Hash);_ExtractDestination=%(_AndroidSdkPackage.Destination);_ExtractStripComponents=%(_AndroidSdkPackage.StripComponents);_AndroidReplacePlatformTools=$(_AndroidReplacePlatformTools);_AndroidPlatformToolsDirectory=$(_AndroidPlatformToolsDirectory);_AndroidAdb=$(_AndroidAdb)</AdditionalProperties>
+        <AdditionalProperties>_ExtractPackage=%(_AndroidSdkPackage.Identity);_ExtractUrl=$(_AndroidRepositoryUrl)%(_AndroidSdkPackage.Url);_ExtractHash=%(_AndroidSdkPackage.Hash);_ExtractDestination=%(_AndroidSdkPackage.Destination);_ExtractStripComponents=%(_AndroidSdkPackage.StripComponents);_AndroidReplacePlatformTools=$(_AndroidReplacePlatformTools);_AndroidPlatformToolsDirectory=$(_AndroidPlatformToolsDirectory);_AndroidAdb=$(_AndroidAdb)</AdditionalProperties>
       </_AndroidSdkPackageToExtract>
     </ItemGroup>
     <MSBuild Projects="@(_AndroidSdkPackageToExtract->'$(MSBuildProjectFullPath)')"
@@ -346,7 +346,24 @@
   </Target>
 
   <!-- Extracts one package. `_ExtractAndroidSdkPackages` calls it once per package, in parallel. -->
-  <Target Name="_ExtractAndroidSdkPackage">
+  <Target Name="_ExtractAndroidSdkPackage"
+      DependsOnTargets="_TryExtractAndroidSdkPackage;_FinishExtractAndroidSdkPackage">
+    <!-- A distinct build request prevents MSBuild from reusing the original download or extraction result. -->
+    <MSBuild
+        Condition=" '$(_ExtractFailed)' == 'true' "
+        Projects="$(DownloadFileWithRetryFile)"
+        Targets="DownloadOneFileWithRetry"
+        Properties="_ExtractRetry=true;_DownloadUrl=$(_ExtractUrl);_DownloadFolder=$(AndroidToolchainCacheDirectory);_DownloadFileName=$(_ExtractPackage);_DownloadSha256=$(_ExtractHash)"
+    />
+    <MSBuild
+        Condition=" '$(_ExtractFailed)' == 'true' "
+        Projects="$(MSBuildProjectFullPath)"
+        Targets="_ExtractAndroidSdkPackage"
+        Properties="_ExtractRetry=true"
+    />
+  </Target>
+
+  <Target Name="_TryExtractAndroidSdkPackage">
     <PropertyGroup>
       <_StripComponents>$(_ExtractStripComponents)</_StripComponents>
       <_StripComponents Condition=" '$(_StripComponents)' == '' ">1</_StripComponents>
@@ -412,25 +429,30 @@
     <PropertyGroup Condition=" '$(HostOS)' != 'Windows' and '$(MSBuildLastTaskResult)' == 'false' ">
       <_ExtractFailed>true</_ExtractFailed>
     </PropertyGroup>
-    <!-- The pipeline retries this build step; discard only a corrupt ZIP so the retry downloads it again. -->
     <GetFileHash Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' "
         Files="$(_ZipPath)"
         Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_ExtractActualSha256" />
     </GetFileHash>
+    <PropertyGroup Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractActualSha256)' != '' and '$(_ExtractActualSha256)' != '$(_ExtractHash)' ">
+      <_ExtractArchiveCorrupt>true</_ExtractArchiveCorrupt>
+    </PropertyGroup>
     <Message
-        Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' and '$(_ExtractActualSha256)' != '$(_ExtractHash)' "
+        Condition=" '$(_ExtractArchiveCorrupt)' == 'true' "
         Importance="high"
-        Text="Corrupt cached archive '$(_ExtractPackage)' (SHA-256 $(_ExtractActualSha256)); removing it for the next attempt."
+        Text="Removing corrupt cached archive '$(_ExtractPackage)' (SHA-256 $(_ExtractActualSha256))."
     />
     <Delete
-        Condition=" '$(_ExtractFailed)' == 'true' and '$(_ExtractHash)' != '' and '$(_ExtractActualSha256)' != '$(_ExtractHash)' "
+        Condition=" '$(_ExtractArchiveCorrupt)' == 'true' "
         Files="$(_ZipPath);$(_ZipPath).$(_ExtractHash).stamp"
     />
     <Error
-        Condition=" '$(_ExtractFailed)' == 'true' "
+        Condition=" '$(_ExtractFailed)' == 'true' and ('$(_ExtractArchiveCorrupt)' != 'true' or '$(_ExtractRetry)' == 'true') "
         Text="Extraction failed for '$(_ExtractPackage)' (expected SHA-256: $(_ExtractHash); actual: $(_ExtractActualSha256)). See the extraction error above."
     />
+  </Target>
+
+  <Target Name="_FinishExtractAndroidSdkPackage" Condition=" '$(_ExtractFailed)' != 'true' ">
     <ItemGroup Condition=" '$(HostOS)' != 'Windows' And '$(_StripComponents)' == '1' And Exists('$(_StagingDir)') ">
       <_StagedTopDir Remove="@(_StagedTopDir)" />
       <_StagedTopDir Include="$([System.IO.Directory]::GetDirectories('$(_StagingDir)'))" />
