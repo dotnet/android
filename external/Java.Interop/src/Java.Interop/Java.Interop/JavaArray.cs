@@ -26,7 +26,11 @@ namespace Java.Interop
 		}
 
 		public int Length {
-			get {return JniEnvironment.Arrays.GetArrayLength (PeerReference);}
+			get {
+				int length = JniEnvironment.Arrays.GetArrayLength (PeerReference);
+				GC.KeepAlive (this);
+				return length;
+			}
 		}
 
 		[MaybeNull]
@@ -311,13 +315,16 @@ namespace Java.Interop
 
 		IntPtr elements;
 		int size;
+		IJavaPeerable? owner;
 
-		internal JniArrayElements (IntPtr elements, int size)
+		internal JniArrayElements (IntPtr elements, int size, IJavaPeerable owner)
 		{
+			ArgumentNullException.ThrowIfNull (owner);
 			if (elements == IntPtr.Zero)
 				throw new ArgumentException ("'elements' must not be IntPtr.Zero.", nameof (elements));
 			this.elements = elements;
 			this.size = size;
+			this.owner = owner;
 		}
 
 		internal bool IsDisposed {
@@ -344,15 +351,25 @@ namespace Java.Interop
 
 		public void CopyToJava ()
 		{
-			Synchronize (JniReleaseArrayElementsMode.Commit);
+			try {
+				Synchronize (JniReleaseArrayElementsMode.Commit);
+			} finally {
+				GC.KeepAlive (owner);
+			}
 		}
 
 		public void Release (JniReleaseArrayElementsMode releaseMode)
 		{
 			if (IsDisposed)
 				throw new ObjectDisposedException (GetType ().FullName);
-			Synchronize (releaseMode);
-			elements = IntPtr.Zero;
+			var owner = this.owner;
+			try {
+				Synchronize (releaseMode);
+				elements = IntPtr.Zero;
+				this.owner = null;
+			} finally {
+				GC.KeepAlive (owner);
+			}
 		}
 
 		public void Dispose ()
