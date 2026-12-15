@@ -91,6 +91,97 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void ConsumeGradleDependencies ()
+		{
+			string repository = Path.Combine (GradleTestProjectDir, "repo");
+			AddArtifact ("api", "Api");
+			AddArtifact ("runtime", "Runtime");
+			bool includeRuntime = true;
+			var proj = new XamarinAndroidApplicationProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => $$"""
+							plugins { id("com.android.library") version "9.5.1" }
+							android { namespace = "example.gradle" }
+							dependencies {
+							    api("example:api:1.0")
+							    {{(includeRuntime ? """implementation("example:runtime:1.0")""" : "")}}
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("settings.gradle.kts") {
+						TextContent = () => $$"""
+							pluginManagement { repositories { maven { url = uri("{{TestEnvironment.DotNetPublicMaven}}") } } }
+							dependencyResolutionManagement {
+							    repositories {
+							        maven { url = uri("{{new Uri (repository).AbsoluteUri}}"); content { includeGroup("example") } }
+							        maven { url = uri("{{TestEnvironment.DotNetPublicMaven}}") }
+							    }
+							}
+							rootProject.name = "dependencies"
+							""",
+					},
+				},
+				Sources = {
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => "public class UseGradle { public string Greet () => Example.Api.Greet (); }",
+					},
+				},
+			};
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var builder = CreateApkBuilder ();
+			builder.Verbosity = LoggerVerbosity.Detailed;
+			Assert.IsTrue (builder.Build (proj));
+			string intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
+			string dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Api;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
+			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Runtime.cs", SearchOption.AllDirectories).Any (),
+				"An implementation dependency must not generate a binding.");
+
+			string resultsList = Path.Combine (intermediate, "gradle", "gradle.results.files");
+			var lastWrite = File.GetLastWriteTimeUtc (resultsList);
+			Assert.IsTrue (builder.DesignTimeBuild (proj, "_BuildAndroidGradleProjects", doNotCleanupOnUpdate: true,
+				parameters: ["_AndroidGradleResolveDependencies=false"]));
+			Assert.AreEqual (lastWrite, File.GetLastWriteTimeUtc (resultsList), "Design-time builds must not change the build's Gradle inventory.");
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
+
+			string manifest = Directory.EnumerateFiles (intermediate, "net-android-gradle.dependencies.json", SearchOption.AllDirectories).Single ();
+			File.Delete (manifest);
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
+			Assert.IsTrue (File.Exists (manifest));
+
+			includeRuntime = false;
+			proj.Touch ("build.gradle.kts");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
+			dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
+
+			void AddArtifact (string name, string className)
+			{
+				string path = Path.Combine (repository, "example", name, "1.0");
+				string sources = Path.Combine (GradleTestProjectDir, "sources", name);
+				Directory.CreateDirectory (path);
+				Directory.CreateDirectory (Path.Combine (sources, "example"));
+				byte [] jar = new JarContentBuilder {
+					BaseDirectory = sources,
+					JavaSourceFileName = $"example/{className}.java",
+					JavaSourceText = $"package example; public class {className} {{ public static String greet() {{ return \"hello\"; }} }}",
+					JarFileName = $"{name}-1.0.jar",
+				}.Build ();
+				File.WriteAllBytes (Path.Combine (path, $"{name}-1.0.jar"), jar);
+				File.WriteAllText (Path.Combine (path, $"{name}-1.0.pom"),
+					$"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>{name}</artifactId><version>1.0</version></project>");
+			}
+		}
+
+		[TestMethod]
 		public void SdkWrapperWithStandaloneBuildFiles ()
 		{
 			var catalog = new BuildItem.NoActionResource ("gradle/libs.versions.toml") {
