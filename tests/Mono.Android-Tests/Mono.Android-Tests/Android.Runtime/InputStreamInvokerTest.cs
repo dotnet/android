@@ -12,6 +12,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Android.RuntimeTests
 {
         [TestClass]
+        [TestCategory ("StreamInvoker")]
         public class InputStreamInvokerTest
         {
 		[TestMethod]
