@@ -35,6 +35,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 	readonly JniReferenceListener jniReferences = new ();
 	Snapshot before;
 	NativeAllocationHooks.Stats nativeStart;
+	long artBytesAllocatedStart;
 	Results? results;
 
 	AndroidMemoryDiagnoser ()
@@ -114,6 +115,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 	{
 #pragma warning disable CS0618 // Debug alloc counting is deprecated but still the only exact per-object ART counter.
 		Debug.ResetAllCounts ();
+		artBytesAllocatedStart = GetArtBytesAllocated ();
 		Debug.StartAllocCounting ();
 #pragma warning restore CS0618
 		jniReferences.Start ();
@@ -130,13 +132,14 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		jniReferences.Stop ();
 #pragma warning disable CS0618 // See StartCounting.
 		Debug.StopAllocCounting ();
-		long javaAllocCount = Debug.GlobalAllocCount;
-		long javaAllocBytes = Debug.GlobalAllocSize;
+		uint javaAllocCount = unchecked ((uint) Debug.GlobalAllocCount);
+		uint javaAllocBytes = unchecked ((uint) Debug.GlobalAllocSize);
 #pragma warning restore CS0618
+		long approximateJavaAllocBytes = GetArtBytesAllocated () - artBytesAllocatedStart;
 
 		return new Counted (
 			JavaAllocCount: javaAllocCount,
-			JavaAllocBytes: javaAllocBytes,
+			JavaAllocBytes: UnwrapCounter (javaAllocBytes, approximateJavaAllocBytes),
 			GlobalCreated: jniReferences.GlobalCreated,
 			GlobalDeleted: jniReferences.GlobalDeleted,
 			WeakCreated: jniReferences.WeakCreated,
@@ -144,6 +147,20 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 			NativeAllocCount: (long) (native.ThreadAllocCount - nativeStart.ThreadAllocCount),
 			NativeAllocBytes: (long) (native.ThreadAllocBytes - nativeStart.ThreadAllocBytes),
 			NativeFreeCount: (long) (native.ThreadFreeCount - nativeStart.ThreadFreeCount));
+	}
+
+	static long GetArtBytesAllocated () =>
+		long.TryParse (Debug.GetRuntimeStat ("art.gc.bytes-allocated"), out long value) ? value : 0;
+
+	// ART's exact allocation counters are 32-bit and wrap within long benchmark
+	// runs. The 64-bit art.gc.bytes-allocated stat is approximate (it counts
+	// thread-local allocation buffers), but its error is far below 2^31 bytes,
+	// so it selects the exact value with the counter's low 32 bits.
+	static long UnwrapCounter (uint low32Bits, long approximate)
+	{
+		if (approximate <= 0)
+			return low32Bits;
+		return approximate + unchecked ((int) (low32Bits - (uint) approximate));
 	}
 
 	static Snapshot TakeLiveSnapshot ()

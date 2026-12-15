@@ -23,6 +23,36 @@ Filter benchmarks by passing BenchmarkDotNet's `--filter` argument:
 The instrumentation result reports the on-device artifacts directory. Results
 are also streamed through logcat by `dotnet run`.
 
+## Memory diagnoser
+
+Every benchmark also runs once more under `AndroidMemoryDiagnoser`. Its timings
+are discarded, and it adds these per-operation columns. Columns that are zero
+for every benchmark are hidden.
+
+| Column | Source |
+|---|---|
+| `Java allocs/op`, `Java alloc/op` | ART allocation counting (`Debug.StartAllocCounting ()`) |
+| `Grefs created/op`, `Grefs deleted/op`, `Weak grefs created/op`, `Weak grefs deleted/op` | `Microsoft.Android.Runtime` JNI reference events, excluding GC bridge conversions |
+| `Native allocs/op`, `Native alloc/op`, `Native frees/op` | malloc-family calls on the benchmark thread, counted by bionic malloc hooks |
+| `Java retained/op`, `Grefs retained/op`, `Weak grefs retained/op`, `Native retained/op` | Growth of the Java heap, live JNI references, and `mallinfo` bytes, each measured after full managed and Java collections |
+
+Allocation counts cover only the actual workload iterations. A nonzero
+`Grefs retained/op` means that references outlive the benchmark and are not
+released by the GC: either the benchmark keeps them on purpose or they leak.
+`AndroidMemoryDiagnoserControlBenchmarks` shows the expected values for known
+amounts of work and the noise floor of each column.
+
+The native allocation columns need malloc hooks (API 28+), which require a
+rooted emulator or `userdebug` device. Enable them before running:
+
+```sh
+adb root
+adb shell setprop wrap.net.dot.android.benchmarks '"LIBC_HOOKS_ENABLE=1"'
+```
+
+Building the app needs the Android NDK to compile `native/jni/malloc-hooks.c`.
+The JNI reference columns need `EventSourceSupport=true`, which the project sets.
+
 ## Console projects
 
 Generate a file-based benchmark app with the .NET 12 Android workload:
