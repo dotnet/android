@@ -17,7 +17,11 @@ namespace Android.Runtime {
 		}
 
 		public int Count {
-			get { return JNIEnv.GetArrayLength (Handle); }
+			get {
+				int count = JNIEnv.GetArrayLength (Handle);
+				GC.KeepAlive (this);
+				return count;
+			}
 		}
 
 		public bool IsReadOnly {
@@ -28,9 +32,14 @@ namespace Android.Runtime {
 			get {
 				if (index < 0 || index >= Count)
 					throw new ArgumentOutOfRangeException ("index");
-				return JNIEnv.GetArrayItem<T> (Handle, index);
+				var item = JNIEnv.GetArrayItem<T> (Handle, index);
+				GC.KeepAlive (this);
+				return item;
 			}
-			set { JNIEnv.SetArrayItem<T> (Handle, index, value); }
+			set {
+				JNIEnv.SetArrayItem<T> (Handle, index, value);
+				GC.KeepAlive (this);
+			}
 		}
 
 		public void Add (T item)
@@ -63,6 +72,7 @@ namespace Android.Runtime {
 		public IEnumerator<T> GetEnumerator ()
 		{
 			var items = JNIEnv.GetArray<T> (Handle);
+			GC.KeepAlive (this);
                         for (int i = 0; i < items!.Length; i++)
                                 yield return items [i];
 		}
@@ -70,6 +80,7 @@ namespace Android.Runtime {
 		public int IndexOf (T item)
 		{
 			var items = JNIEnv.GetArray<T> (Handle)!;
+			GC.KeepAlive (this);
 			return Array.IndexOf (items, item);
 		}
 
