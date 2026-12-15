@@ -194,11 +194,12 @@ marked ICU fields `removed-since="29"` incorrectly. Generate the profile again a
   `AndroidPlatformId` is missing, the generator uses the XML of the stable level.
 - `-p:RunAnalyzersDuringBuild=true` is necessary. Local builds skip the PublicAPI analyzers by
   default, but CI runs them (`src/Mono.Android/Mono.Android.csproj`).
-- Local and CI builds can use different annotations. Step 3 installs the preview platform, so
-  the local build reads `platforms/android-<platform ID>/data/annotations.zip`. CI installs
-  only `IsLatestStable` platforms, so it reads `platform-tools/api/annotations.zip`
-  (`Mono.Android.targets`). Nullability can then differ; verify any nullable API changes
-  against Android's API documentation.
+- The binding build prefers `platforms/android-<platform ID>/data/annotations.zip` and falls
+  back to `platform-tools/api/annotations.zip` if the platform ZIP is absent
+  (`Mono.Android.targets`). Step 3 installs the preview locally, but the CI solution build
+  defaults to stable platforms. `DefaultTestSdkPlatforms` installs the preview in test jobs,
+  which use prebuilt packs. If nullability differs, check which ZIP the binding build used
+  and verify the API contract against Android's documentation.
 
 Fix generator and compiler errors in `src/Mono.Android/metadata`. Use `partial` C# classes
 only when metadata cannot do the fix. Put `api-since="<level>"` on new rules. #14107 needed
