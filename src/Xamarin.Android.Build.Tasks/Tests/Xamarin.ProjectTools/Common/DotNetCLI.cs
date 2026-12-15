@@ -63,6 +63,9 @@ namespace Xamarin.ProjectTools
 			if (Directory.Exists (AndroidSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("AndroidSdkDirectory", AndroidSdkPath.TrimEnd ('\\'));
 			}
+			if (Directory.Exists (AndroidNdkPath)) {
+				p.StartInfo.SetEnvironmentVariable ("AndroidNdkDirectory", AndroidNdkPath.TrimEnd ('\\'));
+			}
 			if (Directory.Exists (JavaSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("JavaSdkDirectory", JavaSdkPath.TrimEnd ('\\'));
 			}
