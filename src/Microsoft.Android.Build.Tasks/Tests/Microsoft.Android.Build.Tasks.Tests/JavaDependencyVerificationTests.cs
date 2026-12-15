@@ -298,6 +298,48 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow ("Gradle")]
+	[DataRow ("JavaArtifact")]
+	[DataRow ("JavaClassifier")]
+	public void ClassifiedJavaArtifactsDoNotSatisfyUnclassifiedPomDependencies (string source)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "1.0")
+			.BuildTemporary ();
+		var main = new TaskItem ("dependency.jar");
+		main.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		var extra = new TaskItem ("dependency-extra.jar");
+		extra.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0:extra");
+		var consumer = CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath);
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [consumer],
+			GradleDependencies = [main, extra],
+		};
+		if (source != "Gradle") {
+			main.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+			extra.SetMetadata ("JavaArtifact", source == "JavaArtifact" ? "example:dependency:1.0:extra" : "example:dependency:1.0");
+			if (source == "JavaClassifier") {
+				extra.SetMetadata ("JavaClassifier", "extra");
+			}
+			task.AndroidLibraries = [consumer, main, extra];
+			task.GradleDependencies = [];
+		}
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+
+		if (source == "Gradle") {
+			task.GradleDependencies = [extra];
+		} else {
+			task.AndroidLibraries = [consumer, extra];
+		}
+		Assert.IsFalse (task.RunTask (), "A classified JAR does not satisfy a dependency on the main artifact.");
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
 	public void DependencyWithoutVersionFulfilled ()
 	{
 		// The dependency is fulfilled but the version isn't checked

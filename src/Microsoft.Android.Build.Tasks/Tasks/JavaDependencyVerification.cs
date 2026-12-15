@@ -48,6 +48,8 @@ public class JavaDependencyVerification : AndroidTask
 	/// </summary>
 	public ITaskItem []? IgnoredDependencies { get; set; }
 
+	public ITaskItem []? GradleDependencies { get; set; }
+
 	/// <summary>
 	/// The file location of 'microsoft-packages.json'.
 	/// </summary>
@@ -83,6 +85,7 @@ public class JavaDependencyVerification : AndroidTask
 		resolver.AddPackageReferences (PackageReferences);
 		resolver.AddProjectReferences (ProjectReferences);
 		resolver.AddIgnoredDependencies (IgnoredDependencies);
+		resolver.AddGradleDependencies (GradleDependencies);
 
 		// Parse microsoft-packages.json so we can provide package recommendations
 		var ms_packages = new MicrosoftNuGetPackageFinder (MicrosoftPackagesFile, Log);
@@ -114,7 +117,8 @@ public class JavaDependencyVerification : AndroidTask
 
 class DependencyResolver
 {
-	readonly Dictionary<string, Artifact> artifacts = new ();
+	readonly Dictionary<string, List<Artifact>> artifacts = new (StringComparer.Ordinal);
+	readonly Dictionary<string, Artifact> gradleArtifacts = new (StringComparer.Ordinal);
 
 	readonly NuGetPackageVersionFinder? finder;
 	readonly TaskLoggingHelper log;
@@ -151,12 +155,10 @@ class DependencyResolver
 	public void AddAndroidLibraries (ITaskItem []? tasks)
 	{
 		foreach (var task in tasks.OrEmpty ()) {
-			var id = task.GetMetadataOrDefault ("JavaArtifact", string.Empty);
-
-			if (MavenExtensions.TryParseArtifacts (id, log, out var parsed)) {
+			if (MavenExtensions.TryParseArtifacts (task.GetJavaArtifactSpecs (), log, out var parsed)) {
 				foreach (var art in parsed) {
 					log.LogMessage ("Found Java dependency '{0}:{1}' version '{2}' from AndroidLibrary '{3}'", art.GroupId, art.Id, art.Version, task.ItemSpec);
-					artifacts.Add (art.ArtifactString, art);
+					AddArtifact (art);
 				}
 			}
 		}
@@ -169,7 +171,7 @@ class DependencyResolver
 			// See if JavaArtifact override was used
 			if (task.TryParseJavaArtifacts ("PackageReference", log, out var explicit_artifacts, out var attributes_specified)) {
 				foreach (var explicit_artifact in explicit_artifacts)
-					artifacts.Add (explicit_artifact.ArtifactString, explicit_artifact);
+					AddArtifact (explicit_artifact);
 
 				continue;
 			}
@@ -183,7 +185,7 @@ class DependencyResolver
 
 			foreach (var artifact in metadata_artifacts ?? []) {
 				log.LogMessage ("Found Java dependency '{0}:{1}' version '{2}' from PackageReference '{3}'", artifact.GroupId, artifact.Id, artifact.Version, task.ItemSpec);
-				artifacts.Add (artifact.ArtifactString, artifact);
+				AddArtifact (artifact);
 
 				continue;
 			}
@@ -198,7 +200,7 @@ class DependencyResolver
 			// See if JavaArtifact override was used
 			if (task.TryParseJavaArtifacts ("ProjectReference", log, out var explicit_artifacts, out var attributes_specified)) {
 				foreach (var explicit_artifact in explicit_artifacts)
-					artifacts.Add (explicit_artifact.ArtifactString, explicit_artifact);
+					AddArtifact (explicit_artifact);
 
 				continue;
 			}
@@ -220,23 +222,52 @@ class DependencyResolver
 			if (MavenExtensions.TryParseArtifacts (id, log, out var parsed)) {
 				foreach (var art in parsed) {
 					log.LogMessage ("Ignoring Java dependency '{0}'", art.VersionedArtifactString);
-					artifacts.Add (art.ArtifactString, art);
+					AddArtifact (art);
 				}
+			}
+		}
+	}
+
+	void AddArtifact (Artifact artifact)
+	{
+		string identity = ResolveAndroidGradleOutputs.GetArtifactIdentity (artifact);
+		if (!artifacts.TryGetValue (identity, out var providers)) {
+			artifacts.Add (identity, providers = []);
+		}
+		providers.Add (artifact);
+	}
+
+	public void AddGradleDependencies (ITaskItem []? tasks)
+	{
+		foreach (var item in tasks.OrEmpty ()) {
+			string coordinate = item.GetMetadata ("_AndroidGradleDependencyArtifact");
+			if (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact)) {
+				gradleArtifacts.TryAdd (ResolveAndroidGradleOutputs.GetArtifactIdentity (artifact), artifact);
+			} else {
+				log.LogCodedError ("XA4249", Properties.Resources.XA4249, coordinate);
 			}
 		}
 	}
 
 	bool TrySatisfyDependency (ResolvedDependency dependency)
 	{
+		string identity = ResolveAndroidGradleOutputs.GetArtifactIdentity (dependency.ArtifactString, dependency.Classifier);
 		if (!dependency.Version.HasValue ())
-			return artifacts.ContainsKey (dependency.ArtifactString);
+			return artifacts.ContainsKey (identity) || artifacts.ContainsKey (dependency.ArtifactString) || gradleArtifacts.ContainsKey (identity);
 
 		var dep_versions = MavenVersionRange.Parse (dependency.Version);
 
-		if (artifacts.TryGetValue (dependency.ArtifactString, out var artifact))
-			return dep_versions.Any (r => r.ContainsVersion (MavenVersion.Parse (artifact.Version)));
+		return Matches (identity) ||
+			// Existing managed bindings can declare JavaArtifact without a classifier.
+			(identity != dependency.ArtifactString && Matches (dependency.ArtifactString)) ||
+			(gradleArtifacts.TryGetValue (identity, out var gradleArtifact) && MatchesVersion (gradleArtifact));
 
-		return false;
+		bool Matches (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (MatchesVersion);
+		bool MatchesVersion (Artifact artifact)
+		{
+			var version = MavenVersion.Parse (artifact.Version);
+			return dep_versions.Any (range => range.ContainsVersion (version));
+		}
 	}
 }
 
@@ -374,18 +405,41 @@ public partial class NuGetPackageVersionFinder
 {
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
+	readonly TaskEnvironment environment;
+
+	internal List<(string Name, string Version)> TargetPackages { get; } = [];
 
 	[GeneratedRegex (@"artifact(?:_versioned)?=(?<GroupId>[^:\s;,]+):(?<ArtifactId>[^:\s;,]+):(?<Version>[^:\s;,]+)", RegexOptions.Compiled, 5000)]
 	static partial Regex TagRegex { get; }
 
-	NuGetPackageVersionFinder (JsonElement lockFile)
+	NuGetPackageVersionFinder (JsonElement lockFile, TaskEnvironment environment, string? targetFramework, string? runtimeIdentifier)
 	{
+		this.environment = environment;
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
 			? folders.EnumerateObject ().Select (folder => folder.Name).ToArray ()
 			: [];
 
 		if (!lockFile.TryGetProperty ("libraries", out var entries))
 			return;
+
+		if (targetFramework is not null && lockFile.TryGetProperty ("targets", out var targets)) {
+			string target = GetTargetName (lockFile, targetFramework);
+			if (!string.IsNullOrEmpty (runtimeIdentifier)) {
+				target += $"/{runtimeIdentifier}";
+			}
+			if (!targets.TryGetProperty (target, out var packages)) {
+				throw new JsonException ($"No target '{target}' in the NuGet assets file.");
+			}
+			foreach (var package in packages.EnumerateObject ()) {
+				if (package.Value.TryGetProperty ("type", out var type) && type.GetString () == "package") {
+					int separator = package.Name.LastIndexOf ('/');
+					if (separator <= 0) {
+						throw new JsonException ($"Invalid NuGet package '{package.Name}' in target '{target}'.");
+					}
+					TargetPackages.Add ((package.Name.Substring (0, separator), package.Name.Substring (separator + 1)));
+				}
+			}
+		}
 
 		foreach (var entry in entries.EnumerateObject ()) {
 			var separator = entry.Name.LastIndexOf ('/');
@@ -411,15 +465,30 @@ public partial class NuGetPackageVersionFinder
 		}
 	}
 
-	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log)
+	static string GetTargetName (JsonElement lockFile, string targetFramework)
+	{
+		if (lockFile.TryGetProperty ("project", out var project) && project.TryGetProperty ("frameworks", out var frameworks)) {
+			foreach (var framework in frameworks.EnumerateObject ()) {
+				if (framework.Value.TryGetProperty ("targetAlias", out var alias) &&
+						string.Equals (targetFramework, alias.GetString (), StringComparison.OrdinalIgnoreCase)) {
+					return framework.Name;
+				}
+			}
+		}
+		return targetFramework;
+	}
+
+	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log) => Create (filename, log, TaskEnvironment.Fallback, null, null);
+
+	internal static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log, TaskEnvironment environment, string? targetFramework, string? runtimeIdentifier)
 	{
 		try {
-			using var stream = File.OpenRead (filename);
+			using var stream = File.OpenRead (environment.GetAbsolutePath (filename));
 			using var document = JsonDocument.Parse (stream, new JsonDocumentOptions {
 				AllowTrailingCommas = true,
 				CommentHandling = JsonCommentHandling.Skip,
 			});
-			return new NuGetPackageVersionFinder (document.RootElement);
+			return new NuGetPackageVersionFinder (document.RootElement, environment, targetFramework, runtimeIdentifier);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) {
 			log.LogMessage ("Could not parse NuGet lock file. Java dependencies fulfilled by NuGet packages may not be available: '{0}'.", e.Message);
 			return null;
@@ -460,7 +529,7 @@ public partial class NuGetPackageVersionFinder
 		if (package.Path is not string path || package.Nuspec is not string filename)
 			return;
 
-		var nuspec = Path.Combine (nugetPackagePath, path, filename);
+		var nuspec = environment.GetAbsolutePath (Path.Combine (nugetPackagePath, path, filename));
 
 		if (!File.Exists (nuspec))
 			return;
