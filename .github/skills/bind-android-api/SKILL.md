@@ -102,8 +102,9 @@ Each item names the file and shows the #14107 change.
 5. **`build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks/CheckApiCompatibility.cs`**:
    map the new framework version to the previous one: `{ "v17.99","v17.2" },`. Then build
    `build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj`
-   with `dotnet-local`. Other builds do not rebuild it when it exists, and the step 4 build
-   then fails with `Please add ApiLevel:v17.99 to the list of supported apis`.
+   with `./dotnet-local.sh build` (or `dotnet-local.cmd build` on Windows). Other builds do
+   not rebuild it when it exists, and the step 4 build then fails with
+   `Please add ApiLevel:v17.99 to the list of supported apis`.
 6. **`build-tools/automation/yaml-templates/variables.yaml`**: append the platform ID to
    `DefaultTestSdkPlatforms`. If you forget this, `DotNetPublish` and `MauiTargetFramework`
    fail on CI with `XA5207` (`platforms/android-38.0/android.jar` is missing). Do not remove
@@ -195,8 +196,8 @@ marked ICU fields `removed-since="29"` incorrectly. Generate the profile again a
 - Local and CI builds can use different annotations. Step 3 installs the preview platform, so
   the local build reads `platforms/android-<platform ID>/data/annotations.zip`. CI installs
   only `IsLatestStable` platforms, so it reads `platform-tools/api/annotations.zip`
-  (`Mono.Android.targets`). Nullability can then differ. To build as CI does, add
-  `-p:_AndroidPlatformAnnotations=none`.
+  (`Mono.Android.targets`). Nullability can then differ; verify any nullable API changes
+  against Android's API documentation.
 
 Fix generator and compiler errors in `src/Mono.Android/metadata`. Use `partial` C# classes
 only when metadata cannot do the fix. Put `api-since="<level>"` on new rules. #14107 needed
