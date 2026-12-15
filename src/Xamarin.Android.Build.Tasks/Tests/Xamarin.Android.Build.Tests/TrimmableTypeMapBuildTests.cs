@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -3044,7 +3045,7 @@ namespace Xamarin.Android.Build.Tests {
 				var maxMappingIndex = File.ReadLines (manifestFile)
 					.Select (line => Regex.Match (line, @"\bmi:(\d+)\b"))
 					.Where (match => match.Success)
-					.Select (match => int.Parse (match.Groups [1].Value))
+					.Select (match => int.Parse (match.Groups [1].Value, CultureInfo.InvariantCulture))
 					.Max ();
 
 				Assert.IsGreaterThan ((long) maxMappingIndex, (long) runtimeDataCount,
