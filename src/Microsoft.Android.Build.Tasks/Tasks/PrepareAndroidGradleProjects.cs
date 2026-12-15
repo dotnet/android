@@ -61,6 +61,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 	public string? JavaSdkDirectory { get; set; }
 	public string? ProjectAssetsLockFile { get; set; }
 	public string? TargetFramework { get; set; }
+	public ITaskItem []? PackageReferences { get; set; }
 
 	[Output]
 	public ITaskItem []? PreparedProjects { get; set; }
@@ -76,7 +77,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 		if (Projects.Any (project => !string.Equals (project.GetMetadata ("ImportNuGetDependencies"), "false", StringComparison.OrdinalIgnoreCase)) &&
 				!string.IsNullOrEmpty (ProjectAssetsLockFile) && !string.IsNullOrEmpty (TargetFramework)) {
 			var finder = NuGetPackageVersionFinder.Create (ProjectAssetsLockFile, Log, TaskEnvironment);
-			var artifacts = finder?.GetArtifactsInTargetFramework (TargetFramework, Log);
+			var artifacts = finder?.GetArtifactsInTargetFramework (TargetFramework, PackageReferences, Log);
 			if (artifacts is null) {
 				Log.LogCodedError ("XAGRDL1006", Properties.Resources.XAGRDL1006, ProjectAssetsLockFile, TargetFramework);
 				return false;

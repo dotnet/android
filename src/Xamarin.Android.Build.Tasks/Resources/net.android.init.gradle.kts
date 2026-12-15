@@ -1,4 +1,5 @@
 import groovy.json.JsonOutput
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -42,20 +43,30 @@ gradle.projectsLoaded {
 			val requestedPath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
 			val taskName = taskPath.substringAfterLast(':')
 			val unqualifiedSelector = ':' !in requested
+			val sdkSelectsLibrary = target.path == requestedPath && properties["netAndroidResolveDependencies"] != "false"
 			if (!unqualifiedSelector && target.path != requestedPath) return
 			configurations.configureEach {
 				val classpath = this
 				if (classpath.name.endsWith("CompileClasspath", ignoreCase = true)) {
 					classpath.withDependencies {
-						val matchingApplicationTask = unqualifiedSelector && rootProject.allprojects.any {
+						val matchingApplicationTask = unqualifiedSelector && !sdkSelectsLibrary && rootProject.allprojects.any {
 							it.plugins.hasPlugin("com.android.application") && taskName in it.tasks.names
 						}
-						// An unqualified selector can still match an application plugin in a
-						// later subproject when this classpath is resolved during evaluation.
 						val applicationMayNotBeConfigured = unqualifiedSelector &&
-							rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
-						if (matchingApplicationTask || applicationMayNotBeConfigured) return@withDependencies
-						fun moduleKey(group: String?, name: String) = group to name.removeSuffix("-android").removeSuffix("-jvm")
+							!sdkSelectsLibrary && rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
+						if (matchingApplicationTask) return@withDependencies
+						if (applicationMayNotBeConfigured) {
+							throw GradleException(
+								"The Gradle task selector '$requested' is ambiguous across multiple modules. " +
+									"Set ModuleName on AndroidGradleProject to select a module."
+							)
+						}
+						fun moduleKey(group: String?, name: String) = when ("$group:$name") {
+							// These AndroidX module names are published as redirects to their JVM variants.
+							"androidx.annotation:annotation-jvm" -> group to "annotation"
+							"androidx.collection:collection-jvm" -> group to "collection"
+							else -> group to name
+						}
 						// Omit the NuGet default without changing any Gradle requests.
 						val declared = classpath.hierarchy
 							.flatMap {

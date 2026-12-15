@@ -117,7 +117,8 @@ in the project directory is an AndroidGradleProject by default.
         AndroidSdkDirectory="$(AndroidSdkDirectory)"
         JavaSdkDirectory="$(JavaSdkDirectory)"
         ProjectAssetsLockFile="$(ProjectAssetsFile)"
-        TargetFramework="$(TargetFramework)">
+        TargetFramework="$(TargetFramework)"
+        PackageReferences="@(PackageReference)">
       <Output TaskParameter="PreparedProjects" ItemName="_AndroidPreparedGradleProjects" />
       <Output TaskParameter="GeneratedFiles" ItemName="_AndroidGradleGeneratedFiles" />
     </PrepareAndroidGradleProjects>

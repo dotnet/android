@@ -47,19 +47,26 @@ public class NuGetPackageVersionFinderTests : BaseTest
 		var cache = Path.Combine (TestDirectory, "packages");
 		CreateNuspec (cache);
 		CreateNuspec (cache, "2.0.0", "2.0");
+		CreateNuspec (cache, "3.0.0", "3.0");
+		CreateNuspec (cache, "4.0.0", "4.0");
 		var assets = CreateAssets ("1.0.0", [cache]);
 		var libraries = assets ["libraries"]?.AsObject ()
 			?? throw new InvalidOperationException ("Missing libraries.");
-		libraries [$"{PackageName}/2.0.0"] = new JsonObject {
-			["type"] = "package",
-			["path"] = $"{PackageName.ToLowerInvariant ()}/2.0.0",
-			["files"] = new JsonArray (NuspecFile),
-		};
+		foreach (string version in new [] { "2.0.0", "3.0.0", "4.0.0" }) {
+			libraries [$"{PackageName}/{version}"] = new JsonObject {
+				["type"] = "package",
+				["path"] = $"{PackageName.ToLowerInvariant ()}/{version}",
+				["files"] = new JsonArray (NuspecFile),
+			};
+		}
 		assets ["targets"] = new JsonObject {
 			["net12.0-android37.0"] = new JsonObject {
 				[$"{PackageName}/1.0.0"] = new JsonObject {
 					["type"] = "package",
 					["compile"] = new JsonObject {
+						["lib/net10.0/material.dll"] = new JsonObject (),
+					},
+					["runtime"] = new JsonObject {
 						["lib/net10.0/material.dll"] = new JsonObject (),
 					},
 				},
@@ -70,6 +77,18 @@ public class NuGetPackageVersionFinderTests : BaseTest
 					},
 					["runtime"] = new JsonObject {
 						["lib/net8.0/_._"] = new JsonObject (),
+					},
+				},
+				[$"{PackageName}/3.0.0"] = new JsonObject {
+					["type"] = "package",
+					["compile"] = new JsonObject {
+						["ref/net8.0/material.dll"] = new JsonObject (),
+					},
+				},
+				[$"{PackageName}/4.0.0"] = new JsonObject {
+					["type"] = "package",
+					["buildTransitive"] = new JsonObject {
+						["buildTransitive/net8.0-android/material.targets"] = new JsonObject (),
 					},
 				},
 			},
@@ -86,11 +105,43 @@ public class NuGetPackageVersionFinderTests : BaseTest
 		var task = new JavaDependencyVerification { BuildEngine = engine };
 		var finder = NuGetPackageVersionFinder.Create (WriteAssets (assets.ToJsonString ()), task.Log)
 			?? throw new InvalidOperationException ("Could not read assets file.");
-		var artifacts = finder.GetArtifactsInTargetFramework ("net12.0-android", task.Log)
+		var artifacts = finder.GetArtifactsInTargetFramework ("net12.0-android", null, task.Log)
 			?? throw new InvalidOperationException ("Could not find the aliased target framework.");
 
-		Assert.AreEqual (1, artifacts.Count);
-		Assert.AreEqual ("com.google.android:material-core:1.0", artifacts [0].VersionedArtifactString);
+		Assert.AreSequenceEqual (new [] {
+			"com.google.android:material-core:1.0",
+			"com.google.android:material-core:4.0",
+		}, artifacts.Select (artifact => artifact.VersionedArtifactString).ToArray ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void PackageReferenceJavaArtifactOverridesNuspecForGradle ()
+	{
+		var cache = Path.Combine (TestDirectory, "packages");
+		CreateNuspec (cache);
+		var assets = CreateAssets ("1.0.0", [cache]);
+		assets ["targets"] = new JsonObject {
+			["net12.0-android37.0"] = new JsonObject {
+				[$"{PackageName}/1.0.0"] = new JsonObject {
+					["type"] = "package",
+					["runtime"] = new JsonObject {
+						["lib/net10.0/material.dll"] = new JsonObject (),
+					},
+				},
+			},
+		};
+		var package = new TaskItem (PackageName);
+		package.SetMetadata ("JavaArtifact", "com.google.android:material-core:2.0");
+
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification { BuildEngine = engine };
+		var finder = NuGetPackageVersionFinder.Create (WriteAssets (assets.ToJsonString ()), task.Log)
+			?? throw new InvalidOperationException ("Could not read assets file.");
+		var artifacts = finder.GetArtifactsInTargetFramework ("net12.0-android37.0", [package], task.Log)
+			?? throw new InvalidOperationException ("Could not find the target framework.");
+
+		Assert.AreEqual ("com.google.android:material-core:2.0", artifacts.Single ().VersionedArtifactString);
 		Assert.IsEmpty (engine.Errors);
 	}
 

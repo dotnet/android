@@ -380,7 +380,7 @@ partial class MicrosoftNuGetPackageFinder
 
 public partial class NuGetPackageVersionFinder
 {
-	static readonly string [] PackageAssetGroups = ["compile", "runtime", "runtimeTargets", "native", "build", "buildMultitargeting", "buildTransitive", "contentFiles", "analyzers"];
+	static readonly string [] PackageAssetGroups = ["runtime", "runtimeTargets", "build", "buildMultitargeting", "buildTransitive"];
 
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly Dictionary<string, string []> target_libraries = new (StringComparer.OrdinalIgnoreCase);
@@ -496,7 +496,7 @@ public partial class NuGetPackageVersionFinder
 		return artifacts;
 	}
 
-	internal List<Artifact>? GetArtifactsInTargetFramework (string targetFramework, TaskLoggingHelper log)
+	internal List<Artifact>? GetArtifactsInTargetFramework (string targetFramework, ITaskItem []? packageReferences, TaskLoggingHelper log)
 	{
 		if (!target_libraries.TryGetValue (targetFramework, out var packages))
 			return null;
@@ -508,7 +508,19 @@ public partial class NuGetPackageVersionFinder
 				log.LogMessage ("Invalid NuGet target package '{0}' in assets file.", package);
 				return null;
 			}
-			artifacts.AddRange (GetArtifactsInNugetPackage (package.Substring (0, separator), package.Substring (separator + 1), log));
+			string name = package.Substring (0, separator);
+			string version = package.Substring (separator + 1);
+			var packageReference = packageReferences?.FirstOrDefault (reference =>
+				string.Equals (reference.ItemSpec, name, StringComparison.OrdinalIgnoreCase));
+			if (packageReference is not null) {
+				if (packageReference.TryParseJavaArtifacts ("PackageReference", log, out var overriddenArtifacts, out var overrideSpecified)) {
+					artifacts.AddRange (overriddenArtifacts);
+					continue;
+				}
+				if (overrideSpecified)
+					continue;
+			}
+			artifacts.AddRange (GetArtifactsInNugetPackage (name, version, log));
 		}
 		return artifacts;
 	}
