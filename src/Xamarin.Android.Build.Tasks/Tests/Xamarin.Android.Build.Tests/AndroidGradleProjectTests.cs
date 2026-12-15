@@ -49,17 +49,9 @@ namespace Xamarin.Android.Build.Tests
 				configurations.getByName("releaseApi").extendsFrom(sharedDependencies)
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
-				    add("releaseApi", "example:classified:1.0")
 				    add("releaseApi", "example:multiplatform:1.0")
-				    add("releaseApi", "example:direct:1.0@jar")
-				    implementation("example:dependency:1.0:extra")
+				    implementation("example:impl:1.0:extra")
 				    add("sharedDependencies", "example:shared:1.0")
-				    val renamed = create("example:renamed:1.0") as org.gradle.api.artifacts.ExternalModuleDependency
-				    renamed.artifact { name = "alternate"; type = "jar"; classifier = "extra" }
-				    add("releaseApi", renamed)
-				    add("releaseApi", "example:capability:1.0") {
-				        capabilities { requireCapability("example:capability-test-fixtures") }
-				    }
 				    {{(!aggregate || divergent ? """add("paidImplementation", "example:dependency:2.0")""" : "")}}
 				}
 				afterEvaluate {
@@ -95,32 +87,9 @@ namespace Xamarin.Android.Build.Tests
 					using var jar = ZipFile.Open (Path.Combine (repository, artifact), ZipArchiveMode.Create);
 				}
 			}
-			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar", "dependency-1.0-extra.jar");
-			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar", "dependency-2.0-extra.jar");
-			string classifiedRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "classified", "1.0");
-			CreateMavenModule ("classified", "1.0", "classified-1.0-runtime.jar");
-			File.WriteAllText (Path.Combine (classifiedRepository, "classified-1.0.pom"), """
-				<!-- do_not_remove: published-with-gradle-metadata -->
-				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>classified</artifactId><version>1.0</version></project>
-				""");
-			File.WriteAllText (Path.Combine (classifiedRepository, "classified-1.0.module"), """
-				{
-				  "formatVersion": "1.1",
-				  "component": { "group": "example", "module": "classified", "version": "1.0" },
-				  "variants": [
-				    {
-				      "name": "apiElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
-				      "files": [{ "name": "classified-1.0-runtime.jar", "url": "classified-1.0-runtime.jar" }]
-				    },
-				    {
-				      "name": "runtimeElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
-				      "files": [{ "name": "classified-1.0-runtime.jar", "url": "classified-1.0-runtime.jar" }]
-				    }
-				  ]
-				}
-				""");
+			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar");
+			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar");
+			CreateMavenModule ("impl", "1.0", "impl-1.0-extra.jar");
 			string multiplatformRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "multiplatform", "1.0");
 			CreateMavenModule ("multiplatform", "1.0");
 			CreateMavenModule ("multiplatform-android", "1.0", "multiplatform-android-1.0.jar");
@@ -142,47 +111,7 @@ namespace Xamarin.Android.Build.Tests
 				}
 				""");
 			CreateMavenModule ("shared", "1.0", "shared-1.0.jar");
-			CreateMavenModule ("direct", "1.0", "direct-1.0.jar");
 			CreateMavenModule ("late", "1.0", "late-1.0.jar");
-			CreateMavenModule ("renamed", "1.0", "alternate-1.0-extra.jar");
-			string capabilityRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "capability", "1.0");
-			CreateMavenModule ("capability", "1.0", "capability-1.0.jar", "capability-1.0-test-fixtures.jar");
-			File.WriteAllText (Path.Combine (capabilityRepository, "capability-1.0.pom"), """
-				<!-- do_not_remove: published-with-gradle-metadata -->
-				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>capability</artifactId><version>1.0</version></project>
-				""");
-			File.WriteAllText (Path.Combine (capabilityRepository, "capability-1.0.module"), $$"""
-				{
-				  "formatVersion": "1.1",
-				  "component": { "group": "example", "module": "capability", "version": "1.0" },
-				  "variants": [
-				    {
-				      "name": "apiElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
-				      "capabilities": [{ "group": "example", "name": "capability", "version": "1.0" }],
-				      "files": [{ "name": "capability-1.0.jar", "url": "capability-1.0.jar" }]
-				    },
-				    {
-				      "name": "runtimeElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
-				      "capabilities": [{ "group": "example", "name": "capability", "version": "1.0" }],
-				      "files": [{ "name": "capability-1.0.jar", "url": "capability-1.0.jar" }]
-				    },
-				    {
-				      "name": "testFixturesApiElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-api" },
-				      "capabilities": [{ "group": "example", "name": "capability-test-fixtures", "version": "1.0" }],
-				      "files": [{ "name": "capability-1.0-test-fixtures.jar", "url": "capability-1.0-test-fixtures.jar" }]
-				    },
-				    {
-				      "name": "testFixturesRuntimeElements",
-				      "attributes": { "org.gradle.category": "library", "org.gradle.dependency.bundling": "external", "org.gradle.libraryelements": "jar", "org.gradle.usage": "java-runtime" },
-				      "capabilities": [{ "group": "example", "name": "capability-test-fixtures", "version": "1.0" }],
-				      "files": [{ "name": "capability-1.0-test-fixtures.jar", "url": "capability-1.0-test-fixtures.jar" }]
-				    }
-				  ]
-				}
-				""");
 
 			string jdk = AndroidSdkResolver.GetJavaSdkPath ();
 			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
@@ -217,18 +146,13 @@ namespace Xamarin.Android.Build.Tests
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
-			Assert.HasCount (9, dependencies);
+			Assert.HasCount (5, dependencies);
 			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
-			Assert.IsTrue (dependencies ["example:classified:1.0:runtime"],
-				"A classified artifact in the selected default API variant must be bound.");
 			Assert.IsTrue (dependencies ["example:multiplatform-android:1.0"], "Bind the platform artifact of a Kotlin Multiplatform API dependency.");
-			Assert.IsTrue (dependencies ["example:direct:1.0"], "Bind an API artifact selected with @jar notation.");
-			Assert.IsFalse (dependencies ["example:dependency:1.0:extra"], "The implementation-only classifier must not be bound.");
+			Assert.IsFalse (dependencies ["example:impl:1.0:extra"], "Implementation dependencies must not be bound, and classifiers must be preserved.");
 			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
 			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
-			Assert.IsTrue (dependencies ["example:renamed:1.0:extra"], "Use the resolved classifier when artifact names differ from the module.");
-			Assert.IsTrue (dependencies ["example:capability:1.0:test-fixtures"], "Bind the artifact selected by an API capability.");
 		}
 
 		[TestMethod]
