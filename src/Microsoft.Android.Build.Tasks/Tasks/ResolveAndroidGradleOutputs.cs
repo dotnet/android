@@ -26,17 +26,19 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 
 	public override string TaskPrefix => "RAGO";
 
-	[Required]
 	public ITaskItem [] Projects { get; set; } = [];
 
 	public bool ValidateOnly { get; set; }
 	public bool DesignTimeBuild { get; set; }
 	public ITaskItem []? ExistingAndroidLibraries { get; set; }
+	public ITaskItem []? ProjectReferenceLibraries { get; set; }
 	public ITaskItem []? References { get; set; }
 	public ITaskItem []? PackageReferences { get; set; }
 	public string? ProjectAssetsFile { get; set; }
 	public string? TargetFramework { get; set; }
 	public string? RuntimeIdentifier { get; set; }
+	public string? ReferenceCacheFile { get; set; }
+	public bool ReadReferenceCache { get; set; }
 
 	[Output]
 	public ITaskItem []? AndroidLibraries { get; set; }
@@ -47,8 +49,15 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	[Output]
 	public ITaskItem []? AppOutputs { get; set; }
 
+	[Output]
+	public ITaskItem []? ReferenceOutputs { get; set; }
+
 	public override bool RunTask ()
 	{
+		ReferenceOutputs = null;
+		if (ReadReferenceCache) {
+			return ReadReferenceOutputs ();
+		}
 		var libraries = new List<ITaskItem> ();
 		var apps = new List<ITaskItem> ();
 		var dependencies = new Dictionary<string, DependencyOutput> (StringComparer.Ordinal);
@@ -60,7 +69,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			var outputs = Read (results, TaskEnvironment);
 			if (outputs is null) {
 				Log.LogDebugMessage ("Ignoring invalid or stale Gradle results '{0}'.", results);
-				File.Delete (results);
+				if (ValidateOnly) {
+					File.Delete (results);
+				}
 				continue;
 			}
 			if (IsTrue (project, "_AndroidGradleResolveDependencies")) {
@@ -68,15 +79,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				if (ReadDependencies (manifest) is { } resolved) {
 					if (!ValidateOnly) {
 						foreach (var dependency in resolved) {
-							string identity = GetArtifactIdentity (dependency.Artifact);
-							if (dependencies.TryGetValue (identity, out var previous)) {
-								int order = CompareVersions (dependency.Artifact, previous.Artifact);
-								var selected = order > 0 || (order == 0 && StringComparer.Ordinal.Compare (dependency.Path, previous.Path) < 0)
-									? dependency : previous;
-								dependencies [identity] = selected with { Bind = dependency.Bind || previous.Bind };
-							} else {
-								dependencies.Add (identity, dependency);
-							}
+							AddDependency (dependency);
 						}
 					}
 				} else if (ValidateOnly) {
@@ -101,17 +104,50 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				}
 			}
 		}
+		var upstreamBindings = new Dictionary<string, ExistingArtifact> (StringComparer.Ordinal);
+		foreach (var item in ProjectReferenceLibraries ?? []) {
+			if (!Artifact.TryParse (item.GetMetadata ("_AndroidGradleDependencyArtifact"), allowClassifier: true, out var artifact)) {
+				continue;
+			}
+			AddDependency (new (item.ItemSpec, artifact, Bind: false, Reference: true));
+			if (item.GetMetadata ("_AndroidGradleUpstreamBindingVersion") is { Length: > 0 } version) {
+				string identity = GetArtifactIdentity (artifact);
+				var binding = new Artifact (artifact.GroupId, artifact.Id, version);
+				// Every upstream binding must support the selected binary, not just the newest binding.
+				if (!upstreamBindings.TryGetValue (identity, out var previous) || CompareVersions (binding, previous.Artifact) < 0) {
+					string project = item.GetMetadata ("MSBuildSourceProjectFile");
+					upstreamBindings [identity] = new (binding, project.Length != 0 ? project : item.ItemSpec, null, true);
+				}
+			}
+		}
 		var replaced = new List<ITaskItem> ();
 		if (dependencies.Count != 0) {
-			ResolveDependencies (dependencies.Values, libraries, replaced);
+			ResolveDependencies (dependencies.Values, upstreamBindings, libraries, replaced);
 		}
 		AndroidLibraries = libraries.ToArray ();
 		ReplacedAndroidLibraries = replaced.ToArray ();
 		AppOutputs = apps.ToArray ();
+		if (!ValidateOnly && !DesignTimeBuild && !Log.HasLoggedErrors && ReferenceCacheFile is { Length: > 0 } cacheFile) {
+			WriteReferenceOutputs (cacheFile, libraries);
+		}
 		return !Log.HasLoggedErrors;
+
+		void AddDependency (DependencyOutput dependency)
+		{
+			string identity = GetArtifactIdentity (dependency.Artifact);
+			if (dependencies.TryGetValue (identity, out var previous)) {
+				int order = CompareVersions (dependency.Artifact, previous.Artifact);
+				var selected = order > 0 || (order == 0 && (dependency.Reference != previous.Reference
+					? dependency.Reference : StringComparer.Ordinal.Compare (dependency.Path, previous.Path) < 0))
+					? dependency : previous;
+				dependencies [identity] = selected with { Bind = dependency.Bind || previous.Bind };
+			} else {
+				dependencies.Add (identity, dependency);
+			}
+		}
 	}
 
-	void ResolveDependencies (IEnumerable<DependencyOutput> dependencies, List<ITaskItem> libraries, List<ITaskItem> replaced)
+	void ResolveDependencies (IEnumerable<DependencyOutput> dependencies, Dictionary<string, ExistingArtifact> upstreamBindings, List<ITaskItem> libraries, List<ITaskItem> replaced)
 	{
 		var providers = GetExistingArtifacts ();
 		var paths = new Dictionary<string, ITaskItem> (OperatingSystem.IsWindows () ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -121,23 +157,39 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		var replacements = new Dictionary<ITaskItem, ITaskItem> ();
 		foreach (var dependency in dependencies) {
 			var artifact = dependency.Artifact;
+			string identity = GetArtifactIdentity (artifact);
 			string path = CanonicalPath (dependency.Path);
+			bool bind = dependency.Bind;
 			ITaskItem? existing = null;
-			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var provider)) {
+			if (providers.TryGetValue (identity, out var provider)) {
 				if (CompareVersions (artifact, provider.Artifact) > 0) {
-					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, provider.Artifact.Version, provider.Name);
+					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, identity, artifact.Version, provider.Artifact.Version, provider.Name);
 					continue;
 				}
-				if (dependency.Bind && provider.HasBinding) {
-					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, provider.Name, provider.Artifact.Version);
-				}
-				if (provider.Library is not ITaskItem library) {
-					continue;
-				}
-				existing = library;
+				existing = provider.Library;
 				artifact = provider.Artifact;
 			} else {
 				paths.TryGetValue (path, out existing);
+			}
+			string upstreamVersion = "";
+			if (upstreamBindings.TryGetValue (identity, out var upstream)) {
+				upstreamVersion = upstream.Artifact.Version;
+				if (CompareVersions (artifact, upstream.Artifact) > 0) {
+					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, identity, artifact.Version, upstreamVersion, upstream.Name);
+					continue;
+				}
+				if (bind) {
+					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, upstream.Name, upstreamVersion);
+					bind = false;
+				}
+			}
+			if (provider is not null) {
+				if (bind && provider.HasBinding) {
+					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, dependency.Artifact.VersionedArtifactString, provider.Name, provider.Artifact.Version);
+				}
+				if (existing is null) {
+					continue;
+				}
 			}
 			if (existing is not null) {
 				if (existing.GetMetadata ("NuGetPackageId").Length != 0) {
@@ -151,15 +203,16 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					}
 					libraries.Add (replacement);
 				}
-				if (dependency.Bind) {
+				if (bind) {
 					replacement.SetMetadata ("Bind", "true");
 				}
 				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
 				replacement.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
+				replacement.SetMetadata ("_AndroidGradleUpstreamBindingVersion", upstreamVersion);
 				continue;
 			}
 			var item = new TaskItem (path);
-			item.SetMetadata ("Bind", dependency.Bind ? "true" : "false");
+			item.SetMetadata ("Bind", bind ? "true" : "false");
 			item.SetMetadata ("Pack", "false");
 			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);
 			item.SetMetadata ("JavaVersion", artifact.Version);
@@ -167,8 +220,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				item.SetMetadata ("JavaClassifier", classifier);
 			}
 			item.SetMetadata ("VerifyDependencies", "false");
-			item.SetMetadata ("_AndroidGradleDependency", "true");
+			item.SetMetadata ("_AndroidGradleDependency", dependency.Reference ? "ProjectReference" : "true");
 			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
+			item.SetMetadata ("_AndroidGradleUpstreamBindingVersion", upstreamVersion);
 			paths.Add (path, item);
 			libraries.Add (item);
 		}
@@ -237,8 +291,64 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	static bool IsTrue (ITaskItem item, string metadata) => string.Equals (item.GetMetadata (metadata), "true", StringComparison.OrdinalIgnoreCase);
 	string CanonicalPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
 
-	record DependencyOutput (string Path, Artifact Artifact, bool Bind);
+	record DependencyOutput (string Path, Artifact Artifact, bool Bind, bool Reference = false);
 	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding);
+	record ReferenceOutput (string Path, string Artifact, string BindingVersion);
+
+	void WriteReferenceOutputs (string cacheFile, List<ITaskItem> libraries)
+	{
+		var path = TaskEnvironment.GetAbsolutePath (cacheFile).GetCanonicalForm ();
+		var outputs = new List<ReferenceOutput> ();
+		foreach (var library in libraries) {
+			string artifact = library.GetMetadata ("_AndroidGradleDependencyArtifact");
+			if (!string.Equals (library.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase) ||
+					!Artifact.TryParse (artifact, allowClassifier: true, out var parsed)) {
+				continue;
+			}
+			string bindingVersion = IsTrue (library, "Bind") ? parsed.Version : library.GetMetadata ("_AndroidGradleUpstreamBindingVersion");
+			outputs.Add (new (CanonicalPath (library.ItemSpec), artifact, bindingVersion));
+		}
+		if (outputs.Count == 0 && !File.Exists (path)) {
+			return;
+		}
+		Files.CopyIfStringChanged (JsonSerializer.Serialize (outputs), path);
+		ReferenceOutputs = outputs.Select (CreateReferenceItem).ToArray ();
+	}
+
+	bool ReadReferenceOutputs ()
+	{
+		if (ReferenceCacheFile is not { Length: > 0 } cacheFile) {
+			return true;
+		}
+		var path = TaskEnvironment.GetAbsolutePath (cacheFile);
+		if (!File.Exists (path)) {
+			return true;
+		}
+		try {
+			var outputs = JsonSerializer.Deserialize<ReferenceOutput []> (File.ReadAllBytes (path));
+			if (outputs is not null && outputs.All (o => o is not null && o.BindingVersion is not null &&
+					Path.IsPathFullyQualified (o.Path) && File.Exists (TaskEnvironment.GetAbsolutePath (o.Path)) &&
+					Artifact.TryParse (o.Artifact, allowClassifier: true, out _))) {
+				ReferenceOutputs = outputs.Select (CreateReferenceItem).ToArray ();
+				return true;
+			}
+		} catch (JsonException) {
+		}
+		if (DesignTimeBuild) {
+			Log.LogDebugMessage ("Ignoring invalid or stale Gradle reference results '{0}'.", path);
+			return true;
+		}
+		Log.LogCodedError ("XAGRDL1002", Properties.Resources.XAGRDL1002, cacheFile);
+		return false;
+	}
+
+	static ITaskItem CreateReferenceItem (ReferenceOutput output)
+	{
+		var item = new TaskItem (output.Path);
+		item.SetMetadata ("_AndroidGradleDependencyArtifact", output.Artifact);
+		item.SetMetadata ("_AndroidGradleUpstreamBindingVersion", output.BindingVersion);
+		return item;
+	}
 
 	List<DependencyOutput>? ReadDependencies (string manifest)
 	{

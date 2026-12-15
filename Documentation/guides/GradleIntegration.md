@@ -89,6 +89,20 @@ The build checks NuGet packages selected for the current target framework and
 runtime identifier. A package used only by another target doesn't replace the
 Gradle artifact. Maven variants with different classifiers are separate artifacts.
 
+### Dependencies from project references
+
+A `ProjectReference` brings in external Maven dependencies that its Android
+library does not package. The build selects one Java payload for each Maven
+artifact and classifier and reuses bindings from the referenced project.
+If the selected Java version is newer than those bindings, the build reports
+`XAGRDL1003`. Update the referenced project's dependency or select a
+compatible Java version.
+
+With `dotnet build --no-dependencies` or `NoBuild=true`, the build reads the
+referenced project's previous outputs without running Gradle or restoring its
+Maven dependencies. Build the referenced project first. A project reference
+with `ReferenceOutputAssembly="false"` does not bring in Java dependencies.
+
 ### Pack a library
 
 External Maven artifacts aren't embedded in the NuGet package produced by
