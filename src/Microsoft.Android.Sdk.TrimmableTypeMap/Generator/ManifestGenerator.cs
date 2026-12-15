@@ -15,6 +15,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 class ManifestGenerator
 {
 	static readonly XNamespace AndroidNs = ManifestConstants.AndroidNs;
+	static readonly XNamespace ToolsNs = "http://schemas.android.com/tools";
 	static readonly XName AttName = ManifestConstants.AttName;
 
 	int appInitOrder = 2000000000;
