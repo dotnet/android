@@ -60,7 +60,8 @@ namespace generator.SourceWriters
 				if (type.Visibility != "public")
 					return false;
 			// Java callable wrappers use erased JNI signatures, not substituted type arguments.
-			if (new [] { iface }.Concat (iface.GetAllDerivedInterfaces ()).Any (i => i.ImplementedInterfaces.Any (name => name.Contains ('<'))))
+			if (Interfaces (iface, opt).Any (i => i.ImplementedInterfaces.Any (name =>
+					name.Contains ('<') || name == "Java.Lang.IComparable")))
 				return false;
 			var interfaces = Interfaces (iface, opt).ToList ();
 			// The Java peer declares every instance method; invalid names and Java keywords cannot appear in source.

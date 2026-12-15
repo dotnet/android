@@ -16,3 +16,7 @@ interface ResultCallback<T> {
 interface GenericBaseSuspendSource : ResultCallback<String> {
     suspend fun load(): String?
 }
+
+interface DelayedSuspendSource : java.util.concurrent.Delayed {
+    suspend fun load(): String?
+}

@@ -1063,7 +1063,9 @@ when a default method implements only one of several inherited C# declarations
 with the same signature, or when the interface inherits a parameterized Java
 or Kotlin interface, such as `Callback<String>`. An inherited abstract property
 remains abstract on the async base class even if a derived Kotlin interface
-provides a default getter.
+provides a default getter. This also covers framework interfaces such as
+`java.util.concurrent.Delayed`, whose `Comparable<Delayed>` base is exposed as
+the non-generic `Java.Lang.IComparable` binding.
 
 ## Data classes
 
