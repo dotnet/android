@@ -273,23 +273,33 @@ By default, the build compiles Java source for binding before it compiles C#.
 Java callable wrappers for C# types are not available at this stage, even
 when those types are in a referenced .NET library.
 
-For a Java file compiled by .NET for Android, set `Bind="false"` to use these
-wrappers. The build compiles the file after it generates the wrappers and
-includes the compiled Java code in the app. It does not generate a C# binding
-for the file. If you own the C# type, use `[Android.Runtime.Register]` to give
-it a stable Java name rather than relying on its generated package name.
-
-This workaround does not apply to Java source owned and compiled by Gradle,
-such as source under `src/main/java` when the project has a root Gradle build
-file. If that source refers to a generated C# Android Callable Wrapper (ACW),
-use a Java interface implemented by C# instead. See
-[Java and Kotlin source in the Gradle integration guide](../../guides/GradleIntegration.md#add-java-and-kotlin-source).
+In an Android application project, set `Bind="false"` to use these wrappers
+from Java source that .NET for Android compiles. The app build compiles the
+file after it generates the wrappers and includes the compiled Java code in the
+app without generating a C# binding. Android library and binding projects do
+not run this compilation step.
 
 ```xml
 <ItemGroup>
   <AndroidJavaSource Update="BaseApplication.java" Bind="false" />
 </ItemGroup>
 ```
+
+If you own the C# type, use `[Android.Runtime.Register]` to give it a stable
+Java name rather than relying on its generated package name. This attribute
+does not preserve the type or its members during trimming. If Java is the
+only caller and the assembly is trimmed, the type can be removed and its
+wrapper can be unavailable to javac. Preserve the type and the members Java
+uses, including constructors, with reachable C# code that uses them or with a
+[trimmer descriptor][trimmer-descriptor] (`TrimmerRootDescriptor`).
+
+This workaround does not apply to Java source compiled by Gradle, such as
+files in `src/main/java` when the SDK automatically includes a root
+`build.gradle` or `build.gradle.kts`. Use a Java interface implemented by C#
+instead. See [the Gradle integration guide][gradle-java-source].
+
+[trimmer-descriptor]: https://learn.microsoft.com/dotnet/maui/android/linking#preserve-assemblies-types-and-members
+[gradle-java-source]: https://github.com/dotnet/android/blob/main/Documentation/guides/GradleIntegration.md#add-java-and-kotlin-source
 
 ## AndroidLibrary
 
