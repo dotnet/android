@@ -373,9 +373,14 @@ namespace MonoDroid.Generation
 					mm.RetVal.FullName == m.RetVal.FullName;
 
 				for (var bt = GetBaseGen (opt); bt != null; bt = bt.GetBaseGen (opt)) {
-					var bm = bt.Methods.FirstOrDefault (Matches);
+					// Prefer a real method when a deprecated Kotlin alias has the same signature.
+					var matchingMethods = bt.Methods.Where (mm => !mm.IsKotlinDeprecatedAlias && MatchesSignature (mm));
+					if (!matchingMethods.Any ())
+						matchingMethods = bt.Methods.Where (MatchesSignature);
+
+					var bm = matchingMethods.FirstOrDefault (Matches);
 					if (bm == null) {
-						var hidden = bt.Methods.FirstOrDefault (mm => MatchesSignature (mm) && (!m.IsAbstract || mm.IsAbstract));
+						var hidden = matchingMethods.FirstOrDefault (mm => !m.IsAbstract || mm.IsAbstract);
 						if (hidden != null && IsCovariantReturn (m, hidden, opt))
 							bm = hidden;
 						else if (hidden != null && hidden.IsAbstract && CanReturnBaseType (m, hidden)) {

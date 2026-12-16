@@ -178,6 +178,33 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DeprecatedAliasDoesNotAffectDerivedObsoleteStatus ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Base' extends='java.lang.Object' visibility='public' deprecated='not deprecated'>
+				      <method name='-deprecated_measure' managedName='Measure' return='int' visibility='public' final='true' deprecated='Use measure' kotlin-deprecated-level='ERROR' />
+				      <method name='measure' return='int' visibility='public' final='false' deprecated='not deprecated' />
+				    </class>
+				    <class name='Derived' extends='com.example.Base' visibility='public' deprecated='not deprecated'>
+				      <method name='measure' return='int' visibility='public' final='false' deprecated='not deprecated' />
+				    </class>
+				  </package>
+				</api>
+				""", addReferences: options => options.FixObsoleteOverrides = true).Output;
+
+			Assert.Contains ("public virtual int Measure ()", output);
+			Assert.Contains ("public override int Measure ()", output);
+			Assert.DoesNotContain ("-deprecated_measure", output);
+			Assert.DoesNotContain ("Use measure", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles ("internal delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);\n" + output);
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedJvmNameDoesNotReplacePropertySetter ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
