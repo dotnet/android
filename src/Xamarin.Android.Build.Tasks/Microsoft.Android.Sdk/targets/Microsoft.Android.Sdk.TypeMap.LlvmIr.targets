@@ -204,7 +204,10 @@
       BeforeTargets="PrepareForILLink"
       Condition=" Exists('$(_OuterCustomViewMapFile)') ">
     <ItemGroup>
-      <_TrimmerCustomData Include="AndroidCustomViewAssemblies" Value="@(ManagedAssemblyToLink->'%(FullPath)', '|')" />
+      <_AndroidCustomViewAssembly Include="@(ManagedAssemblyToLink)"
+          Condition=" !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.NETCore.App.Runtime.', StringComparison.OrdinalIgnoreCase)) and
+              !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.Android.Runtime.', StringComparison.OrdinalIgnoreCase)) " />
+      <_TrimmerCustomData Include="AndroidCustomViewAssemblies" Value="@(_AndroidCustomViewAssembly->'%(FullPath)', '|')" />
     </ItemGroup>
   </Target>
 

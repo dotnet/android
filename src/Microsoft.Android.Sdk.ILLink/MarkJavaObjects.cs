@@ -24,14 +24,15 @@ namespace MonoDroid.Tuner {
 				foreach (var path in assemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries)) {
 					// Resolving an assembly through ILLink can keep it in partial trim mode.
 					using var candidate = AssemblyDefinition.ReadAssembly (path);
-					if (!IsActiveFor (candidate))
+					if (MonoAndroidHelper.IsFrameworkAssembly (candidate))
 						continue;
 
-					foreach (var name in customViewMap.Keys) {
-						if (candidate.MainModule.GetType (name) is null)
+					foreach (var candidateType in GetTypes (candidate.MainModule.Types)) {
+						if (!IsNamedInCustomViewMap (candidateType, customViewMap))
 							continue;
 
-						if (context.Resolve (candidate.Name)?.MainModule.GetType (name) is TypeDefinition view && view.ImplementsIJavaObject (cache))
+						if (context.Resolve (candidate.Name)?.MainModule.GetType (candidateType.FullName) is TypeDefinition view &&
+							view.ImplementsIJavaObject (cache))
 							Annotations.Mark (view);
 					}
 				}
@@ -39,6 +40,35 @@ namespace MonoDroid.Tuner {
 
 			markContext.RegisterMarkAssemblyAction (assembly => ProcessAssembly (assembly, customViewMap));
 			markContext.RegisterMarkTypeAction (type => ProcessType (type));
+		}
+
+		static IEnumerable<TypeDefinition> GetTypes (IEnumerable<TypeDefinition> types)
+		{
+			foreach (var type in types) {
+				yield return type;
+				foreach (var nestedType in GetTypes (type.NestedTypes))
+					yield return nestedType;
+			}
+		}
+
+		static bool IsNamedInCustomViewMap (TypeDefinition type, Dictionary<string, HashSet<string>> customViewMap)
+		{
+			if (customViewMap.ContainsKey (type.FullName))
+				return true;
+			if (!type.HasCustomAttributes)
+				return false;
+
+			foreach (var attribute in type.CustomAttributes) {
+				if (attribute.AttributeType.FullName != "Android.Runtime.RegisterAttribute" ||
+					attribute.ConstructorArguments.Count == 0 ||
+					attribute.ConstructorArguments [0].Value is not string registeredName)
+					continue;
+
+				if (customViewMap.ContainsKey (registeredName.Replace ('/', '.')))
+					return true;
+			}
+
+			return false;
 		}
 
 		bool IsActiveFor (AssemblyDefinition assembly)

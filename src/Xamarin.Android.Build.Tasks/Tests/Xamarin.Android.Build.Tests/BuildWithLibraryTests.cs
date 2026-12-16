@@ -808,6 +808,8 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 				TextContent = () => """
 					using Android.Content;
 					using Android.Util;
+					using Android.App;
+					using Android.Runtime;
 					using Android.Views;
 
 					namespace ViewLibrary;
@@ -821,8 +823,28 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 					{
 						public UnusedView (Context context, IAttributeSet attributes) : base (context, attributes) { }
 					}
+
+					[Register ("com.example.RegisteredLayoutOnlyView")]
+					public class RegisteredLayoutOnlyView : View
+					{
+						public RegisteredLayoutOnlyView (Context context, IAttributeSet attributes) : base (context, attributes) { }
+					}
+
+					public class LayoutOnlyFragment : Fragment
+					{
+					}
 					""",
 			});
+
+			var unusedLib = new XamarinAndroidLibraryProject {
+				IsRelease = true,
+				ProjectName = "UnusedLibrary",
+				Sources = {
+					new BuildItem.Source ("Unused.cs") {
+						TextContent = () => "public class Unused { }",
+					},
+				},
+			};
 
 			var app = new XamarinAndroidApplicationProject { IsRelease = true };
 			app.SetRuntime (AndroidRuntime.CoreCLR);
@@ -831,30 +853,67 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 			app.SetProperty ("AndroidTypeMapImplementation", "llvm-ir");
 			app.SetProperty ("PublishReadyToRun", "false");
 			app.References.Add (new BuildItem.ProjectReference ($"..\\{lib.ProjectName}\\{lib.ProjectName}.csproj", lib.ProjectName, lib.ProjectGuid));
-			app.LayoutMain = app.LayoutMain.Replace ("</LinearLayout>", """
+			app.References.Add (new BuildItem.ProjectReference ($"..\\{unusedLib.ProjectName}\\{unusedLib.ProjectName}.csproj", unusedLib.ProjectName, unusedLib.ProjectGuid));
+			var layoutWithoutViews = app.LayoutMain;
+
+			var path = Path.Combine ("temp", TestName);
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
+			using var unusedLibBuilder = CreateDllBuilder (Path.Combine (path, unusedLib.ProjectName));
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (libBuilder.Build (lib), "View library build should have succeeded.");
+			Assert.IsTrue (unusedLibBuilder.Build (unusedLib), "Unused library build should have succeeded.");
+			Assert.IsTrue (appBuilder.Build (app), "App build without layout-only types should have succeeded.");
+
+			var linkedPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{lib.ProjectName}.dll"));
+			var unusedLibLinkedPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{unusedLib.ProjectName}.dll"));
+			Assert.IsFalse (File.Exists (linkedPath), "The library should be trimmed when no types are referenced by layout XML.");
+			Assert.IsFalse (File.Exists (unusedLibLinkedPath), "An unrelated, non-trimmable library should not be resolved and preserved.");
+			Assert.IsFalse (appBuilder.Output.IsTargetSkipped ("_RunILLink"), "The linker should run on the initial build.");
+
+			app.LayoutMain = layoutWithoutViews.Replace ("</LinearLayout>", """
 				<ViewLibrary.LayoutOnlyView
+				    android:layout_width="match_parent"
+				    android:layout_height="wrap_content" />
+				<com.example.RegisteredLayoutOnlyView
+				    android:layout_width="match_parent"
+				    android:layout_height="wrap_content" />
+				<fragment
+				    class="ViewLibrary.LayoutOnlyFragment"
 				    android:layout_width="match_parent"
 				    android:layout_height="wrap_content" />
 				</LinearLayout>
 				""");
+			app.Touch ("Resources\\layout\\Main.axml");
+			appBuilder.Save (app, doNotCleanupOnUpdate: true, saveProject: false);
+			Assert.IsTrue (appBuilder.Build (app, doNotCleanupOnUpdate: true, saveProject: false), "App build after adding layout-only types should have succeeded.");
+			Assert.IsFalse (appBuilder.Output.IsTargetSkipped ("_RunILLink"), "The linker should run after the layout changes.");
 
-			var path = Path.Combine ("temp", TestName);
-			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
-			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
-			libBuilder.Save (lib);
-			Assert.IsTrue (appBuilder.Build (app), "App build should have succeeded.");
-
-			var linkedPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{lib.ProjectName}.dll"));
 			Assert.IsTrue (File.Exists (linkedPath), "The library referenced only by layout XML should survive trimming.");
-			using var assembly = AssemblyDefinition.ReadAssembly (linkedPath);
-			var view = assembly.MainModule.GetType ("ViewLibrary.LayoutOnlyView");
-			Assert.IsNotNull (view, "The view referenced by the layout should survive trimming.");
-			Assert.IsTrue (view.Methods.Any (m => m.IsConstructor &&
-				m.Parameters.Select (p => p.ParameterType.FullName).SequenceEqual (new [] { "Android.Content.Context", "Android.Util.IAttributeSet" })),
-				"The constructor used by layout inflation should survive trimming.");
-			Assert.IsNull (assembly.MainModule.GetType ("ViewLibrary.UnusedView"), "An unused view should still be trimmed.");
+			Assert.IsFalse (File.Exists (unusedLibLinkedPath), "An unrelated, non-trimmable library should remain trimmed.");
+			using (var assembly = AssemblyDefinition.ReadAssembly (linkedPath)) {
+				var view = assembly.MainModule.GetType ("ViewLibrary.LayoutOnlyView");
+				Assert.IsNotNull (view, "The view referenced by the layout should survive trimming.");
+				Assert.IsTrue (view.Methods.Any (m => m.IsConstructor &&
+					m.Parameters.Select (p => p.ParameterType.FullName).SequenceEqual (new [] { "Android.Content.Context", "Android.Util.IAttributeSet" })),
+					"The constructor used by layout inflation should survive trimming.");
+				Assert.IsNotNull (assembly.MainModule.GetType ("ViewLibrary.RegisteredLayoutOnlyView"), "A view matched by its [Register] name should survive trimming.");
+				Assert.IsNotNull (assembly.MainModule.GetType ("ViewLibrary.LayoutOnlyFragment"), "A fragment referenced by layout XML should survive trimming.");
+				Assert.IsNull (assembly.MainModule.GetType ("ViewLibrary.UnusedView"), "An unused view should still be trimmed.");
+			}
 			var javaDirectory = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "android", "src"));
 			Assert.IsNotEmpty (Directory.GetFiles (javaDirectory, "LayoutOnlyView.java", SearchOption.AllDirectories));
+			Assert.IsNotEmpty (Directory.GetFiles (javaDirectory, "RegisteredLayoutOnlyView.java", SearchOption.AllDirectories));
+			Assert.IsNotEmpty (Directory.GetFiles (javaDirectory, "LayoutOnlyFragment.java", SearchOption.AllDirectories));
+
+			Assert.IsTrue (appBuilder.Build (app, doNotCleanupOnUpdate: true, saveProject: false), "Unchanged app build should have succeeded.");
+			appBuilder.Output.AssertTargetIsSkipped ("_RunILLink");
+
+			app.LayoutMain = layoutWithoutViews;
+			app.Touch ("Resources\\layout\\Main.axml");
+			appBuilder.Save (app, doNotCleanupOnUpdate: true, saveProject: false);
+			Assert.IsTrue (appBuilder.Build (app, doNotCleanupOnUpdate: true, saveProject: false), "App build after removing layout-only types should have succeeded.");
+			Assert.IsFalse (appBuilder.Output.IsTargetSkipped ("_RunILLink"), "The linker should run after layout-only types are removed.");
+			Assert.IsFalse (File.Exists (linkedPath), "The library should be trimmed when its layout-only types are no longer referenced.");
 		}
 
 		[Test]
