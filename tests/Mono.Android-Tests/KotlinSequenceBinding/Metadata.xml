@@ -1,0 +1,6 @@
+<metadata>
+  <!-- Keep only `kotlin.sequences.Sequence`. Use another namespace, because the app also has `Kotlin.Sequences.ISequence` from Xamarin.Kotlin.StdLib. -->
+  <remove-node path="/api/package[@name!='kotlin.sequences']" />
+  <remove-node path="/api/package[@name='kotlin.sequences']/*[@name!='Sequence']" />
+  <attr path="/api/package[@name='kotlin.sequences']" name="managedName">Xamarin.Android.RuntimeTests.KotlinSequences</attr>
+</metadata>

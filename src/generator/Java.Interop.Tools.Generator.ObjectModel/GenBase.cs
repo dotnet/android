@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -1245,7 +1246,7 @@ namespace MonoDroid.Generation
 			string doNotTransfer = "JniHandleOwnership.DoNotTransfer";
 
 			return new string []{
-				string.Format (format,
+				string.Format (CultureInfo.InvariantCulture, format,
 					       "var",
 					       opt.GetSafeIdentifier (var_name),
 					       opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),

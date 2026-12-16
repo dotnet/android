@@ -31,6 +31,8 @@ features add new members next to them.
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
 | [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
 | [Async streams](#async-streams) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | Kotlin coroutine bindings or Reactive Streams bindings; see below |
+| [`Sequence<T>`](#sequencet) | `ISequence` implements `IEnumerable<Java.Lang.Object>` | `Xamarin.Kotlin.StdLib` built with this version |
+| [`Iterable<T>`](#iterablet) | `Java.Lang.IIterable` implements `IEnumerable<Java.Lang.Object>` | |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
@@ -1467,14 +1469,21 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 		global::Java.Lang.Object result;
 		var cancellation = new CancellationTokenSource ();
 		Task pendingCancellation = Task.CompletedTask;
+		global::Xamarin.KotlinX.Coroutines.ICompletableJob childJob = null;
+		global::Xamarin.KotlinX.Coroutines.IDisposableHandle registration = null;
 		// ...
 		try {
-			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var parentJob = GetJob (continuation);
+			if (parentJob != null) {
+				childJob = global::Xamarin.KotlinX.Coroutines.JobKt.Job (parentJob);
+				registration = childJob.InvokeOnCompletion (handler);
+			}
 			result = await invoke (cancellation.Token).ConfigureAwait (false);
 		} catch (Exception e) {
 			// ... a `kotlin.Result.Failure` with the exception
 		} finally {
-			// ...
+			registration?.Dispose ();
+			childJob?.Complete ();
 		}
 		try {
 			continuation.ResumeWith (result);
@@ -1493,8 +1502,10 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 The continuation resumes through its dispatcher. Exceptions
 return to Kotlin as a failed result. The managed callback runs on the thread
 pool. With the kotlinx.coroutines bindings, its token is cancelled when the
-coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
-the token cannot be cancelled. No public `Mono.Android` API is added.
+coroutine's `Job` is cancelled. The helper completes the child job after the
+callback finishes so successful callbacks do not cancel flow scopes. Without a
+`Job` in the continuation's context, the token cannot be cancelled. No public
+`Mono.Android` API is added.
 
 ### Limitations
 
@@ -2029,6 +2040,176 @@ public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.L
     `ReceiveChannel` and `ChannelIterator`. Both need the Kotlin coroutine
     types, including `Continuation`.
 
+## `Sequence<T>`
+
+Kotlin APIs can return a lazy `kotlin.sequences.Sequence<T>`, for example
+`ViewGroup.children: Sequence<View>` in `androidx.core:core-ktx`. The binding
+returns it as `Kotlin.Sequences.ISequence`. The generator makes `ISequence`
+implement `IEnumerable<Java.Lang.Object>`, so you can use `foreach` and LINQ
+directly on each `ISequence`:
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+// androidx.core:core-ktx
+val ViewGroup.children: Sequence<View>
+    get() = sequence {
+        for (index in 0 until childCount)
+            yield(getChildAt(index))
+    }
+
+// Kotlin caller
+for (child in viewGroup.children)
+    println(child)
+```
+
+</td><td>
+
+```csharp
+foreach (View child in ViewGroupKt.GetChildren (viewGroup))
+    Console.WriteLine (child);
+
+var firstThree = ViewGroupKt.GetChildren (viewGroup)
+    .Cast<View> ()
+    .Take (3)
+    .ToList ();
+```
+
+</td></tr>
+</table>
+
+The items are `Java.Lang.Object`, because the binding of `ISequence` has no
+type parameter. Convert each item to its C# type:
+
+  * For a class type such as `View`, use a cast: `foreach (View v in seq)` or
+    `seq.Cast<View> ()`.
+  * For an interface type, use `JavaCast`, because a usual cast can fail:
+    `seq.Select (i => i.JavaCast<IMyListener> ())`.
+  * For `Int` and the other primitive types, the items are boxed Java values:
+    `seq.Cast<Java.Lang.Integer> ().Select (i => i.IntValue ())`.
+  * For `String`, the items are `Java.Lang.String`:
+    `seq.Select (s => s?.ToString ())`.
+
+### Generated code
+
+The generator adds this to the `ISequence` interface in the
+`Xamarin.Kotlin.StdLib` binding (other members are not shown):
+
+```csharp
+public partial interface ISequence : IJavaObject, IJavaPeerable, global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?> {
+	Java.Util.IIterator Iterator ();
+
+	global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object?> global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>.GetEnumerator ()
+	{
+		var iterator = Iterator ();
+		while (iterator.HasNext)
+			yield return iterator.Next ();
+	}
+
+	global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator ()
+	{
+		return ((global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>) this).GetEnumerator ();
+	}
+}
+```
+
+The `GetEnumerator` methods are default interface members, so the invoker and
+C# classes that implement `ISequence` do not need to change.
+
+### Behavior
+
+  * Items are read lazily, one at a time, while you enumerate. Thus you can
+    use `Take` on an infinite sequence.
+  * `Current` keeps the item that `MoveNext ()` read. Reading `Current` does
+    not advance the Java iterator.
+  * A `Sequence` can be enumerated more than one time. Each enumeration calls
+    `iterator ()` again. A sequence that can be iterated only once, for example
+    one from `constrainOnce ()`, throws `Java.Lang.IllegalStateException` the
+    second time.
+  * The Java iterator is not disposed when enumeration ends. `iterator ()` can
+    return an iterator that the caller owns, for example through Kotlin's
+    `Iterator.asSequence ()`; disposing it would make that caller-held iterator
+    unusable.
+
+### Limitations
+
+  * This needs a `Xamarin.Kotlin.StdLib` package that was built with this
+    version of .NET for Android, or later. An older package has an `ISequence`
+    that does not implement `IEnumerable`.
+  * The binding must enable default interface methods. They are enabled by
+    default.
+  * The element type is always `Java.Lang.Object`. The Kotlin metadata for the
+    element type of each member is not used.
+
+## `Iterable<T>`
+
+Kotlin `Iterable<T>` and the Kotlin collection types compile to the Java
+`java.lang.Iterable<T>` interface. Many Java and Android types implement it
+too, for example `java.util.ArrayList`, `java.util.ArrayDeque`,
+`android.util.ArraySet`, and `android.text.TextUtils.SimpleStringSplitter`.
+`Mono.Android.dll` binds it as `Java.Lang.IIterable`.
+
+The generator gives `java.lang.Iterable` the same `GetEnumerator` members as
+[`Sequence<T>`](#sequencet). Thus `Java.Lang.IIterable` implements
+`IEnumerable<Java.Lang.Object>`, and you can use `foreach` and LINQ on each
+bound type that implements `java.lang.Iterable`:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+class Repository {
+    val names: Iterable<String> = listOf("a", "b")
+}
+
+// Kotlin caller
+for (name in Repository().names)
+    println(name)
+```
+
+</td><td>
+
+```csharp
+// Names returns Java.Lang.IIterable.
+foreach (var name in new Repository ().Names)
+    Console.WriteLine (name);
+
+using var list = new Java.Util.ArrayList ();
+list.Add (new Java.Lang.String ("a"));
+var count = list.Count ();
+```
+
+</td></tr>
+</table>
+
+This is in `Mono.Android.dll`, so it does not need a new
+`Xamarin.Kotlin.StdLib` package. The items are `Java.Lang.Object`. Convert
+them as for [`Sequence<T>`](#sequencet).
+
+A Kotlin or Java method that returns `List`, `Set`, `Collection`, or `Map`
+continues to return `IList`, `ICollection`, or `IDictionary`, as before.
+
+### Limitations
+
+  * A type that implements `ISequence` or `IIterable`, and also another
+    `IEnumerable<T>`, for example `ICharSequence` (`IEnumerable<char>`), makes
+    `foreach` ambiguous. Cast it to one of the interfaces first.
+  * A bound type that implements both `java.lang.Iterable` and
+    `kotlin.sequences.Sequence` gets two default `GetEnumerator` members, and
+    the binding fails with error CS8705. Add a `partial` class with explicit
+    `IEnumerable<Java.Lang.Object>.GetEnumerator ()` and
+    `IEnumerable.GetEnumerator ()` members to the binding project.
+  * Overload resolution can select a different method for a bound collection
+    type. For example, `string.Join (",", javaArrayList)` now joins the items,
+    because it selects the `IEnumerable<T>` overload, not the
+    `params object[]` overload.
+  * Types that can be iterated only once, for example
+    `java.nio.file.DirectoryStream`, throw `Java.Lang.IllegalStateException`
+    when you enumerate them the second time.
+
 ## Annotations
 
 ### Example
@@ -2152,7 +2333,8 @@ to these types and members (see the example above).
   * C# code that uses the API gets an error with the ID. To opt in, add the ID
     to `<NoWarn/>` or use `#pragma warning disable <ID>`.
   * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
-    that the binding uses, so that the binding itself compiles.
+    from the binding and its referenced assemblies. These directives do not
+    suppress diagnostics in handwritten C# code.
 
 `class-parse` finds the markers in the input `.jar` files and in the
 `--reference` `.jar` files. For example, a binding of a library that uses

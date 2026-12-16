@@ -104,8 +104,8 @@ public class MavenVersionRange
 
 	public bool ContainsVersion (MavenVersion version)
 	{
-		if (HasLowerBound) {
-			var min_version = MavenVersion.Parse (MinVersion!);
+		if (MinVersion is string minVersion) {
+			var min_version = MavenVersion.Parse (minVersion);
 
 			if (IsMinInclusive && version.CompareTo (min_version) < 0)
 				return false;
@@ -113,8 +113,8 @@ public class MavenVersionRange
 				return false;
 		}
 
-		if (HasUpperBound) {
-			var max_version = MavenVersion.Parse (MaxVersion!);
+		if (MaxVersion is string maxVersion) {
+			var max_version = MavenVersion.Parse (maxVersion);
 
 			if (IsMaxInclusive && version.CompareTo (max_version) > 0)
 				return false;

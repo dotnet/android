@@ -43,7 +43,7 @@ public class TrimmableTypeMapManifestAliasTests
 
 		var manifestForRooting = new XDocument (manifest);
 		ManifestGenerator.ResolvePackageName (manifestForRooting.Root, "my.app");
-		ManifestGenerator.ApplyPlaceholders (manifestForRooting, "targetPackage=myapp", "my.app");
+		ManifestGenerator.ApplyPlaceholders (manifestForRooting, ["targetPackage=myapp"], "my.app");
 		var typeMapGenerator = new TrimmableTypeMapGenerator (new TrimmableTypeMapTestLogger ());
 		typeMapGenerator.RootManifestReferencedTypes (peers, manifestForRooting);
 		Assert.IsTrue (peer.IsUnconditional, "The activity-alias target must root its Java peer.");
@@ -55,7 +55,7 @@ public class TrimmableTypeMapManifestAliasTests
 			MinSdkVersion = "24",
 			TargetSdkVersion = "35",
 			RuntimeProviderJavaName = "mono.MonoRuntimeProvider",
-			ManifestPlaceholders = "targetPackage=myapp",
+			ManifestPlaceholders = ["targetPackage=myapp"],
 		};
 		var (document, _) = manifestGenerator.Generate (manifest, peers, new AssemblyManifestInfo ());
 		var alias = document.Descendants ("activity-alias").Single ();
@@ -173,5 +173,56 @@ public class TrimmableTypeMapManifestAliasTests
 		var exception = Assert.ThrowsExactly<InvalidOperationException> (
 			() => manifestGenerator.Generate (manifest, [], assemblyInfo));
 		Assert.AreEqual ("There can be only one [assembly:Application] attribute defined.", exception.Message);
+	}
+
+	[TestMethod]
+	public void TemplateIsCompletedLikeLegacyManifestDocument ()
+	{
+		var activity = new JavaPeerInfo {
+			JavaName = "crc64deadbeefcafebabe/MainActivity",
+			CompatJniName = "myapp/MainActivity",
+			ManagedTypeName = "MyApp.MainActivity",
+			ManagedTypeNamespace = "MyApp",
+			ManagedTypeShortName = "MainActivity",
+			AssemblyName = "MyApp",
+			ComponentAttribute = new ComponentInfo {
+				Kind = ComponentKind.Activity,
+				Properties = new Dictionary<string, object?> { ["Icon"] = "@mipmap/icon" },
+			},
+		};
+		var manifest = XDocument.Parse ("""
+			<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="com.example.my-app">
+			  <uses-sdk android:minSdkVersion="24" />
+			  <permission android:name="${applicationId}.permission.X" android:protectionLevel="signature" />
+			  <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+			  <application>
+			    <activity-alias android:name=".Alias" android:targetActivity="myapp.MainActivity" />
+			  </application>
+			</manifest>
+			""");
+		var assemblyInfo = new AssemblyManifestInfo ();
+		assemblyInfo.Permissions.Add (new PermissionInfo { Name = "${applicationId}.permission.X" });
+		var manifestGenerator = new ManifestGenerator {
+			PackageName = "com.example.my_app",
+			MinSdkVersion = "24",
+			TargetSdkVersion = "35",
+			RuntimeProviderJavaName = "mono.MonoRuntimeProvider",
+		};
+
+		var (document, _) = manifestGenerator.Generate (manifest, [activity], assemblyInfo);
+		XNamespace android = "http://schemas.android.com/apk/res/android";
+		var root = document.Root;
+		Assert.IsNotNull (root);
+		Assert.AreEqual ("com.example.my_app", (string?) root.Attribute ("package"));
+		Assert.AreEqual ("35", (string?) root.Element ("uses-sdk")?.Attribute (android + "targetSdkVersion"));
+		Assert.AreEqual (1, root.Elements ("permission").Count (), "An assembly-level duplicate of a template permission must not be added.");
+		Assert.AreEqual (1, root.Elements ("uses-permission").Count (), "tools:node=\"remove\" nodes must reach the manifest merger.");
+		var application = root.Element ("application");
+		Assert.IsNotNull (application);
+		Assert.AreEqual ("@mipmap/icon", (string?) application.Attribute (android + "icon"));
+		Assert.AreEqual ("true", (string?) application.Attribute (android + "allowBackup"));
+		var generatedActivity = application.Element ("activity");
+		Assert.IsNotNull (generatedActivity);
+		Assert.AreEqual ("activity-alias", (generatedActivity.NextNode as XElement)?.Name.LocalName, "An activity-alias must follow its target activity.");
 	}
 }

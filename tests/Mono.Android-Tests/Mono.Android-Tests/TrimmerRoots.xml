@@ -19,6 +19,8 @@
   </assembly>
   <assembly fullname="System.Private.CoreLib">
     <type fullname="System.LocalAppContextSwitches" preserve="all" />
+    <!-- MSTest's generated reflection metadata materializes this attribute. -->
+    <type fullname="System.Diagnostics.DebuggerStepThroughAttribute" preserve="all" />
   </assembly>
   <assembly fullname="System.Diagnostics.DiagnosticSource">
     <type fullname="System.Diagnostics.Metrics.Meter" preserve="all" />

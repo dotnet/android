@@ -21,6 +21,12 @@ using System.Text.RegularExpressions;
 const string ORG = "https://dev.azure.com/dnceng-public";
 const string PROJECT = "public";
 const string RES = "499b84ac-1321-427f-aa17-267ca6975798";
+const int MaxErrorLength = 2000;
+const int MaxStackLines = 10;
+const int MaxEvidenceLength = 500;
+const int UnknownAttempt = 0;
+const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
+const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
 
 string? buildId = null;
@@ -29,6 +35,7 @@ string repo = "dotnet/android";
 string format = "markdown";
 var fetchErrors = new List<string> ();
 bool prDiffAvailable = false;
+var taskLogs = new Dictionary<string, (bool available, string text)> (StringComparer.Ordinal);
 
 for (int i = 0; i < args.Length; i++) {
 	switch (args [i]) {
@@ -123,57 +130,141 @@ void AnalyzeTimelineFailures ()
 			var stage = StageFor (record, records);
 			if (stage is null)
 				continue;
-			// This task only propagates continueOnError failures; keep the underlying test roots.
-			if (type == "Task" && Str (record ["name"]) == "fail if any issues occurred" &&
-					failures.Any (failure =>
+			var isGate = type == "Task" && Str (record ["name"]) == "fail if any issues occurred";
+			var gatedRoots = isGate ? TasksWithIssues (record, records, stage, timeline.IsCurrent) : [];
+			if (isGate && gatedRoots.Count == 0 && JobFor (record, records) is JsonNode gateJob) {
+				var jobName = Str (gateJob ["name"]);
+				// Without a job name on the test run, only a single-job stage is unambiguous.
+				var singleJob = !records.Any (r => r is not null && r != gateJob &&
+					Str (r ["type"]) == "Job" && StageFor (r, records) == stage);
+				if (failures.Any (failure =>
 						(failure.Test is not null || failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal)) &&
 						failure.Stage.RefName.Length > 0 && failure.Stage.RefName == Str (stage ["refName"]) &&
 						failure.Stage.Attempt == Math.Max (1, ToInt (stage ["attempt"])) &&
-						failure.Stage.IsCurrent == timeline.IsCurrent))
-				continue;
-
-			var messages = IssueMessages (record);
-			if (type == "Task" && NeedsTaskLog (messages)) {
-				var logText = TaskLog (record);
-				foreach (var line in SignificantLogLines (logText))
-					messages.Add (line);
-			}
-			messages = DistinctMeaningful (messages);
-			var job = JobFor (record, records);
-			if (messages.Count == 0) {
-				if (type == "Task" && job is not null && IssueMessages (job).Count > 0)
+						failure.Stage.IsCurrent == timeline.IsCurrent &&
+						(failure.Job.Length == 0 ? singleJob : failure.Job == jobName)))
 					continue;
-				if (type == "Job" && HasFailedTaskDescendant (record, records))
-					continue;
-				messages.Add ("No timeline issue or readable task log identified the root cause.");
 			}
-			var classification = ClassifyRoot (messages, prFiles);
-			var taskName = type == "Task" ? Str (record ["name"]) : "";
-			var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
-			var fingerprint = RootFingerprint (messages, taskName, jobName);
-			var terms = SearchTerms (messages, taskName, jobName);
-			var retryable = IsRetryable (classification.Category, classification.Confidence);
-			var evidence = CompactEvidence (messages, classification);
-
-			failures.Add (new Failure {
-				Fingerprint = fingerprint,
-				Stage = ToStageInfo (stage, timeline.IsCurrent),
-				Job = jobName,
-				Task = taskName,
-				Classification = classification.Category,
-				Confidence = classification.Confidence,
-				Gating = IsGatingStage (stage),
-				Evidence = evidence,
-				IssueSearchTerms = terms,
-				Retry = new RetryRecommendation {
-					Recommended = retryable,
-					Safe = retryable,
-					Reason = classification.Reason,
-				},
-			});
+			// If tests do not explain this job's gate, report the tasks that ended with errors.
+			foreach (var root in gatedRoots.Count > 0 ? gatedRoots : [record])
+				AddTimelineFailure (root, type, stage, records, timeline.IsCurrent, gatedRoots.Count > 0);
 		}
 	}
 }
+
+void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray records, bool isCurrent, bool surfacedByGate)
+{
+	var messages = IssueMessages (record);
+	if (type == "Task" && NeedsTaskLog (messages)) {
+		var (available, logText) = TaskLog (record);
+		if (available) {
+			foreach (var line in SignificantLogLines (logText))
+				messages.Add (line);
+		}
+	}
+	messages = DistinctMeaningful (messages);
+	var job = JobFor (record, records);
+	if (messages.Count == 0) {
+		if (!surfacedByGate && type == "Task" && job is not null && IssueMessages (job).Count > 0)
+			return;
+		if (type == "Job" && HasFailedTaskDescendant (record, records))
+			return;
+		messages.Add ("No timeline issue or readable task log identified the root cause.");
+	}
+	var classification = ClassifyRoot (messages, prFiles);
+	var taskName = type == "Task" ? Str (record ["name"]) : "";
+	var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
+	var fingerprint = RootFingerprint (messages, taskName, jobName);
+	var terms = SearchTerms (messages, taskName, jobName);
+	var retryable = IsRetryable (classification.Category, classification.Confidence);
+	var evidence = CompactEvidence (messages, classification);
+	if (surfacedByGate)
+		evidence.Insert (0, $"This task ended with issues ({Str (record ["result"])}); 'fail if any issues occurred' failed the job.");
+
+	failures.Add (new Failure {
+		Fingerprint = fingerprint,
+		Stage = ToStageInfo (stage, isCurrent),
+		Job = jobName,
+		Task = taskName,
+		Classification = classification.Category,
+		Confidence = classification.Confidence,
+		Gating = IsGatingStage (stage),
+		Evidence = evidence,
+		IssueSearchTerms = terms,
+		Retry = new RetryRecommendation {
+			Recommended = retryable,
+			Safe = retryable,
+			Reason = classification.Reason,
+		},
+	});
+}
+
+List<JsonNode> TasksWithIssues (JsonNode gate, JsonArray records, JsonNode stage, bool isCurrent)
+{
+	var parentId = Str (gate ["parentId"]);
+	return records
+		.Where (r => r is not null && r != gate && parentId.Length > 0 && Str (r ["parentId"]) == parentId &&
+			Str (r ["type"]) == "Task" && Str (r ["result"]) == "succeededWithIssues" &&
+			(ToInt (r ["errorCount"]) > 0 || (r ["issues"] as JsonArray ?? []).Any (issue => Str (issue? ["type"]) == "error")) &&
+			!IsExplainedTestRunnerExit (r, stage, records, isCurrent))
+		.Cast<JsonNode> ()
+		.OrderBy (r => ToInt (r ["order"]))
+		.ToList ();
+}
+
+bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records, bool isCurrent)
+{
+	var issueMessages = IssueMessages (task);
+	if (issueMessages.Count == 0 || !issueMessages.Any (IsTestRunExitMessage) ||
+		issueMessages.Any (message => !IsGenericRunnerMessage (message)))
+		return false;
+
+	var (logAvailable, logText) = TaskLog (task);
+	if (!logAvailable)
+		return false;
+	var logMessages = SignificantLogLines (logText);
+	if (logMessages.Any (message => !IsGenericRunnerMessage (message)))
+		return false;
+
+	var stageRef = Str (stage ["refName"]);
+	var stageAttempt = Math.Max (1, ToInt (stage ["attempt"]));
+	var taskName = Str (task ["name"]);
+	if (!taskName.StartsWith ("run ", StringComparison.OrdinalIgnoreCase))
+		return false;
+	var testRunTitle = taskName ["run ".Length..].Trim ();
+	var job = JobFor (task, records);
+	var jobName = Str (job? ["name"]);
+	var jobId = Str (job? ["id"]);
+	var singleJob = !records.Any (record => record is not null &&
+		Str (record ["type"]) == "Job" && StageFor (record, records) == stage &&
+		Str (record ["id"]) != jobId);
+	return failures.Any (failure =>
+		failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal) &&
+		failure.Evidence.Any (evidence => IsMatchingTestRun (evidence, testRunTitle)) &&
+		stageRef.Length > 0 && failure.Stage.RefName == stageRef &&
+		failure.Stage.Attempt == stageAttempt && failure.Stage.IsCurrent == isCurrent &&
+		(failure.Job.Length > 0 && jobName.Length > 0
+			? failure.Job == jobName
+			: singleJob));
+}
+
+bool IsMatchingTestRun (string evidence, string testRunTitle)
+	=> Regex.IsMatch (evidence,
+		$@"did not complete in {Regex.Escape (testRunTitle)}(?:-\d+)?(?: \(Auto-Retry\))?;",
+		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+bool IsTestRunExitMessage (string message)
+	=> Regex.IsMatch (StripLogTimestamp (message), @"(?i)^\s*(?:##\[error\]\s*)?test run failed with exit code -?\d+\.?\s*$");
+
+bool IsGenericRunnerMessage (string message)
+{
+	var normalized = StripLogTimestamp (message);
+	return IsTestRunExitMessage (normalized) ||
+		Regex.IsMatch (normalized, @"(?i)^\s*(?:##\[error\]\s*)?(?:powershell|bash|process|command).*(?:exited|failed)\b.*$");
+}
+
+string StripLogTimestamp (string message)
+	=> Regex.Replace (message, @"^\d{4}-\d{2}-\d{2}T\S+\s+", "");
 
 void AnalyzeFailedTests ()
 {
@@ -194,18 +285,19 @@ void AnalyzeFailedTests ()
 			continue;
 		var storage = Str (failed ["automatedTestStorage"]);
 		var result = failed;
-		if (Str (failed ["errorMessage"]).Length == 0) {
-			var details = ResultsForRun (ToInt (failed ["runId"]))
-				.FirstOrDefault (row => row is not null &&
-					ToInt (failed ["id"]) > 0 &&
-					ToInt (row ["id"]) == ToInt (failed ["id"]) &&
-					Str (row ["automatedTestName"]) == name &&
-					Str (row ["automatedTestStorage"]) == storage);
-			if (details is not null) {
-				result = details.DeepClone ();
-				result ["runId"] = ToInt (failed ["runId"]);
-			}
+		// ResultsByBuild omits errorMessage/stackTrace and strips test parameters, for example
+		// "Foo.Bar " instead of "Foo.Bar (NativeAOT)". Result IDs are unique within a run.
+		var details = ResultsForRun (ToInt (failed ["runId"]))
+			.FirstOrDefault (row => row is not null &&
+				ToInt (failed ["id"]) > 0 &&
+				ToInt (row ["id"]) == ToInt (failed ["id"]) &&
+				Str (row ["automatedTestStorage"]) == storage);
+		if (details is not null) {
+			result = details.DeepClone ();
+			result ["runId"] = ToInt (failed ["runId"]);
+			name = Str (result ["automatedTestName"]);
 		}
+		name = name.TrimEnd ();
 		var identity = (name, storage, NormalizeVolatile (FirstLine (Str (result ["errorMessage"]))));
 		if (!failedByIdentity.TryGetValue (identity, out var list))
 			failedByIdentity [identity] = list = [];
@@ -226,16 +318,17 @@ void AnalyzeFailedTests ()
 			.Where (r => r is not null && (family.Length == 0 || BaseOf (Str (r ["name"])) == family))
 			.Cast<JsonNode> ()
 			.ToList ();
-		var configRows = new Dictionary<string, List<(string completed, string outcome, bool autoRetry, int order)>> (StringComparer.Ordinal);
-		var error = FirstLine (Str (rows [0] ["errorMessage"]));
-		var stack = string.Join ("\n", Lines (Str (rows [0] ["stackTrace"])).Take (6));
+		var configRows = new Dictionary<string, List<(string completed, string outcome, bool autoRetry, int attempt, int order)>> (StringComparer.Ordinal);
+		var fullError = Trunc (Str (rows [0] ["errorMessage"]).Replace ("\r", "").Trim (), MaxErrorLength);
+		var error = FirstLine (fullError);
+		var stack = string.Join ("\n", Lines (Str (rows [0] ["stackTrace"])).Take (MaxStackLines));
 		int observationOrder = 0;
 
 		foreach (var run in candidates) {
 			var runId = ToInt (run ["id"]);
 			var results = ResultsForRun (runId);
 			var matches = results
-				.Where (row => row is not null && Str (row ["automatedTestName"]) == testName &&
+				.Where (row => row is not null && Str (row ["automatedTestName"]).TrimEnd () == testName &&
 					Str (row ["automatedTestStorage"]) == storage &&
 					(Str (row ["outcome"]) != "Failed" ||
 						NormalizeVolatile (FirstLine (Str (row ["errorMessage"]))) == errorSignature))
@@ -252,33 +345,50 @@ void AnalyzeFailedTests ()
 			var configName = Regex.Replace (displayName, @" \(Auto-Retry\)$", "");
 			if (!configRows.TryGetValue (configName, out var observations))
 				configRows [configName] = observations = [];
+			var attempt = StageForRun (run)?.Attempt ?? UnknownAttempt;
 			foreach (var row in matches) {
 				var outcome = Str (row ["outcome"]);
 				if (outcome.Length > 0)
-					observations.Add ((Str (row ["completedDate"]), outcome, autoRetry, observationOrder++));
+					observations.Add ((Str (row ["completedDate"]), outcome, autoRetry, attempt, observationOrder++));
 			}
 		}
 
 		var configs = configRows
 			.OrderBy (pair => pair.Key, StringComparer.Ordinal)
-			.Select (pair => new TestConfiguration {
-				Name = pair.Key,
-				Outcomes = pair.Value.OrderBy (value => value.completed, StringComparer.Ordinal).ThenBy (value => value.order).Select (value => value.outcome).ToList (),
+			.Select (pair => {
+				var ordered = pair.Value.OrderBy (value => value.completed, StringComparer.Ordinal).ThenBy (value => value.order).ToList ();
+				return new TestConfiguration {
+					Name = pair.Key,
+					Outcomes = ordered.Select (value => value.outcome).ToList (),
+					Attempts = ordered.Select (value => value.attempt).ToList (),
+				};
 			})
 			.ToList ();
 		var failedConfigs = configs.Count (c => c.Outcomes.Contains ("Failed", StringComparer.Ordinal));
 		var passedConfigs = configs.Count (c => c.Outcomes.Count > 0 && c.Outcomes.All (o => o == "Passed"));
 		var retryPassed = configs.Any (c => FailedBeforePassed (c.Outcomes));
+		var passedAndFailedAcrossAttempts = configs.Any (PassedAndFailedAcrossAttempts);
+		var hasRetryEvidence = retryPassed || passedAndFailedAcrossAttempts;
 		var failedAfterAutoRetry = configRows.Values.SelectMany (values => values).Any (value => value.autoRetry && value.outcome == "Failed");
+		var failedAfterStageRetry = configs.Any (c => c.Outcomes
+			.Select ((outcome, i) => (outcome, attempt: c.Attempts [i]))
+			.Where (value => value.outcome == "Failed" && value.attempt != UnknownAttempt)
+			.Select (value => value.attempt)
+			.Distinct ()
+			.Count () > 1);
 		var xref = FindXref (testName, prFiles);
 		var classification = storage.Length == 0 || errorSignature.Length == 0
 			? new Classification ("unknown", 0.45, "The test assembly or root error is unavailable; retry evidence cannot be matched reliably.")
-			: ClassifyTest (failedConfigs, passedConfigs, retryPassed, failedAfterAutoRetry, xref.Count > 0, prDiffAvailable);
+			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable);
 		var evidence = new List<string> ();
 		if (retryPassed)
 			evidence.Add ("The same test changed from Failed to Passed on retry.");
+		if (passedAndFailedAcrossAttempts)
+			evidence.Add ("The same test passed in one stage attempt and failed in another on the same build.");
 		if (failedAfterAutoRetry)
 			evidence.Add ("The test failed in the pipeline's Auto-Retry run, so the built-in retry did not clear it.");
+		if (failedAfterStageRetry)
+			evidence.Add ("The test failed again in a later stage attempt, so the stage retry did not clear it.");
 		if (failedConfigs > 0)
 			evidence.Add ($"Failed in {failedConfigs} configuration(s).");
 		if (passedConfigs > 0)
@@ -287,8 +397,10 @@ void AnalyzeFailedTests ()
 			evidence.Add ($"PR file overlap: {string.Join (", ", xref.Take (5))}");
 		if (!prDiffAvailable)
 			evidence.Add ("PR diff was unavailable; classification fails closed.");
-		if (error.Length > 0)
-			evidence.Add (error);
+		if (fullError.Length > 0)
+			evidence.Add (Trunc (Regex.Replace (fullError, @"\s+", " "), MaxEvidenceLength));
+		else
+			evidence.Add ($"Azure returned no error message for result {ToInt (rows [0] ["id"])} in test run {ToInt (rows [0] ["runId"])}; inspect the run before classifying.");
 
 		var retryable = IsRetryable (classification.Category, classification.Confidence);
 		var failedStages = rows.Select (row => {
@@ -298,7 +410,7 @@ void AnalyzeFailedTests ()
 		foreach (var group in failedStages) {
 			var (run, stage) = group.First ();
 			failures.Add (new Failure {
-				Fingerprint = TestFingerprint (testName, storage, error),
+				Fingerprint = TestFingerprint (testName, storage, errorSignature),
 				Stage = stage,
 				Job = StageJobForRun (run),
 				Classification = classification.Category,
@@ -314,7 +426,7 @@ void AnalyzeFailedTests ()
 				Test = new TestFailure {
 					Name = testName,
 					Assembly = storage,
-					Error = error,
+					Error = fullError,
 					Stack = stack,
 					Configurations = configs,
 					ChangedFiles = xref,
@@ -415,12 +527,14 @@ JsonArray ResultsForRun (int runId)
 	return runResults.GetOrAdd (runId, id => AzPagedArray ($"{ORG}/{PROJECT}/_apis/test/Runs/{id}/results?api-version=7.1"));
 }
 
-string TaskLog (JsonNode record)
+(bool available, string text) TaskLog (JsonNode record)
 {
 	var logId = IntString (record ["log"]? ["id"]) ?? StrN (record ["log"]? ["id"]);
 	if (string.IsNullOrEmpty (logId))
-		return "";
-	return AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+		return (false, "");
+	if (!taskLogs.TryGetValue (logId, out var result))
+		taskLogs [logId] = result = AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+	return result;
 }
 
 JsonNode? StageFor (JsonNode record, JsonArray records)
@@ -496,15 +610,58 @@ StageInfo? StageForRun (JsonNode? run)
 		phaseName = Str (run ["phase"]);
 	if (phaseName.Length == 0)
 		return null;
+	// Runs from a retried job keep the same name and phase in every attempt. Use the job
+	// time window to find the attempt that produced this run.
+	var jobName = Str (run ["pipelineReference"]? ["jobReference"]? ["jobName"]);
+	var started = DateTimeOffset.TryParse (Str (run ["startedDate"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) ? value : (DateTimeOffset?) null;
+	var missingJobTiming = jobName.Length == 0 || started is null;
+	var phaseStages = new List<StageInfo> ();
+	var matchingWindows = new List<StageInfo> ();
+	StageInfo? fallback = null;
 	foreach (var timeline in timelines) {
 		var phase = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Phase" && Str (r ["refName"]) == phaseName);
 		if (phase is null)
 			continue;
 		var stage = StageFor (phase, timeline.Records);
-		if (stage is not null)
-			return ToStageInfo (stage, timeline.IsCurrent);
+		if (stage is null)
+			continue;
+		var stageInfo = ToStageInfo (stage, timeline.IsCurrent);
+		if (missingJobTiming) {
+			phaseStages.Add (stageInfo);
+			// Phase records can include jobs carried forward from an earlier attempt.
+			if (started is DateTimeOffset time && RunsWithin (time, stage))
+				matchingWindows.Add (stageInfo);
+			continue;
+		}
+		var job = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Job" &&
+			Str (r ["refName"]) == jobName && Str (r ["parentId"]) == Str (phase ["id"]));
+		if (job is null || started is not DateTimeOffset jobStart || !RunsWithin (jobStart, job))
+			continue;
+		var jobAttempt = Math.Max (1, ToInt (job ["attempt"]));
+		if (jobAttempt == stageInfo.Attempt)
+			return stageInfo;
+		stageInfo.Attempt = jobAttempt;
+		stageInfo.IsCurrent = false;
+		fallback ??= stageInfo;
 	}
-	return null;
+	if (missingJobTiming) {
+		if (matchingWindows.Count == 1)
+			return matchingWindows [0];
+		if (phaseStages.Count == 1 && phaseStages [0].Attempt == 1)
+			return phaseStages [0];
+	}
+	return fallback;
+}
+
+bool RunsWithin (DateTimeOffset time, JsonNode record)
+{
+	if (!DateTimeOffset.TryParse (Str (record ["startTime"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start))
+		return false;
+	if (time < start)
+		return false;
+	var finish = Str (record ["finishTime"]);
+	return finish.Length == 0 ||
+		(DateTimeOffset.TryParse (finish, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end) && time <= end);
 }
 
 string StageJobForRun (JsonNode? run)
@@ -514,10 +671,14 @@ string StageJobForRun (JsonNode? run)
 	var phaseName = Str (run ["pipelineReference"]? ["phaseReference"]? ["phaseName"]);
 	if (phaseName.Length == 0)
 		phaseName = Str (run ["phase"]);
+	var jobName = Str (run ["pipelineReference"]? ["jobReference"]? ["jobName"]);
 	foreach (var timeline in timelines) {
 		var phase = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Phase" && Str (r ["refName"]) == phaseName);
-		if (phase is not null)
-			return Str (phase ["name"]);
+		if (phase is null)
+			continue;
+		var job = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Job" &&
+			Str (r ["refName"]) == jobName && Str (r ["parentId"]) == Str (phase ["id"]));
+		return job is null ? "" : Str (job ["name"]);
 	}
 	return "";
 }
@@ -536,6 +697,7 @@ StageInfo UnknownStage ()
 	=> new StageInfo {
 		Name = "Unknown stage",
 		RefName = "",
+		Attempt = UnknownAttempt,
 	};
 
 Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
@@ -543,9 +705,12 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
 
-	if (Regex.IsMatch (lower, @"ran longer than the maximum time of \d+ minutes"))
+	var crashOrIncompleteRun = Regex.IsMatch (lower, CrashPattern);
+	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
+		return new Classification ("likely-pr-regression", 0.70, "The evidence identifies a crash or incomplete test run, and the PR changes runtime/native code. Inspect logcat before retrying.");
+	if (Regex.IsMatch (lower, TimeoutPattern))
 		return new Classification ("timeout-or-crash", 0.99, "Azure terminated the job at its configured maximum duration.");
-	if (Regex.IsMatch (lower, @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete"))
+	if (crashOrIncompleteRun)
 		return new Classification ("timeout-or-crash", 0.94, "The evidence identifies a crash or incomplete test run.");
 	if (lower.Contains ("atcpu") && Regex.IsMatch (lower, @"500|internal server error|rate limit"))
 		return new Classification ("transient-infrastructure", 0.99, "Azure Artifacts rejected the request because of service-side ATCPU/rate limiting.");
@@ -567,14 +732,14 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 	return new Classification ("unknown", 0.45, "The available task/job message is generic or lacks corroborating root-cause evidence.");
 }
 
-Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterAutoRetry, bool changedFileOverlap, bool diffAvailable)
+Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterRetry, bool changedFileOverlap, bool diffAvailable)
 {
 	if (retryPassed)
 		return new Classification ("known-flaky-test", 0.95, "The exact test failed and then passed on retry without a code change.");
-	if (failedAfterAutoRetry && changedFileOverlap)
-		return new Classification ("likely-pr-regression", 0.88, "The test failed again in the pipeline Auto-Retry run and overlaps the PR diff.");
-	if (failedAfterAutoRetry)
-		return new Classification ("unknown", 0.55, "The test failed again in the pipeline Auto-Retry run; retrying again is not yet justified.");
+	if (failedAfterRetry && changedFileOverlap)
+		return new Classification ("likely-pr-regression", 0.88, "The test failed again after a retry and overlaps the PR diff.");
+	if (failedAfterRetry)
+		return new Classification ("unknown", 0.55, "The test failed again after a retry; retrying again is not yet justified.");
 	if (failedConfigs >= 2 && passedConfigs == 0 && changedFileOverlap)
 		return new Classification ("likely-pr-regression", 0.90, "The test fails across multiple configurations and the PR changes the implicated component.");
 	if (!diffAvailable)
@@ -650,6 +815,8 @@ RetryPlan BuildRetryPlan (List<Failure> allFailures)
 
 Failure MergeFailures (List<Failure> group)
 {
+	// Report the most recent attempt as the primary stage; Attempts keeps the history.
+	group = group.OrderByDescending (f => f.Stage.IsCurrent).ThenByDescending (f => f.Stage.Attempt).ToList ();
 	var first = group [0];
 	first.Evidence = group.SelectMany (f => f.Evidence).Distinct (StringComparer.Ordinal).Take (10).ToList ();
 	first.IssueSearchTerms = group.SelectMany (f => f.IssueSearchTerms).Where (s => s.Length > 0).Distinct (StringComparer.Ordinal).Take (8).ToList ();
@@ -691,8 +858,8 @@ void PrintMarkdown (AnalysisReport result)
 	Console.WriteLine ("|---|---|---|---:|---|");
 	foreach (var failure in result.Failures) {
 		var label = failure.Test is null ? (failure.Task.Length > 0 ? failure.Task : failure.Job) : failure.Test.Name;
-		var current = failure.Stage.IsCurrent ? "current" : "previous";
-		var attempts = failure.Attempts.Count > 0 ? string.Join (",", failure.Attempts) : failure.Stage.Attempt.ToString (CultureInfo.InvariantCulture);
+		var current = failure.Stage.Attempt == UnknownAttempt ? "unattributed" : failure.Stage.IsCurrent ? "current" : "previous";
+		var attempts = failure.Attempts.Count > 0 ? string.Join (",", failure.Attempts.Select (FormatAttempt)) : FormatAttempt (failure.Stage.Attempt);
 		var retry = result.RetryPlan.StageRefNames.Contains (failure.Stage.RefName, StringComparer.Ordinal) ? "targeted" : "not selected";
 		Console.WriteLine ($"| {Md (failure.Stage.Name)} / {attempts} ({current}) | `{Md (label)}` | `{failure.Classification}` | {Confidence (failure.Confidence)} | {retry} |");
 	}
@@ -741,19 +908,38 @@ void PrintCategory (string title, IEnumerable<Failure> values)
 			Console.WriteLine ($"- {evidence}");
 		if (failure.Test is not null && failure.Test.Configurations.Count > 0) {
 			foreach (var config in failure.Test.Configurations)
-				Console.WriteLine ($"- `{config.Name}`: {string.Join (" -> ", config.Outcomes)}");
+				Console.WriteLine ($"- `{config.Name}`: {FormatOutcomes (config)}");
 		}
 		if (failure.IssueSearchTerms.Count > 0)
 			Console.WriteLine ($"- issue search: {string.Join (", ", failure.IssueSearchTerms.Select (t => $"`{t}`"))}");
+		if (failure.Test is not null && (failure.Test.Error.Length > 0 || failure.Test.Stack.Length > 0)) {
+			Console.WriteLine ();
+			Console.WriteLine ("```text");
+			if (failure.Test.Error.Length > 0)
+				Console.WriteLine (failure.Test.Error.Replace ("```", "'''"));
+			if (failure.Test.Stack.Length > 0)
+				Console.WriteLine (failure.Test.Stack.Replace ("```", "'''"));
+			Console.WriteLine ("```");
+		}
 		Console.WriteLine ();
 	}
 }
+
+string FormatOutcomes (TestConfiguration config)
+{
+	if (config.Attempts.All (attempt => attempt == 1))
+		return string.Join (" -> ", config.Outcomes);
+	return string.Join (" -> ", config.Outcomes.Select ((outcome, i) => $"{outcome} (attempt {FormatAttempt (config.Attempts [i])})"));
+}
+
+string FormatAttempt (int attempt)
+	=> attempt == UnknownAttempt ? "unknown" : attempt.ToString (CultureInfo.InvariantCulture);
 
 List<string> SignificantLogLines (string log)
 {
 	if (log.Length == 0)
 		return [];
-	var pattern = new Regex (@"(?i)(##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|sigsegv|sigabrt|zero tests|timed out|timeout)");
+	var pattern = new Regex (@"(?i)##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|timed out|timeout|" + CrashPattern);
 	return Lines (log)
 		.Where (line => pattern.IsMatch (line))
 		.Where (line => !Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase))
@@ -794,7 +980,7 @@ bool NeedsTaskLog (List<string> messages)
 	var text = string.Join ("\n", messages).ToLowerInvariant ();
 	if (Regex.IsMatch (text, @"atcpu|stopped hearing from agent|maximum time of|no space left|enospc|device offline|no route to host|status code.+(429|5\d\d)|error (cs|xa|apt|nu|xagcpu)\d+"))
 		return false;
-	return messages.All (message => Regex.IsMatch (message, @"(?i)^(powershell|bash|process|command).*(exited|failed)|^the operation was canceled"));
+	return messages.All (message => Regex.IsMatch (message, @"(?i)^(powershell|bash|process|command).*(exited|failed)|^the operation was canceled|^test run failed with exit code -?\d+\.?$"));
 }
 
 List<string> CompactEvidence (List<string> messages, Classification classification)
@@ -806,8 +992,13 @@ List<string> CompactEvidence (List<string> messages, Classification classificati
 	}
 	if (text.Contains ("stopped hearing from agent", StringComparison.OrdinalIgnoreCase))
 		return [Trunc (messages.First (message => message.Contains ("stopped hearing from agent", StringComparison.OrdinalIgnoreCase)), 500)];
+	if (classification.Category == "timeout-or-crash" || classification.Category == "likely-pr-regression") {
+		var crash = messages.FirstOrDefault (message => Regex.IsMatch (message, CrashPattern, RegexOptions.IgnoreCase));
+		if (crash is not null)
+			return [Trunc (FirstLine (crash), 500)];
+	}
 	if (classification.Category == "timeout-or-crash")
-		return [Trunc (messages [0], 500)];
+		return [Trunc (FirstRootLine (messages), 500)];
 	return messages.Select (message => Trunc (FirstLine (message), 500)).Distinct (StringComparer.Ordinal).Take (4).ToList ();
 }
 
@@ -855,7 +1046,7 @@ List<string> SearchTerms (List<string> messages, string task, string job)
 
 List<string> FindXref (string testName, List<string> files)
 {
-	var parts = testName.Split ('.');
+	var parts = UnparameterizedTestName (testName).Split ('.');
 	var className = parts.Length >= 2 ? parts [^2] : "";
 	var method = parts.Length >= 1 ? parts [^1] : "";
 	var result = new SortedSet<string> (StringComparer.Ordinal);
@@ -906,6 +1097,18 @@ bool FailedBeforePassed (List<string> outcomes)
 	return outcomes.FindIndex (failed + 1, outcome => outcome == "Passed") >= 0;
 }
 
+bool PassedAndFailedAcrossAttempts (TestConfiguration config)
+{
+	var passedAttempts = config.Outcomes
+		.Select ((outcome, i) => (outcome, attempt: config.Attempts [i]))
+		.Where (value => value.outcome == "Passed" && value.attempt != UnknownAttempt)
+		.Select (value => value.attempt)
+		.ToHashSet ();
+	return config.Outcomes
+		.Select ((outcome, i) => (outcome, attempt: config.Attempts [i]))
+		.Any (value => value.outcome == "Failed" && value.attempt != UnknownAttempt && passedAttempts.Any (attempt => attempt != value.attempt));
+}
+
 bool IsFailed (JsonNode record)
 {
 	var result = Str (record ["result"]);
@@ -936,7 +1139,7 @@ string FirstRootLine (List<string> messages)
 {
 	foreach (var message in messages)
 		foreach (var line in Lines (message))
-			if (!Regex.IsMatch (line, @"(?i)^(##\[error\]\s*)?(powershell|bash|process).*(exited|failed)"))
+			if (!Regex.IsMatch (line, @"(?i)^(##\[error\]\s*)?((powershell|bash|process).*(exited|failed)|test run failed with exit code -?\d+\.?$)"))
 				return line;
 	return messages.Count > 0 ? FirstLine (messages [0]) : "unknown";
 }
@@ -956,8 +1159,14 @@ string FirstErrorToken (string error)
 
 string ShortTestName (string testName)
 {
-	var parts = testName.Split ('.');
+	var parts = UnparameterizedTestName (testName).Split ('.');
 	return parts.Length >= 2 ? $"{parts [^2]}.{parts [^1]}" : testName;
+}
+
+string UnparameterizedTestName (string testName)
+{
+	var parameterStart = testName.IndexOf ('(');
+	return parameterStart < 0 ? testName : testName [..parameterStart].TrimEnd ();
 }
 
 string NormalizeVolatile (string value)
@@ -1029,21 +1238,21 @@ JsonArray AzPagedArray (string baseUrl)
 	return result;
 }
 
-string AzText (string url)
+(bool available, string text) AzText (string url)
 {
 	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
 	if (code != 0) {
 		Console.Error.WriteLine ($"az log error {url}\n{Trunc (stderr, 300)}");
-		return "";
+		return (false, "");
 	}
 	if (stdout.Length >= 2 && stdout [0] == '"' && stdout [^1] == '"') {
 		try {
-			return JsonNode.Parse (stdout)?.GetValue<string> () ?? "";
+			return (true, JsonNode.Parse (stdout)?.GetValue<string> () ?? "");
 		} catch (JsonException) {
-			return stdout;
+			return (true, stdout);
 		}
 	}
-	return stdout;
+	return (true, stdout);
 }
 
 static (int code, string stdout, string stderr) Run (string file, params string [] cliArgs)
@@ -1163,6 +1372,8 @@ sealed class TestConfiguration
 {
 	public string Name { get; set; } = "";
 	public List<string> Outcomes { get; set; } = [];
+	// Stage attempt for each entry in Outcomes.
+	public List<int> Attempts { get; set; } = [];
 }
 
 sealed class RetryPlan
