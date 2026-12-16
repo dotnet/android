@@ -59,6 +59,9 @@ namespace generatortests
 						</class>
 						<class abstract='false' deprecated='not deprecated' name='Names' extends='example.Flowable' extends-generic-aware='example.Flowable&lt;java.lang.Object, java.lang.String&gt;' visibility='public' />
 						<class abstract='false' deprecated='not deprecated' name='Streams' extends='java.lang.Object' visibility='public' />
+						<class abstract='false' deprecated='not deprecated' name='Hidden' extends='java.lang.Object' visibility='' />
+						<class abstract='false' deprecated='not deprecated' name='Hidden.Item' extends='java.lang.Object' jni-signature='Lexample/Hidden$Item;' static='true' visibility='public' />
+						<class abstract='false' deprecated='not deprecated' name='Streams.HiddenItem' extends='java.lang.Object' jni-signature='Lexample/Streams$HiddenItem;' static='true' visibility='' />
 						<interface abstract='true' deprecated='not deprecated' name='Source' visibility='public' />
 						<class abstract='false' deprecated='not deprecated' name='Observable' extends='java.lang.Object' visibility='public'>
 							<typeParameters><typeParameter name='T' /></typeParameters>
@@ -100,6 +103,15 @@ namespace generatortests
 			Add ("platform", "org.reactivestreams.Publisher<java.lang.Integer>", "kotlin/Int");
 			Add ("nullable", "org.reactivestreams.Publisher<java.lang.Integer>", "kotlin/Int", nullable: true);
 			Add ("nullableNames", "example.Names", nullable: true);
+			(string Name, string Type) [] hiddenResults = [
+				("PackagePrivate", "example.Hidden"),
+				("NestedPackagePrivate", "example.Streams.HiddenItem"),
+				("PublicInPackagePrivate", "example.Hidden.Item"),
+			];
+			foreach (var (name, type) in hiddenResults) {
+				Add (name + "Publisher", $"org.reactivestreams.Publisher<{type}>");
+				Add (name + "Future", $"java.util.concurrent.CompletableFuture<{type}>");
+			}
 			klass.Elements ("method").Single (m => (string?) m.Attribute ("name") == "nullableNames").SetAttributeValue ("return-not-null", "false");
 			klass.Elements ("method").Single (m => (string?) m.Attribute ("name") == "platform").SetAttributeValue ("return-not-null", "false");
 			var source = example.Elements ("interface").Single ();
@@ -107,7 +119,7 @@ namespace generatortests
 			sourceMethod.SetAttributeValue ("abstract", "true");
 			source.Add (sourceMethod);
 
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), addReferences: JavaFutureTests.AddFutures).Output;
 			Assert.Contains ("IAsyncEnumerable<int?> NumbersAsAsyncEnumerable", output);
 			Assert.Contains ("return global::__ReactiveStreams.AsAsyncEnumerable<int?> (Numbers (),", output);
 			Assert.Contains ("IAsyncEnumerable<string> NamesAsAsyncEnumerable", output);
@@ -128,6 +140,10 @@ namespace generatortests
 			Assert.DoesNotContain ("JavaFlowAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableNamesAsAsyncEnumerable", output);
+			foreach (var (name, _) in hiddenResults) {
+				Assert.Contains ($"IAsyncEnumerable<global::Java.Lang.Object> {name}PublisherAsAsyncEnumerable", output);
+				Assert.Contains ($"Task<global::Java.Lang.Object> {name}FutureAsync", output);
+			}
 		}
 	}
 }

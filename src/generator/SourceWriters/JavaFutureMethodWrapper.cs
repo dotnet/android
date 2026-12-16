@@ -31,7 +31,7 @@ namespace generator.SourceWriters
 		internal static bool IsPubliclyVisible (GenBase type)
 		{
 			for (; type != null; type = type.DeclaringType)
-				if (type.Visibility != "public")
+				if (type.RawVisibility != "public")
 					return false;
 			return true;
 		}
