@@ -432,7 +432,7 @@ namespace Xamarin.Android.Build.Tests
 			project.SetProperty ("AndroidGenerateLayoutBindings", "true");
 			project.SetProperty ("DefineConstants", "$(DefineConstants);__HAVE_ANDROIDX__");
 			project.SetProperty ("TrimmerSingleWarn", "false");
-			project.SetProperty ("NoWarn", "IL2104;IL2122;IL3053");
+			project.SetProperty ("NoWarn", "IL2122");
 			project.SetProperty ("WarningsAsErrors", "IL2091");
 			project.PackageReferences.Add (KnownPackages.AndroidXAppCompat);
 
@@ -637,20 +637,13 @@ namespace Xamarin.Android.Build.Tests
 				"XA4225",
 			};
 
-			if (runtime == AndroidRuntime.NativeAOT) {
-				// The copied root Directory.Build.props treats warnings as errors.
-				noWarn.Add ("IL2091");
-				noWarn.Add ("IL2104");
-				// Transitive AndroidX bindings can still reference ResourceDesignerAttribute(string)
-				// with non-AQN type names; this is expected until those libraries rebuild.
-				noWarn.Add ("IL2122");
-				noWarn.Add ("IL3053");
-			}
-
 			var ret = new List <string> {
 				"AndroidGenerateLayoutBindings=true",
 				$"\"NoWarn={String.Join (';', noWarn)}\""
 			};
+			if (runtime == AndroidRuntime.NativeAOT)
+				ret.Add ("TrimmerSingleWarn=false");
+
 			if (manyBuild)
 				ret.Add ("ForceParallelBuild=true");
 
