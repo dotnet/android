@@ -53,6 +53,7 @@
     <Project Path="src/Xamarin.Android.Build.Debugging.Tasks/Xamarin.Android.Build.Debugging.Tasks.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/api-merge-Tests/api-merge-Tests.csproj" />
     <Project Path="tests/generator-Tests/generator-Tests.csproj">
       <!-- Keep the Gradle calls ordered when a solution filter omits gradle-kotlin. -->
       <BuildDependency Project="build-tools/gradle-composite/kotlin/gradle-kotlin.csproj" />
