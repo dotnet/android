@@ -252,25 +252,6 @@ namespace MonoDroid.Generation
 			base.ResetValidation ();
 		}
 
-		internal IEnumerable<InterfaceGen> GetEmittedBaseInterfaces (CodeGenerationOptions opt)
-		{
-			var visited = new HashSet<string> (StringComparer.Ordinal);
-			var queue = new Queue<InterfaceGen> ();
-			queue.Enqueue (this);
-			while (queue.Count > 0) {
-				var cur = queue.Dequeue ();
-				foreach (var isym in cur.Interfaces) {
-					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
-					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || igen.RawVisibility != "public")
-						continue;
-					if (visited.Add (igen.FullName)) {
-						yield return igen;
-						queue.Enqueue (igen);
-					}
-				}
-			}
-		}
-
 		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
 		{
 			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes))

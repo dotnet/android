@@ -63,6 +63,15 @@ namespace generatortests
 						<class abstract='false' deprecated='not deprecated' name='Hidden.Item' extends='java.lang.Object' jni-signature='Lexample/Hidden$Item;' static='true' visibility='public' />
 						<class abstract='false' deprecated='not deprecated' name='Streams.HiddenItem' extends='java.lang.Object' jni-signature='Lexample/Streams$HiddenItem;' static='true' visibility='' />
 						<interface abstract='true' deprecated='not deprecated' name='Source' visibility='public' />
+						<interface abstract='true' deprecated='not deprecated' name='HiddenPublisher' visibility=''>
+							<implements name='org.reactivestreams.Publisher' name-generic-aware='org.reactivestreams.Publisher&lt;java.lang.String&gt;' />
+						</interface>
+						<class abstract='false' deprecated='not deprecated' name='PublicImplementation' extends='java.lang.Object' visibility='public'>
+							<implements name='example.HiddenPublisher' name-generic-aware='example.HiddenPublisher' />
+						</class>
+						<interface abstract='true' deprecated='not deprecated' name='PublicPublisher' visibility='public'>
+							<implements name='example.HiddenPublisher' name-generic-aware='example.HiddenPublisher' />
+						</interface>
 						<class abstract='false' deprecated='not deprecated' name='Observable' extends='java.lang.Object' visibility='public'>
 							<typeParameters><typeParameter name='T' /></typeParameters>
 						</class>
@@ -100,6 +109,8 @@ namespace generatortests
 			Add ("clashAsAsyncEnumerable", "void");
 			Add ("observable", "example.Observable<java.lang.String>");
 			Add ("javaFlow", "java.util.concurrent.Flow.Publisher<java.lang.String>");
+			Add ("hiddenImplementation", "example.PublicImplementation");
+			Add ("hiddenInterface", "example.PublicPublisher");
 			Add ("platform", "org.reactivestreams.Publisher<java.lang.Integer>", "kotlin/Int");
 			Add ("nullable", "org.reactivestreams.Publisher<java.lang.Integer>", "kotlin/Int", nullable: true);
 			Add ("nullableNames", "example.Names", nullable: true);
@@ -114,7 +125,7 @@ namespace generatortests
 			}
 			klass.Elements ("method").Single (m => (string?) m.Attribute ("name") == "nullableNames").SetAttributeValue ("return-not-null", "false");
 			klass.Elements ("method").Single (m => (string?) m.Attribute ("name") == "platform").SetAttributeValue ("return-not-null", "false");
-			var source = example.Elements ("interface").Single ();
+			var source = example.Elements ("interface").Single (i => (string?) i.Attribute ("name") == "Source");
 			var sourceMethod = new XElement (klass.Elements ("method").First ());
 			sourceMethod.SetAttributeValue ("abstract", "true");
 			source.Add (sourceMethod);
@@ -138,6 +149,10 @@ namespace generatortests
 			Assert.Contains (" JavaFlow ()", output);
 			Assert.DoesNotContain ("ObservableAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("JavaFlowAsAsyncEnumerable", output);
+			Assert.Contains (" HiddenImplementation ()", output);
+			Assert.Contains (" HiddenInterface ()", output);
+			Assert.DoesNotContain ("HiddenImplementationAsAsyncEnumerable", output);
+			Assert.DoesNotContain ("HiddenInterfaceAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableNamesAsAsyncEnumerable", output);
 			foreach (var (name, _) in hiddenResults) {
