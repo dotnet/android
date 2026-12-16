@@ -11,7 +11,6 @@
   <Import Project="..\..\Configuration.props" />
 
   <ItemGroup>
-    <InternalsVisibleTo Include="api-merge-Tests" />
     <PackageReference Include="Mono.Options-PCL" Version="2.0.40" />
     <Content Include="merge-configuration.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
