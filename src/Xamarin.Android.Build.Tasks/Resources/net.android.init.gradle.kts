@@ -49,11 +49,16 @@ gradle.projectsLoaded {
 				val classpath = this
 				if (classpath.name.endsWith("CompileClasspath", ignoreCase = true)) {
 					classpath.withDependencies {
+						val sdkSelectsRootLibrary = requestedPath == ":" &&
+							properties["netAndroidResolveDependencies"] != "false" &&
+							rootProject.plugins.hasPlugin("com.android.library")
+						if (sdkSelectsRootLibrary && target.path != ":") return@withDependencies
 						val matchingApplicationTask = unqualifiedSelector && !sdkSelectsLibrary && rootProject.allprojects.any {
 							it.plugins.hasPlugin("com.android.application") && taskName in it.tasks.names
 						}
 						val applicationMayNotBeConfigured = unqualifiedSelector &&
-							!sdkSelectsLibrary && rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
+							!sdkSelectsLibrary && !sdkSelectsRootLibrary &&
+							rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
 						if (matchingApplicationTask) return@withDependencies
 						if (applicationMayNotBeConfigured) {
 							throw GradleException(

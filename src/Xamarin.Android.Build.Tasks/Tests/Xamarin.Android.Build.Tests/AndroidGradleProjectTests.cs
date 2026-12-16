@@ -736,6 +736,63 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{moduleName}-release-unsigned.apk")));
 		}
 
+		[TestMethod]
+		public void BuildRootLibraryWithChildLibrary ()
+		{
+			var childLibraryModule = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "TestLibModule"));
+			var gradleProject = new AndroidGradleProject (GradleTestProjectDir) {
+				Modules = {
+					childLibraryModule,
+				},
+			};
+			gradleProject.Create ();
+
+			string libraryPlugin = $"id(\"com.android.library\") version \"{gradleProject.AgpVersion}\" apply false";
+			string rootBuildFile = File.ReadAllText (gradleProject.BuildFilePath);
+			Assert.Contains (libraryPlugin, rootBuildFile);
+			rootBuildFile = rootBuildFile.Replace (libraryPlugin,
+				$"id(\"com.android.library\") version \"{gradleProject.AgpVersion}\"", StringComparison.Ordinal);
+			File.WriteAllText (gradleProject.BuildFilePath, rootBuildFile + """
+
+				afterEvaluate {
+				    val artifacts = configurations.getByName("releaseCompileClasspath").resolvedConfiguration.resolvedArtifacts
+				    check(artifacts.any {
+				        it.moduleVersion.id.group == "androidx.collection" &&
+				            it.moduleVersion.id.version == "1.5.0"
+				    }) {
+				        "The selected root library must receive NuGet Maven dependencies: " + artifacts.map { it.moduleVersion.id }
+				    }
+				}
+				""");
+			File.AppendAllText (Path.Combine (childLibraryModule.ModuleDirectory, "build.gradle.kts"), """
+
+				afterEvaluate {
+				    val artifacts = configurations.getByName("releaseCompileClasspath").resolvedConfiguration.resolvedArtifacts
+				    check(artifacts.none {
+				        it.moduleVersion.id.group == "androidx.collection" &&
+				            it.moduleVersion.id.version == "1.5.0"
+				    }) {
+				        "The unselected child library must not receive NuGet Maven dependencies: " + artifacts.map { it.moduleVersion.id }
+				    }
+				}
+				""");
+			File.AppendAllText (Path.Combine (GradleTestProjectDir, "gradle.properties"), "\norg.gradle.configuration-cache=false\n");
+
+			var proj = new XamarinAndroidApplicationProject {
+				OtherBuildItems = {
+					new BuildItem (KnownProperties.AndroidGradleProject, gradleProject.BuildFilePath) {
+						Metadata = {
+							{ "Configuration", "Release" },
+						},
+					},
+				},
+			};
+			proj.PackageReferences.Add (new Package { Id = "Xamarin.AndroidX.Collection", Version = "1.5.0.4" });
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "A root Android library build should not fail when a child library resolves its compile classpath.");
+		}
+
 		static IEnumerable<object[]> Get_AGPMetadataTestSources ()
 		{
 			var ret = new List<object[]> ();
