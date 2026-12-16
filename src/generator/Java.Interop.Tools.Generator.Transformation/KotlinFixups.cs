@@ -12,21 +12,21 @@ namespace Java.Interop.Tools.Generator.Transformation
 		public static void Fixup (List<GenBase> gens, CodeGenerationOptions opt)
 		{
 			foreach (var gen in gens)
-				Fixup (gen, opt);
+				Fixup (gen, opt, preserveDispatch: false);
 		}
 
-		static void Fixup (GenBase gen, CodeGenerationOptions opt)
+		static void Fixup (GenBase gen, CodeGenerationOptions opt, bool preserveDispatch)
 		{
 			if (gen is ClassGen c)
-				FixupClass (c, opt);
+				FixupClass (c, opt, preserveDispatch);
 			else if (gen is InterfaceGen i)
 				FixupInterface (i, opt);
 
 			foreach (var nested in gen.NestedTypes)
-				Fixup (nested, opt);
+				Fixup (nested, opt, preserveDispatch: true);
 		}
 
-		private static void FixupClass (ClassGen c, CodeGenerationOptions opt)
+		private static void FixupClass (ClassGen c, CodeGenerationOptions opt, bool preserveDispatch)
 		{
 			// Kotlin mangles the name of some methods to make them
 			// inaccessible from Java, like `add-impl` and `add-V5j3Lk8`.
@@ -37,12 +37,11 @@ namespace Java.Interop.Tools.Generator.Transformation
 
 			foreach (var method in mangled) {
 
-				// If the method is virtual, mark it as !virtual as it can't be overridden in Java
-				if (!method.IsFinal)
+				// Keep the existing dispatch of nested bindings, which previously skipped this pass.
+				if (!preserveDispatch) {
 					method.IsFinal = true;
-
-				if (method.IsVirtual)
 					method.IsVirtual = false;
+				}
 
 				FixMethodName (method);
 			}

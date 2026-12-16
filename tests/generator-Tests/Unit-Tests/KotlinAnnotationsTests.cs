@@ -146,6 +146,38 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void NestedMangledMethodsPreserveDispatch ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Outer' extends='java.lang.Object' visibility='public' deprecated='not deprecated' />
+				    <class name='Outer.Base' extends='java.lang.Object' static='true' abstract='true' visibility='public' deprecated='not deprecated'>
+				      <method name='compute-AbCd123' return='int' visibility='public' abstract='true' final='false' deprecated='not deprecated' />
+				      <method name='measure-AbCd123' return='int' visibility='public' final='false' deprecated='not deprecated' />
+				      <method name='-deprecated_measure' managedName='Measure' return='int' visibility='public' final='true' deprecated='Use measure' kotlin-deprecated-level='ERROR' />
+				    </class>
+				    <class name='Outer.Derived' extends='com.example.Outer.Base' static='true' abstract='true' visibility='public' deprecated='not deprecated'>
+				      <method name='measure-AbCd123' return='int' visibility='public' final='false' deprecated='not deprecated' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.Contains ("public abstract int Compute ()", output);
+			Assert.Contains ("public virtual int Measure ()", output);
+			Assert.Contains ("public override int Measure ()", output);
+			Assert.MatchesRegex (@"compute-AbCd123\.\(\)I"";[\s\S]*?InvokeAbstractInt32Method", output);
+			Assert.MatchesRegex (@"measure-AbCd123\.\(\)I"";[\s\S]*?InvokeVirtualInt32Method", output);
+			Assert.DoesNotContain ("InvokeNonvirtualInt32Method", output);
+			Assert.DoesNotContain ("-deprecated_measure", output);
+			KotlinInlineClassEndToEndTests.AssertCompiles ("internal delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);\n" + output);
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedJvmNameDoesNotReplacePropertySetter ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
