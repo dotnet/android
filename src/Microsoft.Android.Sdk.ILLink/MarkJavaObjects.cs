@@ -53,22 +53,97 @@ namespace MonoDroid.Tuner {
 
 		static bool IsNamedInCustomViewMap (TypeDefinition type, Dictionary<string, HashSet<string>> customViewMap)
 		{
-			if (customViewMap.ContainsKey (type.FullName))
-				return true;
-			if (!type.HasCustomAttributes)
-				return false;
-
-			foreach (var attribute in type.CustomAttributes) {
-				if (attribute.AttributeType.FullName != "Android.Runtime.RegisterAttribute" ||
-					attribute.ConstructorArguments.Count == 0 ||
-					attribute.ConstructorArguments [0].Value is not string registeredName)
-					continue;
-
-				if (customViewMap.ContainsKey (registeredName.Replace ('/', '.')))
+			foreach (var name in GetLayoutNames (type)) {
+				if (customViewMap.ContainsKey (name))
 					return true;
 			}
 
 			return false;
+		}
+
+		// Names that layout XML can use for `type`. Keep in sync with ACWMapEntry.Create () and
+		// JavaNativeTypeManager.ToCompatJniName (). This does not resolve other assemblies, so it
+		// omits the generated crc64 package name.
+		static IEnumerable<string> GetLayoutNames (TypeDefinition type)
+		{
+			yield return type.FullName.Replace ('/', '.');
+			// Assembly-qualified <fragment/> names use the Reflection nested-type separator.
+			if (type.IsNested)
+				yield return type.FullName.Replace ('/', '+');
+
+			var nestedNames = new List<string> ();
+			string javaName = null;
+			var outerType = type;
+			for (var t = type; t != null; t = t.DeclaringType) {
+				outerType = t;
+				if (TryGetJavaName (t, out javaName, out bool generatesJavaPeer)) {
+					// Java provides this type, so an XML-only use does not need the managed peer.
+					if (t == type && !generatesJavaPeer)
+						yield break;
+					break;
+				}
+				nestedNames.Insert (0, t.Name.Replace ('`', '_'));
+			}
+
+			var nestedSuffix = string.Join ("_", nestedNames);
+			if (javaName != null) {
+				yield return (nestedSuffix.Length == 0 ? javaName : javaName + "_" + nestedSuffix).Replace ('/', '.');
+				yield break;
+			}
+
+			var ns = outerType.Namespace.ToLowerInvariant ();
+			yield return ns.Length == 0 ? nestedSuffix : ns + "." + nestedSuffix;
+		}
+
+		static bool TryGetJavaName (TypeDefinition type, out string javaName, out bool generatesJavaPeer)
+		{
+			javaName = null;
+			generatesJavaPeer = true;
+			if (!type.HasCustomAttributes)
+				return false;
+
+			foreach (var attribute in type.CustomAttributes) {
+				switch (attribute.AttributeType.FullName) {
+					case "Android.Runtime.RegisterAttribute":
+						javaName = GetNamedArgument (attribute, "Name") as string ?? GetFirstStringArgument (attribute);
+						generatesJavaPeer = GetNamedArgument (attribute, "DoNotGenerateAcw") is not true;
+						break;
+					case "Java.Interop.JniTypeSignatureAttribute":
+						javaName = GetFirstStringArgument (attribute);
+						generatesJavaPeer = GetNamedArgument (attribute, "GenerateJavaPeer") is not false;
+						break;
+					case "Android.App.ActivityAttribute":
+					case "Android.App.ApplicationAttribute":
+					case "Android.App.InstrumentationAttribute":
+					case "Android.App.ServiceAttribute":
+					case "Android.Content.BroadcastReceiverAttribute":
+					case "Android.Content.ContentProviderAttribute":
+						javaName = GetNamedArgument (attribute, "Name") as string;
+						generatesJavaPeer = true;
+						break;
+					default:
+						continue;
+				}
+
+				if (!string.IsNullOrEmpty (javaName))
+					return true;
+			}
+
+			javaName = null;
+			generatesJavaPeer = true;
+			return false;
+		}
+
+		static string GetFirstStringArgument (CustomAttribute attribute) =>
+			attribute.ConstructorArguments.Count > 0 ? attribute.ConstructorArguments [0].Value as string : null;
+
+		static object GetNamedArgument (CustomAttribute attribute, string name)
+		{
+			foreach (var property in attribute.Properties) {
+				if (property.Name == name)
+					return property.Argument.Value;
+			}
+			return null;
 		}
 
 		bool IsActiveFor (AssemblyDefinition assembly)

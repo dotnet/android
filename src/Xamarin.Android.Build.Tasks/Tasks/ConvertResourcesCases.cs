@@ -36,13 +36,10 @@ namespace Xamarin.Android.Tasks
 			if (!CustomViewMapFile.IsNullOrEmpty ())
 				customViewMap = Xamarin.Android.Tasks.MonoAndroidHelper.LoadCustomViewMapFile (BuildEngine4, CustomViewMapFile);
 
-			var resourceFiles = new HashSet<string> (ResourcePathComparer);
+			// Custom views found in each successfully parsed XML file
+			var processedFiles = new Dictionary<string, HashSet<string>> (ResourcePathComparer);
 			// Look in the resource xml's for capitalized stuff and fix them
 			foreach (var dir in ResourceDirectories) {
-				var xmlFiles = GetXmlFiles (dir.ItemSpec);
-				foreach (var file in xmlFiles)
-					resourceFiles.Add (file);
-
 				var skipResourceProcessing = dir.GetMetadata (ResolveLibraryProjectImports.AndroidSkipResourceProcessing);
 				if (skipResourceProcessing != null && skipResourceProcessing.Equals ("true", StringComparison.OrdinalIgnoreCase)) {
 					var originalFile = dir.GetMetadata (ResolveLibraryProjectImports.OriginalFile);
@@ -50,19 +47,21 @@ namespace Xamarin.Android.Tasks
 					continue;
 				}
 
-				FixupResources (dir, xmlFiles);
+				FixupResources (dir, processedFiles);
 			}
 
 			if (customViewMap != null) {
-				RemoveMissingResourceEntries (resourceFiles);
+				UpdateCustomViewMap (customViewMap, processedFiles);
 				Xamarin.Android.Tasks.MonoAndroidHelper.SaveCustomViewMapFile (BuildEngine4, CustomViewMapFile, customViewMap);
 			}
 
 			return !Log.HasLoggedErrors;
 		}
 
-		static List<string> GetXmlFiles (string resdir)
+		void FixupResources (ITaskItem item, Dictionary<string, HashSet<string>> processedFiles)
 		{
+			var resdir = item.ItemSpec;
+			// Find all the xml and axml files
 			var xmls = new List<string> ();
 			var colorDir = Path.Combine (resdir, "color");
 			var rawDir = Path.Combine (resdir, "raw");
@@ -74,12 +73,7 @@ namespace Xamarin.Android.Tasks
 				    continue;
 				xmls.Add (file);
 			}
-			return xmls;
-		}
 
-		void FixupResources (ITaskItem item, List<string> xmls)
-		{
-			var resdir = item.ItemSpec;
 			var lastUpdate = DateTime.MinValue;
 			if (!AndroidConversionFlagFile.IsNullOrEmpty () && File.Exists (AndroidConversionFlagFile)) {
 				lastUpdate = File.GetLastWriteTimeUtc (AndroidConversionFlagFile);
@@ -102,13 +96,18 @@ namespace Xamarin.Android.Tasks
 				Log.LogDebugMessage ("  Processing: {0}   {1} > {2}", file, srcmodifiedDate, lastUpdate);
 				Files.SetWriteable (file);
 				var customViews = new HashSet<string> ();
-				bool success = AndroidResource.UpdateXmlResource (resdir, file,
+				// UpdateXmlResource () reports load and write failures through this callback.
+				// Its return value only tells whether it changed the file.
+				bool failed = false;
+				bool changed = AndroidResource.UpdateXmlResource (resdir, file,
 					resourcedirectories, (level, message) => {
 						switch (level) {
 						case TraceLevel.Error:
+							failed = true;
 							Log.FixupResourceFilenameAndLogCodedError ("XA1002", message, file, resdir, resource_name_case_map);
 							break;
 						case TraceLevel.Warning:
+							failed = true;
 							Log.FixupResourceFilenameAndLogCodedWarning ("XA1001", message, file, resdir, resource_name_case_map);
 							break;
 						default:
@@ -116,13 +115,12 @@ namespace Xamarin.Android.Tasks
 							break;
 						}
 					}, registerCustomView : (name, _) => customViews.Add (name));
-				if (!success) {
-					//If we failed to write the file, a warning is logged, we should skip to the next file
+				if (!failed)
+					processedFiles [file] = customViews;
+				if (!changed) {
+					// Skip BOM cleanup for unchanged files and for files that failed to load
 					continue;
 				}
-
-				if (customViewMap != null)
-					ReplaceCustomViewEntries (file, customViews);
 
 				// We strip away an eventual UTF-8 BOM from the XML file.
 				// This is a requirement for the Android designer because the desktop Java renderer
@@ -133,35 +131,29 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		void ReplaceCustomViewEntries (string filename, HashSet<string> customViews)
+		// Replaces the entries of each processed file, and removes the entries of deleted files.
+		static void UpdateCustomViewMap (Dictionary<string, HashSet<string>> map, Dictionary<string, HashSet<string>> processedFiles)
 		{
-			var map = customViewMap;
-			if (map == null)
-				return;
-
+			var fileExists = new Dictionary<string, bool> (ResourcePathComparer);
 			foreach (var entry in map.ToArray ()) {
-				entry.Value.RemoveWhere (path => ResourcePathComparer.Equals (path, filename));
+				entry.Value.RemoveWhere (path => processedFiles.ContainsKey (path) || !FileExists (path));
 				if (entry.Value.Count == 0)
 					map.Remove (entry.Key);
 			}
 
-			foreach (var name in customViews) {
-				if (!map.TryGetValue (name, out var files))
-					map.Add (name, files = []);
-				files.Add (filename);
+			foreach (var processed in processedFiles) {
+				foreach (var name in processed.Value) {
+					if (!map.TryGetValue (name, out var files))
+						map.Add (name, files = []);
+					files.Add (processed.Key);
+				}
 			}
-		}
 
-		void RemoveMissingResourceEntries (HashSet<string> resourceFiles)
-		{
-			var map = customViewMap;
-			if (map == null)
-				return;
-
-			foreach (var entry in map.ToArray ()) {
-				entry.Value.RemoveWhere (path => !resourceFiles.Contains (path));
-				if (entry.Value.Count == 0)
-					map.Remove (entry.Key);
+			bool FileExists (string path)
+			{
+				if (!fileExists.TryGetValue (path, out bool exists))
+					fileExists.Add (path, exists = File.Exists (path));
+				return exists;
 			}
 		}
 	}
