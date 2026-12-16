@@ -91,6 +91,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Android.App\AppSearchAccountTests.cs" />
     <Compile Include="Android.App\ApplicationTest.cs" />
     <Compile Include="Android.App\NotificationTests.cs" />
     <Compile Include="Android.App\TrimmableTypeMapManifestTests.cs" />

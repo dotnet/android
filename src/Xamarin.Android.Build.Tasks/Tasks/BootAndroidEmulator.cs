@@ -283,10 +283,10 @@ public class BootAndroidEmulator : MultithreadedAndroidTask, ICancelableTask
 
 	string ResolveToolPath (string path)
 	{
-		if (OS.IsWindows && string.IsNullOrEmpty (Path.GetExtension (path)))
+		if (OS.IsWindows && Path.GetExtension (path).IsNullOrEmpty ())
 			path += ".exe";
 		var projectPath = TaskEnvironment.GetAbsolutePath (path);
-		if (string.IsNullOrEmpty (Path.GetDirectoryName (path)) && !File.Exists (projectPath)) {
+		if (Path.GetDirectoryName (path).IsNullOrEmpty () && !File.Exists (projectPath)) {
 			foreach (var directory in (TaskEnvironment.GetEnvironmentVariable ("PATH") ?? "").Split (Path.PathSeparator)) {
 				var candidate = TaskEnvironment.GetAbsolutePath (Path.Combine (directory.Trim ('"'), path));
 				if (File.Exists (candidate))

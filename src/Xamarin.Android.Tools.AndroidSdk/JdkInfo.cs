@@ -325,7 +325,7 @@ namespace Xamarin.Android.Tools
 						curKey      = e.Data.Substring (NewValuePrefix.Length, delim - NewValuePrefix.Length);
 						var value   = e.Data.Substring (delim + NameValueDelim.Length);
 						List<string>? values;
-						if (!props.TryGetValue (curKey!, out values))
+						if (!props.TryGetValue (curKey, out values))
 							props.Add (curKey, values = new List<string> ());
 						values.Add (value);
 					}

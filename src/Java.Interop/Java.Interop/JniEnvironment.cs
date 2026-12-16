@@ -117,6 +117,8 @@ namespace Java.Interop {
 
 		internal    static  Exception?  GetExceptionForLastThrowable ()
 		{
+			if (!JniEnvironment.Exceptions.ExceptionCheck ())
+				return null;
 			var e   = JniEnvironment.Exceptions.ExceptionOccurred ();
 			if (!e.IsValid)
 				return null;

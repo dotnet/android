@@ -99,9 +99,15 @@ namespace generatortests
 				"</package>" +
 				"<package name='kotlinx.coroutines' jni-name='kotlinx/coroutines'>" +
 				"<interface abstract='true' deprecated='not deprecated' final='false' name='Job' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/Job;' />" +
+				"<class abstract='false' deprecated='not deprecated' final='true' name='JobKt' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/JobKt;' />" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='CompletableJob' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/CompletableJob;' />" +
 				"<interface abstract='true' deprecated='not deprecated' final='false' name='DisposableHandle' static='false' visibility='public' jni-signature='Lkotlinx/coroutines/DisposableHandle;' />" +
 				"</package>",
 				usesSuspendLambdas: true);
+			Assert.DoesNotContain ("InvokeOnCompletion (true, true,", with_async_lambdas);
+			Assert.Contains ("childJob = global::Kotlinx.Coroutines.JobKt.Job (parentJob);", with_async_lambdas);
+			Assert.Contains ("InvokeOnCompletion (handler)", with_async_lambdas);
+			Assert.Contains ("childJob?.Complete ();", with_async_lambdas);
 			Assert.Contains ("cancellationTask = cancellation.CancelAsync ();", with_async_lambdas);
 			var normalized = string.Join ("\n", with_async_lambdas.Split ('\n').Select (line => line.Trim ()));
 			Assert.Contains ("""

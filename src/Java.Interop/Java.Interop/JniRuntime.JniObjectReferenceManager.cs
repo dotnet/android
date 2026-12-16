@@ -133,8 +133,10 @@ namespace Java.Interop {
 				if (!reference.IsValid)
 					return reference;
 				var n   = JniEnvironment.References.NewGlobalRef (reference);
+#if DEBUG
 				if (GlobalReferenceCount < 0)
 					AssertCount (GlobalReferenceCount, "GREF", reference.ToString ());
+#endif
 				return n;
 			}
 
@@ -143,8 +145,10 @@ namespace Java.Interop {
 				if (!reference.IsValid)
 					return;
 				AssertReferenceType (ref reference, JniObjectReferenceType.Global);
+#if DEBUG
 				if (GlobalReferenceCount < 0)
 					AssertCount(GlobalReferenceCount, "GREF", reference.ToString());
+#endif
 				JniEnvironment.References.DeleteGlobalRef (reference.Handle);
 				reference.Invalidate ();
 			}
@@ -154,8 +158,10 @@ namespace Java.Interop {
 				if (!reference.IsValid)
 					return reference;
 				var n   = JniEnvironment.References.NewWeakGlobalRef (reference);
+#if DEBUG
 				if (WeakGlobalReferenceCount < 0)
 					AssertCount(WeakGlobalReferenceCount, "WGREF", reference.ToString());
+#endif
 				return n;
 			}
 
@@ -164,8 +170,10 @@ namespace Java.Interop {
 				if (!reference.IsValid)
 					return;
 				AssertReferenceType (ref reference, JniObjectReferenceType.WeakGlobal);
+#if DEBUG
 				if (WeakGlobalReferenceCount < 0)
 					AssertCount(WeakGlobalReferenceCount, "WGREF", reference.ToString());
+#endif
 				JniEnvironment.References.DeleteWeakGlobalRef (reference.Handle);
 				reference.Invalidate ();
 			}
