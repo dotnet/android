@@ -100,12 +100,21 @@
     <_DownloadStamp Condition=" '$(_DownloadSha256)' == '' ">$(_DownloadPath).stamp</_DownloadStamp>
   </PropertyGroup>
 
-  <Target Name="_BuildBootstrapTasksForDownloads">
-    <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(MSBuildThisFileDirectory)..\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj&quot; -p:Configuration=$(Configuration)"
-        WorkingDirectory="$(MSBuildThisFileDirectory)..\.."
+  <!-- Prepare supplies the tasks to OpenJDK and the non-SDK inventory project. Regular builds
+       share a project reference so parallel download projects do not build the same tasks twice. -->
+  <ItemGroup Condition=" '$(UsingMicrosoftNoTargetsSdk)' == 'true' and '$(_AndroidBootstrapTasksBuilt)' != 'true' ">
+    <ProjectReference
+        Include="$(MSBuildThisFileDirectory)..\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj"
+        ReferenceOutputAssembly="false"
+        SkipGetTargetFrameworkProperties="true"
+        GlobalPropertiesToRemove="TargetFramework;RuntimeIdentifier;SelfContained"
     />
-  </Target>
+  </ItemGroup>
+
+  <Target Name="_AndroidResolveDownloadBuildTools"
+      Condition=" '$(UsingMicrosoftNoTargetsSdk)' == 'true' and '$(_AndroidBootstrapTasksBuilt)' != 'true' "
+      DependsOnTargets="ResolveProjectReferences"
+  />
 
   <Target Name="DownloadOneFileWithRetry"
       DependsOnTargets="_PrepareDownloadOneFileWithRetry"

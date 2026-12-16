@@ -37,7 +37,7 @@
   </PropertyGroup>
 
   <Target Name="_DownloadOpenJDK"
-      DependsOnTargets="_BuildBootstrapTasksForDownloads"
+      DependsOnTargets="_AndroidResolveDownloadBuildTools"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="$(_OpenJDKArchive)">
     <!-- Phase 1: download the .sha256sum.txt to learn the expected hash.

@@ -37,7 +37,7 @@
   <UsingTask AssemblyFile="$(BootstrapTasksAssembly)" TaskName="Xamarin.Android.Tools.BootstrapTasks.UnzipDirectoryChildren" TaskFactory="TaskHostFactory" Runtime="NET" />
 
   <Target Name="_DownloadBuildTools"
-      DependsOnTargets="_BuildBootstrapTasksForDownloads"
+      DependsOnTargets="_AndroidResolveDownloadBuildTools"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="@(_BuildTools->'$(AndroidToolchainCacheDirectory)\%(Identity)')">
     <ItemGroup>

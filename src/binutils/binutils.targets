@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <Target Name="_DownloadBinutils"
-      DependsOnTargets="_BuildBootstrapTasksForDownloads"
+      DependsOnTargets="_AndroidResolveDownloadBuildTools"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="$(_BinutilsArchive)">
     <ItemGroup>
