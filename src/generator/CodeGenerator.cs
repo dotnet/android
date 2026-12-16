@@ -220,6 +220,7 @@ namespace Xamarin.Android.Binder
 
 			foreach (GenBase gen in gens)
 				gen.FillProperties ();
+			KotlinFixups.RemoveCollidingDeprecatedPropertyAliases (gens, opt);
 
 			var cache = new AncestorDescendantCache (gens);
 
@@ -237,6 +238,7 @@ namespace Xamarin.Android.Binder
 				gen.FixupExplicitImplementation ();
 
 			SealedProtectedFixups.Fixup (gens);
+			KotlinFixups.RemoveCollidingDeprecatedAliases (gens, opt);
 
 			GenerateAnnotationAttributes (gens, annotations_zips);
 			JavadocFixups.Fixup (gens, options);

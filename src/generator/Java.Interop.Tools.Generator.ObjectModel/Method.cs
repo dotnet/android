@@ -24,6 +24,8 @@ namespace MonoDroid.Generation
 		public bool IsCompatVirtualMethod { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsInterfaceDefaultMethod { get; set; }
+		public bool IsKotlinDeprecatedAlias =>
+			IsDeprecatedError && JavaName.StartsWith ("-deprecated_", StringComparison.Ordinal);
 		public Method OverriddenInterfaceMethod { get; set; }
 		public bool IsReturnEnumified { get; set; }
 		public bool IsStatic { get; set; }

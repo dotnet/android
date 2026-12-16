@@ -12,11 +12,18 @@ namespace Java.Interop.Tools.Generator.Transformation
 		public static void Fixup (List<GenBase> gens, CodeGenerationOptions opt)
 		{
 			foreach (var gen in gens)
-				RemoveCollidingDeprecatedAliases (gen, opt);
-			foreach (var c in gens.OfType<ClassGen> ())
+				Fixup (gen, opt);
+		}
+
+		static void Fixup (GenBase gen, CodeGenerationOptions opt)
+		{
+			if (gen is ClassGen c)
 				FixupClass (c, opt);
-			foreach (var i in gens.OfType<InterfaceGen> ())
+			else if (gen is InterfaceGen i)
 				FixupInterface (i, opt);
+
+			foreach (var nested in gen.NestedTypes)
+				Fixup (nested, opt);
 		}
 
 		private static void FixupClass (ClassGen c, CodeGenerationOptions opt)
@@ -74,7 +81,7 @@ namespace Java.Interop.Tools.Generator.Transformation
 				// real non-mangled Kotlin API, so drop it whenever ANY non-mangled
 				// overload matches — regardless of source order.
 				var nonMangledMatch = gen.Methods
-					.FirstOrDefault (m => m != method && !m.IsKotlinNameMangled
+					.FirstOrDefault (m => m != method && !m.IsKotlinNameMangled && !m.IsKotlinDeprecatedAlias
 						&& (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == method.IsStatic)
 						&& m.Name == method.Name && m.Matches (method));
 				if (nonMangledMatch == null) {
@@ -82,7 +89,7 @@ namespace Java.Interop.Tools.Generator.Transformation
 					// first-declared one and drop later mangled duplicates.
 					var earlierMangled = gen.Methods
 						.TakeWhile (m => m != method)
-						.FirstOrDefault (m => (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == method.IsStatic)
+						.FirstOrDefault (m => !m.IsKotlinDeprecatedAlias && (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == method.IsStatic)
 							&& m.Name == method.Name && m.Matches (method));
 					if (earlierMangled == null)
 						continue;
@@ -93,34 +100,127 @@ namespace Java.Interop.Tools.Generator.Transformation
 			}
 		}
 
-		private static void RemoveCollidingDeprecatedAliases (GenBase gen, CodeGenerationOptions opt)
+		static void NormalizeInlineClassParameters (GenBase gen, CodeGenerationOptions opt)
 		{
-			// Kotlin's @JvmName can give a compatibility alias and its replacement
-			// the same C# name. Keep the alias only if it is a distinct overload.
-			var aliases = gen.Methods.Where (m => m.IsDeprecatedError && m.JavaName.StartsWith ("-deprecated_", StringComparison.Ordinal)).ToList ();
-			if (aliases.Count > 0) {
-				NormalizeInlineClassParameters (gen, opt);
-				foreach (var alias in aliases)
-					if (gen.Methods.Any (m => !m.IsDeprecatedError
-						&& (gen is not ClassGen { IsKotlinInlineClass: true } || m.IsStatic == alias.IsStatic)
-						&& m.MatchesManagedSignature (alias)))
+			// class-parse marks value classes from other libraries without knowing whether a
+			// referenced binding has their struct (an older binding has a peer class). Such a
+			// parameter stays the primitive, so it must also collide like the primitive.
+			foreach (var p in gen.Methods.SelectMany (m => m.Parameters)) {
+				if (!string.IsNullOrEmpty (p.KotlinInlineClassJniType) && !p.HasValidKotlinInlineClassProjection (opt, gen.TypeParameters))
+					p.KotlinInlineClassJniType = null;
+			}
+		}
+
+		public static void RemoveCollidingDeprecatedPropertyAliases (List<GenBase> gens, CodeGenerationOptions opt)
+		{
+			foreach (var gen in gens)
+				RemoveCollidingDeprecatedPropertyAliases (gen, opt);
+		}
+
+		static void RemoveCollidingDeprecatedPropertyAliases (GenBase gen, CodeGenerationOptions opt)
+		{
+			var aliases = gen.Methods.Where (m => m.IsKotlinDeprecatedAlias && m.Parameters.Count == 0).ToList ();
+			foreach (var alias in aliases) {
+				if (gen.Properties.Any (p =>
+					p.AdjustedName == alias.AdjustedName &&
+					HasSamePropertyScope (gen, p, alias, opt)))
+					gen.Methods.Remove (alias);
+			}
+
+			foreach (var nested in gen.NestedTypes)
+				RemoveCollidingDeprecatedPropertyAliases (nested, opt);
+		}
+
+		static bool HasSamePropertyScope (GenBase gen, Property property, Method alias, CodeGenerationOptions opt)
+		{
+			if (!string.Equals (property.ExplicitInterface, alias.ExplicitInterface, StringComparison.Ordinal))
+				return false;
+
+			if (gen is not InterfaceGen iface)
+				return true;
+
+			string PropertyScope () =>
+				opt.SupportDefaultInterfaceMethods
+					? "interface"
+					: property.Getter.IsStatic || property.Getter.IsInterfaceDefaultMethod ? null : "interface";
+
+			string AliasScope () =>
+				opt.SupportDefaultInterfaceMethods
+					? "interface"
+					: alias.IsStatic || alias.IsInterfaceDefaultMethod
+						? alias.IsStatic && !iface.NoAlternatives ? "alternative" : null
+						: "interface";
+
+			return string.Equals (PropertyScope (), AliasScope (), StringComparison.Ordinal) && PropertyScope () != null;
+		}
+
+		public static void RemoveCollidingDeprecatedAliases (List<GenBase> gens, CodeGenerationOptions opt)
+		{
+			foreach (var gen in gens)
+				RemoveCollidingDeprecatedAliases (gen, opt);
+		}
+
+		static void RemoveCollidingDeprecatedAliases (GenBase gen, CodeGenerationOptions opt)
+		{
+			if (gen is not ClassGen { IsKotlinInlineClass: true }) {
+				var aliases = gen.Methods.Where (m => m.IsKotlinDeprecatedAlias).ToList ();
+				foreach (var alias in aliases) {
+					if (gen.Methods.Any (m => m != alias && !m.IsKotlinDeprecatedAlias && HasSameManagedSignature (gen, m, alias, opt)) ||
+						gen.Methods.TakeWhile (m => m != alias).Any (m => m.IsKotlinDeprecatedAlias && HasSameManagedSignature (gen, m, alias, opt)) ||
+						gen is ClassGen klass && HasCollidingInterfaceMethod (klass, alias, opt))
 						gen.Methods.Remove (alias);
+				}
 			}
 
 			foreach (var nested in gen.NestedTypes)
 				RemoveCollidingDeprecatedAliases (nested, opt);
 		}
 
-		private static void NormalizeInlineClassParameters (GenBase gen, CodeGenerationOptions opt)
+		static bool HasCollidingInterfaceMethod (ClassGen klass, Method alias, CodeGenerationOptions opt) =>
+			klass.GetMethodsToDeclare (opt).Any (m =>
+				m.DeclaringType != klass && !m.IsKotlinDeprecatedAlias && HasSameManagedSignature (klass, m, alias, opt)) ||
+			klass.GetAbstractInterfaceMethods ().Any (entry =>
+				!entry.method.IsKotlinDeprecatedAlias && HasSameManagedSignature (klass, entry.method, alias, opt, isAbstractDecl: true));
+
+		static bool HasSameManagedSignature (GenBase gen, Method method, Method alias, CodeGenerationOptions opt, bool isAbstractDecl = false)
 		{
-			// class-parse marks value classes from other libraries without knowing whether a
-			// referenced binding has their struct (an older binding has a peer class). Such a
-			// parameter stays the primitive, so it must also collide like the primitive.
-			foreach (var p in gen.Methods.SelectMany (m => m.Parameters)) {
-				if (p.KotlinInlineClassJniType is string jni &&
-				    opt.SymbolTable.Lookup (TypeNameUtilities.JniSignatureToJavaTypeName (jni)) is not ClassGen { IsKotlinInlineClass: true })
-					p.KotlinInlineClassJniType = null;
+			var methodSignatures = GetManagedSignatures (gen, method, opt, isAbstractDecl);
+			var aliasSignatures = GetManagedSignatures (gen, alias, opt);
+			return methodSignatures.Any (m => aliasSignatures.Any (a =>
+				m.Scope == a.Scope && m.ExplicitInterface == a.ExplicitInterface &&
+				m.Name == a.Name && m.Parameters.SequenceEqual (a.Parameters)));
+		}
+
+		static List<(string Scope, string ExplicitInterface, string Name, string [] Parameters)> GetManagedSignatures (GenBase gen, Method method, CodeGenerationOptions opt, bool isAbstractDecl = false)
+		{
+			var signatures = new List<(string, string, string, string [])> ();
+			var explicitInterface = method.ExplicitInterface;
+			if (string.IsNullOrEmpty (explicitInterface) && gen is InterfaceGen && opt.SupportDefaultInterfaceMethods && method.OverriddenInterfaceMethod is Method overridden) {
+				while (overridden.OverriddenInterfaceMethod is Method parent)
+					overridden = parent;
+				explicitInterface = overridden.DeclaringType.FullName;
 			}
+			if (gen is not InterfaceGen iface) {
+				signatures.Add (("type", explicitInterface ?? string.Empty, method.AdjustedName, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)));
+				if (gen is ClassGen { IsKotlinInlineClass: false } && method.CanHaveStringOverload &&
+					gen.MethodEmitsStringOverload (method, isAbstractDecl: isAbstractDecl || method.IsAbstract && method.OverriddenInterfaceMethod == null))
+					signatures.Add (("type", string.Empty, method.Name, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: true)));
+			} else {
+				var primaryScope = method.IsStatic && !opt.SupportDefaultInterfaceMethods
+					? (iface.NoAlternatives ? null : "alternative")
+					: "interface";
+				if (primaryScope != null)
+					signatures.Add ((primaryScope, explicitInterface ?? string.Empty, method.AdjustedName, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)));
+
+				if (method.CanHaveStringOverload) {
+					if (!method.IsStatic)
+						signatures.Add (("extensions", string.Empty, method.Name, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: true)));
+					if ((method.IsStatic && primaryScope != null || method.IsInterfaceDefaultMethod && opt.SupportDefaultInterfaceMethods) &&
+						iface.MethodEmitsStringOverload (method))
+						signatures.Add ((primaryScope, string.Empty, method.Name, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: true)));
+				}
+			}
+			return signatures;
 		}
 
 		private static void FixMethodName (Method method)

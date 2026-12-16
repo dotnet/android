@@ -9,9 +9,9 @@ namespace generatortests
 	public class KotlinAnnotationsTests
 	{
 		[TestMethodAttribute]
-		[DataRow ("ERROR", "int", "I", "Client")]
-		[DataRow ("HIDDEN", "long", "J", "Container.Client")]
-		public void DeprecatedJvmNameDoesNotHideReplacement (string level, string aliasReturn, string aliasJniReturn, string type)
+		[DataRow ("ERROR", "WARNING", "int", "int", "I", "Client", "certificatePinner")]
+		[DataRow ("HIDDEN", "ERROR", "long", "long", "J", "Container.Client", "certificatePinner-1234567")]
+		public void DeprecatedJvmNameDoesNotHideReplacement (string level, string replacementLevel, string aliasReturn, string replacementReturn, string replacementJniReturn, string type, string replacementName)
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($$"""
 				<api>
@@ -22,7 +22,7 @@ namespace generatortests
 				    <class name='Container' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
 				    <class name='{{type}}' extends='java.lang.Object' visibility='public' static='true' final='true' deprecated='not deprecated'>
 				      <method name='-deprecated_certificatePinner' managedName='CertificatePinner' return='{{aliasReturn}}' visibility='public' final='true' deprecated='Use certificatePinner' kotlin-deprecated-level='{{level}}' />
-				      <method name='certificatePinner' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='{{replacementName}}' return='{{replacementReturn}}' visibility='public' final='true' deprecated='Use a newer certificatePinner' kotlin-deprecated-level='{{replacementLevel}}' />
 				      <method name='-deprecated_certificatePinner' managedName='CertificatePinner' return='int' visibility='public' final='true' deprecated='Use certificatePinner' kotlin-deprecated-level='{{level}}'>
 				        <parameter name='index' type='int' />
 				      </method>
@@ -32,9 +32,355 @@ namespace generatortests
 				""").Output;
 
 			KotlinInlineClassEndToEndTests.AssertCompiles (output);
-			Assert.Contains ("certificatePinner.()I", output);
-			Assert.DoesNotContain ($"-deprecated_certificatePinner.(){aliasJniReturn}", output);
+			Assert.Contains ($"{replacementName}.(){replacementJniReturn}", output);
+			Assert.DoesNotContain ("-deprecated_certificatePinner.()", output);
 			Assert.Contains ("-deprecated_certificatePinner.(I)I", output);
+		}
+
+		[TestMethodAttribute]
+		[DataRow ("java.lang.CharSequence", "java.lang.String")]
+		[DataRow ("java.lang.String", "java.lang.CharSequence")]
+		public void DeprecatedJvmNameDoesNotDuplicateStringOverload (string replacementParameterType, string aliasParameterType)
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($$"""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				    <class name='String' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
+				    <interface name='CharSequence' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='length' return='int' visibility='public' abstract='true' deprecated='not deprecated' />
+				    </interface>
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='-deprecated_certificatePinner' managedName='CertificatePinner' return='int' visibility='public' final='true' deprecated='Use certificatePinner' kotlin-deprecated-level='ERROR'>
+				        <parameter name='value' type='{{aliasParameterType}}' />
+				      </method>
+				      <method name='certificatePinner' return='int' visibility='public' final='true' deprecated='not deprecated'>
+				        <parameter name='value' type='{{replacementParameterType}}' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			Assert.Contains ("CertificatePinner (string value)", output);
+			Assert.DoesNotContain ("-deprecated_certificatePinner", output);
+			Assert.AreEqual (1, System.Text.RegularExpressions.Regex.Matches (output, @"public int CertificatePinner \(string value\)").Count);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotRemovePropertyOverload ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='getCount' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_count' managedName='Count' return='int' visibility='public' final='true' deprecated='Use count' kotlin-deprecated-level='ERROR'>
+				        <parameter name='index' type='int' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("public int Count {", output);
+			Assert.Contains ("InvokeCount (int index)", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotInventAPropertyForSetterOnlyMethod ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='setCount' return='void' visibility='public' final='true' deprecated='not deprecated'>
+				        <parameter name='value' type='int' />
+				      </method>
+				      <method name='-deprecated_count' managedName='Count' return='int' visibility='public' final='true' deprecated='Use count' kotlin-deprecated-level='ERROR' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("public int Count ()", output);
+			Assert.DoesNotContain ("public int Count {", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotDuplicateErasedGenericSignature ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				    <class name='String' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='-deprecated_tag' managedName='Tag' return='java.lang.Object' visibility='public' final='true' deprecated='Use tag' kotlin-deprecated-level='ERROR'>
+				        <parameter name='value' type='java.lang.String' />
+				      </method>
+				      <method name='tag' return='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				        <typeParameters><typeParameter name='T' /></typeParameters>
+				        <parameter name='value' type='java.lang.String' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.DoesNotContain ("-deprecated_tag", output);
+			Assert.AreEqual (1, System.Text.RegularExpressions.Regex.Matches (output, @"public Java\.Lang\.Object Tag \(string value\)").Count);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotReplacePropertySetter ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='getCount' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_setCount' managedName='SetCount' return='void' visibility='public' final='true' deprecated='Use setCount' kotlin-deprecated-level='ERROR'>
+				        <parameter name='value' type='int' />
+				      </method>
+				      <method name='setCount' return='void' visibility='public' final='true' deprecated='not deprecated'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("public int Count {", output);
+			Assert.Contains ("[global::System.Obsolete (@\"Use setCount\", error: true)]", output);
+			Assert.Contains ("getCount.()I", output);
+			Assert.Contains ("setCount.(I)V", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotCreatePropertySetter ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='getCount' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_setCount' managedName='SetCount' return='void' visibility='public' final='true' deprecated='Use setCount' kotlin-deprecated-level='ERROR'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("public int Count {", output);
+			Assert.Contains ("public void SetCount (int value)", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotReplaceIsStyleProperty ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='-deprecated_getReady' managedName='GetReady' return='bool' visibility='public' abstract='true' deprecated='Use isReady' kotlin-deprecated-level='ERROR' />
+				      <method name='isReady' return='bool' visibility='public' abstract='true' deprecated='not deprecated' />
+				      <method name='setReady' return='void' visibility='public' abstract='true' deprecated='not deprecated'>
+				        <parameter name='value' type='bool' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (
+				"#pragma warning disable CS8618\n" +
+				"internal delegate sbyte _JniMarshal_PP_B (IntPtr jnienv, IntPtr native__this);\n" +
+				"internal delegate void _JniMarshal_PPB_V (IntPtr jnienv, IntPtr native__this, sbyte value);\n" +
+				output);
+			Assert.Contains ("public abstract bool Ready {", output);
+			Assert.Contains ("public abstract bool GetReady ()", output);
+			Assert.DoesNotContain ("public abstract bool IsReady {", output);
+			Assert.DoesNotContain ("SetReady (bool value)", output);
+		}
+
+		[TestMethodAttribute]
+		public void IsStyleSetterMustMatchGetterAbstractness ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='isReady' return='bool' visibility='public' abstract='true' deprecated='not deprecated' />
+				      <method name='setReady' return='void' visibility='public' abstract='false' deprecated='not deprecated'>
+				        <parameter name='value' type='bool' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (
+				"#pragma warning disable CS8618\n" +
+				"internal delegate sbyte _JniMarshal_PP_B (IntPtr jnienv, IntPtr native__this);\n" +
+				output);
+			Assert.Contains ("public abstract bool IsReady {", output);
+			Assert.Contains ("public void SetReady (bool value)", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedIsStyleSetterDoesNotRenameReadOnlyProperty ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='isReady' return='bool' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_setReady' managedName='SetReady' return='void' visibility='public' final='true' deprecated='Use setReady' kotlin-deprecated-level='ERROR'>
+				        <parameter name='value' type='bool' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (
+				"internal delegate sbyte _JniMarshal_PP_B (IntPtr jnienv, IntPtr native__this);\n" +
+				"internal delegate void _JniMarshal_PPB_V (IntPtr jnienv, IntPtr native__this, sbyte value);\n" +
+				output);
+			Assert.Contains ("public bool IsReady {", output);
+			Assert.DoesNotContain ("public bool Ready {", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotConflictWithInterfaceExtensionOverload ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				    <class name='String' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
+				    <interface name='CharSequence' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='length' return='int' visibility='public' abstract='true' deprecated='not deprecated' />
+				    </interface>
+				  </package>
+				  <package name='com.example'>
+				    <interface name='Parser' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='parse' return='int' visibility='public' abstract='true' deprecated='not deprecated'>
+				        <parameter name='input' type='java.lang.CharSequence' />
+				      </method>
+				      <method name='-deprecated_parse' managedName='Parse' return='int' visibility='public' static='true' final='true' deprecated='Use parse' kotlin-deprecated-level='ERROR'>
+				        <parameter name='input' type='java.lang.String' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""", defaultInterfaceMethods: true).Output;
+
+			Assert.Contains ("static int Parse (string input)", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedAliasDoesNotDuplicateSynthesizedInterfaceMethod ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <interface name='Worker' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='doWork' return='int' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' />
+				    </interface>
+				    <class name='Client' extends='java.lang.Object' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Worker' name-generic-aware='com.example.Worker' jni-type='Lcom/example/Worker;' />
+				      <method name='-deprecated_doWork' managedName='DoWork' return='int' visibility='public' final='true' deprecated='Use doWork' kotlin-deprecated-level='ERROR' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (
+				"internal delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);\n" +
+				output);
+			Assert.DoesNotContain ("Use doWork", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotReplacePropertyGetter ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				  </package>
+				  <package name='com.example'>
+				    <class name='Client' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated'>
+				      <method name='getCount' return='int' visibility='public' final='true' deprecated='not deprecated' />
+				      <method name='-deprecated_count' managedName='Count' return='int' visibility='public' final='true' deprecated='Use count' kotlin-deprecated-level='ERROR' />
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (output);
+			Assert.Contains ("public int Count", output);
+			Assert.DoesNotContain ("-deprecated_count", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedStaticMethodDoesNotCollideWithAbstractStringProperty ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				    <interface name='CharSequence' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='length' return='int' visibility='public' abstract='true' deprecated='not deprecated' />
+				    </interface>
+				  </package>
+				  <package name='com.example'>
+				    <interface name='Parser' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='getTitle' return='java.lang.CharSequence' visibility='public' abstract='true' deprecated='not deprecated' />
+				      <method name='-deprecated_title' managedName='Title' return='int' visibility='public' static='true' final='true' deprecated='Use title' kotlin-deprecated-level='ERROR' />
+				    </interface>
+				  </package>
+				</api>
+				""", defaultInterfaceMethods: true).Output;
+
+			Assert.Contains ("static int InvokeTitle ()", output);
+			Assert.Contains ("-deprecated_title.()I", output);
 		}
 
 		[TestMethodAttribute]

@@ -346,6 +346,17 @@ namespace MonoDroid.Generation {
 				sym = new KotlinInlineClassBoxedSymbol (gen);
 		}
 
+		internal bool HasValidKotlinInlineClassProjection (CodeGenerationOptions opt, GenericParameterDefinitionList type_params)
+		{
+			if (string.IsNullOrEmpty (KotlinInlineClassJniType))
+				return false;
+
+			var underlying = opt.SymbolTable.Lookup (type, type_params);
+			var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (KotlinInlineClassJniType);
+			var wrapper = javaName == null ? null : opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
+			return underlying != null && wrapper != null && wrapper.IsKotlinInlineClassOf (opt, underlying);
+		}
+
 		public bool ShouldGenerateKeepAlive ()
 		{
 			if (Symbol.IsEnum)
