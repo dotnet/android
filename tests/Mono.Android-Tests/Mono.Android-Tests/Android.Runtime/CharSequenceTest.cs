@@ -65,6 +65,24 @@ namespace Android.RuntimeTests {
 			}
 		}
 
+		// The API description declares `AbstractStringBuilder.append ()` as returning java.lang.Object,
+		// a JNI signature that doesn't exist in Java; only the StringBuilder overrides have valid ids.
+		[TestMethod]
+		public void AbstractStringBuilderStringOverloads ()
+		{
+			if (!OperatingSystem.IsAndroidVersionAtLeast (26)) {
+				Assert.Inconclusive ("AbstractStringBuilder is bound for Android API 26 or later.");
+				return;
+			}
+
+			using (var builder = new Java.Lang.StringBuilder ()) {
+				Java.Lang.AbstractStringBuilder abstractBuilder = builder;
+				abstractBuilder.Append ("ab");
+				abstractBuilder.Append ("xcd", 1, 3);
+				Assert.AreEqual ("abcd", builder.ToString ());
+			}
+		}
+
 		[TestMethod]
 		public void StringArrayOverloadsConvertElements ()
 		{

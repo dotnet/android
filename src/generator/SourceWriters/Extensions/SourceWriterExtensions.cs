@@ -709,6 +709,14 @@ namespace generator.SourceWriters
 					(method.GenericArguments?.Count ?? 0) > 0)
 				return false;
 
+			// Metadata can change a type without changing the Java method, so the generated `__id` may not
+			// exist in Java. The ICharSequence member is then only reached through managed overrides with
+			// valid ids, such as `AbstractStringBuilder.append ()` (`return="java.lang.Object"`) through
+			// `StringBuilder.Append ()`.
+			if (method.ApiJniSignature.HasValue () && !method.JniSignatureOverride.HasValue () &&
+					method.ApiJniSignature != method.JniSignature)
+				return false;
+
 			if (method.IsReturnCharSequence && GetCharSequenceKind (method.RetVal.FullName) == CharSequenceKind.None)
 				return false;
 
@@ -746,9 +754,10 @@ namespace generator.SourceWriters
 
 			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
 			body.Add ("unsafe {");
-			body.Add ("\t// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.");
+			body.Add ("\t// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.");
 
 			var cleanup = new List<string> ();
+			var fill = new List<string> ();
 			var args = new List<string> ();
 			foreach (var p in method.Parameters) {
 				var managed = valueName ?? opt.GetSafeIdentifier (p.Name);
@@ -760,7 +769,12 @@ namespace generator.SourceWriters
 						args.Add (native);
 						break;
 					case CharSequenceKind.Array:
-						body.Add ($"\tIntPtr {native} = CharSequence.ToLocalJniHandle ({managed});");
+						// Filled in the try block, so a failed copy releases the array.
+						body.Add ($"\tIntPtr {native} = IntPtr.Zero;");
+						fill.Add ($"if ({managed} != null) {{");
+						fill.Add ($"\t{native} = JNIEnv.NewObjectArray ({managed}.Length, global::Java.Lang.Class.CharSequence);");
+						fill.Add ($"\tJNIEnv.CopyArray ({managed}, {native});");
+						fill.Add ("}");
 						cleanup.Add ($"JNIEnv.DeleteLocalRef ({native});");
 						args.Add (native);
 						break;
@@ -786,6 +800,9 @@ namespace generator.SourceWriters
 
 			body.Add ("\ttry {");
 
+			foreach (var statement in fill)
+				body.Add ("\t\t" + statement);
+
 			if (args.Count > 0) {
 				body.Add ($"\t\tJniArgumentValue* __args = stackalloc JniArgumentValue [{args.Count}];");
 				for (var i = 0; i < args.Count; i++)
@@ -800,9 +817,20 @@ namespace generator.SourceWriters
 					body.Add ($"\t\treturn JNIEnv.GetCharSequence (__rm.Handle, JniHandleOwnership.DoNotTransfer){returnCheck};");
 					break;
 				case CharSequenceKind.Array:
-					// The helper returns `string?[]?`; string overloads have always declared non-null elements.
 					body.Add ($"\t\t__rm = {invocation};");
-					body.Add ($"\t\treturn CharSequence.ArrayToStringArray (__rm.Handle, JniHandleOwnership.DoNotTransfer){opt.NullForgivingOperator};");
+					body.Add ("\t\tif (!__rm.IsValid)");
+					body.Add ($"\t\t\treturn null{returnCheck};");
+					body.Add ("\t\tvar __rsval = new string [JNIEnv.GetArrayLength (__rm.Handle)];");
+					body.Add ("\t\tfor (int __i = 0; __i < __rsval.Length; __i++) {");
+					body.Add ("\t\t\tIntPtr __element = JNIEnv.GetObjectArrayElement (__rm.Handle, __i);");
+					body.Add ("\t\t\ttry {");
+					// String overloads have always declared non-null elements; a null Java element stays null.
+					body.Add ($"\t\t\t\t__rsval [__i] = JNIEnv.GetCharSequence (__element, JniHandleOwnership.DoNotTransfer){opt.NullForgivingOperator};");
+					body.Add ("\t\t\t} finally {");
+					body.Add ("\t\t\t\tJNIEnv.DeleteLocalRef (__element);");
+					body.Add ("\t\t\t}");
+					body.Add ("\t\t}");
+					body.Add ("\t\treturn __rsval;");
 					break;
 				default:
 					if (method.IsVoid) {

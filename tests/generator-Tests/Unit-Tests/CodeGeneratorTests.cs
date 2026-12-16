@@ -2292,7 +2292,7 @@ namespace generatortests
 		get {
 			const string __id = "getText.()Ljava/lang/CharSequence;";
 			unsafe {
-				// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
+				// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
 				global::Java.Interop.JniObjectReference __rm = default;
 				try {
 					__rm = _members.InstanceMethods.Invoke{{invoke}}ObjectMethod (__id, this, null);
@@ -2305,7 +2305,7 @@ namespace generatortests
 		set {
 			const string __id = "setText.(Ljava/lang/CharSequence;)V";
 			unsafe {
-				// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
+				// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
 				global::Java.Interop.JniObjectReference native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
 				try {
 					JniArgumentValue* __args = stackalloc JniArgumentValue [1];
@@ -2317,6 +2317,34 @@ namespace generatortests
 			}
 		}
 """, writer.ToString ());
+		}
+
+		[TestMethodAttribute]
+		public void StringOverloadKeepsManagedCallWhenSignatureDiffersFromJava ()
+		{
+			// `return` disagrees with `jni-signature`, as for `AbstractStringBuilder.append ()`, so the
+			// generated `__id` doesn't exist in Java and the overload must call the managed member.
+			var xml = @"<api>
+			  <package name='java.lang' jni-name='java/lang'>
+			    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' final='false' name='Builder' static='false' visibility='public' jni-signature='Ljava/lang/Builder;'>
+			      <method abstract='false' deprecated='not deprecated' final='false' name='append' jni-signature='(Ljava/lang/CharSequence;)Ljava/lang/Builder;' bridge='false' native='false' return='java.lang.Object' static='false' synchronized='false' synthetic='false' visibility='public'>
+			        <parameter name='s' type='java.lang.CharSequence' />
+			      </method>
+			    </class>
+			  </package>
+			</api>";
+
+			var gens = ParseApiDefinition (xml);
+			var klass = gens.Single (g => g.Name == "Builder");
+
+			generator.Context.ContextTypes.Push (klass);
+			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+			generator.Context.ContextTypes.Pop ();
+
+			var actual = writer.ToString ();
+			Assert.Contains ("Java.Lang.Object __result = Append (jls_s);", actual);
+			Assert.DoesNotContain ("global::Java.Interop.JniEnvironment.Strings.NewString (s)", actual);
 		}
 
 		[TestMethodAttribute]
@@ -2755,7 +2783,7 @@ namespace generatortests
 
 			  <package name='com.example' jni-name='com/example'>
 			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='MyClass' static='false' visibility='public' jni-signature='Lcom/example/MyClass;'>
-			      <method abstract='false' deprecated='not deprecated' final='false' name='echo' jni-signature='([Ljava/lang/Charsequence;])[Ljava/lang/CharSequence;' bridge='false' native='false' return='java.lang.CharSequence[]' jni-return='[Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+			      <method abstract='false' deprecated='not deprecated' final='false' name='echo' jni-signature='([Ljava/lang/CharSequence;)[Ljava/lang/CharSequence;' bridge='false' native='false' return='java.lang.CharSequence[]' jni-return='[Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
 			        <parameter name='messages' type='java.lang.CharSequence[]' jni-type='[Ljava/lang/CharSequence;'>
 			        </parameter>
 			      </method>

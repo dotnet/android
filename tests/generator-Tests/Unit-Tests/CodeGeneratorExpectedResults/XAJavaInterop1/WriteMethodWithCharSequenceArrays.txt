@@ -82,14 +82,29 @@ public partial class MyClass : Java.Lang.Object {
 	{
 		const string __id = "echo.([Ljava/lang/CharSequence;)[Ljava/lang/CharSequence;";
 		unsafe {
-			// SAFETY: __id fixes argument types/count; string arguments and the CharSequence result are JNI locals that stay on this thread and are released in finally.
-			IntPtr native_messages = CharSequence.ToLocalJniHandle (messages);
+			// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
+			IntPtr native_messages = IntPtr.Zero;
 			global::Java.Interop.JniObjectReference __rm = default;
 			try {
+				if (messages != null) {
+					native_messages = JNIEnv.NewObjectArray (messages.Length, global::Java.Lang.Class.CharSequence);
+					JNIEnv.CopyArray (messages, native_messages);
+				}
 				JniArgumentValue* __args = stackalloc JniArgumentValue [1];
 				__args [0] = new JniArgumentValue (native_messages);
 				__rm = _members.InstanceMethods.InvokeAbstractObjectMethod (__id, this, __args);
-				return CharSequence.ArrayToStringArray (__rm.Handle, JniHandleOwnership.DoNotTransfer);
+				if (!__rm.IsValid)
+					return null;
+				var __rsval = new string [JNIEnv.GetArrayLength (__rm.Handle)];
+				for (int __i = 0; __i < __rsval.Length; __i++) {
+					IntPtr __element = JNIEnv.GetObjectArrayElement (__rm.Handle, __i);
+					try {
+						__rsval [__i] = JNIEnv.GetCharSequence (__element, JniHandleOwnership.DoNotTransfer);
+					} finally {
+						JNIEnv.DeleteLocalRef (__element);
+					}
+				}
+				return __rsval;
 			} finally {
 				JNIEnv.DeleteLocalRef (native_messages);
 				global::Java.Interop.JniObjectReference.Dispose (ref __rm);

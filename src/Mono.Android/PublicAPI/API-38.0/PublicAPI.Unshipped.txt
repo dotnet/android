@@ -1,6 +1,4 @@
 #nullable enable
-static Android.Runtime.CharSequence.ArrayToStringArray(nint array, Android.Runtime.JniHandleOwnership transfer) -> string?[]?
-static Android.Runtime.CharSequence.ToLocalJniHandle(string?[]? value) -> nint
 *REMOVED*abstract Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
 *REMOVED*abstract Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
 *REMOVED*Android.OS.HandlerThread.HandlerThread(string? name, int priority) -> void
