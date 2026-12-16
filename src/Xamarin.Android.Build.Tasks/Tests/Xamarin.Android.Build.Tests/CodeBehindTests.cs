@@ -641,9 +641,6 @@ namespace Xamarin.Android.Build.Tests
 				"AndroidGenerateLayoutBindings=true",
 				$"\"NoWarn={String.Join (';', noWarn)}\""
 			};
-			if (runtime == AndroidRuntime.NativeAOT)
-				ret.Add ("TrimmerSingleWarn=false");
-
 			if (manyBuild)
 				ret.Add ("ForceParallelBuild=true");
 
