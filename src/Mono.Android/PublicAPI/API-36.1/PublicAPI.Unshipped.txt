@@ -6124,3 +6124,5 @@ Android.OS.GpuHeadroomParams.CalculationType.get -> Android.OS.GpuHeadroomCalcul
 virtual Android.OS.PowerManager.LocationPowerSaveMode.get -> Android.OS.LocationPowerSaveMode
 virtual Android.Security.Keystore.KeyInfo.Origin.get -> Android.Security.Keystore.KeyStoreOrigin
 virtual Android.Service.Notification.NotificationListenerService.Ranking.Importance.get -> Android.App.NotificationImportance
+Android.Runtime.RegisterAttribute.JavaGenericInterfaces.get -> string[]?
+Android.Runtime.RegisterAttribute.JavaGenericInterfaces.set -> void

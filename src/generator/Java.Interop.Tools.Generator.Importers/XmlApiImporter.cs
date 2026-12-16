@@ -384,6 +384,8 @@ namespace MonoDroid.Generation
 						string iname = child.XGetAttribute ("name-generic-aware");
 						iname = iname.Length > 0 ? iname : child.XGetAttribute ("name");
 						iface.AddImplementedInterface (iname);
+						if (iname.Contains ('<'))
+							iface.JavaGenericInterfaces.Add (iname);
 						break;
 					case "method":
 						if (child.XGetAttribute ("visibility") != "kotlin-internal")

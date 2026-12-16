@@ -33,7 +33,7 @@ namespace generator.SourceWriters
 			"while",
 		};
 
-		// The bound interface does not implement a non-public base; FixupAccessModifiers copies its methods instead.
+		// BoundInterface exposes public ancestors of non-public Java interfaces as C# base interfaces.
 		static IEnumerable<InterfaceGen> Interfaces (InterfaceGen iface, CodeGenerationOptions opt) =>
 			new [] { iface }.Concat (iface.GetEmittedBaseInterfaces (opt))
 				.OrderByDescending (i => i.GetAllDerivedInterfaces ().Count ());
@@ -59,19 +59,53 @@ namespace generator.SourceWriters
 				.All (m => CanAdaptDeclaration (m, owner, opt));
 		}
 
+		static bool HasContainingTypeNameCollision (GenBase containingType, string name, CodeGenerationOptions opt)
+		{
+			if (containingType.Name == name ||
+					containingType.HasNestedType (name) ||
+					containingType.Fields.Any (f => f.Name == name) ||
+					containingType.Properties.Any (p => p.AdjustedName == name || p.Name == name) ||
+					containingType.Methods.Any (m => m.AdjustedName == name || m.Name == name ||
+						(m.Asyncify || KotlinSuspendMethodWrapper.ShouldGenerate (m, containingType, opt)) && m.AdjustedName + "Async" == name))
+				return true;
+
+			if (containingType is not ClassGen klass)
+				return false;
+
+			if (klass.IsAbstract && klass.GetAllDerivedInterfaces ().Any (i =>
+					i.Methods.Any (m => !m.IsStatic && !m.IsInterfaceDefaultMethod &&
+						(m.AdjustedName == name ||
+						(m.Asyncify || KotlinSuspendMethodWrapper.ShouldGenerate (m, klass, opt)) && m.AdjustedName + "Async" == name)) ||
+					i.Properties.Any (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod && p.AdjustedName == name)))
+				return true;
+
+			return klass.GetKotlinCompanions ().Any (c =>
+				c.Companion.Properties.Any (p => ClassGen.IsKotlinCompanionForwardable (p) && (p.AdjustedName == name || p.Name == name)) ||
+				c.Companion.Methods.Any (m => ClassGen.IsKotlinCompanionForwardable (m) && (m.AdjustedName == name || m.Name == name)));
+		}
+
 		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
 		{
 			if (iface.IsGeneric || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
+				return false;
+			var asyncName = iface.Name + "Async";
+			GenBase container = iface;
+			while (container.DeclaringType is InterfaceGen parentIface && container.Unnest)
+				container = parentIface;
+			var containingType = container.DeclaringType;
+			if (containingType != null && HasContainingTypeNameCollision (containingType, asyncName, opt))
 				return false;
 			// The class's Java peer is in another package, so it can only implement a public interface.
 			for (GenBase type = iface; type != null; type = type.DeclaringType)
 				if (type.Visibility != "public")
 					return false;
 			// Java callable wrappers use erased JNI signatures, not substituted type arguments.
-			if (Interfaces (iface, opt).Any (i => i.ImplementedInterfaces.Any (name =>
-					name.Contains ('<') || name == "Java.Lang.IComparable")))
-				return false;
 			var interfaces = Interfaces (iface, opt).ToList ();
+			var javaInterfaces = new [] { iface }.Concat (iface.GetAllDerivedInterfaces ()).ToList ();
+			if (javaInterfaces.Any (i => i.IsGeneric || i.HasJavaTypeParameters) ||
+					javaInterfaces.Any (i => i.JavaGenericInterfaces.Count > 0) ||
+					javaInterfaces.Any (i => i.ImplementedInterfaces.Any (name => name.Contains ('<') || name == "Java.Lang.IComparable")))
+				return false;
 			// The Java peer declares every instance method; invalid names and Java keywords cannot appear in source.
 			// `ICharSequence` also implements `IEnumerable<char>`, which this class does not.
 			if (interfaces.Any (i => i.FullName == "Java.Lang.ICharSequence" ||

@@ -41,6 +41,10 @@ namespace MonoDroid.Generation
 
 		public string ArgsType { get; set; }
 
+		public List<string> JavaGenericInterfaces { get; } = new List<string> ();
+
+		public bool HasJavaTypeParameters { get; set; }
+
 		public bool IsFunctionalInterface { get; set; }
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
@@ -57,22 +61,34 @@ namespace MonoDroid.Generation
 		public override void FixupAccessModifiers (CodeGenerationOptions opt)
 		{
 			if (!IsAnnotation) {
+				var visited = new HashSet<string> (StringComparer.Ordinal);
+
+				void AddMethods (InterfaceGen iface)
+				{
+					if (iface.RawVisibility == "public" || !visited.Add (iface.FullName))
+						return;
+
+					foreach (var method in iface.Methods)
+						if (!Methods.Any (m => m.Matches (method)))
+							Methods.Add (method.Clone (this));
+
+					foreach (var parentName in iface.ImplementedInterfaces) {
+						var parent = opt.SymbolTable.Lookup (parentName);
+						if (parent is InterfaceGen parentInterface)
+							AddMethods (parentInterface);
+					}
+				}
+
 				foreach (var implementedInterface in ImplementedInterfaces) {
 					if (string.IsNullOrEmpty (implementedInterface)) {
 						System.Diagnostics.Debug.Assert (false, "BUGBUG - We should never have an empty or null string added on the implemented interface list.");
 						continue;
 					}
 
-					var baseType = opt.SymbolTable.Lookup (implementedInterface);
-					if (baseType is InterfaceGen interfaceGen && interfaceGen.RawVisibility != "public") {
-						// Copy over "private" methods
-						foreach (var method in interfaceGen.Methods.ToList ())
-							if (!Methods.Any (m => m.Matches (method)))
-								Methods.Add (method.Clone (this));
-					}
+					if (opt.SymbolTable.Lookup (implementedInterface) is InterfaceGen interfaceGen)
+						AddMethods (interfaceGen);
 				}
 			}
-
 
 			base.FixupAccessModifiers (opt);
 		}
@@ -261,12 +277,11 @@ namespace MonoDroid.Generation
 				var cur = queue.Dequeue ();
 				foreach (var isym in cur.Interfaces) {
 					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
-					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || igen.RawVisibility != "public")
+					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || !visited.Add (igen.FullName))
 						continue;
-					if (visited.Add (igen.FullName)) {
+					if (igen.RawVisibility == "public")
 						yield return igen;
-						queue.Enqueue (igen);
-					}
+					queue.Enqueue (igen);
 				}
 			}
 		}
@@ -310,8 +325,11 @@ namespace MonoDroid.Generation
 			}
 
 			foreach (var nt in NestedTypes) {
-				if (!nt.Unnest)
+				if (!nt.Unnest) {
 					accessible.AddNonMethod (nt.Name);
+					if (opt != null && nt is InterfaceGen nestedIface && generator.SourceWriters.KotlinSuspendInterfaceClass.ShouldGenerate (nestedIface, opt))
+						accessible.AddNonMethod (nestedIface.Name + "Async");
+				}
 			}
 
 			foreach (var m in Methods) {

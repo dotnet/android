@@ -90,6 +90,82 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void SkipsNestedAsyncBaseWhenItCollidesWithItsContainingType ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"ISourceAsync.class", "ISourceAsync$Source.class",
+				"IOuterSourceAsync.class", "IOuterSourceAsync$Outer.class", "IOuterSourceAsync$Outer$Source.class",
+				"WorkerContainer.class", "WorkerContainer$Worker.class",
+				"SuspendWorkerMethodContainer.class", "SuspendWorkerMethodContainer$Worker.class",
+				"SuspendWorkerMethodContract.class", "SuspendWorkerInheritedMethodContainer.class", "SuspendWorkerInheritedMethodContainer$Worker.class",
+				"SuspendWorkerCompanionContainer.class", "SuspendWorkerCompanionContainer$Companion.class", "SuspendWorkerCompanionContainer$Worker.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public sealed partial class ISourceAsync", output);
+			Assert.Contains ("public partial interface ISource", output);
+			Assert.Contains ("LoadAsync (", output);
+			Assert.DoesNotContain ("public abstract partial class ISourceAsync", output);
+			Assert.Contains ("public sealed partial class IOuterSourceAsync", output);
+			Assert.Contains ("public partial interface IOuterSource", output);
+			Assert.DoesNotContain ("public abstract partial class IOuterSourceAsync", output);
+			Assert.DoesNotContain ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.WorkerContainer.IWorker", output);
+			Assert.Contains ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.SuspendWorkerMethodContainer.IWorker", output);
+			Assert.DoesNotContain ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.SuspendWorkerInheritedMethodContainer.IWorker", output);
+			Assert.DoesNotContain ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.SuspendWorkerCompanionContainer.IWorker", output);
+		}
+
+		[TestMethod]
+		public void PreservesMembersFromPublicBasesOfInaccessibleInterfaces ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"PublicSuspendResult.class", "HiddenSuspendResult.class", "SuspendResultLeaf.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			var hidden = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "HiddenSuspendResult");
+			hidden.SetAttributeValue ("visibility", "package");
+			Assert.AreNotEqual ("public", (string) hidden.Attribute ("visibility"));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var generated = GetGeneratedType (output, "ISuspendResultLeafAsync");
+
+			Assert.Contains ("ISuspendResultLeaf :", output);
+			Assert.Contains ("IPublicSuspendResult", output);
+			Assert.Contains ("public abstract void OnResult (string value);", generated);
+		}
+
+		[TestMethod]
+		public void RetainsGenericAncestryThroughInaccessibleInterfaces ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"GenericSuspendResult.class", "HiddenGenericSuspendResult.class", "SuspendGenericResultLeaf.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			var hidden = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "HiddenGenericSuspendResult");
+			hidden.SetAttributeValue ("visibility", "package");
+			Assert.AreNotEqual ("public", (string) hidden.Attribute ("visibility"));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("ISuspendGenericResultLeaf : Xat.Bytecode.Tests.IGenericSuspendResult", output);
+			Assert.DoesNotContain ("public abstract partial class ISuspendGenericResultLeafAsync", output);
+		}
+
+		[TestMethod]
+		public void MarksNestedSuspendHelperAsNewWhenItHidesInheritedMember ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"ChildAsyncName.class", "NestedAsyncTypeBase.class", "NestedAsyncTypeBase$Child.class",
+				"NestedAsyncTypeDerived.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			api.Descendants ("interface").Single (e => ((string) e.Attribute ("name")).EndsWith (".Child", System.StringComparison.Ordinal)).SetAttributeValue ("unnest", "false");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public new abstract partial class IChildAsync", output);
+		}
+
+		[TestMethod]
 		public void QualifiesAsyncImplementationCallWhenParameterShadowsName ()
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ShadowedAsyncNameSource.class"));
