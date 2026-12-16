@@ -1056,24 +1056,34 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.IsTrue (designerTask.Execute ());
 
 				var frameworkPath = Path.Combine (tempDir, "Mono.Android.dll");
+				var peerLibPath = Path.Combine (tempDir, "PeerLib.dll");
 				var userPath = Path.Combine (tempDir, "UserApp.dll");
-				BuildConstructorSuperArgsFixtures (frameworkPath, designerPath, userPath);
+				BuildConstructorSuperArgsFixtures (frameworkPath, designerPath, peerLibPath, userPath, peerLibIsMcw: false);
 
-				using var frameworkStream = File.OpenRead (frameworkPath);
-				using var frameworkPe = new System.Reflection.PortableExecutable.PEReader (frameworkStream);
-				using var designerStream = File.OpenRead (designerPath);
-				using var designerPe = new System.Reflection.PortableExecutable.PEReader (designerStream);
-				using var userStream = File.OpenRead (userPath);
-				using var userPe = new System.Reflection.PortableExecutable.PEReader (userStream);
+				var cache = new JavaPeerScanCache ();
+				Dictionary<string, string> ScanWithCache ()
+				{
+					using var frameworkStream = File.OpenRead (frameworkPath);
+					using var frameworkPe = new System.Reflection.PortableExecutable.PEReader (frameworkStream);
+					using var designerStream = File.OpenRead (designerPath);
+					using var designerPe = new System.Reflection.PortableExecutable.PEReader (designerStream);
+					using var peerLibStream = File.OpenRead (peerLibPath);
+					using var peerLibPe = new System.Reflection.PortableExecutable.PEReader (peerLibStream);
+					using var userStream = File.OpenRead (userPath);
+					using var userPe = new System.Reflection.PortableExecutable.PEReader (userStream);
 
-				using var scanner = new JavaPeerScanner (frameworkAssemblyNames: new HashSet<string> (StringComparer.OrdinalIgnoreCase) { "Mono.Android" });
-				var peers = scanner.Scan ([
-					("Mono.Android", frameworkPe),
-					("_Microsoft.Android.Resource.Designer", designerPe),
-					("UserApp", userPe),
-				]);
-				var jcwSources = new JcwJavaSourceGenerator ().GenerateContent (peers)
-					.ToDictionary (s => Path.GetFileName (s.RelativePath), s => s.Content, StringComparer.Ordinal);
+					using var scanner = new JavaPeerScanner (frameworkAssemblyNames: new HashSet<string> (StringComparer.OrdinalIgnoreCase) { "Mono.Android" });
+					var peers = scanner.Scan ([
+						new AssemblyInput ("Mono.Android", frameworkPath, frameworkPe),
+						new AssemblyInput ("_Microsoft.Android.Resource.Designer", designerPath, designerPe),
+						new AssemblyInput ("PeerLib", peerLibPath, peerLibPe),
+						new AssemblyInput ("UserApp", userPath, userPe),
+					], cache);
+					return new JcwJavaSourceGenerator ().GenerateContent (peers)
+						.ToDictionary (s => Path.GetFileName (s.RelativePath), s => s.Content, StringComparer.Ordinal);
+				}
+
+				var jcwSources = ScanWithCache ();
 
 				Assert.Contains ("super (2131427356);", jcwSources ["AppFragment.java"]);
 				Assert.Contains ("super (p0);", jcwSources ["AppFragment.java"]);
@@ -1083,9 +1093,23 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("super (((java.lang.Object) \"hello\"));", jcwSources ["CharSequencePeer.java"]);
 				Assert.Contains ("super (((java.lang.CharSequence) p0), 1);", jcwSources ["CharSequencePeer.java"]);
 				Assert.Contains ("super (((com.example.Outer$NestedPeer) null));", jcwSources ["NestedNullPeer.java"]);
+				Assert.Contains ("super (((com.example.Outer$Peer_Inner) null));", jcwSources ["ComputedNestedNullPeer.java"]);
+				Assert.Contains ("super (((android.app.DatePickerDialog.OnDateSetListener) null));", jcwSources ["NestedInterfaceNullPeer.java"]);
+				Assert.Contains ("super (((com.example.LibOuter$Peer) null));", jcwSources ["CrossAssemblyNullPeer.java"]);
+				Assert.Contains ("super (p0, p1);", jcwSources ["MiddleNoDefaultView.java"]);
 				Assert.Contains ("super (p0, true);", jcwSources ["DerivedNoDefaultView.java"]);
 				Assert.Contains ("public ConflictingFragment ()\n\t{\n\t\tsuper ();", jcwSources ["ConflictingFragment.java"].Replace ("\r\n", "\n"));
 				Assert.IsFalse (jcwSources ["ConflictingFragment.java"].Contains ("2131427356", StringComparison.Ordinal));
+				Assert.Contains ("public RegisteredSiblingFragment ()\n\t{\n\t\tsuper ();", jcwSources ["RegisteredSiblingFragment.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["RegisteredSiblingFragment.java"].Contains ("2131427356", StringComparison.Ordinal));
+				Assert.Contains ("public IntermediateConflictPeer ()\n\t{\n\t\tsuper ();", jcwSources ["IntermediateConflictPeer.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public IntermediateConflictPeer (java.lang.String p0)\n\t{\n\t\tsuper (p0);", jcwSources ["IntermediateConflictPeer.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["IntermediateConflictPeer.java"].Contains ("2131427356", StringComparison.Ordinal));
+
+				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
+				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
+				var updatedSources = ScanWithCache ();
+				Assert.Contains ("super (((com.example.LibOuter.Peer) null));", updatedSources ["CrossAssemblyNullPeer.java"]);
 			} finally {
 				if (Directory.Exists (tempDir)) {
 					Directory.Delete (tempDir, recursive: true);
@@ -1093,7 +1117,64 @@ namespace Xamarin.Android.Build.Tests {
 			}
 		}
 
-		static void BuildConstructorSuperArgsFixtures (string frameworkPath, string designerPath, string userPath)
+		static void WritePeerLibFixture (string frameworkPath, string peerLibPath, bool peerLibIsMcw)
+		{
+			const Mono.Cecil.MethodAttributes CtorAttrs =
+				Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.HideBySig |
+				Mono.Cecil.MethodAttributes.SpecialName | Mono.Cecil.MethodAttributes.RTSpecialName;
+
+			using var framework = Mono.Cecil.AssemblyDefinition.ReadAssembly (frameworkPath);
+			var regType = framework.MainModule.GetType ("Android.Runtime.RegisterAttribute");
+			var regCtor1 = regType.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 1);
+			var jlo = framework.MainModule.GetType ("Java.Lang.Object");
+			var jloCtor = jlo.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 0);
+
+			using var peerLib = Mono.Cecil.AssemblyDefinition.CreateAssembly (
+				new Mono.Cecil.AssemblyNameDefinition ("PeerLib", new Version (1, 0)),
+				"PeerLib.dll", Mono.Cecil.ModuleKind.Dll);
+			var pMod = peerLib.MainModule;
+			var pRegCtor1 = pMod.ImportReference (regCtor1);
+			var pJlo = pMod.ImportReference (jlo);
+			var pJloCtor = pMod.ImportReference (jloCtor);
+
+			var libPeer = new Mono.Cecil.TypeDefinition ("PeerLib", "LibPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, pJlo);
+			var libAttr = new Mono.Cecil.CustomAttribute (pRegCtor1);
+			libAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, "com/example/LibOuter$Peer"));
+			if (peerLibIsMcw) {
+				libAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+					new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.Boolean, true)));
+			}
+			libPeer.CustomAttributes.Add (libAttr);
+			var libCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, pMod.TypeSystem.Void);
+			libCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			libCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, pJloCtor));
+			libCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			libPeer.Methods.Add (libCtor);
+			pMod.Types.Add (libPeer);
+
+			var baseWithLibPeer = new Mono.Cecil.TypeDefinition ("PeerLib", "BaseWithLibPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, pJlo);
+			var baseAttr = new Mono.Cecil.CustomAttribute (pRegCtor1);
+			baseAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, "com/example/BaseWithLibPeer"));
+			baseWithLibPeer.CustomAttributes.Add (baseAttr);
+			var baseCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, pMod.TypeSystem.Void);
+			baseCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			baseCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, pJloCtor));
+			baseCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			baseWithLibPeer.Methods.Add (baseCtor0);
+			var baseCtorPeer = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, pMod.TypeSystem.Void);
+			baseCtorPeer.Parameters.Add (new Mono.Cecil.ParameterDefinition (libPeer));
+			baseCtorPeer.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			baseCtorPeer.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, pJloCtor));
+			baseCtorPeer.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			baseWithLibPeer.Methods.Add (baseCtorPeer);
+			pMod.Types.Add (baseWithLibPeer);
+
+			peerLib.Write (peerLibPath);
+		}
+
+		static void BuildConstructorSuperArgsFixtures (string frameworkPath, string designerPath, string peerLibPath, string userPath, bool peerLibIsMcw)
 		{
 			const Mono.Cecil.MethodAttributes CtorAttrs =
 				Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.HideBySig |
@@ -1155,6 +1236,14 @@ namespace Xamarin.Android.Build.Tests {
 			charSeq.CustomAttributes.Add (csAttr);
 			fwMod.Types.Add (charSeq);
 
+			// Registered nested interface WITHOUT DoNotGenerateAcw=true (`android/app/DatePickerDialog$OnDateSetListener`).
+			var dateListener = new Mono.Cecil.TypeDefinition ("Android.App", "IOnDateSetListener",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Interface | Mono.Cecil.TypeAttributes.Abstract, null);
+			var dlAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			dlAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "android/app/DatePickerDialog$OnDateSetListener"));
+			dateListener.CustomAttributes.Add (dlAttr);
+			fwMod.Types.Add (dateListener);
+
 			var noDefaultView = new Mono.Cecil.TypeDefinition ("Android.Views", "NoDefaultView",
 				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, jlo);
 			var ndvAttr = new Mono.Cecil.CustomAttribute (regCtor1);
@@ -1179,11 +1268,18 @@ namespace Xamarin.Android.Build.Tests {
 			AddRegCtor (fragmentType, "(Ljava/lang/String;)V", fwMod.TypeSystem.String);
 			var fragCtorCsInt = AddRegCtor (fragmentType, "(Ljava/lang/CharSequence;I)V", fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
 			var fragCtorObj = AddRegCtor (fragmentType, "(Ljava/lang/Object;)V", fwMod.TypeSystem.Object);
+			var fragCtorListener = AddRegCtor (fragmentType, "(Landroid/app/DatePickerDialog$OnDateSetListener;)V", dateListener);
 			var fragCtor3 = AddRegCtor (fragmentType, "(Ljava/lang/String;Ljava/lang/String;I)V",
 				fwMod.TypeSystem.String, fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
 			fwMod.Types.Add (fragmentType);
 
 			framework.Write (frameworkPath);
+			WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw);
+
+			using var peerLibAsm = Mono.Cecil.AssemblyDefinition.ReadAssembly (peerLibPath);
+			var peerLibType = peerLibAsm.MainModule.GetType ("PeerLib.LibPeer");
+			var baseWithLibPeerType = peerLibAsm.MainModule.GetType ("PeerLib.BaseWithLibPeer");
+			var baseWithLibPeerCtor = baseWithLibPeerType.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 1);
 
 			using var designerAsm = Mono.Cecil.AssemblyDefinition.ReadAssembly (designerPath);
 			var designerResource = designerAsm.MainModule.GetType ("_Microsoft.Android.Resource.Designer.Resource");
@@ -1195,14 +1291,18 @@ namespace Xamarin.Android.Build.Tests {
 				"UserApp.dll", Mono.Cecil.ModuleKind.Dll);
 			var uMod = userAsm.MainModule;
 			var uRegCtor1 = uMod.ImportReference (regCtor1);
+			var uRegCtor3 = uMod.ImportReference (regCtor3);
 			var uFrag = uMod.ImportReference (fragmentType);
 			var uFragCtor0 = uMod.ImportReference (fragCtor0);
 			var uFragCtorInt = uMod.ImportReference (fragCtorInt);
 			var uFragCtorObj = uMod.ImportReference (fragCtorObj);
+			var uFragCtorListener = uMod.ImportReference (fragCtorListener);
 			var uFragCtorCsInt = uMod.ImportReference (fragCtorCsInt);
 			var uFragCtor3 = uMod.ImportReference (fragCtor3);
 			var uNoDefaultView = uMod.ImportReference (noDefaultView);
 			var uNdvCtor3 = uMod.ImportReference (ndvCtor3);
+			var uBaseWithLibPeer = uMod.ImportReference (baseWithLibPeerType);
+			var uBaseWithLibPeerCtor = uMod.ImportReference (baseWithLibPeerCtor);
 			var uGetMyFragment = uMod.ImportReference (getMyFragment);
 			var uGetMyStyle = uMod.ImportReference (getMyStyle);
 
@@ -1314,7 +1414,7 @@ namespace Xamarin.Android.Build.Tests {
 			nestedNullPeer.Methods.Add (nnpCtor);
 			uMod.Types.Add (nestedNullPeer);
 
-			// Intermediate managed ACW base without `()V` (`BaseNoDefaultView(string, bool)` -> `NoDefaultView(string, string, int)`).
+			// Intermediate managed ACW base without `()V` (`BaseNoDefaultView(string, bool)` -> `MiddleNoDefaultView(string, bool)` -> `DerivedNoDefaultView(string, int)`).
 			var baseNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "BaseNoDefaultView",
 				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uNoDefaultView);
 			var bndAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
@@ -1332,8 +1432,24 @@ namespace Xamarin.Android.Build.Tests {
 			baseNoDefaultView.Methods.Add (bndCtor);
 			uMod.Types.Add (baseNoDefaultView);
 
-			var derivedNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "DerivedNoDefaultView",
+			var middleNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "MiddleNoDefaultView",
 				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, baseNoDefaultView);
+			var mndAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			mndAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/MiddleNoDefaultView"));
+			middleNoDefaultView.CustomAttributes.Add (mndAttr);
+			var mndCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			mndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			mndCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			mndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			mndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			mndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_2));
+			mndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, bndCtor));
+			mndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			middleNoDefaultView.Methods.Add (mndCtor);
+			uMod.Types.Add (middleNoDefaultView);
+
+			var derivedNoDefaultView = new Mono.Cecil.TypeDefinition ("Example", "DerivedNoDefaultView",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, middleNoDefaultView);
 			var dndAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
 			dndAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/DerivedNoDefaultView"));
 			derivedNoDefaultView.CustomAttributes.Add (dndAttr);
@@ -1343,10 +1459,126 @@ namespace Xamarin.Android.Build.Tests {
 			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
 			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
 			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_1));
-			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, bndCtor));
+			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, mndCtor));
 			dndCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			derivedNoDefaultView.Methods.Add (dndCtor);
 			uMod.Types.Add (derivedNoDefaultView);
+
+			// Computed nested peer (`Outer` registered as `com/example/Outer$Peer`, `Inner` unannotated -> `com/example/Outer$Peer_Inner`).
+			var outerPeer = AddPeerType ("Outer$Peer");
+			var computedInner = new Mono.Cecil.TypeDefinition ("", "Inner",
+				Mono.Cecil.TypeAttributes.NestedPublic | Mono.Cecil.TypeAttributes.Class, uFrag);
+			var ciCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			ciCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			ciCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			ciCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			computedInner.Methods.Add (ciCtor0);
+			outerPeer.NestedTypes.Add (computedInner);
+
+			var computedNestedBase = AddPeerType ("ComputedNestedBase");
+			var cnbCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			cnbCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (computedInner));
+			cnbCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cnbCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			cnbCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			computedNestedBase.Methods.Add (cnbCtor);
+
+			var computedNestedNullPeer = new Mono.Cecil.TypeDefinition ("Example", "ComputedNestedNullPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, computedNestedBase);
+			var cnnAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			cnnAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ComputedNestedNullPeer"));
+			computedNestedNullPeer.CustomAttributes.Add (cnnAttr);
+			var cnnCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			cnnCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cnnCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			cnnCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, cnbCtor));
+			cnnCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			computedNestedNullPeer.Methods.Add (cnnCtor);
+			uMod.Types.Add (computedNestedNullPeer);
+
+			// Registered nested interface (`android/app/DatePickerDialog$OnDateSetListener`) uses Java nested source name `.OnDateSetListener`.
+			var ifaceNullCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			ifaceNullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			ifaceNullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			ifaceNullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorListener));
+			ifaceNullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			AddPeerType ("NestedInterfaceNullPeer").Methods.Add (ifaceNullCtor);
+
+			// Cross-assembly peer reference (`PeerLib.LibPeer`) invalidates `UserApp` in `JavaPeerScanCache` via `TryResolveType`.
+			var crossNullPeer = new Mono.Cecil.TypeDefinition ("Example", "CrossAssemblyNullPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uBaseWithLibPeer);
+			var crossAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			crossAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/CrossAssemblyNullPeer"));
+			crossNullPeer.CustomAttributes.Add (crossAttr);
+			var crossCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			crossCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			crossCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			crossCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uBaseWithLibPeerCtor));
+			crossCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			crossNullPeer.Methods.Add (crossCtor);
+			uMod.Types.Add (crossNullPeer);
+
+			// Registered sibling constructor calling `base()` protects `()V` wrapper from being rewritten.
+			var regSiblingFrag = AddPeerType ("RegisteredSiblingFragment");
+			var rsCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			rsCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			rsCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 0x7f0b001c));
+			rsCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			rsCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			regSiblingFrag.Methods.Add (rsCtor0);
+
+			var rsCtorReg = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			rsCtorReg.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			var rsRegAttr = new Mono.Cecil.CustomAttribute (uRegCtor3);
+			rsRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, ".ctor"));
+			rsRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "(Ljava/lang/String;)V"));
+			rsRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, ""));
+			rsCtorReg.CustomAttributes.Add (rsRegAttr);
+			rsCtorReg.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			rsCtorReg.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			rsCtorReg.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			regSiblingFrag.Methods.Add (rsCtorReg);
+
+			// Intermediate ACW constructor reaching bound `()V` protects `()V` wrapper from being rewritten.
+			var interBase = AddPeerType ("IntermediateBase");
+			var ibCtorInt = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			ibCtorInt.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+			ibCtorInt.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			ibCtorInt.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			ibCtorInt.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			ibCtorInt.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			interBase.Methods.Add (ibCtorInt);
+
+			const Mono.Cecil.MethodAttributes ProtectedCtorAttrs =
+				Mono.Cecil.MethodAttributes.Family | Mono.Cecil.MethodAttributes.HideBySig |
+				Mono.Cecil.MethodAttributes.SpecialName | Mono.Cecil.MethodAttributes.RTSpecialName;
+			var ibCtorStr = new Mono.Cecil.MethodDefinition (".ctor", ProtectedCtorAttrs, uMod.TypeSystem.Void);
+			ibCtorStr.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			ibCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			ibCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			ibCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			interBase.Methods.Add (ibCtorStr);
+
+			var interConflict = new Mono.Cecil.TypeDefinition ("Example", "IntermediateConflictPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, interBase);
+			var icAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			icAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/IntermediateConflictPeer"));
+			interConflict.CustomAttributes.Add (icAttr);
+			var icCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			icCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			icCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 0x7f0b001c));
+			icCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, ibCtorInt));
+			icCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			interConflict.Methods.Add (icCtor0);
+
+			var icCtorStr = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			icCtorStr.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			icCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			icCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			icCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, ibCtorStr));
+			icCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			interConflict.Methods.Add (icCtorStr);
+			uMod.Types.Add (interConflict);
 
 			var conflictFrag = AddPeerType ("ConflictingFragment");
 			var conflictCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);

@@ -102,7 +102,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			if (isExportWithoutSuperArgs ||
 			    ParametersMatch (targetCtor, ctorSymbol) ||
 			    !IsJavaVisibleBaseConstructor (targetCtor) ||
-			    HasConflictingSiblingConstructor (classSymbol, ctorSymbol, initializers)) {
+			    HasConflictingSiblingConstructor (classSymbol, ctorSymbol, initializers, context.CancellationToken)) {
 				context.ReportDiagnostic (Diagnostic.Create (Rule, location, classSymbol.Name));
 				continue;
 			}
@@ -267,7 +267,8 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 	static bool HasConflictingSiblingConstructor (
 		INamedTypeSymbol classSymbol,
 		IMethodSymbol analyzedCtor,
-		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers)
+		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
+		System.Threading.CancellationToken contextCancellationToken)
 	{
 		foreach (var kvp in initializers) {
 			var sibling = kvp.Key;
@@ -283,7 +284,39 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 
-			if (ParametersMatch (target, analyzedCtor)) {
+			if (ParametersMatch (target, analyzedCtor) ||
+			    ReachesParameterlessBaseConstructorInSource (target, analyzedCtor.Parameters.Length, contextCancellationToken)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	static bool ReachesParameterlessBaseConstructorInSource (IMethodSymbol targetCtor, int analyzedParamCount, System.Threading.CancellationToken cancellationToken)
+	{
+		if (analyzedParamCount != 0 ||
+		    targetCtor.ContainingType is null ||
+		    DoesNotGenerateAcw (targetCtor.ContainingType)) {
+			return false;
+		}
+
+		foreach (var syntaxRef in targetCtor.DeclaringSyntaxReferences) {
+			var syntax = syntaxRef.GetSyntax (cancellationToken);
+			if (syntax is ConstructorDeclarationSyntax ctorSyntax) {
+				if (ctorSyntax.Initializer is null) {
+					return true;
+				}
+				if (ctorSyntax.Initializer.ThisOrBaseKeyword.IsKind (Microsoft.CodeAnalysis.CSharp.SyntaxKind.BaseKeyword) &&
+				    ctorSyntax.Initializer.ArgumentList.Arguments.Count == 0) {
+					return true;
+				}
+			} else if (syntax is ClassDeclarationSyntax { BaseList: { } baseList }) {
+				foreach (var baseType in baseList.Types) {
+					if (baseType is PrimaryConstructorBaseTypeSyntax primaryBase) {
+						return primaryBase.ArgumentList.Arguments.Count == 0;
+					}
+				}
 				return true;
 			}
 		}

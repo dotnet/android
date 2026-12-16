@@ -66,6 +66,18 @@ public class DNAA0003Tests
 
 			class BadUnregisteredBindingHelperFragment() : Fragment{|#8:("my_fragment")|} {}
 
+			class IntermediateFragmentBase : Fragment
+			{
+				public IntermediateFragmentBase(int layoutId) : base(layoutId) {}
+				protected IntermediateFragmentBase(string tag) : base() {}
+			}
+
+			class BadIntermediateConflictFragment : IntermediateFragmentBase
+			{
+				public BadIntermediateConflictFragment() : base{|#9:(AppResource.Layout.my_fragment)|} {}
+				public BadIntermediateConflictFragment(string tag) : base(tag) {}
+			}
+
 			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
 			{
 				public GoodAppFragment(string tag) : this() {}
@@ -204,6 +216,7 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (6).WithArguments ("BadExportedFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (7).WithArguments ("BadExportedNarrowingFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (8).WithArguments ("BadUnregisteredBindingHelperFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (9).WithArguments ("BadIntermediateConflictFragment"),
 			},
 		};
 		await test.RunAsync (CancellationToken.None);

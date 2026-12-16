@@ -18,6 +18,10 @@ public sealed partial class JavaPeerScanner
 
 	enum RawArgKind { Int32, Int64, Null, String, Param }
 	readonly record struct RawArg (RawArgKind Kind, long Value = 0, string? Text = null);
+	readonly record struct MatchedBaseConstructor (
+		string EmittedJniSignature,
+		string? ReachedBoundJniSignature,
+		IReadOnlyList<TypeRefData> TargetParameterTypes);
 
 	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArguments (
 		TypeDefinition typeDef,
@@ -58,12 +62,11 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
+			string? ownJniSignature = BuildJniCtorSignature (sig);
 			bool hasRegistration = TryGetMethodRegisterInfo (methodDef, index, out var registerInfo, out var exportInfo);
-			if (hasRegistration && exportInfo is null) {
-				if (registerInfo?.Signature is string explicitSig) {
-					directlyUsedBaseSignatures.Add (explicitSig);
-				}
-				continue;
+			string? effectiveOwnJniSig = (hasRegistration && exportInfo is null ? registerInfo?.Signature : null) ?? ownJniSignature;
+			if (hasRegistration && exportInfo is null && registerInfo?.Signature is string explicitSig) {
+				directlyUsedBaseSignatures.Add (explicitSig);
 			}
 
 			var body = index.TryGetMethodBody (methodDef);
@@ -80,7 +83,7 @@ public sealed partial class JavaPeerScanner
 				    baseRegisteredCtors,
 				    scratchArgs,
 				    depth,
-				    out var targetBaseJniSignature,
+				    out var matchedBaseCtor,
 				    out var capturedArgs,
 				    out bool isSelfChain)) {
 				hasUnresolvedBaseCall = true;
@@ -91,11 +94,15 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (targetBaseJniSignature is not null) {
-				directlyUsedBaseSignatures.Add (targetBaseJniSignature);
+			if (matchedBaseCtor.ReachedBoundJniSignature is string reachedBoundSig) {
+				if (!string.Equals (effectiveOwnJniSig, reachedBoundSig, StringComparison.Ordinal)) {
+					directlyUsedBaseSignatures.Add (reachedBoundSig);
+				}
+			} else {
+				hasUnresolvedBaseCall = true;
 			}
 
-			if (hasRegistration || capturedArgs is null || targetBaseJniSignature is null) {
+			if (hasRegistration || capturedArgs is null || matchedBaseCtor.EmittedJniSignature.Length == 0) {
 				continue;
 			}
 
@@ -106,16 +113,17 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (BuildJniCtorSignature (sig) is not string ownJniSignature ||
+			if (ownJniSignature is null ||
 			    (!isPublic && !availableBaseSignatures.Contains (ownJniSignature))) {
 				continue;
 			}
 
 			var ownJniParams = JniSignatureHelper.ParseParameters (ownJniSignature);
-			var targetBaseJniParams = JniSignatureHelper.ParseParameters (targetBaseJniSignature);
+			var targetBaseJniParams = JniSignatureHelper.ParseParameters (matchedBaseCtor.EmittedJniSignature);
 			if (capturedArgs.Length != targetBaseJniParams.Count ||
-			    !TryFormatCapturedArguments (capturedArgs, ownJniParams, targetBaseJniParams, out var superArgs, out bool isIdentity) ||
-			    (targetBaseJniSignature == ownJniSignature && isIdentity)) {
+			    matchedBaseCtor.TargetParameterTypes.Count != targetBaseJniParams.Count ||
+			    (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) ||
+			    !TryFormatCapturedArguments (capturedArgs, ownJniParams, targetBaseJniParams, matchedBaseCtor.TargetParameterTypes, out var superArgs)) {
 				continue;
 			}
 
@@ -139,11 +147,11 @@ public sealed partial class JavaPeerScanner
 		List<BaseCtorInfo> baseRegisteredCtors,
 		List<RawArg> scratchArgs,
 		int depth,
-		out string? baseJniSignature,
+		out MatchedBaseConstructor matchedBaseCtor,
 		out RawArg []? capturedArgs,
 		out bool isSelfChain)
 	{
-		baseJniSignature = null;
+		matchedBaseCtor = default;
 		capturedArgs = null;
 		isSelfChain = false;
 		scratchArgs.Clear ();
@@ -417,9 +425,9 @@ public sealed partial class JavaPeerScanner
 					availableBaseSignatures,
 					baseRegisteredCtors,
 					depth,
-					out var matchedSig)) {
+					out var matched)) {
 					baseCallCount++;
-					baseJniSignature = matchedSig;
+					matchedBaseCtor = matched;
 					capturedArgs = collecting && !pendingFieldLoadThis ? scratchArgs.ToArray () : null;
 					ResetCollecting ();
 				} else if (collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
@@ -442,8 +450,8 @@ public sealed partial class JavaPeerScanner
 			return true;
 		}
 
-		if (baseCallCount != 1 || baseJniSignature is null) {
-			baseJniSignature = null;
+		if (baseCallCount != 1 || matchedBaseCtor.EmittedJniSignature.Length == 0) {
+			matchedBaseCtor = default;
 			capturedArgs = null;
 			return false;
 		}
@@ -477,31 +485,10 @@ public sealed partial class JavaPeerScanner
 		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		int depth,
-		[NotNullWhen (true)] out string? baseJniSignature)
+		out MatchedBaseConstructor matched)
 	{
-		baseJniSignature = null;
-		MethodSignature<TypeRefData> callSig;
-		TypeRefData? callParentRef = null;
-
-		if (callHandle.Kind == HandleKind.MemberReference) {
-			var memberRef = callerIndex.Reader.GetMemberReference ((MemberReferenceHandle) callHandle);
-			if (!callerIndex.Reader.StringComparer.Equals (memberRef.Name, ".ctor")) {
-				return false;
-			}
-			callParentRef = ResolveEntityHandle (memberRef.Parent, callerIndex);
-			if (callParentRef is null || callParentRef.ManagedTypeName != baseTypeRef.ManagedTypeName) {
-				return false;
-			}
-			callSig = memberRef.DecodeMethodSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
-		} else if (callHandle.Kind == HandleKind.MethodDefinition) {
-			var methodDef = callerIndex.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
-			if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
-			    !callerIndex.Reader.StringComparer.Equals (methodDef.Name, ".ctor") ||
-			    callerIndex.GetTypeRef (methodDef.GetDeclaringType (), rawTypeKind: 0).ManagedTypeName != baseTypeRef.ManagedTypeName) {
-				return false;
-			}
-			callSig = methodDef.DecodeSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
-		} else {
+		matched = default;
+		if (!TryDecodeConstructorCall (callHandle, callerIndex, baseTypeRef.ManagedTypeName, out var callSig, out var callParentRef)) {
 			return false;
 		}
 
@@ -513,7 +500,13 @@ public sealed partial class JavaPeerScanner
 
 			var baseSig = baseCtor.Method.DecodeSignature (baseCtor.Index.TypeRefSignatureProvider, baseCtor.Index);
 			if (ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
-				baseJniSignature = registeredSig;
+				string? reachedBoundSig = baseDoNotGenerateAcw
+					? registeredSig
+					: (TryResolveReachedBoundSignature (baseTypeDef, baseCtor.Method, baseIndex, baseTypeRef, depth + 1, out var resolved) ? resolved : null);
+				matched = new MatchedBaseConstructor (
+					registeredSig,
+					reachedBoundSig,
+					SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef));
 				return true;
 			}
 		}
@@ -529,18 +522,15 @@ public sealed partial class JavaPeerScanner
 				if (!ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
 					continue;
 				}
+
+				var substitutedParams = SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef);
 				var sb = new StringBuilder ("(");
-				bool valid = true;
-				foreach (var p in baseSig.ParameterTypes) {
-					var desc = TryGetConstructorJniDescriptor (SubstituteGenericArguments (p, baseTypeRef));
+				foreach (var p in substitutedParams) {
+					var desc = TryGetConstructorJniDescriptor (p);
 					if (desc is null) {
-						valid = false;
-						break;
+						return false;
 					}
 					sb.Append (desc);
-				}
-				if (!valid) {
-					return false;
 				}
 				sb.Append (")V");
 				string candidateSig = sb.ToString ();
@@ -550,10 +540,183 @@ public sealed partial class JavaPeerScanner
 				if (availableBaseSignatures.Contains (candidateSig) ||
 				    ((isPublicBaseCtor || isFamilyBaseCtor) && availableBaseSignatures.Contains ("()V")) ||
 				    (isPublicBaseCtor && HasSynthesizedConstructorOnBase (baseTypeDef, baseMethodHandle, baseIndex, depth + 1))) {
-					baseJniSignature = candidateSig;
+					string? reachedBoundSig = TryResolveReachedBoundSignature (baseTypeDef, baseMethodDef, baseIndex, baseTypeRef, depth + 1, out var resolved)
+						? resolved
+						: null;
+					matched = new MatchedBaseConstructor (candidateSig, reachedBoundSig, substitutedParams);
 					return true;
 				}
 				return false;
+			}
+		}
+
+		return false;
+	}
+
+	bool TryDecodeConstructorCall (
+		EntityHandle callHandle,
+		AssemblyIndex callerIndex,
+		string expectedTypeName,
+		out MethodSignature<TypeRefData> callSig,
+		out TypeRefData? callParentRef)
+	{
+		callSig = default;
+		callParentRef = null;
+
+		if (callHandle.Kind == HandleKind.MemberReference) {
+			var memberRef = callerIndex.Reader.GetMemberReference ((MemberReferenceHandle) callHandle);
+			if (!callerIndex.Reader.StringComparer.Equals (memberRef.Name, ".ctor")) {
+				return false;
+			}
+			callParentRef = ResolveEntityHandle (memberRef.Parent, callerIndex);
+			if (callParentRef is null || callParentRef.ManagedTypeName != expectedTypeName) {
+				return false;
+			}
+			callSig = memberRef.DecodeMethodSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
+			return true;
+		}
+
+		if (callHandle.Kind == HandleKind.MethodDefinition) {
+			var methodDef = callerIndex.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
+			if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
+			    !callerIndex.Reader.StringComparer.Equals (methodDef.Name, ".ctor") ||
+			    callerIndex.GetTypeRef (methodDef.GetDeclaringType (), rawTypeKind: 0).ManagedTypeName != expectedTypeName) {
+				return false;
+			}
+			callSig = methodDef.DecodeSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
+			return true;
+		}
+
+		return false;
+	}
+
+	static IReadOnlyList<TypeRefData> SubstituteParameterTypes (IReadOnlyList<TypeRefData> parameterTypes, TypeRefData typeContext)
+	{
+		if (parameterTypes.Count == 0) {
+			return [];
+		}
+		var substituted = new TypeRefData [parameterTypes.Count];
+		for (int i = 0; i < parameterTypes.Count; i++) {
+			substituted [i] = SubstituteGenericArguments (parameterTypes [i], typeContext);
+		}
+		return substituted;
+	}
+
+	bool TryResolveReachedBoundSignature (
+		TypeDefinition currentTypeDef,
+		MethodDefinition currentMethodDef,
+		AssemblyIndex currentIndex,
+		TypeRefData currentTypeRef,
+		int depth,
+		[NotNullWhen (true)] out string? reachedBoundSignature)
+	{
+		reachedBoundSignature = null;
+		if (depth > MaxBaseSynthesisDepth) {
+			return false;
+		}
+
+		var body = currentIndex.TryGetMethodBody (currentMethodDef);
+		if (body is null ||
+		    !TryResolveBaseType (currentTypeDef, currentIndex, currentTypeRef, out var nextBaseDef, out var nextBaseHandle, out var nextBaseIndex, out _, out _, out var nextBaseRef)) {
+			return false;
+		}
+
+		bool nextBaseDoNotGenerateAcw = nextBaseIndex.RegisterInfoByType.TryGetValue (nextBaseHandle, out var nextReg) && nextReg.DoNotGenerateAcw;
+
+		MethodDefinition selfTargetDef = default;
+		MethodDefinition baseTargetDef = default;
+		string? directRegisteredSig = null;
+		bool baseTargetIsActivation = false;
+		int selfCallCount = 0;
+		int baseCallCount = 0;
+
+		var reader = body.GetILReader ();
+		while (reader.RemainingBytes > 0) {
+			byte b1 = reader.ReadByte ();
+			ILOpCode op;
+			if (b1 == 0xFE) {
+				if (reader.RemainingBytes < 1) {
+					return false;
+				}
+				op = (ILOpCode) (0xFE00 | reader.ReadByte ());
+			} else {
+				op = (ILOpCode) b1;
+			}
+
+			if (op == ILOpCode.Call) {
+				if (reader.RemainingBytes < 4) {
+					return false;
+				}
+				var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
+				if (TryFindMatchingConstructorOnType (callHandle, currentIndex, currentTypeDef, currentIndex, currentTypeRef, out var matchedSelf)) {
+					selfCallCount++;
+					selfTargetDef = matchedSelf;
+				} else if (TryFindMatchingConstructorOnType (callHandle, currentIndex, nextBaseDef, nextBaseIndex, nextBaseRef, out var matchedBase)) {
+					baseCallCount++;
+					baseTargetDef = matchedBase;
+					var matchedBaseSig = matchedBase.DecodeSignature (nextBaseIndex.TypeRefSignatureProvider, nextBaseIndex);
+					baseTargetIsActivation = IsActivationConstructor (matchedBaseSig.ParameterTypes);
+					directRegisteredSig = TryGetMethodRegisterInfo (matchedBase, nextBaseIndex, out var regInfo, out var expInfo) && expInfo is null
+						? regInfo?.Signature
+						: null;
+				}
+				continue;
+			}
+
+			if (!TrySkipOperand (op, ref reader)) {
+				return false;
+			}
+		}
+
+		if (selfCallCount == 1 && baseCallCount == 0) {
+			return TryResolveReachedBoundSignature (currentTypeDef, selfTargetDef, currentIndex, currentTypeRef, depth + 1, out reachedBoundSignature);
+		}
+
+		if (baseCallCount == 1 && selfCallCount == 0) {
+			if (baseTargetIsActivation) {
+				if (TryGetMethodRegisterInfo (currentMethodDef, currentIndex, out var ownReg, out var ownExp) &&
+				    ownExp is null &&
+				    ownReg?.Signature is string ownRegSig) {
+					reachedBoundSignature = ownRegSig;
+					return true;
+				}
+				return false;
+			}
+
+			if (nextBaseDoNotGenerateAcw && directRegisteredSig is not null) {
+				reachedBoundSignature = directRegisteredSig;
+				return true;
+			}
+
+			return TryResolveReachedBoundSignature (nextBaseDef, baseTargetDef, nextBaseIndex, nextBaseRef, depth + 1, out reachedBoundSignature);
+		}
+
+		return false;
+	}
+
+	bool TryFindMatchingConstructorOnType (
+		EntityHandle callHandle,
+		AssemblyIndex callerIndex,
+		TypeDefinition targetTypeDef,
+		AssemblyIndex targetIndex,
+		TypeRefData targetTypeRef,
+		out MethodDefinition matchedMethodDef)
+	{
+		matchedMethodDef = default;
+		if (!TryDecodeConstructorCall (callHandle, callerIndex, targetTypeRef.ManagedTypeName, out var callSig, out var callParentRef)) {
+			return false;
+		}
+
+		foreach (var methodHandle in targetTypeDef.GetMethods ()) {
+			var methodDef = targetIndex.Reader.GetMethodDefinition (methodHandle);
+			if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
+			    !targetIndex.Reader.StringComparer.Equals (methodDef.Name, ".ctor")) {
+				continue;
+			}
+			var methodSig = methodDef.DecodeSignature (targetIndex.TypeRefSignatureProvider, targetIndex);
+			if (ParametersMatch (methodSig.ParameterTypes, targetTypeRef, callSig.ParameterTypes, callParentRef)) {
+				matchedMethodDef = methodDef;
+				return true;
 			}
 		}
 
@@ -596,11 +759,10 @@ public sealed partial class JavaPeerScanner
 		RawArg [] capturedArgs,
 		IReadOnlyList<JniParameterInfo> ownJniParams,
 		IReadOnlyList<JniParameterInfo> targetBaseJniParams,
-		[NotNullWhen (true)] out string? superArgumentsString,
-		out bool isIdentityForwarding)
+		IReadOnlyList<TypeRefData> targetBaseManagedParamTypes,
+		[NotNullWhen (true)] out string? superArgumentsString)
 	{
 		superArgumentsString = null;
-		isIdentityForwarding = capturedArgs.Length == ownJniParams.Count;
 		if (capturedArgs.Length == 0) {
 			superArgumentsString = "";
 			return true;
@@ -610,12 +772,7 @@ public sealed partial class JavaPeerScanner
 		for (int i = 0; i < capturedArgs.Length; i++) {
 			var arg = capturedArgs [i];
 			string targetJni = targetBaseJniParams [i].JniType;
-			if (arg.Kind != RawArgKind.Param ||
-			    arg.Value < 0 ||
-			    arg.Value >= ownJniParams.Count ||
-			    ownJniParams [(int) arg.Value].JniType != targetJni) {
-				isIdentityForwarding = false;
-			}
+			var targetManagedParamType = targetBaseManagedParamTypes [i];
 
 			string? formatted = arg.Kind switch {
 				RawArgKind.Int32 => targetJni switch {
@@ -626,14 +783,14 @@ public sealed partial class JavaPeerScanner
 				},
 				RawArgKind.Int64 => targetJni == "J" ? $"{arg.Value.ToString (CultureInfo.InvariantCulture)}L" : null,
 				RawArgKind.Null => targetJni.Length > 0 && targetJni [0] is 'L' or '['
-					? $"(({FormatJavaCastType (targetJni)}) null)"
+					? $"(({FormatJavaCastType (targetJni, targetManagedParamType)}) null)"
 					: null,
 				RawArgKind.String => arg.Text is null ? null : targetJni switch {
 					"Ljava/lang/String;" => EscapeJavaString (arg.Text),
-					"Ljava/lang/CharSequence;" or "Ljava/lang/Object;" => $"(({FormatJavaCastType (targetJni)}) {EscapeJavaString (arg.Text)})",
+					"Ljava/lang/CharSequence;" or "Ljava/lang/Object;" => $"(({FormatJavaCastType (targetJni, targetManagedParamType)}) {EscapeJavaString (arg.Text)})",
 					_ => null,
 				},
-				RawArgKind.Param => FormatParameterArgument ((int) arg.Value, ownJniParams, targetJni),
+				RawArgKind.Param => FormatParameterArgument ((int) arg.Value, ownJniParams, targetJni, targetManagedParamType),
 				_ => null,
 			};
 			if (formatted is null) {
@@ -646,7 +803,7 @@ public sealed partial class JavaPeerScanner
 		return true;
 	}
 
-	string? FormatParameterArgument (int paramIndex, IReadOnlyList<JniParameterInfo> ownJniParams, string targetJni)
+	string? FormatParameterArgument (int paramIndex, IReadOnlyList<JniParameterInfo> ownJniParams, string targetJni, TypeRefData targetManagedParamType)
 	{
 		if (paramIndex < 0 || paramIndex >= ownJniParams.Count) {
 			return null;
@@ -656,56 +813,50 @@ public sealed partial class JavaPeerScanner
 			return $"p{paramIndex}";
 		}
 		if (ownJni == "Ljava/lang/String;" && targetJni is "Ljava/lang/CharSequence;" or "Ljava/lang/Object;") {
-			return $"(({FormatJavaCastType (targetJni)}) p{paramIndex})";
+			return $"(({FormatJavaCastType (targetJni, targetManagedParamType)}) p{paramIndex})";
 		}
 		return null;
 	}
 
-	string FormatJavaCastType (string jniType)
+	string FormatJavaCastType (string jniType, TypeRefData targetManagedParamType) =>
+		JniSignatureHelper.JniTypeToJava (jniType, isGeneratedPeer: IsGeneratedPeerForCast (jniType, targetManagedParamType));
+
+	bool IsGeneratedPeerForCast (string jniType, TypeRefData targetManagedParamType)
 	{
-		int arrayDepth = 0;
-		while (arrayDepth < jniType.Length && jniType [arrayDepth] == '[') {
-			arrayDepth++;
+		int rank = 0;
+		while (rank < jniType.Length && jniType [rank] == '[') {
+			rank++;
+		}
+		if (jniType.Length - rank < 3 || jniType [rank] != 'L' || jniType [^1] != ';') {
+			return false;
 		}
 
-		string elementJni = jniType.Substring (arrayDepth);
-		string elementJava;
-		if (elementJni.Length >= 3 && elementJni [0] == 'L' && elementJni [elementJni.Length - 1] == ';') {
-			string internalName = elementJni.Substring (1, elementJni.Length - 2);
-			elementJava = IsGeneratedPeerJniName (internalName)
-				? JniSignatureHelper.JniNameToJavaBinaryName (internalName)
-				: JniSignatureHelper.JniNameToJavaName (internalName);
-		} else {
-			elementJava = JniSignatureHelper.JniTypeToJava (elementJni);
+		string elementTypeName = targetManagedParamType.ManagedTypeName;
+		while (elementTypeName.EndsWith ("[]", StringComparison.Ordinal)) {
+			elementTypeName = elementTypeName.Substring (0, elementTypeName.Length - 2);
 		}
 
-		if (arrayDepth == 0) {
-			return elementJava;
+		if (!TryResolveType (elementTypeName, targetManagedParamType.AssemblyName, out var handle, out var index) ||
+		    !IsGeneratedPeerClass (handle, index)) {
+			return false;
 		}
 
-		var sb = new StringBuilder (elementJava.Length + arrayDepth * 2);
-		sb.Append (elementJava);
-		for (int i = 0; i < arrayDepth; i++) {
-			sb.Append ("[]");
-		}
-		return sb.ToString ();
+		return GetJniObjectDescriptor (handle, index) == jniType.Substring (rank);
 	}
 
-	bool IsGeneratedPeerJniName (string jniName)
+	bool IsGeneratedPeerClass (TypeDefinitionHandle handle, AssemblyIndex index)
 	{
-		foreach (var candidateIndex in assemblyCache.Values) {
-			foreach (var kvp in candidateIndex.RegisterInfoByType) {
-				if (kvp.Value.JniName == jniName) {
-					return !kvp.Value.DoNotGenerateAcw;
-				}
-			}
-			foreach (var kvp in candidateIndex.AttributesByType) {
-				if (kvp.Value.JniName == jniName) {
-					return true;
-				}
-			}
+		var typeDef = index.Reader.GetTypeDefinition (handle);
+		if ((typeDef.Attributes & TypeAttributes.Interface) != 0) {
+			return false;
 		}
-		return jniName.StartsWith ("crc64", StringComparison.OrdinalIgnoreCase);
+		if (index.RegisterInfoByType.TryGetValue (handle, out var registerInfo) && !string.IsNullOrEmpty (registerInfo.JniName)) {
+			return !registerInfo.IsArrayType && !registerInfo.DoNotGenerateAcw;
+		}
+		if (index.AttributesByType.TryGetValue (handle, out var attrInfo) && attrInfo.JniName is not null) {
+			return true;
+		}
+		return ExtendsJavaPeer (handle, typeDef, index);
 	}
 
 	bool TryResolveResourceDesignerGetter (EntityHandle callHandle, AssemblyIndex callerIndex, out int resourceId)
