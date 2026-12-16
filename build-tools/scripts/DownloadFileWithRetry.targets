@@ -100,8 +100,8 @@
     <_DownloadStamp Condition=" '$(_DownloadSha256)' == '' ">$(_DownloadPath).stamp</_DownloadStamp>
   </PropertyGroup>
 
-  <!-- Prepare supplies the tasks to OpenJDK and the non-SDK inventory project. Regular builds
-       share a project reference so parallel download projects do not build the same tasks twice. -->
+  <!-- Prepare supplies the tasks to OpenJDK and the non-SDK inventory project. Regular builds use
+       the shared project reference; direct download-target invocations build only BootstrapTasks. -->
   <ItemGroup Condition=" '$(UsingMicrosoftNoTargetsSdk)' == 'true' and '$(_AndroidBootstrapTasksBuilt)' != 'true' ">
     <ProjectReference
         Include="$(MSBuildThisFileDirectory)..\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj"
@@ -113,8 +113,15 @@
 
   <Target Name="_AndroidResolveDownloadBuildTools"
       Condition=" '$(UsingMicrosoftNoTargetsSdk)' == 'true' and '$(_AndroidBootstrapTasksBuilt)' != 'true' "
-      DependsOnTargets="ResolveProjectReferences"
-  />
+  >
+    <MSBuild
+        Projects="$(MSBuildThisFileDirectory)..\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj"
+        Targets="Build"
+        Properties="Configuration=$(Configuration)"
+        RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained"
+        BuildInParallel="false"
+    />
+  </Target>
 
   <Target Name="DownloadOneFileWithRetry"
       DependsOnTargets="_PrepareDownloadOneFileWithRetry"
