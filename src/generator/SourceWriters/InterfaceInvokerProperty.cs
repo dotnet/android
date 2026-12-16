@@ -14,7 +14,7 @@ namespace generator.SourceWriters
 		readonly MethodCallback setter_callback;
 		readonly CodeGenerationOptions opt;
 
-		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt, string explicitInterfaceImplementation = null, string forwardGetter = null)
+		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt, string explicitInterfaceImplementation = null)
 		{
 			this.opt = opt;
 
@@ -35,20 +35,17 @@ namespace generator.SourceWriters
 
 			if (property.Getter != null) {
 				HasGet = true;
-				if (forwardGetter is null)
-					getter_callback = new MethodCallback (iface, property.Getter, opt, property.AdjustedName, false, iface.FullName + "Invoker");
+				if (string.IsNullOrEmpty (explicitInterfaceImplementation))
+					getter_callback = new MethodCallback (iface, property.Getter, opt, property.AdjustedName, false, iface.FullName + "Invoker", GetDispatchInterface (iface, property.Getter));
 			}
 
 			if (property.Setter != null) {
 				HasSet = true;
-				setter_callback = new MethodCallback (iface, property.Setter, opt, property.AdjustedName, false, iface.FullName + "Invoker");
+				setter_callback = new MethodCallback (iface, property.Setter, opt, property.AdjustedName, false, iface.FullName + "Invoker", GetDispatchInterface (iface, property.Setter));
 			}
 
 			if (HasGet) {
-				if (forwardGetter is not null)
-					GetBody.Add ($"return {forwardGetter};");
-				else
-					SourceWriterExtensions.AddMethodBody (GetBody, property.Getter, opt, $"_members_{property.Getter.DeclaringType.JavaFullNameId}");
+				SourceWriterExtensions.AddMethodBody (GetBody, property.Getter, opt, $"_members_{property.Getter.DeclaringType.JavaFullNameId}");
 			}
 			if (HasSet) {
 				var pname = property.Setter.Parameters [0].Name;
@@ -56,6 +53,17 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.AddMethodBody (SetBody, property.Setter, opt, $"_members_{property.Setter.DeclaringType.JavaFullNameId}");
 				property.Setter.Parameters [0].Name = pname;
 			}
+		}
+
+		string GetDispatchInterface (InterfaceGen invokerInterface, Method method)
+		{
+			if (!string.IsNullOrEmpty (ExplicitInterfaceImplementation))
+				return ExplicitInterfaceImplementation;
+
+			if (method.DeclaringType is InterfaceGen iface && iface.RawVisibility == "public" && iface.FullName != invokerInterface.FullName)
+				return opt.GetOutputName (iface.FullName);
+
+			return null;
 		}
 
 		public override void Write (CodeWriter writer)

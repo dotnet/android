@@ -62,7 +62,20 @@ namespace generator.SourceWriters
 
 			foreach (var i in iface.GetAllDerivedInterfaces ()) {
 				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, opt);
-				AddMethodInvokers (iface, i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !iface.IsCovariantMethod (m) && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))), members, skipInvokers, opt);
+				var inheritedMethods = i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))).ToList ();
+				AddMethodInvokers (iface, inheritedMethods.Where (m => !iface.IsCovariantMethod (m)), members, skipInvokers, opt);
+				if (i.RawVisibility == "public") {
+					foreach (var method in inheritedMethods.Where (iface.IsCovariantMethod)) {
+						if (skipInvokers.Contains (method.GetSkipInvokerSignature ()))
+							continue;
+
+						var implementation = iface.Methods.FirstOrDefault (m => m.Name == method.Name && ParameterList.Equals (m.Parameters, method.Parameters));
+						if (implementation is null || opt.GetTypeReferenceName (implementation.RetVal) == opt.GetTypeReferenceName (method.RetVal))
+							continue;
+
+						Methods.Add (new InterfaceInvokerMethod (iface, method, opt, opt.GetOutputName (i.FullName)));
+					}
+				}
 				AddCharSequenceEnumerators (i);
 			}
 		}
@@ -91,7 +104,7 @@ namespace generator.SourceWriters
 					if (propertyIface.RawVisibility == "public") {
 						var explicitName = $"{opt.GetOutputName (propertyIface.FullName)}.{prop.AdjustedName}";
 						if (explicitPropertyInvokers.Add (explicitName))
-							Properties.Add (new InterfaceInvokerProperty (iface, prop, opt, opt.GetOutputName (propertyIface.FullName), existing.Property.AdjustedName));
+							Properties.Add (new InterfaceInvokerProperty (iface, prop, opt, opt.GetOutputName (propertyIface.FullName)));
 					}
 					continue;
 				}
