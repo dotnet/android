@@ -78,7 +78,7 @@ namespace Android.Runtime {
 		}
 
 		// Calls Map.get(Object) for both the non-generic and generic dictionaries; returns an owned local reference.
-		internal IntPtr InvokeGet<TKey> (TKey key, [CallerMemberName] string? caller = null)
+		internal IntPtr InvokeGet<TKey> (TKey key, bool requireExistingKey = false, [CallerMemberName] string? caller = null)
 		{
 			if (id_get == IntPtr.Zero)
 				// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; is resolved from the retained collection class.
@@ -86,9 +86,17 @@ namespace Android.Runtime {
 			IntPtr lref = JavaConvert.ToLocalJniHandle (key);
 			try {
 				unsafe {
-					// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; matches this peer and its stack argument slot;
+					// SAFETY: get.(Ljava/lang/Object;)Ljava/lang/Object; and containsKey.(Ljava/lang/Object;)Z
+					// match this peer and its stack argument slot;
 					// finally retains this peer and the key, and releases lref, after the synchronous call.
 					JValue* args = stackalloc JValue [1] { new JValue (lref) };
+					if (requireExistingKey) {
+						if (id_containsKey == IntPtr.Zero)
+							id_containsKey = JNIEnv.GetMethodID (map_class, "containsKey", "(Ljava/lang/Object;)Z");
+						// Preserve containsKey-before-get semantics, using the same Java key for both calls.
+						if (!JNIEnv.CallBooleanMethod (Handle, id_containsKey, args))
+							throw new KeyNotFoundException ();
+					}
 					return JNIEnv.CallObjectMethod (Handle, id_get, args);
 				}
 			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex, caller)) {
@@ -627,9 +635,8 @@ namespace Android.Runtime {
 #pragma warning disable CS8766 // Nullability of reference types in return type doesn't match implicitly implemented member because of nullability attributes.
 			get {
 #pragma warning restore CS8766 // Nullability of reference types in return type doesn't match implicitly implemented member because of nullability attributes.
-				if (!Contains (key!))
-					throw new KeyNotFoundException ();
-				return Get (key);
+				// SAFETY: InvokeGet returns an owned local result reference, which transfers to conversion.
+				return unsafe (JavaConvert.FromJniHandle<V> (InvokeGet (key, requireExistingKey: true), JniHandleOwnership.TransferLocalRef));
 			}
 			set {
 				Put (key, value);
