@@ -11,6 +11,7 @@ using MonoDroid.Generation;
 using Xamarin.AndroidTools.AnnotationSupport;
 using Java.Interop.Tools.Cecil;
 using Java.Interop.Tools.Diagnostics;
+using Java.Interop.Tools.JavaCallableWrappers;
 using Java.Interop.Tools.TypeNameMappings;
 using MonoDroid.Generation.Utilities;
 using Java.Interop.Tools.Generator.Transformation;
@@ -138,10 +139,13 @@ namespace Xamarin.Android.Binder
 					AddTypeToTable (opt, referenceGen);
 			}
 
+			var referencedExperimentalIds = new HashSet<string> (StringComparer.Ordinal);
 			foreach (var reference in references.Distinct ()) {
 				try {
 					Report.Verbose (0, "resolving assembly {0}.", reference);
 					var assembly    = resolver.Load (reference);
+					if (!only_xml_adjuster)
+						CollectExperimentalIds (assembly, referencedExperimentalIds);
 					foreach (var md in assembly.Modules)
 						foreach (var td in md.Types) {
 							// FIXME: at some stage we want to import generic types.
@@ -245,6 +249,7 @@ namespace Xamarin.Android.Binder
 
 			GenerationInfo gen_info = new GenerationInfo (csdir, javadir, assemblyQN);
 			opt.AssemblyName = gen_info.Assembly;
+			gen_info.ExperimentalIds.UnionWith (referencedExperimentalIds);
 
 			foreach (var gen in FlattenNestedTypes (gens)) {
 				var ids = gen.Methods.Select (m => m.ExperimentalId)
@@ -368,6 +373,38 @@ namespace Xamarin.Android.Binder
 		}
 
 		static readonly ConditionalWeakTable<Mono.Collections.Generic.Collection<TypeDefinition>, HashSet<string>> type_full_names = new ();
+
+		static void CollectExperimentalIds (AssemblyDefinition assembly, HashSet<string> ids)
+		{
+			void Add (ICustomAttributeProvider provider)
+			{
+				if (!provider.HasCustomAttributes)
+					return;
+				foreach (var attribute in provider.CustomAttributes) {
+					if (attribute.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.ExperimentalAttribute" &&
+							attribute.ConstructorArguments.Count == 1 &&
+							attribute.ConstructorArguments [0].Value is string id &&
+							IdentifierValidator.IsValidIdentifier (id) && id.AsSpan ().IndexOfAny ('(', ')', '\n') < 0)
+						ids.Add (id);
+				}
+			}
+
+			Add (assembly);
+			foreach (var module in assembly.Modules) {
+				Add (module);
+				foreach (var type in module.GetTypes ()) {
+					Add (type);
+					foreach (var method in type.Methods)
+						Add (method);
+					foreach (var field in type.Fields)
+						Add (field);
+					foreach (var property in type.Properties)
+						Add (property);
+					foreach (var evt in type.Events)
+						Add (evt);
+				}
+			}
+		}
 
 		static HashSet<string> GetTypeFullNames (Mono.Collections.Generic.Collection<TypeDefinition> types)
 		{
