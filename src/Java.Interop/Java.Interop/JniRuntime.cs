@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -124,7 +125,6 @@ namespace Java.Interop
 	{
 		const   int     JNI_OK          = 0;
 		const   int     JNI_EDETACHED   = -2;
-		const   int     JNI_EVERSION    = -3;
 
 		static Dictionary<IntPtr, JniRuntime>   Runtimes = new Dictionary<IntPtr, JniRuntime> ();
 
@@ -169,7 +169,7 @@ namespace Java.Interop
 					return c!;
 				}
 				if (count > 1)
-					throw new NotSupportedException (string.Format ("Found {0} known Java Runtime instances. Don't know which to use. Use JniRuntime.SetCurrent().", count));
+					throw new NotSupportedException (string.Format (CultureInfo.InvariantCulture, "Found {0} known Java Runtime instances. Don't know which to use. Use JniRuntime.SetCurrent().", count));
 				Debug.Assert (count == 0);
 				throw new NotSupportedException ("No available Java runtime to attach to. Please create one.");
 			}
@@ -327,7 +327,7 @@ namespace Java.Interop
 
 		public override string ToString ()
 		{
-			return string.Format ("{0}(0x{1})", GetType ().FullName, InvocationPointer.ToString ("x"));
+			return string.Format (CultureInfo.InvariantCulture, "{0}(0x{1})", GetType ().FullName, InvocationPointer.ToString ("x", CultureInfo.InvariantCulture));
 		}
 
 		public void Dispose ()
@@ -353,7 +353,7 @@ namespace Java.Interop
 				JniObjectReference.Dispose (ref ClassLoader);
 
 				ClearTrackedReferences ();
-				ValueManager.Dispose ();
+				valueManager?.Dispose ();
 				TypeManager.Dispose ();
 				ObjectReferenceManager.Dispose ();
 
@@ -389,7 +389,7 @@ namespace Java.Interop
 				return jnienv;
 			}
 			if (status != JNI_EDETACHED)
-				throw new NotSupportedException ("GetEnv returned " + status.ToString ());
+				throw new NotSupportedException ("GetEnv returned " + status.ToString (CultureInfo.InvariantCulture));
 
 			var threadArgs = new JavaVMThreadAttachArgs () {
 				version = JniVersion,
@@ -402,7 +402,7 @@ namespace Java.Interop
 				// SAFETY: threadArgs is local; its optional name allocation and supplied group stay live through attachment.
 				int r = unsafe (Invoker.AttachCurrentThread (InvocationPointer, out jnienv, ref threadArgs));
 				if (r != JNI_OK)
-					throw new NotSupportedException ("AttachCurrentThread returned " + r.ToString ());
+					throw new NotSupportedException ("AttachCurrentThread returned " + r.ToString (CultureInfo.InvariantCulture));
 				if (jnienv == IntPtr.Zero)
 					throw new InvalidOperationException ("AttachCurrentThread returned a null JNIEnv.");
 				if (registerThreadDetach != null) {

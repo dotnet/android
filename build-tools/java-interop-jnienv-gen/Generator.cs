@@ -93,7 +93,7 @@ namespace Xamarin.Java.Interop
 			o.WriteLine ("\tusing jstaticFieldID     = System.IntPtr;");
 			o.WriteLine ("\tusing jinstanceMethodID  = System.IntPtr;");
 			o.WriteLine ("\tusing jstaticMethodID    = System.IntPtr;");
-			o.WriteLine ("\tusing jobject            = System.IntPtr;");
+			o.WriteLine ("\tusing jObject            = System.IntPtr;");
 			o.WriteLine ();
 			o.WriteLine ("namespace Java.Interop {");
 			GenerateJniNativeInterface (o);
@@ -288,7 +288,7 @@ namespace Xamarin.Java.Interop
 					}
 					o.WriteLine (");");
 					if (entry.Throws)
-						o.WriteLine ("\t\t\t\tthrown = JniNativeMethods.ExceptionOccurred (__env);");
+						o.WriteLine ("\t\t\t\tthrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;");
 					o.WriteLine ("\t\t\t}");
 					CleanupParameters (o, entry.Parameters);
 					RaiseException (o, entry);
@@ -948,7 +948,7 @@ namespace Xamarin.Java.Interop
 
 		public override string GetMarshalType (bool isReturn, bool isPinvoke)
 		{
-			return "jobject";
+			return "jObject";
 		}
 
 		public override string GetManagedType (bool isReturn, bool isPinvoke)

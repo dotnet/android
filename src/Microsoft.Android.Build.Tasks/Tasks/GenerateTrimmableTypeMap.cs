@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Text;
 using System.Xml.Linq;
 using Microsoft.Android.Build.Tasks;
 using Microsoft.Android.Sdk.TrimmableTypeMap;
@@ -48,6 +47,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			log.LogCodedWarning ("XA4250", Properties.Resources.XA4250, javaTypeName);
 		public void LogInvalidManifestPlaceholderWarning (string placeholders) =>
 			log.LogCodedWarning ("XA1010", Properties.Resources.XA1010, placeholders);
+		public void LogActivityAliasTargetNotFoundWarning (string targetActivity) =>
+			log.LogCodedWarning ("XA4228", Properties.Resources.XA4228, targetActivity);
 		public void LogUnresolvableJavaPeerSkippedWarning (
 			string managedTypeName,
 			string assemblyName,
@@ -89,6 +90,8 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 	public override string TaskPrefix => "GTT";
 
+	static readonly object scanCacheLock = new ();
+
 	[Required]
 	public ITaskItem [] ResolvedAssemblies { get; set; } = [];
 	public ITaskItem [] ResolvedFrameworkAssemblies { get; set; } = [];
@@ -111,6 +114,13 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	public string? GeneratedAssembliesListFile { get; set; }
 	public string? TypeMapFingerprintsFile { get; set; }
 
+	/// <summary>
+	/// Optional cache recording, for each generated Java source, the identity of its content and
+	/// the size and timestamp of the file written. Unchanged sources whose output file still
+	/// matches are then verified with a file-system stat instead of being reopened and hashed.
+	/// </summary>
+	public string? JavaSourcesCacheFile { get; set; }
+
 	public string? ManifestTemplate { get; set; }
 
 	public string? CustomViewMapFile { get; set; }
@@ -129,8 +139,10 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	public bool EmbedAssemblies { get; set; }
 	public string? PackageNamingPolicy { get; set; }
 
-	public string? ManifestPlaceholders { get; set; }
+	public string []? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
+	public ITaskItem [] LibraryManifests { get; set; } = [];
+	public ITaskItem [] ManifestOverlays { get; set; } = [];
 	public bool GenerateTypeMapAssemblies { get; set; } = true;
 	public bool IncludeBuiltInValueTypeUniverses { get; set; }
 	public bool CleanJavaSourceOutputDirectory { get; set; }
@@ -219,6 +231,20 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 			ManifestConfig? manifestConfig = null;
 			if (!MergedAndroidManifestOutput.IsNullOrEmpty () && !PackageName.IsNullOrEmpty ()) {
+				var libraryManifestPaths = new List<string> ();
+				foreach (var item in LibraryManifests) {
+					string path = TaskEnvironment.GetAbsolutePath (item.ItemSpec);
+					if (File.Exists (path)) {
+						libraryManifestPaths.Add (path);
+					}
+				}
+				var manifestOverlayPaths = new List<string> ();
+				foreach (var item in ManifestOverlays) {
+					string path = TaskEnvironment.GetAbsolutePath (item.ItemSpec);
+					if (File.Exists (path)) {
+						manifestOverlayPaths.Add (path);
+					}
+				}
 				manifestConfig = new ManifestConfig (
 					PackageName: PackageName,
 					ApplicationLabel: ApplicationLabel,
@@ -231,10 +257,16 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					NeedsInternet: NeedsInternet,
 					EmbedAssemblies: EmbedAssemblies,
 					ManifestPlaceholders: ManifestPlaceholders,
-					ApplicationJavaClass: ApplicationJavaClass);
+					ApplicationJavaClass: ApplicationJavaClass,
+					LibraryManifestPaths: libraryManifestPaths,
+					ManifestOverlayPaths: manifestOverlayPaths);
 			}
 
-			var generator = new TrimmableTypeMapGenerator (new MSBuildTrimmableTypeMapLogger (Log));
+			var scanCache = GetScanCache ();
+			var priorScanStatistics = scanCache?.LastStatistics;
+			var generator = new TrimmableTypeMapGenerator (new MSBuildTrimmableTypeMapLogger (Log)) {
+				ScanCache = scanCache,
+			};
 
 			XDocument? manifestTemplate = null;
 			if (!ManifestTemplate.IsNullOrEmpty ()) {
@@ -261,6 +293,9 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				collectMarshalMethodsForNonAcw: false,
 				includeBuiltInValueTypeUniverses: IncludeBuiltInValueTypeUniverses,
 				shouldGenerateTypeMapAssembly: TypeMapFingerprintsFile.IsNullOrEmpty () ? null : ShouldGenerateTypeMapAssembly);
+			if (scanCache?.LastStatistics is { } scanStatistics && !ReferenceEquals (scanStatistics, priorScanStatistics)) {
+				Log.LogDebugMessage ($"Java peer scan cache: reused {scanStatistics.ReusedAssemblyCount}, scanned {scanStatistics.ScannedAssemblyCount}, indexed {scanStatistics.IndexedAssemblyCount} of {scanStatistics.AssemblyCount} assemblies.");
+			}
 			if (Log.HasLoggedErrors) {
 				return false;
 			}
@@ -273,9 +308,11 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				WriteGeneratedAssembliesListFile (GeneratedAssemblies);
 				WriteTypeMapFingerprints (typeMapFingerprints);
 			}
+			var javaSourcesCache = ReadJavaSourcesCache ();
 			GeneratedJavaFiles = JavaSourceInputDirectory.IsNullOrEmpty ()
-				? WriteJavaSourcesToDisk (result.GeneratedJavaSources)
-				: CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources);
+				? WriteJavaSourcesToDisk (result.GeneratedJavaSources, javaSourcesCache)
+				: CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources, javaSourcesCache);
+			WriteJavaSourcesCache (javaSourcesCache);
 			DeletedJavaFiles = DeleteStaleJavaSources (GeneratedJavaFiles, priorJavaSnapshot);
 
 			// Write manifest to disk if generated
@@ -323,7 +360,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				if (!appRegDir.IsNullOrEmpty ()) {
 					Directory.CreateDirectory (appRegDir);
 				}
-				Files.CopyIfStringChanged (GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes), appRegPath);
+				Files.CopyIfStringChanged (TrimmableTypeMapGenerator.GenerateApplicationRegistrationJava (result.ApplicationRegistrationTypes), appRegPath);
 				Log.LogDebugMessage ($"Generated ApplicationRegistration.java with {result.ApplicationRegistrationTypes.Count} deferred registration(s).");
 			}
 		} finally {
@@ -441,11 +478,11 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		Files.CopyIfStringChanged (text, listPath);
 	}
 
-	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources)
+	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache)
 	{
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
-			string inputPath = TaskEnvironment.GetAbsolutePath (Path.Combine (JavaSourceInputDirectory ?? "", source.RelativePath));
+			AbsolutePath inputPath = TaskEnvironment.GetAbsolutePath (Path.Combine (JavaSourceInputDirectory ?? "", source.RelativePath));
 			if (!File.Exists (inputPath)) {
 				Log.LogCodedError ("XA4255", Properties.Resources.XA4255, inputPath);
 				continue;
@@ -453,12 +490,16 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
 			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
-			string? dir = Path.GetDirectoryName (physicalOutputPath);
-			if (!string.IsNullOrEmpty (dir)) {
-				Directory.CreateDirectory (dir);
-			}
-			using (var stream = File.OpenRead (inputPath)) {
-				Files.CopyIfStreamChanged (stream, physicalOutputPath, TaskEnvironment);
+			string sourceKey = GeneratedFileCache.GetFileKey (inputPath);
+			if (!cache.IsUpToDate (source.RelativePath, sourceKey, physicalOutputPath)) {
+				string? dir = Path.GetDirectoryName (physicalOutputPath);
+				if (!string.IsNullOrEmpty (dir)) {
+					Directory.CreateDirectory (dir);
+				}
+				using (var stream = File.OpenRead (inputPath)) {
+					Files.CopyIfStreamChanged (stream, physicalOutputPath, TaskEnvironment);
+				}
+				cache.Record (source.RelativePath, sourceKey, physicalOutputPath);
 			}
 			items.Add (new TaskItem (outputPath));
 		}
@@ -480,24 +521,55 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		return items.ToArray ();
 	}
 
-	ITaskItem [] WriteJavaSourcesToDisk (IReadOnlyList<GeneratedJavaSource> javaSources)
+	ITaskItem [] WriteJavaSourcesToDisk (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache)
 	{
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
 			string outputPath = Path.Combine (JavaSourceOutputDirectory, source.RelativePath);
 			AbsolutePath physicalOutputPath = TaskEnvironment.GetAbsolutePath (outputPath);
-			string? dir = Path.GetDirectoryName (physicalOutputPath);
-			if (!string.IsNullOrEmpty (dir)) {
-				Directory.CreateDirectory (dir);
-			}
 			using (var sw = MemoryStreamPool.Shared.CreateStreamWriter ()) {
 				sw.Write (source.Content);
 				sw.Flush ();
-				Files.CopyIfStreamChanged (sw.BaseStream, physicalOutputPath, TaskEnvironment);
+				string sourceKey = Files.HashStream (sw.BaseStream);
+				if (!cache.IsUpToDate (source.RelativePath, sourceKey, physicalOutputPath)) {
+					string? dir = Path.GetDirectoryName (physicalOutputPath);
+					if (!string.IsNullOrEmpty (dir)) {
+						Directory.CreateDirectory (dir);
+					}
+					Files.CopyIfStreamChanged (sw.BaseStream, physicalOutputPath, TaskEnvironment);
+					cache.Record (source.RelativePath, sourceKey, physicalOutputPath);
+				}
 			}
 			items.Add (new TaskItem (outputPath));
 		}
 		return items.ToArray ();
+	}
+
+	GeneratedFileCache ReadJavaSourcesCache ()
+	{
+		if (JavaSourcesCacheFile.IsNullOrEmpty ()) {
+			return new GeneratedFileCache ();
+		}
+		var cachePath = TaskEnvironment.GetAbsolutePath (JavaSourcesCacheFile);
+		try {
+			return GeneratedFileCache.Read (cachePath);
+		} catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+			Log.LogDebugMessage ($"Could not read generated Java sources cache '{JavaSourcesCacheFile}': {ex.Message}");
+			return new GeneratedFileCache ();
+		}
+	}
+
+	void WriteJavaSourcesCache (GeneratedFileCache cache)
+	{
+		if (JavaSourcesCacheFile.IsNullOrEmpty ()) {
+			return;
+		}
+		var cachePath = TaskEnvironment.GetAbsolutePath (JavaSourcesCacheFile);
+		var directory = Path.GetDirectoryName (cachePath);
+		if (!directory.IsNullOrEmpty ()) {
+			Directory.CreateDirectory (directory);
+		}
+		Files.CopyIfStringChanged (cache.ToText (), cachePath);
 	}
 
 	// Removes generated Java sources from a previous build that the current generation pass
@@ -557,6 +629,28 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		return item;
 	}
 
+	/// <summary>
+	/// Returns the in-memory scan cache for this output directory, which a reused MSBuild node
+	/// keeps across builds. Only the pre-trim pass uses it; the post-trim pass scans freshly
+	/// linked assemblies on every run.
+	/// </summary>
+	JavaPeerScanCache? GetScanCache ()
+	{
+		if (!GenerateTypeMapAssemblies || !JavaSourceInputDirectory.IsNullOrEmpty () || BuildEngine4 is not { } engine) {
+			return null;
+		}
+		var key = ($"{nameof (GenerateTrimmableTypeMap)}.{nameof (JavaPeerScanCache)}",
+			TaskEnvironment.GetAbsolutePath (OutputDirectory).GetCanonicalForm ().Value);
+		lock (scanCacheLock) {
+			var cache = engine.GetRegisteredTaskObjectAssemblyLocal<JavaPeerScanCache> (key, RegisteredTaskObjectLifetime.AppDomain);
+			if (cache is null) {
+				cache = new JavaPeerScanCache ();
+				engine.RegisterTaskObjectAssemblyLocal (key, cache, RegisteredTaskObjectLifetime.AppDomain, allowEarlyCollection: true);
+			}
+			return cache;
+		}
+	}
+
 	static Version ParseTargetFrameworkVersion (string tfv)
 	{
 		if (tfv.Length > 0 && (tfv [0] == 'v' || tfv [0] == 'V')) {
@@ -566,24 +660,5 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 			return version;
 		}
 		throw new ArgumentException ($"Cannot parse TargetFrameworkVersion '{tfv}' as a Version.");
-	}
-
-	static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)
-	{
-		var sb = new StringBuilder ();
-		sb.AppendLine ("package net.dot.android;");
-		sb.AppendLine ();
-		sb.AppendLine ("public class ApplicationRegistration {");
-		sb.AppendLine ();
-		sb.AppendLine ("\tpublic static android.content.Context Context;");
-		sb.AppendLine ();
-		sb.AppendLine ("\tpublic static void registerApplications ()");
-		sb.AppendLine ("\t{");
-		foreach (var javaClassName in registrationTypes) {
-			sb.AppendLine (CultureInfo.InvariantCulture, $"\t\tmono.android.Runtime.registerNatives ({javaClassName}.class);");
-		}
-		sb.AppendLine ("\t}");
-		sb.AppendLine ("}");
-		return sb.ToString ();
 	}
 }

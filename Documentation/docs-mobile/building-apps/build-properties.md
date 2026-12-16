@@ -1132,6 +1132,26 @@ The default value is `aab;apk` when `$(Optimize)` is `true`.
 Using `apk` for debugging is faster, but `aab` is also supported
 with fast deployment if needed (for example, when testing asset packs).
 
+## AndroidPackageNativeDebugSymbols
+
+Controls whether Android App Bundles (`.aab`) include separate native debug
+symbols for Google Play. It does not change APKs, managed PDBs, or R8 mappings.
+
+- An unset or empty value enables symbol packaging for NativeAOT but not for CoreCLR.
+- NativeAOT includes separate symbols for the app's native library when the
+  build generates them. Set the property to `false` to omit them.
+- For a CoreCLR bundle that embeds the
+  app's assemblies, set the property to `true` to include symbols for
+  `libcoreclr.so`, `libclrjit.so` (when packaged), and the .NET for Android host
+  (`libmonodroid.so`). This does not collect symbols for third-party libraries.
+
+For CoreCLR, add [`dotnet-symbol`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-symbol)
+to the app repository's local tool manifest with `dotnet tool install dotnet-symbol`.
+Run `dotnet tool restore` before building from a fresh checkout. The build
+downloads missing CoreCLR and JIT symbols from the Microsoft symbol server.
+Subsequent builds can reuse matching symbols from the intermediate output
+directory. If the build cannot find matching symbols, it reports [XA3009](../messages/xa3009.md).
+
 ## AndroidPackageNamingPolicy
 
 An enum-style property for
@@ -1277,6 +1297,27 @@ on this path. The opt-in NativeAOT retained-key path still disables renaming
 and uses the non-optimizing defaults.
 The `runtime-remapping` mode uses a separate retention policy that also
 allows bound Java names to change.
+
+## AndroidR8ShrinkResources
+
+Enables R8 optimized resource shrinking when `AndroidLinkTool` is `r8`.
+It defaults to `True` in that case and is blank otherwise. Set it to `False`
+to disable resource shrinking. It applies only when `AndroidPackageFormat`
+is `aab`. See [Shrink your resources][shrink-resources].
+
+The build keeps resources referenced by managed resource fields, resource IDs,
+and literal resource names. For resources found by computed names, add a
+`tools:keep` attribute to an XML file in `Resources/raw`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/my_image,@string/my_string_*" />
+```
+
+[shrink-resources]: https://developer.android.com/topic/performance/app-optimization/customize-which-resources-to-keep
+
+Added in .NET 12.
 
 ## AndroidResgenExtraArgs
 
@@ -1585,10 +1626,15 @@ refresh `Resource.designer.cs`; design-time builds do not regenerate it.
 
 ## AndroidUseNegotiateAuthentication
 
-A boolean property that enables support for NTLMv2/Negotiate authentication in
-`AndroidMessageHandler`.  The default value is False.
+This property was introduced in .NET 7 to opt in to NTLMv2/Negotiate
+authentication in `AndroidMessageHandler`. It was `false` by default.
 
-Added in .NET 7.
+The property and the handler's built-in NTLM/Negotiate support were removed
+in .NET 12. For NTLM authentication, use `System.Net.Http.SocketsHttpHandler`,
+the default HTTP handler on Android starting in .NET 12. If your app explicitly
+uses `AndroidMessageHandler` or sets
+[`$(UseNativeHttpHandler)`](#usenativehttphandler) to `true`, switch to
+`SocketsHttpHandler` or remove the native-handler opt-in.
 
 ## AndroidUseSharedRuntime
 

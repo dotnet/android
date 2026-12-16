@@ -16,8 +16,6 @@ namespace Xamarin.Android.RuntimeTests
 	[Instrumentation (Name = "xamarin.android.runtimetests.TestInstrumentation")]
 	public class TestInstrumentation : MSTestInstrumentation
 	{
-		const string JniReferenceLeakCategory = "JniReferenceLeak";
-
 		protected TestInstrumentation (IntPtr handle, JniHandleOwnership transfer)
 			: base (handle, transfer)
 		{
@@ -30,20 +28,12 @@ namespace Xamarin.Android.RuntimeTests
 				// CoreCLR-specific exclusions
 				// TODO: https://github.com/dotnet/android/issues/10069
 				categories.Add ("CoreCLRIgnore");
-				categories.Add ("NTLM");
 
 				// Build-time flags flow in via runtimeconfig.json properties
 				// (see <RuntimeHostConfigurationOption> entries in Mono.Android.NET-Tests.csproj).
 				if (HasAppContextSwitch ("PublishAot")) {
 					// TODO: https://github.com/dotnet/android/issues/10079
 					categories.Add ("NativeAOTIgnore");
-					categories.Add ("SSL");
-					categories.Add ("NTLM");
-				}
-
-				// Process-wide reference counts are only stable in the dedicated filtered run.
-				if (!IsOnlyIncludedCategory (JniReferenceLeakCategory)) {
-					categories.Add (JniReferenceLeakCategory);
 				}
 
 				return categories.Count > 0 ? categories : null;

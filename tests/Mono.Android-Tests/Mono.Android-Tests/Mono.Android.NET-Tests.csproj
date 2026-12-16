@@ -17,15 +17,12 @@
     <EnableDefaultAndroidAssetItems>false</EnableDefaultAndroidAssetItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
-    <WarningsAsErrors>IL2037</WarningsAsErrors>
-    <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
-         MSTest's generated test registry calls those [RequiresUnreferencedCode]/[RequiresDynamicCode] test methods directly, so the analyzers report IL2026 and IL3050 there too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL3050</WarningsNotAsErrors>
-    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
-    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
-    <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
     <EventSourceSupport>true</EventSourceSupport>
+    <!-- Preserve EventSource coverage in the NativeAOT test app, which uses a native library to host the runtime. -->
+    <_SuppressNativeLibEventSourceWarning Condition=" '$(PublishAot)' == 'true' ">true</_SuppressNativeLibEventSourceWarning>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
@@ -62,7 +59,7 @@
     <!-- Trimmer switches required for tests -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(TrimMode)' == 'full'">true</JsonSerializerIsReflectionEnabledByDefault>
     <_DefaultValueAttributeSupport Condition="'$(TrimMode)' == 'full'">true</_DefaultValueAttributeSupport>
-    <StartupHookSupport>true</StartupHookSupport>
+    <StartupHookSupport Condition=" '$(PublishAot)' != 'true' ">true</StartupHookSupport>
   </PropertyGroup>
 
   <ItemGroup>
@@ -86,6 +83,7 @@
     <TrimmerRootAssembly Include="Mono.Android-Test.Library.NET" RootMode="All" />
     <TrimmerRootAssembly Include="StartupHook" RootMode="All" Condition=" '$(StartupHookSupport)' == 'true' " />
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
+    <_ILLinkSuppressions Include="$(MSBuildThisFileDirectory)ILLink.LinkAttributes.xml" />
     <_AndroidRemapMembers Include="Remaps.xml" />
     <_AndroidRemapMembers Include="IsAssignableFromRemaps.xml" Condition=" '$(_AndroidIsAssignableFromCheck)' == 'false' " />
     <ProguardConfiguration Include="proguard.cfg" />
@@ -93,10 +91,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Android.App\AppSearchAccountTests.cs" />
     <Compile Include="Android.App\ApplicationTest.cs" />
     <Compile Include="Android.App\NotificationTests.cs" />
     <Compile Include="Android.App\TrimmableTypeMapManifestTests.cs" />
     <Compile Include="Android.Content.Res\AssetManagerTest.cs" />
+    <Compile Include="Android.Content\ContentValuesTest.cs" />
     <Compile Include="Android.Content\CursorLoaderTest.cs" />
     <Compile Include="Android.Content\IntentTest.cs" />
     <Compile Include="Android.Content\SharedPreferencesTest.cs" />
@@ -120,12 +120,14 @@
     <Compile Include="..\Java.Interop-Tests\Java.Interop\GCBridgeTestHelpers.cs" Link="Java.Interop\GCBridgeTestHelpers.cs" />
     <Compile Include="Java.Interop\ConstructorActivationTests.cs" />
     <Compile Include="Java.Interop\ExportTests.cs" />
+    <Compile Include="Java.Interop\HighArityCallbackTests.cs" />
     <Compile Include="Java.Interop\InterfaceCollectionMarshallingTests.cs" />
     <Compile Include="Java.Interop\InvokerActivationTests.cs" />
     <Compile Include="Java.Interop\JavaConvertTest.cs" />
     <Compile Include="Java.Interop\JavaDeprecatedTests.cs" />
     <Compile Include="Java.Interop\JavaDictionaryTest.cs" />
     <Compile Include="Java.Interop\JavaFunctionalInterfaceTests.cs" />
+    <Compile Include="Java.Interop\JavaFutureTests.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
     <Compile Include="Java.Interop\JavaRecordTests.cs" />
@@ -162,8 +164,6 @@
     <Compile Include="System.IO\StreamTest.cs" />
     <Compile Include="System.IO.Compression\GZipStreamTest.cs" />
     <Compile Include="System.Linq\LinqExpressionTest.cs" />
-    <Compile Include="System.Net\ProxyTest.cs" />
-    <Compile Include="System.Net\SslTest.cs" />
     <Compile Include="System.Net\NetworkInterfaces.cs" />
     <Compile Include="System.Net\WebSocketTests.cs" />
     <Compile Include="System.Net.NetworkInformation\NetworkChangeTest.cs" />
@@ -179,7 +179,6 @@
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerCancellationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerUploadTests.cs" />
-    <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerNegotiateAuthenticationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerIntegrationTests.cs" />
     <Compile Include="Xamarin.Android.Net\LocalTestServers.cs" />
     <Compile Include="Xamarin.Android.Net\TrustManagerMarshallingTests.cs" />
@@ -191,6 +190,7 @@
 
   <ItemGroup>
     <AndroidInterfaceDescription Include="Android.OS\IAidlProxyTest.aidl" />
+    <AndroidInterfaceDescription Include="Android.OS\IAidlTransactionIdTest.aidl" />
     <AndroidJavaSource Update="java\net\dot\android\test\InterfaceCollectionFixture.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/remap/*.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/ReentrantLookupPeer.java" Bind="false" />

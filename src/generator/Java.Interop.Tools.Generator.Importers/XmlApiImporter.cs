@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -350,7 +351,7 @@ namespace MonoDroid.Generation
 				support.Name = EnsureValidIdentifer (support.TypeNamePrefix + raw_name);
 				var supportNamespace = string.IsNullOrWhiteSpace (support.Namespace) ? string.Empty : $"{support.Namespace}.";
 				var supportSimpleName = idx > 0 ? StringRocks.TypeToPascalCase (support.JavaSimpleName.Substring (0, idx + 1)) : string.Empty;
-				support.FullName = string.Format ("{0}{1}{2}", supportNamespace, supportSimpleName, support.Name);
+				support.FullName = string.Format (CultureInfo.InvariantCulture, "{0}{1}{2}", supportNamespace, supportSimpleName, support.Name);
 			}
 
 			support.IsObfuscated = IsObfuscatedName (packageElementCount, support.JavaSimpleName) && elem.XGetAttribute ("obfuscated") != "false";
@@ -435,6 +436,7 @@ namespace MonoDroid.Generation
 				KotlinInlineClassReturnNullable = elem.XGetAttribute ("kotlin-inline-class-return-nullable") == "true",
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
+				KotlinChannelElementType = elem.Attribute ("kotlin-channel-element-type")?.Value,
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
 				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,

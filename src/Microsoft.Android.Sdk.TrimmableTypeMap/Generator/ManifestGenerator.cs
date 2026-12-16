@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Microsoft.Android.Sdk.TrimmableTypeMap;
@@ -15,7 +16,6 @@ class ManifestGenerator
 {
 	static readonly XNamespace AndroidNs = ManifestConstants.AndroidNs;
 	static readonly XName AttName = ManifestConstants.AttName;
-	static readonly char [] PlaceholderSeparators = [';'];
 
 	int appInitOrder = 2000000000;
 
@@ -29,12 +29,13 @@ class ManifestGenerator
 	public bool Debug { get; set; }
 	public bool NeedsInternet { get; set; }
 	public bool EmbedAssemblies { get; set; }
-	public string? ManifestPlaceholders { get; set; }
+	public IReadOnlyList<string>? ManifestPlaceholders { get; set; }
 	public string? ApplicationJavaClass { get; set; }
+	public IReadOnlyList<string> LibraryManifestPaths { get; set; } = [];
+	public IReadOnlyList<string> ManifestOverlayPaths { get; set; } = [];
 	public Action<int, string>? Warn { get; set; }
 	public Action<string>? WarnInvalidPlaceholder { get; set; }
-
-	static readonly XNamespace ToolsNs = "http://schemas.android.com/tools";
+	public Action<string>? WarnActivityAliasTargetNotFound { get; set; }
 
 	/// <summary>
 	/// Generates the application manifest from an optional pre-loaded template.
@@ -73,9 +74,13 @@ class ManifestGenerator
 				Warn,
 				generatedAttributes);
 		}
-		AssemblyLevelElementBuilder.AddUsesLibraries (app, assemblyInfo.UsesLibraries);
-		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations);
-		AssemblyLevelElementBuilder.AddAssemblyLevelElements (manifest, app, assemblyInfo);
+		// The template's placeholders are already expanded, so expand the assembly-level names
+		// the same way before comparing them with the template's elements.
+		var replacements = GetPlaceholderReplacements (ManifestPlaceholders, PackageName);
+		Func<string, string> resolveName = name => ReplacePlaceholders (name, replacements);
+		AssemblyLevelElementBuilder.AddUsesLibraries (app, assemblyInfo.UsesLibraries, resolveName);
+		AssemblyLevelElementBuilder.AddInstrumentations (manifest, assemblyInfo.Instrumentations, resolveName, GetCanonicalPackage (manifest));
+		AssemblyLevelElementBuilder.AddAssemblyLevelElements (manifest, app, assemblyInfo, resolveName);
 
 		var existingTypes = new HashSet<string> (
 			app.Descendants ()
@@ -128,8 +133,24 @@ class ManifestGenerator
 			}
 		}
 
+		// Match legacy ManifestDocument: the application inherits the first activity's icon.
+		if (app.Attribute (AndroidNs + "icon") is null &&
+		    app.Element ("activity")?.Attribute (AndroidNs + "icon") is { } activityIcon) {
+			app.SetAttributeValue (AndroidNs + "icon", activityIcon.Value);
+		}
+
+		// Like legacy ManifestDocument, canonicalize the package only after component names have
+		// been resolved against the package as declared in the template.
+		if (GetCanonicalPackage (manifest) is { } canonicalPackage) {
+			manifest.SetAttributeValue ("package", canonicalPackage);
+		}
+
+		if (app.Attribute (AndroidNs + "allowBackup") is null) {
+			app.SetAttributeValue (AndroidNs + "allowBackup", "true");
+		}
+
 		// Add runtime provider
-		var providerNames = AddRuntimeProviders (app);
+		var providerNames = AddRuntimeProviders (app, templateAttributes, generatedAttributes);
 
 		// Set ApplicationJavaClass
 		if (!string.IsNullOrEmpty (ApplicationJavaClass) && app.Attribute (AttName) is null) {
@@ -155,9 +176,11 @@ class ManifestGenerator
 		// Apply manifest placeholders
 		ApplyPlaceholders (doc, ManifestPlaceholders, PackageName, WarnInvalidPlaceholder);
 		ReplaceGeneratedPackageNameTokens (doc, PackageName, templateAttributes, generatedAttributes);
+		ReorderActivityAliases (app, (string?) manifest.Attribute ("package") ?? PackageName);
 
 		RemoveDuplicateElements (doc);
-		RemoveNodes (doc);
+		// Nodes marked tools:node="remove" are kept: the manifest merger must see them to remove
+		// matching library-manifest nodes, and ManifestMerger strips them after merging.
 
 		return (doc, providerNames);
 	}
@@ -230,14 +253,25 @@ class ManifestGenerator
 	}
 
 	/// <summary>
-	/// Removes elements marked with tools:node="remove", mirroring ManifestDocument.RemoveNodes.
+	/// Moves each &lt;activity-alias&gt; after its target &lt;activity&gt;, which Android requires to be declared first,
+	/// mirroring ManifestDocument.ReorderActivityAliases.
 	/// </summary>
-	static void RemoveNodes (XDocument doc)
+	void ReorderActivityAliases (XElement app, string packageName)
 	{
-		foreach (var node in doc.Descendants ().ToList ()) {
-			if (node.Attribute (ToolsNs + "node")?.Value == "remove") {
-				node.Remove ();
+		foreach (var alias in app.Elements ("activity-alias").ToList ()) {
+			var targetActivity = (string?) alias.Attribute (AndroidNs + "targetActivity");
+			if (targetActivity is null) {
+				continue;
 			}
+			var target = ManifestNameResolver.Resolve (targetActivity, packageName);
+			var activity = app.Elements ("activity").FirstOrDefault (e =>
+				(string?) e.Attribute (AttName) is { } name && ManifestNameResolver.Resolve (name, packageName) == target);
+			if (activity is null) {
+				WarnActivityAliasTargetNotFound?.Invoke (targetActivity);
+				continue;
+			}
+			alias.Remove ();
+			activity.AddAfterSelf (alias);
 		}
 	}
 
@@ -337,11 +371,20 @@ class ManifestGenerator
 			manifest.AddFirst (new XElement ("uses-sdk",
 				new XAttribute (AndroidNs + "minSdkVersion", MinSdkVersion),
 				new XAttribute (AndroidNs + "targetSdkVersion", TargetSdkVersion)));
-		} else if (usesSdk.Attribute (AndroidNs + "minSdkVersion") is null) {
-			if (MinSdkVersion.IsNullOrEmpty ()) {
-				throw new InvalidOperationException ("MinSdkVersion must be provided by MSBuild.");
+		} else {
+			if (usesSdk.Attribute (AndroidNs + "minSdkVersion") is null) {
+				if (MinSdkVersion.IsNullOrEmpty ()) {
+					throw new InvalidOperationException ("MinSdkVersion must be provided by MSBuild.");
+				}
+				usesSdk.SetAttributeValue (AndroidNs + "minSdkVersion", MinSdkVersion);
 			}
-			usesSdk.SetAttributeValue (AndroidNs + "minSdkVersion", MinSdkVersion);
+			// Otherwise aapt2 defaults targetSdkVersion to minSdkVersion.
+			if (usesSdk.Attribute (AndroidNs + "targetSdkVersion") is null) {
+				if (TargetSdkVersion.IsNullOrEmpty ()) {
+					throw new InvalidOperationException ("TargetSdkVersion must be provided by MSBuild.");
+				}
+				usesSdk.SetAttributeValue (AndroidNs + "targetSdkVersion", TargetSdkVersion);
+			}
 		}
 	}
 
@@ -351,6 +394,44 @@ class ManifestGenerator
 		if ((packageAttr.Length == 0 || packageAttr.Contains ("${")) && !packageName.IsNullOrEmpty ()) {
 			manifest.SetAttributeValue ("package", packageName);
 		}
+	}
+
+	static string? GetCanonicalPackage (XElement manifest)
+	{
+		var packageAttr = (string?) manifest.Attribute ("package");
+		if (packageAttr is null || packageAttr.Trim ().Length == 0 || packageAttr.Contains ("${")) {
+			return packageAttr;
+		}
+		return CanonicalizePackageName (packageAttr);
+	}
+
+	/// <summary>
+	/// Mirrors AndroidAppManifest.CanonicalizePackageName (used by legacy ManifestDocument and GetAndroidPackageName):
+	/// replaces invalid characters with '_', prefixes segments starting with a digit or '_' with 'x',
+	/// and duplicates a single-segment name so the package contains a '.'.
+	/// </summary>
+	internal static string CanonicalizePackageName (string packageName)
+	{
+		var segments = packageName.Trim ().Split (['.'], StringSplitOptions.RemoveEmptyEntries);
+		for (int i = 0; i < segments.Length; i++) {
+			var chars = segments [i].ToCharArray ();
+			for (int j = 0; j < chars.Length; j++) {
+				if (!IsAsciiLetterOrDigit (chars [j]) && chars [j] != '_') {
+					chars [j] = '_';
+				}
+			}
+			var segment = new string (chars);
+			if (char.IsDigit (segment [0]) || segment [0] == '_') {
+				segment = "x" + segment;
+			}
+			segments [i] = segment;
+		}
+		return segments.Length == 1
+			? segments [0] + "." + segments [0]
+			: string.Join (".", segments);
+
+		static bool IsAsciiLetterOrDigit (char c) =>
+			(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 	}
 
 	XElement EnsureApplicationElement (XElement manifest)
@@ -388,7 +469,7 @@ class ManifestGenerator
 			$"The targetSdkVersion ('{targetSdk ?? TargetSdkVersion}') could not be resolved to an integer API level.");
 	}
 
-	IList<string> AddRuntimeProviders (XElement app)
+	IList<string> AddRuntimeProviders (XElement app, ISet<XAttribute> templateAttributes, ISet<XAttribute> generatedAttributes)
 	{
 		if (RuntimeProviderJavaName.IsNullOrEmpty ()) {
 			throw new InvalidOperationException ("RuntimeProviderJavaName must be provided by MSBuild.");
@@ -401,48 +482,144 @@ class ManifestGenerator
 		string packageName = RuntimeProviderJavaName.Substring (0, lastDot);
 		string className = RuntimeProviderJavaName.Substring (lastDot + 1);
 
-		// Check if runtime provider already exists in template
-		string runtimeProviderName = RuntimeProviderJavaName;
 		bool directBootAware = DirectBootAware (app);
-		if (!app.Elements ("provider").Any (p => {
-			var name = (string?)p.Attribute (ManifestConstants.AttName);
-			return name == runtimeProviderName ||
-				((string?)p.Attribute (AndroidNs.GetName ("authorities")))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true;
-		})) {
+		var replacements = GetPlaceholderReplacements (ManifestPlaceholders, PackageName);
+		var processes = new List<string> ();
+		var resolvedProcesses = new List<string> ();
+		foreach (var el in app.Elements ()) {
+			if (el.Name.NamespaceName.Length == 0) {
+				var process = el.Attribute (AndroidNs + "process");
+				AddComponentProcess (
+					processes,
+					resolvedProcesses,
+					el.Name.LocalName,
+					(string?) process,
+					(string?) el.Attribute (AndroidNs + "authorities"),
+					replacements,
+					process is not null && (!templateAttributes.Contains (process) || generatedAttributes.Contains (process)));
+			}
+		}
+
+		// Library manifests are merged after generation, but their components also need a runtime provider.
+		foreach (var path in LibraryManifestPaths) {
+			AddLibraryProcesses (path, processes, resolvedProcesses, replacements, ref directBootAware);
+		}
+
+		// Check if runtime provider already exists in template.
+		string runtimeProviderName = RuntimeProviderJavaName;
+		bool hasRuntimeProvider = false;
+		foreach (var provider in app.Elements ("provider")) {
+			var name = (string?)provider.Attribute (ManifestConstants.AttName);
+			if (name == runtimeProviderName ||
+				((string?)provider.Attribute (AndroidNs.GetName ("authorities")))?.EndsWith (".__mono_init__", StringComparison.Ordinal) == true) {
+				hasRuntimeProvider = true;
+				break;
+			}
+		}
+		if (!hasRuntimeProvider) {
 			app.Add (CreateRuntimeProvider (runtimeProviderName, null, --appInitOrder, directBootAware));
 		}
 
-		var providerNames = new List<string> ();
-		var processAttrName = AndroidNs.GetName ("process");
-		var procs = new List<string> ();
-
-		foreach (var el in app.Elements ()) {
-			var proc = el.Attribute (processAttrName);
-			if (proc is null || procs.Contains (proc.Value)) {
-				continue;
-			}
-			if (el.Name.NamespaceName != "") {
-				continue;
-			}
-			switch (el.Name.LocalName) {
-			case "provider":
-				var autho = el.Attribute (AndroidNs.GetName ("authorities"));
-				if (autho is not null && autho.Value.EndsWith (".__mono_init__", StringComparison.Ordinal)) {
-					continue;
-				}
-				goto case "activity";
-			case "activity":
-			case "receiver":
-			case "service":
-				procs.Add (proc.Value);
-				string providerName = $"{className}_{procs.Count}";
-				providerNames.Add (providerName);
-				app.Add (CreateRuntimeProvider ($"{packageName}.{providerName}", proc.Value, --appInitOrder, directBootAware));
+		var appProcessAttribute = app.Attribute (AndroidNs + "process");
+		var defaultProcess = (string?)appProcessAttribute ?? PackageName;
+		if (appProcessAttribute is not null && generatedAttributes.Contains (appProcessAttribute)) {
+			defaultProcess = defaultProcess.Replace ("@PACKAGE_NAME@", PackageName, StringComparison.Ordinal);
+		}
+		defaultProcess = ReplacePlaceholders (defaultProcess, replacements);
+		// The manifest merger applies overlays after generation, so their application process determines the default.
+		foreach (var path in ManifestOverlayPaths) {
+			using var stream = File.OpenRead (path);
+			using var reader = XmlReader.Create (stream);
+			if (reader.ReadToFollowing ("application") &&
+				reader.GetAttribute ("process", AndroidNs.NamespaceName) is string process) {
+				defaultProcess = ReplacePlaceholders (process, replacements);
 				break;
 			}
 		}
 
+		var providerNames = new List<string> ();
+		var procs = new List<string> ();
+		for (int i = 0; i < processes.Count; i++) {
+			if (resolvedProcesses [i] == defaultProcess || procs.Contains (resolvedProcesses [i])) {
+				continue;
+			}
+			procs.Add (resolvedProcesses [i]);
+			string providerName = $"{className}_{procs.Count}";
+			providerNames.Add (providerName);
+			app.Add (CreateRuntimeProvider ($"{packageName}.{providerName}", processes [i], --appInitOrder, directBootAware));
+		}
+
 		return providerNames;
+	}
+
+	void AddComponentProcess (
+		List<string> processes,
+		List<string> resolvedProcesses,
+		string elementName,
+		string? process,
+		string? authorities,
+		Dictionary<string, string> replacements,
+		bool replacePackageNameToken)
+	{
+		if (string.IsNullOrEmpty (process)) {
+			return;
+		}
+		switch (elementName) {
+		case "provider":
+			if (authorities is not null && authorities.EndsWith (".__mono_init__", StringComparison.Ordinal)) {
+				return;
+			}
+			break;
+		case "activity":
+		case "receiver":
+		case "service":
+			break;
+		default:
+			return;
+		}
+		processes.Add (process);
+		string resolvedProcess = ReplacePlaceholders (process, replacements);
+		if (replacePackageNameToken) {
+			resolvedProcess = resolvedProcess.Replace ("@PACKAGE_NAME@", PackageName, StringComparison.Ordinal);
+		}
+		resolvedProcesses.Add (resolvedProcess);
+	}
+
+	// Reads only the direct children of <application>, and stops at </application>.
+	void AddLibraryProcesses (
+		string path,
+		List<string> processes,
+		List<string> resolvedProcesses,
+		Dictionary<string, string> replacements,
+		ref bool directBootAware)
+	{
+		using var stream = File.OpenRead (path);
+		using var reader = XmlReader.Create (stream);
+		if (!reader.ReadToFollowing ("application")) {
+			return;
+		}
+		directBootAware |= IsDirectBootAware (ReplacePlaceholders (reader.GetAttribute ("directBootAware", AndroidNs.NamespaceName) ?? "", replacements));
+		if (reader.IsEmptyElement) {
+			return;
+		}
+		int componentDepth = reader.Depth + 1;
+		string androidNs = AndroidNs.NamespaceName;
+		while (reader.Read () && reader.Depth >= componentDepth) {
+			if (reader.NodeType == XmlNodeType.Element && reader.Depth == componentDepth && reader.NamespaceURI.Length == 0) {
+				string? directBootValue = reader.GetAttribute ("directBootAware", androidNs);
+				if (directBootValue is not null) {
+					directBootAware |= IsDirectBootAware (ReplacePlaceholders (directBootValue, replacements));
+				}
+				AddComponentProcess (
+					processes,
+					resolvedProcesses,
+					reader.LocalName,
+					reader.GetAttribute ("process", androidNs),
+					reader.GetAttribute ("authorities", androidNs),
+					replacements,
+					replacePackageNameToken: false);
+			}
+		}
 	}
 
 	static bool DirectBootAware (XElement app)
@@ -463,9 +640,13 @@ class ManifestGenerator
 
 	static bool IsDirectBootAware (XAttribute? attribute)
 	{
-		return attribute is not null &&
-			bool.TryParse (attribute.Value, out bool value) &&
-			value;
+		return attribute is not null && IsDirectBootAware (attribute.Value);
+	}
+
+	static bool IsDirectBootAware (string value)
+	{
+		return bool.TryParse (value, out bool result) &&
+			result;
 	}
 
 	XElement CreateRuntimeProvider (string name, string? processName, int initOrder, bool directBootAware)
@@ -481,13 +662,45 @@ class ManifestGenerator
 
 	/// <summary>
 	/// Replaces ${key} placeholders in all attribute values throughout the document.
-	/// Placeholder format: "key1=value1;key2=value2"
+	/// Each placeholder is a "key=value" entry.
 	/// </summary>
-	internal static void ApplyPlaceholders (XDocument doc, string? placeholders, string? packageName = null, Action<string>? warnInvalidPlaceholder = null)
+	internal static void ApplyPlaceholders (XDocument doc, IReadOnlyList<string>? placeholders, string? packageName = null, Action<string>? warnInvalidPlaceholder = null)
+	{
+		var replacements = GetPlaceholderReplacements (placeholders, packageName, warnInvalidPlaceholder);
+		if (replacements.Count == 0) {
+			return;
+		}
+
+		foreach (var element in doc.Descendants ()) {
+			foreach (var attr in element.Attributes ()) {
+				var val = ReplacePlaceholders (attr.Value, replacements);
+				if (val != attr.Value) {
+					attr.Value = val;
+				}
+			}
+		}
+	}
+
+	static string ReplacePlaceholders (string value, Dictionary<string, string> replacements)
+	{
+		foreach (var kvp in replacements) {
+			if (value.Contains (kvp.Key)) {
+				value = value.Replace (kvp.Key, kvp.Value);
+			}
+		}
+		return value;
+	}
+
+	static Dictionary<string, string> GetPlaceholderReplacements (IReadOnlyList<string>? placeholders, string? packageName, Action<string>? warnInvalidPlaceholder = null)
 	{
 		var replacements = new Dictionary<string, string> (StringComparer.Ordinal);
-		if (!placeholders.IsNullOrEmpty ()) {
-			foreach (var entry in placeholders.Split (PlaceholderSeparators, StringSplitOptions.RemoveEmptyEntries)) {
+		if (placeholders is not null) {
+			// Each item is one `key=value` entry; MSBuild already split the property on ';' and
+			// unescaped `%3B`, so a value may itself contain ';'.
+			foreach (var entry in placeholders) {
+				if (entry.IsNullOrEmpty ()) {
+					continue;
+				}
 				var eqIndex = entry.IndexOf ('=');
 				if (eqIndex >= 0) {
 					var key = entry.Substring (0, eqIndex).Trim ();
@@ -504,7 +717,7 @@ class ManifestGenerator
 				} else if (eqIndex < 0) {
 					// An entry without '=' is not a valid key=value pair. Mirror the legacy
 					// ManifestDocument.ReplacePlaceholders behavior and warn (XA1010).
-					warnInvalidPlaceholder?.Invoke (placeholders);
+					warnInvalidPlaceholder?.Invoke (string.Join (";", placeholders));
 				}
 			}
 		}
@@ -517,24 +730,9 @@ class ManifestGenerator
 		// "${applicationId}.permission.C2D_MESSAGE".
 		if (!packageName.IsNullOrEmpty ()) {
 			replacements ["${applicationId}"] = packageName;
+			replacements ["${packageName}"] = packageName;
 		}
 
-		if (replacements.Count == 0) {
-			return;
-		}
-
-		foreach (var element in doc.Descendants ()) {
-			foreach (var attr in element.Attributes ()) {
-				var val = attr.Value;
-				foreach (var kvp in replacements) {
-					if (val.Contains (kvp.Key)) {
-						val = val.Replace (kvp.Key, kvp.Value);
-					}
-				}
-				if (val != attr.Value) {
-					attr.Value = val;
-				}
-			}
-		}
+		return replacements;
 	}
 }
