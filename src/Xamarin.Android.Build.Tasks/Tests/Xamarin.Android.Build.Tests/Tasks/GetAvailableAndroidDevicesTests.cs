@@ -3,6 +3,7 @@ using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
@@ -724,6 +725,60 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.AreEqual (1, filtered.Count, "Should return only the online device, filtering unauthorized and non-running");
 			Assert.AreEqual ("0A041FDD400327", filtered [0].Serial);
+		}
+
+		class GetAvailableAndroidDevicesWithEmulators : GetAvailableAndroidDevices
+		{
+			public List<string> AvailableEmulators { get; set; } = [];
+
+			protected override List<string> GetAvailableEmulators () => AvailableEmulators;
+		}
+
+		[TestMethod]
+		public void RunningEmulatorUsesAvdNameFromGetprop ()
+		{
+			// 'adb emu avd name' prints nothing on newer emulators, but the boot property has the AVD name.
+			var directory = Path.Combine (Path.GetTempPath (), "get-devices-" + Guid.NewGuid ().ToString ("N"));
+			Directory.CreateDirectory (directory);
+			try {
+				string adb = OperatingSystem.IsWindows () ? "adb.cmd" : "adb";
+				File.WriteAllText (Path.Combine (directory, adb), OperatingSystem.IsWindows () ? """
+					@echo off
+					if "%1"=="devices" (
+					    echo List of devices attached
+					    echo emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1
+					    exit /b 0
+					)
+					if "%5"=="ro.boot.qemu.avd_name" echo MAUI_Emulator_API_36
+					""" : """
+					#!/bin/sh
+					if [ "$1" = devices ]; then
+					    echo 'List of devices attached'
+					    echo 'emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1'
+					    exit 0
+					fi
+					if [ "$5" = ro.boot.qemu.avd_name ]; then echo MAUI_Emulator_API_36; fi
+					""");
+				if (!OperatingSystem.IsWindows ())
+					File.SetUnixFileMode (Path.Combine (directory, adb), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+				var task = new GetAvailableAndroidDevicesWithEmulators {
+					BuildEngine = engine,
+					ToolPath = directory,
+					ToolExe = adb,
+					AvailableEmulators = ["MAUI_Emulator_API_36"],
+				};
+
+				Assert.IsTrue (task.Execute (), "Task should succeed");
+				Assert.AreEqual (1, task.Devices.Length, "Should return only the running emulator");
+				var device = task.Devices [0];
+				Assert.AreEqual ("emulator-5554", device.ItemSpec);
+				Assert.AreEqual ("Online", device.GetMetadata ("Status"));
+				Assert.AreEqual ("MAUI_Emulator_API_36", device.GetMetadata ("AvdName"));
+				Assert.AreEqual ("MAUI Emulator API 36", device.GetMetadata ("Description"));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
 		}
 
 		/// <summary>
