@@ -502,12 +502,13 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (originalLibrary.SequenceEqual (updatedLibrary), "The library contents should change.");
 
 			var tasks = ReadTaskNames (builder);
-			Assert.IsTrue (tasks.Contains ("FastDeploy") || tasks.Contains ("FastDeploy2"), "The updated assembly should be fast deployed.");
 			AssertTasksNotExecuted (tasks, "Csc", "D8", "R8", "BuildApk", "BuildAppBundle", "BuildApkSet");
 			if (packageFormat != "aab") {
 				AssertTasksNotExecuted (tasks, "InstallApkSet");
 			}
 			Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("Remove redundant file")), "No files should be deleted.");
+			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync CopyFile") && line.Contains ("Library1.dll")),
+				"The changed library should be uploaded.");
 			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync SkipCopyFile") && line.Contains ("Library2.dll")),
 				"The unchanged library should not be uploaded.");
 			builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
@@ -525,16 +526,21 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (builder.Install (app, doNotCleanupOnUpdate: true, saveProject: false), "Unchanged install should succeed.");
 				var tasks = ReadTaskNames (builder);
 				AssertTasksNotExecuted (tasks, "Csc", "GenerateTrimmableTypeMap", "D8", "R8",
-					"BuildApk", "BuildAppBundle", "BuildApkSet", "FastDeploy", "FastDeploy2");
-				if (packageFormat != "aab") {
-					AssertTasksNotExecuted (tasks, "InstallApkSet");
-				}
+					"BuildApk", "BuildAppBundle", "BuildApkSet");
 				Assert.IsFalse (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync CopyFile")), "The unchanged install should not copy files.");
-				foreach (var target in new [] { "CoreCompile", "_CompileToDalvik", "_BuildApkFastDev", "_Upload" })
+				foreach (var target in new [] { "CoreCompile", "_CompileToDalvik", "_BuildApkFastDev" })
 					builder.Output.AssertTargetIsSkipped (target);
 				builder.Output.AssertTargetIsSkipped ("_GenerateTrimmableTypeMap", defaultIfNotUsed: true);
 				if (packageFormat == "aab") {
+					// AAB installs have no signed APK input, so _Upload runs even when all files are current.
 					builder.Output.AssertTargetIsSkipped ("_BuildApkSet");
+					foreach (var assembly in new [] { "Library1.dll", "Library2.dll" }) {
+						Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("NotifySync SkipCopyFile") && line.Contains (assembly)),
+							$"{assembly} should be skipped during the unchanged install.");
+					}
+				} else {
+					AssertTasksNotExecuted (tasks, "InstallApkSet", "FastDeploy", "FastDeploy2");
+					builder.Output.AssertTargetIsSkipped ("_Upload");
 				}
 			}
 
