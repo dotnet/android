@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Android.Tasks;
 using Xamarin.Android.Tasks;
@@ -15,6 +16,30 @@ namespace Xamarin.Android.Build.Tests
 	[TestClass, DoNotParallelize]
 	public partial class FastDeployTests : BaseTest
 	{
+		[TestMethod]
+		public void FastDeployWritesMergedStartupHooks ()
+		{
+			const string variable = "DOTNET_STARTUP_HOOKS";
+			const string userHook = "MyStartupHook";
+			const string agentHook = "Microsoft.Extensions.DotNetDeltaApplier";
+			string userEnvironment = Path.GetTempFileName ();
+			string generatedEnvironment = Path.GetTempFileName ();
+			try {
+				File.WriteAllText (userEnvironment, $"# {variable}=DisabledHook\n {variable} = {userHook}:SharedHook:SharedHook ");
+				File.WriteAllText (generatedEnvironment, $"{variable}={agentHook}:SharedHook");
+
+				var task = new FastDeploy ();
+				byte [] bytes = task.CreateEnvironmentFileData ([new TaskItem (userEnvironment), new TaskItem (generatedEnvironment)], out _);
+
+				string hooks = $"{userHook}:SharedHook:{agentHook}";
+				Assert.AreEqual ($"0x{variable.Length + 1:X8}\0" + $"0x{hooks.Length + 1:X8}\0{variable}\0{hooks}\0",
+					Encoding.ASCII.GetString (bytes));
+			} finally {
+				File.Delete (userEnvironment);
+				File.Delete (generatedEnvironment);
+			}
+		}
+
 		[TestMethod]
 		public void FastDeployParsesWarmStateProbe ()
 		{
