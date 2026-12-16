@@ -59,5 +59,5 @@ base package: we extract every platform into `platforms/android-<ApiLevel>`, so 
 package there makes the SDK tools report an inconsistent location. A base package's archive name
 can still carry an extension suffix (`platforms;android-34` is `platform-34-ext7_r03.zip`), so
 check the manifest path and `base-extension` rather than the file name
-(`dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-34" --archives`
+(`dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-34" --archives`
 lists the base package along with the extension packages).
