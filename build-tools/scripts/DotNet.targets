@@ -7,8 +7,6 @@
     <!-- Arcade SDK outputs packages to artifacts/packages/Configuration/Shipping/ -->
     <MauiPackagePath Condition=" '$(MauiPackagePath)' == '' ">$(MauiSourcePath)\artifacts\packages\$(Configuration)\Shipping</MauiPackagePath>
     <MauiWorkloadToInstall Condition=" '$(MauiWorkloadToInstall)' == '' ">maui-android</MauiWorkloadToInstall>
-    <!-- <Exec/> logs warnings from child builds again. A download retry that later succeeds logs XA6100 as a warning; keep it a warning here too. -->
-    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);XA6100</MSBuildWarningsNotAsErrors>
   </PropertyGroup>
 
   <Target Name="_AndroidBuildBootstrapTasks">

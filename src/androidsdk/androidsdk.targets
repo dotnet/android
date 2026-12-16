@@ -340,8 +340,10 @@
         <AdditionalProperties>_ExtractPackage=%(_AndroidSdkPackage.Identity);_ExtractUrl=$(_AndroidRepositoryUrl)%(_AndroidSdkPackage.Url);_ExtractHash=%(_AndroidSdkPackage.Hash);_ExtractDestination=%(_AndroidSdkPackage.Destination);_ExtractStripComponents=%(_AndroidSdkPackage.StripComponents);_AndroidReplacePlatformTools=$(_AndroidReplacePlatformTools);_AndroidPlatformToolsDirectory=$(_AndroidPlatformToolsDirectory);_AndroidAdb=$(_AndroidAdb)</AdditionalProperties>
       </_AndroidSdkPackageToExtract>
     </ItemGroup>
+    <!-- A failed extraction can be recovered by replacing a corrupt cached archive. -->
     <MSBuild Projects="@(_AndroidSdkPackageToExtract->'$(MSBuildProjectFullPath)')"
         Targets="_ExtractAndroidSdkPackage"
+        Properties="MSBuildTreatWarningsAsErrors=false"
         BuildInParallel="true" />
   </Target>
 
