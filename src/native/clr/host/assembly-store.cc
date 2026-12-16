@@ -173,26 +173,9 @@ auto AssemblyStore::get_assembly_data (AssemblyStoreSingleAssemblyRuntimeData co
 	{
 		log_debugf (LOG_ASSEMBLY, "Assembly '%.*s' is not compressed in the assembly store", static_cast<int>(name.length ()), name.data ());
 
-		// HACK! START
-		// Currently, MAUI crashes when we return a pointer to read-only data, so we must copy
-		// the assembly data to a read-write area.
-		log_debugf (LOG_ASSEMBLY, "Copying assembly data to an r/w memory area");
-
-		if (FastTiming::enabled ()) [[unlikely]] {
-			internal_timing.start_event (TimingEventKind::AssemblyLoad);
-		}
-
-		uint8_t *rw_pointer = static_cast<uint8_t*>(malloc (e.descriptor->data_size));
-		memcpy (rw_pointer, e.image_data, e.descriptor->data_size);
-
-		if (FastTiming::enabled ()) [[unlikely]] {
-			internal_timing.end_event (true /* uses more info */);
-			internal_timing.add_more_info (name, " (memcpy to r/w area, part of assembly load time)"sv);
-		}
-
-		set_assembly_data_and_size (rw_pointer, e.descriptor->data_size, assembly_data, assembly_data_size);
-		// HACK! END
-		// 	set_assembly_data_and_size (e.image_data, e.descriptor->data_size, assembly_data, assembly_data_size);
+		// The store mapping lives for the process lifetime. The generator aligns each image
+		// to 16 bytes so CoreCLR can use it in place from the read-only mapping.
+		set_assembly_data_and_size (const_cast<uint8_t*>(e.image_data), e.descriptor->data_size, assembly_data, assembly_data_size);
 	}
 
 	return {assembly_data, assembly_data_size};
