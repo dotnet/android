@@ -20,6 +20,23 @@ namespace MonoDroid.Tuner {
 			context.TryGetCustomData ("AndroidCustomViewMapFile", out string androidCustomViewMapFile);
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (androidCustomViewMapFile);
 
+			if (customViewMap.Count > 0 && context.TryGetCustomData ("AndroidCustomViewAssemblies", out string assemblies)) {
+				foreach (var path in assemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries)) {
+					// Resolving an assembly through ILLink can keep it in partial trim mode.
+					using var candidate = AssemblyDefinition.ReadAssembly (path);
+					if (!IsActiveFor (candidate))
+						continue;
+
+					foreach (var name in customViewMap.Keys) {
+						if (candidate.MainModule.GetType (name) is null)
+							continue;
+
+						if (context.Resolve (candidate.Name)?.MainModule.GetType (name) is TypeDefinition view && view.ImplementsIJavaObject (cache))
+							Annotations.Mark (view);
+					}
+				}
+			}
+
 			markContext.RegisterMarkAssemblyAction (assembly => ProcessAssembly (assembly, customViewMap));
 			markContext.RegisterMarkTypeAction (type => ProcessType (type));
 		}
@@ -43,15 +60,8 @@ namespace MonoDroid.Tuner {
 				if (!type.ImplementsIJavaObject (cache))
 					continue;
 
-				// Custom views in Android .xml files
-				if (customViewMap.ContainsKey (type.FullName)) {
-					Annotations.Mark (type);
-					PreserveJavaObjectImplementation (type);
-					continue;
-				}
-
-				// Types with Java.Interop.IJniNameProviderAttribute attributes
-				if (ShouldPreserveBasedOnAttributes (type)) {
+				// Custom views named in XML and types with IJniNameProviderAttribute attributes
+				if (customViewMap.ContainsKey (type.FullName) || ShouldPreserveBasedOnAttributes (type)) {
 					Annotations.Mark (type);
 					PreserveJavaObjectImplementation (type);
 					continue;

@@ -793,6 +793,71 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 		}
 
 		[Test]
+		public void LayoutOnlyViewFromClassLibrarySurvivesTrimming ()
+		{
+			if (IgnoreUnsupportedConfiguration (AndroidRuntime.CoreCLR, release: true)) {
+				return;
+			}
+
+			var lib = new XamarinAndroidLibraryProject {
+				IsRelease = true,
+				ProjectName = "ViewLibrary",
+			};
+			lib.SetProperty ("IsTrimmable", "true");
+			lib.Sources.Add (new BuildItem.Source ("Views.cs") {
+				TextContent = () => """
+					using Android.Content;
+					using Android.Util;
+					using Android.Views;
+
+					namespace ViewLibrary;
+
+					public class LayoutOnlyView : View
+					{
+						public LayoutOnlyView (Context context, IAttributeSet attributes) : base (context, attributes) { }
+					}
+
+					public class UnusedView : View
+					{
+						public UnusedView (Context context, IAttributeSet attributes) : base (context, attributes) { }
+					}
+					""",
+			});
+
+			var app = new XamarinAndroidApplicationProject { IsRelease = true };
+			app.SetRuntime (AndroidRuntime.CoreCLR);
+			app.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			app.SetProperty ("AndroidPackageFormat", "apk");
+			app.SetProperty ("AndroidTypeMapImplementation", "llvm-ir");
+			app.SetProperty ("PublishReadyToRun", "false");
+			app.References.Add (new BuildItem.ProjectReference ($"..\\{lib.ProjectName}\\{lib.ProjectName}.csproj", lib.ProjectName, lib.ProjectGuid));
+			app.LayoutMain = app.LayoutMain.Replace ("</LinearLayout>", """
+				<ViewLibrary.LayoutOnlyView
+				    android:layout_width="match_parent"
+				    android:layout_height="wrap_content" />
+				</LinearLayout>
+				""");
+
+			var path = Path.Combine ("temp", TestName);
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			libBuilder.Save (lib);
+			Assert.IsTrue (appBuilder.Build (app), "App build should have succeeded.");
+
+			var linkedPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{lib.ProjectName}.dll"));
+			Assert.IsTrue (File.Exists (linkedPath), "The library referenced only by layout XML should survive trimming.");
+			using var assembly = AssemblyDefinition.ReadAssembly (linkedPath);
+			var view = assembly.MainModule.GetType ("ViewLibrary.LayoutOnlyView");
+			Assert.IsNotNull (view, "The view referenced by the layout should survive trimming.");
+			Assert.IsTrue (view.Methods.Any (m => m.IsConstructor &&
+				m.Parameters.Select (p => p.ParameterType.FullName).SequenceEqual (new [] { "Android.Content.Context", "Android.Util.IAttributeSet" })),
+				"The constructor used by layout inflation should survive trimming.");
+			Assert.IsNull (assembly.MainModule.GetType ("ViewLibrary.UnusedView"), "An unused view should still be trimmed.");
+			var javaDirectory = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "android", "src"));
+			Assert.IsNotEmpty (Directory.GetFiles (javaDirectory, "LayoutOnlyView.java", SearchOption.AllDirectories));
+		}
+
+		[Test]
 		public void AllResourcesInClassLibrary ([Values] bool useDesignerAssembly, [Values (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;

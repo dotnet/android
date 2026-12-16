@@ -200,6 +200,22 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="_AndroidAddCustomViewAssembliesToLinker"
+      BeforeTargets="PrepareForILLink"
+      Condition=" Exists('$(_OuterCustomViewMapFile)') ">
+    <ItemGroup>
+      <_TrimmerCustomData Include="AndroidCustomViewAssemblies" Value="@(ManagedAssemblyToLink->'%(FullPath)', '|')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidInvalidateLinkerCacheForCustomViews"
+      BeforeTargets="_RunILLink"
+      Condition=" Exists('$(_OuterCustomViewMapFile)') "
+      Inputs="$(_OuterCustomViewMapFile)"
+      Outputs="$(_LinkSemaphore)">
+    <Delete Files="$(_LinkSemaphore)" />
+  </Target>
+
   <!--
     Android apps set OutputType=Library (no managed Main()), so the upstream
     _PrepareTrimConfiguration target does not root the entry assembly (see
