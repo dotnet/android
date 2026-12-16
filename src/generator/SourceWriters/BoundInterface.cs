@@ -71,6 +71,7 @@ namespace generator.SourceWriters
 			AddFields (iface, opt, context);
 			AddProperties (iface, opt);
 			AddMethods (iface, opt);
+			AddIterableEnumerator (iface, opt);
 			if (opt.SupportDefaultInterfaceMethods)
 				KotlinDefaultArguments.AddMethods (this, iface, opt, context);
 			AddNestedTypes (iface, opt, context, genInfo);
@@ -264,6 +265,17 @@ namespace generator.SourceWriters
 					foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt))
 						Methods.Add (overload);
 			}
+		}
+
+		void AddIterableEnumerator (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			var iterator = IterableEnumerator.GetIteratorMethod (iface, opt);
+			if (iterator == null)
+				return;
+
+			Implements.Add (IterableEnumerator.GetEnumerableType (opt));
+			Methods.Add (new IterableGenericEnumeratorMethod (iterator, opt));
+			Methods.Add (new IterableEnumeratorMethod (opt));
 		}
 
 		void AddNestedTypes (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context, GenerationInfo genInfo)
