@@ -56,6 +56,11 @@ namespace Xamarin.Android.Prepare
 				) {
 					EchoStandardOutput = true,
 					EchoStandardError = true,
+					StartInfoCallback = psi => {
+						// Let the local dotnet CLI use its own SDK and MSBuild targets.
+						psi.Environment.Remove ("MSBuildSDKsPath");
+						psi.Environment.Remove ("MSBuildExtensionsPath");
+					},
 				};
 				if (runner.Run ()) {
 					restoreSucceeded = true;
