@@ -215,7 +215,7 @@ namespace MonoDroid.Generation
 					return false;
 			// Every bound interface implements these; `Java.Lang.Object` implements them too.
 			if (t.Interfaces.Any (i => i.InterfaceType.FullName is not ("Android.Runtime.IJavaObject" or "Java.Interop.IJavaPeerable" or "System.IDisposable") &&
-					!IsEnumerableInterface (i.InterfaceType)))
+					(!IsEnumerableInterface (i.InterfaceType) || !HasDefaultEnumerableImplementation (t, i.InterfaceType))))
 				return false;
 			var methods = t.Methods.Where (m => m.IsAbstract && !m.IsStatic && GetJavaDefaultInterfaceMethodAttribute (m.CustomAttributes) == null)
 				.Select (m => (Method: m, Register: GetRegisterAttribute (m.CustomAttributes, opt)))
@@ -228,6 +228,28 @@ namespace MonoDroid.Generation
 					("equals", "(Ljava/lang/Object;)Z") or ("hashCode", "()I") or ("toString", "()Ljava/lang/String;"));
 			return methods.Count == 1 && !methods [0].Method.IsGetter && !methods [0].Method.IsSetter;
 		}
+
+		static bool HasDefaultEnumerableImplementation (TypeDefinition type, TypeReference enumerable)
+		{
+			bool generic = enumerable is GenericInstanceType instance && instance.ElementType.FullName == "System.Collections.Generic.IEnumerable`1";
+			if (generic && !HasDefaultEnumerator (type, enumerable))
+				return false;
+			return HasDefaultEnumerator (type, type.Module.ImportReference (typeof (System.Collections.IEnumerable)));
+		}
+
+		static bool HasDefaultEnumerator (TypeDefinition type, TypeReference enumerable) =>
+			type.Methods.Any (method => !method.IsAbstract && method.HasOverrides &&
+				method.Overrides.Any (overridden => {
+					var declaringType = overridden.DeclaringType;
+					if (overridden.Name != "GetEnumerator" || declaringType.FullName != enumerable.FullName)
+						return false;
+					if (enumerable is not GenericInstanceType expected)
+						return true;
+					if (declaringType is not GenericInstanceType actual || expected.GenericArguments.Count != actual.GenericArguments.Count)
+						return false;
+					return expected.GenericArguments.Select (argument => argument.FullName)
+						.SequenceEqual (actual.GenericArguments.Select (argument => argument.FullName));
+				}));
 
 		// The `IEnumerable` interfaces that the generator adds to bound interfaces such as `Java.Lang.IIterable`.
 		// They are not Java interfaces, and their `GetEnumerator` members have default implementations.
