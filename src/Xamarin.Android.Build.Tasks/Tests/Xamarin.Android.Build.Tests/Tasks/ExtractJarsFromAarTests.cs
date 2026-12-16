@@ -135,7 +135,7 @@ namespace Xamarin.Android.Build.Tests
 			string secondDirectory = Path.Combine (path, "second");
 			Directory.CreateDirectory (firstDirectory);
 			Directory.CreateDirectory (secondDirectory);
-			string firstAar = CreateAarWithEntry (Path.Combine ("first", "shared.aar"), "classes.jar", "first");
+			string firstAar = CreateAarWithEntry (Path.Combine ("first", "Shared.aar"), "classes.jar", "first");
 			string secondAar = CreateAarWithEntry (Path.Combine ("second", "shared.aar"), "classes.jar", "second");
 			string output = Path.Combine (path, "jars");
 			var task = new ExtractJarsFromAar {

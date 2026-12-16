@@ -102,6 +102,23 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	public void MissingClassifiedDependencyReportsClassifier ()
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "1.0", "extra")
+			.BuildTemporary ();
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+		Assert.Contains ("example:dependency:1.0:extra", engine.Errors.Single ().Message);
+	}
+
+	[TestMethod]
 	public void MissingParentSpecifiedDependency ()
 	{
 		using var parent_pom = new PomBuilder ("com.google.android", "material-parent", "1.0")

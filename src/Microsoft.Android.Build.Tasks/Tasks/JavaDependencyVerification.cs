@@ -149,6 +149,8 @@ class DependencyResolver
 
 		var suggestion = packages.GetNuGetPackage ($"{dependency.GroupId}:{dependency.ArtifactId}");
 		var artifact_spec = dependency.Version.HasValue () ? dependency.VersionedArtifactString : dependency.ArtifactString;
+		if (dependency.Classifier.HasValue ())
+			artifact_spec += $":{dependency.Classifier}";
 
 		if (suggestion is string nuget)
 			log.LogCodedError ("XA4242", Properties.Resources.XA4242, artifact_spec, nuget);
@@ -421,6 +423,7 @@ partial class MicrosoftNuGetPackageFinder
 public partial class NuGetPackageVersionFinder
 {
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
+	readonly HashSet<string> targetPackagesWithRuntimeAssets = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
 	readonly TaskEnvironment environment;
 
@@ -428,6 +431,9 @@ public partial class NuGetPackageVersionFinder
 
 	internal bool HasBindingAssets (string packageName)
 		=> TargetPackages.Any (package => string.Equals (package.Name, packageName, StringComparison.OrdinalIgnoreCase));
+
+	internal bool HasRuntimeAssets (string packageName)
+		=> targetPackagesWithRuntimeAssets.Contains (packageName);
 
 	[GeneratedRegex (@"artifact(?:_versioned)?=(?<GroupId>[^:\s;,]+):(?<ArtifactId>[^:\s;,]+):(?<Version>[^:\s;,]+)(?::(?<Classifier>[^:\s;,]+))?(?=$|[\s;,])", RegexOptions.Compiled, 5000)]
 	static partial Regex TagRegex { get; }
@@ -441,6 +447,16 @@ public partial class NuGetPackageVersionFinder
 
 		if (!lockFile.TryGetProperty ("libraries", out var entries))
 			return;
+
+		static bool HasAssets (JsonElement package, string name)
+		{
+			return package.TryGetProperty (name, out var assets) && assets.ValueKind == JsonValueKind.Object &&
+				assets.EnumerateObject ().Any (asset => !string.Equals (asset.Name.Split ('/').Last (), "_._", StringComparison.Ordinal));
+		}
+
+		static bool HasBindingAssets (JsonElement package) => HasAssets (package, "compile") || HasAssets (package, "runtime");
+
+		static bool HasRuntimeAssets (JsonElement package) => HasAssets (package, "runtime") || HasAssets (package, "runtimeTargets");
 
 		if (targetFramework is not null && lockFile.TryGetProperty ("targets", out var targets)) {
 			string target = GetTargetName (lockFile, targetFramework);
@@ -456,19 +472,11 @@ public partial class NuGetPackageVersionFinder
 					if (separator <= 0) {
 						throw new JsonException ($"Invalid NuGet package '{package.Name}' in target '{target}'.");
 					}
-					TargetPackages.Add ((package.Name.Substring (0, separator), package.Name.Substring (separator + 1)));
+					string packageName = package.Name.Substring (0, separator);
+					TargetPackages.Add ((packageName, package.Name.Substring (separator + 1)));
+					if (HasRuntimeAssets (package.Value))
+						targetPackagesWithRuntimeAssets.Add (packageName);
 				}
-			}
-		}
-
-		static bool HasBindingAssets (JsonElement package)
-		{
-			return HasAssets ("compile") || HasAssets ("runtime");
-
-			bool HasAssets (string name)
-			{
-				return package.TryGetProperty (name, out var assets) && assets.ValueKind == JsonValueKind.Object &&
-					assets.EnumerateObject ().Any (asset => !string.Equals (asset.Name, "_._", StringComparison.Ordinal));
 			}
 		}
 

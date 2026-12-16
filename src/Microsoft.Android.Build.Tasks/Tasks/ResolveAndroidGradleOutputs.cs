@@ -133,20 +133,25 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			string path = CanonicalPath (dependency.Path);
 			ITaskItem? existing = null;
 			bool hasBindingProvider = false;
-			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var provider)) {
-				hasBindingProvider = provider.HasBinding;
-				if (CompareVersions (artifact, provider.Artifact) > 0) {
-					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, provider.Artifact.Version, provider.Name);
+			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var artifactProviders)) {
+				var payloadProvider = artifactProviders.Payload;
+				var bindingProvider = artifactProviders.Binding;
+				hasBindingProvider = bindingProvider is not null;
+				var versionProvider = bindingProvider ?? payloadProvider;
+				if (versionProvider is not null && CompareVersions (artifact, versionProvider.Artifact) > 0) {
+					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, versionProvider.Artifact.Version, versionProvider.Name);
 					continue;
 				}
-				if (dependency.Bind && provider.HasBinding) {
-					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, provider.Name, provider.Artifact.Version);
+				if (dependency.Bind && bindingProvider is not null) {
+					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, bindingProvider.Name, bindingProvider.Artifact.Version);
 				}
-				if (provider.Library is not ITaskItem library) {
+				if (payloadProvider is { Library: null, HasPayload: true }) {
 					continue;
 				}
-				existing = library;
-				artifact = provider.Artifact;
+				if (payloadProvider?.Library is ITaskItem library) {
+					existing = library;
+					artifact = payloadProvider.Artifact;
+				}
 			} else {
 				paths.TryGetValue (path, out existing);
 			}
@@ -170,7 +175,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				continue;
 			}
 			var item = new TaskItem (path);
-			item.SetMetadata ("Bind", dependency.Bind ? "true" : "false");
+			item.SetMetadata ("Bind", dependency.Bind && !hasBindingProvider ? "true" : "false");
 			item.SetMetadata ("Pack", "false");
 			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);
 			item.SetMetadata ("VerifyDependencies", "false");
@@ -181,14 +186,14 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		}
 	}
 
-	Dictionary<string, ExistingArtifact> GetExistingArtifacts (List<ITaskItem> verificationDependencies)
+	Dictionary<string, ExistingArtifactProviders> GetExistingArtifacts (List<ITaskItem> verificationDependencies)
 	{
-		var existing = new Dictionary<string, ExistingArtifact> (StringComparer.Ordinal);
+		var existing = new Dictionary<string, ExistingArtifactProviders> (StringComparer.Ordinal);
 		foreach (var item in ExistingAndroidLibraries ?? []) {
-			Add (item, item, false);
+			Add (item, item, hasBinding: false, hasPayload: true);
 		}
 		foreach (var item in References ?? []) {
-			Add (item, null, true, addToVerification: true);
+			Add (item, null, true, hasPayload: false, addToVerification: true);
 		}
 		NuGetPackageVersionFinder? finder = null;
 		bool hasAssetsFile = false;
@@ -201,26 +206,29 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		}
 		bool hasActiveTarget = hasAssetsFile && TargetFramework is { Length: > 0 };
 		foreach (var item in PackageReferences ?? []) {
+			bool hasRuntimePayload = item.IncludesRuntimeAssets () && (!hasActiveTarget || finder?.HasRuntimeAssets (item.ItemSpec) == true);
 			if (item.IncludesBindingAssets () && (!hasActiveTarget || finder?.HasBindingAssets (item.ItemSpec) == true))
-				Add (item, null, true);
+				Add (item, null, true, hasRuntimePayload);
 		}
 		if (finder is not null) {
 			foreach (var (name, version) in finder.TargetPackages) {
-				if ((PackageReferences ?? []).Any (p => string.Equals (p.ItemSpec, name, StringComparison.OrdinalIgnoreCase) && p.GetMetadata ("JavaArtifact").Length != 0)) {
+				var packageReference = (PackageReferences ?? []).FirstOrDefault (p => string.Equals (p.ItemSpec, name, StringComparison.OrdinalIgnoreCase));
+				if (packageReference is not null && packageReference.GetMetadata ("JavaArtifact").Length != 0) {
 					continue;
 				}
+				bool hasRuntimePayload = finder.HasRuntimeAssets (name) && (packageReference?.IncludesRuntimeAssets () ?? true);
 				foreach (var artifact in finder.GetArtifactsInNugetPackage (name, version, Log)) {
-					Register (new (artifact, name, null, true));
+					Register (new (artifact, name, null, true, hasRuntimePayload));
 					verificationDependencies.Add (CreateVerificationItem (artifact));
 				}
 			}
 		}
 		return existing;
 
-		void Add (ITaskItem item, ITaskItem? library, bool hasBinding, bool addToVerification = false)
+		void Add (ITaskItem item, ITaskItem? library, bool hasBinding, bool hasPayload, bool addToVerification = false)
 		{
 			foreach (var artifact in GetArtifacts (item)) {
-				Register (new (artifact, item.ItemSpec, library, hasBinding));
+				Register (new (artifact, item.ItemSpec, library, hasBinding, hasPayload));
 				if (addToVerification) {
 					verificationDependencies.Add (CreateVerificationItem (artifact));
 				}
@@ -230,15 +238,18 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		void Register (ExistingArtifact candidate)
 		{
 			string identity = GetArtifactIdentity (candidate.Artifact);
-			if (!existing.TryGetValue (identity, out var previous)) {
-				existing.Add (identity, candidate);
-				return;
-			}
+			existing.TryGetValue (identity, out var previous);
+			var payload = candidate.HasPayload ? Select (candidate, previous?.Payload) : previous?.Payload;
+			var binding = candidate.HasBinding ? Select (candidate, previous?.Binding) : previous?.Binding;
+			existing [identity] = new (payload, binding);
+		}
+
+		static ExistingArtifact Select (ExistingArtifact candidate, ExistingArtifact? previous)
+		{
+			if (previous is null)
+				return candidate;
 			int comparison = CompareVersions (candidate.Artifact, previous.Artifact);
-			var selected = comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding)
-				? candidate
-				: previous;
-			existing [identity] = selected with { HasBinding = candidate.HasBinding || previous.HasBinding };
+			return comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding) ? candidate : previous;
 		}
 
 		ITaskItem CreateVerificationItem (Artifact artifact)
@@ -265,7 +276,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	string CanonicalPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
 
 	record DependencyOutput (string Path, Artifact Artifact, bool Bind);
-	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding);
+	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding, bool HasPayload);
+	record ExistingArtifactProviders (ExistingArtifact? Payload, ExistingArtifact? Binding);
 
 	List<DependencyOutput>? ReadDependencies (string manifest, out string invalidReason)
 	{

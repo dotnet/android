@@ -329,17 +329,34 @@ public class MavenDownloadTests
 	}
 
 	[TestMethod]
-	public void ArtifactFilenameClassifierIsIncludedInJavaIdentity ()
+	public void ArtifactFilenameDoesNotImplyMavenClassifier ()
 	{
 		var library = new TaskItem ("com.facebook.react:react-android");
 		var artifact = Artifact.Parse ("com.facebook.react:react-android:0.76.1");
 
-		string identity = MavenDownload.GetJavaArtifactIdentity (
-			artifact,
-			library,
-			@"C:\cache\react-android-0.76.1-release.aar");
+		string identity = MavenDownload.GetJavaArtifactIdentity (artifact, library);
 
-		Assert.AreEqual ("com.facebook.react:react-android:0.76.1:release", identity);
+		Assert.AreEqual ("com.facebook.react:react-android:0.76.1", identity);
+	}
+
+	[TestMethod]
+	public void ExplicitJavaArtifactMetadataIsPreserved ()
+	{
+		var library = new TaskItem ("com.facebook.react:react-android");
+		library.SetMetadata ("JavaArtifact", "example:override:5.0");
+		var artifact = Artifact.Parse ("com.facebook.react:react-android:0.76.1");
+
+		Assert.AreEqual ("example:override:5.0", MavenDownload.GetJavaArtifactIdentity (artifact, library));
+	}
+
+	[TestMethod]
+	public void ExplicitJavaClassifierRemainsSeparateFromJavaArtifact ()
+	{
+		var library = new TaskItem ("com.facebook.react:react-android");
+		library.SetMetadata ("JavaClassifier", "release");
+		var artifact = Artifact.Parse ("com.facebook.react:react-android:0.76.1");
+
+		Assert.AreEqual ("com.facebook.react:react-android:0.76.1", MavenDownload.GetJavaArtifactIdentity (artifact, library));
 	}
 
 	// The tests below route every download through TestEnvironment.DotNetPublicMaven, so the

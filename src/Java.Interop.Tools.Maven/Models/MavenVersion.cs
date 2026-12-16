@@ -87,8 +87,10 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 
 	static int CompareQualifiers (string left, string right)
 	{
-		if (left.Length == 0 || right.Length == 0)
-			return GetQualifierRank (GetQualifierName (left)).CompareTo (GetQualifierRank (GetQualifierName (right)));
+		if (left.Length == 0)
+			left = "release";
+		if (right.Length == 0)
+			right = "release";
 
 		int left_index = 0;
 		int right_index = 0;
@@ -115,7 +117,8 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 				BigInteger.TryParse (right_token, NumberStyles.None, CultureInfo.InvariantCulture, out var right_number);
 				comparison = left_number.CompareTo (right_number);
 			} else if (left_numeric != right_numeric) {
-				comparison = left_numeric ? 1 : -1;
+				string qualifier = left_numeric ? right_token : left_token;
+				comparison = IsReleaseQualifier (qualifier) ? (left_numeric ? -1 : 1) : (left_numeric ? 1 : -1);
 			} else {
 				comparison = CompareQualifierNames (left_token, right_token);
 			}
@@ -158,13 +161,7 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		_ => qualifier.ToLowerInvariant (),
 	};
 
-	static string GetQualifierName (string qualifier)
-	{
-		int length = 0;
-		while (length < qualifier.Length && char.IsLetter (qualifier [length]))
-			length++;
-		return length == 0 ? qualifier : qualifier.Substring (0, length);
-	}
+	static bool IsReleaseQualifier (string qualifier) => NormalizeQualifierName (qualifier).Length == 0;
 
 	static int GetQualifierRank (string qualifier) => NormalizeQualifierName (qualifier) switch {
 		"alpha" or "a" => 0,

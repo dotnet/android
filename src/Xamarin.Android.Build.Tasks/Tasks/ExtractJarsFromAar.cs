@@ -50,12 +50,12 @@ namespace Xamarin.Android.Tasks
 
 		void ExtractLibraries (string []? libraries, string outputJarsDirectory, string outputAnnotationsDirectory, MemoryStream memoryStream)
 		{
-			var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-			var jars = new HashSet<string> (comparer);
-			var annotations = new HashSet<string> (comparer);
+			var pathComparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+			var jars = new HashSet<string> (pathComparer);
+			var annotations = new HashSet<string> (pathComparer);
 			var libraryNameCounts = libraries?
-				.GroupBy (library => Path.GetFileName (library) ?? "", comparer)
-				.ToDictionary (group => group.Key, group => group.Count (), comparer);
+				.GroupBy (library => Path.GetFileName (library) ?? "", StringComparer.OrdinalIgnoreCase)
+				.ToDictionary (group => group.Key, group => group.Count (), StringComparer.OrdinalIgnoreCase);
 			if (libraries != null) {
 				foreach (var library in libraries) {
 					bool isAar = library.EndsWith (".aar", StringComparison.OrdinalIgnoreCase);

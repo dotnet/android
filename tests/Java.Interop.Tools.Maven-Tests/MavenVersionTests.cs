@@ -66,6 +66,20 @@ public class MavenVersionTests
 	}
 
 	[TestMethod]
+	public void ReleaseAliasNumericSuffixRemainsSignificant ()
+	{
+		var release = MavenVersion.Parse ("1.0");
+		var final = MavenVersion.Parse ("1.0-final");
+		var final1 = MavenVersion.Parse ("1.0-final1");
+		var numeric = MavenVersion.Parse ("1.0-1");
+
+		Assert.AreEqual (0, release.CompareTo (final));
+		Assert.IsLessThan (0, release.CompareTo (final1));
+		Assert.IsLessThan (0, final.CompareTo (final1));
+		Assert.IsLessThan (0, numeric.CompareTo (release));
+	}
+
+	[TestMethod]
 	public void QualifierComparisonsAreCultureIndependent ()
 	{
 		var culture = CultureInfo.CurrentCulture;

@@ -45,17 +45,21 @@ static class MavenExtensions
 
 	public static bool IncludesBindingAssets (this ITaskItem item)
 	{
-		static bool ContainsAsset (string assets, string name) =>
+		return IncludesAsset (item, "compile") || IncludesAsset (item, "runtime");
+	}
+
+	public static bool IncludesRuntimeAssets (this ITaskItem item) => IncludesAsset (item, "runtime");
+
+	static bool IncludesAsset (ITaskItem item, string name)
+	{
+		static bool ContainsAsset (string assets, string value) =>
 			assets.Split ([';', ','], StringSplitOptions.RemoveEmptyEntries)
-				.Any (asset => string.Equals (asset.Trim (), name, StringComparison.OrdinalIgnoreCase));
+				.Any (asset => string.Equals (asset.Trim (), value, StringComparison.OrdinalIgnoreCase));
 
 		string include = item.GetMetadata ("IncludeAssets");
 		string exclude = item.GetMetadata ("ExcludeAssets");
-		bool includesCompile = !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, "compile") &&
-			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, "compile"));
-		bool includesRuntime = !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, "runtime") &&
-			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, "runtime"));
-		return includesCompile || includesRuntime;
+		return !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, name) &&
+			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, name));
 	}
 
 	public static bool TryParseArtifacts (string id, TaskLoggingHelper log, out List<Artifact> artifacts)
