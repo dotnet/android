@@ -735,29 +735,51 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		public void RunningEmulatorUsesAvdNameFromGetprop ()
+		[DataRow ("MAUI_Emulator_API_36", "MAUI Emulator API 36", true)]
+		[DataRow ("OK", "OK", true)]
+		[DataRow ("MAUI_Emulator_API_36", "MAUI Emulator API 36", false)]
+		public void RunningEmulatorUsesAvdName (string avdName, string description, bool useGetprop)
 		{
-			// 'adb emu avd name' prints nothing on newer emulators, but the boot property has the AVD name.
 			var directory = Path.Combine (Path.GetTempPath (), "get-devices-" + Guid.NewGuid ().ToString ("N"));
 			Directory.CreateDirectory (directory);
 			try {
 				string adb = OperatingSystem.IsWindows () ? "adb.cmd" : "adb";
-				File.WriteAllText (Path.Combine (directory, adb), OperatingSystem.IsWindows () ? """
+				string windowsGetpropOutput = useGetprop ? $"echo {avdName}" : "echo.";
+				string windowsEmuOutput = useGetprop ? "echo." : $"echo OK\r\necho {avdName}";
+				string unixGetpropOutput = useGetprop ? $"echo {avdName}" : ":";
+				string unixEmuOutput = useGetprop ? ":" : $"echo OK\necho {avdName}";
+				File.WriteAllText (Path.Combine (directory, adb), OperatingSystem.IsWindows () ? $"""
 					@echo off
 					if "%1"=="devices" (
 					    echo List of devices attached
 					    echo emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1
 					    exit /b 0
 					)
-					if "%5"=="ro.boot.qemu.avd_name" echo MAUI_Emulator_API_36
-					""" : """
+					if "%3"=="shell" if "%4"=="getprop" if "%5"=="ro.boot.qemu.avd_name" (
+					    {windowsGetpropOutput}
+					    exit /b 0
+					)
+					if "%3"=="emu" if "%4"=="avd" if "%5"=="name" (
+					    {windowsEmuOutput}
+					    exit /b 0
+					)
+					exit /b 0
+					""" : $"""
 					#!/bin/sh
 					if [ "$1" = devices ]; then
 					    echo 'List of devices attached'
 					    echo 'emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1'
 					    exit 0
 					fi
-					if [ "$5" = ro.boot.qemu.avd_name ]; then echo MAUI_Emulator_API_36; fi
+					if [ "$3" = shell ] && [ "$4" = getprop ] && [ "$5" = ro.boot.qemu.avd_name ]; then
+					    {unixGetpropOutput}
+					    exit 0
+					fi
+					if [ "$3" = emu ] && [ "$4" = avd ] && [ "$5" = name ]; then
+					    {unixEmuOutput}
+					    exit 0
+					fi
+					exit 0
 					""");
 				if (!OperatingSystem.IsWindows ())
 					File.SetUnixFileMode (Path.Combine (directory, adb), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -766,7 +788,7 @@ namespace Xamarin.Android.Build.Tests
 					BuildEngine = engine,
 					ToolPath = directory,
 					ToolExe = adb,
-					AvailableEmulators = ["MAUI_Emulator_API_36"],
+					AvailableEmulators = [avdName],
 				};
 
 				Assert.IsTrue (task.Execute (), "Task should succeed");
@@ -774,8 +796,8 @@ namespace Xamarin.Android.Build.Tests
 				var device = task.Devices [0];
 				Assert.AreEqual ("emulator-5554", device.ItemSpec);
 				Assert.AreEqual ("Online", device.GetMetadata ("Status"));
-				Assert.AreEqual ("MAUI_Emulator_API_36", device.GetMetadata ("AvdName"));
-				Assert.AreEqual ("MAUI Emulator API 36", device.GetMetadata ("Description"));
+				Assert.AreEqual (avdName, device.GetMetadata ("AvdName"));
+				Assert.AreEqual (description, device.GetMetadata ("Description"));
 			} finally {
 				Directory.Delete (directory, recursive: true);
 			}

@@ -192,8 +192,8 @@ public class GetAvailableAndroidDevices : AndroidToolTask
     /// </summary>
     protected virtual string? GetEmulatorAvdName (string serial)
     {
-        var avdName = RunAdbForFirstLine ($"-s {serial} shell getprop ro.boot.qemu.avd_name")
-            ?? RunAdbForFirstLine ($"-s {serial} emu avd name");
+        var avdName = RunAdbForFirstLine ($"-s {serial} shell getprop ro.boot.qemu.avd_name", ignoreOkLine: false)
+            ?? RunAdbForFirstLine ($"-s {serial} emu avd name", ignoreOkLine: true);
         if (avdName is not null)
             Log.LogDebugMessage ($"Emulator {serial} has AVD name: {avdName}");
         return avdName;
@@ -201,9 +201,9 @@ public class GetAvailableAndroidDevices : AndroidToolTask
 
     /// <summary>
     /// Runs adb and returns the first non-empty output line, or null on failure.
-    /// The "OK" line from the emulator console is ignored.
+    /// The "OK" line is ignored only for the emulator console command.
     /// </summary>
-    string? RunAdbForFirstLine (string arguments)
+    string? RunAdbForFirstLine (string arguments, bool ignoreOkLine)
     {
         try {
             var adbPath = Path.Combine (ToolPath, ToolExe);
@@ -223,7 +223,7 @@ public class GetAvailableAndroidDevices : AndroidToolTask
 
             if (exitCode == 0) {
                 foreach (var line in outputLines) {
-                    if (!line.Equals ("OK", StringComparison.OrdinalIgnoreCase))
+                    if (!ignoreOkLine || !line.Equals ("OK", StringComparison.OrdinalIgnoreCase))
                         return line;
                 }
             }
