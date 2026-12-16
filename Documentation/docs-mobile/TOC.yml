@@ -298,6 +298,8 @@
         href: messages/xa1051.md
       - name: XA1052
         href: messages/xa1052.md
+      - name: XA1053
+        href: messages/xa1053.md
     - name: "XA2xxx: Linker"
       items:
       - name: "XA2xxx: Linker"
