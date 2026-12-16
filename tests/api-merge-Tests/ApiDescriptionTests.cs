@@ -45,6 +45,7 @@ public class ApiDescriptionTests
 
 		var api = new ApiDescription (merged, "api-1.xml");
 		api.Merge (newer, "api-2.xml");
+		Assert.AreEqual ("true", (string?) GetField (merged, "count").Attribute ("not-null"), "not-null should be added from newer input");
 		api.Merge (latest, "api-3.xml");
 
 		var count = GetField (merged, "count");
