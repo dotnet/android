@@ -40,7 +40,7 @@ public class CharSequenceStringOverloadBenchmarks
 			throw new InvalidOperationException ("Unexpected AccessibilityNodeInfo.Text result.");
 
 		StringArrayArgument ();
-		if (StringArrayResult () != Count * ArrayLength || !bundle.GetCharSequenceArray (ArrayKey)!.SequenceEqual (items))
+		if (StringArrayResult () != Count * ArrayLength || bundle.GetCharSequenceArray (ArrayKey)?.SequenceEqual (items) != true)
 			throw new InvalidOperationException ("Unexpected Bundle CharSequence array result.");
 	}
 

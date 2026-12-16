@@ -2306,8 +2306,9 @@ namespace generatortests
 			const string __id = "setText.(Ljava/lang/CharSequence;)V";
 			unsafe {
 				// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
-				global::Java.Interop.JniObjectReference native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
+				global::Java.Interop.JniObjectReference native_text = default;
 				try {
+					native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
 					JniArgumentValue* __args = stackalloc JniArgumentValue [1];
 					__args [0] = new JniArgumentValue (native_text);
 					_members.InstanceMethods.Invoke{{invoke}}VoidMethod (__id, this, __args);

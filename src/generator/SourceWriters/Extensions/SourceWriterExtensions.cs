@@ -764,7 +764,8 @@ namespace generator.SourceWriters
 				var native = opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (p.Name));
 				switch (GetCharSequenceKind (p.Type)) {
 					case CharSequenceKind.Single:
-						body.Add ($"\tglobal::Java.Interop.JniObjectReference {native} = global::Java.Interop.JniEnvironment.Strings.NewString ({managed});");
+						body.Add ($"\tglobal::Java.Interop.JniObjectReference {native} = default;");
+						fill.Add ($"{native} = global::Java.Interop.JniEnvironment.Strings.NewString ({managed});");
 						cleanup.Add ($"global::Java.Interop.JniObjectReference.Dispose (ref {native});");
 						args.Add (native);
 						break;
