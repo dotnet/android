@@ -432,7 +432,6 @@ namespace Xamarin.Android.Build.Tests
 			project.SetProperty ("AndroidGenerateLayoutBindings", "true");
 			project.SetProperty ("DefineConstants", "$(DefineConstants);__HAVE_ANDROIDX__");
 			project.SetProperty ("TrimmerSingleWarn", "false");
-			project.SetProperty ("NoWarn", "IL2122");
 			project.SetProperty ("WarningsAsErrors", "IL2091");
 			project.PackageReferences.Add (KnownPackages.AndroidXAppCompat);
 
