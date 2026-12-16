@@ -413,6 +413,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 	List<JavaPeerInfo> ScanCore (IEnumerable<AssemblyInput> assemblies, JavaPeerScanCache? cache)
 	{
 		assemblyLookupCache.Clear ();
+		constructorSuperArgCache.Clear ();
 		int indexedBefore = createdIndexes.Count;
 		var inputSlots = new List<AssemblySlot> ();
 		foreach (var assembly in assemblies) {

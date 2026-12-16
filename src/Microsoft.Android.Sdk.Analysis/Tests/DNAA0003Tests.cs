@@ -92,8 +92,26 @@ public class DNAA0003Tests
 			{
 				public class ExternalIntermediateFragmentBase : AndroidX.Fragment.App.Fragment
 				{
+					public ExternalIntermediateFragmentBase() : base() {}
 					public ExternalIntermediateFragmentBase(int layoutId) : base(layoutId) {}
 					protected ExternalIntermediateFragmentBase(string tag) : base() {}
+				}
+
+				public class ExternalExportedFragmentBase : AndroidX.Fragment.App.Fragment
+				{
+					[Java.Interop.Export(SuperArgumentsString = "p0")]
+					public ExternalExportedFragmentBase(int layoutId) : base(layoutId) {}
+				}
+
+				[Android.Runtime.Register("com/example/CharSeqBoundFragment", DoNotGenerateAcw = true)]
+				public class CharSeqBoundFragment : AndroidX.Fragment.App.Fragment
+				{
+					[Android.Runtime.Register(".ctor", "()V", "")]
+					public CharSeqBoundFragment() {}
+					[Android.Runtime.Register(".ctor", "(Ljava/lang/CharSequence;)V", "")]
+					public CharSeqBoundFragment(string text) {}
+					[Android.Runtime.Register(".ctor", "(Ljava/lang/CharSequence;I)V", "")]
+					public CharSeqBoundFragment(string text, int style) {}
 				}
 			}
 			""";
@@ -208,9 +226,19 @@ public class DNAA0003Tests
 			class DeepFragment5(int layoutId) : DeepFragment4(layoutId) {}
 			class GoodDeepFragment() : DeepFragment5(AppResource.Layout.my_fragment) {}
 
-			class GoodExternalIntermediateFragment() : ExternalIntermediateFragmentBase(AppResource.Layout.my_fragment)
+			class BadExternalUnverifiedFragment() : ExternalIntermediateFragmentBase{|#14:(AppResource.Layout.my_fragment)|} {}
+
+			class CharSeqUnfaithfulMiddle(string text) : CharSeqBoundFragment(text, 1) {}
+			class BadCharSeqDerivedFragment() : CharSeqUnfaithfulMiddle{|#15:("x")|} {}
+
+			class CharSeqFaithfulMiddle(string text) : CharSeqBoundFragment(text) {}
+			class GoodCharSeqDerivedFragment() : CharSeqFaithfulMiddle("x") {}
+
+			class GoodExternalParameterlessFragment() : ExternalIntermediateFragmentBase() {}
+
+			class GoodExternalExportedFragment() : ExternalExportedFragmentBase(AppResource.Layout.my_fragment)
 			{
-				public GoodExternalIntermediateFragment(string tag) : this() {}
+				public GoodExternalExportedFragment(string tag) : this() {}
 			}
 
 			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
@@ -303,6 +331,8 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (11).WithArguments ("BadExternalIntermediateConflictFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (12).WithArguments ("BadMutatedParamView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (13).WithArguments ("BadMutatedIdentityView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (14).WithArguments ("BadExternalUnverifiedFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (15).WithArguments ("BadCharSeqDerivedFragment"),
 			},
 		};
 		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));

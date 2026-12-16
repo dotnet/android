@@ -22,40 +22,104 @@ public sealed partial class JavaPeerScanner
 		string? ReachedBoundJniSignature,
 		IReadOnlyList<TypeRefData> TargetParameterTypes,
 		bool CanSynthesize);
+	readonly record struct TypeCacheKey (
+		AssemblyIndex Index,
+		StringHandle Name,
+		StringHandle Namespace,
+		TypeDefinitionHandle DeclaringType);
+	readonly record struct CachedTypeConstructorAnalysis (
+		Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> Synthesized,
+		HashSet<string> DirectlyUsedBaseSignatures,
+		bool HasUnresolvedBaseCall,
+		HashSet<MethodDefinitionHandle> FaithfulConstructors,
+		Dictionary<MethodDefinitionHandle, string> EmittedSignatures);
+
+	readonly Dictionary<TypeCacheKey, CachedTypeConstructorAnalysis> constructorSuperArgCache = new ();
 
 	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArguments (
 		TypeDefinition typeDef,
 		AssemblyIndex index,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		out HashSet<string> directlyUsedBaseSignatures,
-		out bool hasUnresolvedBaseCall) =>
-		AnalyzeConstructorSuperArgumentsCore (
+		out bool hasUnresolvedBaseCall)
+	{
+		bool hitActiveCycle = false;
+		var analysis = GetOrAnalyzeTypeConstructors (
 			typeDef,
 			index,
 			baseRegisteredCtors,
 			visitedTypes: null,
 			visitedMethods: null,
-			out directlyUsedBaseSignatures,
-			out hasUnresolvedBaseCall,
-			out _);
+			ref hitActiveCycle);
+		directlyUsedBaseSignatures = analysis.DirectlyUsedBaseSignatures;
+		hasUnresolvedBaseCall = analysis.HasUnresolvedBaseCall;
+		return analysis.Synthesized;
+	}
 
-	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArgumentsCore (
+	CachedTypeConstructorAnalysis GetOrAnalyzeTypeConstructors (
+		TypeDefinition typeDef,
+		AssemblyIndex index,
+		List<BaseCtorInfo>? precomputedBaseCtors,
+		HashSet<TypeCacheKey>? visitedTypes,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
+		ref bool hitActiveCycle)
+	{
+		var cacheKey = new TypeCacheKey (index, typeDef.Name, typeDef.Namespace, typeDef.GetDeclaringType ());
+		if (constructorSuperArgCache.TryGetValue (cacheKey, out var cached)) {
+			RecordDependency (index.AssemblyName);
+			return cached;
+		}
+
+		visitedTypes ??= new ();
+		if (!visitedTypes.Add (cacheKey)) {
+			hitActiveCycle = true;
+			return new CachedTypeConstructorAnalysis (
+				new (),
+				new (StringComparer.Ordinal),
+				HasUnresolvedBaseCall: true,
+				new (),
+				new ());
+		}
+
+		bool localCycle = false;
+		try {
+			using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
+			var baseRegisteredCtors = precomputedBaseCtors ?? CollectBaseRegisteredCtors (typeDef, index);
+			var computed = AnalyzeConstructorSuperArgumentsCore (
+				typeDef,
+				index,
+				baseRegisteredCtors,
+				visitedTypes,
+				visitedMethods,
+				ref localCycle);
+			if (!localCycle) {
+				constructorSuperArgCache [cacheKey] = computed;
+			} else {
+				hitActiveCycle = true;
+			}
+			return computed;
+		} finally {
+			visitedTypes.Remove (cacheKey);
+		}
+	}
+
+	CachedTypeConstructorAnalysis AnalyzeConstructorSuperArgumentsCore (
 		TypeDefinition typeDef,
 		AssemblyIndex index,
 		List<BaseCtorInfo> baseRegisteredCtors,
-		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<TypeCacheKey> visitedTypes,
 		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		out HashSet<string> directlyUsedBaseSignatures,
-		out bool hasUnresolvedBaseCall,
-		out HashSet<MethodDefinitionHandle> faithfulConstructors)
+		ref bool hitActiveCycle)
 	{
-		directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
-		faithfulConstructors = new HashSet<MethodDefinitionHandle> ();
-		hasUnresolvedBaseCall = false;
+		var directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
+		var faithfulConstructors = new HashSet<MethodDefinitionHandle> ();
+		var emittedSignatures = new Dictionary<MethodDefinitionHandle, string> ();
 		var results = new Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> ();
+		bool hasUnresolvedBaseCall = false;
 
-		if (!TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
-			return results;
+		if (baseRegisteredCtors.Count == 0 ||
+		    !TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
+			return new CachedTypeConstructorAnalysis (results, directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
 		}
 
 		bool canSynthesizeOnThisType = typeDef.GetGenericParameters ().Count == 0;
@@ -66,6 +130,9 @@ public sealed partial class JavaPeerScanner
 				availableBaseSignatures.Add (sig);
 			}
 		}
+		bool hasParameterlessBaseCtor = availableBaseSignatures.Contains ("()V");
+		var explicitRegisteredSignatures = new HashSet<string> (StringComparer.Ordinal);
+		var seedIdentityCandidates = new List<(MethodDefinitionHandle Handle, string SeedSignature)> ();
 
 		var scratchArgs = new List<RawArg> (4);
 		foreach (var methodHandle in typeDef.GetMethods ()) {
@@ -80,11 +147,40 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			string? ownJniSignature = BuildJniCtorSignature (sig);
+			string? inferredOwnSig = BuildJniCtorSignature (sig);
 			bool hasRegistration = TryGetMethodRegisterInfo (methodDef, index, out var registerInfo, out var exportInfo);
-			string? effectiveOwnJniSig = (hasRegistration && exportInfo is null ? registerInfo?.Signature : null) ?? ownJniSignature;
-			if (hasRegistration && exportInfo is null && registerInfo?.Signature is string explicitSig) {
-				directlyUsedBaseSignatures.Add (explicitSig);
+			string? coveringSeedSig = null;
+			if (!hasRegistration) {
+				foreach (var baseCtor in baseRegisteredCtors) {
+					if (HaveIdenticalParameterTypes (methodDef, index, baseCtor.Method, baseCtor.Index, baseCtor.DeclaringType)) {
+						coveringSeedSig = baseCtor.RegisterInfo.Signature;
+						break;
+					}
+				}
+			}
+
+			string? ownedSeedSig = null;
+			if (hasRegistration) {
+				if (exportInfo is null && registerInfo?.Signature is string explicitSig) {
+					explicitRegisteredSignatures.Add (explicitSig);
+					directlyUsedBaseSignatures.Add (explicitSig);
+					ownedSeedSig = explicitSig;
+				}
+				if ((registerInfo?.Signature ?? inferredOwnSig) is string regEmittedSig) {
+					emittedSignatures [methodHandle] = regEmittedSig;
+				}
+			} else {
+				if (coveringSeedSig is not null) {
+					emittedSignatures [methodHandle] = coveringSeedSig;
+					if (string.Equals (coveringSeedSig, inferredOwnSig, StringComparison.Ordinal)) {
+						ownedSeedSig = coveringSeedSig;
+					}
+				} else if (inferredOwnSig is not null) {
+					ownedSeedSig = inferredOwnSig;
+					if (availableBaseSignatures.Contains (inferredOwnSig) || hasParameterlessBaseCtor) {
+						emittedSignatures [methodHandle] = inferredOwnSig;
+					}
+				}
 			}
 
 			var body = index.TryGetMethodBody (methodDef);
@@ -98,11 +194,11 @@ public sealed partial class JavaPeerScanner
 				    baseIndex,
 				    baseTypeRef,
 				    baseDoNotGenerateAcw,
-				    availableBaseSignatures,
 				    baseRegisteredCtors,
 				    scratchArgs,
 				    visitedTypes,
 				    visitedMethods,
+				    ref hitActiveCycle,
 				    out var matchedBaseCtor,
 				    out var capturedArgs,
 				    out bool isSelfChain)) {
@@ -121,7 +217,7 @@ public sealed partial class JavaPeerScanner
 			}
 
 			if (matchedBaseCtor.ReachedBoundJniSignature is string reachedBoundSig) {
-				if (!string.Equals (effectiveOwnJniSig, reachedBoundSig, StringComparison.Ordinal)) {
+				if (!string.Equals (ownedSeedSig, reachedBoundSig, StringComparison.Ordinal)) {
 					directlyUsedBaseSignatures.Add (reachedBoundSig);
 				}
 			} else {
@@ -153,21 +249,33 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (ownJniSignature is null) {
+			// When a base registered constructor covers these managed parameter types with a different JNI
+			// signature (e.g. C# `B(string)` registered as `(Ljava/lang/CharSequence;)V`), CollectBaseConstructorChain
+			// skips emitting an inferred `(Ljava/lang/String;)V` wrapper and keeps the seed wrapper untouched.
+			if (coveringSeedSig is not null && !string.Equals (coveringSeedSig, inferredOwnSig, StringComparison.Ordinal)) {
+				if (matchedBaseCtor.EmittedJniSignature == coveringSeedSig &&
+				    IsIdentityParamArgs (capturedArgs, JniSignatureHelper.ParseParameters (coveringSeedSig).Count)) {
+					seedIdentityCandidates.Add ((methodHandle, coveringSeedSig));
+				}
+				continue;
+			}
+
+			if (inferredOwnSig is not string ownJniSignature) {
 				continue;
 			}
 
 			var ownJniParams = JniSignatureHelper.ParseParameters (ownJniSignature);
 			if (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) {
 				if (IsIdentityParamArgs (capturedArgs, ownJniParams.Count)) {
-					faithfulConstructors.Add (methodHandle);
+					seedIdentityCandidates.Add ((methodHandle, ownJniSignature));
 				}
 				continue;
 			}
 
 			if (!canSynthesizeOnThisType) {
 				if (!availableBaseSignatures.Contains (ownJniSignature) &&
-				    availableBaseSignatures.Contains ("()V") &&
+				    !explicitRegisteredSignatures.Contains (ownJniSignature) &&
+				    hasParameterlessBaseCtor &&
 				    matchedBaseCtor.EmittedJniSignature == "()V" &&
 				    capturedArgs.Length == 0) {
 					faithfulConstructors.Add (methodHandle);
@@ -184,17 +292,31 @@ public sealed partial class JavaPeerScanner
 
 			if (HasValidSuperArgumentReferences (superArgs, ownJniParams.Count)) {
 				results [methodHandle] = (ownJniSignature, superArgs);
+				emittedSignatures [methodHandle] = ownJniSignature;
 			}
 		}
 
+		var rewrittenSeedSignatures = new HashSet<string> (StringComparer.Ordinal);
 		foreach (var kvp in results) {
-			if (!availableBaseSignatures.Contains (kvp.Value.OwnJniSignature) ||
-			    (!hasUnresolvedBaseCall && !directlyUsedBaseSignatures.Contains (kvp.Value.OwnJniSignature))) {
+			string sig = kvp.Value.OwnJniSignature;
+			bool isPreExisting = availableBaseSignatures.Contains (sig) || explicitRegisteredSignatures.Contains (sig);
+			if (!isPreExisting) {
 				faithfulConstructors.Add (kvp.Key);
+			} else if (!explicitRegisteredSignatures.Contains (sig) &&
+			           !hasUnresolvedBaseCall &&
+			           !directlyUsedBaseSignatures.Contains (sig)) {
+				faithfulConstructors.Add (kvp.Key);
+				rewrittenSeedSignatures.Add (sig);
 			}
 		}
 
-		return results;
+		foreach (var (candidateHandle, seedSig) in seedIdentityCandidates) {
+			if (!rewrittenSeedSignatures.Contains (seedSig) && !explicitRegisteredSignatures.Contains (seedSig)) {
+				faithfulConstructors.Add (candidateHandle);
+			}
+		}
+
+		return new CachedTypeConstructorAnalysis (results, directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
 	}
 
 	static bool IsIdentityParamArgs (RawArg [] capturedArgs, int expectedCount)
@@ -219,11 +341,11 @@ public sealed partial class JavaPeerScanner
 		AssemblyIndex baseIndex,
 		TypeRefData baseTypeRef,
 		bool baseDoNotGenerateAcw,
-		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		List<RawArg> scratchArgs,
-		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<TypeCacheKey> visitedTypes,
 		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
+		ref bool hitActiveCycle,
 		out MatchedBaseConstructor matchedBaseCtor,
 		out RawArg []? capturedArgs,
 		out bool isSelfChain)
@@ -512,13 +634,13 @@ public sealed partial class JavaPeerScanner
 					callHandle,
 					index,
 					baseTypeDef,
-					baseHandle,
 					baseIndex,
 					baseTypeRef,
 					baseDoNotGenerateAcw,
 					baseRegisteredCtors,
 					visitedTypes,
 					visitedMethods,
+					ref hitActiveCycle,
 					out var matched)) {
 					baseCallCount++;
 					matchedBaseCtor = matched;
@@ -573,13 +695,13 @@ public sealed partial class JavaPeerScanner
 		EntityHandle callHandle,
 		AssemblyIndex callerIndex,
 		TypeDefinition baseTypeDef,
-		TypeDefinitionHandle baseHandle,
 		AssemblyIndex baseIndex,
 		TypeRefData baseTypeRef,
 		bool baseDoNotGenerateAcw,
 		List<BaseCtorInfo> baseRegisteredCtors,
-		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<TypeCacheKey> visitedTypes,
 		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
+		ref bool hitActiveCycle,
 		out MatchedBaseConstructor matched)
 	{
 		matched = default;
@@ -619,26 +741,7 @@ public sealed partial class JavaPeerScanner
 			}
 
 			var substitutedParams = SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef);
-			string candidateSig;
-			bool hasExplicitRegister = TryGetMethodRegisterInfo (baseMethodDef, baseIndex, out var baseRegInfo, out var baseExpInfo) && baseExpInfo is null;
-			if (hasExplicitRegister) {
-				if (baseRegInfo?.Signature is not string explicitSig) {
-					return false;
-				}
-				candidateSig = explicitSig;
-			} else {
-				var sb = new StringBuilder ("(");
-				foreach (var p in substitutedParams) {
-					var desc = TryGetConstructorJniDescriptor (p);
-					if (desc is null) {
-						return false;
-					}
-					sb.Append (desc);
-				}
-				sb.Append (")V");
-				candidateSig = sb.ToString ();
-			}
-
+			bool hasExplicitRegister = TryGetMethodRegisterInfo (baseMethodDef, baseIndex, out _, out var baseExpInfo) && baseExpInfo is null;
 			var baseAccess = baseMethodDef.Attributes & MethodAttributes.MemberAccessMask;
 			bool isAccessibleBaseCtor = hasExplicitRegister ||
 				baseAccess is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
@@ -652,9 +755,23 @@ public sealed partial class JavaPeerScanner
 				out var resolved)
 				? resolved
 				: null;
+
+			var baseAnalysis = GetOrAnalyzeTypeConstructors (
+				baseTypeDef,
+				baseIndex,
+				precomputedBaseCtors: null,
+				visitedTypes,
+				visitedMethods,
+				ref hitActiveCycle);
+			bool hasEmittedSig = baseAnalysis.EmittedSignatures.TryGetValue (baseMethodHandle, out var emittedSig);
 			bool canSynthesize = isAccessibleBaseCtor &&
-				IsIntermediateBaseConstructorFaithful (baseTypeDef, baseHandle, baseMethodHandle, baseIndex, visitedTypes, visitedMethods);
-			matched = new MatchedBaseConstructor (candidateSig, reachedBoundSig, substitutedParams, canSynthesize);
+				hasEmittedSig &&
+				baseAnalysis.FaithfulConstructors.Contains (baseMethodHandle);
+			matched = new MatchedBaseConstructor (
+				hasEmittedSig && emittedSig is not null ? emittedSig : "()V",
+				reachedBoundSig,
+				substitutedParams,
+				canSynthesize);
 			return true;
 		}
 
@@ -842,39 +959,6 @@ public sealed partial class JavaPeerScanner
 		}
 
 		return false;
-	}
-
-	bool IsIntermediateBaseConstructorFaithful (
-		TypeDefinition baseTypeDef,
-		TypeDefinitionHandle baseHandle,
-		MethodDefinitionHandle baseMethodHandle,
-		AssemblyIndex baseIndex,
-		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods)
-	{
-		visitedTypes ??= new ();
-		if (!visitedTypes.Add ((baseIndex, baseHandle))) {
-			return false;
-		}
-
-		try {
-			var ancestorCtors = CollectBaseRegisteredCtors (baseTypeDef, baseIndex);
-			if (ancestorCtors.Count == 0) {
-				return false;
-			}
-			AnalyzeConstructorSuperArgumentsCore (
-				baseTypeDef,
-				baseIndex,
-				ancestorCtors,
-				visitedTypes,
-				visitedMethods,
-				out _,
-				out _,
-				out var faithfulConstructors);
-			return faithfulConstructors.Contains (baseMethodHandle);
-		} finally {
-			visitedTypes.Remove ((baseIndex, baseHandle));
-		}
 	}
 
 	static bool ParametersMatch (
