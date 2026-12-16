@@ -13,7 +13,6 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 
 public sealed partial class JavaPeerScanner
 {
-	const int MaxBaseSynthesisDepth = 4;
 	const string ResourceDesignerTypePrefix = "_Microsoft.Android.Resource.Designer.Resource+";
 
 	enum RawArgKind { Int32, Int64, Null, String, Param }
@@ -21,26 +20,45 @@ public sealed partial class JavaPeerScanner
 	readonly record struct MatchedBaseConstructor (
 		string EmittedJniSignature,
 		string? ReachedBoundJniSignature,
-		IReadOnlyList<TypeRefData> TargetParameterTypes);
+		IReadOnlyList<TypeRefData> TargetParameterTypes,
+		bool CanSynthesize);
 
 	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArguments (
 		TypeDefinition typeDef,
 		AssemblyIndex index,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		out HashSet<string> directlyUsedBaseSignatures,
+		out bool hasUnresolvedBaseCall) =>
+		AnalyzeConstructorSuperArgumentsCore (
+			typeDef,
+			index,
+			baseRegisteredCtors,
+			visitedTypes: null,
+			visitedMethods: null,
+			out directlyUsedBaseSignatures,
+			out hasUnresolvedBaseCall,
+			out _);
+
+	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArgumentsCore (
+		TypeDefinition typeDef,
+		AssemblyIndex index,
+		List<BaseCtorInfo> baseRegisteredCtors,
+		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
+		out HashSet<string> directlyUsedBaseSignatures,
 		out bool hasUnresolvedBaseCall,
-		int depth = 0)
+		out HashSet<MethodDefinitionHandle> faithfulConstructors)
 	{
 		directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
+		faithfulConstructors = new HashSet<MethodDefinitionHandle> ();
 		hasUnresolvedBaseCall = false;
-		var results = new Dictionary<MethodDefinitionHandle, (string, string)> ();
+		var results = new Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> ();
 
-		if (depth >= MaxBaseSynthesisDepth ||
-		    typeDef.GetGenericParameters ().Count > 0 ||
-		    !TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
+		if (!TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
 			return results;
 		}
 
+		bool canSynthesizeOnThisType = typeDef.GetGenericParameters ().Count == 0;
 		bool baseDoNotGenerateAcw = baseIndex.RegisterInfoByType.TryGetValue (baseHandle, out var baseReg) && baseReg.DoNotGenerateAcw;
 		var availableBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
 		foreach (var baseCtor in baseRegisteredCtors) {
@@ -76,21 +94,29 @@ public sealed partial class JavaPeerScanner
 				    body,
 				    index,
 				    baseTypeDef,
+				    baseHandle,
 				    baseIndex,
 				    baseTypeRef,
 				    baseDoNotGenerateAcw,
 				    availableBaseSignatures,
 				    baseRegisteredCtors,
 				    scratchArgs,
-				    depth,
+				    visitedTypes,
+				    visitedMethods,
 				    out var matchedBaseCtor,
 				    out var capturedArgs,
 				    out bool isSelfChain)) {
 				hasUnresolvedBaseCall = true;
+				if (hasRegistration && exportInfo?.SuperArgumentsString is not null) {
+					faithfulConstructors.Add (methodHandle);
+				}
 				continue;
 			}
 
 			if (isSelfChain) {
+				if (hasRegistration && exportInfo?.SuperArgumentsString is not null) {
+					faithfulConstructors.Add (methodHandle);
+				}
 				continue;
 			}
 
@@ -102,7 +128,21 @@ public sealed partial class JavaPeerScanner
 				hasUnresolvedBaseCall = true;
 			}
 
-			if (hasRegistration || capturedArgs is null || matchedBaseCtor.EmittedJniSignature.Length == 0) {
+			if (hasRegistration) {
+				if (exportInfo?.SuperArgumentsString is not null) {
+					faithfulConstructors.Add (methodHandle);
+				} else if (exportInfo is null &&
+				           registerInfo?.Signature is string regSig &&
+				           matchedBaseCtor.CanSynthesize &&
+				           capturedArgs is not null &&
+				           matchedBaseCtor.EmittedJniSignature == regSig &&
+				           IsIdentityParamArgs (capturedArgs, JniSignatureHelper.ParseParameters (regSig).Count)) {
+					faithfulConstructors.Add (methodHandle);
+				}
+				continue;
+			}
+
+			if (!matchedBaseCtor.CanSynthesize || capturedArgs is null || matchedBaseCtor.EmittedJniSignature.Length == 0) {
 				continue;
 			}
 
@@ -113,16 +153,31 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (ownJniSignature is null ||
-			    (!isPublic && !availableBaseSignatures.Contains (ownJniSignature))) {
+			if (ownJniSignature is null) {
 				continue;
 			}
 
 			var ownJniParams = JniSignatureHelper.ParseParameters (ownJniSignature);
+			if (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) {
+				if (IsIdentityParamArgs (capturedArgs, ownJniParams.Count)) {
+					faithfulConstructors.Add (methodHandle);
+				}
+				continue;
+			}
+
+			if (!canSynthesizeOnThisType) {
+				if (!availableBaseSignatures.Contains (ownJniSignature) &&
+				    availableBaseSignatures.Contains ("()V") &&
+				    matchedBaseCtor.EmittedJniSignature == "()V" &&
+				    capturedArgs.Length == 0) {
+					faithfulConstructors.Add (methodHandle);
+				}
+				continue;
+			}
+
 			var targetBaseJniParams = JniSignatureHelper.ParseParameters (matchedBaseCtor.EmittedJniSignature);
 			if (capturedArgs.Length != targetBaseJniParams.Count ||
 			    matchedBaseCtor.TargetParameterTypes.Count != targetBaseJniParams.Count ||
-			    (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) ||
 			    !TryFormatCapturedArguments (capturedArgs, ownJniParams, targetBaseJniParams, matchedBaseCtor.TargetParameterTypes, out var superArgs)) {
 				continue;
 			}
@@ -132,7 +187,27 @@ public sealed partial class JavaPeerScanner
 			}
 		}
 
+		foreach (var kvp in results) {
+			if (!availableBaseSignatures.Contains (kvp.Value.OwnJniSignature) ||
+			    (!hasUnresolvedBaseCall && !directlyUsedBaseSignatures.Contains (kvp.Value.OwnJniSignature))) {
+				faithfulConstructors.Add (kvp.Key);
+			}
+		}
+
 		return results;
+	}
+
+	static bool IsIdentityParamArgs (RawArg [] capturedArgs, int expectedCount)
+	{
+		if (capturedArgs.Length != expectedCount) {
+			return false;
+		}
+		for (int i = 0; i < expectedCount; i++) {
+			if (capturedArgs [i].Kind != RawArgKind.Param || capturedArgs [i].Value != i) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	bool TryScanConstructorBody (
@@ -140,13 +215,15 @@ public sealed partial class JavaPeerScanner
 		MethodBodyBlock body,
 		AssemblyIndex index,
 		TypeDefinition baseTypeDef,
+		TypeDefinitionHandle baseHandle,
 		AssemblyIndex baseIndex,
 		TypeRefData baseTypeRef,
 		bool baseDoNotGenerateAcw,
 		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
 		List<RawArg> scratchArgs,
-		int depth,
+		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
 		out MatchedBaseConstructor matchedBaseCtor,
 		out RawArg []? capturedArgs,
 		out bool isSelfChain)
@@ -158,6 +235,7 @@ public sealed partial class JavaPeerScanner
 
 		Dictionary<EntityHandle, int>? capturedParamFields = null;
 		Dictionary<int, RawArg>? spilledLocals = null;
+		HashSet<int>? mutatedArgOrdinals = null;
 		bool collecting = false;
 		bool pendingFieldLoadThis = false;
 		int baseCallCount = 0;
@@ -198,7 +276,9 @@ public sealed partial class JavaPeerScanner
 			}
 
 			if (op == ILOpCode.Ldarg_0) {
-				if (!collecting) {
+				if (mutatedArgOrdinals?.Contains (0) == true) {
+					ResetCollecting ();
+				} else if (!collecting) {
 					collecting = true;
 					pendingFieldLoadThis = false;
 					scratchArgs.Clear ();
@@ -291,7 +371,9 @@ public sealed partial class JavaPeerScanner
 					return false;
 				}
 
-				if (argOrdinal == 0) {
+				if (mutatedArgOrdinals?.Contains (argOrdinal) == true) {
+					ResetCollecting ();
+				} else if (argOrdinal == 0) {
 					if (!collecting) {
 						collecting = true;
 						pendingFieldLoadThis = false;
@@ -305,6 +387,17 @@ public sealed partial class JavaPeerScanner
 					ResetBeforePush ();
 					scratchArgs.Add (new RawArg (RawArgKind.Param, argOrdinal - 1));
 				}
+				continue;
+			}
+
+			if (op is ILOpCode.Starg_s or ILOpCode.Starg or ILOpCode.Ldarga_s or ILOpCode.Ldarga) {
+				int need = op is ILOpCode.Starg_s or ILOpCode.Ldarga_s ? 1 : 2;
+				if (reader.RemainingBytes < need) {
+					return false;
+				}
+				int argOrdinal = need == 1 ? reader.ReadByte () : reader.ReadUInt16 ();
+				(mutatedArgOrdinals ??= new ()).Add (argOrdinal);
+				ResetCollecting ();
 				continue;
 			}
 
@@ -419,12 +512,13 @@ public sealed partial class JavaPeerScanner
 					callHandle,
 					index,
 					baseTypeDef,
+					baseHandle,
 					baseIndex,
 					baseTypeRef,
 					baseDoNotGenerateAcw,
-					availableBaseSignatures,
 					baseRegisteredCtors,
-					depth,
+					visitedTypes,
+					visitedMethods,
 					out var matched)) {
 					baseCallCount++;
 					matchedBaseCtor = matched;
@@ -479,12 +573,13 @@ public sealed partial class JavaPeerScanner
 		EntityHandle callHandle,
 		AssemblyIndex callerIndex,
 		TypeDefinition baseTypeDef,
+		TypeDefinitionHandle baseHandle,
 		AssemblyIndex baseIndex,
 		TypeRefData baseTypeRef,
 		bool baseDoNotGenerateAcw,
-		HashSet<string> availableBaseSignatures,
 		List<BaseCtorInfo> baseRegisteredCtors,
-		int depth,
+		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
 		out MatchedBaseConstructor matched)
 	{
 		matched = default;
@@ -492,38 +587,46 @@ public sealed partial class JavaPeerScanner
 			return false;
 		}
 
-		foreach (var baseCtor in baseRegisteredCtors) {
-			if (baseCtor.DeclaringType.ManagedTypeName != baseTypeRef.ManagedTypeName ||
-			    baseCtor.RegisterInfo.Signature is not string registeredSig) {
+		if (baseDoNotGenerateAcw) {
+			foreach (var baseCtor in baseRegisteredCtors) {
+				if (baseCtor.DeclaringType.ManagedTypeName != baseTypeRef.ManagedTypeName ||
+				    baseCtor.RegisterInfo.Signature is not string registeredSig) {
+					continue;
+				}
+
+				var baseSig = baseCtor.Method.DecodeSignature (baseCtor.Index.TypeRefSignatureProvider, baseCtor.Index);
+				if (ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
+					matched = new MatchedBaseConstructor (
+						registeredSig,
+						registeredSig,
+						SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef),
+						CanSynthesize: true);
+					return true;
+				}
+			}
+			return false;
+		}
+
+		foreach (var baseMethodHandle in baseTypeDef.GetMethods ()) {
+			var baseMethodDef = baseIndex.Reader.GetMethodDefinition (baseMethodHandle);
+			if ((baseMethodDef.Attributes & MethodAttributes.Static) != 0 ||
+			    !baseIndex.Reader.StringComparer.Equals (baseMethodDef.Name, ".ctor")) {
+				continue;
+			}
+			var baseSig = baseMethodDef.DecodeSignature (baseIndex.TypeRefSignatureProvider, baseIndex);
+			if (!ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
 				continue;
 			}
 
-			var baseSig = baseCtor.Method.DecodeSignature (baseCtor.Index.TypeRefSignatureProvider, baseCtor.Index);
-			if (ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
-				string? reachedBoundSig = baseDoNotGenerateAcw
-					? registeredSig
-					: (TryResolveReachedBoundSignature (baseTypeDef, baseCtor.Method, baseIndex, baseTypeRef, depth + 1, out var resolved) ? resolved : null);
-				matched = new MatchedBaseConstructor (
-					registeredSig,
-					reachedBoundSig,
-					SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef));
-				return true;
-			}
-		}
-
-		if (!baseDoNotGenerateAcw) {
-			foreach (var baseMethodHandle in baseTypeDef.GetMethods ()) {
-				var baseMethodDef = baseIndex.Reader.GetMethodDefinition (baseMethodHandle);
-				if ((baseMethodDef.Attributes & MethodAttributes.Static) != 0 ||
-				    !baseIndex.Reader.StringComparer.Equals (baseMethodDef.Name, ".ctor")) {
-					continue;
+			var substitutedParams = SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef);
+			string candidateSig;
+			bool hasExplicitRegister = TryGetMethodRegisterInfo (baseMethodDef, baseIndex, out var baseRegInfo, out var baseExpInfo) && baseExpInfo is null;
+			if (hasExplicitRegister) {
+				if (baseRegInfo?.Signature is not string explicitSig) {
+					return false;
 				}
-				var baseSig = baseMethodDef.DecodeSignature (baseIndex.TypeRefSignatureProvider, baseIndex);
-				if (!ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
-					continue;
-				}
-
-				var substitutedParams = SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef);
+				candidateSig = explicitSig;
+			} else {
 				var sb = new StringBuilder ("(");
 				foreach (var p in substitutedParams) {
 					var desc = TryGetConstructorJniDescriptor (p);
@@ -533,21 +636,26 @@ public sealed partial class JavaPeerScanner
 					sb.Append (desc);
 				}
 				sb.Append (")V");
-				string candidateSig = sb.ToString ();
-				var baseAccess = baseMethodDef.Attributes & MethodAttributes.MemberAccessMask;
-				bool isPublicBaseCtor = baseAccess == MethodAttributes.Public;
-				bool isFamilyBaseCtor = baseAccess is MethodAttributes.Family or MethodAttributes.FamORAssem;
-				if (availableBaseSignatures.Contains (candidateSig) ||
-				    ((isPublicBaseCtor || isFamilyBaseCtor) && availableBaseSignatures.Contains ("()V")) ||
-				    (isPublicBaseCtor && HasSynthesizedConstructorOnBase (baseTypeDef, baseMethodHandle, baseIndex, depth + 1))) {
-					string? reachedBoundSig = TryResolveReachedBoundSignature (baseTypeDef, baseMethodDef, baseIndex, baseTypeRef, depth + 1, out var resolved)
-						? resolved
-						: null;
-					matched = new MatchedBaseConstructor (candidateSig, reachedBoundSig, substitutedParams);
-					return true;
-				}
-				return false;
+				candidateSig = sb.ToString ();
 			}
+
+			var baseAccess = baseMethodDef.Attributes & MethodAttributes.MemberAccessMask;
+			bool isAccessibleBaseCtor = hasExplicitRegister ||
+				baseAccess is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
+			string? reachedBoundSig = TryResolveReachedBoundSignature (
+				baseTypeDef,
+				baseMethodHandle,
+				baseMethodDef,
+				baseIndex,
+				baseTypeRef,
+				visitedMethods,
+				out var resolved)
+				? resolved
+				: null;
+			bool canSynthesize = isAccessibleBaseCtor &&
+				IsIntermediateBaseConstructorFaithful (baseTypeDef, baseHandle, baseMethodHandle, baseIndex, visitedTypes, visitedMethods);
+			matched = new MatchedBaseConstructor (candidateSig, reachedBoundSig, substitutedParams, canSynthesize);
+			return true;
 		}
 
 		return false;
@@ -604,94 +712,104 @@ public sealed partial class JavaPeerScanner
 
 	bool TryResolveReachedBoundSignature (
 		TypeDefinition currentTypeDef,
+		MethodDefinitionHandle currentMethodHandle,
 		MethodDefinition currentMethodDef,
 		AssemblyIndex currentIndex,
 		TypeRefData currentTypeRef,
-		int depth,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
 		[NotNullWhen (true)] out string? reachedBoundSignature)
 	{
 		reachedBoundSignature = null;
-		if (depth > MaxBaseSynthesisDepth) {
+		visitedMethods ??= new ();
+		if (!visitedMethods.Add ((currentIndex, currentMethodHandle))) {
 			return false;
 		}
 
-		var body = currentIndex.TryGetMethodBody (currentMethodDef);
-		if (body is null ||
-		    !TryResolveBaseType (currentTypeDef, currentIndex, currentTypeRef, out var nextBaseDef, out var nextBaseHandle, out var nextBaseIndex, out _, out _, out var nextBaseRef)) {
-			return false;
-		}
-
-		bool nextBaseDoNotGenerateAcw = nextBaseIndex.RegisterInfoByType.TryGetValue (nextBaseHandle, out var nextReg) && nextReg.DoNotGenerateAcw;
-
-		MethodDefinition selfTargetDef = default;
-		MethodDefinition baseTargetDef = default;
-		string? directRegisteredSig = null;
-		bool baseTargetIsActivation = false;
-		int selfCallCount = 0;
-		int baseCallCount = 0;
-
-		var reader = body.GetILReader ();
-		while (reader.RemainingBytes > 0) {
-			byte b1 = reader.ReadByte ();
-			ILOpCode op;
-			if (b1 == 0xFE) {
-				if (reader.RemainingBytes < 1) {
-					return false;
-				}
-				op = (ILOpCode) (0xFE00 | reader.ReadByte ());
-			} else {
-				op = (ILOpCode) b1;
-			}
-
-			if (op == ILOpCode.Call) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (TryFindMatchingConstructorOnType (callHandle, currentIndex, currentTypeDef, currentIndex, currentTypeRef, out var matchedSelf)) {
-					selfCallCount++;
-					selfTargetDef = matchedSelf;
-				} else if (TryFindMatchingConstructorOnType (callHandle, currentIndex, nextBaseDef, nextBaseIndex, nextBaseRef, out var matchedBase)) {
-					baseCallCount++;
-					baseTargetDef = matchedBase;
-					var matchedBaseSig = matchedBase.DecodeSignature (nextBaseIndex.TypeRefSignatureProvider, nextBaseIndex);
-					baseTargetIsActivation = IsActivationConstructor (matchedBaseSig.ParameterTypes);
-					directRegisteredSig = TryGetMethodRegisterInfo (matchedBase, nextBaseIndex, out var regInfo, out var expInfo) && expInfo is null
-						? regInfo?.Signature
-						: null;
-				}
-				continue;
-			}
-
-			if (!TrySkipOperand (op, ref reader)) {
+		try {
+			var body = currentIndex.TryGetMethodBody (currentMethodDef);
+			if (body is null ||
+			    !TryResolveBaseType (currentTypeDef, currentIndex, currentTypeRef, out var nextBaseDef, out var nextBaseHandle, out var nextBaseIndex, out _, out _, out var nextBaseRef)) {
 				return false;
 			}
-		}
 
-		if (selfCallCount == 1 && baseCallCount == 0) {
-			return TryResolveReachedBoundSignature (currentTypeDef, selfTargetDef, currentIndex, currentTypeRef, depth + 1, out reachedBoundSignature);
-		}
+			bool nextBaseDoNotGenerateAcw = nextBaseIndex.RegisterInfoByType.TryGetValue (nextBaseHandle, out var nextReg) && nextReg.DoNotGenerateAcw;
 
-		if (baseCallCount == 1 && selfCallCount == 0) {
-			if (baseTargetIsActivation) {
-				if (TryGetMethodRegisterInfo (currentMethodDef, currentIndex, out var ownReg, out var ownExp) &&
-				    ownExp is null &&
-				    ownReg?.Signature is string ownRegSig) {
-					reachedBoundSignature = ownRegSig;
+			MethodDefinitionHandle selfTargetHandle = default;
+			MethodDefinition selfTargetDef = default;
+			MethodDefinitionHandle baseTargetHandle = default;
+			MethodDefinition baseTargetDef = default;
+			string? directRegisteredSig = null;
+			bool baseTargetIsActivation = false;
+			int selfCallCount = 0;
+			int baseCallCount = 0;
+
+			var reader = body.GetILReader ();
+			while (reader.RemainingBytes > 0) {
+				byte b1 = reader.ReadByte ();
+				ILOpCode op;
+				if (b1 == 0xFE) {
+					if (reader.RemainingBytes < 1) {
+						return false;
+					}
+					op = (ILOpCode) (0xFE00 | reader.ReadByte ());
+				} else {
+					op = (ILOpCode) b1;
+				}
+
+				if (op == ILOpCode.Call) {
+					if (reader.RemainingBytes < 4) {
+						return false;
+					}
+					var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
+					if (TryFindMatchingConstructorOnType (callHandle, currentIndex, currentTypeDef, currentIndex, currentTypeRef, out var matchedSelfHandle, out var matchedSelf)) {
+						selfCallCount++;
+						selfTargetHandle = matchedSelfHandle;
+						selfTargetDef = matchedSelf;
+					} else if (TryFindMatchingConstructorOnType (callHandle, currentIndex, nextBaseDef, nextBaseIndex, nextBaseRef, out var matchedBaseHandle, out var matchedBase)) {
+						baseCallCount++;
+						baseTargetHandle = matchedBaseHandle;
+						baseTargetDef = matchedBase;
+						var matchedBaseSig = matchedBase.DecodeSignature (nextBaseIndex.TypeRefSignatureProvider, nextBaseIndex);
+						baseTargetIsActivation = IsActivationConstructor (matchedBaseSig.ParameterTypes);
+						directRegisteredSig = TryGetMethodRegisterInfo (matchedBase, nextBaseIndex, out var regInfo, out var expInfo) && expInfo is null
+							? regInfo?.Signature
+							: null;
+					}
+					continue;
+				}
+
+				if (!TrySkipOperand (op, ref reader)) {
+					return false;
+				}
+			}
+
+			if (selfCallCount == 1 && baseCallCount == 0) {
+				return TryResolveReachedBoundSignature (currentTypeDef, selfTargetHandle, selfTargetDef, currentIndex, currentTypeRef, visitedMethods, out reachedBoundSignature);
+			}
+
+			if (baseCallCount == 1 && selfCallCount == 0) {
+				if (baseTargetIsActivation) {
+					if (TryGetMethodRegisterInfo (currentMethodDef, currentIndex, out var ownReg, out var ownExp) &&
+					    ownExp is null &&
+					    ownReg?.Signature is string ownRegSig) {
+						reachedBoundSignature = ownRegSig;
+						return true;
+					}
+					return false;
+				}
+
+				if (nextBaseDoNotGenerateAcw && directRegisteredSig is not null) {
+					reachedBoundSignature = directRegisteredSig;
 					return true;
 				}
-				return false;
+
+				return TryResolveReachedBoundSignature (nextBaseDef, baseTargetHandle, baseTargetDef, nextBaseIndex, nextBaseRef, visitedMethods, out reachedBoundSignature);
 			}
 
-			if (nextBaseDoNotGenerateAcw && directRegisteredSig is not null) {
-				reachedBoundSignature = directRegisteredSig;
-				return true;
-			}
-
-			return TryResolveReachedBoundSignature (nextBaseDef, baseTargetDef, nextBaseIndex, nextBaseRef, depth + 1, out reachedBoundSignature);
+			return false;
+		} finally {
+			visitedMethods.Remove ((currentIndex, currentMethodHandle));
 		}
-
-		return false;
 	}
 
 	bool TryFindMatchingConstructorOnType (
@@ -700,8 +818,10 @@ public sealed partial class JavaPeerScanner
 		TypeDefinition targetTypeDef,
 		AssemblyIndex targetIndex,
 		TypeRefData targetTypeRef,
+		out MethodDefinitionHandle matchedMethodHandle,
 		out MethodDefinition matchedMethodDef)
 	{
+		matchedMethodHandle = default;
 		matchedMethodDef = default;
 		if (!TryDecodeConstructorCall (callHandle, callerIndex, targetTypeRef.ManagedTypeName, out var callSig, out var callParentRef)) {
 			return false;
@@ -715,6 +835,7 @@ public sealed partial class JavaPeerScanner
 			}
 			var methodSig = methodDef.DecodeSignature (targetIndex.TypeRefSignatureProvider, targetIndex);
 			if (ParametersMatch (methodSig.ParameterTypes, targetTypeRef, callSig.ParameterTypes, callParentRef)) {
+				matchedMethodHandle = methodHandle;
 				matchedMethodDef = methodDef;
 				return true;
 			}
@@ -723,17 +844,37 @@ public sealed partial class JavaPeerScanner
 		return false;
 	}
 
-	bool HasSynthesizedConstructorOnBase (TypeDefinition baseTypeDef, MethodDefinitionHandle baseMethodHandle, AssemblyIndex baseIndex, int nextDepth)
+	bool IsIntermediateBaseConstructorFaithful (
+		TypeDefinition baseTypeDef,
+		TypeDefinitionHandle baseHandle,
+		MethodDefinitionHandle baseMethodHandle,
+		AssemblyIndex baseIndex,
+		HashSet<(AssemblyIndex, TypeDefinitionHandle)>? visitedTypes,
+		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods)
 	{
-		if (nextDepth >= MaxBaseSynthesisDepth) {
+		visitedTypes ??= new ();
+		if (!visitedTypes.Add ((baseIndex, baseHandle))) {
 			return false;
 		}
-		var ancestorCtors = CollectBaseRegisteredCtors (baseTypeDef, baseIndex);
-		if (ancestorCtors.Count == 0) {
-			return false;
+
+		try {
+			var ancestorCtors = CollectBaseRegisteredCtors (baseTypeDef, baseIndex);
+			if (ancestorCtors.Count == 0) {
+				return false;
+			}
+			AnalyzeConstructorSuperArgumentsCore (
+				baseTypeDef,
+				baseIndex,
+				ancestorCtors,
+				visitedTypes,
+				visitedMethods,
+				out _,
+				out _,
+				out var faithfulConstructors);
+			return faithfulConstructors.Contains (baseMethodHandle);
+		} finally {
+			visitedTypes.Remove ((baseIndex, baseHandle));
 		}
-		return AnalyzeConstructorSuperArguments (baseTypeDef, baseIndex, ancestorCtors, out _, out _, nextDepth)
-			.ContainsKey (baseMethodHandle);
 	}
 
 	static bool ParametersMatch (

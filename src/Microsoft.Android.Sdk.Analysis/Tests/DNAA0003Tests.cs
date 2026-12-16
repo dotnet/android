@@ -1,8 +1,11 @@
 #nullable enable
 
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Android.Sdk.Analysis;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Testing;
 using Microsoft.CodeAnalysis.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -13,6 +16,99 @@ public class DNAA0003Tests
 	[TestMethod]
 	public async Task ReportsUnsupportedJavaActivatedBaseConstructorArguments ()
 	{
+		const string externalLibrarySource = """
+			using System;
+
+			namespace Java.Lang
+			{
+				[Android.Runtime.Register("java/lang/Object", DoNotGenerateAcw = true)]
+				public class Object
+				{
+					[Android.Runtime.Register(".ctor", "()V", "")]
+					public Object() {}
+				}
+			}
+
+			namespace Java.Interop
+			{
+				public class ExportAttribute : Attribute { public string? SuperArgumentsString { get; set; } }
+			}
+
+			namespace Android.Runtime
+			{
+				public enum JniHandleOwnership { DoNotTransfer }
+				public class RegisterAttribute : Attribute
+				{
+					public RegisterAttribute(string name) {}
+					public RegisterAttribute(string name, string signature, string connector) {}
+					public bool DoNotGenerateAcw { get; set; }
+				}
+			}
+
+			namespace Android.Content { public class Context : Java.Lang.Object {} }
+			namespace Android.Util { public interface IAttributeSet {} }
+
+			namespace Android.Views
+			{
+				[Android.Runtime.Register("android/view/View", DoNotGenerateAcw = true)]
+				public class View : Java.Lang.Object
+				{
+					[Android.Runtime.Register(".ctor", "(Landroid/content/Context;I)V", "")]
+					public View(Android.Content.Context context, int mode) {}
+					[Android.Runtime.Register(".ctor", "(Landroid/content/Context;Landroid/util/AttributeSet;)V", "")]
+					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs) {}
+					[Android.Runtime.Register(".ctor", "(Landroid/content/Context;Landroid/util/AttributeSet;I)V", "")]
+					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs, int defStyleAttr) {}
+				}
+			}
+
+			namespace Android.App
+			{
+				[Android.Runtime.Register("android/app/Activity", DoNotGenerateAcw = true)]
+				public class Activity : Java.Lang.Object
+				{
+					[Android.Runtime.Register(".ctor", "()V", "")]
+					public Activity() {}
+					[Android.Runtime.Register(".ctor", "(I)V", "")]
+					public Activity(int contentLayoutId) {}
+				}
+			}
+
+			namespace AndroidX.Fragment.App
+			{
+				[Android.Runtime.Register("androidx/fragment/app/Fragment", DoNotGenerateAcw = true)]
+				public class Fragment : Java.Lang.Object
+				{
+					[Android.Runtime.Register(".ctor", "()V", "")]
+					public Fragment() {}
+					[Android.Runtime.Register(".ctor", "(I)V", "")]
+					public Fragment(int contentLayoutId) {}
+					public Fragment(string bindingHelper) : this(bindingHelper.Length) {}
+					protected Fragment(IntPtr handle, Android.Runtime.JniHandleOwnership transfer) {}
+				}
+			}
+
+			namespace ExternalLib
+			{
+				public class ExternalIntermediateFragmentBase : AndroidX.Fragment.App.Fragment
+				{
+					public ExternalIntermediateFragmentBase(int layoutId) : base(layoutId) {}
+					protected ExternalIntermediateFragmentBase(string tag) : base() {}
+				}
+			}
+			""";
+
+		var baseReferences = await CSharpVerifierHelper.DefaultReferenceAssemblies.ResolveAsync (LanguageNames.CSharp, CancellationToken.None);
+		var externalCompilation = CSharpCompilation.Create (
+			"ExternalAndroidLib",
+			[CSharpSyntaxTree.ParseText (externalLibrarySource)],
+			baseReferences,
+			new CSharpCompilationOptions (OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+		using var peStream = new MemoryStream ();
+		var emitResult = externalCompilation.Emit (peStream);
+		Assert.IsTrue (emitResult.Success, string.Join ("\n", emitResult.Diagnostics));
+		peStream.Position = 0;
+
 		var source = """
 			using System;
 			using Android.App;
@@ -21,6 +117,7 @@ public class DNAA0003Tests
 			using Android.Util;
 			using Android.Views;
 			using AndroidX.Fragment.App;
+			using ExternalLib;
 			using Java.Interop;
 
 			class BadFragment() : Fragment{|#0:(Helpers.GetLayout())|} {}
@@ -76,6 +173,44 @@ public class DNAA0003Tests
 			{
 				public BadIntermediateConflictFragment() : base{|#9:(AppResource.Layout.my_fragment)|} {}
 				public BadIntermediateConflictFragment(string tag) : base(tag) {}
+			}
+
+			class UnfaithfulBaseFragment : Fragment
+			{
+				public UnfaithfulBaseFragment(int id) : base(42) {}
+			}
+
+			class BadDerivedFromUnfaithfulFragment : UnfaithfulBaseFragment
+			{
+				public BadDerivedFromUnfaithfulFragment() : base{|#10:(7)|} {}
+			}
+
+			class BadExternalIntermediateConflictFragment : ExternalIntermediateFragmentBase
+			{
+				public BadExternalIntermediateConflictFragment() : base{|#11:(AppResource.Layout.my_fragment)|} {}
+				public BadExternalIntermediateConflictFragment(string tag) : base(tag) {}
+			}
+
+			class BadMutatedParamView(Context context, IAttributeSet attrs) : View{|#12:(context, attrs, AppResource.Attribute.my_style)|}
+			{
+				Context saved = context = new Context();
+			}
+
+			class BadMutatedIdentityView(Context context, IAttributeSet attrs) : View{|#13:(context, attrs)|}
+			{
+				Context saved = context = new Context();
+			}
+
+			class DeepFragment1(int layoutId) : Fragment(layoutId) {}
+			class DeepFragment2(int layoutId) : DeepFragment1(layoutId) {}
+			class DeepFragment3(int layoutId) : DeepFragment2(layoutId) {}
+			class DeepFragment4(int layoutId) : DeepFragment3(layoutId) {}
+			class DeepFragment5(int layoutId) : DeepFragment4(layoutId) {}
+			class GoodDeepFragment() : DeepFragment5(AppResource.Layout.my_fragment) {}
+
+			class GoodExternalIntermediateFragment() : ExternalIntermediateFragmentBase(AppResource.Layout.my_fragment)
+			{
+				public GoodExternalIntermediateFragment(string tag) : this() {}
 			}
 
 			class GoodAppFragment() : Fragment(AppResource.Layout.my_fragment)
@@ -144,59 +279,6 @@ public class DNAA0003Tests
 				}
 			}
 
-			namespace Java.Lang { public class Object {} }
-
-			namespace Java.Interop
-			{
-				public class ExportAttribute : Attribute { public string? SuperArgumentsString { get; set; } }
-			}
-
-			namespace Android.Runtime
-			{
-				public enum JniHandleOwnership { DoNotTransfer }
-				public class RegisterAttribute : Attribute
-				{
-					public RegisterAttribute(string name) {}
-					public RegisterAttribute(string name, string signature, string connector) {}
-					public bool DoNotGenerateAcw { get; set; }
-				}
-			}
-			namespace Android.Content { public class Context : Java.Lang.Object {} }
-			namespace Android.Util { public interface IAttributeSet {} }
-
-			namespace Android.Views
-			{
-				public class View : Java.Lang.Object
-				{
-					public View(Android.Content.Context context, int mode) {}
-					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs) {}
-					public View(Android.Content.Context context, Android.Util.IAttributeSet attrs, int defStyleAttr) {}
-				}
-			}
-
-			namespace Android.App
-			{
-				public class Activity : Java.Lang.Object
-				{
-					public Activity() {}
-					public Activity(int contentLayoutId) {}
-				}
-			}
-
-			namespace AndroidX.Fragment.App
-			{
-				[Android.Runtime.Register("androidx/fragment/app/Fragment", DoNotGenerateAcw = true)]
-				public class Fragment : Java.Lang.Object
-				{
-					[Android.Runtime.Register(".ctor", "()V", "")]
-					public Fragment() {}
-					[Android.Runtime.Register(".ctor", "(I)V", "")]
-					public Fragment(int contentLayoutId) {}
-					public Fragment(string bindingHelper) : this(bindingHelper.Length) {}
-					protected Fragment(IntPtr handle, Android.Runtime.JniHandleOwnership transfer) {}
-				}
-			}
-
 			class ViewHolder : Java.Lang.Object
 			{
 				public ViewHolder(Android.Views.View itemView) {}
@@ -217,8 +299,13 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (7).WithArguments ("BadExportedNarrowingFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (8).WithArguments ("BadUnregisteredBindingHelperFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (9).WithArguments ("BadIntermediateConflictFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (10).WithArguments ("BadDerivedFromUnfaithfulFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (11).WithArguments ("BadExternalIntermediateConflictFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (12).WithArguments ("BadMutatedParamView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (13).WithArguments ("BadMutatedIdentityView"),
 			},
 		};
+		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));
 		await test.RunAsync (CancellationToken.None);
 	}
 }

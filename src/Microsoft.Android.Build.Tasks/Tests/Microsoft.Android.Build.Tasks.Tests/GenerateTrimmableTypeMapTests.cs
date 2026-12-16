@@ -1105,6 +1105,12 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("public IntermediateConflictPeer ()\n\t{\n\t\tsuper ();", jcwSources ["IntermediateConflictPeer.java"].Replace ("\r\n", "\n"));
 				Assert.Contains ("public IntermediateConflictPeer (java.lang.String p0)\n\t{\n\t\tsuper (p0);", jcwSources ["IntermediateConflictPeer.java"].Replace ("\r\n", "\n"));
 				Assert.IsFalse (jcwSources ["IntermediateConflictPeer.java"].Contains ("2131427356", StringComparison.Ordinal));
+				Assert.Contains ("public DerivedFromUnfaithfulFragment ()\n\t{\n\t\tsuper ();", jcwSources ["DerivedFromUnfaithfulFragment.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["DerivedFromUnfaithfulFragment.java"].Contains ("super (7);", StringComparison.Ordinal));
+				Assert.Contains ("public MutatedParamPeer (java.lang.String p0, boolean p1)\n\t{\n\t\tsuper ();", jcwSources ["MutatedParamPeer.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public MutatedParamPeer (int p0, boolean p1)\n\t{\n\t\tsuper ();", jcwSources ["MutatedParamPeer.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["MutatedParamPeer.java"].Contains ("2130903041", StringComparison.Ordinal));
+				Assert.Contains ("super (2131427356);", jcwSources ["DeepLeafFragment.java"]);
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1579,6 +1585,91 @@ namespace Xamarin.Android.Build.Tests {
 			icCtorStr.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			interConflict.Methods.Add (icCtorStr);
 			uMod.Types.Add (interConflict);
+
+			// Unfaithful intermediate ACW constructor (`UnfaithfulBaseFragment(int) : Fragment(42)`) must not be synthesized through.
+			var unfaithfulBase = AddPeerType ("UnfaithfulBaseFragment");
+			var ubCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			ubCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+			ubCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			ubCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_S, (sbyte) 42));
+			ubCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			ubCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			unfaithfulBase.Methods.Add (ubCtor);
+
+			var derivedUnfaithful = new Mono.Cecil.TypeDefinition ("Example", "DerivedFromUnfaithfulFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, unfaithfulBase);
+			var duAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			duAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/DerivedFromUnfaithfulFragment"));
+			derivedUnfaithful.CustomAttributes.Add (duAttr);
+			var duCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			duCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			duCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_7));
+			duCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, ubCtor));
+			duCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			derivedUnfaithful.Methods.Add (duCtor);
+			uMod.Types.Add (derivedUnfaithful);
+
+			// Parameters mutated via `starg.s` or escaped via `ldarga.s` before `: base(...)` must not forward original `p0`.
+			var mutatedPeer = AddPeerType ("MutatedParamPeer");
+			var mutatedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			var mutatedParam = new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String);
+			mutatedCtor.Parameters.Add (mutatedParam);
+			mutatedCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldstr, "replaced"));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Starg_S, mutatedParam));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			mutatedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			mutatedPeer.Methods.Add (mutatedCtor);
+
+			var escapedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			var escapedParam = new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32);
+			escapedCtor.Parameters.Add (escapedParam);
+			escapedCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarga_S, escapedParam));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Pop));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			escapedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			mutatedPeer.Methods.Add (escapedCtor);
+
+			// 5-level intermediate ACW chain forwarding `(int)` to `Fragment(int)` works without a fixed depth cutoff.
+			Mono.Cecil.TypeReference currentDeepBase = uFrag;
+			Mono.Cecil.MethodReference currentDeepCtor = uFragCtorInt;
+			for (int level = 1; level <= 5; level++) {
+				var deepType = new Mono.Cecil.TypeDefinition ("Example", $"DeepBase{level}",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, currentDeepBase);
+				var deepAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+				deepAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, $"com/example/DeepBase{level}"));
+				deepType.CustomAttributes.Add (deepAttr);
+				var deepCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+				deepCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+				deepCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+				deepCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+				deepCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, currentDeepCtor));
+				deepCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+				deepType.Methods.Add (deepCtor);
+				uMod.Types.Add (deepType);
+				currentDeepBase = deepType;
+				currentDeepCtor = deepCtor;
+			}
+
+			var deepLeaf = new Mono.Cecil.TypeDefinition ("Example", "DeepLeafFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, currentDeepBase);
+			var deepLeafAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			deepLeafAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/DeepLeafFragment"));
+			deepLeaf.CustomAttributes.Add (deepLeafAttr);
+			var deepLeafCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			deepLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			deepLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4, 0x7f0b001c));
+			deepLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, currentDeepCtor));
+			deepLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			deepLeaf.Methods.Add (deepLeafCtor);
+			uMod.Types.Add (deepLeaf);
 
 			var conflictFrag = AddPeerType ("ConflictingFragment");
 			var conflictCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
