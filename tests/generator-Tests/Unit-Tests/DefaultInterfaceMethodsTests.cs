@@ -355,6 +355,14 @@ namespace generatortests
 				        <parameter name='value' type='int' />
 				      </method>
 				    </interface>
+				    <interface name='StandaloneChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='StandaloneGrandchild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.StandaloneChild' name-generic-aware='com.example.StandaloneChild' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
 				  </package>
 				</api>
 				""");
@@ -382,6 +390,16 @@ namespace generatortests
 			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", leafSource);
 			Assert.Contains ($"{setterPlatform}\n\t\t[Register (\"setCount\", \"(I)V\"", leafSource);
 			Assert.Contains ($"{setterPlatform}\n\tprivate static unsafe void __n_SetCount", leafSource);
+
+			var standaloneSource = GenerateType ("IStandaloneChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", standaloneSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"getCount\", \"()I\"", standaloneSource);
+			Assert.IsFalse (standaloneSource.Contains ("IParent.GetCount ()", StringComparison.Ordinal), standaloneSource);
+
+			var grandchildSource = GenerateType ("IStandaloneGrandchild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", grandchildSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"getCount\", \"()I\"", grandchildSource);
+			Assert.Contains ("IStandaloneChild.GetCount ()", grandchildSource);
 		}
 
 		[TestMethodAttribute]

@@ -522,7 +522,14 @@ namespace MonoDroid.Generation
 					var bm = bt.GetAllMethods ().FirstOrDefault (mm => (m.IsInterfaceDefaultMethod || !mm.IsAbstract) && mm.Name == m.Name && ParameterList.Equals (mm.Parameters, m.Parameters));
 
 					if (bm != null) {
-						m.OverriddenInterfaceMethod = bm;
+						var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
+						var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);
+						bool sameManagedShape = (property == null && baseProperty == null) ||
+							(property != null && baseProperty != null && property.Name == baseProperty.Name &&
+								(property.Getter == m) == (baseProperty.Getter == bm));
+						if (sameManagedShape)
+							m.OverriddenInterfaceMethod = bm;
+
 						if (m.IsInterfaceDefaultMethod)
 							for (var overridden = bm; overridden != null; overridden = overridden.OverriddenInterfaceMethod)
 								if (m.ApiAvailableSince < overridden.ApiAvailableSince)
