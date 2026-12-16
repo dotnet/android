@@ -7,6 +7,7 @@ namespace MonoDroid.Generation
 {
 	public class GenBaseSupport
 	{
+		HashSet<string> no_warn;
 		HashSet<string> skipped_invoker_methods;
 
 		public string AnnotatedVisibility { get; set; }
@@ -28,6 +29,8 @@ namespace MonoDroid.Generation
 		public string Visibility { get; set; }
 		public GenericParameterDefinitionList TypeParameters { get; set; }
 
+		internal bool HasNoWarn => no_warn != null && no_warn.Count > 0;
+		public HashSet<string> NoWarn => no_warn ??= new HashSet<string> (StringComparer.OrdinalIgnoreCase);
 		public HashSet<string> SkippedInvokerMethods => skipped_invoker_methods ??= new HashSet<string> ();
 
 		public virtual bool OnValidate (CodeGenerationOptions opt)

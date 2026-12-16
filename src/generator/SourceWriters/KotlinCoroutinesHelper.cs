@@ -25,8 +25,10 @@ namespace generator.SourceWriters
 			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");
 			var intrinsics = GetTypeName (opt, "kotlin.coroutines.intrinsics.IntrinsicsKt");
 			var job = GetTypeName (opt, "kotlinx.coroutines.Job");
+			var job_kt = GetTypeName (opt, "kotlinx.coroutines.JobKt");
+			var completable_job = GetTypeName (opt, "kotlinx.coroutines.CompletableJob");
 			var disposable = GetTypeName (opt, "kotlinx.coroutines.DisposableHandle");
-			var use_job = job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
+			var use_job = job != null && job_kt != null && completable_job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
 			if (use_job)
 				opt.KotlinFunctionArities.Add (1);
 
@@ -43,10 +45,16 @@ namespace generator.SourceWriters
 								}
 								return {{KotlinFunctionsHelper.TypeName}}.Unit;
 							});
+							{{completable_job}} childJob = null;
 							{{disposable}} registration = null;
 				""" : "";
-			var register = use_job ? """
-								registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var register = use_job ? $$"""
+								var parentJob = GetJob (continuation);
+								if (parentJob != null) {
+									// A child with no coroutine completes on cancellation, even while the parent waits for this callback to return.
+									childJob = {{job_kt}}.Job (parentJob);
+									registration = childJob.InvokeOnCompletion (handler);
+								}
 				""" : "";
 			var cleanup = use_job ? """
 							} finally {
@@ -55,6 +63,7 @@ namespace generator.SourceWriters
 									pendingCancellation = cancellationTask;
 								}
 								registration?.Dispose ();
+								childJob?.Complete ();
 								GC.KeepAlive (handler);
 				""" : "";
 			var finish = use_job ? """
@@ -126,6 +135,38 @@ namespace generator.SourceWriters
 			GetTypeName (opt, "kotlinx.coroutines.flow.Flow") != null &&
 			GetTypeName (opt, "kotlinx.coroutines.flow.FlowCollector") != null &&
 			GetTypeName (opt, "kotlin.Unit") != null;
+
+		public static bool IsChannelSupported (CodeGenerationOptions opt) =>
+			IsSupported (opt) &&
+			GetTypeName (opt, "kotlinx.coroutines.channels.ReceiveChannel") != null &&
+			GetTypeName (opt, "kotlinx.coroutines.channels.ChannelIterator") != null;
+
+		static string GetChannelSupport (CodeGenerationOptions opt)
+		{
+			if (!opt.UsesKotlinChannels)
+				return "";
+
+			var channel = GetTypeName (opt, "kotlinx.coroutines.channels.ReceiveChannel");
+			return $$"""
+
+					public static async IAsyncEnumerable<T> AsAsyncEnumerable<T> ({{channel}} channel, Func<global::Java.Lang.Object, T> convert, [EnumeratorCancellation] CancellationToken cancellationToken)
+					{
+						try {
+							cancellationToken.ThrowIfCancellationRequested ();
+							var iterator = channel.Iterator ();
+							while (await InvokeAsync<bool> (
+									continuation => iterator.HasNext (continuation),
+									value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Boolean> (value).BooleanValue (),
+									cancellationToken).ConfigureAwait (false)) {
+								cancellationToken.ThrowIfCancellationRequested ();
+								yield return convert (iterator.Next ());
+							}
+						} finally {
+							channel.Cancel (null);
+						}
+					}
+				""";
+		}
 
 		// Kotlin calls `emit` for each item. `emit` suspends until the consumer asks for the next item,
 		// and fails with a `CancellationException` when the consumer stops.
@@ -237,8 +278,9 @@ namespace generator.SourceWriters
 			var cancel_job = use_job ? " job.Cancel (null);" : "";
 
 			var flow_support = GetFlowSupport (opt);
+			var channel_support = GetChannelSupport (opt);
 			var suspend_lambda_support = GetSuspendLambdaSupport (opt);
-			var flow_usings = opt.UsesKotlinFlows ? "\nusing System.Collections.Generic;\nusing System.Runtime.CompilerServices;" : "";
+			var flow_usings = opt.UsesKotlinFlows || opt.UsesKotlinChannels ? "\nusing System.Collections.Generic;\nusing System.Runtime.CompilerServices;" : "";
 			var canceled_result = opt.UsesKotlinFlows ? """
 
 
@@ -266,7 +308,7 @@ namespace generator.SourceWriters
 						Continuation.Start (invoke, cancellationToken);
 
 					public static async Task<T> InvokeAsync<T> (Func<{{continuation}}, global::Java.Lang.Object> invoke, Func<global::Java.Lang.Object, T> convert, CancellationToken cancellationToken) =>
-						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));{{flow_support}}{{suspend_lambda_support}}
+						convert (await Continuation.Start (invoke, cancellationToken).ConfigureAwait (false));{{flow_support}}{{channel_support}}{{suspend_lambda_support}}
 
 					sealed class Continuation : global::Java.Lang.Object, {{continuation}}
 					{

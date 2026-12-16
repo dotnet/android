@@ -112,7 +112,7 @@
   <Target Name="_GenerateBinding"
       BeforeTargets="CoreCompile"
       DependsOnTargets="_CopyXmlLocal"
-      Inputs="$(MSBuildThisFileFullPath);metadata;enumflags;map.csv;methodmap.csv;PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt;$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml;$(MicrosoftAndroidSdkOutDir)generator.dll"
+      Inputs="$(MSBuildThisFileFullPath);metadata;enumflags;map.csv;methodmap.csv;PublicAPI\API-$(AndroidApiLevel)\PublicAPI.Shipped.txt;$(IntermediateOutputPath)mcw\api-$(AndroidPlatformId).xml;$(MicrosoftAndroidSdkOutDir)generator.dll;$(MicrosoftAndroidSdkOutDir)Xamarin.SourceWriter.dll"
       Outputs="$(IntermediateOutputPath)mcw\Mono.Android.projitems;$(_MonoAndroidUnmanagedCallersOnlyCallbacksStamp)">
     <PropertyGroup>
       <_PlatformIdVersions>$(AndroidSdkDirectory)\platforms\android-$(AndroidPlatformId)\data\api-versions.xml</_PlatformIdVersions>
@@ -160,7 +160,6 @@
     </PropertyGroup>
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; $(Generator) $(_GenFlags) $(_ApiLevel) $(_MinimumApiLevel) $(_Out) $(_Codegen) $(_Fixup) $(_CompatibilityApi) $(_Enums1) $(_Enums2) $(_Versions) $(_Annotations) $(_Assembly) $(_TypeMap) $(_LangFeatures) $(_Dirs) $(_Api) $(_WithJavadocXml)"
-        IgnoreStandardErrorWarningFormat="True"
     />
     <ItemGroup>
       <Compile Include="$(_FullIntermediateOutputPath)\mcw\**\*.cs" KeepDuplicates="False" />
@@ -239,6 +238,21 @@
     <ApiCompatibilityFiles Include="$(ApiCompatibilityDir)/acceptable-breakages-v*.txt" />
     <ApiCompatibilityFiles Include="$(ApiCompatibilityDir)/reference/*.*" />
   </ItemGroup>
+  <!--
+    The experimental UnmanagedCallersOnly callback mode sets DisableApiCompatibilityCheck above,
+    after Mono.Android.csproj evaluates RunAnalyzers.  The ApiCompat task below is skipped by its own Condition,
+    but the compile-time Microsoft.CodeAnalysis.PublicApiAnalyzers package must also be removed
+    before CoreCompile.  Removing only analyzers with that NuGetPackageId preserves the SDK, safety,
+    globalization, and other analyzers; setting RunAnalyzers=false would disable all of them.
+  -->
+  <Target Name="_AndroidDisableApiCompatibilityAnalyzers"
+      BeforeTargets="CoreCompile"
+      Condition=" '$(DisableApiCompatibilityCheck)' == 'True' ">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition=" '%(Analyzer.NuGetPackageId)' == 'Microsoft.CodeAnalysis.PublicApiAnalyzers' " />
+    </ItemGroup>
+  </Target>
+
   <Target
       Name="_CheckApiCompatibility"
       Condition=" '$(DisableApiCompatibilityCheck)' != 'True' "

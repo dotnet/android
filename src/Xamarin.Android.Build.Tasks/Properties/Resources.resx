@@ -382,6 +382,10 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
     <value>Failed to extract debug info from '{0}'{1}</value>
     <comment>'{0}' is the native shared library filename. '{1}' is the full output of the failed command, starting and ending with a newline.</comment>
   </data>
+  <data name="XA3009" xml:space="preserve">
+    <value>Could not package CoreCLR native debug symbols for '{0}'. {1} Make sure dotnet-symbol is installed in the local tool manifest and run 'dotnet tool restore'.</value>
+    <comment>Do not translate dotnet-symbol or dotnet tool restore. '{0}' is the native library or ABI, and '{1}' is the failure detail.</comment>
+  </data>
   <data name="XA4211" xml:space="preserve">
     <value>AndroidManifest.xml //uses-sdk/@android:targetSdkVersion '{0}' is less than $(TargetPlatformVersion) '{1}'. Using API-{2} for ACW compilation.</value>
     <comment>The following are literal names and should not be translated: AndroidManifest.xml, //uses-sdk/@android:targetSdkVersion , $(TargetPlatformVersion), API-{2}, ACW
@@ -472,6 +476,11 @@ In this mesage, the term "layout" means an Android UI layout.
     <value>Resource item '{0}' does not have the required metadata item '{1}'.</value>
     <comment>{0} - The name of the Android layout resource file
 {1} - The name of the metadata item</comment>
+  </data>
+  <data name="XA4228" xml:space="preserve">
+    <value>Unable to find specified //activity-alias/@android:targetActivity: '{0}'</value>
+    <comment>The following are literal names and should not be translated: //activity-alias/@android:targetActivity
+{0} - The specified targetActivity name</comment>
   </data>
   <data name="XA4229" xml:space="preserve">
     <value>Unrecognized `TransformFile` root element: {0}.</value>

@@ -114,9 +114,7 @@ stages:
         useAgentJdkPath: false
         jdkMajorVersion: $(LatestJavaSdkMajorVersion)
 
-    - template: /build-tools/automation/yaml-templates/use-dot-net.yaml
-      parameters:
-        remove_dotnet: true
+    - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml
 
     - task: NuGetAuthenticate@1
       displayName: authenticate with azure artifacts
@@ -141,7 +139,7 @@ stages:
     - task: CodeQL3000Init@0
       displayName: CodeQL 3000 Init
 
-    - script: CONFIGURATION=$(XA.Build.Configuration) bash eng/install-dotnet.sh && PATH="$PWD/bin/$(XA.Build.Configuration)/dotnet:$PATH" bin/$(XA.Build.Configuration)/dotnet/dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
+    - script: dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -bl:bin/Build$(XA.Build.Configuration)/build.binlog
       workingDirectory: $(System.DefaultWorkingDirectory)
       displayName: build solution
       retryCountOnTaskFailure: 1
@@ -319,7 +317,6 @@ stages:
         testFilter: Name~CheckTimeZoneInfoIsCorrectWithSlicer
         testRunTitle: CheckTimeZoneInfoIsCorrectNode On Device - macOS
         sliceTests: true
-        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -372,7 +369,6 @@ stages:
         testFilter: Name~CheckLocalizationIsCorrectWithSlicer
         testRunTitle: CheckLocalizationIsCorrect On Device - macOS
         sliceTests: true
-        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -409,33 +405,88 @@ stages:
       parameters:
         installApkDiff: false
 
-    ### Extract .dll, .exe, .pdb files from the .NET 12 library packs for APIScan.
+    - task: DownloadPipelineArtifact@2
+      displayName: Download symbols for APIScan
+      inputs:
+        artifactName: $(NuGetArtifactName)-symbols
+        downloadPath: $(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned-symbols
+
     - pwsh: |
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $libraryPacks = "$(System.DefaultWorkingDirectory)\bin\$(XA.Build.Configuration)\dotnet\library-packs"
-        $targetFolder = "$(Agent.TempDirectory)\T"
-        New-Item -ItemType Directory -Force -Path $targetFolder | Out-Null
-        $packs = @(Get-ChildItem -Path $libraryPacks -Filter "microsoft.android*.nupkg" -File)
-        if ($packs.Count -eq 0) {
-          throw "No Microsoft.Android library packs were found in '$libraryPacks'."
+        $ErrorActionPreference = 'Stop'
+        $unsignedDir = "$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned"
+        $symbolsDir = "$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned-symbols"
+        $sdkId = 'Microsoft.Android.$(DotNetTargetFramework)'
+        $sdkRegex = "^$([regex]::Escape($sdkId))\.\d"
+        $refRegex = "^$([regex]::Escape($sdkId))\.Ref\.[^.]+\.\d+\.\d"
+        $toolsRegex = '^Microsoft\.Android\.Tools\.Windows\.\d'
+        $nupkgs = @(Get-ChildItem -LiteralPath $unsignedDir -Filter '*.nupkg' -File | Where-Object {
+          $_.Name -notlike '*.symbols.nupkg' -and (
+            $_.Name -match $sdkRegex -or $_.Name -match $refRegex -or $_.Name -match $toolsRegex
+          )
+        } | Sort-Object Name)
+        if (@($nupkgs | Where-Object { $_.Name -match $sdkRegex }).Count -ne 1 -or
+            @($nupkgs | Where-Object { $_.Name -match $toolsRegex }).Count -ne 1 -or
+            @($nupkgs | Where-Object { $_.Name -match $refRegex }).Count -eq 0) {
+          throw "APIScan requires the current Android SDK, reference, and Windows tools packages in '$unsignedDir'."
         }
-        foreach ($pack in $packs) {
-          $zip = [IO.Compression.ZipFile]::OpenRead($pack.FullName)
-          try {
-            foreach ($entry in $zip.Entries) {
-              if ($entry.Name -and ($entry.Name.EndsWith(".dll") -or $entry.Name.EndsWith(".exe") -or $entry.Name.EndsWith(".pdb"))) {
-                $dest = Join-Path $targetFolder $entry.Name
-                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
-              }
+        foreach ($nupkg in $nupkgs) {
+          $packageName = [IO.Path]::GetFileNameWithoutExtension($nupkg.Name)
+          $destination = "$(Agent.TempDirectory)/APIScanPackages/$packageName"
+          $archives = @($nupkg.FullName)
+          if ($nupkg.Name -notmatch $toolsRegex) {
+            $archives += "$symbolsDir/$packageName.symbols.nupkg"
+          }
+          foreach ($archive in $archives) {
+            if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+              throw "Missing APIScan package: $archive"
             }
-          } finally {
-            $zip.Dispose()
+            Write-Host "Extracting APIScan package: $archive"
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive, $destination, $true)
           }
         }
-      displayName: Collect Files for APIScan
+      displayName: Extract current Android packages for APIScan
 
-    - pwsh: Get-ChildItem -Path "$(Agent.TempDirectory)\T" -Recurse
-      displayName: List Files for APIScan
+    ### Preserve package paths so assemblies and symbols with the same name are not overwritten.
+    - task: CopyFiles@2
+      displayName: Collect Files for APIScan
+      inputs:
+        SourceFolder: $(Agent.TempDirectory)/APIScanPackages
+        Contents: '**\?(*.dll|*.exe|*.pdb)'
+        TargetFolder: $(Agent.TempDirectory)\T
+        OverWrite: true
+
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        if (-not (Test-Path -LiteralPath "$(Agent.TempDirectory)/T" -PathType Container) -or
+            @(Get-ChildItem -LiteralPath "$(Agent.TempDirectory)/T" -Recurse -File).Count -eq 0) {
+          throw "No Android binaries or symbols were collected for APIScan."
+        }
+        $packages = @(Get-ChildItem -LiteralPath "$(Agent.TempDirectory)/APIScanPackages" -Directory)
+        foreach ($package in $packages) {
+          $collected = "$(Agent.TempDirectory)/T/$($package.Name)"
+          if (-not (Test-Path -LiteralPath $collected -PathType Container)) {
+            throw "No binaries or symbols were collected for APIScan package '$($package.Name)'."
+          }
+          $files = @(Get-ChildItem -LiteralPath $collected -Recurse -File)
+          $requiredFiles = if ($package.Name -like 'Microsoft.Android.Tools.Windows.*') {
+            @('aapt2.exe')
+          } elseif ($package.Name -like 'Microsoft.Android.$(DotNetTargetFramework).Ref.*') {
+            @('Mono.Android.dll', 'Mono.Android.pdb', 'Java.Interop.dll', 'Java.Interop.pdb')
+          } else {
+            @('Microsoft.Android.Build.Tasks.dll', 'Microsoft.Android.Build.Tasks.pdb',
+              'Microsoft.Android.Runtime.NativeAOT.dll', 'Microsoft.Android.Runtime.NativeAOT.pdb')
+          }
+          foreach ($required in $requiredFiles) {
+            if ($required -notin $files.Name) {
+              throw "Missing required APIScan input '$required' in '$($package.Name)'."
+            }
+          }
+          $binaries = @($files | Where-Object { $_.Extension -in '.dll', '.exe' }).Count
+          $symbols = @($files | Where-Object { $_.Extension -eq '.pdb' }).Count
+          Write-Host "$($package.Name): $binaries binaries, $symbols symbols"
+          $files.FullName | Sort-Object | ForEach-Object { Write-Host $_ }
+        }
+      displayName: Validate and list files for APIScan
 
     ### Run latest version of APIScan listed at https://www.1eswiki.com/wiki/APIScan_Build_Task
     - task: APIScan@2

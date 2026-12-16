@@ -6014,41 +6014,12 @@ static Android.Runtime.JNIEnv.InvokeConstructor(nint instance, System.ReadOnlySp
 *REMOVED*override Org.XmlPull.V1.XmlPullParserException.ThresholdType.get -> System.Type!
 *REMOVED*override Org.XmlPull.V1.XmlPullParserFactory.ThresholdClass.get -> nint
 *REMOVED*override Org.XmlPull.V1.XmlPullParserFactory.ThresholdType.get -> System.Type!
-static Android.Runtime.JNIEnv.BridgeProcessingGeneration.get -> int
-Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.get -> bool
-Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.set -> void
-Java.Interop.BaseExportAttribute
 Java.Interop.JavaPeerCallbackFormatAttribute
 Java.Interop.JavaPeerCallbackFormatAttribute.JavaPeerCallbackFormatAttribute(int version) -> void
 Java.Interop.JavaPeerCallbackFormatAttribute.Version.get -> int
 Java.Interop.JniMarshalTyped
-REMOVED Xamarin.Android.Net.AndroidClientHandler
-REMOVED Xamarin.Android.Net.AndroidClientHandler.AndroidClientHandler() -> void
-REMOVED Xamarin.Android.Net.AndroidClientHandler.AssertSelf() -> void
-REMOVED Xamarin.Android.Net.AndroidClientHandler.ConnectTimeout.get -> System.TimeSpan
-REMOVED Xamarin.Android.Net.AndroidClientHandler.ConnectTimeout.set -> void
-REMOVED Xamarin.Android.Net.AndroidClientHandler.PreAuthenticationData.get -> Xamarin.Android.Net.AuthenticationData?
-REMOVED Xamarin.Android.Net.AndroidClientHandler.PreAuthenticationData.set -> void
-REMOVED Xamarin.Android.Net.AndroidClientHandler.ProxyAuthenticationRequested.get -> bool
-REMOVED Xamarin.Android.Net.AndroidClientHandler.ReadTimeout.get -> System.TimeSpan
-REMOVED Xamarin.Android.Net.AndroidClientHandler.ReadTimeout.set -> void
-REMOVED Xamarin.Android.Net.AndroidClientHandler.RequestNeedsAuthorization.get -> bool
-REMOVED Xamarin.Android.Net.AndroidClientHandler.RequestedAuthentication.get -> System.Collections.Generic.IList<Xamarin.Android.Net.AuthenticationData!>?
-REMOVED Xamarin.Android.Net.AndroidClientHandler.TrustedCerts.get -> System.Collections.Generic.IList<Java.Security.Cert.Certificate!>?
-REMOVED Xamarin.Android.Net.AndroidClientHandler.TrustedCerts.set -> void
-REMOVED override Xamarin.Android.Net.AndroidClientHandler.Dispose(bool disposing) -> void
-REMOVED override Xamarin.Android.Net.AndroidClientHandler.SendAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.ConfigureCustomSSLSocketFactory(Javax.Net.Ssl.HttpsURLConnection! connection) -> Javax.Net.Ssl.SSLSocketFactory?
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.ConfigureKeyManagerFactory(Java.Security.KeyStore? keyStore) -> Javax.Net.Ssl.KeyManagerFactory?
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.ConfigureKeyStore(Java.Security.KeyStore? keyStore) -> Java.Security.KeyStore?
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.ConfigureTrustManagerFactory(Java.Security.KeyStore? keyStore) -> Javax.Net.Ssl.TrustManagerFactory?
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.GetJavaProxy(System.Uri! destination, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Java.Net.Proxy?>!
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.GetSSLHostnameVerifier(Javax.Net.Ssl.HttpsURLConnection! connection) -> Javax.Net.Ssl.IHostnameVerifier?
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.SetupRequest(System.Net.Http.HttpRequestMessage! request, Java.Net.HttpURLConnection! conn) -> System.Threading.Tasks.Task!
-REMOVED virtual Xamarin.Android.Net.AndroidClientHandler.WriteRequestContentToOutput(System.Net.Http.HttpRequestMessage! request, Java.Net.HttpURLConnection! httpConnection, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 const Java.Interop.JavaPeerCallbackFormatAttribute.ConnectorDelegates = 1 -> int
 const Java.Interop.JavaPeerCallbackFormatAttribute.UnmanagedCallersOnlyCallbacks = 2 -> int
-static Android.Runtime.JNIEnv.BridgeProcessingGeneration.get -> int
 static Java.Interop.JniMarshalTyped.Invoke_O<TPeer>(nint jnienv, nint self, delegate*<TPeer!, Android.Runtime.IJavaObject?> body) -> nint
 static Java.Interop.JniMarshalTyped.Invoke_OO<TPeer, T0>(nint jnienv, nint self, nint native_p0, delegate*<TPeer!, T0?, Android.Runtime.IJavaObject?> body) -> nint
 static Java.Interop.JniMarshalTyped.Invoke_OOO<TPeer, T0, T1>(nint jnienv, nint self, nint native_p0, nint native_p1, delegate*<TPeer!, T0?, T1?, Android.Runtime.IJavaObject?> body) -> nint
@@ -6118,3 +6089,11 @@ static Java.Interop.JniMarshalTyped.Invoke_X<TPeer>(nint jnienv, nint self, dele
 *REMOVED*override Android.Graphics.ColorValueMarshaler.CreateReturnValueFromManagedExpression(Java.Interop.Expressions.JniValueMarshalerContext! context, System.Linq.Expressions.ParameterExpression! sourceValue) -> System.Linq.Expressions.Expression!
 *REMOVED*override Android.Graphics.ColorValueMarshaler.DestroyGenericArgumentState(Android.Graphics.Color value, ref Java.Interop.JniValueMarshalerState state, System.Reflection.ParameterAttributes synchronize) -> void
 *REMOVED*override Android.Graphics.ColorValueMarshaler.MarshalType.get -> System.Type!
+Android.Hardware.Camera2.Params.OutputConfiguration.GetMirrorMode(Android.Views.Surface! surface) -> Android.Hardware.Camera2.Params.MirrorMode
+Android.Media.Session.MediaController.PlaybackInfo.VolumeControl.get -> Android.Media.VolumeControl
+Android.OS.GpuHeadroomParams.CalculationType.get -> Android.OS.GpuHeadroomCalculationType
+virtual Android.OS.PowerManager.LocationPowerSaveMode.get -> Android.OS.LocationPowerSaveMode
+virtual Android.Security.Keystore.KeyInfo.Origin.get -> Android.Security.Keystore.KeyStoreOrigin
+virtual Android.Service.Notification.NotificationListenerService.Ranking.Importance.get -> Android.App.NotificationImportance
+override Android.Runtime.InputStreamInvoker.Read(System.Span<byte> buffer) -> int
+override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buffer) -> void

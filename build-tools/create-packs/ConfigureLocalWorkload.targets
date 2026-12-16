@@ -69,12 +69,14 @@
         Text="Failed to patch '$(_DotNetSdkTargetsDir)Microsoft.NET.TargetFrameworkInference.targets'." />
   </Target>
 
-  <Target Name="InstallBundledAndroidWorkload">
-    <!-- Stage the pinned stable .NET 11 android workload manifest (supports net11.0-android37.1 and 37.2)
-         over the SDK's older bundled 11.0.100-rc.1 manifest before installing the .NET 11 workload. -->
+  <!-- Stage the pinned stable .NET 11 android workload manifest and extract its packs worktree-locally so previous-TFM tests keep working without mutating the shared SDK. -->
+  <Target Name="InstallPreviousAndroidWorkload"
+      DependsOnTargets="_DetermineLocalSdkFeatureBand">
     <PropertyGroup>
+      <_WorkloadPackRoot Condition=" '$(_WorkloadPackRoot)' == '' ">$(BuildOutputDirectory)lib</_WorkloadPackRoot>
+      <_WorkloadPlanFileName Condition=" '$(_WorkloadPlanFileName)' == '' ">$([System.IO.Path]::GetFileName('$(_WorkloadPackRoot.TrimEnd(&quot;\/&quot;))'))-android-previous</_WorkloadPlanFileName>
       <_PreviousAndroidManifestSourceDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.net.sdk.android.manifest-11.0.100\$(AndroidNetPreviousVersion)\data\</_PreviousAndroidManifestSourceDir>
-      <_PreviousAndroidManifestDestDir>$(DotNetPreviewPath)sdk-manifests\11.0.100\microsoft.net.sdk.android\$(AndroidNetPreviousVersion)\</_PreviousAndroidManifestDestDir>
+      <_LocalAndroidManifestFolder>$(_WorkloadPackRoot)\sdk-manifests\$(_LocalSdkFeatureBand)\microsoft.net.sdk.android\$(AndroidNetPreviousVersion)\</_LocalAndroidManifestFolder>
     </PropertyGroup>
     <Exec
         Condition=" !Exists('$(_PreviousAndroidManifestSourceDir)WorkloadManifest.json') "
@@ -88,21 +90,58 @@
         Text="Could not locate Microsoft.NET.Sdk.Android.Manifest-11.0.100 ($(AndroidNetPreviousVersion)) in '$(_PreviousAndroidManifestSourceDir)'." />
     <Copy
         SourceFiles="@(_PreviousAndroidManifestFiles)"
-        DestinationFiles="@(_PreviousAndroidManifestFiles->'$(_PreviousAndroidManifestDestDir)%(RecursiveDir)%(Filename)%(Extension)')"
+        DestinationFiles="@(_PreviousAndroidManifestFiles->'$(_LocalAndroidManifestFolder)%(RecursiveDir)%(Filename)%(Extension)')"
         SkipUnchangedFiles="true"
     />
-    <!-- Install the .NET 11 android workload so previous-TFM and EOL tests keep working.
-         wasi-experimental-net11 pulls in microsoft-net-runtime-mono-tooling-net11 (MonoTargets.Sdk.net11),
-         which the 11.0.100 android manifest does not extend by versioned name under .NET 12. -->
-    <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; workload install android wasi-experimental-net11 --configfile &quot;$(XamarinAndroidSourcePath)NuGet.config&quot; --skip-manifest-update --skip-sign-check --verbosity minimal"
-        WorkingDirectory="$(XamarinAndroidSourcePath)"
-    />
-    <!-- Remove the bundled .NET 11 template pack so dotnet new uses the templates installed from this build. -->
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="InstallWorkloadPacks"
+        Properties="_WorkloadPackRoot=$(_WorkloadPackRoot);_WorkloadToInstall=android-previous;_WorkloadPlanFileName=$(_WorkloadPlanFileName);_LocalAndroidManifestFolder=$(_LocalAndroidManifestFolder)" />
+  </Target>
+
+  <Target Name="_ResolveWorkloadPacksInputs" DependsOnTargets="_DetermineLocalSdkFeatureBand">
+    <PropertyGroup>
+      <_WorkloadPlanFileName Condition=" '$(_WorkloadPlanFileName)' == '' ">$(_WorkloadToInstall)</_WorkloadPlanFileName>
+      <_WorkloadPackagesProject>$(BootstrapOutputDirectory)workload-dependencies\$(_WorkloadPlanFileName).proj</_WorkloadPackagesProject>
+      <_WorkloadToolAssembly>$([MSBuild]::NormalizePath('$(BootstrapOutputDirectory)', '$(DotNetTargetFramework)', 'workload-tools.dll'))</_WorkloadToolAssembly>
+      <_WorkloadManifestDirectory>$([MSBuild]::NormalizeDirectory('$(_LocalAndroidManifestFolder)'))</_WorkloadManifestDirectory>
+      <_WorkloadDestination>$([MSBuild]::NormalizeDirectory('$(_WorkloadPackRoot)'))</_WorkloadDestination>
+      <_WorkloadPackageDirectory>$([MSBuild]::NormalizeDirectory('$(XamarinAndroidSourcePath)', 'bin', 'Build$(Configuration)', 'nuget-unsigned'))</_WorkloadPackageDirectory>
+      <_WorkloadPackageDirectory Condition=" '$(MauiUseLocalPacks)' == 'true' ">$(_WorkloadPackageDirectory)$([System.IO.Path]::PathSeparator)$([MSBuild]::NormalizeDirectory('$(MauiPackagePath)'))</_WorkloadPackageDirectory>
+      <_WorkloadPackagesProject>$([MSBuild]::NormalizePath('$(_WorkloadPackagesProject)'))</_WorkloadPackagesProject>
+    </PropertyGroup>
+    <XmlPeek Condition=" '$(MauiUseLocalPacks)' == 'true' "
+        XmlInputPath="$(MauiSourcePath)/NuGet.config" Query="/configuration/packageSources/add/@value">
+      <Output TaskParameter="Result" ItemName="_WorkloadSources" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(XamarinAndroidSourcePath)NuGet.config" Query="/configuration/packageSources/add/@value">
+      <Output TaskParameter="Result" ItemName="_WorkloadSources" />
+    </XmlPeek>
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(XamarinAndroidSourcePath)build-tools/workload-tools/workload-tools.csproj&quot; -p:Configuration=$(Configuration)" />
     <ItemGroup>
-      <_BundledAndroidTemplatePack Include="$(DotNetPreviewPath)template-packs\microsoft.android.templates.*.nupkg" />
+      <_WorkloadPlanInput Include="$(XamarinAndroidSourcePath)global.json;$(XamarinAndroidSourcePath)NuGet.config;$(_WorkloadToolAssembly)" />
+      <_WorkloadPlanInput Include="$(DotNetPreviewPath)sdk-manifests/$(_LocalSdkFeatureBand)/**/WorkloadManifest.json" />
+      <_WorkloadPlanInput Include="$(_WorkloadDestination)sdk-manifests/$(_LocalSdkFeatureBand)/**/WorkloadManifest.json" />
+      <_WorkloadPlanInput Include="$(_WorkloadManifestDirectory)WorkloadManifest.json" />
+      <_WorkloadPlanInput Include="$(XamarinAndroidSourcePath)bin/Build$(Configuration)/nuget-unsigned/*.nupkg" />
+      <_WorkloadPlanInput Condition=" '$(MauiUseLocalPacks)' == 'true' " Include="$(MauiPackagePath)/*.nupkg;$(MauiSourcePath)/NuGet.config" />
     </ItemGroup>
-    <Delete Files="@(_BundledAndroidTemplatePack)" />
+  </Target>
+
+  <Target Name="_ResolveWorkloadPacks"
+      DependsOnTargets="_ResolveWorkloadPacksInputs"
+      Inputs="$(MSBuildThisFileFullPath);@(_WorkloadPlanInput)"
+      Outputs="$(_WorkloadPackagesProject)">
+    <!-- A directory's trailing backslash must not escape the closing quote on Windows. -->
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; &quot;$(_WorkloadToolAssembly)&quot; &quot;$(DotNetPreviewPath).&quot; &quot;$(NETCoreSdkVersion)&quot; &quot;$(_WorkloadManifestDirectory).&quot; &quot;$(_WorkloadDestination).&quot; &quot;$(_WorkloadPackageDirectory).&quot; &quot;$(_WorkloadPackagesProject)&quot; $(_WorkloadToInstall) &quot;@(_WorkloadSources, ';')&quot;"
+        EnvironmentVariables="DOTNETSDK_WORKLOAD_MANIFEST_ROOTS=;DOTNETSDK_WORKLOAD_PACK_ROOTS="
+    />
+  </Target>
+
+  <!-- Restore immutable dependencies through NuGet, then extract only into this worktree. -->
+  <Target Name="InstallWorkloadPacks" DependsOnTargets="_ResolveWorkloadPacks">
+    <!-- Use a fresh evaluation after restore so NuGetPackageRoot is available. -->
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; restore &quot;$(_WorkloadPackagesProject)&quot;" />
+    <Exec Command="&quot;$(DotNetPreviewTool)&quot; msbuild &quot;$(_WorkloadPackagesProject)&quot; -t:Install -p:Configuration=$(Configuration)" />
   </Target>
 
   <Target Name="_SetLocalLibraryPackArguments">
@@ -122,12 +161,12 @@
     </ItemGroup>
     <Copy
         SourceFiles="@(_LocalLibraryPack)"
-        DestinationFiles="@(_LocalLibraryPack->'$(DotNetPreviewPath)library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')"
+        DestinationFiles="@(_LocalLibraryPack->'$(BuildOutputDirectory)lib\library-packs\$([System.String]::Copy('%(Filename)').ToLowerInvariant())%(Extension)')"
     />
   </Target>
 
   <PropertyGroup>
-    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;PatchDotNetSdk;InstallBundledAndroidWorkload;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
+    <ConfigureLocalWorkloadDependsOn Condition="'$(RunningOnCI)' != 'true'">DeleteExtractedWorkloadPacks;PatchDotNetSdk;InstallPreviousAndroidWorkload;_AndroidConfigureLocalWorkload</ConfigureLocalWorkloadDependsOn>
   </PropertyGroup>
 
   <Target Name="_AndroidConfigureLocalWorkload">

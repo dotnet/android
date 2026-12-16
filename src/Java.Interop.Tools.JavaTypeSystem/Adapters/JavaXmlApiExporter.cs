@@ -364,7 +364,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 		static void WriteKotlinAttributes (XmlWriter writer, Dictionary<string, string> bag)
 		{
 			foreach (var attribute in bag)
-				if (JavaXmlApiImporter.IsKotlinAttribute (attribute.Key))
+				if (JavaXmlApiImporter.IsClassParseAttribute (attribute.Key))
 					writer.WriteAttributeString (attribute.Key, attribute.Value);
 		}
 

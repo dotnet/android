@@ -10,7 +10,7 @@ namespace generator.SourceWriters
 {
 	public class InterfaceConstsClass : ClassWriter
 	{
-		public InterfaceConstsClass (ClassGen klass, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		public InterfaceConstsClass (ClassGen klass, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
 			Name = "InterfaceConsts";
 
@@ -25,7 +25,7 @@ namespace generator.SourceWriters
 
 				AddInlineComment ($"// The following are fields from: {iface.JavaName}");
 
-				SourceWriterExtensions.AddFields (this, iface, iface.Fields, seen, opt, context);
+				SourceWriterExtensions.AddFields (this, iface, iface.Fields, seen, opt, context, enclosingType: klass);
 			}
 		}
 

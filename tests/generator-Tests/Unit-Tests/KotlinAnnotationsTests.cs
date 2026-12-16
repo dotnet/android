@@ -1,4 +1,11 @@
+#nullable enable
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xamarin.Android.Binder;
 
 namespace generatortests
 {
@@ -8,6 +15,61 @@ namespace generatortests
 	[TestClassAttribute]
 	public class KotlinAnnotationsTests
 	{
+		[TestMethod]
+		public void ReferencedOptInDoesNotPreventBindingCompilation ()
+		{
+			var dir = Directory.CreateTempSubdirectory ("generator-opt-in-");
+			try {
+				Compiler.CompileSources (["""
+					namespace Com.Example;
+
+					[Android.Runtime.Register ("com/example/ExperimentalBase")]
+					[System.Diagnostics.CodeAnalysis.Experimental ("ExperimentalBaseApi")]
+					public class ExperimentalBase : Java.Lang.Object
+					{
+						protected ExperimentalBase (System.IntPtr handle, Android.Runtime.JniHandleOwnership transfer)
+							: base (handle, transfer) { }
+					}
+					"""], out var hasErrors, out var diagnostics, out var referenceImage);
+				Assert.IsFalse (hasErrors, diagnostics);
+				Assert.IsNotNull (referenceImage);
+
+				var reference = Path.Combine (dir.FullName, "Reference.dll");
+				File.WriteAllBytes (reference, referenceImage);
+				var api = Path.Combine (dir.FullName, "api.xml");
+				File.WriteAllText (api, """
+					<api>
+					  <package name='com.example' jni-name='com/example'>
+					    <class abstract='false' deprecated='not deprecated' extends='com.example.ExperimentalBase' extends-generic-aware='com.example.ExperimentalBase' jni-extends='Lcom/example/ExperimentalBase;' final='false' name='Derived' static='false' visibility='public' jni-signature='Lcom/example/Derived;' />
+					  </package>
+					</api>
+					""");
+
+				var options = new CodeGeneratorOptions {
+					ApiDescriptionFile = api,
+					AssemblyQualifiedName = "DependentBinding",
+					ManagedCallableWrapperSourceOutputDirectory = Path.Combine (dir.FullName, "generated"),
+				};
+				options.LibraryPaths.Add (RuntimeEnvironment.GetRuntimeDirectory ());
+				options.LibraryPaths.Add (AppContext.BaseDirectory);
+				options.AssemblyReferences.Add (reference);
+				CodeGenerator.Run (options);
+
+				var generated = Directory.GetFiles (options.ManagedCallableWrapperSourceOutputDirectory, "*.cs").Select (File.ReadAllText).ToArray ();
+				Assert.IsTrue (generated.Any (source => source.Contains ("partial class Derived")));
+				Compiler.CompileSources (generated, out hasErrors, out diagnostics, out _, referenceWithSupportFiles: reference);
+				Assert.IsFalse (hasErrors, diagnostics);
+
+				Compiler.CompileSources (generated.Append ("class Consumer { Com.Example.ExperimentalBase value; }"),
+					out hasErrors, out diagnostics, out _, referenceWithSupportFiles: reference);
+				Assert.IsTrue (hasErrors);
+				Assert.IsNotNull (diagnostics);
+				Assert.Contains ("ExperimentalBaseApi:", diagnostics);
+			} finally {
+				dir.Delete (recursive: true);
+			}
+		}
+
 		[TestMethodAttribute]
 		public void DeprecatedAndOptInAnnotations ()
 		{

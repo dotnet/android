@@ -4643,6 +4643,8 @@ Android.App.ApplicationAttribute.DirectBootAware.get -> bool
 Android.App.ApplicationAttribute.DirectBootAware.set -> void
 Android.App.ApplicationAttribute.Enabled.get -> bool
 Android.App.ApplicationAttribute.Enabled.set -> void
+Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.get -> bool
+Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.set -> void
 Android.App.ApplicationAttribute.ExtractNativeLibs.get -> bool
 Android.App.ApplicationAttribute.ExtractNativeLibs.set -> void
 Android.App.ApplicationAttribute.FullBackupContent.get -> bool
@@ -73913,6 +73915,7 @@ Java.Beans.PropertyChangeSupport
 Java.Beans.PropertyChangeSupport.PropertyChangeSupport(Java.Lang.Object? sourceBean) -> void
 Java.Beans.PropertyChangeSupport.PropertyChangeSupport(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
 Java.Interop.AndroidEventHelper
+Java.Interop.BaseExportAttribute
 Java.Interop.DoNotPackageAttribute
 Java.Interop.DoNotPackageAttribute.DoNotPackageAttribute(string! jarFile) -> void
 Java.Interop.DoNotPackageAttribute.JarFile.get -> string!
@@ -104921,6 +104924,7 @@ static Android.Runtime.JavaSet<T>.ToLocalJniHandle(System.Collections.Generic.IC
 static Android.Runtime.JNIEnv.AllocObject(nint jclass) -> nint
 static Android.Runtime.JNIEnv.AllocObject(string! jniClassName) -> nint
 static Android.Runtime.JNIEnv.AllocObject(System.Type! type) -> nint
+static Android.Runtime.JNIEnv.BridgeProcessingGeneration.get -> int
 static Android.Runtime.JNIEnv.CallBooleanMethod(nint jobject, nint jmethod) -> bool
 static Android.Runtime.JNIEnv.CallBooleanMethod(nint jobject, nint jmethod, Android.Runtime.JValue* parms) -> bool
 static Android.Runtime.JNIEnv.CallByteMethod(nint jobject, nint jmethod) -> sbyte

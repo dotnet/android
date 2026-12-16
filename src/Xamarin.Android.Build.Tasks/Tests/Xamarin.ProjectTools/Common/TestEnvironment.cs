@@ -123,14 +123,37 @@ namespace Xamarin.ProjectTools
 		/// </summary>
 		public static string AndroidMSBuildDirectory => Path.Combine (DotNetPreviewAndroidSdkDirectory, "tools");
 
-		public static string DotNetPreviewDirectory => Path.Combine (XABuildPaths.PrefixDirectory, "dotnet");
+		public static string DotNetPreviewDirectory {
+			get {
+				var hostPath = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH");
+				if (!string.IsNullOrEmpty (hostPath)) {
+					var hostDirectory = Path.GetDirectoryName (hostPath);
+					if (!string.IsNullOrEmpty (hostDirectory) && File.Exists (Path.Combine (hostDirectory, IsWindows ? "dotnet.exe" : "dotnet"))) {
+						return hostDirectory;
+					}
+				}
+
+				var dotnetRoot = Environment.GetEnvironmentVariable ("DOTNET_ROOT");
+				if (!string.IsNullOrEmpty (dotnetRoot) && File.Exists (Path.Combine (dotnetRoot, IsWindows ? "dotnet.exe" : "dotnet"))) {
+					return dotnetRoot;
+				}
+
+				return Path.Combine (XABuildPaths.PrefixDirectory, "dotnet");
+			}
+		}
 
 		/// <summary>
 		/// The installed Microsoft.Android.[net] library pack, which contains the MSBuild targets, tasks, and native runtimes.
 		/// </summary>
 		public static string DotNetPreviewAndroidSdkDirectory => GetLibraryPackDirectory ($"Microsoft.Android.{XABuildConfig.LatestDotNetTargetFramework}");
 
-		static string LibraryPacksDirectory => Path.Combine (DotNetPreviewDirectory, "library-packs");
+		public static string WorkloadPackOverridePath => Directory.Exists (Path.Combine (XABuildPaths.PrefixDirectory, "workload", "sdk-manifests"))
+			? Path.Combine (XABuildPaths.PrefixDirectory, "workload")
+			: Path.Combine (XABuildPaths.PrefixDirectory, "lib");
+
+		public static string WorkloadManifestOverridePath => Path.Combine (WorkloadPackOverridePath, "sdk-manifests");
+
+		internal static string LibraryPacksDirectory => Path.Combine (WorkloadPackOverridePath, "library-packs");
 
 		static readonly object libraryPacksLock = new object ();
 
@@ -151,7 +174,7 @@ namespace Xamarin.ProjectTools
 		}
 
 		/// <summary>
-		/// The package version of the installed Microsoft.Android library pack in dotnet/library-packs/.
+		/// The package version of the installed Microsoft.Android library pack in library-packs/.
 		/// </summary>
 		public static string MicrosoftAndroidPackageVersion {
 			get {
@@ -163,7 +186,7 @@ namespace Xamarin.ProjectTools
 		}
 
 		/// <summary>
-		/// Extracts an installed library pack, dotnet/library-packs/[id].[version].nupkg, and returns its directory.
+		/// Extracts a worktree-local library pack, library-packs/[id].[version].nupkg, and returns its directory.
 		/// </summary>
 		public static string GetLibraryPackDirectory (string packageId)
 		{
@@ -188,6 +211,14 @@ namespace Xamarin.ProjectTools
 			}
 			return directory;
 		}
+
+		/// <summary>
+		/// Tests use the worktree-local library packs and .NET 11 workload manifest by default, see dotnet-local.sh.
+		/// </summary>
+		public static bool UseLocalBuildOutput =>
+			Directory.Exists (LibraryPacksDirectory) ||
+			(Directory.Exists (WorkloadManifestOverridePath) &&
+				Directory.EnumerateDirectories (WorkloadManifestOverridePath, "microsoft.net.sdk.android", SearchOption.AllDirectories).Any ());
 
 		/// <summary>
 		/// The directory with aapt2, in the installed Microsoft.Android.Tools.[OS] library pack.

@@ -336,32 +336,30 @@ namespace Java.Interop {
 		{
 			AssertValid ();
 
-			IntPtr thrown;
 			method  = null;
 			var env = JniEnvironment.EnvironmentPointer;
-			var id  = RawGetMethodID (env, name, signature, out thrown);
-			if (thrown != IntPtr.Zero) {
+			var id  = RawGetMethodID (env, name, signature, out var thrown);
+			if (thrown) {
 				JniEnvironment.Exceptions.ExceptionClear ();
-				JniEnvironment.References.RawDeleteLocalRef (env, thrown);
 				return false;
 			}
 			Debug.Assert (id != IntPtr.Zero);
 			if (id == IntPtr.Zero) {
-				// …huh?  Should only happen if `thrown != IntPtr.Zero`, handled above.
+				// …huh?  Should only happen if `thrown` is true, handled above.
 				return false;
 			}
 			method  = new JniMethodInfo (name, signature, id, isStatic: false);
 			return true;
 		}
 
-		IntPtr RawGetMethodID (IntPtr env, string name, string signature, out IntPtr thrown)
+		IntPtr RawGetMethodID (IntPtr env, string name, string signature, out bool thrown)
 		{
 			using var nativeName = new JniUtf8String (name);
 			using var nativeSignature = new JniUtf8String (signature);
 			unsafe {
-				// SAFETY: Both terminated buffers remain owned through lookup and exception capture.
+				// SAFETY: Both terminated buffers remain owned through lookup and exception check.
 				var id      = JniNativeMethods.GetMethodID (env, PeerReference.Handle, nativeName.Pointer, nativeSignature.Pointer);
-				thrown      = JniNativeMethods.ExceptionOccurred (env);
+				thrown      = JniNativeMethods.ExceptionCheck (env) != 0;
 				return id;
 			}
 		}
@@ -391,32 +389,30 @@ namespace Java.Interop {
 		{
 			AssertValid ();
 
-			IntPtr thrown;
 			method  = null;
 			var env = JniEnvironment.EnvironmentPointer;
-			var id  = RawGetStaticMethodID (env, name, signature, out thrown);
-			if (thrown != IntPtr.Zero) {
+			var id  = RawGetStaticMethodID (env, name, signature, out var thrown);
+			if (thrown) {
 				JniEnvironment.Exceptions.ExceptionClear ();
-				JniEnvironment.References.RawDeleteLocalRef (env, thrown);
 				return false;
 			}
 			Debug.Assert (id != IntPtr.Zero);
 			if (id == IntPtr.Zero) {
-				// …huh?  Should only happen if `thrown != IntPtr.Zero`, handled above.
+				// …huh?  Should only happen if `thrown` is true, handled above.
 				return false;
 			}
 			method  = new JniMethodInfo (name, signature, id, isStatic: true);
 			return true;
 		}
 
-		IntPtr RawGetStaticMethodID (IntPtr env, string name, string signature, out IntPtr thrown)
+		IntPtr RawGetStaticMethodID (IntPtr env, string name, string signature, out bool thrown)
 		{
 			using var nativeName = new JniUtf8String (name);
 			using var nativeSignature = new JniUtf8String (signature);
 			unsafe {
-				// SAFETY: Both terminated buffers remain owned through static lookup and exception capture.
+				// SAFETY: Both terminated buffers remain owned through static lookup and exception check.
 				var id      = JniNativeMethods.GetStaticMethodID (env, PeerReference.Handle, nativeName.Pointer, nativeSignature.Pointer);
-				thrown      = JniNativeMethods.ExceptionOccurred (env);
+				thrown      = JniNativeMethods.ExceptionCheck (env) != 0;
 				return id;
 			}
 		}
@@ -875,6 +871,7 @@ namespace Java.Interop {
 
 			var env = JniEnvironment.EnvironmentPointer;
 			IntPtr id;
+			bool hasException;
 			IntPtr thrown;
 			unsafe {
 				// SAFETY: caller buffers include NULs and remain stable; env is current-thread JNI and PeerReference is a live class.
@@ -885,12 +882,12 @@ namespace Java.Interop {
 					MemberKind.StaticField => JniNativeMethods.GetStaticFieldID (env, PeerReference.Handle, (IntPtr) name, (IntPtr) signature),
 					_ => throw new ArgumentOutOfRangeException (nameof (kind)),
 				};
-				thrown = JniNativeMethods.ExceptionOccurred (env);
+				hasException = JniNativeMethods.ExceptionCheck (env) != 0;
+				thrown = hasException && throwOnError ? JniNativeMethods.ExceptionOccurred (env) : IntPtr.Zero;
 			}
 			if (!throwOnError) {
-				if (thrown != IntPtr.Zero) {
+				if (hasException) {
 					JniEnvironment.Exceptions.ExceptionClear ();
-					JniEnvironment.References.RawDeleteLocalRef (env, thrown);
 					return IntPtr.Zero;
 				}
 				Debug.Assert (id != IntPtr.Zero);

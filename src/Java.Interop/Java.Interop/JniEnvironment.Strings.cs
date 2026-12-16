@@ -40,15 +40,15 @@ namespace Java.Interop
 			{
 				if (!value.IsValid)
 					return null;
-				int len = JniEnvironment.Strings.GetStringLength (value);
 				unsafe {
-					// SAFETY: JNI owns the returned len-character buffer until ReleaseStringChars in finally.
-					// Copy it before release and preserve the existing reference-transfer cleanup on failure.
-					var p   = JniEnvironment.Strings.GetStringChars (value, null);
+					// SAFETY: GetStringRegion copies len chars from the live JNI string into the pinned buffer of a managed string of the same length; the reference is disposed in finally.
 					try {
-						return new string ((char*) p, 0, len);
+						int len = JniEnvironment.Strings.GetStringLength (value);
+						return string.Create (len, value, static (chars, reference) => {
+							fixed (char* p = chars)
+								GetStringRegion (reference, 0, chars.Length, p);
+						});
 					} finally {
-						JniEnvironment.Strings.ReleaseStringChars (value, p);
 						JniObjectReference.Dispose (ref value, transfer);
 					}
 				}

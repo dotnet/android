@@ -11,7 +11,8 @@
       jni-signature="Lcom/xamarin/NestedInterface$DnsSdTxtRecordListener;"
       source-file-name="NestedInterface.java"
       static="true"
-      visibility="public">
+      visibility="public"
+      functional-interface="true">
       <method
         abstract="true"
         deprecated="not deprecated"

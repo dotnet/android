@@ -217,9 +217,9 @@ namespace Xamarin.Android.JniEnv
 					string ctorFormat = null;
 					switch (entry.Parameters [i].Type.Type) {
 						case "jfieldID":        ctorFormat = "new JniFieldInfo ({0}, isStatic: false)";  break;
-						case "jmethodID":       ctorFormat = "new JniMethodInfo ({0}, isStatic: false)"; break;
+						case "jmethodID":       ctorFormat = "GetInstanceMethodInfo ({0})";              break;
 						case "jstaticfieldID":  ctorFormat = "new JniFieldInfo ({0}, isStatic: true)";    break;
-						case "jstaticmethodID": ctorFormat = "new JniMethodInfo ({0}, isStatic: true)";   break;
+						case "jstaticmethodID": ctorFormat = "GetStaticMethodInfo ({0})";                break;
 						default:
 							throw new NotSupportedException ("Don't know how to deal with: " + entry.Parameters [i].Type.Type);
 					}

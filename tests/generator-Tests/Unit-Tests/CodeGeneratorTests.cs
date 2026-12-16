@@ -338,6 +338,43 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		[DataRow (false)]
+		[DataRow (true)]
+		public void CallbacksWithMoreThanSixteenParametersCompile (bool unmanagedCallersOnly)
+		{
+			// JniMarshal.SafeInvoke* helpers accept at most 16 Java parameters.
+			const int parameterCount = 17;
+			string[] boundaryLocalNames = ["__envp", "__r", "__e"];
+			var parameterNames = boundaryLocalNames.Concat (Enumerable.Range (boundaryLocalNames.Length, parameterCount - boundaryLocalNames.Length).Select (i => $"p{i}"));
+			var parameters = string.Concat (parameterNames.Select (name => $"<parameter name='{name}' type='int' jni-type='I' />"));
+			var jniParameters = new string ('I', parameterCount);
+			var xml = $$"""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Widget' static='false' visibility='public' jni-signature='Lcom/example/Widget;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='run' jni-signature='({{jniParameters}})V' return='void' static='false' visibility='public'>{{parameters}}</method>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='sum' jni-signature='({{jniParameters}})I' return='int' static='false' visibility='public'>{{parameters}}</method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml, addReferences: o => o.UseUnmanagedCallersOnlyCallbacks = unmanagedCallersOnly).Output;
+			Assert.AreEqual (2, output.Split ("__r.OnUserUnhandledException (ref __envp, __e);").Length - 1, output);
+			Assert.AreEqual (2, output.Split ("[global::System.Diagnostics.DebuggerDisableUserUnhandledExceptions]").Length - 1, output);
+
+			var delegateParameters = string.Concat (Enumerable.Range (0, parameterCount).Select (i => $", int p{i}"));
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + $"""
+
+				delegate void _JniMarshal_PP{jniParameters}_V (IntPtr jnienv, IntPtr native__this{delegateParameters});
+				delegate int _JniMarshal_PP{jniParameters}_I (IntPtr jnienv, IntPtr native__this{delegateParameters});
+				""");
+		}
+
+		[TestMethodAttribute]
 		public void CovariantReturn_AbstractPropertyWithInterfaceReturn ()
 		{
 			var xml = """
@@ -1416,6 +1453,132 @@ namespace generatortests
 
 			// The warning should not be raised if the nested type matches enclosing namespace
 			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"));
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnIfBG8403SuppressedViaNoWarn ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='java.myclass' jni-name='java/myclass'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='MyClass' static='false' visibility='public' jni-signature='Ljava/myclass/MyClass;' noWarn='BG8403' />
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var klass = gens.Single (g => g.Name == "MyClass");
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				generator.Context.ContextTypes.Push (klass);
+				generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8403"), sb.ToString ());
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void DontWarnBG8402ForInheritedInterfaceShadowedField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='BaseColumns' static='false' visibility='public' jni-signature='Lcom/example/BaseColumns;'>
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='SubColumns' static='false' visibility='public' jni-signature='Lcom/example/SubColumns;'>
+				      <implements name='com.example.BaseColumns' name-generic-aware='com.example.BaseColumns' jni-type='Lcom/example/BaseColumns;' />
+				      <field deprecated='not deprecated' final='true' name='ID' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.SubColumns' name-generic-aware='com.example.SubColumns' jni-type='Lcom/example/SubColumns;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var sb = new StringBuilder ();
+
+			Report.OutputDelegate = (t, s) => sb.AppendLine (s);
+			try {
+				foreach (var g in gens.Where (g => g.Namespace == "Com.Example")) {
+					generator.Context.ContextTypes.Push (g);
+					generator.WriteType (g, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+					generator.Context.ContextTypes.Pop ();
+				}
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.IsFalse (sb.ToString ().Contains ("warning BG8402"), sb.ToString ());
+		}
+
+		[TestMethodAttribute]
+		[DoNotParallelize]     // We are setting a static property on Report
+		public void WarnBG8402ForUnrelatedParentInterfacesWithCollidingField ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='First' static='false' visibility='public' jni-signature='Lcom/example/First;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Second' static='false' visibility='public' jni-signature='Lcom/example/Second;'>
+				      <field deprecated='not deprecated' final='true' name='TIMEOUT' jni-signature='I' static='true' transient='false' type='int' value='2' visibility='public' volatile='false' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Combined' static='false' visibility='public' jni-signature='Lcom/example/Combined;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				      <field deprecated='not deprecated' final='true' name='OWN' jni-signature='I' static='true' transient='false' type='int' value='3' visibility='public' volatile='false' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Impl' static='false' visibility='public' jni-signature='Lcom/example/Impl;'>
+				      <implements name='com.example.First' name-generic-aware='com.example.First' jni-type='Lcom/example/First;' />
+				      <implements name='com.example.Second' name-generic-aware='com.example.Second' jni-type='Lcom/example/Second;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var combined = gens.Single (g => g.Name == "ICombined");
+			var impl = gens.Single (g => g.Name == "Impl");
+
+			var combinedWarnings = new StringBuilder ();
+			var implWarnings = new StringBuilder ();
+
+			try {
+				Report.OutputDelegate = (t, s) => combinedWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (combined);
+				generator.WriteType (combined, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+
+				Report.OutputDelegate = (t, s) => implWarnings.AppendLine (s);
+				generator.Context.ContextTypes.Push (impl);
+				generator.WriteType (impl, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+				generator.Context.ContextTypes.Pop ();
+			} finally {
+				Report.OutputDelegate = null;
+			}
+
+			Assert.Contains ("warning BG8402", combinedWarnings.ToString ());
+			Assert.Contains ("warning BG8402", implWarnings.ToString ());
 		}
 
 

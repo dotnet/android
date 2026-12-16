@@ -29,7 +29,10 @@ features add new members next to them.
 | [Companion objects](#companion-objects) | Static members on the outer class | |
 | [Function types](#function-types) | `Action<>` and `Func<>` overloads | `Xamarin.Kotlin.StdLib` |
 | [`fun interface`](#fun-interface) | `Action<>` and `Func<>` overloads | |
-| [`Flow<T>`](#flowt) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [Java functional interfaces](#java-functional-interfaces) | `Action<>` and `Func<>` overloads | |
+| [Async streams](#async-streams) | `*AsAsyncEnumerable` methods that return `IAsyncEnumerable<T>` | `Xamarin.Kotlin.StdLib`, `Xamarin.KotlinX.Coroutines.Core` |
+| [`Sequence<T>`](#sequencet) | `ISequence` implements `IEnumerable<Java.Lang.Object>` | `Xamarin.Kotlin.StdLib` built with this version |
+| [`Iterable<T>`](#iterablet) | `Java.Lang.IIterable` implements `IEnumerable<Java.Lang.Object>` | |
 | [`@Deprecated` and opt-in markers](#annotations) | `[Obsolete]` and `[Experimental]` | |
 
 The "Requires" column shows the bindings that the binding project must
@@ -38,10 +41,10 @@ them. If the binding does not reference them, the generator does not add the
 new members.
 
 Some features add internal helper classes to the binding assembly:
-`__KotlinCoroutines` (for `suspend` functions and flows) and
-`__KotlinFunctions` (for function types), and `__KotlinFunInterfaces` (for
-`fun interface` parameters). They are not public API, and
-`Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
+`__KotlinCoroutines` (for `suspend` functions, flows, and channels) and
+`__KotlinFunctions` (for function types), and `__FunctionalInterfaces` (for
+`fun interface` and Java functional interface parameters). They are not public
+API, and `Mono.Android.dll` does not have them. You do not need to add ProGuard or R8
 rules for them.
 
 ## Basic Kotlin support
@@ -1466,14 +1469,21 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 		global::Java.Lang.Object result;
 		var cancellation = new CancellationTokenSource ();
 		Task pendingCancellation = Task.CompletedTask;
+		global::Xamarin.KotlinX.Coroutines.ICompletableJob childJob = null;
+		global::Xamarin.KotlinX.Coroutines.IDisposableHandle registration = null;
 		// ...
 		try {
-			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var parentJob = GetJob (continuation);
+			if (parentJob != null) {
+				childJob = global::Xamarin.KotlinX.Coroutines.JobKt.Job (parentJob);
+				registration = childJob.InvokeOnCompletion (handler);
+			}
 			result = await invoke (cancellation.Token).ConfigureAwait (false);
 		} catch (Exception e) {
 			// ... a `kotlin.Result.Failure` with the exception
 		} finally {
-			// ...
+			registration?.Dispose ();
+			childJob?.Complete ();
 		}
 		try {
 			continuation.ResumeWith (result);
@@ -1492,8 +1502,10 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 The continuation resumes through its dispatcher. Exceptions
 return to Kotlin as a failed result. The managed callback runs on the thread
 pool. With the kotlinx.coroutines bindings, its token is cancelled when the
-coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
-the token cannot be cancelled. No public `Mono.Android` API is added.
+coroutine's `Job` is cancelled. The helper completes the child job after the
+callback finishes so successful callbacks do not cancel flow scopes. Without a
+`Job` in the continuation's context, the token cannot be cancelled. No public
+`Mono.Android` API is added.
 
 ### Limitations
 
@@ -1570,41 +1582,18 @@ The overloads are next to the existing interface overloads:
 ```csharp
 public string Map (global::System.Func<int, string, string> transform)
 {
-	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) new global::__KotlinFunInterfaces.Interface0 (transform));
+	return this.Map ((global::Net.Dot.Android.Test.Kotlin.IResultTransform) global::__FunctionalInterfaces.Interface2.From (transform));
 }
 
 public void Retain (global::System.Action<int> consumer)
 {
-	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) new global::__KotlinFunInterfaces.Interface1 (consumer));
+	this.Retain ((global::Net.Dot.Android.Test.Kotlin.IResultConsumer) global::__FunctionalInterfaces.Interface3.From (consumer));
 }
 ```
 
-The internal `__KotlinFunInterfaces` class has one adapter for each
-`fun interface` that the binding uses:
-
-```csharp
-static class __KotlinFunInterfaces
-{
-	internal sealed class Interface0 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultTransform
-	{
-		readonly global::System.Func<int, string, string> invoke;
-		public Interface0 (global::System.Func<int, string, string> invoke) => this.invoke = invoke;
-		string global::Net.Dot.Android.Test.Kotlin.IResultTransform.Transform (int value, string text)
-		{
-			return this.invoke (value, text);
-		}
-	}
-	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Kotlin.IResultConsumer
-	{
-		readonly global::System.Action<int> invoke;
-		public Interface1 (global::System.Action<int> invoke) => this.invoke = invoke;
-		void global::Net.Dot.Android.Test.Kotlin.IResultConsumer.Accept (int value)
-		{
-			this.invoke (value);
-		}
-	}
-}
-```
+The internal `__FunctionalInterfaces` class has one adapter for each
+functional interface that the binding uses. See
+[Java functional interfaces](#java-functional-interfaces) for an example.
 
 An interface method gets an extension method instead. For
 `interface SamCaller { fun run(action: SamAction) }`, the generator writes:
@@ -1613,7 +1602,7 @@ An interface method gets an extension method instead. For
 public static partial class ISamCallerExtensions {
 	public static void Run (this Xat.Bytecode.Tests.ISamCaller self, global::System.Action<int> action)
 	{
-		self.Run ((Xat.Bytecode.Tests.ISamAction) new global::__KotlinFunInterfaces.Interface1 (action));
+		self.Run ((Xat.Bytecode.Tests.ISamAction) global::__FunctionalInterfaces.Interface1.From (action));
 	}
 }
 ```
@@ -1624,32 +1613,245 @@ A `void` return becomes `Action<>`; other return types become `Func<>`. The
 delegate uses the bound method's parameter and return types. The original
 interface overload remains available.
 
-The generator reads `kotlin-fun-interface="true"` from `api.xml` and writes an
-internal adapter that implements the bound interface. No new `Mono.Android`
-API or ProGuard rules are needed.
+`class-parse` writes `functional-interface="true"` to `api.xml` for a
+`fun interface`. The generator writes an internal adapter that implements the
+bound interface. No new `Mono.Android` API or ProGuard rules are needed.
+
+An ordinary Kotlin `interface` gets no delegate overload, because Kotlin does
+not accept a lambda for it either.
 
 ### Limitations
 
-Only Kotlin `fun interface` types are supported, not ordinary Kotlin or Java
-SAM interfaces. The Kotlin flag provides an explicit opt-in. Nullable parameters
-get no delegate overload, to avoid ambiguity for `null`. Overloads that would
-have the same C# signature are skipped.
+Nullable parameters get no delegate overload, to avoid ambiguity for `null`.
+Overloads that would have the same C# signature are skipped.
 
-Generic interfaces, inherited interfaces, interfaces with properties, suspend
-methods, and methods with more than 16 parameters keep the interface overload
-only. The interface must be present in the binding's API XML. A referenced
-binding assembly does not preserve the Kotlin `fun interface` flag.
+Inherited interfaces, interfaces with properties, `*Listener` interfaces,
+generic and `suspend` methods, and methods with more than 16 parameters keep
+the interface overload only.
 
-## `Flow<T>`
+## Java functional interfaces
 
-Kotlin APIs often return `kotlinx.coroutines.flow.Flow<T>`, for example
-`DataStore.data: Flow<Preferences>`. The binding gives an `IFlow`, and before,
-you had to implement `FlowCollector` and `Continuation` to collect it.
+A Java functional interface (also known as a single abstract method, or SAM,
+interface) has one abstract method. Java code can pass a lambda for it. Methods
+that take a non-null functional interface parameter get an overload that takes
+a C# delegate. The overloads work the same as for a
+[`fun interface`](#fun-interface):
 
-For each method or property that returns a non-null `Flow`, `SharedFlow`,
-`StateFlow`, `MutableSharedFlow`, or `MutableStateFlow`, the binding now adds a
-`*AsAsyncEnumerable` method. It returns `IAsyncEnumerable<T>` and takes a
-`CancellationToken`.
+<table>
+<tr><th>Java library</th><th>C# usage</th></tr>
+<tr>
+<td>
+
+```java
+public final class FunctionalInterfaces {
+    public interface IntTransform {
+        int apply(int value);
+    }
+
+    public void addListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void removeListener(@NonNull Consumer<String> listener) { /* ... */ }
+    public void send(@NonNull String message) { /* ... */ }
+    public int transform(@NonNull IntTransform transform, int value) {
+        return transform.apply(value);
+    }
+}
+```
+
+</td>
+<td>
+
+```csharp
+using var callbacks = new FunctionalInterfaces ();
+
+Action<Java.Lang.Object> listener = message =>
+	Console.WriteLine (message);
+callbacks.AddListener (listener);
+callbacks.Send ("added");         // prints "added"
+callbacks.RemoveListener (listener);
+callbacks.Send ("removed");       // prints nothing
+
+int six = callbacks.Transform (value => value * 2, 3);
+```
+
+</td>
+</tr>
+</table>
+
+Before, each lambda needed a hand-written class:
+
+```csharp
+class Transform : Java.Lang.Object, FunctionalInterfaces.IIntTransform {
+	public int Apply (int value) => value * 2;
+}
+int six = callbacks.Transform (new Transform (), 3);
+```
+
+The interface can be in the binding, or in a referenced binding assembly, for
+example `java.util.function.Consumer` and `java.util.concurrent.Callable` in
+`Mono.Android.dll`. For example, a binding of `androidx.core:core` gets this
+`androidx.core.os.HandlerCompat` method:
+
+```csharp
+public static global::Android.OS.Handler CreateAsync (global::Android.OS.Looper looper, global::System.Func<global::Android.OS.Message, bool> @callback)
+```
+
+### Generated code
+
+This is the generator output for the `FunctionalInterfaces` class above. The
+overloads are next to the existing interface overloads:
+
+```csharp
+public void AddListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.AddListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public void RemoveListener (global::System.Action<global::Java.Lang.Object> listener)
+{
+	this.RemoveListener ((global::Java.Util.Functions.IConsumer) global::__FunctionalInterfaces.Interface0.From (listener));
+}
+
+public int Transform (global::System.Func<int, int> transform, int value)
+{
+	return this.Transform ((global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform) global::__FunctionalInterfaces.Interface1.From (transform), value);
+}
+```
+
+The internal `__FunctionalInterfaces` class has one adapter for each functional
+interface that the binding uses:
+
+```csharp
+static class __FunctionalInterfaces
+{
+	internal sealed class Interface0 : global::Java.Lang.Object, global::Java.Util.Functions.IConsumer
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Action<global::Java.Lang.Object>, Interface0> ();
+		readonly global::System.Action<global::Java.Lang.Object> invoke;
+		Interface0 (global::System.Action<global::Java.Lang.Object> invoke) => this.invoke = invoke;
+		public static Interface0 From (global::System.Action<global::Java.Lang.Object> invoke)
+		{
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface0 (invoke));
+				return adapter;
+			}
+		}
+		void global::Java.Util.Functions.IConsumer.Accept (global::Java.Lang.Object t)
+		{
+			this.invoke (t);
+		}
+	}
+	internal sealed class Interface1 : global::Java.Lang.Object, global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform
+	{
+		static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> instances = new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Func<int, int>, Interface1> ();
+		readonly global::System.Func<int, int> invoke;
+		Interface1 (global::System.Func<int, int> invoke) => this.invoke = invoke;
+		public static Interface1 From (global::System.Func<int, int> invoke)
+		{
+			lock (instances) {
+				if (!instances.TryGetValue (invoke, out var adapter) || !adapter.PeerReference.IsValid)
+					instances.AddOrUpdate (invoke, adapter = new Interface1 (invoke));
+				return adapter;
+			}
+		}
+		int global::Net.Dot.Android.Test.Java.FunctionalInterfaces.IIntTransform.Apply (int p0)
+		{
+			return this.invoke (p0);
+		}
+	}
+	...
+}
+```
+
+`From` gives the same Java object for the same delegate instance. Thus
+`RemoveListener (listener)` removes the object that `AddListener (listener)`
+added. Two different lambdas, even with the same code, give two different Java
+objects.
+
+Each binding assembly has its own adapters. If a library adds a callback with a
+method in one binding, and removes it with a method in another binding, the two
+delegate overloads give two different Java objects. Use one interface instance
+for both calls instead.
+
+### Rules
+
+`class-parse` writes `functional-interface="true"` to `api.xml` for a Java
+interface that has:
+
+  * No base interfaces, and is not `sealed`.
+  * Exactly one abstract method. `default` and `static` methods, and the
+    `equals`, `hashCode`, and `toString` methods of `java.lang.Object`, do not
+    count.
+
+The `@FunctionalInterface` annotation is optional, as in Java. Many Android and
+AndroidX callback interfaces, for example `androidx.core.util.Consumer`, do not
+have it.
+
+For an interface in a referenced binding assembly, the generator does the same
+check on the bound C# interface. The abstract method must not be bound as a C#
+property.
+
+A generic interface is supported. Its type parameters bind as
+`Java.Lang.Object`, the same as in the bound interface method. For example,
+`Consumer<String>` gets `Action<Java.Lang.Object>`, not `Action<string>`.
+
+To remove the delegate overloads for an interface in the binding, set the
+attribute to `false` in `Metadata.xml`:
+
+```xml
+<attr path="/api/package[@name='com.example']/interface[@name='Callback']" name="functional-interface">false</attr>
+```
+
+### Limitations
+
+The parameter must be non-null, for example with `@NonNull`. Many Java
+parameters do not have a nullability annotation. They keep the interface
+overload only, because `Foo (null)` would otherwise become ambiguous.
+
+`*Listener` interfaces get no delegate overloads. A `setOnXListener` method
+already gets a C# event.
+
+An interface with a method whose Kotlin name is mangled, for example
+`accept-V5j3Lk8` for a value class parameter, gets no delegate overloads. The
+adapter's Java class cannot declare a method with that name.
+
+A `protected` or package-private interface, or an interface nested in one, gets
+no delegate overloads. The adapter's Java class is in another package and cannot
+implement it.
+
+`java.lang.Runnable` gets no delegate overloads. `Mono.Android.dll` has its own
+`Action` overloads for it, for example `Handler.Post (Action)`, and
+`Handler.RemoveCallbacks (Action)` only finds the runnables that they create.
+
+`Mono.Android.dll` does not get delegate overloads for its own methods.
+
+A Kotlin interface in a referenced binding assembly is checked like a Java
+interface, because the assembly does not keep the Kotlin `fun interface` flag or
+the Java `sealed` modifier. With the default `$(JavacSourceVersion)` (1.8), `javac`
+accepts the adapter for a `sealed` interface.
+
+The other limitations of [`fun interface`](#fun-interface) also apply.
+
+## Async streams
+
+For methods and properties that return a non-null stream of a type listed
+below, the generator adds a `*AsAsyncEnumerable` method next to the existing
+bound member. The new method returns `IAsyncEnumerable<T>` and takes an
+optional `CancellationToken`.
+
+| Supported Kotlin return types | What `break` or cancellation stops |
+|---|---|
+| [`Flow<T>`](#flowt), `SharedFlow<T>`, `StateFlow<T>`, `MutableSharedFlow<T>`, `MutableStateFlow<T>` | The current collection. The adapter waits for its cleanup. |
+| [`ReceiveChannel<T>`](#receivechannelt), `Channel<T>` | The channel itself. The adapter does not wait for producer cleanup. |
+
+The element type comes from Kotlin metadata. For a type parameter, `Unit`,
+or an `in` projection, the element type is `Java.Lang.Object`.
+
+### `Flow<T>`
+
+Kotlin APIs such as `DataStore.data` return `kotlinx.coroutines.flow.Flow<T>`.
+The wrapper collects the flow without requiring the C# caller to implement a
+`FlowCollector` or `Continuation`.
 
 <table>
 <tr><th>Kotlin library</th><th>C# consumer</th></tr>
@@ -1690,7 +1892,74 @@ await foreach (int i in flows.NumbersAsAsyncEnumerable (100, cts.Token)) {
 </td></tr>
 </table>
 
-### Generated code
+  * The adapter suspends each call to its collector's `emit` until the
+    consumer asks for the next item. It does not change how the source flow
+    buffers or conflates values.
+  * `emit` resumes on the flow's dispatcher, not on the consumer's thread.
+  * `break` stops the current collection. Enumeration waits for the
+    collection's `finally` blocks and reports an exception from them.
+  * When the token is canceled, the enumeration waits for the flow's `finally`
+    blocks, and then throws `OperationCanceledException`.
+  * An exception in the flow becomes the matching managed exception, for
+    example `Java.Lang.IllegalStateException`.
+
+### `ReceiveChannel<T>`
+
+Kotlin `produce { }` starts a producer and returns a
+`kotlinx.coroutines.channels.ReceiveChannel<T>`.
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+class Messages {
+    fun numbers(count: Int): ReceiveChannel<Int> =
+        CoroutineScope(Dispatchers.Default).produce {
+            for (i in 1..count)
+                send(i)
+        }
+}
+```
+
+</td><td>
+
+```csharp
+var messages = new Messages ();
+using var cts = new CancellationTokenSource ();
+await foreach (int i in messages.NumbersAsAsyncEnumerable (100, cts.Token)) {
+    Console.WriteLine (i);
+    if (i == 3)
+        break;
+}
+```
+
+</td></tr>
+</table>
+
+The internal helper calls `channel.Iterator ()`, awaits the suspend
+`iterator.HasNext (continuation)`, and converts `iterator.Next ()`.
+A normal channel close ends enumeration. A failed close throws the matching
+managed exception after all buffered items have been read.
+
+A channel is hot: its producer can run before enumeration starts. Unlike a
+cold flow, enumerating a channel does not start a new producer or replay items.
+Use one consumer. Multiple consumers of the same channel compete for items.
+
+Enumeration owns consumption of the returned channel. The helper calls
+`channel.Cancel (null)` in `finally`, including on `break`, consumer failure,
+normal completion, or cancellation. This discards unread buffered items and
+cancels a `produce` producer. Cancellation applies to the whole channel, not
+only the enumerator; do not use this adapter when other consumers must keep
+the channel open. Canceling the token also cancels a pending receive and
+throws `OperationCanceledException`. A pre-canceled token cancels the channel
+without reading an item.
+
+### Generated async stream bindings
+
+Both `NumbersAsAsyncEnumerable` examples generate the same wrapper. The
+return type of `Numbers` selects the overload of the internal
+`__KotlinCoroutines.AsAsyncEnumerable` helper.
 
 ```csharp
 public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEnumerable (int count, global::System.Threading.CancellationToken cancellationToken = default)
@@ -1699,45 +1968,203 @@ public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEn
 }
 ```
 
-Kotlin `vararg` parameters become a usual C# array, so the cancellation token
-stays last:
+Kotlin `vararg` parameters become regular C# arrays, so the cancellation
+token stays last:
 
 ```csharp
 public global::System.Collections.Generic.IAsyncEnumerable<int> ValuesAsAsyncEnumerable (int[] values, global::System.Threading.CancellationToken cancellationToken = default)
 ```
 
-Interface members become extension methods. `DataStore<T>` is generic, so its
-element type is `Java.Lang.Object`:
+Instance interface members get extension methods. The element type of
+`DataStore<T>.data` is a type parameter, so the wrapper uses `Java.Lang.Object`:
 
 ```csharp
 public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)
 ```
 
-### Behavior
+### Async stream limitations
 
-  * The element type `T` comes from the Kotlin metadata. When `T` is a type
-    parameter, `Unit`, or an `in` projection, the element type is
-    `Java.Lang.Object`.
-  * Back-pressure: `emit` stays suspended until the consumer asks for the next
-    item, so Kotlin produces one item at a time.
-  * `emit` resumes on the flow's dispatcher, not on the consumer's thread.
-  * `break` (early disposal) stops the flow. The enumeration waits for the
-    flow's `finally` blocks, and reports an exception from them.
-  * When the token is canceled, the enumeration waits for the flow's `finally`
-    blocks, and then throws `OperationCanceledException`.
-  * An exception in the flow becomes the matching managed exception, for
-    example `Java.Lang.IllegalStateException`.
-
-### Limitations
-
-  * Nullable flows (`Flow<T>?`) get no wrapper.
+  * Nullable return types, such as `Flow<T>?` and `ReceiveChannel<T>?`, get
+    no wrapper.
   * No wrapper is added for overrides, explicit interface implementations, or
     when a member with the `*AsAsyncEnumerable` name already exists.
   * Default interface members get no wrapper when default interface methods
     are disabled.
-  * The wrappers are generated only when the binding can see the
-    `Xamarin.Kotlin.StdLib` and `Xamarin.KotlinX.Coroutines.Core` bindings
-    (`Flow`, `FlowCollector`, `kotlin.Unit`, `Continuation`, and others).
+  * The binding must reference `Xamarin.Kotlin.StdLib` and
+    `Xamarin.KotlinX.Coroutines.Core`. The flow adapter needs `Flow`,
+    `FlowCollector`, and `kotlin.Unit`; the channel adapter needs
+    `ReceiveChannel` and `ChannelIterator`. Both need the Kotlin coroutine
+    types, including `Continuation`.
+
+## `Sequence<T>`
+
+Kotlin APIs can return a lazy `kotlin.sequences.Sequence<T>`, for example
+`ViewGroup.children: Sequence<View>` in `androidx.core:core-ktx`. The binding
+returns it as `Kotlin.Sequences.ISequence`. The generator makes `ISequence`
+implement `IEnumerable<Java.Lang.Object>`, so you can use `foreach` and LINQ
+directly on each `ISequence`:
+
+<table>
+<tr><th>Kotlin library</th><th>C# consumer</th></tr>
+<tr><td>
+
+```kotlin
+// androidx.core:core-ktx
+val ViewGroup.children: Sequence<View>
+    get() = sequence {
+        for (index in 0 until childCount)
+            yield(getChildAt(index))
+    }
+
+// Kotlin caller
+for (child in viewGroup.children)
+    println(child)
+```
+
+</td><td>
+
+```csharp
+foreach (View child in ViewGroupKt.GetChildren (viewGroup))
+    Console.WriteLine (child);
+
+var firstThree = ViewGroupKt.GetChildren (viewGroup)
+    .Cast<View> ()
+    .Take (3)
+    .ToList ();
+```
+
+</td></tr>
+</table>
+
+The items are `Java.Lang.Object`, because the binding of `ISequence` has no
+type parameter. Convert each item to its C# type:
+
+  * For a class type such as `View`, use a cast: `foreach (View v in seq)` or
+    `seq.Cast<View> ()`.
+  * For an interface type, use `JavaCast`, because a usual cast can fail:
+    `seq.Select (i => i.JavaCast<IMyListener> ())`.
+  * For `Int` and the other primitive types, the items are boxed Java values:
+    `seq.Cast<Java.Lang.Integer> ().Select (i => i.IntValue ())`.
+  * For `String`, the items are `Java.Lang.String`:
+    `seq.Select (s => s?.ToString ())`.
+
+### Generated code
+
+The generator adds this to the `ISequence` interface in the
+`Xamarin.Kotlin.StdLib` binding (other members are not shown):
+
+```csharp
+public partial interface ISequence : IJavaObject, IJavaPeerable, global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?> {
+	Java.Util.IIterator Iterator ();
+
+	global::System.Collections.Generic.IEnumerator<global::Java.Lang.Object?> global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>.GetEnumerator ()
+	{
+		var iterator = Iterator ();
+		while (iterator.HasNext)
+			yield return iterator.Next ();
+	}
+
+	global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator ()
+	{
+		return ((global::System.Collections.Generic.IEnumerable<global::Java.Lang.Object?>) this).GetEnumerator ();
+	}
+}
+```
+
+The `GetEnumerator` methods are default interface members, so the invoker and
+C# classes that implement `ISequence` do not need to change.
+
+### Behavior
+
+  * Items are read lazily, one at a time, while you enumerate. Thus you can
+    use `Take` on an infinite sequence.
+  * `Current` keeps the item that `MoveNext ()` read. Reading `Current` does
+    not advance the Java iterator.
+  * A `Sequence` can be enumerated more than one time. Each enumeration calls
+    `iterator ()` again. A sequence that can be iterated only once, for example
+    one from `constrainOnce ()`, throws `Java.Lang.IllegalStateException` the
+    second time.
+  * The Java iterator is not disposed when enumeration ends. `iterator ()` can
+    return an iterator that the caller owns, for example through Kotlin's
+    `Iterator.asSequence ()`; disposing it would make that caller-held iterator
+    unusable.
+
+### Limitations
+
+  * This needs a `Xamarin.Kotlin.StdLib` package that was built with this
+    version of .NET for Android, or later. An older package has an `ISequence`
+    that does not implement `IEnumerable`.
+  * The binding must enable default interface methods. They are enabled by
+    default.
+  * The element type is always `Java.Lang.Object`. The Kotlin metadata for the
+    element type of each member is not used.
+
+## `Iterable<T>`
+
+Kotlin `Iterable<T>` and the Kotlin collection types compile to the Java
+`java.lang.Iterable<T>` interface. Many Java and Android types implement it
+too, for example `java.util.ArrayList`, `java.util.ArrayDeque`,
+`android.util.ArraySet`, and `android.text.TextUtils.SimpleStringSplitter`.
+`Mono.Android.dll` binds it as `Java.Lang.IIterable`.
+
+The generator gives `java.lang.Iterable` the same `GetEnumerator` members as
+[`Sequence<T>`](#sequencet). Thus `Java.Lang.IIterable` implements
+`IEnumerable<Java.Lang.Object>`, and you can use `foreach` and LINQ on each
+bound type that implements `java.lang.Iterable`:
+
+<table>
+<tr><th>Kotlin</th><th>C#</th></tr>
+<tr><td>
+
+```kotlin
+class Repository {
+    val names: Iterable<String> = listOf("a", "b")
+}
+
+// Kotlin caller
+for (name in Repository().names)
+    println(name)
+```
+
+</td><td>
+
+```csharp
+// Names returns Java.Lang.IIterable.
+foreach (var name in new Repository ().Names)
+    Console.WriteLine (name);
+
+using var list = new Java.Util.ArrayList ();
+list.Add (new Java.Lang.String ("a"));
+var count = list.Count ();
+```
+
+</td></tr>
+</table>
+
+This is in `Mono.Android.dll`, so it does not need a new
+`Xamarin.Kotlin.StdLib` package. The items are `Java.Lang.Object`. Convert
+them as for [`Sequence<T>`](#sequencet).
+
+A Kotlin or Java method that returns `List`, `Set`, `Collection`, or `Map`
+continues to return `IList`, `ICollection`, or `IDictionary`, as before.
+
+### Limitations
+
+  * A type that implements `ISequence` or `IIterable`, and also another
+    `IEnumerable<T>`, for example `ICharSequence` (`IEnumerable<char>`), makes
+    `foreach` ambiguous. Cast it to one of the interfaces first.
+  * A bound type that implements both `java.lang.Iterable` and
+    `kotlin.sequences.Sequence` gets two default `GetEnumerator` members, and
+    the binding fails with error CS8705. Add a `partial` class with explicit
+    `IEnumerable<Java.Lang.Object>.GetEnumerator ()` and
+    `IEnumerable.GetEnumerator ()` members to the binding project.
+  * Overload resolution can select a different method for a bound collection
+    type. For example, `string.Join (",", javaArrayList)` now joins the items,
+    because it selects the `IEnumerable<T>` overload, not the
+    `params object[]` overload.
+  * Types that can be iterated only once, for example
+    `java.nio.file.DirectoryStream`, throw `Java.Lang.IllegalStateException`
+    when you enumerate them the second time.
 
 ## Annotations
 
@@ -1862,7 +2289,8 @@ to these types and members (see the example above).
   * C# code that uses the API gets an error with the ID. To opt in, add the ID
     to `<NoWarn/>` or use `#pragma warning disable <ID>`.
   * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
-    that the binding uses, so that the binding itself compiles.
+    from the binding and its referenced assemblies. These directives do not
+    suppress diagnostics in handwritten C# code.
 
 `class-parse` finds the markers in the input `.jar` files and in the
 `--reference` `.jar` files. For example, a binding of a library that uses

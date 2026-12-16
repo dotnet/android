@@ -17,6 +17,8 @@ static class InstrumentationProtocol
 	public const string KeyOutcome = "outcome";
 	public const string KeyMessageBase64 = "message-b64";
 	public const string KeyStackBase64 = "stack-b64";
+	// Test duration in milliseconds, formatted with the invariant culture.
+	public const string KeyDurationMs = "duration-ms";
 
 	// Keys used in the final results bundle.
 	public const string KeyPassedCount = "passed";

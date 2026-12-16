@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.IO;
 using System.Diagnostics;
@@ -247,7 +248,7 @@ namespace Xamarin.ProjectTools
 
 			var logger = buildLogFullPath == null
 				? string.Empty
-				: string.Format ("/noconsolelogger \"/flp1:LogFile={0};Encoding=UTF-8;Verbosity={1}\"",
+				: string.Format (CultureInfo.InvariantCulture, "/noconsolelogger \"/flp1:LogFile={0};Encoding=UTF-8;Verbosity={1}\"",
 					buildLogFullPath, Verbosity.ToString ().ToLower ());
 
 			var start = DateTime.UtcNow;
@@ -256,7 +257,13 @@ namespace Xamarin.ProjectTools
 			var responseFile = Path.Combine (XABuildPaths.TestOutputDirectory, Path.GetDirectoryName (projectOrSolution), "project.rsp");
 			args.Append ("build ");
 
-			args.AppendFormat ("{0} /t:{1} {2}",
+			if (TestEnvironment.UseLocalBuildOutput) {
+				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_MANIFEST_ROOTS", TestEnvironment.WorkloadManifestOverridePath);
+				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_PACK_ROOTS", TestEnvironment.WorkloadPackOverridePath);
+				psi.SetEnvironmentVariable ("_WorkloadLibraryPacksFolder", TestEnvironment.LibraryPacksDirectory);
+			}
+
+			args.AppendFormat (CultureInfo.InvariantCulture, "{0} /t:{1} {2}",
 					QuoteFileName (Path.Combine (XABuildPaths.TestOutputDirectory, projectOrSolution)), target, logger);
 
 			if (!AutomaticNuGetRestore) {
@@ -266,9 +273,9 @@ namespace Xamarin.ProjectTools
 			args.Append (" -nodeReuse:false"); // Disable the MSBuild daemon everywhere!
 
 			if (MaxCpuCount != null) {
-				args.Append ($" /maxCpuCount:{MaxCpuCount}");
+				args.Append (CultureInfo.InvariantCulture, $" /maxCpuCount:{MaxCpuCount}");
 			}
-			args.Append ($" @\"{responseFile}\"");
+			args.Append (CultureInfo.InvariantCulture, $" @\"{responseFile}\"");
 			using (var sw = new StreamWriter (responseFile, append: false, encoding: Encoding.UTF8)) {
 				sw.WriteLine ("/p:_DisableParallelAot=true");
 				sw.WriteLine ($"/p:BuildingInsideVisualStudio={BuildingInsideVisualStudio}");
@@ -388,7 +395,7 @@ namespace Xamarin.ProjectTools
 						if (line.StartsWith ("Time Elapsed", StringComparison.OrdinalIgnoreCase)) {
 							var match = timeElapsedRegEx.Match (line);
 							if (match.Success) {
-								LastBuildTime = TimeSpan.Parse (match.Groups ["TimeSpan"].Value);
+								LastBuildTime = TimeSpan.Parse (match.Groups ["TimeSpan"].Value, CultureInfo.InvariantCulture);
 								Console.WriteLine ($"Found Time Elapsed {LastBuildTime}");
 							}
 						}

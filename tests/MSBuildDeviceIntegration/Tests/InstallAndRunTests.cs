@@ -1104,6 +1104,27 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds), "Activity MainActivityAlias should have started.");
 		}
 
+		// https://github.com/dotnet/android/issues/8982
+		[TestMethod]
+		public void RunAfterClearingAppData ()
+		{
+			var proj = new XamarinAndroidApplicationProject {
+				EmbedAssembliesIntoApk = false,
+			};
+			using var builder = CreateApkBuilder ();
+			RunProjectAndAssert (proj, builder, logName: "run1.log");
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat1.log"), ActivityStartTimeoutInSeconds), "Activity should have started.");
+
+			// Same as "Clear storage" in the app settings: the app stays installed, but files/.__override__ is deleted.
+			Assert.Contains ("Success", RunAdbCommand ($"shell pm clear {proj.PackageName}"));
+			ClearAdbLogcat ();
+
+			RunProjectAndAssert (proj, builder, logName: "run2.log", doNotCleanupOnUpdate: true);
+			Assert.IsTrue (WaitForActivityToStart (proj.PackageName, "MainActivity",
+				Path.Combine (Root, builder.ProjectDirectory, "logcat2.log"), ActivityStartTimeoutInSeconds), "Activity should have started after clearing app data.");
+		}
+
 		// https://github.com/dotnet/android/issues/9334
 		[TestMethod]
 		[CombinatorialData]
@@ -2532,12 +2553,56 @@ namespace UnnamedProject
 				"MainActivity should have run managed code.");
 		}
 
-		[TestMethod]
-		[CombinatorialData]
-		public void DotNetInstallAndRunLatestAPILevel ([CombinatorialValues (false, true)] bool isRelease)
+		static IEnumerable<TestDataRow<(bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)>> GetDotNetInstallAndRunLatestAPILevelData ()
 		{
-			var stableApiLevel = XABuildConfig.AndroidLatestStableApiLevel;
-			var apiLevel = stableApiLevel.ToString (stableApiLevel.Minor == 0 ? 1 : 2);
+			foreach (var isRelease in new [] { false, true }) {
+				yield return CreateTestCase (
+					isRelease,
+					XABuildConfig.AndroidLatestStableApiLevel,
+					false,
+					"""
+					// The value `ignore` is not used.
+					#pragma warning disable 0219
+						if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
+							var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
+						}
+					#pragma warning restore 0219
+					"""
+				);
+				if (XABuildConfig.AndroidLatestUnstableApiLevel >= new Version (38, 0)) {
+					yield return CreateTestCase (
+						isRelease,
+						XABuildConfig.AndroidLatestUnstableApiLevel,
+						true,
+						"""
+						// The value `ignore` is not used.
+						#pragma warning disable 0219
+							if (OperatingSystem.IsAndroidVersionAtLeast (38, 0)) {
+								var ignore = global::Android.Telecom.TelecomManager.ActionPhoneAccountChanged;
+							}
+						#pragma warning restore 0219
+						"""
+					);
+				}
+			}
+
+			static TestDataRow<(bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)> CreateTestCase (
+				bool isRelease,
+				Version targetFramework,
+				bool enablePreviewFeatures,
+				string statements)
+			{
+				return new ((isRelease, targetFramework, enablePreviewFeatures, statements)) {
+					DisplayName = $"DotNetInstallAndRunLatestAPILevel_Release={isRelease}_tfm={targetFramework}",
+				};
+			}
+		}
+
+		[TestMethod]
+		[DynamicData (nameof (GetDotNetInstallAndRunLatestAPILevelData))]
+		public void DotNetInstallAndRunLatestAPILevel (bool isRelease, Version targetFramework, bool enablePreviewFeatures, string statements)
+		{
+			var apiLevel = targetFramework.ToString (targetFramework.Minor == 0 ? 1 : 2);
 			var proj = new XamarinAndroidApplicationProject () {
 				TargetFramework = $"{XABuildConfig.LatestDotNetTargetFramework}-android{apiLevel}",
 				IsRelease = isRelease,
@@ -2546,17 +2611,14 @@ namespace UnnamedProject
 				}
 			};
 
+			if (enablePreviewFeatures) {
+				proj.SetProperty ("EnablePreviewFeatures", "true");
+			}
+
 			proj.Imports.Add (CreateAndroidReferencePackageAssertion (proj.TargetFramework, apiLevel));
 
 			proj.MainActivity = proj.DefaultMainActivity
-				.Replace ("//${AFTER_ONCREATE}", """
-				// The value `ignore` is not used.
-				#pragma warning disable 0219
-					if (OperatingSystem.IsAndroidVersionAtLeast (37, 2)) {
-						var ignore = global::Android.Manifest.Permission.BindContentSafetyService;
-					}
-				#pragma warning restore 0219
-				""");
+				.Replace ("//${AFTER_ONCREATE}", statements);
 
 			var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "`dotnet build` should succeed");
@@ -3341,47 +3403,6 @@ CUSTOM_ENVIRONMENT_VALUE=custom",
 
 		[TestMethod]
 		[CombinatorialData]
-		public void MicrosoftIntune (bool isRelease, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
-		{
-			Assert.Inconclusive ("https://github.com/dotnet/android/issues/8548");
-			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
-				return;
-			}
-
-			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime)) {
-				IsRelease = isRelease,
-				PackageReferences = {
-					KnownPackages.AndroidXAppCompat,
-					KnownPackages.Microsoft_Intune_Maui_Essentials_android,
-				},
-			};
-			proj.SetRuntime (runtime);
-			proj.MainActivity = proj.DefaultMainActivity
-				.Replace ("Icon = \"@drawable/icon\")]", "Icon = \"@drawable/icon\", Theme = \"@style/Theme.AppCompat.Light.DarkActionBar\")]")
-				.Replace ("public class MainActivity : Activity", "public class MainActivity : AndroidX.AppCompat.App.AppCompatActivity");
-			var abis = new string [] { "armeabi-v7a", "arm64-v8a", "x86", "x86_64" };
-			proj.SetRuntimeIdentifiers (abis);
-			builder = CreateApkBuilder ();
-			builder.BuildLogFile = "install.log";
-			Assert.IsTrue (builder.Install (proj), "Install should have succeeded.");
-
-			var intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
-			var dexFile = Path.Combine (intermediate, "android", "bin", "classes.dex");
-			Assert.IsTrue (File.Exists (dexFile));
-			var className = "Lcom/xamarin/microsoftintune/MainActivity;";
-			var methodName = "onMAMCreate";
-			Assert.IsTrue (DexUtils.ContainsClassWithMethod (className, methodName, "(Landroid/os/Bundle;)V", dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}` and `{methodName}!");
-
-			RunProjectAndAssert (proj, builder);
-
-			WaitForPermissionActivity (Path.Combine (Root, builder.ProjectDirectory, "permission-logcat.log"));
-			bool didLaunch = WaitForActivityToStart (proj.PackageName, "MainActivity",
-				Path.Combine (Root, builder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds);
-			Assert.IsTrue (didLaunch, "Activity should have started.");
-		}
-
-		[TestMethod]
-		[CombinatorialData]
 		public void GradleLibrary ([ValidRuntimeConfigurations] (bool isRelease, AndroidRuntime runtime) configuration)
 		{
 			var (isRelease, runtime) = configuration;
@@ -4055,14 +4076,19 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				TextContent = () => """
 					using System.Linq;
 					using BenchmarkDotNet.Attributes;
+					using BenchmarkDotNet.Configs;
+					using BenchmarkDotNet.Jobs;
 					using BenchmarkDotNet.Running;
+					using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
-					var summary = BenchmarkRunner.Run<SampleBenchmarks> ();
+					// Job.Dry runs the benchmark once; the default job's many iterations add ~70s on an emulator.
+					var config = ManualConfig.Create (DefaultConfig.Instance)
+						.AddJob (Job.Dry.WithToolchain (InProcessEmitToolchain.Instance));
+					var summary = BenchmarkRunner.Run<SampleBenchmarks> (config);
 					return summary.Reports.Length == 1 &&
 						summary.Reports [0].Success &&
 						!summary.ValidationErrors.Any (error => error.IsCritical) ? 0 : 1;
 
-					[InProcess]
 					public class SampleBenchmarks
 					{
 						[Benchmark]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +45,14 @@ namespace generator.SourceWriters
 				tw.Fields.Add (new BoundField (type, field, opt, isShadow));
 		}
 
-		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		internal static bool IsShadowedInterfaceField (GenBase existingOwner, GenBase currentOwner)
+		{
+			return existingOwner != currentOwner &&
+				currentOwner is InterfaceGen currentIface &&
+				existingOwner.GetAllImplementedInterfaces ().Contains (currentIface);
+		}
+
+		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context, GenBase enclosingType = null)
 		{
 			var needsProperty = false;
 
@@ -54,14 +62,15 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen != null && seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
+				if (seen != null && seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!IsShadowedInterfaceField (existingOwner, gen) && !(enclosingType ?? gen).IsWarningSuppressed ("BG8402"))
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, gen.TypeParameters, context)) {
 					if (seen != null)
-						seen.Add (f.Name);
+						seen [f.Name] = gen;
 
 					needsProperty = needsProperty || f.NeedsProperty;
 					AddField (tw, gen, f, opt);
@@ -110,8 +119,8 @@ namespace generator.SourceWriters
 
 					// The event calls the setter, so an error-level setter makes the event obsolete too.
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, setter,
-						string.Format ("__v => {0} = __v", prop.Name),
-						string.Format ("__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = __v", prop.Name),
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
 					if (tw.Events.Count > eventCount)
 						refs.Add (setter);
 				} else {
@@ -120,14 +129,14 @@ namespace generator.SourceWriters
 					Method removeMethod = null;
 
 					if (method.Name.StartsWith ("Set", StringComparison.Ordinal))
-						remove = string.Format ("__v => {0} (null)", method.Name);
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (null)", method.Name);
 					else if (method.Name.StartsWith ("Add", StringComparison.Ordinal) &&
 						 (rm = "Remove" + method.Name.Substring ("Add".Length)) != null &&
 						 method.Parameters.Count > 0 &&
 						 (removeMethod = methods.FirstOrDefault (m => !m.IsStatic && m.Name == rm && m.Parameters.Count == 1 && m.Parameters [0].Type == method.Parameters [0].Type)) != null)
-						remove = string.Format ("__v => {0} (__v)", rm);
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (__v)", rm);
 					else
-						remove = string.Format ("__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
 							iface.FullName, method.Name);
 
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, method.Name,
@@ -745,6 +754,9 @@ namespace generator.SourceWriters
 
 		public static void WarnIfTypeNameMatchesNamespace (TypeWriter type, GenBase gen)
 		{
+			if (gen.IsWarningSuppressed ("BG8403"))
+				return;
+
 			// We only care about the last part of a namespace
 			// eg: android.graphics.drawable -> drawable
 			var ns = gen.Namespace?.LastSubset ('.');

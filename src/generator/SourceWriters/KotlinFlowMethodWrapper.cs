@@ -4,23 +4,25 @@ using Xamarin.SourceWriter;
 
 namespace generator.SourceWriters
 {
-	// Exposes a method or property that returns a Kotlin `Flow<T>` as an `IAsyncEnumerable<T>` `*AsAsyncEnumerable` method.
-	// The generated `__KotlinCoroutines` type (see KotlinCoroutinesHelper) collects the flow at run time.
+	// Exposes Kotlin flows and receive channels through `*AsAsyncEnumerable` members.
 	public class KotlinFlowMethodWrapper : MethodWriter
 	{
 		readonly bool suppress_obsolete_warning;
 
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, Property property = null) =>
-			method.KotlinFlowElementType != null &&
+			(method.KotlinFlowElementType != null || method.KotlinChannelElementType != null) &&
 			method.IsValid &&
 			!IsMethodOrPropertyOverride (method, type, property) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!type.ContainsName (GetName (method, property)) &&
-			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase flow && IsFlow (flow) &&
-			KotlinCoroutinesHelper.IsFlowSupported (opt);
+			!type.Fields.Any (f => f.Name == GetName (method, property)) &&
+			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase result &&
+			(method.KotlinChannelElementType != null
+				? IsChannel (result) && KotlinCoroutinesHelper.IsChannelSupported (opt)
+				: IsFlow (result) && KotlinCoroutinesHelper.IsFlowSupported (opt));
 
-		static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
+		internal static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
 		{
 			if (property == null)
 				return method.IsOverride;
@@ -53,6 +55,9 @@ namespace generator.SourceWriters
 		static bool IsFlow (GenBase type) =>
 			type.JavaName == "kotlinx.coroutines.flow.Flow" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.flow.Flow");
 
+		static bool IsChannel (GenBase type) =>
+			type.JavaName == "kotlinx.coroutines.channels.ReceiveChannel" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.channels.ReceiveChannel");
+
 		internal static string GetName (Method method, Property property) =>
 			(property?.AdjustedName ?? (method.IsPropertyAccessor ? method.PropertyName : method.AdjustedName)) + "AsAsyncEnumerable";
 
@@ -63,7 +68,10 @@ namespace generator.SourceWriters
 
 		public KotlinFlowMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null, GenBase ownerType = null)
 		{
-			opt.UsesKotlinFlows = true;
+			if (method.KotlinChannelElementType != null)
+				opt.UsesKotlinChannels = true;
+			else
+				opt.UsesKotlinFlows = true;
 
 			Name = GetName (method, property);
 			IsStatic = method.IsStatic || selfType != null;
@@ -83,8 +91,25 @@ namespace generator.SourceWriters
 			var token = names ("cancellationToken");
 			var value = names ("__value");
 
+			var target = AddParameters (this, method, opt, selfType, self, token, property);
+
+			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinChannelElementType ?? method.KotlinFlowElementType, value, opt);
+			if (element.Type == null)
+				element = ("global::Java.Lang.Object", value, value);
+
+			ReturnType = new TypeReferenceWriter ($"global::System.Collections.Generic.IAsyncEnumerable<{element.Type}>");
+			Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.AsAsyncEnumerable<{element.Type}> ({target}, {value} => {element.Convert}, {token});");
+
+			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
+				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
+		}
+
+		// Adds the bound method's parameters and a trailing `CancellationToken` parameter.
+		// Returns the expression that calls the bound method or property.
+		internal static string AddParameters (MethodWriter writer, Method method, CodeGenerationOptions opt, string selfType, string self, string token, Property property)
+		{
 			if (selfType != null)
-				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
+				writer.Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
 			foreach (var p in method.Parameters) {
 				var type = opt.GetTypeReferenceName (p);
 				if (p.Symbol is ArraySymbol array && array.IsParams && type.StartsWith ("params ", System.StringComparison.Ordinal))
@@ -94,22 +119,12 @@ namespace generator.SourceWriters
 					parameter.Attributes.Add (new GeneratedEnumAttr ());
 				if (p.Annotation != null)
 					parameter.Attributes.Add (new CustomAttr (p.Annotation));
-				Parameters.Add (parameter);
+				writer.Parameters.Add (parameter);
 			}
-			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
+			writer.Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
 
 			var target = selfType != null ? $"{self}." : "";
-			target += property != null ? property.AdjustedName : $"{method.AdjustedName} ({method.Parameters.GetCall (opt)})";
-
-			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinFlowElementType, value, opt);
-			if (element.Type == null)
-				element = ("global::Java.Lang.Object", value, value);
-
-			ReturnType = new TypeReferenceWriter ($"global::System.Collections.Generic.IAsyncEnumerable<{element.Type}>");
-			Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.AsAsyncEnumerable<{element.Type}> ({target}, {value} => {element.Convert}, {token});");
-
-			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
-				SourceWriterExtensions.ReferencesObsoleteType (method, opt);
+			return target + (property != null ? property.AdjustedName : $"{method.AdjustedName} ({method.Parameters.GetCall (opt)})");
 		}
 
 		public override void Write (CodeWriter writer)

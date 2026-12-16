@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -47,11 +48,16 @@ namespace MonoDroid.Generation
 
 		// Set when a Kotlin `Flow<T>` gets an `*AsAsyncEnumerable` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinFlows { get; set; }
+		internal bool UsesKotlinChannels { get; set; }
+
+		// Set when a method that returns a Java future gets an `*Async` wrapper; see JavaFuturesHelper.
+		internal bool UsesListenableFuture { get; set; }
+		internal bool UsesCompletableFuture { get; set; }
 
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
 		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
 
-		internal Dictionary<InterfaceGen, generator.SourceWriters.KotlinFunInterfaceAdapter> KotlinFunInterfaces { get; } = new Dictionary<InterfaceGen, generator.SourceWriters.KotlinFunInterfaceAdapter> ();
+		internal Dictionary<InterfaceGen, generator.SourceWriters.FunctionalInterfaceAdapter> FunctionalInterfaces { get; } = new Dictionary<InterfaceGen, generator.SourceWriters.FunctionalInterfaceAdapter> ();
 
 		public string ApiXmlFile { get; set; }
 		internal ShippedApi CompatibilityApi { get; set; }
@@ -323,7 +329,7 @@ namespace MonoDroid.Generation
 				if (short_file_names.TryGetValue (fullName, out var s))
 					return s;
 
-				s = short_file_names.Count.ToString ();
+				s = short_file_names.Count.ToString (CultureInfo.InvariantCulture);
 				short_file_names [fullName] = s;
 
 				return s;

@@ -17,7 +17,7 @@ Device tests need a local SDK (`local-build` skill) and the commands in the `tes
 Use the `android` CLI from the repo-pinned cmdline-tools. Resolve its directory through MSBuild, which honors SDK overrides such as `ANDROID_SDK_ROOT` or `/mnt/android-toolchain`. Other `android` binaries on `PATH` may be different versions.
 
 ```bash
-B="$(dotnet msbuild src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Emulator.csproj -getProperty:CommandLineToolsBinPath)"
+B="$(dotnetup dotnet msbuild src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Emulator.csproj -getProperty:CommandLineToolsBinPath)"
 "$B/android" emulator list --long             # AVDs, API level, status, serial
 "$B/android" emulator start --headless <avd>  # waits for full boot, prints the serial
 "$B/android" emulator stop <serial>           # stops only this emulator
@@ -61,6 +61,8 @@ With more than one device attached, always target one:
 ## Sharing
 
 - Run one instrumentation per device at a time; two sessions installing the same test APK overwrite each other.
+- Before you use a device, check that no instrumentation runs on it. This prints a line such as `app_process ... com.android.commands.am.Am instrument ...` while one runs: `adb -s <serial> shell "ps -A -o PID,ARGS | grep ' instrument ' | grep -v grep"`. MSBuildDeviceIntegration tests install and run apps without instrumentation, so this check does not show them.
+- With several devices attached, choose one serial, use it for the whole task, and target it in every command (see "Targeting").
 - Use the default ADB server with distinct emulators, not private ADB ports.
 - Never stop emulators or `adb` you didn't start.
 - Report your serial in the handoff.

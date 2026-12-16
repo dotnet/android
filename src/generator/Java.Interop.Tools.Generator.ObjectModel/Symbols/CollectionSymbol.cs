@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 
@@ -83,7 +84,7 @@ namespace MonoDroid.Generation {
 
 		public string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
-			return String.Format ("{0}.{1} ({2}, {3})",
+			return String.Format (CultureInfo.InvariantCulture, "{0}.{1} ({2}, {3})",
 					GetManagedTypeName (opt),
 					InlineClass != null ? "FromJniListHandle" : "FromJniHandle",
 					opt.GetSafeIdentifier (varname),
@@ -102,7 +103,7 @@ namespace MonoDroid.Generation {
 
 		public string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)
 		{
-			return string.Format ("{0}.{1} ({2})",
+			return string.Format (CultureInfo.InvariantCulture, "{0}.{1} ({2})",
 					GetManagedTypeName (opt),
 					InlineClass != null ? "ToLocalJniListHandle" : "ToLocalJniHandle",
 					opt.GetSafeIdentifier (varname));
@@ -116,7 +117,7 @@ namespace MonoDroid.Generation {
 		public string[] PreCallback (CodeGenerationOptions opt, string var_name, bool owned)
 		{
 			return new string[]{
-				string.Format ("var {0} = {1};",
+				string.Format (CultureInfo.InvariantCulture, "var {0} = {1};",
 						opt.GetSafeIdentifier (var_name),
 						FromNative (opt, TypeNameUtilities.GetNativeName (var_name), owned)),
 			};
@@ -131,7 +132,7 @@ namespace MonoDroid.Generation {
 		public string[] PreCall (CodeGenerationOptions opt, string var_name)
 		{
 			return new string[] {
-				string.Format ("IntPtr {0} = {1};",
+				string.Format (CultureInfo.InvariantCulture, "IntPtr {0} = {1};",
 						opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),
 						ToNative (opt, var_name)),
 			};
@@ -145,14 +146,13 @@ namespace MonoDroid.Generation {
 		public string[] PostCall (CodeGenerationOptions opt, string var_name)
 		{
 			return new string[]{
-				string.Format ("JNIEnv.DeleteLocalRef ({0});",
+				string.Format (CultureInfo.InvariantCulture, "JNIEnv.DeleteLocalRef ({0});",
 						opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name))),
 			};
 		}
 
 		public bool NeedsPrep { get { return true; } }
 
-		#region IRequireGenericMarshal implementation
 		public string GetGenericJavaObjectTypeOverride ()
 		{
 			return TypeNameUtilities.GetGenericJavaObjectTypeOverride (managed_name, parms != null ? parms.ToString () : null);
@@ -161,7 +161,6 @@ namespace MonoDroid.Generation {
 		{
 			return TypeNameUtilities.GetNativeName (var_name);
 		}
-		#endregion
 	}
 }
 
