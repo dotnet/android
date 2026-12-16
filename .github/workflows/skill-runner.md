@@ -194,10 +194,14 @@ steps:
           "$GITHUB_WORKSPACE"/src/{Microsoft.Android.Build.BaseTasks,androidsdk,openjdk}/{bin,obj}
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends libpulse0
-        CONFIGURATION=Debug bash eng/install-dotnet.sh
+        # Use the repository-pinned SDK, not the runner's preinstalled SDKs.
+        curl -fsSL https://aka.ms/dotnetup/get-dotnetup.sh -o "$TMPDIR/get-dotnetup.sh"
+        bash "$TMPDIR/get-dotnetup.sh" --install-dir "$DOTNET_DOTNETUP_DATA_DIR/bin"
+        export PATH="$DOTNET_DOTNETUP_DATA_DIR/bin:$PATH"
+        echo "$DOTNET_DOTNETUP_DATA_DIR/bin" >> "$GITHUB_PATH"
+        dotnetup sdk install --no-progress --interactive false
         # Do not leave host-side build servers for the sandboxed agent to reuse.
-        DOTNET_ROOT="$GITHUB_WORKSPACE/bin/Debug/dotnet" PATH="$GITHUB_WORKSPACE/bin/Debug/dotnet:$PATH" \
-          dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj --disable-build-servers -v:minimal
+        dotnetup dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj --disable-build-servers -v:minimal
       fi
 description: Weekly (or on-demand) runner that executes a selectable repository Copilot skill end to end, opens a PR for validated changes, and always reports outcome/errors on a tracking issue
 model: gpt-6.1-sol
@@ -212,6 +216,7 @@ engine:
     CONFIGURATION: ${{ env.CONFIGURATION }}
     SKILL_RUNNER_TEMP: ${{ env.DOTNET_VALIDATION_ROOT }}
     DOTNET_CLI_HOME: ${{ env.DOTNET_CLI_HOME }}
+    DOTNET_DOTNETUP_DATA_DIR: ${{ env.DOTNET_DOTNETUP_DATA_DIR }}
     NUGET_PACKAGES: ${{ env.NUGET_PACKAGES }}
     NUGET_HTTP_CACHE_PATH: ${{ env.NUGET_HTTP_CACHE_PATH }}
     NUGET_PLUGINS_CACHE_PATH: ${{ env.NUGET_PLUGINS_CACHE_PATH }}
@@ -284,6 +289,7 @@ the `workflow_dispatch` dropdown always runs that one.
   and Android toolchain downloads and extraction. Use the nonsecret path settings already
   supplied by `engine.env` and the bootstrap-provisioned `bin` and `obj` directories in
   this run's checkout for the skill's commands. Do not use shared runner caches or change `HOME`.
+  If `dotnetup` is not on `PATH`, prepend `$DOTNET_DOTNETUP_DATA_DIR/bin`.
 
 ## Mission
 
@@ -317,7 +323,7 @@ Consult this table for skill-specific context that supplements (never overrides)
 ## Phase 1: Follow the Selected Skill
 
 Read the selected skill's `SKILL.md` now and execute its documented workflow end to end. Use any
-scripts it bundles (for example `dotnet run *.cs` helpers) exactly as documented there rather than
+scripts it bundles (for example `dotnetup dotnet run *.cs` helpers) exactly as documented there rather than
 reimplementing equivalent logic ad hoc. Do not deviate from any hard rule the skill defines — treat
 those as non-negotiable regardless of how the task otherwise seems to be going.
 

@@ -96,14 +96,14 @@ For ETA, failed-test details, run→job mapping, previous attempts, and crash lo
 
 ### 3. Analyze and classify every red build
 
-Run the helper in JSON mode; this is the structured source for the report. It requires a .NET 11 SDK and `az login`:
+Run the helper in JSON mode with the repository-pinned SDK and `az login`; this is the structured source for the report:
 
 ```bash
 az account show >/dev/null || {
   echo "Azure login required. Run: az login --tenant <tenant-associated-with-dnceng-public>"
 }
 
-if ! dotnet run .github/skills/ci-status/scripts/ci_failures.cs -- \
+if ! dotnetup dotnet run .github/skills/ci-status/scripts/ci_failures.cs -- \
   --build-id $BUILD_ID --pr $PR --format json > /tmp/ci-analysis.json; then
   if test -s /tmp/ci-analysis.json; then
     jq '{errors,build,failures}' /tmp/ci-analysis.json

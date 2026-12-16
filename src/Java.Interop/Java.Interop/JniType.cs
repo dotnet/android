@@ -816,6 +816,7 @@ namespace Java.Interop {
 
 			var env = JniEnvironment.EnvironmentPointer;
 			IntPtr id;
+			bool hasException;
 			IntPtr thrown;
 			unsafe {
 				// SAFETY: caller buffers include NULs and remain stable; env is current-thread JNI and PeerReference is a live class.
@@ -826,12 +827,12 @@ namespace Java.Interop {
 					MemberKind.StaticField => JniNativeMethods.GetStaticFieldID (env, PeerReference.Handle, (IntPtr) name, (IntPtr) signature),
 					_ => throw new ArgumentOutOfRangeException (nameof (kind)),
 				};
-				thrown = JniNativeMethods.ExceptionOccurred (env);
+				hasException = JniNativeMethods.ExceptionCheck (env) != 0;
+				thrown = hasException && throwOnError ? JniNativeMethods.ExceptionOccurred (env) : IntPtr.Zero;
 			}
 			if (!throwOnError) {
-				if (thrown != IntPtr.Zero) {
+				if (hasException) {
 					JniEnvironment.Exceptions.ExceptionClear ();
-					JniEnvironment.References.RawDeleteLocalRef (env, thrown);
 					return IntPtr.Zero;
 				}
 				Debug.Assert (id != IntPtr.Zero);

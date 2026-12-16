@@ -54,7 +54,7 @@ public class GetMicrosoftNuGetPackagesMap : AsyncTask
 		// Delete all files but the latest
 		foreach (var file in all_files.Skip (1)) {
 			try {
-				File.Delete (Path.Combine (MavenCacheDirectory, file.FileName));
+				File.Delete (file.FileName);
 			} catch {
 				// Ignore exceptions
 			}

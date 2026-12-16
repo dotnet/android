@@ -55,7 +55,7 @@ namespace Java.Interop
 				// before calling FindClass, because ART's CheckJNI aborts the process on dot-separated names.
 				var jniClassName = classname.Contains ('.') ? classname.Replace ('.', '/') : classname;
 				// SAFETY: info supplies this attached thread's live environment; the helper owns marshaling of the managed class name.
-				var found = unsafe (TryRawFindClass (info.EnvironmentPointer, jniClassName, out var c, out var thrown));
+				var found = unsafe (TryRawFindClass (info.EnvironmentPointer, jniClassName, throwOnError, out var c, out var thrown));
 				if (found) {
 					var r   = new JniObjectReference (c, JniObjectReferenceType.Local);
 					JniEnvironment.LogCreateLocalRef (r);
@@ -84,7 +84,7 @@ namespace Java.Interop
 
 				if (Class_forName.IsValid) {
 					IntPtr c;
-					IntPtr forNameThrown;
+					bool forNameThrown;
 					unsafe {
 						// SAFETY: Three initialized stack slots match Class.forName; references stay live through the call.
 						var __args  = stackalloc JniArgumentValue [3];
@@ -93,9 +93,10 @@ namespace Java.Interop
 						__args [2]  = new JniArgumentValue (info.Runtime.ClassLoader);
 						c = RawCallStaticObjectMethodA (info.EnvironmentPointer, out forNameThrown, Class_reference.Handle, Class_forName.ID, (IntPtr) __args);
 					}
-					if (forNameThrown == IntPtr.Zero) {
+					if (!forNameThrown) {
 						// Class.forName() succeeded; discard the FindClass throwable.
-						JniEnvironment.References.RawDeleteLocalRef (info.EnvironmentPointer, thrown);
+						if (thrown != IntPtr.Zero)
+							JniEnvironment.References.RawDeleteLocalRef (info.EnvironmentPointer, thrown);
 						result = new JniObjectReference (c, JniObjectReferenceType.Local);
 						JniEnvironment.LogCreateLocalRef (result);
 						return true;
@@ -104,11 +105,11 @@ namespace Java.Interop
 						// SAFETY: The fallback's pending exception belongs to info's current JNI thread; no foreign JNIEnv is used.
 						RawExceptionClear (info.EnvironmentPointer);
 					}
-					JniEnvironment.References.RawDeleteLocalRef (info.EnvironmentPointer, forNameThrown);
 				}
 
 				if (!throwOnError) {
-					JniEnvironment.References.RawDeleteLocalRef (info.EnvironmentPointer, thrown);
+					if (thrown != IntPtr.Zero)
+						JniEnvironment.References.RawDeleteLocalRef (info.EnvironmentPointer, thrown);
 					return false;
 				}
 
@@ -161,20 +162,19 @@ namespace Java.Interop
 			/// <paramref name="env"/> must remain a live JNIEnv for the calling attached thread
 			/// throughout the native lookup and exception query, including failure.
 			/// </safety>
-			static unsafe bool TryRawFindClass (IntPtr env, string classname, out IntPtr klass, out IntPtr thrown)
+			static unsafe bool TryRawFindClass (IntPtr env, string classname, bool captureException, out IntPtr klass, out IntPtr thrown)
 			{
 				using var nativeName = new JniUtf8String (classname, stackalloc byte [JniUtf8String.StackBufferSize]);
+				bool hasException;
 				unsafe {
 					// SAFETY: The terminated name stays pinned through lookup and exception polling; env belongs to this thread.
 					fixed (byte* name = nativeName.Bytes) {
-						klass   = JniNativeMethods.FindClass (env, (IntPtr) name);
-						thrown  = JniNativeMethods.ExceptionOccurred (env);
+						klass        = JniNativeMethods.FindClass (env, (IntPtr) name);
+						hasException = JniNativeMethods.ExceptionCheck (env) != 0;
+						thrown       = hasException && captureException ? JniNativeMethods.ExceptionOccurred (env) : IntPtr.Zero;
 					}
 				}
-				if (thrown == IntPtr.Zero) {
-					return true;
-				}
-				return false;
+				return !hasException;
 			}
 
 			/// <safety>
@@ -192,15 +192,15 @@ namespace Java.Interop
 			/// env must belong to the current attached thread and clazz/jmethodID must identify the static
 			/// method being invoked. args must address readable initialized slots matching its descriptor,
 			/// or be zero for no arguments. Keep storage and object references live and unchanged through
-			/// the call and exception capture, including failure. No argument storage is retained.
+			/// the call and exception check, including failure. No argument storage is retained.
 			/// </safety>
-			static unsafe IntPtr RawCallStaticObjectMethodA (IntPtr env, out IntPtr thrown, IntPtr clazz, IntPtr jmethodID, IntPtr args)
+			static unsafe IntPtr RawCallStaticObjectMethodA (IntPtr env, out bool thrown, IntPtr clazz, IntPtr jmethodID, IntPtr args)
 			{
 				IntPtr r;
 				unsafe {
 					// SAFETY: The caller supplies a descriptor-matched live argument buffer for this JNI thread.
 					r       = JniNativeMethods.CallStaticObjectMethodA (env, clazz, jmethodID, args);
-					thrown  = JniNativeMethods.ExceptionOccurred (env);
+					thrown  = JniNativeMethods.ExceptionCheck (env) != 0;
 				}
 				return r;
 			}
@@ -498,15 +498,17 @@ namespace Java.Interop
 			static unsafe JniObjectReference TryFindClassFromPtr (JniEnvironmentInfo info, ReadOnlySpan<byte> classname, ReadOnlySpan<byte> findClassSpan, int terminator, bool throwOnError)
 			{
 				IntPtr c;
+				bool hasException;
+				IntPtr thrown;
 				unsafe {
-					// SAFETY: The caller supplies termination; fixed pins the span while this thread's live JNIEnv reads through its NUL.
+					// SAFETY: The caller supplies termination; fixed pins the span while this thread's live JNIEnv reads through its NUL and checks for a pending exception.
 					fixed (byte* _classname_ptr = findClassSpan) {
 						c = JniNativeMethods.FindClass (info.EnvironmentPointer, (IntPtr) _classname_ptr);
 					}
+					hasException = JniNativeMethods.ExceptionCheck (info.EnvironmentPointer) != 0;
+					thrown = hasException && throwOnError ? JniNativeMethods.ExceptionOccurred (info.EnvironmentPointer) : IntPtr.Zero;
 				}
-				// SAFETY: info is the current lookup's attached-thread environment, queried immediately after FindClass before fallback clears its exception.
-				IntPtr thrown = unsafe (JniNativeMethods.ExceptionOccurred (info.EnvironmentPointer));
-				if (thrown == IntPtr.Zero) {
+				if (!hasException) {
 					var r = new JniObjectReference (c, JniObjectReferenceType.Local);
 					JniEnvironment.LogCreateLocalRef (r);
 					return r;

@@ -1467,14 +1467,21 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 		global::Java.Lang.Object result;
 		var cancellation = new CancellationTokenSource ();
 		Task pendingCancellation = Task.CompletedTask;
+		global::Xamarin.KotlinX.Coroutines.ICompletableJob childJob = null;
+		global::Xamarin.KotlinX.Coroutines.IDisposableHandle registration = null;
 		// ...
 		try {
-			registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var parentJob = GetJob (continuation);
+			if (parentJob != null) {
+				childJob = global::Xamarin.KotlinX.Coroutines.JobKt.Job (parentJob);
+				registration = childJob.InvokeOnCompletion (handler);
+			}
 			result = await invoke (cancellation.Token).ConfigureAwait (false);
 		} catch (Exception e) {
 			// ... a `kotlin.Result.Failure` with the exception
 		} finally {
-			// ...
+			registration?.Dispose ();
+			childJob?.Complete ();
 		}
 		try {
 			continuation.ResumeWith (result);
@@ -1493,8 +1500,10 @@ public static global::Java.Lang.Object InvokeSuspend (global::Kotlin.Coroutines.
 The continuation resumes through its dispatcher. Exceptions
 return to Kotlin as a failed result. The managed callback runs on the thread
 pool. With the kotlinx.coroutines bindings, its token is cancelled when the
-coroutine's `Job` is cancelled. Without a `Job` in the continuation's context,
-the token cannot be cancelled. No public `Mono.Android` API is added.
+coroutine's `Job` is cancelled. The helper completes the child job after the
+callback finishes so successful callbacks do not cancel flow scopes. Without a
+`Job` in the continuation's context, the token cannot be cancelled. No public
+`Mono.Android` API is added.
 
 ### Limitations
 
@@ -2108,7 +2117,8 @@ to these types and members (see the example above).
   * C# code that uses the API gets an error with the ID. To opt in, add the ID
     to `<NoWarn/>` or use `#pragma warning disable <ID>`.
   * Each generated `.cs` file starts with `#pragma warning disable` for the IDs
-    that the binding uses, so that the binding itself compiles.
+    from the binding and its referenced assemblies. These directives do not
+    suppress diagnostics in handwritten C# code.
 
 `class-parse` finds the markers in the input `.jar` files and in the
 `--reference` `.jar` files. For example, a binding of a library that uses
