@@ -75,6 +75,11 @@ namespace Java.Interop.Tools.Generator.Transformation
 			NormalizeInlineClassParameters (gen, opt);
 
 			foreach (var method in renamed) {
+				// Inline-class aliases are deduplicated after projection, where the writer can
+				// distinguish property accessors from separately emitted methods.
+				if (gen is ClassGen { IsKotlinInlineClass: true } && method.IsKotlinDeprecatedAlias)
+					continue;
+
 				// Value-class instance bridges are not emitted on the struct. Their
 				// signatures must not hide static implementations with a `this` argument.
 				// A mangled method is always the "lesser" choice compared to a

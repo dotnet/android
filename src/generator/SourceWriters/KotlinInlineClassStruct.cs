@@ -121,6 +121,7 @@ namespace generator.SourceWriters
 				m.KotlinSuspendReturnType == null && !reserved.Contains (m.AdjustedName))
 				.OrderBy (m => m.IsVoid).ToList ();
 			var propertyNames = new HashSet<string> (StringComparer.Ordinal);
+			var propertyAccessors = new HashSet<Method> ();
 			foreach (var method in members.Where (m => !m.IsKotlinDeprecatedAlias)) {
 				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
 					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
@@ -130,21 +131,24 @@ namespace generator.SourceWriters
 					continue;
 				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
 					isStyleGetter ? method.Name.Substring (2) : method.Name;
-				var setter = isStyleGetter && accessorPropertyName.Length > 0 && members.Any (m => m.Name == "Set" + accessorPropertyName &&
-					!m.IsKotlinDeprecatedAlias &&
+				var setter = accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => !m.IsKotlinDeprecatedAlias && m.Name == "Set" + accessorPropertyName &&
 					m.IsVoid && m.Parameters.Count == 2 &&
 					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
-					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride));
-				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
+					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
+				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
 				if (propertyName.Length > 0 && !reserved.Contains (propertyName) &&
-				    !members.Any (m => m != method && !m.IsKotlinDeprecatedAlias && m.AdjustedName == propertyName))
-					propertyNames.Add (propertyName);
+				    !members.Any (m => m != method && !m.IsKotlinDeprecatedAlias && m.AdjustedName == propertyName) &&
+				    propertyNames.Add (propertyName)) {
+					propertyAccessors.Add (method);
+					if (setter != null)
+						propertyAccessors.Add (setter);
+				}
 			}
 			members.RemoveAll (m => m.IsKotlinDeprecatedAlias && m.Parameters.Count == 1 && propertyNames.Contains (m.AdjustedName));
 			var renamedAliases = new HashSet<Method> (members.Where (m => m.IsKotlinDeprecatedAlias && propertyNames.Contains (m.AdjustedName)));
 			var aliases = members.Where (m => m.IsKotlinDeprecatedAlias).ToList ();
 			foreach (var alias in aliases) {
-				if (members.Any (m => m != alias && !m.IsKotlinDeprecatedAlias && HasSameManagedSignature (m, alias, opt, renamedAliases)) ||
+				if (members.Any (m => m != alias && !m.IsKotlinDeprecatedAlias && !propertyAccessors.Contains (m) && HasSameManagedSignature (m, alias, opt, renamedAliases)) ||
 					members.TakeWhile (m => m != alias).Any (m => m.IsKotlinDeprecatedAlias && HasSameManagedSignature (m, alias, opt, renamedAliases)))
 					members.Remove (alias);
 			}

@@ -213,6 +213,75 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DeprecatedInlineAliasUsesAdjustedCharSequenceName ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='title-impl' managedName='Title' jni-signature='(I)Ljava/lang/CharSequence;' native='false' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use title' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_title-impl' managedName='TitleFormatted' jni-signature='(I)Ljava/lang/String;' native='false' return='java.lang.String' jni-return='Ljava/lang/String;' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.AreEqual (1, Regex.Matches (output, @"public Java\.Lang\.ICharSequence TitleFormatted \(\)").Count);
+			Assert.DoesNotContain ("-deprecated_title-impl", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineSetterAliasSurvivesPropertyProjection ()
+		{
+			const string alias = """
+				      <method abstract='false' deprecated='Use setCount' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_setCount-impl' managedName='SetCount' jni-signature='(II)V' native='false' return='void' jni-return='V' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				""";
+			const string getter = """
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				""";
+			const string setter = """
+				      <method abstract='false' deprecated='not deprecated' final='true' name='setCount-impl' managedName='SetCount' jni-signature='(II)V' native='false' return='void' jni-return='V' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				""";
+
+			foreach (var methods in new[] { alias + getter + setter, getter + setter + alias }) {
+				var output = GenerateCSharp ($"""
+					<api>
+					  <package name='java.lang' jni-name='java/lang'>
+					    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+					  </package>
+					  <package name='com.example' jni-name='com/example'>
+					    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+					{methods}
+					    </class>
+					  </package>
+					</api>
+					""").Output;
+
+				AssertCompiles (output);
+				Assert.Contains ("public int Count {", output);
+				Assert.Contains ("setCount-impl", output);
+				Assert.AreEqual (1, Regex.Matches (output, @"public void SetCount \(int value\)").Count);
+				Assert.AreEqual (1, Regex.Matches (output, @"\[global::System\.Obsolete \(@""Use setCount"", error: true\)\]\s+public void SetCount \(int value\)").Count);
+			}
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedInlineGetterDoesNotReplaceIsStyleProperty ()
 		{
 			var output = GenerateCSharp ("""
