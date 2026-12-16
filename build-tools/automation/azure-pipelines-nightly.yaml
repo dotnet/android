@@ -413,35 +413,28 @@ stages:
 
     - pwsh: |
         $ErrorActionPreference = 'Stop'
-        $manifestPath = "$(System.DefaultWorkingDirectory)/bin/$(XA.Build.Configuration)/workload/sdk-manifests/*/microsoft.net.sdk.android/*/WorkloadManifest.json"
-        $manifests = @(Get-ChildItem -Path $manifestPath -File | ForEach-Object {
-          Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json -AsHashtable
-        } | Where-Object { $_.packs['Microsoft.Android'].kind -eq 'library' })
-        if ($manifests.Count -ne 1) {
-          throw "Expected one current Android library-pack manifest for APIScan; found $($manifests.Count)."
-        }
-        $manifest = $manifests[0]
-        if ($manifest.version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-          throw "Unexpected Android package version for APIScan: '$($manifest.version)'."
-        }
+        $unsignedDir = "$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned"
+        $symbolsDir = "$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned-symbols"
         $sdkId = 'Microsoft.Android.$(DotNetTargetFramework)'
-        $packageIds = @($manifest.packs.Keys | Where-Object {
-          $_ -eq $sdkId -or $_.StartsWith("$sdkId.Ref.", [StringComparison]::OrdinalIgnoreCase) -or $_ -eq 'Microsoft.Android.Tools.Windows'
-        } | Sort-Object)
-        if ($sdkId -notin $packageIds -or 'Microsoft.Android.Tools.Windows' -notin $packageIds -or
-            @($packageIds | Where-Object { $_ -like "$sdkId.Ref.*" }).Count -eq 0) {
-          throw "APIScan requires the current Android SDK, reference, and Windows tools packages."
+        $sdkRegex = "^$([regex]::Escape($sdkId))\.\d"
+        $refRegex = "^$([regex]::Escape($sdkId))\.Ref\.[^.]+\.\d+\.\d"
+        $toolsRegex = '^Microsoft\.Android\.Tools\.Windows\.\d'
+        $nupkgs = @(Get-ChildItem -LiteralPath $unsignedDir -Filter '*.nupkg' -File | Where-Object {
+          $_.Name -notlike '*.symbols.nupkg' -and (
+            $_.Name -match $sdkRegex -or $_.Name -match $refRegex -or $_.Name -match $toolsRegex
+          )
+        } | Sort-Object Name)
+        if (@($nupkgs | Where-Object { $_.Name -match $sdkRegex }).Count -ne 1 -or
+            @($nupkgs | Where-Object { $_.Name -match $toolsRegex }).Count -ne 1 -or
+            @($nupkgs | Where-Object { $_.Name -match $refRegex }).Count -eq 0) {
+          throw "APIScan requires the current Android SDK, reference, and Windows tools packages in '$unsignedDir'."
         }
-        foreach ($id in $packageIds) {
-          $pack = $manifest.packs[$id]
-          if ($pack.kind -ne 'library' -or $pack.version -ne $manifest.version) {
-            throw "Unexpected APIScan package metadata for '$id': kind '$($pack.kind)', version '$($pack.version)'."
-          }
-          $packageName = "$id.$($pack.version)"
+        foreach ($nupkg in $nupkgs) {
+          $packageName = [IO.Path]::GetFileNameWithoutExtension($nupkg.Name)
           $destination = "$(Agent.TempDirectory)/APIScanPackages/$packageName"
-          $archives = @("$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned/$packageName.nupkg")
-          if ($id -ne 'Microsoft.Android.Tools.Windows') {
-            $archives += "$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/nuget-unsigned-symbols/$packageName.symbols.nupkg"
+          $archives = @($nupkg.FullName)
+          if ($nupkg.Name -notmatch $toolsRegex) {
+            $archives += "$symbolsDir/$packageName.symbols.nupkg"
           }
           foreach ($archive in $archives) {
             if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {

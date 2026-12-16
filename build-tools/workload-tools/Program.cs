@@ -40,11 +40,18 @@ namespace Xamarin.Android.BuildTools
 				var sourceAndroidManifest = androidManifestVersion != Path.GetFileName (Path.TrimEndingDirectorySeparator (manifestDirectory));
 				var androidPacks = manifest.RootElement.GetProperty ("packs");
 				var workloadIds = new List<WorkloadId> ();
+				bool skipTemplates = false;
 				if (args [6] == "dependencies") {
 					foreach (var dependency in manifest.RootElement.GetProperty ("workloads").GetProperty ("android").GetProperty ("extends").EnumerateArray ()) {
 						var name = dependency.GetString () ?? throw new InvalidDataException ("A workload dependency has no name.");
 						workloadIds.Add (new WorkloadId (name));
 					}
+				} else if (args [6] == "android-previous") {
+					// Install the previous (.NET 11) Android workload plus net11 Mono tooling (needed under .NET 12),
+					// skipping the .NET 11 template pack so dotnet new uses the templates installed from this build.
+					workloadIds.Add (new WorkloadId ("android"));
+					workloadIds.Add (new WorkloadId ("microsoft-net-runtime-mono-tooling-net11"));
+					skipTemplates = true;
 				} else {
 					workloadIds.Add (new WorkloadId (args [6]));
 				}
@@ -63,6 +70,8 @@ namespace Xamarin.Android.BuildTools
 					var pack = resolver.TryGetPackInfo (packId);
 					if (pack == null)
 						continue; // The resolver excludes packs with no alias for this host.
+					if (skipTemplates && pack.Kind == WorkloadPackKind.Template)
+						continue;
 					if (args [6] == "dependencies" && Directory.Exists (pack.Path))
 						continue;
 

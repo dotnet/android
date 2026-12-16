@@ -27,6 +27,7 @@ tests/api-compatibility/reference/*/*.dll
 tests/api-compatibility/reference/*/*.cs
 Novell
 *.patch
+!eng/dotnet-sdk/*.patch
 *.keystore
 /omnisharp.json
 src/native/CMakePresets.json

@@ -846,10 +846,10 @@ namespace Xamarin.Android.Build.Tests
 			CopyFile (Path.Combine (XABuildPaths.TopDirectory, "Directory.Build.props"), Path.Combine (tempRoot, "Directory.Build.props" ));
 			CopyFile (Path.Combine (XABuildPaths.TopDirectory, "eng", "Versions.props"), Path.Combine (tempRoot, "eng", "Versions.props"));
 			// Like the repository's Directory.Build.targets, reference the Microsoft.Android NuGet
-			File.WriteAllText (Path.Combine (tempRoot, "Directory.Build.targets"), """
+			File.WriteAllText (Path.Combine (tempRoot, "Directory.Build.targets"), $"""
 				<Project>
-				  <ItemGroup Condition=" '$(MicrosoftAndroidPackageVersion)' != '' ">
-				    <PackageReference Include="Microsoft.Android" Version="$(MicrosoftAndroidPackageVersion)" />
+				  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'android' and '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0')) ">
+				    <PackageReference Include="Microsoft.Android" Version="{TestEnvironment.MicrosoftAndroidPackageVersion}" />
 				  </ItemGroup>
 				</Project>
 				""");

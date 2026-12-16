@@ -1,0 +1,64 @@
+<!--
+***********************************************************************************************
+Microsoft.NET.Sdk.PlatformPackages.targets
+
+Prototype of the .NET SDK targets for workload-free platform packages (net12.0+).
+Copied into the local/CI .NET SDK alongside Microsoft.NET.Sdk.PlatformPackages.patch.
+***********************************************************************************************
+-->
+<Project>
+  <Choose>
+    <When Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">
+      <ItemGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals($(_TargetFrameworkVersionWithoutV), 12.0))">
+        <SdkSupportedTargetPlatformIdentifier Include="android" DisplayName="Android" />
+      </ItemGroup>
+
+      <Choose>
+        <When Condition="'$(TargetPlatformIdentifier)' == 'android'">
+          <Choose>
+            <When Condition="$([MSBuild]::VersionGreaterThanOrEquals($(_TargetFrameworkVersionWithoutV), 12.0))">
+              <PropertyGroup>
+                <TargetPlatformPackageId Condition="'$(TargetPlatformPackageId)' == ''">Microsoft.Android</TargetPlatformPackageId>
+                <TargetPlatformVersion Condition="'$(TargetPlatformVersion)' == '' and '$(_TargetFrameworkVersionWithoutV)' == '12.0'">37.2</TargetPlatformVersion>
+                <EffectiveTargetPlatformVersion Condition="'$(EffectiveTargetPlatformVersion)' == ''">$(TargetPlatformVersion)</EffectiveTargetPlatformVersion>
+                <UseCurrentRuntimeIdentifier Condition="'$(UseCurrentRuntimeIdentifier)' == ''">false</UseCurrentRuntimeIdentifier>
+                <UseDefaultPublishRuntimeIdentifier Condition="'$(UseDefaultPublishRuntimeIdentifier)' == ''">false</UseDefaultPublishRuntimeIdentifier>
+                <!-- Android uses NativeAOT for optimized builds, not only for 'dotnet publish' -->
+                <_IsPublishing Condition="'$(_IsPublishing)' == '' and '$(PublishAot)' == 'true' and '$(Optimize)' == 'true'">true</_IsPublishing>
+                <_IsPublishing Condition="'$(_IsPublishing)' == '' and '$(_AndroidRuntime)' == 'NativeAOT'">true</_IsPublishing>
+                <PublishAotUsingRuntimePack Condition="'$(PublishAotUsingRuntimePack)' == '' and '$(PublishAot)' == 'true' and '$(_IsPublishing)' == 'true'">true</PublishAotUsingRuntimePack>
+              </PropertyGroup>
+
+              <Choose>
+                <When Condition="'$(AndroidApplication)' == 'true' or ('$(AndroidApplication)' == '' and '$(_IsExecutable)' == 'true')">
+                  <PropertyGroup>
+                    <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == '' and '$(RuntimeIdentifiers)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+                  </PropertyGroup>
+                  <!-- During restore only (before platform package targets are imported): request the ILLink and Crossgen2 packs that application builds use -->
+                  <PropertyGroup Condition="'$(AfterTargetFrameworkInferenceTargets)' == ''">
+                    <EnableSingleFileAnalyzer Condition="'$(EnableSingleFileAnalyzer)' == ''">true</EnableSingleFileAnalyzer>
+                    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == '' and '$(_IsPublishing)' != 'true' and '$(Optimize)' == 'true'">true</PublishReadyToRun>
+                    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
+                  </PropertyGroup>
+                </When>
+              </Choose>
+            </When>
+
+            <!-- Mark out-of-support Android target frameworks as EOL (formerly handled by WorkloadManifest.targets / Eol.targets) -->
+            <When Condition="'$(_TargetFrameworkVersionWithoutV)' != '' and $([MSBuild]::VersionLessThanOrEquals($(_TargetFrameworkVersionWithoutV), 10.0))">
+              <PropertyGroup>
+                <WarningsAsErrors>$(WarningsAsErrors);NETSDK1202</WarningsAsErrors>
+                <TargetPlatformSupported>true</TargetPlatformSupported>
+                <TargetPlatformVersion Condition="'$(TargetPlatformVersion)' == ''">21.0</TargetPlatformVersion>
+              </PropertyGroup>
+              <ItemGroup>
+                <SdkSupportedTargetPlatformVersion Include="$(TargetPlatformVersion)" />
+                <EolWorkload Include="net$(_TargetFrameworkVersionWithoutV)-android" Url="https://aka.ms/maui-support-policy" />
+              </ItemGroup>
+            </When>
+          </Choose>
+        </When>
+      </Choose>
+    </When>
+  </Choose>
+</Project>
