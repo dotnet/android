@@ -356,14 +356,6 @@ namespace Java.Interop
 				ValueManager.Dispose ();
 				TypeManager.Dispose ();
 				ObjectReferenceManager.Dispose ();
-
-				var environments = JniEnvironment.GetAllEnvironmentInfos ();
-				for (int i = 0; i < environments.Length; ++i) {
-					var e = environments [i];
-					if (e.Runtime != this)
-						continue;
-					environments [i].Dispose ();
-				}
 			}
 
 			if (DestroyRuntimeOnDispose) {

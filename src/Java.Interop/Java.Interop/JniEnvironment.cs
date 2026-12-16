@@ -15,23 +15,8 @@ namespace Java.Interop {
 		[ThreadStatic]
 		static  JniEnvironmentInfo?     t_info;
 
-		// Every live JniEnvironmentInfo, so JniRuntime.Dispose() can still reach the ones
-		// belonging to it. Touched once per thread and once per teardown, never per call.
-		static  readonly    List<JniEnvironmentInfo>    AllInfos    = new List<JniEnvironmentInfo> ();
-
-		internal    static  JniEnvironmentInfo[]    GetAllEnvironmentInfos ()
-		{
-			lock (AllInfos)
-				return AllInfos.ToArray ();
-		}
-
 		[MethodImpl (MethodImplOptions.NoInlining)]
-		static  JniEnvironmentInfo  CreateCurrentInfo ()
-		{
-			var info = new JniEnvironmentInfo ();
-			SetEnvironmentInfo (info);
-			return info;
-		}
+		static  JniEnvironmentInfo  CreateCurrentInfo () => t_info = new JniEnvironmentInfo ();
 
 		internal    static  JniEnvironmentInfo      CurrentInfo {
 			[MethodImpl (MethodImplOptions.AggressiveInlining)]
@@ -73,16 +58,12 @@ namespace Java.Interop {
 			"Design",
 			"CA1031:Do not catch general exception types",
 			Justification = "Exceptions cannot cross a JNI boundary.")]
-		[SuppressMessage (
-			"Reliability",
-			"CA2000:Dispose objects before losing scope",
-			Justification = "Ownership of the JniEnvironmentInfo moves to the per-thread field and the registry; JniRuntime.Dispose() disposes it.")]
 		public static bool BeginMarshalMethod (IntPtr jnienv, out JniTransition transition, [NotNullWhen (true)] out JniRuntime? runtime)
 		{
 			runtime = null;
 			Exception?          ex  = null;
 			try {
-				runtime = (t_info ?? CreateCurrentInfo ()).Runtime;
+				runtime = CurrentInfo.Runtime;
 			}
 			catch (Exception e) {
 				ex  = e;
@@ -125,7 +106,7 @@ namespace Java.Interop {
 		internal    static  void    SetEnvironmentPointer (IntPtr environmentPointer, JniRuntime runtime)
 		{
 			if (t_info is null) {
-				SetEnvironmentInfo (new JniEnvironmentInfo (environmentPointer, runtime));
+				t_info = new JniEnvironmentInfo (environmentPointer, runtime);
 				return;
 			}
 			CurrentInfo.EnvironmentPointer  = environmentPointer;
@@ -133,18 +114,7 @@ namespace Java.Interop {
 
 		internal    static  void    SetEnvironmentInfo (JniEnvironmentInfo info)
 		{
-			lock (AllInfos) {
-				var previous = t_info;
-				t_info  = info;
-				if (previous != null) {
-					int index = AllInfos.IndexOf (previous);
-					if (index >= 0) {
-						AllInfos [index] = info;
-						return;
-					}
-				}
-				AllInfos.Add (info);
-			}
+			t_info  = info;
 		}
 
 		internal    static  Exception?  GetExceptionForLastThrowable ()
@@ -222,27 +192,20 @@ namespace Java.Interop {
 
 	}
 
-	sealed class JniEnvironmentInfo : IDisposable {
+	sealed class JniEnvironmentInfo {
 
 		const   int             NameBufferLength        = 512;
 
 		IntPtr                  environmentPointer;
 		char[]?                 nameBuffer;
-		bool                    disposed;
-		JniRuntime?             runtime;
 
 		public      int                     LocalReferenceCount     {get; internal set;}
 		public      bool                    WithinNewObjectScope    {get; set;}
-		public      JniRuntime              Runtime {
-			get => runtime ?? throw new NotSupportedException ();
-			private set => runtime = value;
-		}
+		public      JniRuntime              Runtime                 {get; private set;}
 
 		public IntPtr                  EnvironmentPointer {
 			get {return environmentPointer;}
 			set {
-				if (disposed)
-					throw new ObjectDisposedException (nameof (JniEnvironmentInfo));
 				if (value == IntPtr.Zero)
 					throw new ArgumentNullException (nameof (value));
 				if (environmentPointer == value)
@@ -266,7 +229,7 @@ namespace Java.Interop {
 		}
 
 		public      bool                    IsValid {
-			get {return Runtime != null && environmentPointer != IntPtr.Zero;}
+			get {return Runtime.InvocationPointer != IntPtr.Zero && environmentPointer != IntPtr.Zero;}
 		}
 
 		public JniEnvironmentInfo ()
@@ -309,17 +272,6 @@ namespace Java.Interop {
 					return JniEnvironment.Strings.NewString (dst, length);
 				}
 			}
-		}
-
-		public void Dispose ()
-		{
-			if (disposed)
-				return;
-			runtime                 = null;
-			environmentPointer      = IntPtr.Zero;
-			nameBuffer              = null;
-			LocalReferenceCount     = 0;
-			disposed                = true;
 		}
 
 	}
