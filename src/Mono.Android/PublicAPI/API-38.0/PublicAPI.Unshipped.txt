@@ -6986,8 +6986,6 @@ override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buf
 Android.Accounts.Account.Name.get -> string!
 *REMOVED*Android.Accounts.Account.Type.get -> string?
 Android.Accounts.Account.Type.get -> string!
-*REMOVED*Android.Content.PM.PackageInfo.PackageName.get -> string?
-Android.Content.PM.PackageInfo.PackageName.get -> string!
 *REMOVED*Android.Net.Wifi.WifiConfiguration.AllowedAuthAlgorithms.get -> Java.Util.BitSet?
 Android.Net.Wifi.WifiConfiguration.AllowedAuthAlgorithms.get -> Java.Util.BitSet!
 *REMOVED*Android.Net.Wifi.WifiConfiguration.AllowedGroupCiphers.get -> Java.Util.BitSet?
@@ -7000,8 +6998,6 @@ Android.Net.Wifi.WifiConfiguration.AllowedPairwiseCiphers.get -> Java.Util.BitSe
 Android.Net.Wifi.WifiConfiguration.AllowedProtocols.get -> Java.Util.BitSet!
 *REMOVED*Android.Transitions.TransitionValues.Values.get -> System.Collections.IDictionary?
 Android.Transitions.TransitionValues.Values.get -> System.Collections.IDictionary!
-*REMOVED*Android.Transitions.TransitionValues.View.get -> Android.Views.View?
-Android.Transitions.TransitionValues.View.get -> Android.Views.View!
 *REMOVED*static Android.AccessibilityServices.AccessibilityServiceInfo.Creator.get -> Android.OS.IParcelableCreator?
 static Android.AccessibilityServices.AccessibilityServiceInfo.Creator.get -> Android.OS.IParcelableCreator!
 *REMOVED*static Android.Accounts.Account.Creator.get -> Android.OS.IParcelableCreator?
