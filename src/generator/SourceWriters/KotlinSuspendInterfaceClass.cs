@@ -39,7 +39,9 @@ namespace generator.SourceWriters
 				.OrderByDescending (i => i.GetAllDerivedInterfaces ().Count ());
 
 		static bool IsValidJavaMethodName (string name) =>
-			IdentifierValidator.IsValidIdentifier (name) && !java_keywords.Contains (name);
+			IdentifierValidator.IsValidIdentifier (name) &&
+			name.AsSpan ().IndexOfAny ('(', ')', '\n') < 0 &&
+			!java_keywords.Contains (name);
 
 		static string Signature (Method method, CodeGenerationOptions opt) =>
 			method.AdjustedName + "(" + string.Join (",", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)) + ")";
@@ -86,7 +88,7 @@ namespace generator.SourceWriters
 
 		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
 		{
-			if (iface.IsGeneric || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
+			if (iface.IsGeneric || iface.IsSealed || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
 				return false;
 			var asyncName = iface.Name + "Async";
 			GenBase container = iface;

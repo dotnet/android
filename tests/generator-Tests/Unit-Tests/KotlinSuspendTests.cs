@@ -73,6 +73,40 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void DoesNotGenerateAsyncBaseForSealedSuspendInterface ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class"));
+			var iface = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "SuspendSource");
+			iface.SetAttributeValue ("sealed", "true");
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public partial interface ISuspendSource", output);
+			Assert.DoesNotContain ("public abstract partial class ISuspendSourceAsync", output);
+		}
+
+		[TestMethod]
+		[DataRow ("(load")]
+		[DataRow (")load")]
+		public void SkipsAsyncBaseWhenJavaMethodNameCannotBeEmittedInSource (string javaName)
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+			var load = api.Descendants ("interface").Single (e => (string) e.Attribute ("name") == "SuspendSource")
+				.Elements ("method").Single (e => (string) e.Attribute ("name") == "load");
+			load.SetAttributeValue ("name", javaName);
+			load.SetAttributeValue ("managedName", "Load");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public partial interface ISuspendSource", output);
+			Assert.DoesNotContain ("public abstract partial class ISuspendSourceAsync", output);
+		}
+
+		[TestMethod]
 		public void LeavesInheritedSuspendSignatureUnadaptedWhenOneDeclarationIsIneligible ()
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class", "DerivedSuspendSource.class"));

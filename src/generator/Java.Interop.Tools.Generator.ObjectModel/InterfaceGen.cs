@@ -46,6 +46,8 @@ namespace MonoDroid.Generation
 
 		public bool HasJavaTypeParameters { get; set; }
 
+		public bool IsSealed { get; set; }
+
 		public bool IsFunctionalInterface { get; set; }
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)

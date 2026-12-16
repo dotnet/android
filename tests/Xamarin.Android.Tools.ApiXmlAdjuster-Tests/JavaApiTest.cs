@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Xml;
 using System.Linq;
 
@@ -57,6 +58,17 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster.Tests
 			Assert.AreEqual (1, p.GenericArguments.Count, "top genparams count");
 			var ga1 = p.GenericArguments [0];
 			Assert.AreEqual ("com.good.gd.ndkproxy.auth.c.a", ga1.FullNameNonGeneric, "top genarg name mismatch");
+		}
+
+		[TestMethod]
+		public void AcceptsSealedInterfaceAttribute ()
+		{
+			var xml = "<api><package name='test'><interface abstract='true' deprecated='not deprecated' final='false' name='Sealed' static='false' visibility='public' sealed='true' /></package></api>";
+			var parsedApi = new JavaApi ();
+			using var reader = XmlReader.Create (new StringReader (xml));
+			parsedApi.Load (reader, false);
+
+			Assert.AreEqual (1, parsedApi.AllPackages.SelectMany (p => p.AllTypes).Count ());
 		}
 	}
 }
