@@ -60,73 +60,89 @@ gradle.projectsLoaded {
 	}
 }
 
-gradle.beforeProject {
-	val properties = gradle.startParameter.projectProperties
-	val manifestPath = properties["netAndroidDependencyManifest"] ?: return@beforeProject
-	val requested = properties.getValue("netAndroidAssembleTask")
-	val taskPath = if (requested.startsWith(":")) requested else ":$requested"
-	val target = this
-	if (target.path != taskPath.substringBeforeLast(':').ifEmpty { ":" }) return@beforeProject
-	val assembleTask = taskPath.substringAfterLast(':')
+val netAndroidProperties = gradle.startParameter.projectProperties
+netAndroidProperties["netAndroidDependencyManifest"]?.let { manifestPath ->
+	val requested = netAndroidProperties.getValue("netAndroidAssembleTask")
+	val modulePath = if (requested.contains(':')) {
+		requested.substringBeforeLast(':').let { if (it.startsWith(":")) it else ":$it" }
+	} else null
+	val assembleTask = requested.substringAfterLast(':')
 	require(assembleTask.startsWith("assemble")) { "Expected an Android assemble task, got '$requested'." }
 
-	fun stdlibApi() = target.configurations.findByName("api")?.dependencies.orEmpty()
-		.filter { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-stdlib" }
-	var declaredStdlib = emptyList<Dependency>()
-	var implicitStdlib = emptyList<Dependency>()
-	afterEvaluate { declaredStdlib = stdlibApi() }
+	val androidProjects = mutableMapOf<Project, List<Dependency>>()
+	gradle.beforeProject {
+		val target = this
+		if (modulePath != null && target.path != modulePath) return@beforeProject
+		fun stdlibApi() = target.configurations.findByName("api")?.dependencies.orEmpty()
+			.filter { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-stdlib" }
+		var declaredStdlib = emptyList<Dependency>()
+		afterEvaluate { declaredStdlib = stdlibApi() }
+		fun trackAndroid() {
+			// AGP adds kotlin-stdlib to api in its afterEvaluate; export it at runtime, but do not bind it.
+			afterEvaluate { androidProjects[target] = stdlibApi().filter { d -> declaredStdlib.none { it === d } } }
+		}
+		plugins.withId("com.android.library") { trackAndroid() }
+		plugins.withId("com.android.application") { trackAndroid() }
+	}
 
-	fun configureExport() {
-		// AGP adds kotlin-stdlib to api in its afterEvaluate; export it at runtime, but do not bind it.
-		afterEvaluate { implicitStdlib = stdlibApi().filter { d -> declaredStdlib.none { it === d } } }
-		gradle.projectsEvaluated {
-			val visited = mutableSetOf<Task>()
-			fun runtimes(task: Task): List<Configuration> {
-				if (!visited.add(task)) return emptyList()
-				val variant = task.name.removePrefix("assemble").replaceFirstChar { it.lowercaseChar() }
-				target.configurations.findByName("${variant}RuntimeClasspath")?.let { return listOf(it) }
-				return task.taskDependencies.getDependencies(task)
-					.filter { it.project == target && it.name.startsWith("assemble") }
-					.flatMap(::runtimes)
+	gradle.projectsEvaluated {
+		val matches = androidProjects.keys.filter { it.tasks.findByName(assembleTask) != null }
+		require(matches.isNotEmpty()) { "'$requested' does not select an Android module with task '$assembleTask'." }
+		require(matches.size == 1) {
+			"'$requested' selects multiple Android modules (${matches.joinToString { it.path }}). Specify a module-qualified task."
+		}
+		val target = matches.single()
+		val implicitStdlib = androidProjects[target].orEmpty()
+		val visited = mutableSetOf<Task>()
+		fun runtimes(task: Task): List<Configuration> {
+			if (!visited.add(task)) return emptyList()
+			val variant = task.name.removePrefix("assemble").replaceFirstChar { it.lowercaseChar() }
+			target.configurations.findByName("${variant}RuntimeClasspath")?.let { return listOf(it) }
+			return task.taskDependencies.getDependencies(task)
+				.filter { it.project == target && it.name.startsWith("assemble") }
+				.flatMap(::runtimes)
+		}
+		val assemble = target.tasks.getByName(assembleTask)
+		val selected = runtimes(assemble)
+		require(selected.isNotEmpty()) { "'$requested' does not select an Android variant with a runtime classpath." }
+		val manifest = rootProject.file(manifestPath)
+		val export = target.tasks.register("netAndroidBuild") {
+			dependsOn(assemble)
+			val manifests = selected.map { runtime ->
+				val apiConfig = target.configurations.findByName("${runtime.name.removeSuffix("RuntimeClasspath")}ApiElements")
+				val apiModules = apiConfig?.allDependencies.orEmpty()
+					.filterIsInstance<ExternalModuleDependency>()
+					.filter {
+						val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
+						category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM &&
+							implicitStdlib.none { implicit -> implicit === it }
+					}.map { "${it.group}:${it.name}" }.toSet()
+				val artifacts = runtime.incoming.artifactView {
+					componentFilter { it is ModuleComponentIdentifier }
+				}.artifacts
+				inputs.files(artifacts.artifactFiles)
+				artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
+					NetAndroidDependencies.manifest(resolved, root, apiModules)
+				}
 			}
-			val selected = runtimes(target.tasks.getByName(assembleTask))
-			require(selected.isNotEmpty()) { "'$requested' does not select an Android variant with a runtime classpath." }
-			val manifest = target.file(manifestPath)
-			target.tasks.register("netAndroidBuild") {
-				dependsOn(assembleTask)
-				val manifests = selected.map { runtime ->
-					val apiModules = runtime.hierarchy
-						.filter { it.name.endsWith("Api", ignoreCase = true) }
-						.flatMap { it.allDependencies.filterIsInstance<ExternalModuleDependency>() }
-						.filter {
-							val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
-							category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM &&
-								implicitStdlib.none { implicit -> implicit === it }
-						}.map { "${it.group}:${it.name}" }.toSet()
-					val artifacts = runtime.incoming.artifacts
-					inputs.files(artifacts.artifactFiles)
-					artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
-						NetAndroidDependencies.manifest(resolved, root, apiModules)
-					}
+			// .NET consumes one payload. Combining different classpaths would mix variant-specific artifacts.
+			val content = manifests.reduce { first, next ->
+				first.zip(next) { left, right ->
+					require(left == right) { "'$requested' selects variants with different dependencies. Select a single Android variant." }
+					left
 				}
-				// .NET consumes one payload. Combining different classpaths would mix variant-specific artifacts.
-				val content = manifests.reduce { first, next ->
-					first.zip(next) { left, right ->
-						require(left == right) { "'$requested' selects variants with different dependencies. Select a single Android variant." }
-						left
-					}
-				}
-				inputs.property("dependencyManifest", content)
-				outputs.file(manifest)
-				doLast {
-					manifest.parentFile.mkdirs()
-					manifest.writeText(content.get())
-				}
+			}
+			inputs.property("dependencyManifest", content)
+			outputs.file(manifest)
+			doLast {
+				manifest.parentFile.mkdirs()
+				manifest.writeText(content.get())
 			}
 		}
+		if (modulePath == null && target != rootProject) {
+			rootProject.tasks.register("netAndroidBuild") { dependsOn(export) }
+		}
 	}
-	plugins.withId("com.android.library") { configureExport() }
-	plugins.withId("com.android.application") { configureExport() }
 }
 
 object NetAndroidDependencies {

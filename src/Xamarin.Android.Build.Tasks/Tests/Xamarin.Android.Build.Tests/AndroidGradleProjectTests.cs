@@ -27,6 +27,17 @@ namespace Xamarin.Android.Build.Tests
 		[DataRow (true, true)]
 		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate, bool divergent)
 		{
+			var core = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "core"));
+			core.BuildGradleFileContent = $$"""
+				plugins { id("com.android.library") }
+				android {
+				    namespace = "example.core"
+				    compileSdk = {{core.CompileSdk}}
+				}
+				dependencies {
+				    api("example:core-dep:1.0")
+				}
+				""";
 			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
 			module.JavaSources.Add (new AndroidItem.AndroidJavaSource ("Greeting.kt") {
 				TextContent = () => """
@@ -47,10 +58,14 @@ namespace Xamarin.Android.Build.Tests
 				}
 				val sharedDependencies = configurations.create("sharedDependencies")
 				configurations.getByName("releaseApi").extendsFrom(sharedDependencies)
+				val internalApi = configurations.create("internalApi")
+				configurations.getByName("implementation").extendsFrom(internalApi)
 				dependencies {
 				    add("releaseApi", "example:dependency:1.0")
 				    add("releaseApi", "example:multiplatform:1.0")
 				    implementation("example:impl:1.0:extra")
+				    implementation(project(":core"))
+				    add("internalApi", "example:internal-api:1.0")
 				    add("sharedDependencies", "example:shared:1.0")
 				    {{(!aggregate || divergent ? """add("paidImplementation", "example:dependency:2.0")""" : "")}}
 				}
@@ -62,7 +77,7 @@ namespace Xamarin.Android.Build.Tests
 			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
 				AgpVersion = "9.5.1",
 				GradleVersion = null,
-				Modules = { module },
+				Modules = { core, module },
 			};
 			gradle.Create ();
 			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
@@ -90,6 +105,8 @@ namespace Xamarin.Android.Build.Tests
 			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar");
 			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar");
 			CreateMavenModule ("impl", "1.0", "impl-1.0-extra.jar");
+			CreateMavenModule ("internal-api", "1.0", "internal-api-1.0.jar");
+			CreateMavenModule ("core-dep", "1.0", "core-dep-1.0.jar");
 			string multiplatformRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "multiplatform", "1.0");
 			CreateMavenModule ("multiplatform", "1.0");
 			CreateMavenModule ("multiplatform-android", "1.0", "multiplatform-android-1.0.jar");
@@ -117,17 +134,24 @@ namespace Xamarin.Android.Build.Tests
 			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
 			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
 			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
-			string assemble = aggregate ? "assembleRelease" : "assembleDemoRelease";
-			var result = RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
-				$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" :lib:netAndroidBuild --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask=lib:{assemble} \"-PnetAndroidDependencyManifest={manifest}\"",
-				timeoutInSeconds: 180, environment: new Dictionary<string, string> {
-					["ANDROID_HOME"] = AndroidSdkPath,
-					["JAVA_HOME"] = jdk,
-					["RUNNINGONCI"] = "true",
-				});
+			string assemble = aggregate ? "lib:assembleRelease" : "assembleDemoRelease";
+			string task = aggregate ? ":lib:netAndroidBuild" : ":netAndroidBuild";
+			(int code, string stdOutput, string stdError) RunGradle (string gradleTask, string assembleTask) =>
+				RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
+					$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" {gradleTask} --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask={assembleTask} \"-PnetAndroidDependencyManifest={manifest}\"",
+					timeoutInSeconds: 600, environment: new Dictionary<string, string> {
+						["ANDROID_HOME"] = AndroidSdkPath,
+						["JAVA_HOME"] = jdk,
+						["RUNNINGONCI"] = "true",
+					});
+			var result = RunGradle (task, assemble);
 			if (divergent) {
 				Assert.AreNotEqual (0, result.code, result.stdOutput + result.stdError);
 				Assert.Contains ("Select a single Android variant", result.stdOutput + result.stdError);
+				Assert.IsFalse (File.Exists (manifest));
+				var ambiguous = RunGradle (":netAndroidBuild", "assembleRelease");
+				Assert.AreNotEqual (0, ambiguous.code, ambiguous.stdOutput + ambiguous.stdError);
+				Assert.Contains ("selects multiple Android modules", ambiguous.stdOutput + ambiguous.stdError);
 				Assert.IsFalse (File.Exists (manifest));
 				return;
 			}
@@ -146,10 +170,12 @@ namespace Xamarin.Android.Build.Tests
 			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
 				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
 				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
-			Assert.HasCount (5, dependencies);
+			Assert.HasCount (7, dependencies);
 			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
 			Assert.IsTrue (dependencies ["example:multiplatform-android:1.0"], "Bind the platform artifact of a Kotlin Multiplatform API dependency.");
 			Assert.IsFalse (dependencies ["example:impl:1.0:extra"], "Implementation dependencies must not be bound, and classifiers must be preserved.");
+			Assert.IsFalse (dependencies ["example:internal-api:1.0"], "Custom configurations extended by implementation must not be bound even if named *Api.");
+			Assert.IsFalse (dependencies ["example:core-dep:1.0"], "Transitive Maven dependencies of an implementation project dependency must not be bound.");
 			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
 			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
 			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
