@@ -297,6 +297,18 @@ namespace Xamarin.Android.RuntimeTests {
 		}
 
 		[TestMethod]
+		public void ForcedCollectionBridgeRoundDipDoesNotLowerTheMark ()
+		{
+			var manager = new ManagedObjectReferenceManager ();
+			Assert.IsTrue (ShouldForce (manager, ForcedGCThreshold));
+			Assert.IsTrue (ShouldForce (manager, 49_200));
+			// A bridge round turns global references into weak ones, so the count dips during the round and rises again after it.
+			Assert.IsFalse (ShouldForce (manager, 49_000, bridgeRoundActive: true));
+			Assert.IsFalse (ShouldForce (manager, 49_399));
+			Assert.IsTrue (ShouldForce (manager, 49_400));
+		}
+
+		[TestMethod]
 		public void ForcedCollectionIsUnconditionalInTheLastStretch ()
 		{
 			var manager = new ManagedObjectReferenceManager ();

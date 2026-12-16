@@ -31,6 +31,12 @@ namespace Android.Runtime {
 		// Lowest global reference count seen since the last forced collection, 0 before the first one.
 		int lowestCountSinceForcedCollection;
 
+		// The last stretch where every new reference collects is 1/32 of the limit below it, and the reserve
+		// kept below the limit for forced collections is 5/128 of the limit.
+		const int StretchDivisor = 32;
+		const int ReserveNumerator = 5;
+		const int ReserveDivisor = 128;
+
 		public override int GlobalReferenceCount => Volatile.Read (ref grefCount);
 		public override int WeakGlobalReferenceCount => Volatile.Read (ref weakGrefCount);
 
@@ -122,13 +128,14 @@ namespace Android.Runtime {
 				return reference;
 			}
 
+			bool bridgeRoundActiveBefore = JavaMarshalGCBridge.IsBridgeProcessingActive;
 			int count = UpdateReferenceCount (ReferenceLogEvent.GlobalCreated, out int weakCount);
 			if (RuntimeFeature.EventSourceSupport) {
 				RuntimeEventSource.GlobalReference (ReferenceLogEvent.GlobalCreated, value, reference, count, weakCount, gcBridgeReferenceOperation);
 			}
 
 			if (gcBridgeReferenceOperation == GCBridgeReferenceOperation.None &&
-					ShouldForceCollection (count, JNIEnvInit.gref_gc_threshold, JNIEnvInit.max_gref_count, JavaMarshalGCBridge.IsBridgeProcessingActive)) {
+					ShouldForceCollection (count, JNIEnvInit.gref_gc_threshold, JNIEnvInit.max_gref_count, bridgeRoundActiveBefore || JavaMarshalGCBridge.IsBridgeProcessingActive)) {
 				Logger.Log (LogLevel.Warn, "DOTNET-gc", count + " outstanding GREFs. Performing a full GC!");
 				GC.WaitForPendingFinalizers ();
 				GC.Collect ();
@@ -141,14 +148,27 @@ namespace Android.Runtime {
 		// finalizer have run, and live peers never do, so the count stays above the threshold after a forced GC.
 		// Forcing one on every new reference from there turns a single GC into one blocking GC per new reference.
 		// So collect when the count has used up the room that was left after the last forced collection. The first
-		// crossing of the threshold collects. After that, collect at the higher of two marks: the limit minus 5/128
-		// of it (49200 of 51200), and halfway from the lowest count since the last forced collection to the last
-		// stretch. A collection that starts during a bridge round cannot release any peer, so below the last stretch
-		// let the round finish first, and there only the caller that moves the low mark up to the current count
-		// collects. ART's table also holds references this count does not include (about 1000 in an app with a
-		// WebView open), so the last stretch, where every new reference collects, is 1/32 of the limit.
+		// crossing of the threshold collects. After that, collect at the higher of two marks: the limit minus the
+		// reserve (49200 of 51200), and halfway from the lowest count since the last forced collection to the last
+		// stretch. A bridge round turns global references into weak ones and back, so the count dips during it and
+		// rises again; such a dip must not lower the low mark. A collection that starts during a round cannot
+		// release any peer either, so below the last stretch let the round finish first, and there only the caller
+		// that moves the low mark up to the current count collects. ART's table also holds references this count
+		// does not include (about 1000 in an app with a WebView open), so the last stretch, where every new
+		// reference collects, is 1/32 of the limit.
 		internal bool ShouldForceCollection (int count, int threshold, int limit, bool bridgeRoundActive)
 		{
+			if (count < threshold) {
+				return false;
+			}
+			int stretchStart = limit - limit / StretchDivisor;
+			if (count >= stretchStart) {
+				return true;
+			}
+			if (bridgeRoundActive) {
+				return false;
+			}
+
 			int lowest = Volatile.Read (ref lowestCountSinceForcedCollection);
 			while (lowest != 0 && count < lowest) {
 				int seen = Interlocked.CompareExchange (ref lowestCountSinceForcedCollection, count, lowest);
@@ -158,19 +178,12 @@ namespace Android.Runtime {
 				}
 				lowest = seen;
 			}
-			if (count < threshold) {
-				return false;
-			}
-			int stretchStart = limit - limit / 32;
-			if (count >= stretchStart) {
-				return true;
-			}
 
-			int reserve = (int) ((long) limit * 5 / 128);
+			int reserve = (int) ((long) limit * ReserveNumerator / ReserveDivisor);
 			int trigger = lowest == 0
 				? threshold
 				: Math.Max (limit - reserve, lowest + Math.Max ((stretchStart - lowest) / 2, 1));
-			if (count < trigger || bridgeRoundActive) {
+			if (count < trigger) {
 				return false;
 			}
 			return Interlocked.CompareExchange (ref lowestCountSinceForcedCollection, count, lowest) == lowest;
