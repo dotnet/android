@@ -63,16 +63,32 @@ gradle.projectsLoaded {
 val netAndroidProperties = gradle.startParameter.projectProperties
 netAndroidProperties["netAndroidDependencyManifest"]?.let { manifestPath ->
 	val requested = netAndroidProperties.getValue("netAndroidAssembleTask")
-	val modulePath = if (requested.contains(':')) {
-		requested.substringBeforeLast(':').let { if (it.startsWith(":")) it else ":$it" }
-	} else null
 	val assembleTask = requested.substringAfterLast(':')
 	require(assembleTask.startsWith("assemble")) { "Expected an Android assemble task, got '$requested'." }
+
+	var modulePath: String? = null
+	var scopeProjects = emptySet<Project>()
+	gradle.projectsLoaded {
+		val currentDir = (gradle.startParameter.projectDir ?: gradle.startParameter.currentDir).canonicalFile
+		val current = rootProject.allprojects.firstOrNull { it.projectDir.canonicalFile == currentDir } ?: rootProject
+		if (requested.contains(':')) {
+			val prefix = requested.substringBeforeLast(':')
+			val resolved = when {
+				requested.startsWith(":") -> prefix.ifEmpty { ":" }
+				current.path == ":" -> ":$prefix"
+				else -> "${current.path}:$prefix"
+			}
+			modulePath = resolved
+			scopeProjects = setOfNotNull(rootProject.findProject(resolved))
+		} else {
+			scopeProjects = current.allprojects
+		}
+	}
 
 	val androidProjects = mutableMapOf<Project, List<Dependency>>()
 	gradle.beforeProject {
 		val target = this
-		if (modulePath != null && target.path != modulePath) return@beforeProject
+		if (target !in scopeProjects) return@beforeProject
 		fun stdlibApi() = target.configurations.findByName("api")?.dependencies.orEmpty()
 			.filter { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-stdlib" }
 		var declaredStdlib = emptyList<Dependency>()

@@ -38,7 +38,7 @@ namespace Xamarin.Android.Build.Tests
 				    api("example:core-dep:1.0")
 				}
 				""";
-			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "lib"));
+			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "services", "lib"));
 			module.JavaSources.Add (new AndroidItem.AndroidJavaSource ("Greeting.kt") {
 				TextContent = () => """
 					package example.lib
@@ -81,7 +81,9 @@ namespace Xamarin.Android.Build.Tests
 			};
 			gradle.Create ();
 			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
-			File.WriteAllText (settings, File.ReadAllText (settings).Replace (
+			File.WriteAllText (settings, File.ReadAllText (settings)
+				.Replace ("include(\":lib\")", "include(\":services:lib\")", StringComparison.Ordinal)
+				.Replace (
 				"dependencyResolutionManagement {", """
 				dependencyResolutionManagement {
 				    repositories {
@@ -134,22 +136,23 @@ namespace Xamarin.Android.Build.Tests
 			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
 			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
 			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
-			string assemble = aggregate ? "lib:assembleRelease" : "assembleDemoRelease";
-			string task = aggregate ? ":lib:netAndroidBuild" : ":netAndroidBuild";
-			(int code, string stdOutput, string stdError) RunGradle (string gradleTask, string assembleTask) =>
+			string projectDir = aggregate && !divergent ? Path.Combine (GradleTestProjectDir, "services") : GradleTestProjectDir;
+			string assemble = !aggregate ? "assembleDemoRelease" : divergent ? ":services:lib:assembleRelease" : "lib:assembleRelease";
+			string task = !aggregate ? ":netAndroidBuild" : divergent ? ":services:lib:netAndroidBuild" : "lib:netAndroidBuild";
+			(int code, string stdOutput, string stdError) RunGradle (string gradleProjectDir, string gradleTask, string assembleTask) =>
 				RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
-					$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" {gradleTask} --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask={assembleTask} \"-PnetAndroidDependencyManifest={manifest}\"",
+					$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{gradleProjectDir}\" {gradleTask} --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask={assembleTask} \"-PnetAndroidDependencyManifest={manifest}\"",
 					timeoutInSeconds: 600, environment: new Dictionary<string, string> {
 						["ANDROID_HOME"] = AndroidSdkPath,
 						["JAVA_HOME"] = jdk,
 						["RUNNINGONCI"] = "true",
 					});
-			var result = RunGradle (task, assemble);
+			var result = RunGradle (projectDir, task, assemble);
 			if (divergent) {
 				Assert.AreNotEqual (0, result.code, result.stdOutput + result.stdError);
 				Assert.Contains ("Select a single Android variant", result.stdOutput + result.stdError);
 				Assert.IsFalse (File.Exists (manifest));
-				var ambiguous = RunGradle (":netAndroidBuild", "assembleRelease");
+				var ambiguous = RunGradle (GradleTestProjectDir, ":netAndroidBuild", "assembleRelease");
 				Assert.AreNotEqual (0, ambiguous.code, ambiguous.stdOutput + ambiguous.stdError);
 				Assert.Contains ("selects multiple Android modules", ambiguous.stdOutput + ambiguous.stdError);
 				Assert.IsFalse (File.Exists (manifest));

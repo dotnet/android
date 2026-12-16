@@ -74,10 +74,9 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (output));
 			dependencyManifest = Path.Combine (output, "net-android-gradle.dependencies.json");
 			File.Delete (dependencyManifest);
-			// Use a qualified task name so a root build does not select tasks in other modules.
+			// Preserve relative vs. root-qualified module paths; run unqualified tasks via root.
 			int separator = GradleTask.LastIndexOf (':');
-			string module = separator < 0 ? "" : GradleTask.Substring (0, separator);
-			task = $"{(module.Length > 0 && module [0] != ':' ? ":" : "")}{module}:netAndroidBuild";
+			task = separator < 0 ? ":netAndroidBuild" : $"{GradleTask.Substring (0, separator)}:netAndroidBuild";
 		}
 		var arguments = new List<string> {
 			task, "--project-cache-dir", Path.Combine (output, ".gradle"),

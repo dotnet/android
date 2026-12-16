@@ -198,9 +198,9 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
-	[DataRow (false)]
-	[DataRow (true)]
-	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest (bool staleManifest)
+	[DataRow (false, "parent:lib:assembleDemoRelease", "parent:lib:netAndroidBuild")]
+	[DataRow (true, ":parent:lib:assembleDemoRelease", ":parent:lib:netAndroidBuild")]
+	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest (bool staleManifest, string gradleTask, string expectedTask)
 	{
 		string directory = Path.Combine (Root, "temp", TestName, staleManifest ? "stale" : "fresh");
 		Directory.CreateDirectory (directory);
@@ -232,15 +232,15 @@ public class AndroidGradleTargetsTests : BaseTest
 			WrapperPath = wrapper,
 			ProjectDirectory = directory,
 			OutputPath = output,
-			GradleTask = "parent:lib:assembleDemoRelease",
+			GradleTask = gradleTask,
 			InitScript = Path.Combine (directory, "init.gradle.kts"),
 			ResolveDependencies = true,
 		};
 		Assert.IsFalse (task.RunTask ());
 		Assert.IsFalse (File.Exists (manifest));
 		string arguments = File.ReadAllText (invocation).TrimStart ('"', ' ');
-		Assert.StartsWith (":parent:lib:netAndroidBuild", arguments);
-		Assert.Contains ("-PnetAndroidAssembleTask=parent:lib:assembleDemoRelease", arguments);
+		Assert.StartsWith (expectedTask, arguments);
+		Assert.Contains ($"-PnetAndroidAssembleTask={gradleTask}", arguments);
 		Assert.Contains ($"-PnetAndroidDependencyManifest={manifest}", arguments);
 	}
 
