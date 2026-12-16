@@ -516,26 +516,28 @@ namespace MonoDroid.Generation
 				iface.FixupMethodOverrides (opt);
 
 			foreach (var m in checkDimOverrideTargets) {
-				foreach (var bt in allIfaces.Distinct ()) {
-					// We mark a method as an override if (1) it is a DIM, or (2) if the base method is DIM
-					// (i.e. we don't mark as override if a class method "implements" normal iface method.)
-					var bm = bt.GetAllMethods ().FirstOrDefault (mm => (m.IsInterfaceDefaultMethod || !mm.IsAbstract) && mm.Name == m.Name && ParameterList.Equals (mm.Parameters, m.Parameters));
+				var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
+				foreach (var bm in allIfaces.SelectMany (iface => iface.GetAllMethods ())) {
+					if (bm.IsStatic || bm.Name != m.Name || !ParameterList.Equals (bm.Parameters, m.Parameters))
+						continue;
 
-					if (bm != null) {
-						var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
-						var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);
-						bool sameManagedShape = (property == null && baseProperty == null) ||
-							(property != null && baseProperty != null && property.Name == baseProperty.Name &&
-								(property.Getter == m) == (baseProperty.Getter == bm));
-						if (sameManagedShape)
-							m.OverriddenInterfaceMethod = bm;
+					// Availability follows Java overrides, even when there is no managed override link.
+					if (m.IsInterfaceDefaultMethod && bm.JavaName == m.JavaName && m.ApiAvailableSince < bm.ApiAvailableSince)
+						m.ApiAvailableSince = bm.ApiAvailableSince;
 
-						if (m.IsInterfaceDefaultMethod)
-							for (var overridden = bm; overridden != null; overridden = overridden.OverriddenInterfaceMethod)
-								if (m.ApiAvailableSince < overridden.ApiAvailableSince)
-									m.ApiAvailableSince = overridden.ApiAvailableSince;
+					if (m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
+						continue;
+
+					var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);
+					bool sameManagedShape = (property == null && baseProperty == null) ||
+						(property != null && baseProperty != null && property.Name == baseProperty.Name &&
+							(property.Getter == m) == (baseProperty.Getter == bm));
+					if (!sameManagedShape)
+						continue;
+
+					m.OverriddenInterfaceMethod = bm;
+					if (!m.IsInterfaceDefaultMethod)
 						break;
-					}
 				}
 			}
 

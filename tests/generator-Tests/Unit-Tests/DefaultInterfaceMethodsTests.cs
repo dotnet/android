@@ -349,7 +349,7 @@ namespace generatortests
 				    </interface>
 				    <interface name='ZParent' visibility='public' abstract='true' deprecated='not deprecated'>
 				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
-				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='readCount' return='int' visibility='public' abstract='true' final='false' static='false' />
 				      <method name='getCount' return='int' visibility='public' abstract='false' final='false' static='false' />
 				      <method name='setCount' return='void' visibility='public' abstract='false' final='false' static='false'>
 				        <parameter name='value' type='int' />
@@ -361,6 +361,14 @@ namespace generatortests
 				    </interface>
 				    <interface name='StandaloneGrandchild' visibility='public' abstract='true' deprecated='not deprecated'>
 				      <implements name='com.example.StandaloneChild' name-generic-aware='com.example.StandaloneChild' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='CountContract' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='true' final='false' static='false' />
+				    </interface>
+				    <interface name='MixedChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <implements name='com.example.CountContract' name-generic-aware='com.example.CountContract' />
 				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
 				    </interface>
 				  </package>
@@ -383,7 +391,7 @@ namespace generatortests
 			Assert.Contains ("__this.ReadCount ()", leafSource);
 			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", leafSource);
 			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", leafSource);
-			Assert.Contains ("\tint Com.Example.IParent.ReadCount ()", leafSource);
+			Assert.Contains ("\tint Com.Example.IZParent.ReadCount ()", leafSource);
 
 			var setterPlatform = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android36.0\")]";
 			Assert.Contains ($"{platform}\n\tnew virtual int Count", leafSource);
@@ -400,6 +408,10 @@ namespace generatortests
 			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", grandchildSource);
 			Assert.Contains ($"{platform}\n\t[Register (\"getCount\", \"()I\"", grandchildSource);
 			Assert.Contains ("IStandaloneChild.GetCount ()", grandchildSource);
+
+			var mixedSource = GenerateType ("IMixedChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", mixedSource);
+			Assert.Contains ("ICountContract.GetCount ()", mixedSource);
 		}
 
 		[TestMethodAttribute]
