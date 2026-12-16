@@ -76,6 +76,9 @@
       <MauiVersionBand Condition=" '$(MauiVersionBand)' == '' ">$(DotNetSdkManifestsFolder)</MauiVersionBand>
       <_MauiWorkloadRoot>$(BuildOutputDirectory)lib</_MauiWorkloadRoot>
       <_MauiWorkloadRoot Condition=" Exists('$(BuildOutputDirectory)workload/sdk-manifests') ">$(BuildOutputDirectory)workload</_MauiWorkloadRoot>
+      <_MauiManifestRoot>$(_MauiWorkloadRoot)/sdk-manifests/$(_LocalSdkFeatureBand)/microsoft.net.sdk.maui</_MauiManifestRoot>
+      <_MauiManifestSourceDirectory>$(_TempDirectory)\microsoft.net.sdk.maui.manifest-$(MauiVersionBand)\$(MauiVersion)\data</_MauiManifestSourceDirectory>
+      <_MauiManifestSourceDirectory Condition=" '$(MauiUseLocalPacks)' == 'true' ">$(_TempDirectory)\data</_MauiManifestSourceDirectory>
       <_MauiAndroidManifestFolder>$(_MauiWorkloadRoot)/sdk-manifests/$(_LocalSdkFeatureBand)/microsoft.net.sdk.android/$(AndroidPackVersionLong)/</_MauiAndroidManifestFolder>
     </PropertyGroup>
     <MakeDir Directories="$(_TempDirectory)" />
@@ -99,18 +102,20 @@
         DestinationFolder="$(_TempDirectory)"
     />
     <Error
-        Condition=" '$(MauiUseLocalPacks)' == 'true' and !Exists('$(_TempDirectory)\data\WorkloadManifest.json') "
-        Text="The local .NET MAUI manifest package '@(_WLManifestPack)' does not contain data\WorkloadManifest.json." />
+        Condition=" !Exists('$(_MauiManifestSourceDirectory)\WorkloadManifest.json') "
+        Text="The .NET MAUI manifest package did not provide '$(_MauiManifestSourceDirectory)\WorkloadManifest.json'." />
 
     <!-- Copy WorkloadManifest.* files-->
     <ItemGroup>
-      <_WLManifest Condition=" '$(MauiUseLocalPacks)' != 'true' " Include="$(_TempDirectory)\microsoft.net.sdk.maui.manifest-$(MauiVersionBand)\$(MauiVersion)\data\WorkloadManifest.*" />
-      <_WLManifest Condition=" '$(MauiUseLocalPacks)' == 'true' " Include="$(_TempDirectory)\data\*" />
+      <_WLManifest Condition=" '$(MauiUseLocalPacks)' != 'true' " Include="$(_MauiManifestSourceDirectory)\WorkloadManifest.*" />
+      <_WLManifest Condition=" '$(MauiUseLocalPacks)' == 'true' " Include="$(_MauiManifestSourceDirectory)\*" />
     </ItemGroup>
     <!-- Copy manifest to diagnostics folder if specified -->
     <Copy Condition=" '$(MauiManifestDiagnosticsPath)' != '' " SourceFiles="@(_WLManifest)" DestinationFolder="$(MauiManifestDiagnosticsPath)" />
-    <Copy SourceFiles="@(_WLManifest)" DestinationFolder="$(_MauiWorkloadRoot)/sdk-manifests/$(_LocalSdkFeatureBand)/microsoft.net.sdk.maui/$(MauiVersion)/" />
-    <Touch Files="@(_WLManifest->'$(_MauiWorkloadRoot)/sdk-manifests/$(_LocalSdkFeatureBand)/microsoft.net.sdk.maui/$(MauiVersion)/%(Filename)%(Extension)')" />
+    <!-- The SDK prefers versioned manifests to a root manifest and selects the highest version. -->
+    <RemoveDir Directories="$(_MauiManifestRoot)" />
+    <Copy SourceFiles="@(_WLManifest)" DestinationFolder="$(_MauiManifestRoot)/$(MauiVersion)/" />
+    <Touch Files="@(_WLManifest->'$(_MauiManifestRoot)/$(MauiVersion)/%(Filename)%(Extension)')" />
     <MSBuild Projects="$(XamarinAndroidSourcePath)build-tools/create-packs/Microsoft.Android.Sdk.proj"
         Targets="InstallWorkloadPacks"
         Properties="_WorkloadPackRoot=$(_MauiWorkloadRoot);_LocalAndroidManifestFolder=$(_MauiAndroidManifestFolder);_WorkloadToInstall=$(MauiWorkloadToInstall);MauiUseLocalPacks=$(MauiUseLocalPacks);MauiPackagePath=$(MauiPackagePath);MauiSourcePath=$(MauiSourcePath)" />

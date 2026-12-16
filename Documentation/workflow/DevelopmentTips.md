@@ -513,6 +513,8 @@ Find the `Microsoft.NET.Sdk.Maui.Manifest-<feature-band>` package on the
 [nightly feed][maui-feed] or NuGet.org. Pass `-p:MauiVersionBand=FEATURE_BAND`
 if the manifest uses a different feature band. Use `dotnet-local.sh` or
 `dotnet-local.cmd` to build MAUI apps against the installed local workload.
+Re-running `InstallMaui` replaces the MAUI manifest for the selected
+configuration and SDK feature band, including when installing an older version.
 
 Note that this will not provision the `maui-ios`, `maui-maccatalyst`,
 or `maui-windows` parts of .NET MAUI. Simply specify a single
