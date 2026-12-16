@@ -14,16 +14,19 @@ namespace generator.SourceWriters
 		readonly MethodCallback setter_callback;
 		readonly CodeGenerationOptions opt;
 
-		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt)
+		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt, string explicitInterfaceImplementation = null, string forwardGetter = null)
 		{
 			this.opt = opt;
 
 			Name = property.AdjustedName;
 			PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property));
 
-			IsPublic = true;
-			if (GenBase.RequiresNewForJavaObject (Name, null, opt))
-				IsShadow = true;
+			ExplicitInterfaceImplementation = explicitInterfaceImplementation;
+			if (string.IsNullOrEmpty (explicitInterfaceImplementation)) {
+				IsPublic = true;
+				if (GenBase.RequiresNewForJavaObject (Name, null, opt))
+					IsShadow = true;
+			}
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);
 			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
@@ -32,7 +35,8 @@ namespace generator.SourceWriters
 
 			if (property.Getter != null) {
 				HasGet = true;
-				getter_callback = new MethodCallback (iface, property.Getter, opt, property.AdjustedName, false, iface.FullName + "Invoker");
+				if (forwardGetter is null)
+					getter_callback = new MethodCallback (iface, property.Getter, opt, property.AdjustedName, false, iface.FullName + "Invoker");
 			}
 
 			if (property.Setter != null) {
@@ -41,7 +45,10 @@ namespace generator.SourceWriters
 			}
 
 			if (HasGet) {
-				SourceWriterExtensions.AddMethodBody (GetBody, property.Getter, opt, $"_members_{property.Getter.DeclaringType.JavaFullNameId}");
+				if (forwardGetter is not null)
+					GetBody.Add ($"return {forwardGetter};");
+				else
+					SourceWriterExtensions.AddMethodBody (GetBody, property.Getter, opt, $"_members_{property.Getter.DeclaringType.JavaFullNameId}");
 			}
 			if (HasSet) {
 				var pname = property.Setter.Parameters [0].Name;

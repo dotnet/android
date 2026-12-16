@@ -54,12 +54,14 @@ namespace generator.SourceWriters
 
 		void AddMemberInvokers (InterfaceGen iface, HashSet<string> members, HashSet<string> skipInvokers, CodeGenerationOptions opt)
 		{
-			AddPropertyInvokers (iface, iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, opt);
+			var propertyInvokers = new Dictionary<string, (int Index, Property Property)> (StringComparer.Ordinal);
+			var explicitPropertyInvokers = new HashSet<string> (StringComparer.Ordinal);
+			AddPropertyInvokers (iface, iface, iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, opt);
 			AddMethodInvokers (iface, iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod), members, skipInvokers, opt);
 			AddCharSequenceEnumerators (iface);
 
 			foreach (var i in iface.GetAllDerivedInterfaces ()) {
-				AddPropertyInvokers (iface, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, opt);
+				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, opt);
 				AddMethodInvokers (iface, i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !iface.IsCovariantMethod (m) && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))), members, skipInvokers, opt);
 				AddCharSequenceEnumerators (i);
 			}
@@ -73,15 +75,36 @@ namespace generator.SourceWriters
 			}
 		}
 
-		void AddPropertyInvokers (InterfaceGen iface, IEnumerable<Property> properties, HashSet<string> members, CodeGenerationOptions opt)
+		void AddPropertyInvokers (InterfaceGen iface, InterfaceGen propertyIface, IEnumerable<Property> properties, HashSet<string> members, Dictionary<string, (int Index, Property Property)> propertyInvokers, HashSet<string> explicitPropertyInvokers, CodeGenerationOptions opt)
 		{
 			foreach (var prop in properties) {
-				if (members.Contains (prop.Name))
+				if (members.Add (prop.Name)) {
+					propertyInvokers.Add (prop.Name, (Properties.Count, prop));
+					Properties.Add (new InterfaceInvokerProperty (iface, prop, opt));
+					continue;
+				}
+
+				if (!propertyInvokers.TryGetValue (prop.Name, out var existing))
 					continue;
 
-				members.Add (prop.Name);
+				if (opt.GetTypeReferenceName (existing.Property) != opt.GetTypeReferenceName (prop)) {
+					if (propertyIface.RawVisibility == "public") {
+						var explicitName = $"{opt.GetOutputName (propertyIface.FullName)}.{prop.AdjustedName}";
+						if (explicitPropertyInvokers.Add (explicitName))
+							Properties.Add (new InterfaceInvokerProperty (iface, prop, opt, opt.GetOutputName (propertyIface.FullName), existing.Property.AdjustedName));
+					}
+					continue;
+				}
 
-				Properties.Add (new InterfaceInvokerProperty (iface, prop, opt));
+				if (existing.Property.Setter is not null || prop.Setter is null)
+					continue;
+
+				var merged = new Property (existing.Property.Name) {
+					Getter = existing.Property.Getter,
+					Setter = prop.Setter,
+				};
+				propertyInvokers [prop.Name] = (existing.Index, merged);
+				Properties [existing.Index] = new InterfaceInvokerProperty (iface, merged, opt);
 			}
 		}
 		
