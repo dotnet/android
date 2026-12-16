@@ -54,6 +54,24 @@ namespace Android.Runtime {
 			}
 		}
 
+		internal JniObjectReference GetArraySnapshot ()
+		{
+			// SAFETY: List.toArray() returns an owned local reference to an Object[].
+			return unsafe (list_members.InstanceMethods.InvokeAbstractObjectMethod ("toArray.()[Ljava/lang/Object;", this, null));
+		}
+
+		internal int GetCopyCount (Array array, int array_index, string arrayIndexName)
+		{
+			if (array == null)
+				throw new ArgumentNullException (nameof (array));
+			if (array_index < 0)
+				throw new ArgumentOutOfRangeException (arrayIndexName);
+			int count = Count;
+			if (array.Length - array_index < count)
+				throw new ArgumentException (nameof (array));
+			return count;
+		}
+
 		//
 		// Exception audit:
 		//
@@ -316,21 +334,27 @@ namespace Android.Runtime {
 
 		public void CopyTo (Array array, int array_index)
 		{
-			if (array == null)
-				throw new ArgumentNullException ("array");
-			if (array_index < 0)
-				throw new ArgumentOutOfRangeException ("array_index");
-			if (array.Length < array_index + Count)
-				throw new ArgumentException ("array");
+			int count = GetCopyCount (array, array_index, nameof (array_index));
+			if (count == 0)
+				return;
 
-			unsafe {
-				// SAFETY: java.util.List.get.(I)Ljava/lang/Object; matches this peer's JNI ABI. Result locals transfer to conversion.
-				var converter = new JavaConvert.ArrayElementConverter (array);
-				int c = Count;
-				for (int i = 0; i < c; i++) {
-					var obj = InternalGetReference (i);
-					array.SetValue (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef), array_index + i);
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - array_index < count)
+						throw new ArgumentException (nameof (array));
 				}
+
+				var converter = new JavaConvert.ArrayElementConverter (array);
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					// SAFETY: Both paths return an owned local, transferred to conversion.
+					var value = unsafe (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef));
+					array.SetValue (value, array_index + i);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
 			}
 		}
 
@@ -774,10 +798,27 @@ namespace Android.Runtime {
 		
 		public virtual Java.Lang.Object [] ToArray (Java.Lang.Object [] array)
 		{
-			if (array.Length < Count)
-				array = new Java.Lang.Object [Count];
-			CopyTo (array, 0);
-			return array;
+			int arrayLength = array.Length;
+			if (Count == 0)
+				return array;
+
+			var snapshot = GetArraySnapshot ();
+			try {
+				int count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+				if (arrayLength < count)
+					array = new Java.Lang.Object [count];
+
+				var converter = new JavaConvert.ArrayElementConverter (array);
+				for (int i = 0; i < count; i++) {
+					var obj = JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i);
+					// SAFETY: the snapshot owns the array local; the converter takes ownership of each element local.
+					var value = unsafe (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef));
+					array.SetValue (value, i);
+				}
+				return array;
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 		
 		public virtual Java.Lang.Object [] ToArray ()
@@ -1023,15 +1064,27 @@ namespace Android.Runtime {
 
 		public void CopyTo (T[] array, int array_index)
 		{
-			if (array == null)
-				throw new ArgumentNullException ("array");
-			if (array_index < 0)
-				throw new ArgumentOutOfRangeException ("array_index");
-			if (array.Length < array_index + Count)
-				throw new ArgumentException ("array");
+			int count = GetCopyCount (array, array_index, nameof (array_index));
+			if (count == 0)
+				return;
 
-			for (int i = 0; i < Count; i++)
-				array [array_index + i] = this [i]!;
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - array_index < count)
+						throw new ArgumentException (nameof (array));
+				}
+
+				// Java lists can contain null elements even when T is a non-nullable reference type.
+				T?[] destination = array;
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					destination [array_index + i] = FromLocalJniHandle (obj.Handle);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator ()
@@ -1211,15 +1264,25 @@ namespace Android.Runtime {
 				return;
 			}
 
-			if (array == null)
-				throw new ArgumentNullException (nameof (array));
-			if (index < 0)
-				throw new ArgumentOutOfRangeException (nameof (index));
-			if (array.Length < index + Count)
-				throw new ArgumentException (nameof (array));
+			int count = GetCopyCount (array, index, nameof (index));
+			if (count == 0)
+				return;
 
-			for (int i = 0; i < Count; i++)
-				array.SetValue (this [i], index + i);
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - index < count)
+						throw new ArgumentException (nameof (array));
+				}
+
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					array.SetValue (FromLocalJniHandle (obj.Handle), index + i);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 		
 		/// <safety>
