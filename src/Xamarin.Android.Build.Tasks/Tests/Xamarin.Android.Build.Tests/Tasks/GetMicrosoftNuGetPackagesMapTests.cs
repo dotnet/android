@@ -45,11 +45,20 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		public async Task CachedTodayFile ()
+		[DataRow (false)]
+		[DataRow (true)]
+		public async Task CachedTodayFile (bool relativeCacheDirectory)
 		{
 			// If a file already exists for today, it should be used and nothing new should be downloaded
 			var engine = new MockBuildEngine (Console.Out, []);
 			var temp_cache_dir = Path.Combine (Path.GetTempPath (), Guid.NewGuid ().ToString ());
+			if (relativeCacheDirectory) {
+				var workingDirectory = Directory.GetCurrentDirectory ();
+				var root = Path.GetPathRoot (workingDirectory) ?? throw new InvalidOperationException ("Missing working directory root.");
+				// Keep the cache deeper than the working directory so combining its relative path twice cannot resolve to the same file.
+				temp_cache_dir = Path.Combine (temp_cache_dir, Path.GetRelativePath (root, workingDirectory));
+				temp_cache_dir = Path.GetRelativePath (workingDirectory, temp_cache_dir);
+			}
 			var today = DateTime.Today;
 			var today_file = Path.Combine (temp_cache_dir, GetFileName (today));
 			var yesterday_file = Path.Combine (temp_cache_dir, GetFileName (today.AddDays (-1)));

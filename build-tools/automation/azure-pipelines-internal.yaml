@@ -801,7 +801,6 @@ extends:
             testFilter: $(ExcludedNightlyTestCategories)
             testRunTitle: MSBuildDeviceIntegration On Device - macOS
             sliceTests: true
-            retryFailedTests: 1
 
         - template: /build-tools/automation/yaml-templates/upload-results.yaml@self
           parameters:
