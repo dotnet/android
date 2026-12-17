@@ -24,11 +24,15 @@ const string RES = "499b84ac-1321-427f-aa17-267ca6975798";
 const int MaxErrorLength = 2000;
 const int MaxStackLines = 10;
 const int MaxEvidenceLength = 500;
+const int MaxDownloadErrorLines = 10;
 const int UnknownAttempt = 0;
 const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
 const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
 const string DownloadUrl = @"https?://(?:(?:services|downloads|plugins)\.gradle\.org\b|[^\s'""<>]+/(?:distributions/gradle-[^/\s'""<>]+\.zip\b|maven(?:2|/v1)\b))";
-const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
+const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|no such host is known|remote name could not be resolved|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|httpclient\.timeout|(?:operation has been|operation) timed out|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
+const string MavenDownloadError = @"\bcannot download (?:maven artifact|pom file for maven artifact)\b";
+const string GradleWrapperDownload = @"\bdownloading(?: from)?\s+https?://(?:services|downloads)\.gradle\.org/distributions/gradle-[^/\s'""<>]+\.zip\b";
+const string ExceptionChainLine = @"^(?:exception in thread\b|caused by:|[\w.$]*(?:exception|error)\b|at\s+\S+|\.\.\.\s+\d+\s+more\b)";
 const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
 const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
@@ -752,22 +756,71 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 {
 	string? request = null;
 	int requestIndent = 0;
+	int requestLines = 0;
+	bool mavenBlock = false;
+	bool wrapperDownload = false;
 	foreach (var rawLine in text.Split ('\n')) {
 		var line = Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").TrimEnd ();
 		var content = line.TrimStart ();
 		var indent = line.Length - content.Length;
+
+		if (mavenBlock) {
+			if (request is string mavenRequest &&
+					content.StartsWith ("- ", StringComparison.Ordinal) &&
+					requestLines < MaxDownloadErrorLines) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (mavenRequest, content);
+				continue;
+			}
+			request = null;
+			mavenBlock = false;
+			requestLines = 0;
+		}
+
+		if (wrapperDownload && request is string wrapperRequest) {
+			if (requestLines < MaxDownloadErrorLines &&
+					Regex.IsMatch (content, ExceptionChainLine, RegexOptions.IgnoreCase)) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (wrapperRequest, content);
+				continue;
+			}
+			request = null;
+			wrapperDownload = false;
+			requestLines = 0;
+		} else if (request is string gradleRequest) {
+			if (indent > requestIndent &&
+					requestLines < MaxDownloadErrorLines &&
+					content.StartsWith ('>')) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (gradleRequest, content);
+				continue;
+			}
+			request = null;
+			requestLines = 0;
+		}
+
+		if (Regex.IsMatch (content, MavenDownloadError, RegexOptions.IgnoreCase)) {
+			request = content;
+			requestIndent = indent;
+			requestLines = 0;
+			mavenBlock = true;
+			continue;
+		}
+
 		var url = Regex.Match (content, DownloadUrl, RegexOptions.IgnoreCase);
-		if (url.Success && Regex.IsMatch (content [..url.Index], @"\b(?:could not (?:get(?: resource)?|head|download)|downloading(?: from)?|xa4236)\b", RegexOptions.IgnoreCase)) {
+		if (url.Success && Regex.IsMatch (content [..url.Index], @"\b(?:could not (?:get(?: resource)?|head|download)|downloading(?: from)?)\b", RegexOptions.IgnoreCase)) {
 			if (Regex.IsMatch (content [(url.Index + url.Length)..], DownloadTransportError, RegexOptions.IgnoreCase))
 				return (content, content);
-			// Gradle prints causes as more deeply indented '>' lines below a failed request.
-			request = Regex.IsMatch (content [..url.Index], @"^\s*>\s*could not\b", RegexOptions.IgnoreCase) ? content : null;
-			requestIndent = indent;
-		} else if (request is not null && indent > requestIndent && content.StartsWith ('>')) {
-			if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
-				return (request, content);
-		} else {
-			request = null;
+			if (Regex.IsMatch (content [..url.Index], @"^\s*>\s*could not\b", RegexOptions.IgnoreCase)) {
+				request = content;
+				requestIndent = indent;
+			} else if (Regex.IsMatch (content, GradleWrapperDownload, RegexOptions.IgnoreCase)) {
+				request = content;
+				wrapperDownload = true;
+			}
 		}
 	}
 	return null;
