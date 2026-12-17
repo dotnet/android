@@ -44,6 +44,7 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	/// </summary>
 	public string? ResultsFile { get; set; }
 	public bool Daemon { get; set; } = true;
+	public bool ResolveDependencies { get; set; } = true;
 
 	public void Cancel () => cancellation.Cancel ();
 
@@ -62,6 +63,8 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			start.Environment ["JAVA_HOME"] = TaskEnvironment.GetAbsolutePath (JavaSdkDirectory);
 		}
 		string output = Path.TrimEndingDirectorySeparator (TaskEnvironment.GetAbsolutePath (OutputPath).GetCanonicalForm ().Value);
+		string dependencyManifest = Path.Combine (output, "net-android-gradle.dependencies.json");
+		File.Delete (TaskEnvironment.GetAbsolutePath (dependencyManifest));
 		var arguments = new List<string> {
 			GradleTask, "--project-cache-dir", Path.Combine (output, ".gradle"),
 			"--console=plain", Daemon ? "--daemon" : "--no-daemon",
@@ -73,6 +76,9 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidCompileSdk", CompileSdk);
 			AddProperty ("netAndroidMinSdk", MinSdk);
 			AddProperty ("netAndroidSyntheticModule", SyntheticModule);
+			AddProperty ("netAndroidAssembleTask", GradleTask);
+			AddProperty ("netAndroidResolveDependencies", ResolveDependencies ? "true" : "false");
+			AddProperty ("netAndroidDependencyManifest", dependencyManifest);
 		}
 		string wrapper = TaskEnvironment.GetAbsolutePath (WrapperPath);
 		if (OperatingSystem.IsWindows ()) {

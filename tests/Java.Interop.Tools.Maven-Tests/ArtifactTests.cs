@@ -23,6 +23,16 @@ public class ArtifactTests
 	}
 
 	[TestMethod]
+	public void TryParse_ValidWithClassifier ()
+	{
+		const string value = "com.example:library:1.0:extra";
+		Assert.IsTrue (Artifact.TryParse (value, out var artifact));
+		Assert.AreEqual ("extra", artifact?.Classifier);
+		Assert.AreEqual (value, artifact?.VersionedArtifactString);
+		Assert.AreEqual (value, artifact?.ToString ());
+	}
+
+	[TestMethod]
 	[DataRow ("com.google.guava:guava:31.1-jre", "com.google.guava", "guava", "31.1-jre")]
 	public void Parse_Valid (string value, string groupId, string artifactId, string version)
 	{
@@ -36,7 +46,7 @@ public class ArtifactTests
 	[DataRow ("")]
 	[DataRow ("foo")]
 	[DataRow ("foo:bar")]
-	[DataRow ("a:b:c:d")]
+	[DataRow ("a:b:c:")]
 	[DataRow ("::")]
 	[DataRow ("a::1")]
 	[DataRow (":b:1")]

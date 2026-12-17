@@ -53,6 +53,9 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.LastBuildOutput.Any (line => line.Contains ("AaptRulesInR8Configuration=") && line.Contains ("aapt_rules.txt")),
 				"The initial R8 configuration should contain the merged AAPT2 rules.");
 
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Unchanged build should succeed.");
+			builder.Output.AssertTargetIsSkipped ("_CompileToDalvik");
+
 			javaSource = "public class Extra { public static final int Value = 1; }";
 			proj.Touch ("Extra.java");
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Incremental build should succeed.");

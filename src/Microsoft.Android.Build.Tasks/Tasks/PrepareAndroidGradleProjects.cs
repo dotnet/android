@@ -182,6 +182,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				CompileSdk={CompileSdk}
 				MinSdk={MinSdk}
 				Configuration={project.GetMetadata ("Configuration")}
+				ResolveDependencies={project.GetMetadata ("ResolveDependencies")}
 				ModuleName={project.GetMetadata ("ModuleName")}
 				ProjectDirectory={directory}
 				AssembleTask={project.GetMetadata ("_AndroidGradleAssembleTask")}
