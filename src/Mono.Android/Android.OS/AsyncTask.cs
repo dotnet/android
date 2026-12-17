@@ -51,6 +51,7 @@ namespace Android.OS {
 						JNIEnv.StartCreateInstance (GetType (), "()V"),
 						JniHandleOwnership.TransferLocalRef);
 				JNIEnv.FinishCreateInstance (Handle, "()V");
+				GC.KeepAlive (this);
 				return;
 			}
 
@@ -60,6 +61,7 @@ namespace Android.OS {
 					JNIEnv.StartCreateInstance (class_ref, id_ctor),
 					JniHandleOwnership.TransferLocalRef);
 			JNIEnv.FinishCreateInstance (Handle, class_ref, id_ctor);
+			GC.KeepAlive (this);
 		}
 
 		protected override Java.Lang.Object? DoInBackground (params Java.Lang.Object[]? native_parms)

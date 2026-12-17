@@ -34,6 +34,7 @@ namespace Android.Widget {
 						JNIEnv.StartCreateInstance (GetType (), "()V"),
 						JniHandleOwnership.TransferLocalRef);
 				JNIEnv.FinishCreateInstance (Handle, "()V");
+				GC.KeepAlive (this);
 				return;
 			}
 
@@ -43,6 +44,7 @@ namespace Android.Widget {
 					JNIEnv.StartCreateInstance (class_ref, id_ctor),
 					JniHandleOwnership.TransferLocalRef);
 			JNIEnv.FinishCreateInstance (Handle, class_ref, id_ctor);
+			GC.KeepAlive (this);
 		}
 
 		public override Java.Lang.Object? GetItem (int position)
