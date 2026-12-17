@@ -131,6 +131,25 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void SkipsNamesOfInheritedInterfaceFields ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<interface name='Parent' visibility='public'>
+						<field name='COUNT_OR_NULL' type='int' value='1' visibility='public' static='true' final='true' />
+					</interface>
+					<interface name='Child' visibility='public'>
+						<implements name='example.Parent' name-generic-aware='example.Parent' />
+						<method name='count' return='java.util.OptionalInt' visibility='public' static='true' />
+					</interface>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("CountOrNull ()", output);
+		}
+
+		[TestMethod]
 		public void DoesNotExposeInaccessibleTypes ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
