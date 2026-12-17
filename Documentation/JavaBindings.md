@@ -177,12 +177,14 @@ back to `Java.Lang.Object?`. A direct `Optional<InputStream>` still returns
 Reference-type `?` annotations are emitted when nullable reference types are
 enabled.
 
-These members are generated for library bindings and the Android platform
-bindings. They require at least Android API 24 and keep any higher API-level
-requirement, removal, or deprecation of the original method. Interface
-instance methods get extension methods. Properties are unchanged. An
-override uses the inherited wrapper, and no wrapper is added when its name
-conflicts with an existing member.
+Library bindings get these members when they reference the Optional types in
+`Mono.Android`. The Android platform bindings are unchanged. The new members
+require at least Android API 24 and keep any higher API-level requirement,
+removal, or deprecation of the original method. Public interfaces get
+extension methods for instance methods. If the element type is not publicly
+accessible, the wrapper returns `Java.Lang.Object?`. Properties are unchanged.
+An override uses the inherited wrapper, and no wrapper is added when its
+name conflicts with an existing member.
 
 For `name()` above, the generated method with nullable reference types enabled
 is:

@@ -20,9 +20,12 @@ namespace generator.SourceWriters
 			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
 			!type.ContainsName (method.AdjustedName + "OrNull") &&
 			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
-			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
+			// Leave the public API of the binding that defines Optional unchanged.
+			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase { IsGeneratable: false } optional &&
+			method.RetVal.FullName == optional.FullName;
 
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
+			JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
 			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, InterfaceExtensionsClass.GetName (iface, declaringTypeName)));
 
 		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool? isShadow = null, string? callTarget = null)
@@ -93,9 +96,9 @@ namespace generator.SourceWriters
 		}
 
 		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection = false) => element switch {
-			InterfaceGen iface => iface.IsValid && iface.RawVisibility == "public" && !iface.IsConstSugar (opt),
+			InterfaceGen iface => iface.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (iface) && !iface.IsConstSugar (opt),
 			ClassGen { IsKotlinInlineClass: true } => false,
-			GenBase gen => gen.IsValid && gen.RawVisibility == "public",
+			GenBase gen => gen.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (gen),
 			GenericSymbol generic => CanMarshalElement (generic.Gen, opt, insideCollection) && generic.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection)),
 			ArraySymbol array => CanMarshalArrayElement (array.ElementSymbol, opt, insideCollection),
 			CollectionSymbol collection => collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection: true)),

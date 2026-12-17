@@ -42,7 +42,7 @@ namespace generator.SourceWriters
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && AsyncEnumerableMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, iface.FullName, ownerType: iface));
-				if (JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
 					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, iface.FullName));
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
