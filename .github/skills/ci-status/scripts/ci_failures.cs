@@ -27,6 +27,10 @@ const int MaxEvidenceLength = 500;
 const int UnknownAttempt = 0;
 const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
 const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
+const string GradleDownloadContext = @"\b(?:services|downloads|plugins)\.gradle\.org\b|/distributions/gradle-[^/\s]+\.zip\b|\borg\.gradle\.wrapper\.|/maven(?:2|/v1)(?:/|\b)|\bcould not resolve all (?:files|artifacts|dependencies) for configuration\b";
+const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
+const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
+const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
 
 string? buildId = null;
@@ -158,7 +162,10 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 	if (type == "Task" && NeedsTaskLog (messages)) {
 		var (available, logText) = TaskLog (record);
 		if (available) {
-			foreach (var line in SignificantLogLines (logText))
+			var logMessages = SignificantLogLines (logText);
+			if (ClassifyGradleDownload (logText) is not null)
+				logMessages.AddRange (DownloadEvidence (Lines (logText)));
+			foreach (var line in logMessages)
 				messages.Add (line);
 		}
 	}
@@ -223,6 +230,8 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 	if (!logAvailable)
 		return false;
 	var logMessages = SignificantLogLines (logText);
+	if (ClassifyGradleDownload (logText) is not null)
+		logMessages.AddRange (DownloadEvidence (Lines (logText)));
 	if (logMessages.Any (message => !IsGenericRunnerMessage (message)))
 		return false;
 
@@ -298,7 +307,7 @@ void AnalyzeFailedTests ()
 			name = Str (result ["automatedTestName"]);
 		}
 		name = name.TrimEnd ();
-		var identity = (name, storage, NormalizeVolatile (FirstLine (Str (result ["errorMessage"]))));
+		var identity = (name, storage, TestErrorSignature (result));
 		if (!failedByIdentity.TryGetValue (identity, out var list))
 			failedByIdentity [identity] = list = [];
 		list.Add (result);
@@ -319,9 +328,12 @@ void AnalyzeFailedTests ()
 			.Cast<JsonNode> ()
 			.ToList ();
 		var configRows = new Dictionary<string, List<(string completed, string outcome, bool autoRetry, int attempt, int order)>> (StringComparer.Ordinal);
-		var fullError = Trunc (Str (rows [0] ["errorMessage"]).Replace ("\r", "").Trim (), MaxErrorLength);
+		var rawError = Str (rows [0] ["errorMessage"]);
+		var rawStack = Str (rows [0] ["stackTrace"]);
+		var errorDetails = rawError + "\n" + rawStack;
+		var fullError = Trunc (rawError.Replace ("\r", "").Trim (), MaxErrorLength);
 		var error = FirstLine (fullError);
-		var stack = string.Join ("\n", Lines (Str (rows [0] ["stackTrace"])).Take (MaxStackLines));
+		var stack = string.Join ("\n", Lines (rawStack).Take (MaxStackLines));
 		int observationOrder = 0;
 
 		foreach (var run in candidates) {
@@ -331,7 +343,7 @@ void AnalyzeFailedTests ()
 				.Where (row => row is not null && Str (row ["automatedTestName"]).TrimEnd () == testName &&
 					Str (row ["automatedTestStorage"]) == storage &&
 					(Str (row ["outcome"]) != "Failed" ||
-						NormalizeVolatile (FirstLine (Str (row ["errorMessage"]))) == errorSignature))
+						TestErrorSignature (row) == errorSignature))
 				.Cast<JsonNode> ()
 				.OrderBy (row => Str (row ["completedDate"]), StringComparer.Ordinal)
 				.ToList ();
@@ -377,9 +389,10 @@ void AnalyzeFailedTests ()
 			.Distinct ()
 			.Count () > 1);
 		var xref = FindXref (testName, prFiles);
-		var classification = storage.Length == 0 || errorSignature.Length == 0
+		var downloadFailure = ClassifyGradleDownload (errorDetails);
+		var classification = downloadFailure ?? (storage.Length == 0 || errorSignature.Length == 0
 			? new Classification ("unknown", 0.45, "The test assembly or root error is unavailable; retry evidence cannot be matched reliably.")
-			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable);
+			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable));
 		var evidence = new List<string> ();
 		if (retryPassed)
 			evidence.Add ("The same test changed from Failed to Passed on retry.");
@@ -396,7 +409,9 @@ void AnalyzeFailedTests ()
 		if (xref.Count > 0)
 			evidence.Add ($"PR file overlap: {string.Join (", ", xref.Take (5))}");
 		if (!prDiffAvailable)
-			evidence.Add ("PR diff was unavailable; classification fails closed.");
+			evidence.Add ("PR diff was unavailable.");
+		if (downloadFailure is not null)
+			evidence.AddRange (DownloadEvidence (Lines (errorDetails)));
 		if (fullError.Length > 0)
 			evidence.Add (Trunc (Regex.Replace (fullError, @"\s+", " "), MaxEvidenceLength));
 		else
@@ -720,6 +735,8 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 		return new Classification ("transient-infrastructure", 0.96, "The hosted agent exhausted local disk space.");
 	if (Regex.IsMatch (lower, @"device offline|adb.+broken pipe|can't find service: package|cannot connect to daemon"))
 		return new Classification ("transient-infrastructure", 0.90, "The emulator/ADB transport failed without product assertion evidence.");
+	if (ClassifyGradleDownload (text) is Classification downloadFailure)
+		return downloadFailure;
 	if (Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)"))
 		return new Classification ("transient-infrastructure", 0.90, "An external service or network path returned a transient transport/server failure.");
 	if (lower.Contains ("nu1301") && Regex.IsMatch (lower, @"service index|timed out|timeout|429|5\d\d"))
@@ -731,6 +748,29 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 
 	return new Classification ("unknown", 0.45, "The available task/job message is generic or lacks corroborating root-cause evidence.");
 }
+
+Classification? ClassifyGradleDownload (string text)
+	=> Regex.IsMatch (text, GradleDownloadContext, RegexOptions.IgnoreCase) &&
+		Regex.IsMatch (text, DownloadTransportError, RegexOptions.IgnoreCase)
+		? new Classification ("transient-infrastructure", 0.90, "Gradle could not fetch its distribution or a Maven dependency because of a transport or server failure.")
+		: null;
+
+string TestErrorSignature (JsonNode result)
+{
+	var error = Str (result ["errorMessage"]);
+	var signature = NormalizeVolatile (FirstLine (error));
+	var details = error + "\n" + Str (result ["stackTrace"]);
+	if (ClassifyGradleDownload (details) is null)
+		return signature;
+	var transport = Lines (details).FirstOrDefault (line => Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase)) ?? "";
+	return $"{signature} [Gradle download transport failure: {NormalizeVolatile (transport)}]";
+}
+
+IEnumerable<string> DownloadEvidence (IEnumerable<string> lines)
+	=> lines.Where (line => Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase)).Take (1)
+		.Concat (lines.Where (line => Regex.IsMatch (line, GradleDownloadContext, RegexOptions.IgnoreCase)).Take (1))
+		.Select (line => Trunc (line.Trim (), MaxEvidenceLength))
+		.Distinct (StringComparer.Ordinal);
 
 Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterRetry, bool changedFileOverlap, bool diffAvailable)
 {
@@ -744,12 +784,10 @@ Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPas
 		return new Classification ("likely-pr-regression", 0.90, "The test fails across multiple configurations and the PR changes the implicated component.");
 	if (!diffAvailable)
 		return new Classification ("unknown", 0.45, "The PR diff was unavailable, so absence of overlap cannot be used as flake evidence.");
-	if (failedConfigs >= 1 && passedConfigs >= 1 && !changedFileOverlap)
+	if (failedConfigs >= 1 && passedConfigs >= 1)
 		return new Classification ("unknown", 0.55,
 			"Sibling configurations pass, but a configuration-specific regression is still possible; require an exact tracker or retry/history evidence.");
-	if (failedConfigs >= 1 && changedFileOverlap)
-		return new Classification ("likely-pr-regression", 0.68, "The failing test overlaps the PR diff, but broader reproduction evidence is still missing.");
-	return new Classification ("unknown", 0.45, "The isolated test assertion has no retry, history, or direct PR-causality evidence.");
+	return new Classification ("unknown", 0.45, "An isolated failure or test-file overlap does not establish a regression.");
 }
 
 RetryPlan BuildRetryPlan (List<Failure> allFailures)
@@ -939,7 +977,8 @@ List<string> SignificantLogLines (string log)
 {
 	if (log.Length == 0)
 		return [];
-	var pattern = new Regex (@"(?i)##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|timed out|timeout|" + CrashPattern);
+	var pattern = new Regex (@"(?i)##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|timed out|timeout|" +
+		CrashPattern + "|" + DownloadTransportError);
 	return Lines (log)
 		.Where (line => pattern.IsMatch (line))
 		.Where (line => !Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase))
@@ -999,6 +1038,8 @@ List<string> CompactEvidence (List<string> messages, Classification classificati
 	}
 	if (classification.Category == "timeout-or-crash")
 		return [Trunc (FirstRootLine (messages), 500)];
+	if (classification.Category == "transient-infrastructure" && classification == ClassifyGradleDownload (text))
+		return DownloadEvidence (messages.SelectMany (Lines)).ToList ();
 	return messages.Select (message => Trunc (FirstLine (message), 500)).Distinct (StringComparer.Ordinal).Take (4).ToList ();
 }
 
@@ -1206,7 +1247,7 @@ string [] Lines (string value)
 
 JsonNode? AzJson (string url)
 {
-	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, stdout, stderr) = AzGet (url);
 	if (code != 0) {
 		Console.Error.WriteLine ($"az error {url}\n{Trunc (stderr, 500)}");
 		fetchErrors.Add ($"Azure request failed: {url}");
@@ -1240,19 +1281,65 @@ JsonArray AzPagedArray (string baseUrl)
 
 (bool available, string text) AzText (string url)
 {
-	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, text, stderr) = AzGet (url);
 	if (code != 0) {
 		Console.Error.WriteLine ($"az log error {url}\n{Trunc (stderr, 300)}");
+		fetchErrors.Add ($"Azure task log could not be loaded: {url}");
 		return (false, "");
 	}
-	if (stdout.Length >= 2 && stdout [0] == '"' && stdout [^1] == '"') {
+	if (text.Length >= 2 && text [0] == '"' && text [^1] == '"') {
 		try {
-			return (true, JsonNode.Parse (stdout)?.GetValue<string> () ?? "");
+			return (true, JsonNode.Parse (text)?.GetValue<string> () ?? "");
 		} catch (JsonException) {
-			return (true, stdout);
+			return (true, text);
 		}
 	}
-	return (true, stdout);
+	return (true, text);
+}
+
+(int code, string stdout, string stderr) AzGet (string url)
+{
+	var path = Path.GetTempFileName ();
+	try {
+		(int code, string stdout, string stderr) Get ()
+		{
+			var result = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "--output-file", path);
+			if (result.code == 0) {
+				try {
+					return (0, File.ReadAllText (path, Encoding.UTF8), result.stderr);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					var error = $"Could not read Azure response file: {e.Message}";
+					fetchErrors.Add (error);
+					return (-1, "", error);
+				}
+			}
+			return result;
+		}
+
+		var result = Get ();
+		foreach (var delay in new [] { 250, 500 }) {
+			if (!FailedOnCacheLock (result))
+				return result;
+			Thread.Sleep (delay);
+			result = Get ();
+		}
+		if (FailedOnCacheLock (result) && !fetchErrors.Contains (AzureCacheError)) {
+			Console.Error.WriteLine (AzureCacheError);
+			fetchErrors.Add (AzureCacheError);
+		}
+		return result;
+	} finally {
+		try {
+			File.Delete (path);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			var error = $"Could not delete temporary Azure response file '{path}': {e.Message}";
+			Console.Error.WriteLine (error);
+			fetchErrors.Add (error);
+		}
+	}
+
+	static bool FailedOnCacheLock ((int code, string stdout, string stderr) result)
+		=> result.code != 0 && Regex.IsMatch (result.stderr, AzureCacheLockPattern, RegexOptions.IgnoreCase);
 }
 
 static (int code, string stdout, string stderr) Run (string file, params string [] cliArgs)

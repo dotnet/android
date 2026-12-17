@@ -44,7 +44,7 @@ Use `likely-pr-regression` at high confidence when at least one applies:
 - The exact test fails in two or more independent configurations, never passes in a sibling/retry, and the PR changes the implicated component.
 - A previously passing lane now fails with a deterministic assertion whose test/product path directly overlaps the PR diff.
 
-Branch/file-name overlap alone is only a lead. Without deterministic failure evidence it is not enough for high confidence.
+Branch/file-name overlap alone is only a lead. Keep an isolated failed test `unknown` when the only link is a changed test file, even if sibling configurations also pass.
 
 ### Known flaky test
 
@@ -64,6 +64,7 @@ Strong infrastructure signatures include:
 - `We stopped hearing from agent`, remote-provider cancellation/deprovisioning, or process-startup failure before repo code runs.
 - Hosted-agent disk exhaustion, checkout/submodule transport failure, or task download/upload failure.
 - `adb: device offline`, broken pipe, emulator service unavailability, or other transport failure without a product assertion.
+- A Gradle distribution download or Gradle/Maven dependency request accompanied by a concrete transport or server error, such as `No route to host`, `Read timed out`, or HTTP `429`/`5xx`. A generic dependency-resolution error, HTTP `401`/`403`/`404`, missing Android SDK platform, or `zip END header not found` alone does not establish a transient download failure.
 
 Generic network failures inside a test that intentionally exercises networking are not automatically infrastructure; use the test semantics and tracker history.
 
