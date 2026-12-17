@@ -914,7 +914,10 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 			app.AndroidResources.Add (fragmentLayout);
 			var layoutWithoutViews = app.LayoutMain;
 
+			// A pipe in a Unix directory must not split the linker's assembly paths.
 			var path = Path.Combine ("temp", TestName);
+			if (!OperatingSystem.IsWindows ())
+				path = Path.Combine (path, "with|pipe");
 			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
 			using var fragmentLibBuilder = CreateDllBuilder (Path.Combine (path, fragmentLib.ProjectName));
 			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));

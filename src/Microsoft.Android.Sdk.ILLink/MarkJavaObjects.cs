@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Mono.Cecil;
 using Mono.Linker;
@@ -21,16 +22,19 @@ namespace MonoDroid.Tuner {
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (androidCustomViewMapFile);
 
 			if (customViewMap.Count > 0 && context.TryGetCustomData ("AndroidCustomViewAssemblies", out string assemblies)) {
+				if (!context.TryGetCustomData ("AndroidCustomViewAssemblyLengths", out string assemblyLengths))
+					throw new InvalidOperationException ("Missing custom view assembly path lengths.");
 				using var resolver = new DefaultAssemblyResolver ();
 				var searchDirectories = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
 				if (context.TryGetCustomData ("AndroidCustomViewProbeAssemblies", out string probeAssemblies)) {
-					foreach (var probePath in probeAssemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries))
+					if (!context.TryGetCustomData ("AndroidCustomViewProbeAssemblyLengths", out string probeLengths))
+						throw new InvalidOperationException ("Missing custom view probe assembly path lengths.");
+					foreach (var probePath in GetPaths (probeAssemblies, probeLengths))
 						AddSearchDirectory (System.IO.Path.GetDirectoryName (probePath));
 				}
 
-				foreach (var path in assemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries)) {
+				foreach (var path in GetPaths (assemblies, assemblyLengths)) {
 					// Resolving an assembly through ILLink can keep it in partial trim mode.
-					AddSearchDirectory (System.IO.Path.GetDirectoryName (path));
 					using var candidate = AssemblyDefinition.ReadAssembly (path, new ReaderParameters {
 						AssemblyResolver = resolver,
 					});
@@ -56,6 +60,29 @@ namespace MonoDroid.Tuner {
 
 			markContext.RegisterMarkAssemblyAction (assembly => ProcessAssembly (assembly, customViewMap));
 			markContext.RegisterMarkTypeAction (type => ProcessType (type));
+		}
+
+		static IEnumerable<string> GetPaths (string paths, string lengths)
+		{
+			if (lengths.Length == 0) {
+				if (paths.Length != 0)
+					throw new FormatException ("Custom view assembly paths have no lengths.");
+				yield break;
+			}
+
+			var offset = 0;
+			var sizes = lengths.Split ('|');
+			for (var i = 0; i < sizes.Length; i++) {
+				if (i > 0 && (offset == paths.Length || paths [offset++] != '|'))
+					throw new FormatException ("Invalid custom view assembly path separator.");
+				if (!int.TryParse (sizes [i], NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
+					length == 0 || length > paths.Length - offset)
+					throw new FormatException ("Invalid custom view assembly path length.");
+				yield return paths.Substring (offset, length);
+				offset += length;
+			}
+			if (offset != paths.Length)
+				throw new FormatException ("Custom view assembly paths and lengths do not match.");
 		}
 
 		static IEnumerable<TypeDefinition> GetTypes (IEnumerable<TypeDefinition> types)
