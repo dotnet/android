@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -892,6 +893,25 @@ namespace MonoDroid.Generation
 			return set;
 		}
 
+		internal IEnumerable<InterfaceGen> GetEmittedBaseInterfaces (CodeGenerationOptions opt)
+		{
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+			var queue = new Queue<GenBase> ();
+			queue.Enqueue (this);
+			while (queue.Count > 0) {
+				var cur = queue.Dequeue ();
+				foreach (var isym in cur.Interfaces) {
+					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
+					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || igen.RawVisibility != "public")
+						continue;
+					if (visited.Add (igen.FullName)) {
+						yield return igen;
+						queue.Enqueue (igen);
+					}
+				}
+			}
+		}
+
 		public IEnumerable<Method> GetAllMethods () =>
 			Methods.Concat (Properties.Select (p => p.Getter)).Concat (Properties.Select (p => p.Setter)).Where (m => m != null);
 
@@ -1226,7 +1246,7 @@ namespace MonoDroid.Generation
 			string doNotTransfer = "JniHandleOwnership.DoNotTransfer";
 
 			return new string []{
-				string.Format (format,
+				string.Format (CultureInfo.InvariantCulture, format,
 					       "var",
 					       opt.GetSafeIdentifier (var_name),
 					       opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),

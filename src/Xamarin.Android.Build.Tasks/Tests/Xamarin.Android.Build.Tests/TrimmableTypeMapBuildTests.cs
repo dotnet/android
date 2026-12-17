@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -468,9 +469,17 @@ namespace Xamarin.Android.Build.Tests {
 					}
 
 					[Activity (
+						Exported = true,
 						CanDisplayOnRemoteDevices = true,
 						EnableOnBackInvokedCallback = true,
 						RequireContentUriPermissionFromCaller = RequiredContentUriPermission.Read)]
+					[IntentFilter (
+						new [] { Intent.ActionView },
+						Categories = new [] { Intent.CategoryDefault, Intent.CategoryBrowsable },
+						DataSchemes = new [] { "https" },
+						DataHosts = new [] { "example.com" },
+						AutoVerify = true,
+						RoundIcon = "@drawable/assembly_round")]
 					[Property ("activity.property", Resource = "@string/activity_property")]
 					public class ParityActivity : Activity {}
 
@@ -592,6 +601,9 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.AreEqual ("true", (string) activity.Attribute (android + "canDisplayOnRemoteDevices"));
 			Assert.AreEqual ("true", (string) activity.Attribute (android + "enableOnBackInvokedCallback"));
 			Assert.AreEqual ("read", (string) activity.Attribute (android + "requireContentUriPermissionFromCaller"));
+			var intentFilter = activity.Elements ("intent-filter").Single ();
+			Assert.AreEqual ("true", (string) intentFilter.Attribute (android + "autoVerify"));
+			Assert.AreEqual ("@drawable/assembly_round", (string) intentFilter.Attribute (android + "roundIcon"));
 			Assert.AreEqual ("@string/activity_property", (string) activity.Element ("property").Attribute (android + "resource"));
 
 			var provider = application.Elements ("provider").Single (element => ((string) element.Attribute (android + "name")).EndsWith (".ParityProvider", StringComparison.Ordinal));
@@ -3035,7 +3047,7 @@ namespace Xamarin.Android.Build.Tests {
 				var maxMappingIndex = File.ReadLines (manifestFile)
 					.Select (line => Regex.Match (line, @"\bmi:(\d+)\b"))
 					.Where (match => match.Success)
-					.Select (match => int.Parse (match.Groups [1].Value))
+					.Select (match => int.Parse (match.Groups [1].Value, CultureInfo.InvariantCulture))
 					.Max ();
 
 				Assert.IsGreaterThan ((long) maxMappingIndex, (long) runtimeDataCount,

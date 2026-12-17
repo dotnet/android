@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -118,8 +119,8 @@ namespace generator.SourceWriters
 
 					// The event calls the setter, so an error-level setter makes the event obsolete too.
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, setter,
-						string.Format ("__v => {0} = __v", prop.Name),
-						string.Format ("__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = __v", prop.Name),
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
 					if (tw.Events.Count > eventCount)
 						refs.Add (setter);
 				} else {
@@ -128,14 +129,14 @@ namespace generator.SourceWriters
 					Method removeMethod = null;
 
 					if (method.Name.StartsWith ("Set", StringComparison.Ordinal))
-						remove = string.Format ("__v => {0} (null)", method.Name);
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (null)", method.Name);
 					else if (method.Name.StartsWith ("Add", StringComparison.Ordinal) &&
 						 (rm = "Remove" + method.Name.Substring ("Add".Length)) != null &&
 						 method.Parameters.Count > 0 &&
 						 (removeMethod = methods.FirstOrDefault (m => !m.IsStatic && m.Name == rm && m.Parameters.Count == 1 && m.Parameters [0].Type == method.Parameters [0].Type)) != null)
-						remove = string.Format ("__v => {0} (__v)", rm);
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (__v)", rm);
 					else
-						remove = string.Format ("__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
 							iface.FullName, method.Name);
 
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, method.Name,

@@ -54,7 +54,9 @@ archive - artifact of the given CI build (preferred method).
 Or they can be obtained from local build using
 the `build-tools/scripts/UpdateApkSizeReference.ps1` script
 or the `build-tools/scripts/UpdateApkSizeReference.sh` script
-if you are on MacOS or *nix.
+if you are on macOS or Unix. Run the script from the repository root
+after building the Release workload. The scripts use the Release
+workload and copy reference files only if the test command succeeds.
 
 The thresholds for these checks are set
 in `src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/BuildTest2.cs`

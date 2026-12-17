@@ -3,6 +3,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Linq;
 using System.IO;
 using Microsoft.Build.Framework;
@@ -46,12 +47,12 @@ namespace Xamarin.Android.Tasks
 				cmd.AppendSwitch ("-J--enable-native-access=ALL-UNNAMED");
 			}
 
-			cmd.AppendFileNameIfNotNull (string.Format ("@{0}", TemporarySourceListFile));
+			cmd.AppendFileNameIfNotNull (string.Format (CultureInfo.InvariantCulture, "@{0}", TemporarySourceListFile));
 
 			if (int.TryParse (JavacSourceVersion, out int sourceVersion) &&
 					int.TryParse (JavacTargetVersion, out int targetVersion) &&
 					JavacSupportsRelease ()) {
-				cmd.AppendSwitchIfNotNull ("--release ", Math.Max (sourceVersion, targetVersion).ToString ());
+				cmd.AppendSwitchIfNotNull ("--release ", Math.Max (sourceVersion, targetVersion).ToString (CultureInfo.InvariantCulture));
 			} else {
 				cmd.AppendSwitchIfNotNull ("-target ", JavacTargetVersion);
 				cmd.AppendSwitchIfNotNull ("-source ", JavacSourceVersion);

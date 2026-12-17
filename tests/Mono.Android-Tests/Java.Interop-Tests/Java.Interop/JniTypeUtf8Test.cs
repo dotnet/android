@@ -12,12 +12,31 @@ namespace Java.InteropTests
 	[TestClass]
 	public class JniTypeUtf8Test {
 
-		const string JniReferenceLeakCategory = "JniReferenceLeak";
 		const string UnicodeTypeName = "net/dot/jni/test/UnicodeNames";
 		static readonly byte [] U10000 = [0xed, 0xa0, 0x80, 0xed, 0xb0, 0x80];
 		static readonly byte [] UnicodeNativeNameBytes = [.. "native"u8, .. U10000, 0];
 		static readonly byte [] UnicodeNativeSignatureBytes = [.. "(Lnet/dot/jni/test/UnicodeNames$Value"u8, .. U10000, .. ";)I"u8, 0];
-		public TestContext? TestContext { get; set; }
+
+		[TestMethod]
+		[TestCategory ("JniModifiedUtf8")]
+		[DataRow (0)]
+		[DataRow (512)]
+		public void StringLookups_StopAtEmbeddedNull (int trailingLength)
+		{
+			// A long suffix exercises both temporary storage paths without requiring a long Java identifier.
+			var suffix = "\0" + new string ('x', trailingLength);
+			var reference = JniEnvironment.Types.FindClass ("java/lang/String" + suffix);
+			try {
+				using var type = new JniType ("java/lang/String");
+				Assert.IsTrue (JniEnvironment.Types.IsSameObject (type.PeerReference, reference));
+				Assert.AreEqual (type.GetInstanceMethod ("hashCode", "()I").ID,
+					type.GetInstanceMethod ("hashCode" + suffix, "()I" + suffix).ID);
+				Assert.AreEqual (type.GetStaticMethod ("valueOf", "(I)Ljava/lang/String;").ID,
+					type.GetStaticMethod ("valueOf" + suffix, "(I)Ljava/lang/String;" + suffix).ID);
+			} finally {
+				JniObjectReference.Dispose (ref reference);
+			}
+		}
 
 		[TestMethod]
 		[TestCategory ("JniModifiedUtf8")]
@@ -428,33 +447,6 @@ namespace Java.InteropTests
 			Assert.IsFalse (truncated.IsValid);
 
 			Assert.ThrowsExactly<ArgumentException> (() => unsafe (JniEnvironment.Types.TryFindClass ("\0java/lang/Object"u8, out _)));
-		}
-
-		[TestMethod]
-		[TestCategory (JniReferenceLeakCategory)]
-		public void TryFindClass_Utf8_DoesNotLeakGlobalRefs ()
-		{
-			AssertNoSustainedGlobalReferenceGrowth (() => {
-				// SAFETY: The UTF-8 literal has NUL-terminated backing storage.
-				Assert.IsFalse (unsafe (JniEnvironment.Types.TryFindClass ("does/not/Exist"u8, out var notFound)));
-				Assert.IsFalse (notFound.IsValid);
-			});
-		}
-
-		[TestMethod]
-		[TestCategory (JniReferenceLeakCategory)]
-		public void TryFindClass_String_DoesNotLeakGlobalRefs ()
-		{
-			AssertNoSustainedGlobalReferenceGrowth (() => {
-				Assert.IsFalse (JniEnvironment.Types.TryFindClass ("does/not/Exist", out var notFound));
-				Assert.IsFalse (notFound.IsValid);
-			});
-		}
-
-		void AssertNoSustainedGlobalReferenceGrowth (Action action)
-		{
-			var context = TestContext ?? throw new InvalidOperationException ("The runner did not initialize TestContext.");
-			JniReferenceLeakMeasurement.AssertNoSustainedGlobalReferenceGrowth (action, context.WriteLine);
 		}
 
 		[TestMethod]

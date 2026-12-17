@@ -226,6 +226,8 @@
         href: messages/xa0141.md
       - name: XA0142
         href: messages/xa0142.md
+      - name: XA0143
+        href: messages/xa0143.md
       - name: XA0144
         href: messages/xa0144.md
       - name: XA0145
@@ -296,6 +298,8 @@
         href: messages/xa1051.md
       - name: XA1052
         href: messages/xa1052.md
+      - name: XA1053
+        href: messages/xa1053.md
     - name: "XA2xxx: Linker"
       items:
       - name: "XA2xxx: Linker"
@@ -320,6 +324,8 @@
       items:
       - name: "XA4xxx: Code generation"
         href: "messages/index.md#xa4xxx-code-generation"
+      - name: XA4211
+        href: messages/xa4211.md
       - name: XA4214
         href: messages/xa4214.md
       - name: XA4215
@@ -444,6 +450,8 @@
         href: messages/xa5205.md
       - name: XA5207
         href: messages/xa5207.md
+      - name: XA5213
+        href: messages/xa5213.md
       - name: XA5300
         href: messages/xa5300.md
       - name: XA5301

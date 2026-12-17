@@ -16,7 +16,7 @@ _ResolveAssemblies MSBuild target.
   <PropertyGroup Condition=" '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' ">
     <!-- Rebuilding references with inner-build properties invalidates their compile-input caches. -->
     <BuildProjectReferences>false</BuildProjectReferences>
-    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);_AndroidForceRidOutputPath</_GlobalPropertiesToRemoveFromProjectReferences>
+    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);_AndroidForceRidOutputPath;_AndroidInnerBuildRid;_AndroidInnerRuntimeIdentifier</_GlobalPropertiesToRemoveFromProjectReferences>
     <OutputPath Condition=" '$(_OuterOutputPath)' != '' ">$(_OuterOutputPath)</OutputPath>
     <OutDir     Condition=" '$(_OuterOutputPath)' != '' ">$(_OuterOutputPath)</OutDir>
     <PublishDir>$(OutputPath)</PublishDir>
@@ -224,7 +224,7 @@ _ResolveAssemblies MSBuild target.
       Condition=" '$(DesignTimeBuild)' != 'true' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(AndroidIncludeDebugSymbols)' != 'true' and '$(AndroidEnableAssemblyCompression)' == 'true' ">
     <!-- Use a separate resolve-only instance: publish replaces copy-local inputs with ILLink outputs. -->
     <MSBuild Projects="$(MSBuildProjectFullPath)"
-        Properties="RuntimeIdentifier=%(_RIDs.Identity);$(_AdditionalProperties);_AndroidResolveCompressionInputsOnly=true;_GenerateResourceDesignerAssemblyOutput=$(_GenerateResourceDesignerAssemblyOutput)"
+        Properties="_AndroidInnerBuildRid=true;_AndroidInnerRuntimeIdentifier=%(_RIDs.Identity);$(_AdditionalProperties);_AndroidResolveCompressionInputsOnly=true;_GenerateResourceDesignerAssemblyOutput=$(_GenerateResourceDesignerAssemblyOutput)"
         Targets="_AndroidResolveAssemblyCompressionInputsForRuntimeIdentifier">
       <Output TaskParameter="TargetOutputs" ItemName="_AndroidUntrimmedAssemblyCompressionInput" />
     </MSBuild>
@@ -248,9 +248,9 @@ _ResolveAssemblies MSBuild target.
     <PropertyGroup>
       <_AdditionalProperties>
         _ComputeFilesToPublishForRuntimeIdentifiers=true
-        ;SelfContained=true
         ;DesignTimeBuild=$(DesignTimeBuild)
         ;_AndroidForceRidOutputPath=true
+        ;_AndroidInnerBuildRid=true
         ;ResolveAssemblyReferencesFindRelatedSatellites=false
         ;SkipCompilerExecution=true
         ;_OuterIntermediateAssembly=@(IntermediateAssembly)
@@ -264,7 +264,7 @@ _ResolveAssemblies MSBuild target.
       <_AndroidBuildRuntimeIdentifiersInParallel Condition=" '$(_AndroidBuildRuntimeIdentifiersInParallel)' == '' ">true</_AndroidBuildRuntimeIdentifiersInParallel>
     </PropertyGroup>
     <ItemGroup>
-      <_ProjectToBuild Include="$(MSBuildProjectFile)" AdditionalProperties="RuntimeIdentifier=%(_RIDs.Identity)" />
+      <_ProjectToBuild Include="$(MSBuildProjectFile)" AdditionalProperties="_AndroidInnerRuntimeIdentifier=%(_RIDs.Identity)" />
     </ItemGroup>
 
     <MSBuild

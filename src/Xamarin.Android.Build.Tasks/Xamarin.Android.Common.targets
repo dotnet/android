@@ -1439,8 +1439,14 @@ because xbuild doesn't support framework reference assemblies.
   <Touch Files="$(_AndroidStampDirectory)_ConvertCustomView.stamp" AlwaysCreate="True" />
 </Target>
 
+<PropertyGroup>
+  <!-- When publishing without a build, read the manifest from the previous build. -->
+  <_AndroidReadManifestDependsOn Condition=" '$(NoBuild)' != 'true' ">_GenerateJavaStubs;_ManifestMerger</_AndroidReadManifestDependsOn>
+</PropertyGroup>
+
 <Target Name="_ReadAndroidManifest"
-    DependsOnTargets="_GenerateJavaStubs;_ManifestMerger">
+    Condition=" '$(NoBuild)' != 'true' or Exists('$(IntermediateOutputPath)android\AndroidManifest.xml') "
+    DependsOnTargets="$(_AndroidReadManifestDependsOn)">
   <ReadAndroidManifest
       ReferenceAssemblyPaths="@(_AndroidApiInfoDirectories)"
       ManifestFile="$(IntermediateOutputPath)android\AndroidManifest.xml"
@@ -2610,7 +2616,15 @@ because xbuild doesn't support framework reference assemblies.
       <Signed>false</Signed>
       <Abi>%(_BuildTargetAbis.Identity)</Abi>
     </ApplicationArtifact>
-    <ApplicationArtifact Condition="Exists('$(ApkFileSigned)')" Include="$(ApkFileSigned)">
+    <ApplicationArtifact
+        Condition=" '$(AndroidPackageFormat)' != 'aab' And Exists('$(ApkFileSigned)') "
+        Include="$(ApkFileSigned)">
+      <PackageFormat>apk</PackageFormat>
+      <Signed>true</Signed>
+    </ApplicationArtifact>
+    <ApplicationArtifact
+        Condition=" '$(AndroidPackageFormat)' == 'aab' And $(_AndroidAdditionalPackageFormats.Contains('apk')) And Exists('$(ApkFileSigned)') "
+        Include="$(ApkFileSigned)">
       <PackageFormat>apk</PackageFormat>
       <Signed>true</Signed>
     </ApplicationArtifact>
@@ -2641,9 +2655,23 @@ because xbuild doesn't support framework reference assemblies.
   </ItemGroup>
 </Target>
 
+<PropertyGroup>
+  <_AndroidGetApplicationArtifactsDependsOn Condition=" '$(NoBuild)' != 'true' ">Build</_AndroidGetApplicationArtifactsDependsOn>
+  <_AndroidGetApplicationArtifactsDependsOn Condition=" '$(NoBuild)' == 'true' ">_AndroidCollectExistingApplicationArtifacts</_AndroidGetApplicationArtifactsDependsOn>
+</PropertyGroup>
+
+<Target Name="_AndroidCollectExistingApplicationArtifacts"
+    Condition=" '$(AndroidApplication)' == 'true' "
+    DependsOnTargets="_ResolveMonoAndroidSdks;_DefineBuildTargetAbis;_CollectApplicationArtifacts">
+  <AndroidError Code="XA1053"
+      ResourceName="XA1053"
+      FormatArguments="$([MSBuild]::Escape('$(OutDir)'))"
+      Condition=" '@(ApplicationArtifact->Count())' == '0' " />
+</Target>
+
 <Target Name="GetApplicationArtifacts"
     DependsOnTargets="
-      Build;
+      $(_AndroidGetApplicationArtifactsDependsOn);
       $(GetApplicationArtifactsDependsOn)"
     Returns="@(ApplicationArtifact)" />
 

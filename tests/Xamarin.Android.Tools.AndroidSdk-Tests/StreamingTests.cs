@@ -19,6 +19,7 @@ namespace Xamarin.Android.Tools.Tests;
 public class StreamingTests
 {
 	string directory = "";
+	DirectoryInfo? pipeDirectory;
 	TextWriter previousError = Console.Error;
 	StringWriter error = new ();
 
@@ -37,6 +38,7 @@ public class StreamingTests
 	{
 		Console.SetError (previousError);
 		error.Dispose ();
+		pipeDirectory?.Delete (recursive: true);
 		Directory.Delete (directory, recursive: true);
 	}
 
@@ -97,6 +99,7 @@ public class StreamingTests
 		INSTRUMENTATION_STATUS: test=Tests.One
 		INSTRUMENTATION_STATUS: class=Tests
 		INSTRUMENTATION_STATUS: outcome=passed
+		INSTRUMENTATION_STATUS: duration-ms=1500.25
 		INSTRUMENTATION_STATUS_CODE: 0
 		INSTRUMENTATION_STATUS: event=start
 		INSTRUMENTATION_STATUS: test=Tests.Two
@@ -117,6 +120,7 @@ public class StreamingTests
 			INSTRUMENTATION_STATUS: test=Tests.Two
 			INSTRUMENTATION_STATUS: class=Tests
 			INSTRUMENTATION_STATUS: outcome=passed
+			INSTRUMENTATION_STATUS: duration-ms=1e14
 			INSTRUMENTATION_STATUS_CODE: 0
 			INSTRUMENTATION_RESULT: passed=2
 			INSTRUMENTATION_RESULT: failed=0
@@ -140,6 +144,7 @@ public class StreamingTests
 			var preceding = results.Single (e => e.Attribute ("testName")?.Value == "Tests.One");
 			var last = results.Single (e => e.Attribute ("testName")?.Value == "Tests.Two");
 			Assert.AreEqual ("Passed", preceding.Attribute ("outcome")?.Value);
+			Assert.AreEqual (TimeSpan.FromMilliseconds (1500.25), TimeSpan.Parse (preceding.Attribute ("duration")?.Value ?? ""));
 			Assert.AreEqual (crash ? "Failed" : "Passed", last.Attribute ("outcome")?.Value);
 			if (crash) {
 				var message = last.Element (ns + "Output")?.Element (ns + "ErrorInfo")?.Element (ns + "Message")?.Value;
@@ -266,7 +271,9 @@ public class StreamingTests
 			</TestRun>
 			""", failPull: failPull, omitPullOutput: omitPullOutput);
 		Assert.AreNotEqual (0, exitCode, output);
-		var localTrxPath = File.ReadAllText (Path.Combine (directory, "pulled-path"));
+		var pulledPath = Path.Combine (directory, "pulled-path");
+		Assert.IsTrue (File.Exists (pulledPath), output);
+		var localTrxPath = File.ReadAllText (pulledPath);
 		Assert.IsFalse (File.Exists (localTrxPath));
 		if (failPull || omitPullOutput) {
 			Assert.Contains ("Failed to pull TRX file", output);
@@ -304,6 +311,12 @@ public class StreamingTests
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 		};
+		if (OperatingSystem.IsMacOS ()) {
+			// Keep the test socket under macOS's path limit even when TMPDIR is long.
+			pipeDirectory ??= Directory.CreateDirectory ($"/tmp/xa-{Guid.NewGuid ():N}",
+				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			psi.Environment ["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipeDirectory.FullName;
+		}
 		if (deviceTrx != null) {
 			psi.Environment ["TMPDIR"] = directory;
 			psi.Environment ["PULLED_TRX_PATH"] = Path.Combine (directory, "pulled-path");

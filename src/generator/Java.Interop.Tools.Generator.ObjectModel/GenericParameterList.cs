@@ -7,10 +7,12 @@ namespace MonoDroid.Generation {
 
 	public class GenericParameterList {
 
-		public static string[] Parse (string type_params)
+		public static string[] Parse (string type_params, bool preserveVariance = false)
 		{
-			type_params = type_params.Replace ("? extends ", String.Empty);
-			type_params = type_params.Replace ("? super ", String.Empty);
+			if (!preserveVariance) {
+				type_params = type_params.Replace ("? extends ", String.Empty);
+				type_params = type_params.Replace ("? super ", String.Empty);
+			}
 			int depth = 0;
 			StringBuilder sb = new StringBuilder ();
 			List<string> parms = new List<string> ();

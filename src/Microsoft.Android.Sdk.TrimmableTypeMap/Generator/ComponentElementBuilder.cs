@@ -118,16 +118,16 @@ static class ComponentElementBuilder
 
 	internal static void AddLauncherIntentFilter (XElement activity)
 	{
+		// A launcher activity must be exported, even when it already declares its own launcher intent filter.
+		if (activity.Attribute (AndroidNs + "exported") is null) {
+			activity.Add (new XAttribute (AndroidNs + "exported", "true"));
+		}
+
 		// Check if there's already a launcher intent filter
 		if (activity.Elements ("intent-filter").Any (f =>
 			f.Elements ("action").Any (a => (string?)a.Attribute (AttName) == "android.intent.action.MAIN") &&
 			f.Elements ("category").Any (c => (string?)c.Attribute (AttName) == "android.intent.category.LAUNCHER"))) {
 			return;
-		}
-
-		// Add android:exported="true" if not already present
-		if (activity.Attribute (AndroidNs + "exported") is null) {
-			activity.Add (new XAttribute (AndroidNs + "exported", "true"));
 		}
 
 		var filter = new XElement ("intent-filter",
@@ -149,19 +149,27 @@ static class ComponentElementBuilder
 		}
 
 		// Map IntentFilter properties to XML attributes
+		if (intentFilter.Properties.TryGetValue ("AutoVerify", out var autoVerify) && autoVerify is bool autoVerifyBool) {
+			filter.SetAttributeValue (AndroidNs + "autoVerify", autoVerifyBool ? "true" : "false");
+		}
 		if (intentFilter.Properties.TryGetValue ("Label", out var label) && label is string labelStr) {
 			filter.SetAttributeValue (AndroidNs + "label", labelStr);
 		}
 		if (intentFilter.Properties.TryGetValue ("Icon", out var icon) && icon is string iconStr) {
 			filter.SetAttributeValue (AndroidNs + "icon", iconStr);
 		}
+		if (intentFilter.Properties.TryGetValue ("RoundIcon", out var roundIcon) && roundIcon is string roundIconStr) {
+			filter.SetAttributeValue (AndroidNs + "roundIcon", roundIconStr);
+		}
 		if (intentFilter.Properties.TryGetValue ("Priority", out var priority) && priority is int priorityInt) {
 			filter.SetAttributeValue (AndroidNs + "priority", priorityInt.ToString (CultureInfo.InvariantCulture));
 		}
 
 		// Data elements
-		AddIntentFilterDataElement (filter, intentFilter);
-		AddIntentFilterDataElements (filter, intentFilter);
+		var ports = GetIntentFilterPorts (intentFilter);
+		bool hasHost = HasIntentFilterHost (intentFilter);
+		AddIntentFilterDataElement (filter, intentFilter, ports, hasHost);
+		AddIntentFilterDataElements (filter, intentFilter, ports, hasHost);
 
 		return filter;
 	}
@@ -180,16 +188,50 @@ static class ComponentElementBuilder
 		("DataPathAdvancedPattern", "DataPathAdvancedPatterns", "pathAdvancedPattern"),
 	];
 
-	internal static void AddIntentFilterDataElement (XElement filter, IntentFilterInfo intentFilter)
+	// Android only reads android:port from the same <data> element as android:host
+	// (ParsedIntentInfoUtils.parseData), so ports are emitted on every host element.
+	static List<string> GetIntentFilterPorts (IntentFilterInfo intentFilter)
+	{
+		var ports = new List<string> ();
+		if (intentFilter.Properties.TryGetValue ("DataPort", out var port) && port is string portString && !portString.IsNullOrEmpty ()) {
+			ports.Add (portString);
+		}
+		if (intentFilter.Properties.TryGetValue ("DataPorts", out var portValues) && portValues is IReadOnlyList<string> portList) {
+			ports.AddRange (portList.Where (p => !p.IsNullOrEmpty ()));
+		}
+		return ports;
+	}
+
+	static bool HasIntentFilterHost (IntentFilterInfo intentFilter) =>
+		(intentFilter.Properties.TryGetValue ("DataHost", out var host) && host is string hostString && !hostString.IsNullOrEmpty ()) ||
+		(intentFilter.Properties.TryGetValue ("DataHosts", out var hosts) && hosts is IReadOnlyList<string> hostList && hostList.Any (h => !h.IsNullOrEmpty ()));
+
+	static void AddIntentFilterDataElement (XElement filter, string attributeName, string value, IReadOnlyList<string> ports, bool hasHost)
+	{
+		if (attributeName == "port" && hasHost) {
+			return;
+		}
+		if (attributeName != "host" || ports.Count == 0) {
+			filter.Add (new XElement ("data", new XAttribute (AndroidNs + attributeName, value)));
+			return;
+		}
+		foreach (var port in ports) {
+			filter.Add (new XElement ("data",
+				new XAttribute (AndroidNs + "host", value),
+				new XAttribute (AndroidNs + "port", port)));
+		}
+	}
+
+	static void AddIntentFilterDataElement (XElement filter, IntentFilterInfo intentFilter, IReadOnlyList<string> ports, bool hasHost)
 	{
 		foreach (var (propertyName, _, attributeName) in IntentFilterDataProperties) {
 			if (intentFilter.Properties.TryGetValue (propertyName, out var value) && value is string item && !string.IsNullOrEmpty (item)) {
-				filter.Add (new XElement ("data", new XAttribute (AndroidNs + attributeName, item)));
+				AddIntentFilterDataElement (filter, attributeName, item, ports, hasHost);
 			}
 		}
 	}
 
-	internal static void AddIntentFilterDataElements (XElement filter, IntentFilterInfo intentFilter)
+	static void AddIntentFilterDataElements (XElement filter, IntentFilterInfo intentFilter, IReadOnlyList<string> ports, bool hasHost)
 	{
 		foreach (var (_, propertyName, attributeName) in IntentFilterDataProperties) {
 			if (!intentFilter.Properties.TryGetValue (propertyName, out var value) || value is not IReadOnlyList<string> values) {
@@ -198,7 +240,7 @@ static class ComponentElementBuilder
 
 			foreach (var item in values) {
 				if (!string.IsNullOrEmpty (item)) {
-					filter.Add (new XElement ("data", new XAttribute (AndroidNs + attributeName, item)));
+					AddIntentFilterDataElement (filter, attributeName, item, ports, hasHost);
 				}
 			}
 		}
