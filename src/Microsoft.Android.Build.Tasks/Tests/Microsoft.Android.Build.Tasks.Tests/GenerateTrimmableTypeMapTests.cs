@@ -1126,6 +1126,7 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.HasCount (3, invalidExportDiags);
 				Assert.IsTrue (invalidExportDiags.All (d => d.Kind == ConstructorDiagnosticKind.InvalidSuperArgumentsString));
 				Assert.Contains ("super (((com.peerlib.Widget) null));", jcwSources ["SameDisplayNameOverloadPeer.java"]);
+				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["CallvirtCapturedParamPeer.java"]);
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -2025,6 +2026,34 @@ namespace Xamarin.Android.Build.Tests {
 			sdnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			sameDisplayNamePeer.Methods.Add (sdnpCtor);
 			uMod.Types.Add (sameDisplayNamePeer);
+
+			// Field initializer invoking `callvirt` on a captured `<p>P` parameter (`string? name = c.PackageName;`) preserves `<p>P` mapping.
+			var callvirtPeer = AddPeerType ("CallvirtCapturedParamPeer");
+			var cvCapturedField = new Mono.Cecil.FieldDefinition ("<p>P", Mono.Cecil.FieldAttributes.Private, uMod.TypeSystem.String);
+			var cvLenField = new Mono.Cecil.FieldDefinition ("nameLen", Mono.Cecil.FieldAttributes.Private, uMod.TypeSystem.Int32);
+			callvirtPeer.Fields.Add (cvCapturedField);
+			callvirtPeer.Fields.Add (cvLenField);
+			var getHashCodeMethod = typeof (object).GetMethod (nameof (object.GetHashCode), Type.EmptyTypes);
+			Assert.IsNotNull (getHashCodeMethod);
+			var uObjectGetHashCode = uMod.ImportReference (getHashCodeMethod);
+			var cvCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			cvCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, cvCapturedField));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, cvCapturedField));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Callvirt, uObjectGetHashCode));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, cvLenField));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, cvCapturedField));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			cvCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			callvirtPeer.Methods.Add (cvCtor);
 
 			userAsm.Write (userPath);
 		}

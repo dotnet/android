@@ -284,6 +284,18 @@ public class DNAA0003Tests
 				Helpers.Invoker inv = new Helpers.Invoker(() => context = new Context());
 			}
 
+			class BadExportedNonIdentityZeroBaseFragment : Fragment
+			{
+				[Export]
+				public BadExportedNonIdentityZeroBaseFragment(int unused) : base{|#21:()|} {}
+			}
+
+			class GoodExportedParameterlessFragment : Fragment
+			{
+				[Export]
+				public GoodExportedParameterlessFragment() : base() {}
+			}
+
 			class GoodBodyLambdaBaseFragment : Fragment
 			{
 				public GoodBodyLambdaBaseFragment(int id) : base(id)
@@ -405,6 +417,7 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (18).WithArguments ("BadDerivedFromLdargaBase"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (19).WithArguments ("BadIdentityInvokedLambdaView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (20).WithArguments ("BadIdentityObjectCreationLambdaView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (21).WithArguments ("BadExportedNonIdentityZeroBaseFragment"),
 			},
 		};
 		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));

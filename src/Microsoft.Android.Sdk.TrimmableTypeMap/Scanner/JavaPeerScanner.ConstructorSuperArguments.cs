@@ -771,15 +771,15 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (op == ILOpCode.Call) {
+			if (op is ILOpCode.Call or ILOpCode.Callvirt) {
 				if (reader.RemainingBytes < 4) {
 					return false;
 				}
 				var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (IsSameTypeConstructorCall (callHandle, currentTypeDef, index)) {
+				if (op == ILOpCode.Call && IsSameTypeConstructorCall (callHandle, currentTypeDef, index)) {
 					selfCallCount++;
 					ResetCollecting ();
-				} else if (TryMatchBaseConstructor (
+				} else if (op == ILOpCode.Call && TryMatchBaseConstructor (
 					callHandle,
 					index,
 					baseTypeDef,
@@ -795,11 +795,11 @@ public sealed partial class JavaPeerScanner
 					matchedBaseCtor = matched;
 					capturedArgs = collecting && !pendingFieldLoadThis && pendingDisplayLocal < 0 ? scratchArgs.ToArray () : null;
 					ResetCollecting ();
-				} else if (collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
+				} else if (op == ILOpCode.Call && collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
 					ResetBeforePush ();
 					scratchArgs.Add (new RawArg (RawArgKind.Int32, resId));
 				} else {
-					if (DoesMethodCallConsumeThis (callHandle, index, collecting ? scratchArgs.Count : int.MaxValue, isNewobj: false)) {
+					if (collecting && DoesMethodCallConsumeThis (callHandle, index, scratchArgs.Count, isNewobj: false)) {
 						capturedParamFields?.Clear ();
 					}
 					ResetCollecting ();
@@ -807,7 +807,7 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			if (op is ILOpCode.Callvirt or ILOpCode.Calli) {
+			if (op == ILOpCode.Calli) {
 				capturedParamFields?.Clear ();
 				ResetCollecting ();
 				if (!TrySkipOperand (op, ref reader)) {
@@ -939,20 +939,20 @@ public sealed partial class JavaPeerScanner
 			var md = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
 			bool isInstance = !isNewobj && (md.Attributes & MethodAttributes.Static) == 0;
 			int popped = md.DecodeSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length + (isInstance ? 1 : 0);
-			return (isInstance && pushedSinceThis == int.MaxValue) || popped > pushedSinceThis;
+			return popped > pushedSinceThis;
 		}
 		if (callHandle.Kind == HandleKind.MemberReference) {
 			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) callHandle);
 			var sig = mr.DecodeMethodSignature (index.TypeRefSignatureProvider, index);
 			bool isInstance = !isNewobj && sig.Header.IsInstance;
 			int popped = sig.ParameterTypes.Length + (isInstance ? 1 : 0);
-			return (isInstance && pushedSinceThis == int.MaxValue) || popped > pushedSinceThis;
+			return popped > pushedSinceThis;
 		}
 		if (callHandle.Kind == HandleKind.MethodSpecification) {
 			var ms = index.Reader.GetMethodSpecification ((MethodSpecificationHandle) callHandle);
 			return DoesMethodCallConsumeThis (ms.Method, index, pushedSinceThis, isNewobj);
 		}
-		return pushedSinceThis != int.MaxValue;
+		return true;
 	}
 
 	bool TryMatchBaseConstructor (

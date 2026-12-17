@@ -124,7 +124,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 
-			if (targetCtor.Parameters.Length == 0 ||
+			if ((!isExportWithoutSuperArgs && targetCtor.Parameters.Length == 0) ||
 			    IsActivationConstructor (targetCtor) ||
 			    IsIdentityParameterForwarding (ctorSymbol, targetCtor, initializer.Arguments, mutatedParameters, unforwardableParameters: null)) {
 				continue;
