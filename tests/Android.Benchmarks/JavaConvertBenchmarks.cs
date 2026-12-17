@@ -8,15 +8,17 @@ using BenchmarkDotNet.Attributes;
 namespace Xamarin.Android.Benchmarks;
 
 // Reads java.lang.Float boxes as float through every JavaConvert caller that converts primitive elements.
-// Each benchmark converts Count values and reports per element.
+// Each benchmark makes one call; enumerations and array conversions cover all Count elements per call.
 [MemoryDiagnoser]
 public class JavaConvertBenchmarks
 {
 	const int Count = 100;
+	const int Index = 42;
 
 	readonly float [] values = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
 	readonly float [] destination = new float [Count];
 	readonly string [] keys = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
+	readonly string key = Index.ToString ();
 	readonly Type [] floatTypes = Enumerable.Repeat (typeof (float), Count).ToArray ();
 
 	readonly JavaList<float> list;
@@ -57,10 +59,10 @@ public class JavaConvertBenchmarks
 		if (JNIEnv.GetClassNameFromInstance (boxedArray) != "[Ljava/lang/Float;")
 			throw new InvalidOperationException ("Expected a java.lang.Float[].");
 
-		var expected = values.Sum ();
+		var expected = values [Index];
 		if (JavaListIndexer () != expected || JavaListOfNullableIndexer () != expected || JavaListUntypedIndexer () != expected ||
-				JavaSetEnumerator () != expected || IIterableToEnumerable () != expected || JavaDictionaryIndexer () != expected ||
-				SparseArrayGet () != expected || ArrayAdapterGetItem () != expected || AsyncTaskGetResult () != Count * FloatTask.Result)
+				JavaSetEnumerator () != values.Sum () || IIterableToEnumerable () != values.Sum () || JavaDictionaryIndexer () != expected ||
+				SparseArrayGet () != expected || ArrayAdapterGetItem () != expected || AsyncTaskGetResult () != FloatTask.Result)
 			throw new InvalidOperationException ("Unexpected conversion result.");
 		JavaCollectionCopyTo ();
 		if (!destination.SequenceEqual (values))
@@ -89,39 +91,23 @@ public class JavaConvertBenchmarks
 		JNIEnv.DeleteGlobalRef (primitiveArray);
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaListIndexer ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += list [i];
-		return sum;
-	}
+	[Benchmark]
+	public float JavaListIndexer () => list [Index];
 
 	// Nullable<T> uses JavaConvert's object-returning converter table.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaListOfNullableIndexer ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += nullableList [i] ?? 0;
-		return sum;
-	}
+	[Benchmark]
+	public float JavaListOfNullableIndexer () => nullableList [Index] ?? 0;
 
 	// Untyped conversions map java.lang.Float to float through the converter table, and return it boxed.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaListUntypedIndexer ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += (float) (untypedList [i] ?? 0f);
-		return sum;
-	}
+	[Benchmark]
+	public float JavaListUntypedIndexer () => (float) (untypedList [Index] ?? 0f);
 
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Copies all Count elements.
+	[Benchmark]
 	public void JavaCollectionCopyTo () => collection.CopyTo (destination, 0);
 
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Enumerates all Count elements.
+	[Benchmark]
 	public float JavaSetEnumerator ()
 	{
 		float sum = 0;
@@ -130,7 +116,8 @@ public class JavaConvertBenchmarks
 		return sum;
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Enumerates all Count elements.
+	[Benchmark]
 	public float IIterableToEnumerable ()
 	{
 		float sum = 0;
@@ -139,62 +126,38 @@ public class JavaConvertBenchmarks
 		return sum;
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaDictionaryIndexer ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += dictionary [keys [i]];
-		return sum;
-	}
+	[Benchmark]
+	public float JavaDictionaryIndexer () => dictionary [key];
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float SparseArrayGet ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += sparseArray.Get (i);
-		return sum;
-	}
+	[Benchmark]
+	public float SparseArrayGet () => sparseArray.Get (Index);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float ArrayAdapterGetItem ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += arrayAdapter.GetItem (i);
-		return sum;
-	}
+	[Benchmark]
+	public float ArrayAdapterGetItem () => arrayAdapter.GetItem (Index);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float AsyncTaskGetResult ()
-	{
-		float sum = 0;
+	[Benchmark]
 #pragma warning disable CA1422 // AsyncTask is obsolete since API 30, but its GetResult () still converts through JavaConvert.
-		for (int i = 0; i < Count; i++)
-			sum += task.GetResult ();
+	public float AsyncTaskGetResult () => task.GetResult ();
 #pragma warning restore CA1422
-		return sum;
-	}
 
 	// java.lang.Float[] -> float[].
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public void BoxedArrayCopy () => JNIEnv.CopyObjectArray (boxedArray, destination);
 
 	// java.lang.Float[] -> new float?[], through the nullable converter; also allocates the result array.
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public float? []? BoxedArrayGetNullableArray () => JNIEnv.GetArray<float?> (boxedArray);
 
 	// java.lang.Float[] -> float?[] selected by a runtime Type, through JavaConvert's untyped nullable converter.
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public Array? BoxedArrayGetUntypedNullableArray () => JNIEnv.GetArray (boxedArray, JniHandleOwnership.DoNotTransfer, typeof (float?));
 
 	// java.lang.Float[] -> object?[] of boxed floats, with a float element type per index.
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public object? []? BoxedArrayGetObjectArray () => JNIEnv.GetObjectArray (boxedArray, floatTypes);
 
 	// Reference: float[] -> float[], which never boxes.
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public void PrimitiveArrayCopy () => JNIEnv.CopyArray (primitiveArray, destination);
 
 	static IntPtr ToGlobalRef (IntPtr localRef)

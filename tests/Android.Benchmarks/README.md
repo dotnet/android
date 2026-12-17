@@ -23,6 +23,17 @@ Filter benchmarks by passing BenchmarkDotNet's `--filter` argument:
 The instrumentation result reports the on-device artifacts directory. Results
 are also streamed through logcat by `dotnet run`.
 
+## Writing benchmarks
+
+Make each `[Benchmark]` method one call to the API under test. BenchmarkDotNet
+already invokes it many times per iteration, so don't add loops or
+`OperationsPerInvoke`: per-call costs such as a gref or a class lookup would be
+divided across the loop and show up as fractions such as `0.01 Grefs created/op`.
+Use fixed inputs and keep state constant across calls, for example by replacing
+an existing entry. When a call must change state, restore it in an
+`[IterationCleanup]` wrapped in `AndroidMemoryDiagnoser.ExcludeFromCounts ()`
+with an explicit `[InvocationCount]`, as `PeerLookupBenchmarks` does.
+
 ## Memory diagnoser
 
 Every benchmark also runs once more under `AndroidMemoryDiagnoser`. Its timings
