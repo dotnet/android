@@ -248,6 +248,8 @@ extends:
         timeoutInMinutes: 180
         workspace:
           clean: all
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -282,6 +284,8 @@ extends:
         timeoutInMinutes: 180
         workspace:
           clean: all
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -678,6 +682,8 @@ extends:
           os: macOS
         timeoutInMinutes: 240
         cancelTimeoutInMinutes: 5
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -722,6 +728,8 @@ extends:
           os: windows
         timeoutInMinutes: 240
         cancelTimeoutInMinutes: 5
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
