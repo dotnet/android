@@ -1130,6 +1130,8 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("public ThrowsDerivedFragment ()\n\t\tthrows java.io.IOException", jcwSources ["ThrowsDerivedFragment.java"].Replace ("\r\n", "\n"));
 				Assert.Contains ("public ThrowsRewrittenSeedFragment (int p0)\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper (2L);", jcwSources ["ThrowsRewrittenSeedFragment.java"].Replace ("\r\n", "\n"));
 				Assert.Contains ("public ThrowsSeedDerivedFragment (long p0)\n\t\tthrows java.io.IOException", jcwSources ["ThrowsSeedDerivedFragment.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public ThrowsIdentityMiddle ()\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper (1);", jcwSources ["ThrowsIdentityMiddle.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public ThrowsIdentityLeaf ()\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper ();", jcwSources ["ThrowsIdentityLeaf.java"].Replace ("\r\n", "\n"));
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1510,6 +1512,47 @@ namespace Xamarin.Android.Build.Tests {
 			throwsSeedAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsSeedDerivedFragment"));
 			throwsSeedDerived.CustomAttributes.Add (throwsSeedAttr);
 			uMod.Types.Add (throwsSeedDerived);
+
+			var throwsIdentityBase = AddPeerType ("ThrowsIdentityBase");
+			var throwsIdentityBaseCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsIdentityBaseCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+			var throwsIdentityAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			throwsIdentityAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "")));
+			throwsIdentityAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("ThrownNames",
+				new Mono.Cecil.CustomAttributeArgument (new Mono.Cecil.ArrayType (uMod.TypeSystem.String), new Mono.Cecil.CustomAttributeArgument [] {
+					new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "java/io/IOException"),
+				})));
+			throwsIdentityBaseCtor.CustomAttributes.Add (throwsIdentityAttr);
+			throwsIdentityBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsIdentityBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			throwsIdentityBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsIdentityBase.Methods.Add (throwsIdentityBaseCtor);
+
+			var throwsIdentityMiddle = new Mono.Cecil.TypeDefinition ("Example", "ThrowsIdentityMiddle",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsIdentityBase);
+			var throwsIdentityMiddleAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsIdentityMiddleAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsIdentityMiddle"));
+			throwsIdentityMiddle.CustomAttributes.Add (throwsIdentityMiddleAttr);
+			var throwsIdentityMiddleCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsIdentityMiddleCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsIdentityMiddleCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_1));
+			throwsIdentityMiddleCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, throwsIdentityBaseCtor));
+			throwsIdentityMiddleCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsIdentityMiddle.Methods.Add (throwsIdentityMiddleCtor);
+			uMod.Types.Add (throwsIdentityMiddle);
+
+			var throwsIdentityLeaf = new Mono.Cecil.TypeDefinition ("Example", "ThrowsIdentityLeaf",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsIdentityMiddle);
+			var throwsIdentityLeafAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsIdentityLeafAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsIdentityLeaf"));
+			throwsIdentityLeaf.CustomAttributes.Add (throwsIdentityLeafAttr);
+			var throwsIdentityLeafCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsIdentityLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsIdentityLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, throwsIdentityMiddleCtor));
+			throwsIdentityLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsIdentityLeaf.Methods.Add (throwsIdentityLeafCtor);
+			uMod.Types.Add (throwsIdentityLeaf);
 
 			var libFragCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
 			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));

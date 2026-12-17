@@ -1727,7 +1727,11 @@ public sealed partial class JavaPeerScanner : IDisposable
 			index,
 			baseRegisteredCtors,
 			out var directlyUsedBaseSignatures,
-			out bool hasUnresolvedBaseCall);
+			out bool hasUnresolvedBaseCall,
+			out var seedThrownNames);
+		foreach (var (signature, thrownNames) in seedThrownNames) {
+			UpdateSeedConstructorThrownNames (methods, signature, thrownNames);
+		}
 
 		// Check each ctor on this type for additional constructors not yet covered
 		constructors: foreach (var methodHandle in typeDef.GetMethods ()) {
