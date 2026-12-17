@@ -107,7 +107,7 @@ namespace generator.SourceWriters
 			AddBindingInfrastructure (klass, opt);
 			AddConstructors (klass, opt, context);
 			AddProperties (klass, opt);
-			AddCovariantInterfaceProperties (klass, opt, context);
+			AddCovariantInterfaceProperties (klass, opt);
 			AddMethods (klass, opt, context);
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
@@ -419,44 +419,47 @@ namespace generator.SourceWriters
 			}
 		}
 
-		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
+		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt)
 		{
 			var added = new HashSet<string> (StringComparer.Ordinal);
-			foreach (var iface in klass.GetAllDerivedInterfaces ().Where (i => i.RawVisibility == "public")) {
-				foreach (var property in iface.Properties) {
+			foreach (var iface in klass.GetAllDerivedInterfaces ().Where (i => i.RawVisibility == "public" && !i.IsGeneric)) {
+				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.IsGeneric)) {
 					var implementation = klass.Properties.FirstOrDefault (candidate =>
+						!candidate.Getter.IsStatic &&
+						string.IsNullOrEmpty (candidate.Getter.ExplicitInterface) &&
 						candidate.Getter.Name == property.Getter.Name &&
-						ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters) &&
-						candidate.Getter.RetVal.FullName != property.Getter.RetVal.FullName &&
-						GenBase.IsCovariantReturn (candidate.Getter, property.Getter, opt));
-					if (implementation is null)
+						ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters));
+					var implementationGetter = implementation?.Getter ?? klass.Methods.FirstOrDefault (candidate =>
+						!candidate.IsStatic &&
+						!candidate.IsGeneric &&
+						string.IsNullOrEmpty (candidate.ExplicitInterface) &&
+						candidate.Name == property.Getter.Name &&
+						ParameterList.Equals (candidate.Parameters, property.Getter.Parameters));
+					if (implementationGetter is null)
+						continue;
+					var hasCovariantReturn = implementationGetter.RetVal.FullName != property.Getter.RetVal.FullName &&
+						IsJavaCovariantReturn (implementationGetter, property.Getter, opt);
+					var hasMissingSetter = property.Setter != null && implementation?.Setter == null;
+					if (!hasCovariantReturn && !hasMissingSetter)
 						continue;
 
 					var explicitInterface = opt.GetOutputName (iface.FullName);
 					if (!added.Add ($"{explicitInterface}.{property.AdjustedName}"))
 						continue;
 
-					var getter = property.Getter.Clone (klass);
-					if (!getter.Validate (opt, new GenericParameterDefinitionList (), context))
-						throw new InvalidOperationException ($"Unable to generate explicit interface property {iface.FullName}.{property.Name}.");
-					var setter = property.Setter?.Clone (klass);
-					if (setter != null && !setter.Validate (opt, new GenericParameterDefinitionList (), context))
-						throw new InvalidOperationException ($"Unable to generate explicit interface property setter {iface.FullName}.{property.Name}.");
-
-					var explicitProperty = new Property (property.Name) {
-						Getter = getter,
-						Setter = setter,
-					};
-					explicitProperty.Getter.ExplicitInterface = explicitInterface;
-					explicitProperty.Getter.IsVirtual = false;
-					if (explicitProperty.Setter != null) {
-						explicitProperty.Setter.ExplicitInterface = explicitInterface;
-						explicitProperty.Setter.IsVirtual = false;
-					}
-
-					Properties.Add (new BoundProperty (klass, explicitProperty, opt, withCallbacks: false));
+					Properties.Add (new BoundProperty (klass, property, opt, withCallbacks: false, explicitInterfaceImplementation: explicitInterface, registerVirtualConnector: false));
 				}
 			}
+		}
+
+		static bool IsJavaCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
+		{
+			if (baseMethod.RetVal.JniName == "Ljava/lang/Object;" &&
+					(method.RetVal.JniName.StartsWith ("L", StringComparison.Ordinal) ||
+					 method.RetVal.JniName.StartsWith ("[", StringComparison.Ordinal)))
+				return true;
+
+			return GenBase.IsCovariantReturn (method, baseMethod, opt);
 		}
 
 		void AddProperty (ClassGen klass, Property property, CodeGenerationOptions opt)
