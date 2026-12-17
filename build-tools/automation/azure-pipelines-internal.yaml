@@ -172,6 +172,9 @@ extends:
           image: $(WindowsPoolImageNetCoreInternal)
           os: windows
         timeoutInMinutes: 240
+        variables:
+          Codeql.SkipTaskAutoInjection: true
+          Codeql.Enabled: true
         steps:
         - checkout: self
           persistCredentials: false
@@ -179,6 +182,7 @@ extends:
         - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml@self
           parameters:
             buildResultArtifactName: Build Results - Windows
+            runCodeQL: true
             use1ESTemplate: true
 
     # Linux Build Stage
