@@ -65,28 +65,36 @@ class AndroidTestAdapter(
 	/// <summary>
 	/// Translates the MTP execution filter into the single 'am instrument -e'
 	/// argument that carries it to the on-device instrumentation, or null when
-	/// the request is unfiltered. Filter values are base64-encoded so arbitrary
-	/// uids and filter expressions survive the adb command line. Unsupported
-	/// filter types are rejected instead of silently running every test.
+	/// the request is unfiltered. Argument values are base64-encoded so arbitrary
+	/// uids and filter expressions survive the adb command line: the uid list is
+	/// a comma-separated list of individually encoded uids, the tree filter is
+	/// encoded whole. Unsupported filter types are rejected instead of silently
+	/// running every test.
 	/// </summary>
-#pragma warning disable TPEXP // TreeNodeFilter is experimental in Microsoft.Testing.Platform
 	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
 	{
 		if (filter is NopFilter)
 			return null;
 
 		if (filter is TestNodeUidListFilter uidFilter)
-			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeFilterValue (string.Join (",", uidFilter.TestNodeUids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid.Value))))));
+			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (uidFilter.TestNodeUids));
 
+#pragma warning disable TPEXP // TreeNodeFilter is experimental in Microsoft.Testing.Platform
 		if (filter is TreeNodeFilter treeNodeFilter)
 			return (InstrumentationProtocol.ArgFilterTreeB64, EncodeFilterValue (treeNodeFilter.Filter));
+#pragma warning restore TPEXP
 
 		throw new NotSupportedException ($"Test filter type '{filter.GetType ().Name}' is not supported by the Android test adapter; refusing to run every test.");
 	}
-#pragma warning restore TPEXP
 
 	static string EncodeFilterValue (string value)
 		=> Convert.ToBase64String (Encoding.UTF8.GetBytes (value));
+
+	// Encodes each uid on its own and joins the results with commas, matching
+	// TestInstrumentation.ParseFilterUids, which splits on commas and decodes
+	// each part exactly once.
+	static string EncodeUids (IEnumerable<TestNodeUid> uids)
+		=> string.Join (",", uids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid.Value))));
 
 	/// <summary>
 	/// Formats the filter argument (if any) as an 'am instrument -e' pair.
