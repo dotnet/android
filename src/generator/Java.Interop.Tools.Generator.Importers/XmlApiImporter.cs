@@ -112,6 +112,7 @@ namespace MonoDroid.Generation
 		{
 			var klass = new ClassGen (CreateGenBaseSupport (pkg, elem, options, false, packageElementCount)) {
 				BaseType = elem.XGetAttribute ("extends"),
+				GenericBaseType = elem.Attribute ("extends-generic-aware")?.Value,
 				FromXml = true,
 				IsAbstract = elem.XGetAttribute ("abstract") == "true",
 				IsFinal = elem.XGetAttribute ("final") == "true",
@@ -435,6 +436,8 @@ namespace MonoDroid.Generation
 				KotlinSuspendReturnType = elem.Attribute ("kotlin-suspend-return-type")?.Value,
 				KotlinFlowElementType = elem.Attribute ("kotlin-flow-element-type")?.Value,
 				KotlinChannelElementType = elem.Attribute ("kotlin-channel-element-type")?.Value,
+				KotlinReturnTypeArguments = elem.Attribute ("kotlin-return-type-arguments")?.Value,
+				KotlinReturnTypeNullable = elem.XGetAttribute ("kotlin-return-type-nullable") == "true",
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
 				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,

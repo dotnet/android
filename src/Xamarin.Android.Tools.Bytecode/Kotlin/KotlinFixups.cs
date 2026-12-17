@@ -409,6 +409,9 @@ namespace Xamarin.Android.Tools.Bytecode
 			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend)) {
 				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
 				method.KotlinChannelElementType = GetChannelElementType (metadata.ReturnType, method.ReturnType.BinaryName);
+				method.KotlinReturnTypeArguments = GetReturnTypeArguments (metadata.ReturnType, method.ReturnType.BinaryName);
+				method.KotlinReturnTypeNullable = metadata.ReturnType?.Nullable == true ||
+					metadata.ReturnType != null && !MatchesJvmDescriptor (metadata.ReturnType, method.ReturnType.BinaryName);
 			}
 
 			// Only member operators: an extension operator (`operator fun Foo.plus`) is a static
@@ -523,6 +526,15 @@ namespace Xamarin.Android.Tools.Bytecode
 			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
 			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
 		}
+
+		static string? GetReturnTypeArguments (KotlinType? type, string jvmDescriptor) =>
+			type is null || !MatchesJvmDescriptor (type, jvmDescriptor) ? null :
+			type.Arguments is { Count: > 0 } arguments
+				? string.Join ("|", arguments.Select (a => GetTypeName (a.Projection is KotlinProjection.Inv or KotlinProjection.Out && a.Type?.Arguments?.Count is not > 0 ? a.Type : null)))
+				: null;
+
+		static bool MatchesJvmDescriptor (KotlinType type, string jvmDescriptor) =>
+			type.ClassName != null && KotlinUtilities.ConvertKotlinTypeSignature (type) == jvmDescriptor;
 
 		// Formats a non-null Kotlin function type, e.g. `(kotlin/Int) -> kotlin/Unit`.
 		// `suspend (A) -> R` is `Function2<A, Continuation<R>, Any?>` in metadata, and is written as `suspend (A) -> R`.
@@ -663,6 +675,9 @@ namespace Xamarin.Android.Tools.Bytecode
 					getter.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, getter.ReturnType.BinaryName);
 					getter.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
 					getter.KotlinChannelElementType = GetChannelElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinReturnTypeArguments = GetReturnTypeArguments (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinReturnTypeNullable = metadata.ReturnType?.Nullable == true ||
+						metadata.ReturnType != null && !MatchesJvmDescriptor (metadata.ReturnType, getter.ReturnType.BinaryName);
 				}
 			}
 
