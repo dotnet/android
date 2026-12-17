@@ -67,11 +67,12 @@ namespace generator.SourceWriters
 				.Where (m => m.KotlinExtensionProperty != null && (m.GenericArguments == null || m.GenericArguments.Count == 0) &&
 					!IsGenericReceiver (Binding (m).Method.Parameters [0]))
 				.ToList ();
+			string ReceiverType (Method m) => opt.GetTypeReferenceName (Binding (m).Method.Parameters [0]);
 			// `Foo` and `Foo?` receivers are the same CLR type, so they share the property names.
 			string ReceiverKey (Method m)
 			{
 				var p = Binding (m).Method.Parameters [0];
-				var t = opt.GetTypeReferenceName (p);
+				var t = ReceiverType (m);
 				return p.IsKotlinInlineClass ? t : t.TrimEnd ('?');
 			}
 
@@ -88,8 +89,8 @@ namespace generator.SourceWriters
 					continue;
 				var type = opt.GetTypeReferenceName (getter.RetVal);
 				var setters = accessors.Where (m => m.IsVoid && m.Parameters.Count == 2 &&
-					m.KotlinExtensionProperty == getter.KotlinExtensionProperty && ReceiverKey (m) == key &&
-					(getter.KotlinExtensionPropertyId == null || m.KotlinExtensionPropertyId == getter.KotlinExtensionPropertyId) &&
+					m.KotlinExtensionProperty == getter.KotlinExtensionProperty && ReceiverType (m) == ReceiverType (getter) &&
+					m.KotlinExtensionPropertyId == getter.KotlinExtensionPropertyId &&
 					(m.PropertyNameOverride == null || m.PropertyNameOverride == getter.PropertyNameOverride) &&
 					opt.GetTypeReferenceName (m.Parameters [1]) == type).ToList ();
 				candidates.Add ((getter, setters.Count == 1 ? setters [0] : null, name));
@@ -158,28 +159,44 @@ namespace generator.SourceWriters
 		static bool HasMember (Parameter receiver, string name, CodeGenerationOptions opt)
 		{
 			if (receiver.IsKotlinInlineClass) {
-				if (name == "Value")
-					return true;
-				return opt.GetTypeReferenceName (receiver).EndsWith ("?", StringComparison.Ordinal) &&
-					HasPublicInstanceMember (typeof (Nullable<>), name);
+				if (opt.GetTypeReferenceName (receiver).EndsWith ("?", StringComparison.Ordinal))
+					return HasPublicMember (typeof (Nullable<>), name);
+				var inlineClass = receiver.Symbol as ClassGen;
+				if (inlineClass == null && !string.IsNullOrEmpty (receiver.KotlinInlineClassJniType)) {
+					var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (receiver.KotlinInlineClassJniType);
+					inlineClass = javaName == null ? null : opt.SymbolTable.Lookup (javaName, null) as ClassGen;
+				}
+				return inlineClass != null && KotlinInlineClassStruct.HasEmittedMember (inlineClass, opt, name);
 			}
 			var projectedType = GetProjectedType (receiver.Symbol);
-			if (projectedType != null && HasPublicInstanceMember (projectedType, name))
+			if (projectedType != null && HasPublicMember (projectedType, name))
 				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
-				if (HasGeneratedMember (gen, name) || gen.Fields.Any (f => f.Name == name) || gen.GetAllImplementedInterfaces ().Any (i => HasGeneratedMember (i, name)))
+				if (gen.HasEmittedMember (name, null, opt, includePrivate: false) ||
+					gen.GetAllImplementedInterfaces ().Any (i => i.HasEmittedMember (name, null, opt, includePrivate: false)))
 					return true;
 			return false;
 		}
 
-		static bool HasGeneratedMember (GenBase type, string name) =>
-			type.ContainsName (name) ||
-			type.Methods.Any (m => m.AdjustedName == name) ||
-			type.Properties.Any (p => p.AdjustedName == name);
-
 		static Type GetProjectedType (ISymbol symbol)
 		{
+			if (symbol is SimpleSymbol simple)
+				return simple.FullName switch {
+					"bool" => typeof (bool),
+					"byte" => typeof (byte),
+					"sbyte" => typeof (sbyte),
+					"char" => typeof (char),
+					"short" => typeof (short),
+					"ushort" => typeof (ushort),
+					"int" => typeof (int),
+					"uint" => typeof (uint),
+					"long" => typeof (long),
+					"ulong" => typeof (ulong),
+					"float" => typeof (float),
+					"double" => typeof (double),
+					_ => null,
+				};
 			if (symbol is StringSymbol)
 				return typeof (string);
 			if (symbol is ArraySymbol)
@@ -200,9 +217,12 @@ namespace generator.SourceWriters
 			};
 		}
 
-		static bool HasPublicInstanceMember (Type type, string name) =>
-			type.GetMember (name, BindingFlags.Instance | BindingFlags.Public).Length > 0 ||
-			type.GetInterfaces ().Any (i => i.GetMember (name, BindingFlags.Instance | BindingFlags.Public).Length > 0);
+		static bool HasPublicMember (Type type, string name)
+		{
+			const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.FlattenHierarchy;
+			return type.GetMember (name, Flags).Length > 0 ||
+				type.GetInterfaces ().Any (i => i.GetMember (name, Flags).Length > 0);
+		}
 
 		public override void WriteMembers (CodeWriter writer)
 		{

@@ -109,25 +109,95 @@ namespace generator.SourceWriters
 
 		void WriteDeclaredMembers (CodeWriter writer)
 		{
-			var reserved = new HashSet<string> (StringComparer.Ordinal) {
-				Name, "Value", "FromJniValue", "ToLocalJniHandle", "FromJniHandle",
-				"Equals", "HashCode", "GetHashCode", "ToString", "ConstructorImpl", "__GetJniType",
+			var members = GetDeclaredMembers (klass);
+			var declaredProperties = GetDeclaredProperties (klass, opt, members);
+			var properties = declaredProperties.ToDictionary (p => p.Getter);
+			var setters = new HashSet<Method> (declaredProperties.Where (p => p.Setter != null).Select (p => p.Setter));
+			for (var i = 0; i < members.Count; i++) {
+				var method = members [i];
+				if (setters.Contains (method))
+					continue;
+				var bound = CreateDeclaredMember (writer, method, i);
+				if (!properties.TryGetValue (method, out var declaredProperty)) {
+					bound.Write (writer);
+					continue;
+				}
+				var setter = declaredProperty.Setter;
+				var property = new PropertyWriter {
+					Name = declaredProperty.Name,
+					PropertyType = bound.ReturnType,
+					IsPublic = true,
+					HasGet = true,
+				};
+				property.GetterComments.AddRange (bound.Comments);
+				property.GetterAttributes.AddRange (bound.Attributes);
+				property.GetBody.AddRange (bound.Body);
+				if (setter != null) {
+					var parameterName = setter.Parameters [1].Name;
+					BoundMethod boundSetter;
+					try {
+						setter.Parameters [1].Name = "value";
+						boundSetter = CreateDeclaredMember (writer, setter, members.IndexOf (setter));
+					} finally {
+						setter.Parameters [1].Name = parameterName;
+					}
+					property.HasSet = true;
+					property.SetterAttributes.AddRange (boundSetter.Attributes);
+					property.SetBody.AddRange (boundSetter.Body);
+				}
+				SourceWriterExtensions.WriteWithWarningsDisabled (writer,
+					SourceWriterExtensions.ReferencesObsoleteType (method, opt), "0618", () => property.Write (writer));
+			}
+		}
+
+		internal static bool HasEmittedMember (ClassGen klass, CodeGenerationOptions opt, string name)
+		{
+			var reserved = GetReservedMembers (klass);
+			if (reserved.Contains (name) || name == "FromJniListHandle" || name == "ToLocalJniListHandle")
+				return true;
+			var members = GetDeclaredMembers (klass);
+			var properties = GetDeclaredProperties (klass, opt, members).ToDictionary (p => p.Getter);
+			var setters = new HashSet<Method> (properties.Values.Where (p => p.Setter != null).Select (p => p.Setter));
+			foreach (var method in members) {
+				if (properties.TryGetValue (method, out var property)) {
+					if (property.Name == name)
+						return true;
+				} else if (!setters.Contains (method) && method.AdjustedName == name) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		static HashSet<string> GetReservedMembers (ClassGen klass) =>
+			new HashSet<string> (StringComparer.Ordinal) {
+				klass.Name, "Value", "FromJniValue", "ToLocalJniHandle", "FromJniHandle",
+				"FromJniListHandle", "ToLocalJniListHandle", "Equals", "HashCode", "GetHashCode",
+				"ToString", "ConstructorImpl", "__GetJniType",
 			};
-			var members = klass.Methods.Where (m =>
+
+		static List<Method> GetDeclaredMembers (ClassGen klass)
+		{
+			var reserved = GetReservedMembers (klass);
+			return klass.Methods.Where (m =>
 				m.IsValid && m.Visibility == "public" && m.IsStatic &&
 				m.JavaName.Contains ('-') && !m.JavaName.StartsWith ("constructor-", StringComparison.Ordinal) &&
 				m.Parameters.Count > 0 && m.Parameters [0].JniType == klass.KotlinInlineClassUnderlyingJniType &&
 				(m.GenericArguments == null || m.GenericArguments.Count == 0) &&
 				m.KotlinSuspendReturnType == null && !reserved.Contains (m.AdjustedName))
 				.OrderBy (m => m.IsVoid).ToList ();
+		}
+
+		static List<(Method Getter, Method Setter, string Name)> GetDeclaredProperties (ClassGen klass, CodeGenerationOptions opt, List<Method> members)
+		{
 			var properties = new HashSet<string> (StringComparer.Ordinal);
 			var setters = new HashSet<Method> ();
-
+			var result = new List<(Method Getter, Method Setter, string Name)> ();
+			var reserved = GetReservedMembers (klass);
 			for (var i = 0; i < members.Count; i++) {
 				var method = members [i];
 				if (setters.Contains (method))
 					continue;
-				var bound = CreateDeclaredMember (writer, method, i);
 				// The first JVM parameter is `this`, not a C# property index.
 				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
 					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
@@ -143,35 +213,12 @@ namespace generator.SourceWriters
 				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
 				if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
 				    !members.Any (m => m != method && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
-					var property = new PropertyWriter {
-						Name = propertyName,
-						PropertyType = bound.ReturnType,
-						IsPublic = true,
-						HasGet = true,
-					};
-					property.GetterComments.AddRange (bound.Comments);
-					property.GetterAttributes.AddRange (bound.Attributes);
-					property.GetBody.AddRange (bound.Body);
-					if (setter != null) {
-						var parameterName = setter.Parameters [1].Name;
-						BoundMethod boundSetter;
-						try {
-							setter.Parameters [1].Name = "value";
-							boundSetter = CreateDeclaredMember (writer, setter, members.IndexOf (setter));
-						} finally {
-							setter.Parameters [1].Name = parameterName;
-						}
-						property.HasSet = true;
-						property.SetterAttributes.AddRange (boundSetter.Attributes);
-						property.SetBody.AddRange (boundSetter.Body);
+					result.Add ((method, setter, propertyName));
+					if (setter != null)
 						setters.Add (setter);
-					}
-					SourceWriterExtensions.WriteWithWarningsDisabled (writer,
-						SourceWriterExtensions.ReferencesObsoleteType (method, opt), "0618", () => property.Write (writer));
-				} else {
-					bound.Write (writer);
 				}
 			}
+			return result;
 		}
 
 		BoundMethod CreateDeclaredMember (CodeWriter writer, Method method, int index)

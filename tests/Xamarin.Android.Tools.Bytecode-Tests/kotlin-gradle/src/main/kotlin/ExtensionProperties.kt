@@ -24,6 +24,15 @@ var PropertyTarget.empty: Boolean
 @get:JvmName("getNullableEmpty")
 val PropertyTarget?.empty: Boolean
     get() = false
+@Suppress("EXTENSION_SHADOWED_BY_MEMBER")
+val MemberLength.rounded: Int
+    get() = -1
+val SuspendFunctions.getIntAsync: Int
+    get() = 0
+val Int.toString: String
+    get() = "$this"
+val String.empty: Boolean
+    get() = isEmpty()
 val PropertyTarget.propertyTarget: Int
     get() = 0
 val PropertyTarget?.nameOrEmpty: String

@@ -1181,8 +1181,9 @@ Other rules:
   * A nullable receiver (`fun Greeter?.nameOrEmpty()`) can be called on a
     `null` value.
   * Extension properties (`var Greeter.label: String`) become `GetLabel ()`
-    and `SetLabel (value)` extension methods. With C# 14 or later, they also
-    become [extension properties](#extension-properties).
+    and `SetLabel (value)` extension methods with C# 13 and earlier. With
+    C# 14 or later, eligible properties become [extension properties](#extension-properties)
+    instead of those extension wrappers.
   * Value-class receivers use the struct: `new Meters (2).Doubled ()`.
   * Unsigned receivers use the unsigned C# type, for example
     `uint.MaxValue.DescribeUnsigned ()`. The existing signed static methods

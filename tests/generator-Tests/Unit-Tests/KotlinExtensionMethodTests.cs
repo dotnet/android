@@ -111,7 +111,9 @@ namespace generatortests
 		[TestMethod]
 		public void GeneratesExtensionProperties ()
 		{
-			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class"));
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class",
+				"MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class"));
 			api.Descendants ("method")
 				.Single (m => (string) m.Attribute ("name") == "getNullableEmpty")
 				.SetAttributeValue ("propertyName", "NullableEmpty");
@@ -141,6 +143,13 @@ namespace generatortests
 			Assert.DoesNotContain ("set {", GetProperty (output, "NullableEmpty"));
 			Assert.Contains ($"SetEmpty (obj!, value);", GetProperty (output, "Empty"));
 
+			var missingPropertyIdApi = XDocument.Parse (api.ToString ());
+			missingPropertyIdApi.Descendants ("method").Single (m => (string) m.Attribute ("name") == "getNullableEmpty")
+				.SetAttributeValue ("kotlin-extension-property-id", null);
+			var missingPropertyIdOutput = KotlinInlineClassEndToEndTests.GenerateCSharp (
+				missingPropertyIdApi.ToString (), nullableReferenceTypes: true, extensionMembers: true).Output;
+			Assert.DoesNotContain ("set {", GetProperty (missingPropertyIdOutput, "NullableEmpty"));
+
 			// Projected CLR members hide extension properties, so keep the accessors as extension methods.
 			Assert.DoesNotContain ("public int Length {", output);
 			Assert.DoesNotContain ("public int Count {", output);
@@ -152,6 +161,9 @@ namespace generatortests
 			Assert.Contains ("public static long GetLength (this System.IO.Stream obj)", output);
 			Assert.Contains ("public static bool GetHasValue (this Xat.Bytecode.Tests.MyColor? obj)", output);
 			Assert.Contains ($"public static int GetTextFormatted (this {Target} obj)", output);
+			Assert.Contains ("public static int GetRounded (this Xat.Bytecode.Tests.MemberLength obj)", output);
+			Assert.Contains ("public static string GetToString (this int obj)", output);
+			Assert.Contains ("public static bool GetEmpty (this string obj)", output);
 
 			// The `Count ()` extension method and the `Shadowed` member keep their names; a generic receiver keeps only the methods.
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetCount", output);
@@ -164,7 +176,7 @@ namespace generatortests
 			// Only the deprecated setter is obsolete.
 			Assert.Contains ("[global::System.Obsolete (@\"Use label\", error: true)]\n\t\t\tset {", output.Replace ("\r\n", "\n"));
 
-			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
+			KotlinInlineClassEndToEndTests.AssertCompiles ("delegate int _JniMarshal_PPD_I (IntPtr env, IntPtr obj, double value);\n" + output + """
 				public class ExtensionPropertyCalls {
 					public string Read (PropertyTarget target, PropertyTarget? maybe, IPropertyShape shape, MyColor color, uint number) =>
 						$"{target.Label}{target.Size}{target.IsEnabled}{target.Title}{maybe.NameOrEmpty}{shape.Area}{color.Brightness}{number.UnsignedText}{target.IsReady}{shape.IsReady}";
@@ -191,8 +203,60 @@ namespace generatortests
 					public long ReadStreamLengthExtension (System.IO.Stream value) => value.GetLength ();
 					public bool ReadNullableValueClassExtension (MyColor? value) => value.GetHasValue ();
 					public int ReadFormattedTextExtension (PropertyTarget value) => value.GetTextFormatted ();
+					public int ReadRoundedExtension (MemberLength value) => value.GetRounded ();
+					public string ReadIntExtension (int value) => value.GetToString ();
+					public bool ReadStringExtension (string value) => value.GetEmpty ();
 				}
 				""", "Xat.Bytecode.Tests");
+		}
+
+		[TestMethod]
+		public void KeepsExtensionMethodWhenReceiverHasSynthesizedSuspendWrapper ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class", "SuspendFunctions.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinSuspendTests.KotlinStdLib + "</x>").Elements ());
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), extensionMembers: true).Output;
+
+			Assert.Contains ("public static int GetGetIntAsync (this Xat.Bytecode.Tests.SuspendFunctions obj)", output);
+			Assert.DoesNotContain ("public int GetIntAsync {", output);
+		}
+
+		[TestMethod]
+		public void KeepsExtensionMethodWhenReceiverHasSynthesizedListenerEvent ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class"));
+			var facade = api.Descendants ("class").Single (c => (string) c.Attribute ("name") == "ExtensionPropertiesKt");
+			var extension = new XElement (facade.Elements ("method").Single (m => (string) m.Attribute ("name") == "getLabel"));
+			extension.SetAttributeValue ("name", "getClick");
+			extension.SetAttributeValue ("return", "boolean");
+			extension.SetAttributeValue ("kotlin-extension-receiver-type", "android.view.View");
+			extension.SetAttributeValue ("kotlin-extension-property", "click");
+			extension.SetAttributeValue ("kotlin-extension-property-id", "click");
+			extension.Elements ("parameter").Single ().SetAttributeValue ("type", "android.view.View");
+			facade.Add (extension);
+
+			api.Root.Add (XElement.Parse ("""
+				<package name="android.view" managedName="Android.Views">
+				  <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" final="false" name="View" static="false" visibility="public">
+				    <method abstract="false" deprecated="not deprecated" final="false" name="setOnClickListener" native="false" return="void" static="false" synchronized="false" visibility="public">
+				      <parameter name="listener" type="android.view.View.OnClickListener" />
+				    </method>
+				  </class>
+				  <interface abstract="true" deprecated="not deprecated" final="false" name="View.OnClickListener" static="true" visibility="public">
+				    <method abstract="true" deprecated="not deprecated" final="false" name="onClick" native="false" return="void" static="false" synchronized="false" visibility="public">
+				      <parameter name="view" type="android.view.View" sender="true" />
+				    </method>
+				  </interface>
+				</package>
+				"""));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), extensionMembers: true).Output;
+
+			Assert.Contains (" Click {", GetTypeBody (output, "View"));
+			Assert.Contains ("public static bool GetClick (this Android.Views.View obj)", output);
+			Assert.DoesNotContain ("public bool Click {", output);
 		}
 
 		static string GetProperty (string output, string name)
