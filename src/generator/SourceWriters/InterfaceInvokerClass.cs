@@ -56,12 +56,13 @@ namespace generator.SourceWriters
 		{
 			var propertyInvokers = new Dictionary<string, (int Index, Property Property)> (StringComparer.Ordinal);
 			var explicitPropertyInvokers = new HashSet<string> (StringComparer.Ordinal);
-			AddPropertyInvokers (iface, iface, iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, opt);
+			var setterCallbackSignatures = new HashSet<string> (StringComparer.Ordinal);
+			AddPropertyInvokers (iface, iface, iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, setterCallbackSignatures, opt);
 			AddMethodInvokers (iface, iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod), members, skipInvokers, opt);
 			AddCharSequenceEnumerators (iface);
 
 			foreach (var i in iface.GetAllDerivedInterfaces ()) {
-				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, opt);
+				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, setterCallbackSignatures, opt);
 				var inheritedMethods = i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))).ToList ();
 				AddMethodInvokers (iface, inheritedMethods.Where (m => !iface.IsCovariantMethod (m)), members, skipInvokers, opt);
 				if (i.RawVisibility == "public") {
@@ -88,12 +89,18 @@ namespace generator.SourceWriters
 			}
 		}
 
-		void AddPropertyInvokers (InterfaceGen iface, InterfaceGen propertyIface, IEnumerable<Property> properties, HashSet<string> members, Dictionary<string, (int Index, Property Property)> propertyInvokers, HashSet<string> explicitPropertyInvokers, CodeGenerationOptions opt)
+		void AddPropertyInvokers (InterfaceGen iface, InterfaceGen propertyIface, IEnumerable<Property> properties, HashSet<string> members, Dictionary<string, (int Index, Property Property)> propertyInvokers, HashSet<string> explicitPropertyInvokers, HashSet<string> setterCallbackSignatures, CodeGenerationOptions opt)
 		{
+			InterfaceInvokerProperty CreateProperty (Property property, string explicitInterfaceImplementation = null)
+			{
+				bool emitSetterCallback = property.Setter is null || setterCallbackSignatures.Add (CallbackNameAllocator.GetMethodKey (property.Setter));
+				return new InterfaceInvokerProperty (iface, property, opt, explicitInterfaceImplementation, emitSetterCallback);
+			}
+
 			foreach (var prop in properties) {
 				if (members.Add (prop.Name)) {
 					propertyInvokers.Add (prop.Name, (Properties.Count, prop));
-					Properties.Add (new InterfaceInvokerProperty (iface, prop, opt));
+					Properties.Add (CreateProperty (prop));
 					continue;
 				}
 
@@ -104,7 +111,7 @@ namespace generator.SourceWriters
 					if (propertyIface.RawVisibility == "public") {
 						var explicitName = $"{opt.GetOutputName (propertyIface.FullName)}.{prop.AdjustedName}";
 						if (explicitPropertyInvokers.Add (explicitName))
-							Properties.Add (new InterfaceInvokerProperty (iface, prop, opt, opt.GetOutputName (propertyIface.FullName)));
+							Properties.Add (CreateProperty (prop, opt.GetOutputName (propertyIface.FullName)));
 					}
 					continue;
 				}
@@ -117,7 +124,7 @@ namespace generator.SourceWriters
 					Setter = prop.Setter,
 				};
 				propertyInvokers [prop.Name] = (existing.Index, merged);
-				Properties [existing.Index] = new InterfaceInvokerProperty (iface, merged, opt);
+				Properties [existing.Index] = CreateProperty (merged);
 			}
 		}
 		

@@ -107,6 +107,7 @@ namespace generator.SourceWriters
 			AddBindingInfrastructure (klass, opt);
 			AddConstructors (klass, opt, context);
 			AddProperties (klass, opt);
+			AddCovariantInterfaceProperties (klass, opt, context);
 			AddMethods (klass, opt, context);
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
@@ -415,6 +416,46 @@ namespace generator.SourceWriters
 
 				if (prop.Setter != null)
 					prop.Setter.IsVirtual = set_virt;
+			}
+		}
+
+		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt, CodeGeneratorContext context)
+		{
+			var added = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var iface in klass.GetAllDerivedInterfaces ().Where (i => i.RawVisibility == "public")) {
+				foreach (var property in iface.Properties) {
+					var implementation = klass.Properties.FirstOrDefault (candidate =>
+						candidate.Getter.Name == property.Getter.Name &&
+						ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters) &&
+						candidate.Getter.RetVal.FullName != property.Getter.RetVal.FullName &&
+						GenBase.IsCovariantReturn (candidate.Getter, property.Getter, opt));
+					if (implementation is null)
+						continue;
+
+					var explicitInterface = opt.GetOutputName (iface.FullName);
+					if (!added.Add ($"{explicitInterface}.{property.AdjustedName}"))
+						continue;
+
+					var getter = property.Getter.Clone (klass);
+					if (!getter.Validate (opt, new GenericParameterDefinitionList (), context))
+						throw new InvalidOperationException ($"Unable to generate explicit interface property {iface.FullName}.{property.Name}.");
+					var setter = property.Setter?.Clone (klass);
+					if (setter != null && !setter.Validate (opt, new GenericParameterDefinitionList (), context))
+						throw new InvalidOperationException ($"Unable to generate explicit interface property setter {iface.FullName}.{property.Name}.");
+
+					var explicitProperty = new Property (property.Name) {
+						Getter = getter,
+						Setter = setter,
+					};
+					explicitProperty.Getter.ExplicitInterface = explicitInterface;
+					explicitProperty.Getter.IsVirtual = false;
+					if (explicitProperty.Setter != null) {
+						explicitProperty.Setter.ExplicitInterface = explicitInterface;
+						explicitProperty.Setter.IsVirtual = false;
+					}
+
+					Properties.Add (new BoundProperty (klass, explicitProperty, opt, withCallbacks: false));
+				}
 			}
 		}
 

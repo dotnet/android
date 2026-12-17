@@ -14,7 +14,7 @@ namespace generator.SourceWriters
 		readonly MethodCallback setter_callback;
 		readonly CodeGenerationOptions opt;
 
-		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt, string explicitInterfaceImplementation = null)
+		public InterfaceInvokerProperty (InterfaceGen iface, Property property, CodeGenerationOptions opt, string explicitInterfaceImplementation = null, bool emitSetterCallback = true)
 		{
 			this.opt = opt;
 
@@ -41,7 +41,8 @@ namespace generator.SourceWriters
 
 			if (property.Setter != null) {
 				HasSet = true;
-				setter_callback = new MethodCallback (iface, property.Setter, opt, property.AdjustedName, false, iface.FullName + "Invoker", GetDispatchInterface (iface, property.Setter));
+				if (emitSetterCallback)
+					setter_callback = new MethodCallback (iface, property.Setter, opt, property.AdjustedName, false, iface.FullName + "Invoker", GetDispatchInterface (iface, property.Setter));
 			}
 
 			if (HasGet) {

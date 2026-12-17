@@ -25,15 +25,17 @@ namespace generator.SourceWriters
 			IsStatic = method.IsStatic;
 
 			var forceReturnNotNull = false;
-			if (GenBase.CanOverrideJavaObjectMethod (Name, method, opt)) {
-				IsOverride = true;
-				var jloMethod = GenBase.FindOverriddenJavaObjectMethod (Name, method, opt);
-				if (opt.SupportNullableReferenceTypes && jloMethod != null && jloMethod.RetVal.NotNull && !method.RetVal.NotNull) {
-					ReturnType = new TypeReferenceWriter (opt.GetOutputName (method.RetVal.FullName));
-					forceReturnNotNull = true;
+			if (string.IsNullOrEmpty (explicitInterfaceImplementation)) {
+				if (GenBase.CanOverrideJavaObjectMethod (Name, method, opt)) {
+					IsOverride = true;
+					var jloMethod = GenBase.FindOverriddenJavaObjectMethod (Name, method, opt);
+					if (opt.SupportNullableReferenceTypes && jloMethod != null && jloMethod.RetVal.NotNull && !method.RetVal.NotNull) {
+						ReturnType = new TypeReferenceWriter (opt.GetOutputName (method.RetVal.FullName));
+						forceReturnNotNull = true;
+					}
+				} else if (GenBase.RequiresNewForJavaObjectMethod (Name, method, opt)) {
+					IsShadow = true;
 				}
-			} else if (GenBase.RequiresNewForJavaObjectMethod (Name, method, opt)) {
-				IsShadow = true;
 			}
 
 			if (string.IsNullOrEmpty (explicitInterfaceImplementation))
