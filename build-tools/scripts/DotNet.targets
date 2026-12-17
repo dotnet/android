@@ -9,14 +9,19 @@
     <MauiWorkloadToInstall Condition=" '$(MauiWorkloadToInstall)' == '' ">maui-android</MauiWorkloadToInstall>
   </PropertyGroup>
 
-  <Target Name="PrepareOpenJDK">
-    <!-- Ensure the Microsoft OpenJDK is downloaded and extracted into $(JavaSdkDirectory)
-         before Java.Interop's Prepare target scans for a JDK. Otherwise its JdkInfo task
-         falls back to a system-installed JDK (e.g. the JDK 25 preinstalled on hosted
-         macOS images), which can be incompatible with our Gradle version. -->
+  <Target Name="_AndroidBuildBootstrapTasks">
     <!-- Build out of process so NuGet-generated props are evaluated after restore. -->
     <Exec
-        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(_Root)src\openjdk\openjdk.csproj&quot; -p:Configuration=$(Configuration) -bl:$(_BinlogPathPrefix)-openjdk.binlog"
+        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(_Root)build-tools\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj&quot; -p:Configuration=$(Configuration) -bl:$(_BinlogPathPrefix)-bootstrap-tasks.binlog"
+        WorkingDirectory="$(_Root)"
+    />
+  </Target>
+
+  <Target Name="PrepareOpenJDK" DependsOnTargets="_AndroidBuildBootstrapTasks">
+    <!-- Install the pinned JDK before Java.Interop scans for a system JDK.
+         Reuse the tasks we just built so OpenJDK does not launch another SDK during Prepare. -->
+    <Exec
+        Command="&quot;$(DotNetPreviewTool)&quot; build &quot;$(_Root)src\openjdk\openjdk.csproj&quot; -p:Configuration=$(Configuration) -p:_AndroidBootstrapTasksBuilt=true -bl:$(_BinlogPathPrefix)-openjdk.binlog"
         WorkingDirectory="$(_Root)"
     />
   </Target>

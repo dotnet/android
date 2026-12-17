@@ -292,6 +292,7 @@
     verifying SHA-256 via the shared `DownloadOneFileWithRetry` target.
   -->
   <Target Name="_DownloadAndroidSdkPackages"
+      DependsOnTargets="_AndroidResolveDownloadBuildTools"
       Inputs="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);..\..\Configuration.props"
       Outputs="@(_AndroidSdkPackage->'$(AndroidToolchainCacheDirectory)\%(Identity)')">
     <ItemGroup>

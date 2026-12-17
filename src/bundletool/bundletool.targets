@@ -11,7 +11,7 @@
 
   <Import Project="..\..\build-tools\scripts\DownloadFileWithRetry.targets" />
 
-  <Target Name="_DownloadBundleTool">
+  <Target Name="_DownloadBundleTool" DependsOnTargets="_AndroidResolveDownloadBuildTools">
     <ItemGroup>
       <_DownloadFile Include="bundletool-all-$(XABundleToolVersion).jar">
         <AdditionalProperties>_DownloadUrl=https://github.com/google/bundletool/releases/download/$(XABundleToolVersion)/bundletool-all-$(XABundleToolVersion).jar;_DownloadFolder=$(AndroidToolchainCacheDirectory);_DownloadFileName=bundletool-all-$(XABundleToolVersion).jar;_DownloadSha256=$(XABundleToolHash)</AdditionalProperties>

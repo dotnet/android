@@ -80,6 +80,7 @@ steps:
     projects: ${{ parameters.xaSourcePath }}/build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj
     arguments: -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/BootstrapTasks.binlog
 
+# Transfer retries are handled by the downloader; this setup step is not retried.
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:
     displayName: install OpenJDK and accept Android SDK licenses
@@ -87,7 +88,6 @@ steps:
     project: ${{ parameters.xaSourcePath }}/src/androidsdk/androidsdk.csproj
     arguments: -c ${{ parameters.configuration }} -bl:${{ parameters.xaSourcePath }}/bin/Test${{ parameters.configuration }}/androidsdk.binlog
     continueOnError: false
-    retryCountOnTaskFailure: 2
     env:
       AndroidSdkPlatforms: ${{ parameters.androidSdkPlatforms }}
 
