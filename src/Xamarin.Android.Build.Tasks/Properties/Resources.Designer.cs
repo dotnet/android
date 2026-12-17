@@ -742,6 +742,15 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XA1051", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No Android application packages were found in &apos;{0}&apos;. Build the project with the same configuration, target framework, and output directory before running &apos;dotnet publish --no-build&apos;..
+        /// </summary>
+        public static string XA1053 {
+            get {
+                return ResourceManager.GetString("XA1053", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Use of AppDomain.CreateDomain() detected in assembly: {0}. .NET 6 and higher will only support a single AppDomain, so this API will no longer be available in .NET for Android once .NET 6 is released..

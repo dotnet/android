@@ -317,6 +317,39 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void PublishWithoutBuildWithCustomDirectories ()
+		{
+			const string outputDir = "Build Output";
+			const string publishDir = "Publish Output";
+			var proj = new XamarinAndroidApplicationProject { EnableDefaultItems = true };
+			proj.SetProperty ("AndroidPackageFormats", "apk");
+
+			using var builder = CreateDllBuilder ();
+			builder.Save (proj);
+			var projectDirectory = Path.Combine (Root, builder.ProjectDirectory);
+			var dotnet = new DotNetCLI (Path.Combine (projectDirectory, proj.ProjectFilePath));
+			var outDirArgument = $"-p:OutDir=\"{outputDir}\"";
+			Assert.IsTrue (dotnet.Restore (), "Restore should generate the assets file before publishing.");
+			Assert.IsFalse (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", "-p:OutDir=\"Missing Output\"", $"-p:PublishDir=\"{publishDir}\""]));
+			Assert.Contains ("error XA1053: No Android application packages were found", File.ReadAllText (dotnet.BuildLogFile));
+
+			Assert.IsTrue (dotnet.Build (msbuildArguments: ["-c", "Debug", outDirArgument]), "Build should produce the APKs.");
+			Assert.IsTrue (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", outDirArgument, $"-p:PublishDir=\"{publishDir}\""]),
+				"Publish should copy the existing APKs without building again.");
+
+			string [] expectedApks = [$"{proj.PackageName}.apk", $"{proj.PackageName}-Signed.apk"];
+			Assert.AreEqual (expectedApks.Length, Directory.GetFiles (Path.Combine (projectDirectory, publishDir), "*.apk").Length);
+			foreach (var apk in expectedApks) {
+				var builtApk = File.ReadAllBytes (Path.Combine (projectDirectory, outputDir, apk));
+				var publishedApk = File.ReadAllBytes (Path.Combine (projectDirectory, publishDir, apk));
+				Assert.IsTrue (builtApk.AsSpan ().SequenceEqual (publishedApk), $"Published APK differs from build output: {apk}");
+			}
+
+			Assert.IsFalse (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", outDirArgument, "-p:AndroidPackageFormats=aab", $"-p:PublishDir=\"{publishDir}\""]));
+			Assert.Contains ("error XA1053: No Android application packages were found", File.ReadAllText (dotnet.BuildLogFile));
+		}
+
+		[TestMethod]
 		[DataRow ("GetApplicationArtifacts", true,  "Manifest Application")]
 		[DataRow ("GetApplicationArtifacts", true,  "@string/app_name")]
 		[DataRow ("Publish",                 false, "@string/app_name")]
