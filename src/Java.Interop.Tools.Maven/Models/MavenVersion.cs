@@ -99,46 +99,37 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 				left_index++;
 			while (right_index < right.Length && !char.IsLetterOrDigit (right [right_index]))
 				right_index++;
-			if (left_index == left.Length || right_index == right.Length)
-				break;
-			bool left_numeric = char.IsDigit (left [left_index]);
-			bool right_numeric = char.IsDigit (right [right_index]);
-			int left_end = left_index + 1;
-			int right_end = right_index + 1;
+			bool left_missing = left_index == left.Length;
+			bool right_missing = right_index == right.Length;
+			if (left_missing && right_missing)
+				return 0;
+			bool left_numeric = !left_missing && char.IsDigit (left [left_index]);
+			bool right_numeric = !right_missing && char.IsDigit (right [right_index]);
+			int left_end = left_missing ? left_index : left_index + 1;
+			int right_end = right_missing ? right_index : right_index + 1;
 			while (left_end < left.Length && char.IsLetterOrDigit (left [left_end]) && char.IsDigit (left [left_end]) == left_numeric)
 				left_end++;
 			while (right_end < right.Length && char.IsLetterOrDigit (right [right_end]) && char.IsDigit (right [right_end]) == right_numeric)
 				right_end++;
-			string left_token = left.Substring (left_index, left_end - left_index);
-			string right_token = right.Substring (right_index, right_end - right_index);
+			string left_token = left_missing ? "release" : left.Substring (left_index, left_end - left_index);
+			string right_token = right_missing ? "release" : right.Substring (right_index, right_end - right_index);
 			int comparison;
 			if (left_numeric && right_numeric) {
 				BigInteger.TryParse (left_token, NumberStyles.None, CultureInfo.InvariantCulture, out var left_number);
 				BigInteger.TryParse (right_token, NumberStyles.None, CultureInfo.InvariantCulture, out var right_number);
 				comparison = left_number.CompareTo (right_number);
 			} else if (left_numeric != right_numeric) {
-				string qualifier = left_numeric ? right_token : left_token;
-				comparison = IsReleaseQualifier (qualifier) ? (left_numeric ? -1 : 1) : (left_numeric ? 1 : -1);
+				comparison = left_numeric ? 1 : -1;
 			} else {
 				comparison = CompareQualifierNames (left_token, right_token);
 			}
 			if (comparison != 0)
 				return comparison;
-			left_index = left_end;
-			right_index = right_end;
+			if (!left_missing)
+				left_index = left_end;
+			if (!right_missing)
+				right_index = right_end;
 		}
-		bool left_has_tokens = HasRemainingQualifierToken (left, left_index);
-		bool right_has_tokens = HasRemainingQualifierToken (right, right_index);
-		return left_has_tokens.CompareTo (right_has_tokens);
-	}
-
-	static bool HasRemainingQualifierToken (string value, int start)
-	{
-		for (int i = start; i < value.Length; i++) {
-			if (char.IsLetterOrDigit (value [i]))
-				return true;
-		}
-		return false;
 	}
 
 	static int CompareQualifierNames (string left, string right)

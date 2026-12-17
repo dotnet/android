@@ -137,7 +137,10 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				var payloadProvider = artifactProviders.Payload;
 				var bindingProvider = artifactProviders.Binding;
 				hasBindingProvider = bindingProvider is not null;
-				var versionProvider = bindingProvider ?? payloadProvider;
+				var versionProvider = bindingProvider;
+				if (payloadProvider is not null && (versionProvider is null || CompareVersions (payloadProvider.Artifact, versionProvider.Artifact) < 0)) {
+					versionProvider = payloadProvider;
+				}
 				if (versionProvider is not null && CompareVersions (artifact, versionProvider.Artifact) > 0) {
 					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, versionProvider.Artifact.Version, versionProvider.Name);
 					continue;
@@ -152,7 +155,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					existing = library;
 					artifact = payloadProvider.Artifact;
 				}
-			} else {
+			}
+			if (existing is null) {
 				paths.TryGetValue (path, out existing);
 			}
 			if (existing is not null) {

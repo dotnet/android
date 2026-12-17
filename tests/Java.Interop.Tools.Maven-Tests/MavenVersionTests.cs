@@ -51,6 +51,7 @@ public class MavenVersionTests
 
 		TestSort ("1.0.1.0,1.0.9.3,1.0.10.1,1.0.10.2", "1.0.9.3", "1.0.10.1", "1.0.1.0", "1.0.10.2");
 		TestSort ("1.0-beta2,1.0-beta10", "1.0-beta10", "1.0-beta2");
+		TestSort ("1.0-beta-SNAPSHOT,1.0-beta,1.0,1.0-sp,1.0-1", "1.0-1", "1.0-sp", "1.0", "1.0-beta", "1.0-beta-SNAPSHOT");
 	}
 
 	[TestMethod]
@@ -76,7 +77,7 @@ public class MavenVersionTests
 		Assert.AreEqual (0, release.CompareTo (final));
 		Assert.IsLessThan (0, release.CompareTo (final1));
 		Assert.IsLessThan (0, final.CompareTo (final1));
-		Assert.IsLessThan (0, numeric.CompareTo (release));
+		Assert.IsLessThan (0, release.CompareTo (numeric));
 	}
 
 	[TestMethod]

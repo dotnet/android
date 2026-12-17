@@ -217,6 +217,50 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	public void GradleVersionValidationRejectsOlderPayloadWhenBindingMatches ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, gradleJar) = CreateConsumptionTask (directory);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] { new { path = gradleJar, kind = "jar", origin = "dependency", bind = true, javaArtifact = "example:dependency:2.0" } },
+		}));
+		string payloadJar = Path.Combine (directory, "existing.jar");
+		File.WriteAllBytes (payloadJar, []);
+		var payload = new TaskItem (payloadJar);
+		payload.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		payload.SetMetadata ("Bind", "false");
+		var binding = new TaskItem ("Example.Binding.dll");
+		binding.SetMetadata ("JavaArtifact", "example:dependency:2.0");
+		task.ExistingAndroidLibraries = [payload];
+		task.References = [binding];
+
+		Assert.IsFalse (task.RunTask ());
+		var error = ((MockBuildEngine) task.BuildEngine).Errors.Single ();
+		Assert.AreEqual ("XAGRDL1003", error.Code);
+		Assert.Contains ("1.0", error.Message);
+		Assert.Contains (payloadJar, error.Message);
+	}
+
+	[TestMethod]
+	public void GradleReusesPathMatchedLibraryWhenBindingProviderExists ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, gradleJar) = CreateConsumptionTask (directory);
+		var localLibrary = new TaskItem (gradleJar);
+		var binding = new TaskItem ("Example.Binding.dll");
+		binding.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		task.ExistingAndroidLibraries = [localLibrary];
+		task.References = [binding];
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreSame (localLibrary, (task.ReplacedAndroidLibraries ?? []).Single ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (gradleJar, library.ItemSpec);
+		Assert.AreEqual ("Existing", library.GetMetadata ("_AndroidGradleDependency"));
+	}
+
+	[TestMethod]
 	public void GradleBindingWarningNamesTheActualBindingProvider ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
