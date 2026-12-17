@@ -518,14 +518,14 @@ namespace MonoDroid.Generation
 			foreach (var m in checkDimOverrideTargets) {
 				var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
 				foreach (var bm in allIfaces.SelectMany (iface => iface.GetAllMethods ())) {
-					if (bm.IsStatic || bm.Name != m.Name || !ParameterList.Equals (bm.Parameters, m.Parameters))
+					if (bm.IsStatic || !ParameterList.Equals (bm.Parameters, m.Parameters))
 						continue;
 
 					// Availability follows Java overrides, even when there is no managed override link.
 					if (m.IsInterfaceDefaultMethod && bm.JavaName == m.JavaName && m.ApiAvailableSince < bm.ApiAvailableSince)
 						m.ApiAvailableSince = bm.ApiAvailableSince;
 
-					if (m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
+					if (!IsGeneratable || bm.Name != m.Name || m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
 						continue;
 
 					var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);

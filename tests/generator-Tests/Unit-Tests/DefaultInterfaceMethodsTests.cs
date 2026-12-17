@@ -62,6 +62,52 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void ReferencedAbstractInterfaceSlotRemainsTheDefaultImplementationTarget ()
+		{
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Map")]
+					public interface IMap {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("putIfAbsent", "(I)I", "GetPutIfAbsent_IHandler")]
+						int PutIfAbsent (int value) => value;
+					}
+
+					[Android.Runtime.Register ("com/example/ConcurrentMap")]
+					public interface IConcurrentMap : IMap {
+						[Android.Runtime.Register ("putIfAbsent", "(I)I", "GetPutIfAbsent_IHandler")]
+						new int PutIfAbsent (int value);
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IMap"), options));
+			var concurrentMap = CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IConcurrentMap"), options);
+			options.SymbolTable.AddType (concurrentMap);
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='MyMap' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ConcurrentMap' name-generic-aware='com.example.ConcurrentMap' />
+				      <method name='putIfAbsent' return='int' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var source = GetGeneratedTypeOutput (gens.Single (gen => gen.Name == "IMyMap"));
+			Assert.IsNull (concurrentMap.Methods.Single ().OverriddenInterfaceMethod);
+			Assert.Contains ("int Com.Example.IConcurrentMap.PutIfAbsent (int value)", source);
+			Assert.Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]", source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultMethod ()
 		{
 			// Create an interface with a default method
@@ -412,6 +458,10 @@ namespace generatortests
 				      <implements name='com.example.CountContract' name-generic-aware='com.example.CountContract' />
 				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
 				    </interface>
+				    <interface name='RenamedChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				      <method name='readCount' managedName='ReadRenamedCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
 				  </package>
 				</api>
 				""");
@@ -453,6 +503,10 @@ namespace generatortests
 			var mixedSource = GenerateType ("IMixedChild");
 			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", mixedSource);
 			Assert.Contains ("ICountContract.GetCount ()", mixedSource);
+
+			var renamedSource = GenerateType ("IRenamedChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadRenamedCount", renamedSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", renamedSource);
 		}
 
 		[TestMethodAttribute]
