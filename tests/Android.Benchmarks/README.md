@@ -37,7 +37,11 @@ for every benchmark are hidden.
 | `Java retained/op`, `Grefs retained/op`, `Weak grefs retained/op`, `Native retained/op` | Growth of the Java heap, live JNI references, and `mallinfo` bytes, each measured after full managed and Java collections |
 | `Bridge peers retained/op` | Net change in registered managed Java peers (`ValueManager.GetSurfacedPeers ()`), measured after the same collections |
 
-Allocation counts cover only the actual workload iterations. A nonzero
+Allocation counts cover only the actual workload iterations. BenchmarkDotNet
+runs `[IterationSetup]` and `[IterationCleanup]` inside those iterations, so
+callbacks that allocate or create or release references must wrap their work in
+`using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();`. Otherwise the
+diagnoser omits the allocation and reference counts for that benchmark. A nonzero
 `Grefs retained/op` means that references outlive the benchmark and are not
 released by the GC: either the benchmark keeps them on purpose or they leak.
 The bridge peer column is a process-wide snapshot delta, not the number of
@@ -53,6 +57,9 @@ rooted emulator or `userdebug` device. Enable them before running:
 adb root
 adb shell setprop wrap.net.dot.android.benchmarks '"LIBC_HOOKS_ENABLE=1"'
 ```
+
+The hooks stay installed for the whole process, so every native allocation in
+the timed runs also goes through them. Take timings from runs without hooks.
 
 Building the app needs the Android NDK to compile `native/jni/malloc-hooks.c`.
 The JNI reference columns need `EventSourceSupport=true`, which the project sets.

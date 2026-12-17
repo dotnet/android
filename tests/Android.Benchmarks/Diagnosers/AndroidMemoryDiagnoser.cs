@@ -24,6 +24,12 @@ namespace Xamarin.Android.Benchmarks.Diagnosers;
 /// the only iterations between the BeforeActualRun and AfterActualRun signals.
 /// Retained values compare the heaps after full managed and Java collections
 /// before and after those iterations.
+///
+/// BenchmarkDotNet runs [IterationSetup] and [IterationCleanup] inside each
+/// actual iteration, so callbacks that allocate or create references must wrap
+/// their work in <see cref="ExcludeFromCounts"/>. Allocation and reference
+/// counts are not reported for benchmarks with iteration callbacks that never
+/// do so.
 /// </remarks>
 public sealed class AndroidMemoryDiagnoser : IDiagnoser
 {
@@ -36,7 +42,16 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 	Snapshot before;
 	NativeAllocationHooks.Stats nativeStart;
 	long artBytesAllocatedStart;
+	bool counting;
+	bool excluding;
+	int exclusions;
+	uint exclusionJavaAllocCount;
+	uint exclusionJavaAllocBytes;
+	long exclusionArtBytesAllocated;
+	long excludedJavaAllocCount;
+	long excludedJavaAllocBytes;
 	Results? results;
+	readonly List<string> uncountedBenchmarks = [];
 
 	AndroidMemoryDiagnoser ()
 	{
@@ -50,6 +65,21 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 
 	public RunMode GetRunMode (BenchmarkCase benchmarkCase) => RunMode.ExtraRun;
 
+	/// <summary>
+	/// Excludes the current thread's work until the returned scope is disposed
+	/// from allocation and reference counts. Call from iteration callbacks.
+	/// </summary>
+	public static ExclusionScope ExcludeFromCounts () => Default.BeginExclusion ();
+
+	public readonly struct ExclusionScope : IDisposable
+	{
+		readonly AndroidMemoryDiagnoser? diagnoser;
+
+		internal ExclusionScope (AndroidMemoryDiagnoser diagnoser) => this.diagnoser = diagnoser;
+
+		public void Dispose () => diagnoser?.EndExclusion ();
+	}
+
 	public void Handle (HostSignal signal, DiagnoserActionParameters parameters)
 	{
 		switch (signal) {
@@ -62,7 +92,11 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 			case HostSignal.AfterActualRun:
 				var counted = StopCounting ();
 				CollectAll ();
-				results = new Results (counted, TakeLiveSnapshot (), before);
+				var descriptor = parameters.BenchmarkCase.Descriptor;
+				bool hasIterationCallbacks = descriptor.IterationSetupMethod != null || descriptor.IterationCleanupMethod != null;
+				results = new Results (counted, TakeLiveSnapshot (), before, CountsExcludeCallbacks: !hasIterationCallbacks || exclusions > 0);
+				if (!results.CountsExcludeCallbacks)
+					uncountedBenchmarks.Add (parameters.BenchmarkCase.DisplayInfo);
 				break;
 		}
 	}
@@ -80,11 +114,13 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 
 		double PerOperation (double value) => value / operations;
 
-		yield return new Metric (Descriptors.JavaAllocations, PerOperation (r.Counted.JavaAllocCount));
-		yield return new Metric (Descriptors.JavaAllocatedBytes, PerOperation (r.Counted.JavaAllocBytes));
+		if (r.CountsExcludeCallbacks) {
+			yield return new Metric (Descriptors.JavaAllocations, PerOperation (r.Counted.JavaAllocCount));
+			yield return new Metric (Descriptors.JavaAllocatedBytes, PerOperation (r.Counted.JavaAllocBytes));
+		}
 		yield return new Metric (Descriptors.JavaRetainedBytes, PerOperation (r.After.JavaUsedBytes - r.Before.JavaUsedBytes));
 
-		if (jniReferences.IsAvailable) {
+		if (r.CountsExcludeCallbacks && jniReferences.IsAvailable) {
 			yield return new Metric (Descriptors.GlobalReferencesCreated, PerOperation (r.Counted.GlobalCreated));
 			yield return new Metric (Descriptors.GlobalReferencesDeleted, PerOperation (r.Counted.GlobalDeleted));
 			yield return new Metric (Descriptors.WeakGlobalReferencesCreated, PerOperation (r.Counted.WeakCreated));
@@ -94,7 +130,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		yield return new Metric (Descriptors.WeakGlobalReferencesRetained, PerOperation (r.After.WeakGlobalReferences - r.Before.WeakGlobalReferences));
 		yield return new Metric (Descriptors.BridgePeersRetained, PerOperation (r.After.BridgePeers - r.Before.BridgePeers));
 
-		if (NativeAllocationHooks.IsEnabled) {
+		if (r.CountsExcludeCallbacks && NativeAllocationHooks.IsEnabled) {
 			yield return new Metric (Descriptors.NativeAllocations, PerOperation (r.Counted.NativeAllocCount));
 			yield return new Metric (Descriptors.NativeAllocatedBytes, PerOperation (r.Counted.NativeAllocBytes));
 			yield return new Metric (Descriptors.NativeFrees, PerOperation (r.Counted.NativeFreeCount));
@@ -108,6 +144,10 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 			logger.WriteLineInfo ($"// {DiagnoserId}: JNI reference events are unavailable; set EventSourceSupport=true to report created and deleted references.");
 		if (!NativeAllocationHooks.IsEnabled)
 			logger.WriteLineInfo ($"// {DiagnoserId}: native allocation columns need malloc hooks: adb shell setprop wrap.<package> '\"LIBC_HOOKS_ENABLE=1\"'");
+		else
+			logger.WriteLineInfo ($"// {DiagnoserId}: malloc hooks dispatch every native allocation, including in timed runs; compare timings from runs without hooks.");
+		foreach (var benchmark in uncountedBenchmarks)
+			logger.WriteLineInfo ($"// {DiagnoserId}: allocation and reference counts omitted for {benchmark}: its iteration callbacks don't use ExcludeFromCounts ().");
 	}
 
 	public IEnumerable<ValidationError> Validate (ValidationParameters validationParameters) => [];
@@ -123,10 +163,50 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		if (NativeAllocationHooks.IsEnabled)
 			NativeAllocationHooks.TrackCurrentThread ();
 		nativeStart = NativeAllocationHooks.IsEnabled ? NativeAllocationHooks.Read () : default;
+		excluding = false;
+		exclusions = 0;
+		excludedJavaAllocCount = 0;
+		excludedJavaAllocBytes = 0;
+		counting = true;
+	}
+
+	ExclusionScope BeginExclusion ()
+	{
+		if (!counting || excluding)
+			return default;
+		excluding = true;
+		exclusions++;
+		jniReferences.Paused = true;
+		if (NativeAllocationHooks.IsEnabled)
+			NativeAllocationHooks.StopTrackingThread ();
+#pragma warning disable CS0618 // See StartCounting.
+		exclusionJavaAllocCount = unchecked ((uint) Debug.GlobalAllocCount);
+		exclusionJavaAllocBytes = unchecked ((uint) Debug.GlobalAllocSize);
+#pragma warning restore CS0618
+		exclusionArtBytesAllocated = GetArtBytesAllocated ();
+		return new ExclusionScope (this);
+	}
+
+	void EndExclusion ()
+	{
+		if (!excluding)
+			return;
+		// Reading the counters doesn't reset them, unlike restarting ART's
+		// allocation counting, so subtract the excluded span at the end.
+#pragma warning disable CS0618 // See StartCounting.
+		excludedJavaAllocCount += unchecked ((uint) Debug.GlobalAllocCount - exclusionJavaAllocCount);
+		uint javaAllocBytes = unchecked ((uint) Debug.GlobalAllocSize - exclusionJavaAllocBytes);
+#pragma warning restore CS0618
+		excludedJavaAllocBytes += UnwrapCounter (javaAllocBytes, GetArtBytesAllocated () - exclusionArtBytesAllocated);
+		if (NativeAllocationHooks.IsEnabled)
+			NativeAllocationHooks.TrackCurrentThread ();
+		jniReferences.Paused = false;
+		excluding = false;
 	}
 
 	Counted StopCounting ()
 	{
+		counting = false;
 		var native = NativeAllocationHooks.IsEnabled ? NativeAllocationHooks.Read () : default;
 		if (NativeAllocationHooks.IsEnabled)
 			NativeAllocationHooks.StopTrackingThread ();
@@ -139,8 +219,8 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		long approximateJavaAllocBytes = GetArtBytesAllocated () - artBytesAllocatedStart;
 
 		return new Counted (
-			JavaAllocCount: javaAllocCount,
-			JavaAllocBytes: UnwrapCounter (javaAllocBytes, approximateJavaAllocBytes),
+			JavaAllocCount: javaAllocCount - excludedJavaAllocCount,
+			JavaAllocBytes: UnwrapCounter (javaAllocBytes, approximateJavaAllocBytes) - excludedJavaAllocBytes,
 			GlobalCreated: jniReferences.GlobalCreated,
 			GlobalDeleted: jniReferences.GlobalDeleted,
 			WeakCreated: jniReferences.WeakCreated,
@@ -202,7 +282,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		long NativeAllocBytes,
 		long NativeFreeCount);
 
-	sealed record Results (Counted Counted, Snapshot After, Snapshot Before);
+	sealed record Results (Counted Counted, Snapshot After, Snapshot Before, bool CountsExcludeCallbacks);
 
 	static class Descriptors
 	{

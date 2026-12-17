@@ -10,9 +10,6 @@ static class NativeAllocationHooks
 	[StructLayout (LayoutKind.Sequential)]
 	public struct Stats
 	{
-		public ulong AllocCount;
-		public ulong AllocBytes;
-		public ulong FreeCount;
 		public ulong ThreadAllocCount;
 		public ulong ThreadAllocBytes;
 		public ulong ThreadFreeCount;

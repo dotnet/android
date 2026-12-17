@@ -21,7 +21,7 @@ sealed class JniReferenceListener : EventListener
 	long globalDeleted;
 	long weakCreated;
 	long weakDeleted;
-	long bridgeOperations;
+	volatile bool paused;
 
 	public bool IsAvailable => runtimeSource != null;
 
@@ -29,7 +29,12 @@ sealed class JniReferenceListener : EventListener
 	public long GlobalDeleted => Interlocked.Read (ref globalDeleted);
 	public long WeakCreated => Interlocked.Read (ref weakCreated);
 	public long WeakDeleted => Interlocked.Read (ref weakDeleted);
-	public long BridgeOperations => Interlocked.Read (ref bridgeOperations);
+
+	// Drops events from every thread while set; exclusions cover short iteration callbacks.
+	public bool Paused {
+		get => paused;
+		set => paused = value;
+	}
 
 	public void Start ()
 	{
@@ -37,7 +42,7 @@ sealed class JniReferenceListener : EventListener
 		Interlocked.Exchange (ref globalDeleted, 0);
 		Interlocked.Exchange (ref weakCreated, 0);
 		Interlocked.Exchange (ref weakDeleted, 0);
-		Interlocked.Exchange (ref bridgeOperations, 0);
+		paused = false;
 		if (runtimeSource != null)
 			EnableEvents (runtimeSource, EventLevel.Verbose, GlobalReferenceKeyword);
 	}
@@ -56,13 +61,14 @@ sealed class JniReferenceListener : EventListener
 
 	protected override void OnEventWritten (EventWrittenEventArgs eventData)
 	{
+		if (paused)
+			return;
+
 		// GC bridge conversions between global and weak-global references are
 		// collector bookkeeping, not work done by the benchmark.
 		if (eventData.Payload is { Count: > BridgeOperationPayloadIndex } payload &&
-				payload [BridgeOperationPayloadIndex] is int bridgeOperation && bridgeOperation != 0) {
-			Interlocked.Increment (ref bridgeOperations);
+				payload [BridgeOperationPayloadIndex] is int bridgeOperation && bridgeOperation != 0)
 			return;
-		}
 
 		switch (eventData.EventId) {
 			case GlobalReferenceCreatedEventId:

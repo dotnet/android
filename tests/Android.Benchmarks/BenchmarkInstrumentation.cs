@@ -23,7 +23,7 @@ public class BenchmarkInstrumentation : Instrumentation
 	public override void OnCreate (Bundle? arguments)
 	{
 		base.OnCreate (arguments);
-		// Install before benchmark threads start; bionic's hook pointers are not thread-safe to swap.
+		// Install before any benchmark runs. Runtime threads may already allocate; see native/jni/malloc-hooks.c.
 		Console.WriteLine ($"Native allocation hooks enabled: {NativeAllocationHooks.IsEnabled}");
 		Filter = GetFilter (arguments);
 		Start ();
