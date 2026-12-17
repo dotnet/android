@@ -137,9 +137,18 @@ To include the compiled code without generating bindings, set:
 </PropertyGroup>
 ```
 
-Existing `AndroidJavaSource` items are also compiled by Gradle. Their `Bind`
-metadata controls whether each item is bound. For example, to include an
-automatically discovered Java file without generating bindings:
+When the SDK automatically includes a root Gradle build file, it removes
+default `AndroidJavaSource` items under `src/`. Gradle compiles files in its
+source sets, such as `src/main/java`. Setting `Bind="false"` with
+`AndroidJavaSource Update` does not move a file from Gradle to the .NET build.
+Gradle compiles its Java source before the build generates Java callable
+wrappers for C# types. To call C# from Gradle-compiled Java code, use a Java
+interface implemented by C# instead.
+
+By default, .NET for Android still compiles `AndroidJavaSource` files outside
+`src/`, such as `Helpers\Unbound.java`. In an Android application project,
+set `Bind="false"` on such a file to compile it after the build generates
+the wrappers, without generating a C# binding:
 
 ```xml
 <ItemGroup>
@@ -147,18 +156,8 @@ automatically discovered Java file without generating bindings:
 </ItemGroup>
 ```
 
-Java source can use the Java and Android libraries supplied by NuGet and local
-references, as well as `mono.android.jar`. These libraries are available to
-Gradle for compilation without embedding a second copy. Java parameter names
-are preserved for generated bindings.
-
-Explicit `AndroidJavaSource` items continue to compile if you delete the
-optional build file. The SDK supplies the required Gradle configuration under
-the intermediate output directory.
-
-Unbound Java source is compiled before C#-generated Android Callable Wrapper
-(ACW) classes are available. If such source refers to a generated C# ACW
-class, use a Java interface implemented by C# instead.
+See [AndroidJavaSource](../docs-mobile/building-apps/build-items.md#androidjavasource)
+for how to preserve the C# types and members that Java calls in a trimmed app.
 
 ## Use an existing Gradle project
 

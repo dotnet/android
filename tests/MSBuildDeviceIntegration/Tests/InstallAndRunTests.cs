@@ -952,19 +952,39 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 		{
 			const string initialMessage = "DOTNET_WATCH_INITIAL_12345";
 			const string hotReloadMessage = "DOTNET_WATCH_HOT_RELOAD_APPLIED";
+			const string startupHookFailureMessage = "DOTNET_WATCH_STARTUP_HOOK_FAILED";
 
-			var proj = new XamarinAndroidApplicationProject ();
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime, "watchstartuphooks")) {
+				AssemblyName = "WatchStartupHooks",
+				EmbedAssembliesIntoApk = false,
+			};
 			proj.SetRuntime (runtime);
 
-			// Enable hot reload log messages from the delta client
 			proj.OtherBuildItems.Add (new BuildItem ("AndroidEnvironment", "env.txt") {
-				TextContent = () => "HOTRELOAD_DELTA_CLIENT_LOG_MESSAGES=[HotReload]",
+				TextContent = () => $"""
+					HOTRELOAD_DELTA_CLIENT_LOG_MESSAGES=[HotReload]
+					DOTNET_STARTUP_HOOKS={proj.AssemblyName}
+					""",
+			});
+			proj.Sources.Add (new BuildItem.Source ("StartupHook.cs") {
+				TextContent = () => """
+					internal static class StartupHook
+					{
+						internal static bool Initialized { get; private set; }
+						public static void Initialize () => Initialized = true;
+					}
+					""",
 			});
 
-			// Call a helper method from OnCreate that will appear in logcat
 			proj.MainActivity = proj.DefaultMainActivity.Replace (
 				"//${AFTER_ONCREATE}",
-				"UnderTest.AppHelper.PrintMessage ();");
+				"""
+				UnderTest.AppHelper.PrintMessage ();
+				if (!global::StartupHook.Initialized) {
+					System.Console.WriteLine ("DOTNET_WATCH_STARTUP_HOOK_FAILED");
+					throw new System.InvalidOperationException ("The startup hook from AndroidEnvironment did not run.");
+				}
+				""");
 
 			// Add a vanilla C# helper class (no Java interop) that we'll hot-reload,
 			// and a MetadataUpdateHandler that logs when hot reload is applied.
@@ -985,12 +1005,17 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 			var output = new StringBuilder ();
 			using var readerCts = new CancellationTokenSource ();
 			var initialMessageEvent = new ManualResetEventSlim ();
+			var startupHookFailureEvent = new ManualResetEventSlim ();
 			var hotReloadAppliedEvent = new ManualResetEventSlim ();
 
 			var reader = Task.Run (async () => {
 				await foreach (var line in process.ReadAllLinesAsync (readerCts.Token)) {
 					output.AppendLine (line.StandardError ? $"STDERR: {line.Content}" : line.Content);
 					if (!line.StandardError && line.Content.Contains (initialMessage)) {
+						initialMessageEvent.Set ();
+					}
+					if (line.Content.Contains (startupHookFailureMessage)) {
+						startupHookFailureEvent.Set ();
 						initialMessageEvent.Set ();
 					}
 					if (line.Content.Contains (hotReloadMessage)) {
@@ -1005,6 +1030,7 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				// Wait for the initial message to appear (app launched and running)
 				Assert.IsTrue (initialMessageEvent.Wait (TimeSpan.FromMinutes (5)),
 					$"Initial message '{initialMessage}' was not found in output. See {logPath} for details.");
+				Assert.IsFalse (startupHookFailureEvent.IsSet, $"The startup hook from AndroidEnvironment did not run. See {logPath} for details.");
 
 				builder.BuiltBefore = true; // dotnet watch will build, not builder.Build()
 				// Watch may not be ready when the app launches. Retry the edit until it observes one.

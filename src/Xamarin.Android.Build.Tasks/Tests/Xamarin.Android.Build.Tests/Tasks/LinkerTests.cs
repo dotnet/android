@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Security;
 using System.Text;
 using System.Text.Json;
@@ -61,6 +63,89 @@ namespace Xamarin.Android.Build.Tests
 			public void BuildPipelineForTest (AssemblyPipeline pipeline, MSBuildLinkContext context) =>
 				BuildPipeline (pipeline, context);
 		}
+
+#nullable enable
+		[TestMethod]
+		public void LinkAssembliesNoShrinkPreservesDefaultEnumerator ()
+		{
+			var path = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (path);
+			var loadContext = new AssemblyLoadContext (TestName, isCollectible: true);
+			try {
+				var androidPath = Path.Combine (path, "Mono.Android.dll");
+				var sourcePath = Path.Combine (path, "EnumerableBinding.dll");
+				var destinationPath = Path.Combine (path, "linked", "EnumerableBinding.dll");
+				using (var android = CreateFauxMonoAndroidAssembly ())
+				using (var library = AssemblyDefinition.CreateAssembly (new AssemblyNameDefinition ("EnumerableBinding", new Version ()), "EnumerableBinding", ModuleKind.Dll)) {
+					var javaObject = android.MainModule.GetType ("Java.Lang.Object");
+					javaObject.BaseType = android.MainModule.TypeSystem.Object;
+					var error = android.MainModule.GetType ("Java.Lang.AbstractMethodError");
+					error.BaseType = android.MainModule.ImportReference (typeof (Exception));
+					var ctor = error.Methods.Single ();
+					ctor.Attributes |= MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+					ctor.Body.Instructions.Add (Instruction.Create (OpCodes.Ldarg_0));
+					ctor.Body.Instructions.Add (Instruction.Create (OpCodes.Call, android.MainModule.ImportReference (typeof (Exception).GetConstructor (Type.EmptyTypes))));
+					ctor.Body.Instructions.Add (Instruction.Create (OpCodes.Ret));
+					android.Write (androidPath);
+
+					var module = library.MainModule;
+					var iterable = new TypeDefinition ("Example", "IIterable", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+					var enumerable = module.ImportReference (typeof (System.Collections.IEnumerable));
+					iterable.Interfaces.Add (new InterfaceImplementation (enumerable));
+					var getEnumerator = module.ImportReference (typeof (System.Collections.IEnumerable).GetMethod (nameof (System.Collections.IEnumerable.GetEnumerator)));
+					var defaultEnumerator = new MethodDefinition ("System.Collections.IEnumerable.GetEnumerator",
+						MethodAttributes.Private | MethodAttributes.Final | MethodAttributes.Virtual, getEnumerator.ReturnType);
+					defaultEnumerator.Overrides.Add (getEnumerator);
+					defaultEnumerator.Body.Instructions.Add (Instruction.Create (OpCodes.Ldstr, "x"));
+					defaultEnumerator.Body.Instructions.Add (Instruction.Create (OpCodes.Callvirt, module.ImportReference (typeof (string).GetMethod (nameof (string.GetEnumerator)))));
+					defaultEnumerator.Body.Instructions.Add (Instruction.Create (OpCodes.Ret));
+					iterable.Methods.Add (defaultEnumerator);
+					iterable.Methods.Add (new MethodDefinition ("MissingMethod",
+						MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual | MethodAttributes.NewSlot, module.TypeSystem.Void));
+					module.Types.Add (iterable);
+
+					var peer = new TypeDefinition ("Example", "Peer", TypeAttributes.Public, module.ImportReference (javaObject));
+					peer.Interfaces.Add (new InterfaceImplementation (iterable));
+					// Roslyn also lists inherited interfaces in the class's InterfaceImpl table.
+					peer.Interfaces.Add (new InterfaceImplementation (enumerable));
+					module.Types.Add (peer);
+					library.Write (sourcePath);
+				}
+
+				var source = new TaskItem (sourcePath);
+				source.SetMetadata ("Abi", "arm64-v8a");
+				source.SetMetadata ("TargetFrameworkIdentifier", "MonoAndroid");
+				var androidItem = new TaskItem (androidPath);
+				androidItem.SetMetadata ("Abi", "arm64-v8a");
+				var runtime = new TaskItem (typeof (object).Assembly.Location);
+				runtime.SetMetadata ("Abi", "arm64-v8a");
+				var destination = new TaskItem (destinationPath);
+				destination.SetMetadata ("Abi", "arm64-v8a");
+				var task = new LinkAssembliesNoShrink {
+					BuildEngine = new MockBuildEngine (Console.Out),
+					EnableLegacyCompatibilityAssemblyFixups = true,
+					DestinationFiles = [destination],
+					ResolvedAssemblies = [source, androidItem, runtime],
+					ResolvedUserAssemblies = [source],
+					SourceFiles = [source],
+					TargetName = "App",
+				};
+
+				Assert.IsTrue (task.Execute ());
+				using var androidStream = File.OpenRead (androidPath);
+				using var bindingStream = File.OpenRead (destinationPath);
+				loadContext.LoadFromStream (androidStream);
+				var peerType = loadContext.LoadFromStream (bindingStream).GetType ("Example.Peer");
+				Assert.IsNotNull (peerType);
+				Assert.IsNotNull (peerType.GetMethod ("MissingMethod"), "The fixup must still repair missing abstract members.");
+				var instance = (System.Collections.IEnumerable) RuntimeHelpers.GetUninitializedObject (peerType);
+				Assert.AreEqual ('x', instance.OfType<char> ().Single ());
+			} finally {
+				loadContext.Unload ();
+				Directory.Delete (path, recursive: true);
+			}
+		}
+#nullable restore
 
 		[TestMethod]
 		public void LinkAssembliesNoShrinkCopiesJavaPeersWithoutLegacyImport ()

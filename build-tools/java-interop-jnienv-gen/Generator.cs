@@ -273,8 +273,15 @@ namespace Xamarin.Java.Interop
 					if (entry.Throws)
 						o.WriteLine ("\t\t\tIntPtr thrown;");
 					o.WriteLine ("\t\t\tunsafe {");
-					o.WriteLine ("\t\t\t\t// SAFETY: {0} uses this thread's JNIEnv; owned buffers and caller-provided JNI arguments remain valid through this call.", entry.Name);
-					o.Write ("\t\t\t\t");
+					var strings = entry.Parameters.Where (p => p.Type is StringTypeInfo).Select (p => Escape (p.Name)).ToArray ();
+					o.WriteLine ("\t\t\t\t// SAFETY: {0} uses this thread's JNIEnv; {1} and caller-provided JNI arguments remain valid through this call.",
+						entry.Name, strings.Length > 0 ? "pinned string buffers" : "owned buffers");
+					var indent = "\t\t\t\t";
+					if (strings.Length > 0) {
+						o.WriteLine ($"{indent}fixed (byte* {string.Join (", ", strings.Select (s => $"_{s}_ptr = _{s}_utf8.Bytes"))}) {{");
+						indent += "\t";
+					}
+					o.Write (indent);
 					if (!is_void)
 						o.Write ("tmp = ");
 					o.Write ($"JniNativeMethods.{entry.Name} (__env");
@@ -288,7 +295,9 @@ namespace Xamarin.Java.Interop
 					}
 					o.WriteLine (");");
 					if (entry.Throws)
-						o.WriteLine ("\t\t\t\tthrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;");
+						o.WriteLine ($"{indent}thrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;");
+					if (strings.Length > 0)
+						o.WriteLine ("\t\t\t\t}");
 					o.WriteLine ("\t\t\t}");
 					CleanupParameters (o, entry.Parameters);
 					RaiseException (o, entry);
@@ -775,7 +784,7 @@ namespace Xamarin.Java.Interop
 
 		public override string GetManagedToMarshalExpression (string variable)
 		{
-			return $"_{variable}_utf8.Pointer";
+			return $"(IntPtr) _{variable}_ptr";
 		}
 
 		public override string[] GetMarshalToManagedStatements (string variable, JniFunction entry)
@@ -800,7 +809,7 @@ namespace Xamarin.Java.Interop
 		public override string[] GetManagedToMarshalPrepareStatements (string variable)
 		{
 			return new[]{
-				$"using var _{variable}_utf8 = new JniUtf8String ({variable});",
+				$"using var _{variable}_utf8 = new JniUtf8String ({variable}, stackalloc byte [JniUtf8String.StackBufferSize]);",
 			};
 		}
 	}

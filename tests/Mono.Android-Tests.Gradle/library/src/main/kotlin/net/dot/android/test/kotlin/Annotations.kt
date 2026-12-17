@@ -16,6 +16,12 @@ fun errorSum(a: Int, b: Int): Int = a + b
 @Deprecated("Use sum.", level = DeprecationLevel.HIDDEN)
 fun hiddenSum(a: Int, b: Int): Int = a + b
 
+@JvmName("-deprecated_replacementSum")
+@Deprecated("Use replacementSum.", level = DeprecationLevel.ERROR)
+fun ReplacementSum(a: Int, b: Int): Int = 0
+
+fun replacementSum(a: Int, b: Int): Int = a + b
+
 @ExperimentalSumApi
 fun experimentalSum(a: Int, b: Int): Int = a + b
 

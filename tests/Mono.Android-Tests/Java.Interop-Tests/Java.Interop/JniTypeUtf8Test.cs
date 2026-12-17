@@ -19,6 +19,27 @@ namespace Java.InteropTests
 
 		[TestMethod]
 		[TestCategory ("JniModifiedUtf8")]
+		[DataRow (0)]
+		[DataRow (512)]
+		public void StringLookups_StopAtEmbeddedNull (int trailingLength)
+		{
+			// A long suffix exercises both temporary storage paths without requiring a long Java identifier.
+			var suffix = "\0" + new string ('x', trailingLength);
+			var reference = JniEnvironment.Types.FindClass ("java/lang/String" + suffix);
+			try {
+				using var type = new JniType ("java/lang/String");
+				Assert.IsTrue (JniEnvironment.Types.IsSameObject (type.PeerReference, reference));
+				Assert.AreEqual (type.GetInstanceMethod ("hashCode", "()I").ID,
+					type.GetInstanceMethod ("hashCode" + suffix, "()I" + suffix).ID);
+				Assert.AreEqual (type.GetStaticMethod ("valueOf", "(I)Ljava/lang/String;").ID,
+					type.GetStaticMethod ("valueOf" + suffix, "(I)Ljava/lang/String;" + suffix).ID);
+			} finally {
+				JniObjectReference.Dispose (ref reference);
+			}
+		}
+
+		[TestMethod]
+		[TestCategory ("JniModifiedUtf8")]
 		public void ModifiedUtf8_AcceptsValidModifiedUtf8 ()
 		{
 			byte [][] valid = [

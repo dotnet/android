@@ -135,9 +135,9 @@
     <PropertyGroup>
       <_TrimmableTypeMapResolveProperties>
         _ComputeFilesToPublishForRuntimeIdentifiers=true
-        ;SelfContained=true
         ;DesignTimeBuild=$(DesignTimeBuild)
         ;_AndroidForceRidOutputPath=true
+        ;_AndroidInnerBuildRid=true
         ;ResolveAssemblyReferencesFindRelatedSatellites=false
         ;SkipCompilerExecution=true
         ;_OuterIntermediateAssembly=@(IntermediateAssembly)
@@ -153,7 +153,7 @@
     <MSBuild
         Condition=" '@(_TrimmableTypeMapResolveRid->Count())' != '0' "
         Projects="$(MSBuildProjectFullPath)"
-        Properties="RuntimeIdentifier=%(_TrimmableTypeMapResolveRid.Identity);$(_TrimmableTypeMapResolveProperties)"
+        Properties="_AndroidInnerRuntimeIdentifier=%(_TrimmableTypeMapResolveRid.Identity);$(_TrimmableTypeMapResolveProperties)"
         Targets="_ResolveImplementationAssembliesForTypeMap">
       <Output TaskParameter="TargetOutputs" ItemName="_ResolvedImplementationAssemblyForTypeMap" />
     </MSBuild>

@@ -224,6 +224,7 @@ namespace Xamarin.Android.Binder
 
 			foreach (GenBase gen in gens)
 				gen.FillProperties ();
+			KotlinFixups.RemoveCollidingDeprecatedPropertyAliases (gens, opt);
 
 			var cache = new AncestorDescendantCache (gens);
 
@@ -241,6 +242,7 @@ namespace Xamarin.Android.Binder
 				gen.FixupExplicitImplementation ();
 
 			SealedProtectedFixups.Fixup (gens);
+			KotlinFixups.RemoveCollidingDeprecatedAliases (gens, opt);
 
 			GenerateAnnotationAttributes (gens, annotations_zips);
 			JavadocFixups.Fixup (gens, options);
@@ -281,6 +283,9 @@ namespace Xamarin.Android.Binder
 
 			if (opt.UsesListenableFuture || opt.UsesCompletableFuture)
 				JavaFuturesHelper.Generate (opt, gen_info);
+
+			foreach (var generate in opt.AsyncEnumerableAdapters.Select (a => a.Generate).Where (g => g != null).Distinct ())
+				generate (opt, gen_info);
 
 			if (opt.KotlinFunctionArities.Count > 0)
 				KotlinFunctionsHelper.Generate (opt, gen_info);

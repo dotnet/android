@@ -535,6 +535,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 				method.KotlinSuspendReturnType != null ? new XAttribute ("kotlin-suspend-return-type", method.KotlinSuspendReturnType) : null,
 				method.KotlinFlowElementType != null ? new XAttribute ("kotlin-flow-element-type", method.KotlinFlowElementType) : null,
 				method.KotlinChannelElementType != null ? new XAttribute ("kotlin-channel-element-type", method.KotlinChannelElementType) : null,
+				method.KotlinReturnTypeArguments != null ? new XAttribute ("kotlin-return-type-arguments", method.KotlinReturnTypeArguments) : null,
+				method.KotlinReturnTypeNullable ? new XAttribute ("kotlin-return-type-nullable", "true") : null,
 				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
 				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
 				method.KotlinOperator is not null ? new XAttribute ("kotlin-operator", method.KotlinOperator) : null,

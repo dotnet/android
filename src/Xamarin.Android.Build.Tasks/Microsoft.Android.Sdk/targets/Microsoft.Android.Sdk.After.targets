@@ -11,6 +11,11 @@ This file is imported *after* the Microsoft.NET.Sdk/Sdk.targets.
     <EnableDefaultAndroidItems Condition=" '$(EnableDefaultAndroidItems)' == '' ">$(EnableDefaultItems)</EnableDefaultAndroidItems>
   </PropertyGroup>
 
+  <PropertyGroup Condition=" '$(_AndroidInnerBuildRid)' == 'true' ">
+    <RuntimeIdentifier>$(_AndroidInnerRuntimeIdentifier)</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <!-- Build ordering, should be imported before Xamarin.Android.Common.targets -->
   <Import Project="Microsoft.Android.Sdk.BuildOrder.targets" Condition=" '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' " />
 

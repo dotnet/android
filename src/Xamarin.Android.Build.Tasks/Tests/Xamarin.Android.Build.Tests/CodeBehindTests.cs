@@ -432,7 +432,6 @@ namespace Xamarin.Android.Build.Tests
 			project.SetProperty ("AndroidGenerateLayoutBindings", "true");
 			project.SetProperty ("DefineConstants", "$(DefineConstants);__HAVE_ANDROIDX__");
 			project.SetProperty ("TrimmerSingleWarn", "false");
-			project.SetProperty ("NoWarn", "IL2104;IL2122;IL3053");
 			project.SetProperty ("WarningsAsErrors", "IL2091");
 			project.PackageReferences.Add (KnownPackages.AndroidXAppCompat);
 
@@ -636,27 +635,6 @@ namespace Xamarin.Android.Build.Tests
 				"XA1005",
 				"XA4225",
 			};
-
-			if (runtime == AndroidRuntime.NativeAOT) {
-				// We disable these only on CI, since they would cause the tests to fail there.
-				// It appears that despite us exporting `RunningOnCI` in our pipeline YAML, we actually get
-				// an all-uppercase version of the variable:
-				//
-				//   temp/CodeBehind/SuccessfulBuildFewNativeAOT/Release/Directory.Build.props(78,28): message : Property 'RUNNINGONCI' with value 'true' expanded from the environment.
-				//
-				string? runningOnCI =
-					Environment.GetEnvironmentVariable ("RunningOnCI") ??
-					Environment.GetEnvironmentVariable ("RUNNINGONCI");
-				if (runningOnCI == "true") {
-					Console.WriteLine ("CodeBehindTests: using NativeAOT and running on CI, disabling warnings.");
-					noWarn.Add ("IL2091");
-					noWarn.Add ("IL2104");
-					// Transitive AndroidX bindings can still reference ResourceDesignerAttribute(string)
-					// with non-AQN type names; this is expected until those libraries rebuild.
-					noWarn.Add ("IL2122");
-					noWarn.Add ("IL3053");
-				}
-			}
 
 			var ret = new List <string> {
 				"AndroidGenerateLayoutBindings=true",

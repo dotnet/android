@@ -24,12 +24,16 @@ namespace MonoDroid.Generation
 		public bool IsCompatVirtualMethod { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsInterfaceDefaultMethod { get; set; }
+		public bool IsKotlinDeprecatedAlias =>
+			IsDeprecatedError && JavaName.StartsWith ("-deprecated_", StringComparison.Ordinal);
 		public Method OverriddenInterfaceMethod { get; set; }
 		public bool IsReturnEnumified { get; set; }
 		public bool IsStatic { get; set; }
 		public bool IsVirtual { get; set; }
 		internal bool IsSetterAllowNull { get; set; }
 		public string JavaName { get; set; }
+		// The `jni-signature` of the Java method in the API description, before metadata fixups.
+		public string ApiJniSignature { get; set; }
 		public string JniSignatureOverride { get; set; }
 		public string ManagedOverride { get; set; }
 		public string ManagedReturn { get; set; }
@@ -40,6 +44,8 @@ namespace MonoDroid.Generation
 		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), or null.
 		public string KotlinFlowElementType { get; set; }
 		public string KotlinChannelElementType { get; set; }
+		public string KotlinReturnTypeArguments { get; set; }
+		public bool KotlinReturnTypeNullable { get; set; }
 		// A static Kotlin extension function, whose first parameter is the receiver.
 		public bool IsKotlinExtension { get; set; }
 		internal string KotlinExtensionReceiverType { get; set; }
@@ -179,6 +185,7 @@ namespace MonoDroid.Generation
 			clone.IsStatic = IsStatic;
 			clone.IsVirtual = IsVirtual;
 			clone.JavaName = JavaName;
+			clone.ApiJniSignature = ApiJniSignature;
 			clone.JniSignatureOverride = JniSignatureOverride;
 			clone.ManagedOverride = ManagedOverride;
 			clone.ManagedReturn = ManagedReturn;
@@ -187,6 +194,8 @@ namespace MonoDroid.Generation
 			clone.KotlinSuspendReturnType = KotlinSuspendReturnType;
 			clone.KotlinFlowElementType = KotlinFlowElementType;
 			clone.KotlinChannelElementType = KotlinChannelElementType;
+			clone.KotlinReturnTypeArguments = KotlinReturnTypeArguments;
+			clone.KotlinReturnTypeNullable = KotlinReturnTypeNullable;
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
 			clone.KotlinOperator = KotlinOperator;

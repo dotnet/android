@@ -659,7 +659,7 @@ stages:
     # dotnet-public-maven Maven feed every build. The dnceng-public Maven
     # feed periodically rate-limits ('exceeding usage of resource Concurrency
     # in namespace IPAddress', HTTP 500), which deterministically fails
-    # MAUI's ./build.ps1 --target=dotnet-pack.
+    # MAUI's ./build.ps1 --target=dotnet-pack-maui.
     # Adapted from upstream dotnet/maui, which adopted the pattern from us:
     # https://github.com/dotnet/maui/blob/net11.0/eng/pipelines/common/cache-gradle.yml
     - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
@@ -744,7 +744,7 @@ stages:
       # API levels. Whichever path it picked, MAUI's build needs the same
       # ANDROID_HOME / ANDROID_SDK_ROOT so it sees API 37, etc.
 
-    - pwsh: ./build.ps1 --target=dotnet-pack --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
+    - pwsh: ./build.ps1 --target=dotnet-pack-maui --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
       displayName: Pack .NET Maui
       workingDirectory: $(Build.SourcesDirectory)/maui
       env:
