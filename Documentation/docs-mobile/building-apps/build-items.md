@@ -200,6 +200,10 @@ multiple files, and they will be evaluated in no particular order (so don't
 specify the same environment variable or system property in multiple
 files).
 
+`DOTNET_STARTUP_HOOKS` is an exception: when more than one input defines it,
+the build combines the colon-separated lists and removes duplicate hooks.
+This includes hooks from environment files and from `dotnet watch`.
+
 ## AndroidGradleProject
 
 `<AndroidGradleProject>` can be used to build and consume the outputs

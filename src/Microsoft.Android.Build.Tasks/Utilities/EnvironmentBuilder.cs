@@ -39,10 +39,27 @@ class EnvironmentBuilder
 		}
 
 		if (Char.IsUpper(name [0]) || !Char.IsLetter(name [0])) {
-			environmentVariables [name] = value;
+			SetEnvironmentVariable (environmentVariables, name, value);
 		} else {
 			systemProperties [name] = value;
 		}
+	}
+
+	public static void SetEnvironmentVariable (IDictionary<string, string> variables, string name, string value)
+	{
+		if (name == "DOTNET_STARTUP_HOOKS") {
+			string startupHooks = variables.TryGetValue (name, out string? existing)
+				? $"{existing}:{value}"
+				: value;
+			var hooks = new List<string> ();
+			foreach (string hook in startupHooks.Split (':', StringSplitOptions.RemoveEmptyEntries)) {
+				if (!hooks.Contains (hook)) {
+					hooks.Add (hook);
+				}
+			}
+			value = String.Join (":", hooks);
+		}
+		variables [name] = value;
 	}
 
 	public void AddEnvironmentVariableLine (string l)
