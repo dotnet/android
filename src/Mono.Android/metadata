@@ -1672,6 +1672,10 @@
   <attr api-since="38.0" path="/api/package[@name='java.lang']/class[@name='Class']/method[@name='getEnumConstants' and count(parameter)=0]" name="return-not-null">false</attr>
   <attr api-since="38.0" path="/api/package[@name='java.lang']/class[@name='Class']/method[@name='getSigners' and count(parameter)=0]" name="return-not-null">false</attr>
 
+  <!-- These fields are marked non-null, but the public default constructors leave them null. -->
+  <attr api-since="38.0" path="/api/package[@name='android.content.pm']/class[@name='PackageInfo']/field[@name='packageName']" name="not-null">false</attr>
+  <attr api-since="38.0" path="/api/package[@name='android.transition']/class[@name='TransitionValues']/field[@name='view']" name="not-null">false</attr>
+
   <!-- Some things that are not annotated as not-null, but should never return null -->
   <attr path="/api/package[@name='java.lang']/interface[@name='Comparable']/method[@name='compareTo' and count(parameter)=1 and parameter[1][@type='T']]/parameter" name="not-null">true</attr>
   <attr api-since="9" path="/api/package[@name='java.sql']/class[@name='SQLException']/method[@name='iterator' and count(parameter)=0]" name="return-not-null">true</attr>
