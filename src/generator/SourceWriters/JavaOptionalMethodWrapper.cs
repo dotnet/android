@@ -23,6 +23,8 @@ namespace generator.SourceWriters
 			!type.ContainsName (method.AdjustedName + "OrNull") &&
 			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
 			!HasGeneratedListenerMember (type, method.AdjustedName + "OrNull") &&
+			!HasGeneratedAbstractInterfaceMember (type, method.AdjustedName + "OrNull") &&
+			!HasKotlinCompanionMember (type, method.AdjustedName + "OrNull", opt) &&
 			!HasNestedInterfaceGeneratedType (type, method.AdjustedName + "OrNull", opt) &&
 			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
 
@@ -53,9 +55,42 @@ namespace generator.SourceWriters
 						memberName = memberName.Substring (2);
 					if (type.ContainsName (memberName))
 						memberName += "Event";
-					if (memberName == name)
+					if (memberName == name ||
+						!method.RetVal.IsVoid && !method.IsEventHandlerWithHandledProperty && "Impl" + memberName == name)
 						return true;
 				}
+			}
+
+			return false;
+		}
+
+		static bool HasGeneratedAbstractInterfaceMember (GenBase type, string name) =>
+			type is ClassGen { IsAbstract: true } klass &&
+			klass.GetAllDerivedInterfaces ().Any (iface =>
+				iface.Methods.Any (method => !method.IsInterfaceDefaultMethod && !method.IsStatic && method.AdjustedName == name) ||
+				iface.Properties.Any (property => property.AdjustedName == name));
+
+		static bool HasKotlinCompanionMember (GenBase type, string name, CodeGenerationOptions opt)
+		{
+			if (type is not ClassGen klass)
+				return false;
+
+			var isObsoleteContext = SourceWriterExtensions.IsTypeObsolete (klass, opt);
+			foreach (var (companion, field) in klass.GetKotlinCompanions ()) {
+				if (!isObsoleteContext && (field.IsDeprecated || SourceWriterExtensions.IsTypeObsolete (companion, opt)))
+					continue;
+
+				if (companion.Properties.Any (property =>
+					ClassGen.IsKotlinCompanionForwardable (property) &&
+					!SourceWriterExtensions.ReferencesObsoleteType (property, opt) &&
+					property.AdjustedName == name))
+					return true;
+
+				if (companion.Methods.Any (method =>
+					ClassGen.IsKotlinCompanionForwardable (method) &&
+					!SourceWriterExtensions.ReferencesObsoleteType (method, opt) &&
+					method.AdjustedName == name))
+					return true;
 			}
 
 			return false;

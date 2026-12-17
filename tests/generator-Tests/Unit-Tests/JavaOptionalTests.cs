@@ -214,6 +214,92 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void SkipsNamesOfSynthesizedAbstractInterfaceMethods ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<interface name='Values' visibility='public'>
+						<method name='count' return='java.util.OptionalInt' visibility='public' abstract='true' />
+						<method name='countOrNull' return='int' visibility='public' abstract='true' />
+						<method name='distance' return='java.util.OptionalLong' visibility='public' abstract='true' />
+						<method name='getDistanceOrNull' return='int' visibility='public' abstract='true' />
+					</interface>
+					<class name='AbstractValues' extends='java.lang.Object' visibility='public' abstract='true'>
+						<implements name='example.Values' name-generic-aware='example.Values' />
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("public abstract int? CountOrNull ()", output);
+			Assert.Contains ("public abstract int CountOrNull ()", output);
+			Assert.DoesNotContain ("public abstract long? DistanceOrNull ()", output);
+			Assert.Contains ("public abstract int DistanceOrNull {", output);
+		}
+
+		[TestMethod]
+		public void SkipsNamesOfKotlinCompanionMethods ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Values' extends='java.lang.Object' visibility='public'>
+						<field name='Companion' type='example.Values.Companion' visibility='public' static='true' final='true' />
+						<method name='count' return='java.util.OptionalInt' visibility='public' />
+					</class>
+					<class name='Values.Companion' extends='java.lang.Object' visibility='public' kotlin-companion='true'>
+						<method name='countOrNull' return='int' visibility='public' />
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("public int? CountOrNull ()", output);
+			Assert.Contains ("public static int CountOrNull ()", output);
+		}
+
+		[TestMethod]
+		public void SkipsNamesOfKotlinCompanionProperties ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Values' extends='java.lang.Object' visibility='public'>
+						<field name='Companion' type='example.Values.Companion' visibility='public' static='true' final='true' />
+						<method name='count' return='java.util.OptionalInt' visibility='public' />
+					</class>
+					<class name='Values.Companion' extends='java.lang.Object' visibility='public' kotlin-companion='true'>
+						<method name='getCountOrNull' return='int' visibility='public' />
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("public int? CountOrNull ()", output);
+			Assert.Contains ("public static int CountOrNull {", output);
+		}
+
+		[TestMethod]
+		public void SkipsNamesOfListenerImplementorProperties ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Values' extends='java.lang.Object' visibility='public'>
+						<method name='implCount' return='java.util.OptionalInt' visibility='public' />
+						<method name='setOnCountOrNullListener' return='void' visibility='public'>
+							<parameter name='listener' type='example.OnCountOrNullListener' />
+						</method>
+					</class>
+					<interface name='OnCountOrNullListener' visibility='public'>
+						<method name='onChanged' return='int' visibility='public' eventName='Changed' />
+					</interface>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("public int? ImplCountOrNull ()", output);
+			Assert.Contains (" ImplCountOrNull {", output);
+		}
+
+		[TestMethod]
 		public void DoesNotExposeInaccessibleTypes ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
