@@ -2,6 +2,7 @@ package xat.bytecode.tests
 
 class PropertyTarget {
     val shadowed: Int = 1
+    val text: CharSequence = ""
 }
 
 interface PropertyShape
@@ -17,8 +18,9 @@ var PropertyTarget.isEnabled: Boolean
 var PropertyTarget.title: String
     get() = ""
     private set(value) {}
-val PropertyTarget.empty: Boolean
+var PropertyTarget.empty: Boolean
     get() = false
+    set(value) {}
 @get:JvmName("getNullableEmpty")
 val PropertyTarget?.empty: Boolean
     get() = false
@@ -34,6 +36,8 @@ val PropertyTarget.isReady: Boolean
     get() = true
 val MyColor.brightness: Int
     get() = 0
+val MyColor?.hasValue: Boolean
+    get() = this == null
 var UInt.unsignedText: String
     get() = ""
     set(value) {}
@@ -45,6 +49,10 @@ val Array<String>.length: Int
     get() = size
 val List<String>.count: Int
     get() = size
+val java.io.InputStream.length: Long
+    get() = 0L
+val PropertyTarget.textFormatted: Int
+    get() = 0
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER")
 val PropertyTarget.shadowed: Int
     get() = 2

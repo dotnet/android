@@ -350,7 +350,17 @@ namespace generatortests
 		internal static void AssertCompiles (string output, string ns = "Com.Example")
 		{
 			var source = "#nullable enable\nusing System;\nusing Android.Runtime;\nusing Java.Interop;\nnamespace " + ns + " {\n" + output + "\n}";
-			Compiler.CompileSources (new [] { source }, out bool hasErrors, out string errors);
+			var streamAdapter = """
+				namespace Android.Runtime {
+					public static class InputStreamAdapter {
+						public static global::System.IntPtr ToLocalJniHandle (global::System.IO.Stream value) => global::System.IntPtr.Zero;
+					}
+					public static class InputStreamInvoker {
+						public static global::System.IO.Stream FromJniHandle (global::System.IntPtr handle, global::Android.Runtime.JniHandleOwnership ownership) => throw new global::System.NotImplementedException ();
+					}
+				}
+				""";
+			Compiler.CompileSources (new [] { source, streamAdapter }, out bool hasErrors, out string errors);
 			Assert.IsFalse (hasErrors, errors);
 		}
 
@@ -392,6 +402,8 @@ namespace generatortests
 				"<class abstract='false' deprecated='not deprecated' final='true' name='StringBuilder' static='false' visibility='public' jni-signature='Ljava/lang/StringBuilder;' />" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='Long' static='false' visibility='public' jni-signature='Ljava/lang/Long;' />" +
 				"<class abstract='false' deprecated='not deprecated' final='true' name='Boolean' static='false' visibility='public' jni-signature='Ljava/lang/Boolean;' />" +
+				"</package><package name='java.io' jni-name='java/io'>" +
+				"<class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='InputStream' static='false' visibility='public' jni-signature='Ljava/io/InputStream;' />" +
 				"</package><package name='kotlin.jvm.functions' jni-name='kotlin/jvm/functions'>" +
 				"<interface deprecated='not deprecated' name='Function0' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function0;'><typeParameters><typeParameter name='R' /></typeParameters></interface>" +
 				"<interface deprecated='not deprecated' name='Function1' static='false' visibility='public' jni-signature='Lkotlin/jvm/functions/Function1;'><typeParameters><typeParameter name='P1' /><typeParameter name='R' /></typeParameters></interface>" +

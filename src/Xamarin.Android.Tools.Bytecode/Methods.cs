@@ -74,6 +74,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		// Kotlin name of the extension property that this accessor belongs to (e.g. `label` of `var Foo.label`).
 		public  string?             KotlinExtensionProperty { get; set; }
+		// Shared metadata identity for an extension property's getter and setter.
+		public  string?             KotlinExtensionPropertyId { get; set; }
 
 		// The synthetic `get<Name>$annotations` method of the Kotlin property that this accessor belongs to.
 		// Kotlin puts property annotations there, not on the getter and setter.

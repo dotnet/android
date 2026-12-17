@@ -84,11 +84,12 @@ namespace generator.SourceWriters
 			var candidates = new List<(Method Getter, Method Setter, string Name)> ();
 
 			foreach (var (getter, key, name) in getters) {
-				if (!IsIdentifier (name) || name == Name || name == ExtendedTypeName (key) || HasMember (Binding (getter).Method.Parameters [0], name))
+				if (!IsIdentifier (name) || name == Name || name == ExtendedTypeName (key) || HasMember (Binding (getter).Method.Parameters [0], name, opt))
 					continue;
 				var type = opt.GetTypeReferenceName (getter.RetVal);
 				var setters = accessors.Where (m => m.IsVoid && m.Parameters.Count == 2 &&
 					m.KotlinExtensionProperty == getter.KotlinExtensionProperty && ReceiverKey (m) == key &&
+					(getter.KotlinExtensionPropertyId == null || m.KotlinExtensionPropertyId == getter.KotlinExtensionPropertyId) &&
 					(m.PropertyNameOverride == null || m.PropertyNameOverride == getter.PropertyNameOverride) &&
 					opt.GetTypeReferenceName (m.Parameters [1]) == type).ToList ();
 				candidates.Add ((getter, setters.Count == 1 ? setters [0] : null, name));
@@ -154,20 +155,28 @@ namespace generator.SourceWriters
 		}
 
 		// An instance member hides an extension property with the same name.
-		static bool HasMember (Parameter receiver, string name)
+		static bool HasMember (Parameter receiver, string name, CodeGenerationOptions opt)
 		{
-			// A value class struct has a `Value` field.
-			if (receiver.IsKotlinInlineClass)
-				return name == "Value";
+			if (receiver.IsKotlinInlineClass) {
+				if (name == "Value")
+					return true;
+				return opt.GetTypeReferenceName (receiver).EndsWith ("?", StringComparison.Ordinal) &&
+					HasPublicInstanceMember (typeof (Nullable<>), name);
+			}
 			var projectedType = GetProjectedType (receiver.Symbol);
 			if (projectedType != null && HasPublicInstanceMember (projectedType, name))
 				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
-				if (gen.ContainsName (name) || gen.Fields.Any (f => f.Name == name) || gen.GetAllImplementedInterfaces ().Any (i => i.ContainsName (name)))
+				if (HasGeneratedMember (gen, name) || gen.Fields.Any (f => f.Name == name) || gen.GetAllImplementedInterfaces ().Any (i => HasGeneratedMember (i, name)))
 					return true;
 			return false;
 		}
+
+		static bool HasGeneratedMember (GenBase type, string name) =>
+			type.ContainsName (name) ||
+			type.Methods.Any (m => m.AdjustedName == name) ||
+			type.Properties.Any (p => p.AdjustedName == name);
 
 		static Type GetProjectedType (ISymbol symbol)
 		{
@@ -175,6 +184,8 @@ namespace generator.SourceWriters
 				return typeof (string);
 			if (symbol is ArraySymbol)
 				return typeof (Array);
+			if (symbol is StreamSymbol)
+				return typeof (System.IO.Stream);
 			if (symbol is not CollectionSymbol collection)
 				return null;
 			var name = collection.FullName;

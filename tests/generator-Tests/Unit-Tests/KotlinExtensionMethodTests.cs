@@ -111,16 +111,19 @@ namespace generatortests
 		[TestMethod]
 		public void GeneratesExtensionProperties ()
 		{
-			var api = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class");
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("ExtensionPropertiesKt.class", "PropertyTarget.class", "PropertyShape.class", "MyColor.class"));
+			api.Descendants ("method")
+				.Single (m => (string) m.Attribute ("name") == "getNullableEmpty")
+				.SetAttributeValue ("propertyName", "NullableEmpty");
 			const string Owner = "Xat.Bytecode.Tests.ExtensionPropertiesKt";
 			const string Target = "Xat.Bytecode.Tests.PropertyTarget";
 
 			// C# 13 and earlier have no extension properties, so only the accessor methods exist.
-			var methodsOnly = KotlinInlineClassEndToEndTests.GenerateCSharp (api, nullableReferenceTypes: true).Output;
+			var methodsOnly = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), nullableReferenceTypes: true).Output;
 			Assert.Contains ($"public static string GetLabel (this {Target} obj)", methodsOnly);
 			Assert.DoesNotContain ("extension (", methodsOnly);
 
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api, nullableReferenceTypes: true, extensionMembers: true).Output;
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), nullableReferenceTypes: true, extensionMembers: true).Output;
 			// The property replaces the `GetLabel ()` and `SetLabel ()` extension methods.
 			Assert.DoesNotContain ("GetLabel (this", output);
 			Assert.DoesNotContain ("SetLabel (this", output);
@@ -133,21 +136,28 @@ namespace generatortests
 			Assert.Contains ("extension (Xat.Bytecode.Tests.IPropertyShape obj) {", output);
 			Assert.Contains ("extension (Xat.Bytecode.Tests.MyColor obj) {", output);
 			Assert.Contains ("extension (uint obj) {", output);
+			Assert.Contains ("public bool Empty {", output);
+			Assert.Contains ("public bool NullableEmpty {", output);
+			Assert.DoesNotContain ("set {", GetProperty (output, "NullableEmpty"));
+			Assert.Contains ($"SetEmpty (obj!, value);", GetProperty (output, "Empty"));
 
 			// Projected CLR members hide extension properties, so keep the accessors as extension methods.
 			Assert.DoesNotContain ("public int Length {", output);
 			Assert.DoesNotContain ("public int Count {", output);
+			Assert.DoesNotContain ("public bool HasValue {", output);
+			Assert.DoesNotContain ("public int TextFormatted {", GetTypeBody (output, "PropertyTarget"));
 			Assert.Contains ("public static int GetLength (this string? obj)", output);
 			Assert.Contains ("public static int GetLength (this string[] obj)", output);
 			Assert.Contains ("public static int GetCount (this System.Collections.Generic.IList<string> obj)", output);
+			Assert.Contains ("public static long GetLength (this System.IO.Stream obj)", output);
+			Assert.Contains ("public static bool GetHasValue (this Xat.Bytecode.Tests.MyColor? obj)", output);
+			Assert.Contains ($"public static int GetTextFormatted (this {Target} obj)", output);
 
 			// The `Count ()` extension method and the `Shadowed` member keep their names; a generic receiver keeps only the methods.
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetCount", output);
 			Assert.DoesNotContain ($"get {{ return {Owner}.GetShadowed", output);
 			Assert.DoesNotContain ("Second {", output);
 			// `PropertyTarget.empty` and `PropertyTarget?.empty` have the same CLR receiver; CS9326 forbids `PropertyTarget`.
-			Assert.DoesNotContain ("public bool Empty {", output);
-			Assert.Contains ($"public static bool GetEmpty (this {Target} obj)", output);
 			Assert.DoesNotContain ("public int PropertyTarget {", output);
 			// `private set` gives a read-only property.
 			Assert.DoesNotContain (".SetTitle (obj", output);
@@ -169,14 +179,38 @@ namespace generatortests
 				}
 
 				public class ProjectedMemberExtensionCalls {
-					public int ReadStringLength (string? value) => value.Length;
+					public int ReadStringLength (string? value) => value?.Length ?? 0;
 					public int ReadArrayLength (string[] value) => value.Length;
 					public int ReadListCount (System.Collections.Generic.IList<string> value) => value.Count;
+					public long ReadStreamLength (System.IO.Stream value) => value.Length;
+					public bool ReadNullableValueClassHasValue (MyColor? value) => value.HasValue;
+					public Java.Lang.ICharSequence ReadFormattedText (PropertyTarget value) => value.TextFormatted;
 					public int ReadStringLengthExtension (string? value) => value.GetLength ();
 					public int ReadArrayLengthExtension (string[] value) => value.GetLength ();
 					public int ReadListCountExtension (System.Collections.Generic.IList<string> value) => value.GetCount ();
+					public long ReadStreamLengthExtension (System.IO.Stream value) => value.GetLength ();
+					public bool ReadNullableValueClassExtension (MyColor? value) => value.GetHasValue ();
+					public int ReadFormattedTextExtension (PropertyTarget value) => value.GetTextFormatted ();
 				}
 				""", "Xat.Bytecode.Tests");
+		}
+
+		static string GetProperty (string output, string name)
+		{
+			var start = output.IndexOf ($"public bool {name} {{", System.StringComparison.Ordinal);
+			Assert.IsGreaterThanOrEqualTo (0, start);
+			var end = output.IndexOf ("\n\t\t}", start, System.StringComparison.Ordinal);
+			Assert.IsGreaterThanOrEqualTo (0, end);
+			return output.Substring (start, end - start);
+		}
+
+		static string GetTypeBody (string output, string name)
+		{
+			var start = output.IndexOf ($"class {name}", System.StringComparison.Ordinal);
+			Assert.IsGreaterThanOrEqualTo (0, start);
+			var end = output.IndexOf ("\n}", start, System.StringComparison.Ordinal);
+			Assert.IsGreaterThanOrEqualTo (0, end);
+			return output.Substring (start, end - start);
 		}
 
 		[TestMethod]
