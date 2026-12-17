@@ -54,7 +54,9 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
-	public void GradleReusesLocalLibraryWithoutCreatingDuplicateBinding ()
+	[DataRow (false)]
+	[DataRow (true)]
+	public void GradleReusesLocalLibraryWithoutCreatingDuplicateBinding (bool existingBind)
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
 		var (task, _, _) = CreateConsumptionTask (directory);
@@ -62,7 +64,7 @@ public class AndroidGradleTargetsTests : BaseTest
 		File.WriteAllBytes (localJar, []);
 		var localLibrary = new TaskItem (localJar);
 		localLibrary.SetMetadata ("JavaArtifact", "example:dependency:2.0");
-		localLibrary.SetMetadata ("Bind", "false");
+		localLibrary.SetMetadata ("Bind", existingBind ? "true" : "false");
 		var managedBinding = new TaskItem ("Example.Binding.dll");
 		managedBinding.SetMetadata ("JavaArtifact", "example:dependency:1.0");
 		task.ExistingAndroidLibraries = [localLibrary];
@@ -107,6 +109,13 @@ public class AndroidGradleTargetsTests : BaseTest
 				["compile"] = new JsonObject { ["ref/netstandard2.0/_._"] = new JsonObject () },
 			},
 		};
+		var runtimeOnlyPackage = new JsonObject {
+			["Example.Binding/1.0.0"] = new JsonObject {
+				["type"] = "package",
+				["compile"] = new JsonObject { ["ref/netstandard2.0/_._"] = new JsonObject () },
+				["runtime"] = new JsonObject { ["lib/netstandard2.0/example.binding.dll"] = new JsonObject () },
+			},
+		};
 		var assets = new JsonObject {
 			["libraries"] = inventory,
 			["packageFolders"] = new JsonObject { [cache] = new JsonObject () },
@@ -115,6 +124,7 @@ public class AndroidGradleTargetsTests : BaseTest
 				["net12.0-android37.0"] = new JsonObject (),
 				["net12.0-android37.0/android-arm64"] = activePackage.DeepClone (),
 				["net12.0-android37.0/android-x64"] = excludedPackage,
+				["net12.0-android37.0/android-x86"] = runtimeOnlyPackage,
 			},
 			["project"] = new JsonObject {
 				["frameworks"] = new JsonObject {
@@ -134,8 +144,14 @@ public class AndroidGradleTargetsTests : BaseTest
 
 		task.RuntimeIdentifier = "android-arm64";
 		Assert.IsTrue (task.RunTask ());
-		Assert.IsEmpty (task.AndroidLibraries ?? []);
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (gradleJar, library.ItemSpec);
+		Assert.AreEqual ("false", library.GetMetadata ("Bind"));
 		Assert.AreEqual ("XAGRDL1004", engine.Warnings.Single ().Code);
+
+		task.RuntimeIdentifier = "android-x86";
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual ("true", (task.AndroidLibraries ?? []).Single ().GetMetadata ("Bind"));
 
 		var excludedReference = new TaskItem ("Example.Binding");
 		excludedReference.SetMetadata ("JavaArtifact", "example:dependency:1.0");
@@ -145,6 +161,75 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.IsTrue (task.RunTask ());
 		Assert.AreEqual (gradleJar, (task.AndroidLibraries ?? []).Single ().ItemSpec);
 		Assert.IsEmpty (task.VerificationDependencies ?? []);
+	}
+
+	[TestMethod]
+	public void InvalidNuGetTargetKeepsExplicitGradleBindingProvider ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, gradleJar) = CreateConsumptionTask (directory);
+		var package = new TaskItem ("Example.Binding");
+		package.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		task.PackageReferences = [package];
+		task.TargetFramework = "net12.0-android";
+		task.ProjectAssetsFile = Path.Combine (directory, "project.assets.json");
+		File.WriteAllText (task.ProjectAssetsFile, """{"libraries":{},"targets":{}}""");
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (gradleJar, library.ItemSpec);
+		Assert.AreEqual ("false", library.GetMetadata ("Bind"));
+		Assert.AreEqual ("XAGRDL1004", ((MockBuildEngine) task.BuildEngine).Warnings.Single ().Code);
+	}
+
+	[TestMethod]
+	public void NuGetRuntimeAssemblyDoesNotReplaceGradleJavaPayload ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, gradleJar) = CreateConsumptionTask (directory);
+		var package = new TaskItem ("Example.Binding");
+		package.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		task.PackageReferences = [package];
+		task.TargetFramework = "net12.0-android";
+		task.ProjectAssetsFile = Path.Combine (directory, "project.assets.json");
+		File.WriteAllText (task.ProjectAssetsFile, """
+			{"libraries":{},"targets":{"net12.0-android":{"Example.Binding/1.0.0":{
+			  "type":"package",
+			  "compile":{"lib/net12.0-android/example.binding.dll":{}},
+			  "runtime":{"lib/net12.0-android/example.binding.dll":{}}
+			}}}}
+			""");
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (gradleJar, library.ItemSpec);
+		Assert.AreEqual ("false", library.GetMetadata ("Bind"));
+	}
+
+	[TestMethod]
+	public void NuGetRuntimeOnlyPackageDoesNotReplaceGradleBindings ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, gradleJar) = CreateConsumptionTask (directory);
+		var package = new TaskItem ("Example.Binding");
+		package.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		package.SetMetadata ("IncludeAssets", "runtime");
+		task.PackageReferences = [package];
+		task.TargetFramework = "net12.0-android";
+		task.ProjectAssetsFile = Path.Combine (directory, "project.assets.json");
+		File.WriteAllText (task.ProjectAssetsFile, """
+			{"libraries":{},"targets":{"net12.0-android":{"Example.Binding/1.0.0":{
+			  "type":"package",
+			  "compile":{"lib/net12.0-android/example.binding.dll":{}},
+			  "runtime":{"lib/net12.0-android/example.binding.dll":{}}
+			}}}}
+			""");
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual (gradleJar, library.ItemSpec);
+		Assert.AreEqual ("true", library.GetMetadata ("Bind"));
+		Assert.IsEmpty (((MockBuildEngine) task.BuildEngine).Warnings);
 	}
 
 	[TestMethod]
@@ -240,6 +325,22 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.AreEqual ("XAGRDL1003", error.Code);
 		Assert.Contains ("1.0", error.Message);
 		Assert.Contains (payloadJar, error.Message);
+	}
+
+	[TestMethod]
+	public void GradleVersionValidationRejectsOlderGradlePayloadWhenBindingIsNewer ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		var binding = new TaskItem ("Example.Binding.dll");
+		binding.SetMetadata ("JavaArtifact", "example:dependency:2.0");
+		task.References = [binding];
+
+		Assert.IsFalse (task.RunTask ());
+		var error = ((MockBuildEngine) task.BuildEngine).Errors.Single ();
+		Assert.AreEqual ("XAGRDL1003", error.Code);
+		Assert.Contains ("Example.Binding.dll", error.Message);
+		Assert.Contains ("2.0", error.Message);
 	}
 
 	[TestMethod]

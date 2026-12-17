@@ -1,20 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using Java.Interop.Tools.Maven.Extensions;
 
 namespace Java.Interop.Tools.Maven.Models;
 
-// https://docs.oracle.com/middleware/1212/core/MAVEN/maven_version.htm#MAVEN8855
+// https://maven.apache.org/pom.html#version-order-specification
 public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<MavenVersion>
 {
+	readonly List<VersionToken> tokens;
+
 	public string? Major { get; private set; }
 	public string? Minor { get; private set; }
 	public string? Patch { get; private set; }
 	public string RawVersion { get; private set; }
 	public bool IsValid { get; private set; } = true;
 
-	MavenVersion (string rawVersion) => RawVersion = rawVersion;
+	MavenVersion (string rawVersion)
+	{
+		RawVersion = rawVersion;
+		tokens = Tokenize (rawVersion ?? "");
+	}
 
 	public static MavenVersion Parse (string version)
 	{
@@ -52,17 +59,11 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		if (other is null)
 			return 1;
 
-		// If either instance is nonstandard, Maven does a simple string compare
-		if (!IsValid || !other.IsValid)
-			return string.Compare (RawVersion, other.RawVersion, StringComparison.Ordinal);
-
-		var left_parts = RawVersion.Split ('.');
-		var right_parts = other.RawVersion.Split ('.');
-		int count = Math.Max (left_parts.Length, right_parts.Length);
+		int count = Math.Max (tokens.Count, other.tokens.Count);
 		for (int i = 0; i < count; i++) {
-			int comparison = ComparePart (
-				i < left_parts.Length ? left_parts [i] : "0",
-				i < right_parts.Length ? right_parts [i] : "0");
+			VersionToken? left = i < tokens.Count ? tokens [i] : null;
+			VersionToken? right = i < other.tokens.Count ? other.tokens [i] : null;
+			int comparison = CompareTokens (left, right);
 			if (comparison != 0)
 				return comparison;
 		}
@@ -74,95 +75,101 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		return CompareTo (other) == 0;
 	}
 
-	static int ComparePart (string a, string b)
+	readonly struct VersionToken
 	{
-		if (a == b)
-			return 0;
+		public readonly BigInteger Number;
+		public readonly string? Qualifier;
+		public readonly bool IsHyphenNumber;
+		public readonly bool IsHyphenQualifier;
 
-		TryParsePart (a, out var a_version, out var a_qualifier);
-		TryParsePart (b, out var b_version, out var b_qualifier);
-		int version_comparison = a_version.CompareTo (b_version);
-		return version_comparison != 0 ? version_comparison : CompareQualifiers (a_qualifier ?? "", b_qualifier ?? "");
-	}
-
-	static int CompareQualifiers (string left, string right)
-	{
-		if (left.Length == 0)
-			left = "release";
-		if (right.Length == 0)
-			right = "release";
-
-		int left_index = 0;
-		int right_index = 0;
-		while (true) {
-			while (left_index < left.Length && !char.IsLetterOrDigit (left [left_index]))
-				left_index++;
-			while (right_index < right.Length && !char.IsLetterOrDigit (right [right_index]))
-				right_index++;
-			bool left_missing = left_index == left.Length;
-			bool right_missing = right_index == right.Length;
-			if (left_missing && right_missing)
-				return 0;
-			bool left_numeric = !left_missing && char.IsDigit (left [left_index]);
-			bool right_numeric = !right_missing && char.IsDigit (right [right_index]);
-			int left_end = left_missing ? left_index : left_index + 1;
-			int right_end = right_missing ? right_index : right_index + 1;
-			while (left_end < left.Length && char.IsLetterOrDigit (left [left_end]) && char.IsDigit (left [left_end]) == left_numeric)
-				left_end++;
-			while (right_end < right.Length && char.IsLetterOrDigit (right [right_end]) && char.IsDigit (right [right_end]) == right_numeric)
-				right_end++;
-			string left_token = left_missing ? "release" : left.Substring (left_index, left_end - left_index);
-			string right_token = right_missing ? "release" : right.Substring (right_index, right_end - right_index);
-			int comparison;
-			if (left_numeric && right_numeric) {
-				BigInteger.TryParse (left_token, NumberStyles.None, CultureInfo.InvariantCulture, out var left_number);
-				BigInteger.TryParse (right_token, NumberStyles.None, CultureInfo.InvariantCulture, out var right_number);
-				comparison = left_number.CompareTo (right_number);
-			} else if (left_numeric != right_numeric) {
-				comparison = left_numeric ? 1 : -1;
-			} else {
-				comparison = CompareQualifierNames (left_token, right_token);
-			}
-			if (comparison != 0)
-				return comparison;
-			if (!left_missing)
-				left_index = left_end;
-			if (!right_missing)
-				right_index = right_end;
+		public VersionToken (BigInteger number, string? qualifier, bool isHyphenNumber, bool isHyphenQualifier = false)
+		{
+			Number = number;
+			Qualifier = qualifier;
+			IsHyphenNumber = isHyphenNumber;
+			IsHyphenQualifier = isHyphenQualifier;
 		}
 	}
 
-	static int CompareQualifierNames (string left, string right)
+	static List<VersionToken> Tokenize (string version)
 	{
-		left = NormalizeQualifierName (left);
-		right = NormalizeQualifierName (right);
-		int left_rank = GetQualifierRank (left);
-		int right_rank = GetQualifierRank (right);
-		return left_rank != right_rank
-			? left_rank.CompareTo (right_rank)
-			: string.Compare (left, right, StringComparison.OrdinalIgnoreCase);
+		var result = new List<VersionToken> ();
+		bool hyphen = false;
+		for (int i = 0; i < version.Length;) {
+			char c = version [i];
+			if (c == '.' || c == '-') {
+				hyphen = c == '-';
+				i++;
+				continue;
+			}
+			bool numeric = c >= '0' && c <= '9';
+			int end = i + 1;
+			while (end < version.Length &&
+				(numeric ? version [end] >= '0' && version [end] <= '9' : char.IsLetter (version [end])))
+				end++;
+			string value = version.Substring (i, end - i);
+			if (numeric) {
+				BigInteger.TryParse (value, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+				result.Add (new VersionToken (number, null, hyphen || i > 0 && char.IsLetter (version [i - 1])));
+			} else if (char.IsLetter (c)) {
+				bool followedByDigit = end < version.Length && (version [end] >= '0' && version [end] <= '9' ||
+					version [end] == '-' && end + 1 < version.Length && version [end + 1] >= '0' && version [end + 1] <= '9');
+				result.Add (new VersionToken (0, NormalizeQualifierName (value, followedByDigit), false, hyphen));
+			}
+			hyphen = false;
+			i = end;
+		}
+
+		for (int i = result.Count - 1; i >= 0; i--) {
+			var token = result [i];
+			bool isNull = token.Qualifier == "" || token.Qualifier is null && token.Number.IsZero;
+			if (isNull && (i == result.Count - 1 || result [i + 1].Qualifier is not null))
+				result.RemoveAt (i);
+		}
+		return result;
 	}
 
-	static string NormalizeQualifierName (string qualifier) => qualifier.ToLowerInvariant () switch {
-		"a" => "alpha",
-		"b" => "beta",
-		"m" => "milestone",
+	static int CompareTokens (VersionToken? left, VersionToken? right)
+	{
+		int leftRank = GetTokenRank (left);
+		int rightRank = GetTokenRank (right);
+		if (leftRank != rightRank)
+			return leftRank.CompareTo (rightRank);
+		if (left?.Qualifier is string leftQualifier && right?.Qualifier is string rightQualifier) {
+			int comparison = string.Compare (leftQualifier, rightQualifier, StringComparison.Ordinal);
+			return comparison != 0 || leftQualifier.Length == 0 ? comparison :
+				left.Value.IsHyphenQualifier.CompareTo (right.Value.IsHyphenQualifier);
+		}
+		return left?.Number.CompareTo (right?.Number ?? 0) ?? 0;
+	}
+
+	static int GetTokenRank (VersionToken? token)
+	{
+		if (token is null)
+			return GetQualifierRank ("");
+		if (token.Value.Qualifier is string qualifier)
+			return GetQualifierRank (qualifier);
+		return token.Value.IsHyphenNumber ? 8 : 9;
+	}
+
+	static string NormalizeQualifierName (string qualifier, bool followedByDigit) => qualifier.ToLowerInvariant () switch {
+		"a" when followedByDigit => "alpha",
+		"b" when followedByDigit => "beta",
+		"m" when followedByDigit => "milestone",
 		"cr" => "rc",
 		"ga" or "final" or "release" => "",
 		_ => qualifier.ToLowerInvariant (),
 	};
 
-	static bool IsReleaseQualifier (string qualifier) => NormalizeQualifierName (qualifier).Length == 0;
-
-	static int GetQualifierRank (string qualifier) => NormalizeQualifierName (qualifier) switch {
-		"alpha" or "a" => 0,
-		"beta" or "b" => 1,
-		"milestone" or "m" => 2,
-		"rc" or "cr" => 3,
+	static int GetQualifierRank (string qualifier) => qualifier switch {
+		"alpha" => 0,
+		"beta" => 1,
+		"milestone" => 2,
+		"rc" => 3,
 		"snapshot" => 4,
-		"" => 6,
-		"sp" => 7,
-		_ => 5,
+		"" => 5,
+		"sp" => 6,
+		_ => 7,
 	};
 
 	static bool TryParsePart (string part, out BigInteger version, out string? qualifier)

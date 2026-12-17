@@ -145,6 +145,11 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, versionProvider.Artifact.Version, versionProvider.Name);
 					continue;
 				}
+				var selectedPayload = payloadProvider?.Artifact ?? artifact;
+				if (bindingProvider is not null && CompareVersions (bindingProvider.Artifact, selectedPayload) > 0) {
+					Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, GetArtifactIdentity (artifact), artifact.Version, bindingProvider.Artifact.Version, bindingProvider.Name);
+					continue;
+				}
 				if (dependency.Bind && bindingProvider is not null) {
 					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, bindingProvider.Name, bindingProvider.Artifact.Version);
 				}
@@ -171,7 +176,9 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					}
 					libraries.Add (replacement);
 				}
-				if (dependency.Bind && !hasBindingProvider) {
+				if (hasBindingProvider) {
+					replacement.SetMetadata ("Bind", "false");
+				} else if (dependency.Bind) {
 					replacement.SetMetadata ("Bind", "true");
 				}
 				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
@@ -200,19 +207,16 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			Add (item, null, true, hasPayload: false, addToVerification: true);
 		}
 		NuGetPackageVersionFinder? finder = null;
-		bool hasAssetsFile = false;
 		if (ProjectAssetsFile is { Length: > 0 } assetsFile && TargetFramework is { Length: > 0 } framework) {
 			string assets = TaskEnvironment.GetAbsolutePath (assetsFile);
-			hasAssetsFile = File.Exists (assets);
-			if (hasAssetsFile) {
+			if (File.Exists (assets)) {
 				finder = NuGetPackageVersionFinder.Create (assets, Log, TaskEnvironment, framework, RuntimeIdentifier);
 			}
 		}
-		bool hasActiveTarget = hasAssetsFile && TargetFramework is { Length: > 0 };
+		bool hasActiveTarget = finder is not null;
 		foreach (var item in PackageReferences ?? []) {
-			bool hasRuntimePayload = item.IncludesRuntimeAssets () && (!hasActiveTarget || finder?.HasRuntimeAssets (item.ItemSpec) == true);
 			if (item.IncludesBindingAssets () && (!hasActiveTarget || finder?.HasBindingAssets (item.ItemSpec) == true))
-				Add (item, null, true, hasRuntimePayload);
+				Add (item, null, true, hasPayload: false);
 		}
 		if (finder is not null) {
 			foreach (var (name, version) in finder.TargetPackages) {
@@ -220,9 +224,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				if (packageReference is not null && packageReference.GetMetadata ("JavaArtifact").Length != 0) {
 					continue;
 				}
-				bool hasRuntimePayload = finder.HasRuntimeAssets (name) && (packageReference?.IncludesRuntimeAssets () ?? true);
 				foreach (var artifact in finder.GetArtifactsInNugetPackage (name, version, Log)) {
-					Register (new (artifact, name, null, true, hasRuntimePayload));
+					Register (new (artifact, name, null, true, HasPayload: false));
 					verificationDependencies.Add (CreateVerificationItem (artifact));
 				}
 			}

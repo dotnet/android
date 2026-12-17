@@ -123,18 +123,15 @@ class DependencyResolver
 	readonly Dictionary<string, Artifact> gradleArtifacts = new (StringComparer.Ordinal);
 
 	readonly NuGetPackageVersionFinder? finder;
-	readonly bool hasAssetsFile;
 	readonly bool hasActiveTarget;
 	readonly TaskLoggingHelper log;
 
 	public DependencyResolver (string? lockFile, TaskEnvironment environment, string? targetFramework, string? runtimeIdentifier, TaskLoggingHelper log)
 	{
 		this.log = log;
-		hasAssetsFile = lockFile is string assetsFile && File.Exists (assetsFile);
-		hasActiveTarget = hasAssetsFile && targetFramework is { Length: > 0 };
-
-		if (hasAssetsFile && lockFile is string file)
+		if (lockFile is string file && File.Exists (file))
 			finder = NuGetPackageVersionFinder.Create (file, log, environment, targetFramework, runtimeIdentifier);
+		hasActiveTarget = finder is not null && targetFramework is { Length: > 0 };
 	}
 
 	public bool EnsureDependencySatisfied (ResolvedDependency dependency, MicrosoftNuGetPackageFinder packages)
@@ -423,7 +420,6 @@ partial class MicrosoftNuGetPackageFinder
 public partial class NuGetPackageVersionFinder
 {
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
-	readonly HashSet<string> targetPackagesWithRuntimeAssets = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
 	readonly TaskEnvironment environment;
 
@@ -431,9 +427,6 @@ public partial class NuGetPackageVersionFinder
 
 	internal bool HasBindingAssets (string packageName)
 		=> TargetPackages.Any (package => string.Equals (package.Name, packageName, StringComparison.OrdinalIgnoreCase));
-
-	internal bool HasRuntimeAssets (string packageName)
-		=> targetPackagesWithRuntimeAssets.Contains (packageName);
 
 	[GeneratedRegex (@"artifact(?:_versioned)?=(?<GroupId>[^:\s;,]+):(?<ArtifactId>[^:\s;,]+):(?<Version>[^:\s;,]+)(?::(?<Classifier>[^:\s;,]+))?(?=$|[\s;,])", RegexOptions.Compiled, 5000)]
 	static partial Regex TagRegex { get; }
@@ -454,9 +447,7 @@ public partial class NuGetPackageVersionFinder
 				assets.EnumerateObject ().Any (asset => !string.Equals (asset.Name.Split ('/').Last (), "_._", StringComparison.Ordinal));
 		}
 
-		static bool HasBindingAssets (JsonElement package) => HasAssets (package, "compile") || HasAssets (package, "runtime");
-
-		static bool HasRuntimeAssets (JsonElement package) => HasAssets (package, "runtime") || HasAssets (package, "runtimeTargets");
+		static bool HasBindingAssets (JsonElement package) => HasAssets (package, "compile");
 
 		if (targetFramework is not null && lockFile.TryGetProperty ("targets", out var targets)) {
 			string target = GetTargetName (lockFile, targetFramework);
@@ -474,8 +465,6 @@ public partial class NuGetPackageVersionFinder
 					}
 					string packageName = package.Name.Substring (0, separator);
 					TargetPackages.Add ((packageName, package.Name.Substring (separator + 1)));
-					if (HasRuntimeAssets (package.Value))
-						targetPackagesWithRuntimeAssets.Add (packageName);
 				}
 			}
 		}

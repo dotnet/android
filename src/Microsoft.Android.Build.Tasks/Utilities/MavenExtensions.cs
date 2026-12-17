@@ -45,10 +45,8 @@ static class MavenExtensions
 
 	public static bool IncludesBindingAssets (this ITaskItem item)
 	{
-		return IncludesAsset (item, "compile") || IncludesAsset (item, "runtime");
+		return IncludesAsset (item, "compile");
 	}
-
-	public static bool IncludesRuntimeAssets (this ITaskItem item) => IncludesAsset (item, "runtime");
 
 	static bool IncludesAsset (ITaskItem item, string name)
 	{

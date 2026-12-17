@@ -1144,7 +1144,7 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <comment>{0} - Gradle dependency results file; {1} - reason the manifest is invalid</comment>
   </data>
   <data name="XAGRDL1003" xml:space="preserve">
-    <value>Gradle resolved Java dependency '{0}' version '{1}', but '{3}' already provides version '{2}'. Update the existing dependency to version '{1}' or later, or align the Gradle dependency versions.</value>
+    <value>Gradle resolved Java dependency '{0}' version '{1}', which is incompatible with version '{2}' provided by '{3}'. Align the Java payload and binding versions.</value>
     <comment>{0} - Maven artifact identity; {1} - Gradle version; {2} - existing version; {3} - existing item or NuGet package</comment>
   </data>
   <data name="XAGRDL1004" xml:space="preserve">

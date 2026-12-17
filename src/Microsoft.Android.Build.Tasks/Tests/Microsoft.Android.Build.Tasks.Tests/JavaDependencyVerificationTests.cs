@@ -289,6 +289,26 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	public void ExplicitPackageMetadataSurvivesInvalidNuGetTarget ()
+	{
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithDependency ("com.google.android", "material-core", "1.0")
+			.BuildTemporary ();
+		using var assets = new TemporaryFile ("""{"libraries":{},"targets":{}}""");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("material.jar", pom.FilePath)],
+			PackageReferences = [CreateAndroidLibraryTaskItem ("Example.Binding", null, "com.google.android:material-core:1.0")],
+			ProjectAssetsLockFile = assets.FilePath,
+			TargetFramework = "net12.0-android",
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
 	public void PackageReferenceWithExcludedAssetsDoesNotSatisfyDependency ()
 	{
 		using var pom = new PomBuilder ("com.google.android", "material", "1.0")

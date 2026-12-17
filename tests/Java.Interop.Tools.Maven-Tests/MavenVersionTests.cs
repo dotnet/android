@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using Java.Interop.Tools.Maven.Models;
@@ -78,6 +79,64 @@ public class MavenVersionTests
 		Assert.IsLessThan (0, release.CompareTo (final1));
 		Assert.IsLessThan (0, final.CompareTo (final1));
 		Assert.IsLessThan (0, release.CompareTo (numeric));
+	}
+
+	[TestMethod]
+	public void MixedQualifiersRemainTransitive ()
+	{
+		var beta2 = MavenVersion.Parse ("1.0-beta2");
+		var beta10 = MavenVersion.Parse ("1.0-beta10");
+		var beta11DotFoo = MavenVersion.Parse ("1.0-beta11.foo");
+
+		Assert.IsLessThan (0, beta2.CompareTo (beta10));
+		Assert.IsLessThan (0, beta10.CompareTo (beta11DotFoo));
+		Assert.IsLessThan (0, beta2.CompareTo (beta11DotFoo));
+		Assert.IsGreaterThan (0, beta11DotFoo.CompareTo (beta2));
+	}
+
+	[TestMethod]
+	public void DotNumericComponentsPrecedeHyphenNumericComponents ()
+	{
+		var dot = MavenVersion.Parse ("1.0.1");
+		var hyphen = MavenVersion.Parse ("1.0-1");
+
+		Assert.IsGreaterThan (0, dot.CompareTo (hyphen));
+		Assert.IsGreaterThan (0, dot.CompareTo (MavenVersion.Parse ("1.0-2")));
+		Assert.IsLessThan (0, hyphen.CompareTo (dot));
+	}
+
+	[TestMethod]
+	public void TrailingQualifiersAndReleaseAliases ()
+	{
+		TestSort ("1.0-beta-snapshot,1.0-beta,1.0,1.0-sp,1.0-custom",
+			"1.0-custom", "1.0", "1.0-beta", "1.0-sp", "1.0-beta-snapshot");
+		Assert.IsGreaterThan (0, MavenVersion.Parse ("1.0-custom").CompareTo (MavenVersion.Parse ("1.0-sp")));
+		Assert.AreEqual (0, MavenVersion.Parse ("1.0.0-release").CompareTo (MavenVersion.Parse ("1-ga")));
+		Assert.AreEqual (0, MavenVersion.Parse ("1.0-beta2").CompareTo (MavenVersion.Parse ("1.0-beta-2")));
+		Assert.IsLessThan (0, MavenVersion.Parse ("1.0-cr1").CompareTo (MavenVersion.Parse ("1.0-snapshot")));
+		Assert.IsLessThan (0, MavenVersion.Parse ("1.0.rc2").CompareTo (MavenVersion.Parse ("1.0-rc2")));
+	}
+
+	[TestMethod]
+	public void ComparisonIsAntisymmetricAndTransitive ()
+	{
+		string [] versions = [
+			"1", "1.0", "1.0.0-release", "1.0-ga1", "1.0-alpha", "1.0-a1",
+			"1.0-beta2", "1.0-beta10", "1.0-beta11.foo", "1.0-beta-snapshot",
+			"1.0-rc1", "1.0-snapshot", "1.0-sp", "1.0-custom",
+			"1.0-1", "1.0-2", "1.0.1", "1.0.2", "2"
+		];
+		var parsed = versions.Select (MavenVersion.Parse).ToArray ();
+		for (int i = 0; i < parsed.Length; i++) {
+			for (int j = 0; j < parsed.Length; j++) {
+				int comparison = Math.Sign (parsed [i].CompareTo (parsed [j]));
+				Assert.AreEqual (-comparison, Math.Sign (parsed [j].CompareTo (parsed [i])), $"{versions [i]} vs {versions [j]}");
+				for (int k = 0; k < parsed.Length; k++) {
+					if (comparison <= 0 && parsed [j].CompareTo (parsed [k]) <= 0)
+						Assert.IsTrue (parsed [i].CompareTo (parsed [k]) <= 0, $"{versions [i]} <= {versions [j]} <= {versions [k]}");
+				}
+			}
+		}
 	}
 
 	[TestMethod]
