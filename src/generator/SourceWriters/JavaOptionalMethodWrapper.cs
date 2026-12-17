@@ -22,10 +22,51 @@ namespace generator.SourceWriters
 			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
 			!type.ContainsName (method.AdjustedName + "OrNull") &&
 			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
+			!HasGeneratedListenerMember (type, method.AdjustedName + "OrNull") &&
+			!HasNestedInterfaceGeneratedType (type, method.AdjustedName + "OrNull", opt) &&
 			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
 
 		static bool IsOptionalType (string? javaName) =>
 			javaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble";
+
+		static bool HasGeneratedListenerMember (GenBase type, string name)
+		{
+			var connectors = type.Methods.Concat (type.Properties.Where (p => p.Setter != null).Select (p => p.Setter).OfType<Method> ());
+			foreach (var connector in connectors) {
+				if (!connector.IsListenerConnector || connector.EventName == "")
+					continue;
+				var listener = connector.ListenerType;
+				if (listener is not { IsValid: true })
+					continue;
+
+				var eventName = connector.CalculateEventName (type.ContainsName);
+				if (string.IsNullOrEmpty (eventName))
+					continue;
+
+				foreach (var method in listener.Methods) {
+					if (method.EventName == "")
+						continue;
+
+					var nameSpec = listener.Methods.Count > 1 ? method.EventName ?? method.AdjustedName : "";
+					var memberName = string.IsNullOrEmpty (nameSpec) ? eventName : nameSpec;
+					if (memberName.StartsWith ("On", StringComparison.Ordinal))
+						memberName = memberName.Substring (2);
+					if (type.ContainsName (memberName))
+						memberName += "Event";
+					if (memberName == name)
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		static bool HasNestedInterfaceGeneratedType (GenBase type, string name, CodeGenerationOptions opt) =>
+			type.NestedTypes.OfType<InterfaceGen> ().Any (nested =>
+				!nested.NoAlternatives &&
+				(nested.Fields.Any () || nested.Methods.Any (m => m.IsStatic)) &&
+				((nested.HasManagedName ? nested.Name.Substring (1) + "Consts" : nested.Name.Substring (1)) == name ||
+					(!nested.HasManagedName && !opt.SupportInterfaceConstants && nested.Name.Substring (1) + "Consts" == name)));
 
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
 			JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
