@@ -33,7 +33,8 @@ const string DownloadTransportError = @"\b(?:no route to host|unknownhostexcepti
 const string MavenDownloadError = @"\bcannot download (?:maven artifact|pom file for maven artifact)\b";
 const string GradleWrapperDownload = @"\bdownloading(?: from)?\s+https?://(?:services|downloads)\.gradle\.org/distributions/gradle-[^/\s'""<>]+\.zip\b";
 const string ExceptionChainLine = @"^(?:exception in thread\b|caused by:|[\w.$]*(?:exception|error)\b|at\s+\S+|\.\.\.\s+\d+\s+more\b)";
-const string IndependentErrorPattern = @"\berror (?:cs\d+|xa(?!423[67]\b)\d+|apt\d+)|assert\.|expected:";
+const string IndependentErrorPattern = @"\berror (?:(?:cs|msb|nu(?!1301\b)|xa(?!423[67]\b)|apt|xagcpu)\d+)|\berror\s*:|assert\.|expected:";
+const string KnownInfrastructureErrorPattern = @"\b(?:nu1301|atcpu|azure artifacts|azure devops|pkgs\.dev\.azure\.com|dev\.azure\.com)\b";
 const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
 const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
@@ -727,8 +728,10 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 {
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
+	var hasIndependentError = Regex.IsMatch (lower, IndependentErrorPattern, RegexOptions.IgnoreCase);
+	var hasGenericTransportError = Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)");
 
-	if (gradleDownloadFailed && Regex.IsMatch (lower, IndependentErrorPattern, RegexOptions.IgnoreCase))
+	if (hasIndependentError && (gradleDownloadFailed || hasGenericTransportError))
 		return new Classification ("unknown", 0.45, "A separate deterministic error appears alongside the download failure, so an automatic retry could mask it.");
 	var crashOrIncompleteRun = Regex.IsMatch (lower, CrashPattern);
 	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
@@ -747,7 +750,7 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 		return new Classification ("transient-infrastructure", 0.90, "The emulator/ADB transport failed without product assertion evidence.");
 	if (gradleDownloadFailed)
 		return gradleDownloadFailure;
-	if (Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)"))
+	if (hasGenericTransportError)
 		return new Classification ("transient-infrastructure", 0.90, "An external service or network path returned a transient transport/server failure.");
 	if (lower.Contains ("nu1301") && Regex.IsMatch (lower, @"service index|timed out|timeout|429|5\d\d"))
 		return new Classification ("transient-infrastructure", 0.88, "NuGet failed while reaching the package service rather than resolving deterministic package inputs.");
@@ -1058,7 +1061,8 @@ List<string> SignificantLogLines (string log)
 		.Where (line => pattern.IsMatch (line))
 		.Where (line => !Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase))
 		.Where (line => !Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase) ||
-			Regex.IsMatch (line, IndependentErrorPattern, RegexOptions.IgnoreCase))
+			Regex.IsMatch (line, IndependentErrorPattern, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (line, KnownInfrastructureErrorPattern, RegexOptions.IgnoreCase))
 		.Select (line => Trunc (line.Trim (), 500))
 		.Where (line => line.Length > 0)
 		.Distinct (StringComparer.Ordinal)
