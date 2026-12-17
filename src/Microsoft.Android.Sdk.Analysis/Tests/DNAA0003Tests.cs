@@ -234,6 +234,61 @@ public class DNAA0003Tests
 			class CharSeqFaithfulMiddle(string text) : CharSeqBoundFragment(text) {}
 			class GoodCharSeqDerivedFragment() : CharSeqFaithfulMiddle("x") {}
 
+			class BadFieldInitLambdaView(Context context, IAttributeSet attrs) : View{|#16:(context, attrs, AppResource.Attribute.my_style)|}
+			{
+				Action reset = () => GC.KeepAlive(context);
+			}
+
+			class FieldInitLambdaBaseFragment(int id) : Fragment(id)
+			{
+				Action cb = () => GC.KeepAlive(id);
+			}
+			class BadDerivedFromFieldInitLambdaBase() : FieldInitLambdaBaseFragment{|#17:(AppResource.Layout.my_fragment)|} {}
+
+			class LdargaBaseFragment(int layoutId) : Fragment(layoutId)
+			{
+				readonly string tag = layoutId.ToString();
+			}
+			class BadDerivedFromLdargaBase() : LdargaBaseFragment{|#18:(AppResource.Layout.my_fragment)|} {}
+
+			class BadIdentityInvokedLambdaView(Context context, IAttributeSet attrs) : View{|#19:(context, attrs)|}
+			{
+				int saved = Helpers.Invoke(() => context = new Context());
+			}
+
+			class GoodBodyLambdaView : View
+			{
+				public GoodBodyLambdaView(Context context, IAttributeSet attrs) : base(context, attrs, AppResource.Attribute.my_style)
+				{
+					Action cb = () => GC.KeepAlive(context);
+					GC.KeepAlive(cb);
+				}
+			}
+
+			class GoodIdentityBodyLambdaView : View
+			{
+				public GoodIdentityBodyLambdaView(Context context, IAttributeSet attrs) : base(context, attrs)
+				{
+					Action cb = () => GC.KeepAlive(context);
+					GC.KeepAlive(cb);
+				}
+			}
+
+			class GoodIdentityStoredWriteLambdaView(Context context, IAttributeSet attrs) : View(context, attrs)
+			{
+				Action reset = () => context = new Context();
+			}
+
+			class GoodBodyLambdaBaseFragment : Fragment
+			{
+				public GoodBodyLambdaBaseFragment(int id) : base(id)
+				{
+					Action cb = () => GC.KeepAlive(id);
+					GC.KeepAlive(cb);
+				}
+			}
+			class GoodHomeFromBodyLambdaBaseFragment() : GoodBodyLambdaBaseFragment(AppResource.Layout.my_fragment) {}
+
 			class GoodExternalParameterlessFragment() : ExternalIntermediateFragmentBase() {}
 
 			class GoodExternalExportedFragment() : ExternalExportedFragmentBase(AppResource.Layout.my_fragment)
@@ -289,6 +344,7 @@ public class DNAA0003Tests
 				public static int GetLayout() => 1;
 				public static int GetStyle() => 2;
 				public static View WrapView(View view) => view;
+				public static int Invoke(Action action) { action(); return 0; }
 			}
 
 			class AppResource
@@ -333,6 +389,10 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (13).WithArguments ("BadMutatedIdentityView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (14).WithArguments ("BadExternalUnverifiedFragment"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (15).WithArguments ("BadCharSeqDerivedFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (16).WithArguments ("BadFieldInitLambdaView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (17).WithArguments ("BadDerivedFromFieldInitLambdaBase"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (18).WithArguments ("BadDerivedFromLdargaBase"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (19).WithArguments ("BadIdentityInvokedLambdaView"),
 			},
 		};
 		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));

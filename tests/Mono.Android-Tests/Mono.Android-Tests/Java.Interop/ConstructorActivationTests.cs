@@ -77,6 +77,23 @@ namespace Java.InteropTests
 				Assert.AreEqual ("com.example.SYNTHESIZED_ACTION", fromManaged.Action);
 				AssertRegisteredSame (fromManaged);
 			}
+
+			using (var actionStr = new Java.Lang.String ("com.example.DIRECT_CLOSURE"))
+			using (var closureBase = CreateFromJava<ConstructorActivationClosureBasePeer> ("(Ljava/lang/String;I)V", new JValue (actionStr), new JValue (0))) {
+				Assert.AreEqual ("com.example.DIRECT_CLOSURE", closureBase.Action);
+				var baseReader = closureBase.CapturedReader;
+				Assert.IsNotNull (baseReader);
+				Assert.AreEqual ("com.example.DIRECT_CLOSURE", baseReader ());
+				AssertRegisteredSame (closureBase);
+			}
+
+			using (var closureLeaf = CreateFromJava<ConstructorActivationClosureLeafPeer> ("()V")) {
+				Assert.AreEqual ("com.example.CLOSURE_ACTION", closureLeaf.Action);
+				var leafReader = closureLeaf.CapturedReader;
+				Assert.IsNotNull (leafReader);
+				Assert.AreEqual ("com.example.CLOSURE_ACTION", leafReader ());
+				AssertRegisteredSame (closureLeaf);
+			}
 		}
 
 		[TestMethod]
@@ -877,6 +894,22 @@ namespace Java.InteropTests
 
 	[Register ("net/dot/android/test/ConstructorActivationSynthesizedSuperPeer")]
 	public sealed class ConstructorActivationSynthesizedSuperPeer () : Intent ("com.example.SYNTHESIZED_ACTION")
+	{
+	}
+
+	[Register ("net/dot/android/test/ConstructorActivationClosureBasePeer")]
+	public class ConstructorActivationClosureBasePeer : Intent
+	{
+		public Func<string?>? CapturedReader { get; }
+
+		public ConstructorActivationClosureBasePeer (string action, int unused) : base (action, null)
+		{
+			CapturedReader = () => action;
+		}
+	}
+
+	[Register ("net/dot/android/test/ConstructorActivationClosureLeafPeer")]
+	public sealed class ConstructorActivationClosureLeafPeer () : ConstructorActivationClosureBasePeer ("com.example.CLOSURE_ACTION", 0)
 	{
 	}
 

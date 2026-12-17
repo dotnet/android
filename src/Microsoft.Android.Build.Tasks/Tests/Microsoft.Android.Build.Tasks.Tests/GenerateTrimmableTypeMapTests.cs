@@ -1114,6 +1114,12 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("public CharSeqDerivedFromUnfaithful ()\n\t{\n\t\tsuper ();", jcwSources ["CharSeqDerivedFromUnfaithful.java"].Replace ("\r\n", "\n"));
 				Assert.IsFalse (jcwSources ["CharSeqDerivedFromUnfaithful.java"].Contains ("\"x\"", StringComparison.Ordinal));
 				Assert.Contains ("super (((java.lang.CharSequence) \"x\"));", jcwSources ["CharSeqDerivedFromFaithful.java"]);
+				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["DisplayClassPeer.java"]);
+				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["StructDisplayClassPeer.java"]);
+				Assert.Contains ("public EscapedDisplayClassPeer (java.lang.String p0, boolean p1)\n\t{\n\t\tsuper ();", jcwSources ["EscapedDisplayClassPeer.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["EscapedDisplayClassPeer.java"].Contains ("2130903041", StringComparison.Ordinal));
+				Assert.Contains ("public EscapedThisCapturedFieldPeer (java.lang.String p0, boolean p1)\n\t{\n\t\tsuper ();", jcwSources ["EscapedThisCapturedFieldPeer.java"].Replace ("\r\n", "\n"));
+				Assert.IsFalse (jcwSources ["EscapedThisCapturedFieldPeer.java"].Contains ("2130903041", StringComparison.Ordinal));
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1767,6 +1773,118 @@ namespace Xamarin.Android.Build.Tests {
 			csdfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			csDerivedFaithful.Methods.Add (csdfCtor);
 			uMod.Types.Add (csDerivedFaithful);
+
+			// Display-class closure capture (`newobj <>c__DisplayClass0_0; stloc.0; ldloc.0; ldarg.1; stfld p; ldarg.0; ldloc.0; ldfld p`) forwards `p0`.
+			var displayPeer = AddPeerType ("DisplayClassPeer");
+			var displayNested = new Mono.Cecil.TypeDefinition ("", "<>c__DisplayClass0_0",
+				Mono.Cecil.TypeAttributes.NestedPrivate | Mono.Cecil.TypeAttributes.Sealed | Mono.Cecil.TypeAttributes.BeforeFieldInit,
+				uMod.TypeSystem.Object);
+			var displayCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			displayCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			displayNested.Methods.Add (displayCtor0);
+			var displayField = new Mono.Cecil.FieldDefinition ("p", Mono.Cecil.FieldAttributes.Public, uMod.TypeSystem.String);
+			displayNested.Fields.Add (displayField);
+			displayPeer.NestedTypes.Add (displayNested);
+
+			var dpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			dpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			dpCtor.Body.InitLocals = true;
+			dpCtor.Body.Variables.Add (new Mono.Cecil.Cil.VariableDefinition (displayNested));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Newobj, displayCtor0));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stloc_0));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, displayField));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, displayField));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			dpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			displayPeer.Methods.Add (dpCtor);
+
+			// Struct display-class closure capture (`ldloca.s 0; ldarg.1; stfld p; ldarg.0; ldloc.0; ldfld p`) forwards `p0`.
+			var structDisplayPeer = AddPeerType ("StructDisplayClassPeer");
+			var structDisplayNested = new Mono.Cecil.TypeDefinition ("", "<>c__DisplayClass0_0",
+				Mono.Cecil.TypeAttributes.NestedPrivate | Mono.Cecil.TypeAttributes.Sealed | Mono.Cecil.TypeAttributes.SequentialLayout,
+				uMod.ImportReference (typeof (ValueType)));
+			var structDisplayField = new Mono.Cecil.FieldDefinition ("p", Mono.Cecil.FieldAttributes.Public, uMod.TypeSystem.String);
+			structDisplayNested.Fields.Add (structDisplayField);
+			structDisplayPeer.NestedTypes.Add (structDisplayNested);
+
+			var sdpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			sdpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			sdpCtor.Body.InitLocals = true;
+			var sdpLoc = new Mono.Cecil.Cil.VariableDefinition (structDisplayNested);
+			sdpCtor.Body.Variables.Add (sdpLoc);
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloca_S, sdpLoc));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, structDisplayField));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, structDisplayField));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			sdpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			structDisplayPeer.Methods.Add (sdpCtor);
+
+			// Display-class local escaping before `base(...)` invalidates its field mapping.
+			var escapedDisplayPeer = AddPeerType ("EscapedDisplayClassPeer");
+			var escapedDisplayNested = new Mono.Cecil.TypeDefinition ("", "<>c__DisplayClass0_0",
+				Mono.Cecil.TypeAttributes.NestedPrivate | Mono.Cecil.TypeAttributes.Sealed | Mono.Cecil.TypeAttributes.BeforeFieldInit,
+				uMod.TypeSystem.Object);
+			var escapedDisplayCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			escapedDisplayCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			escapedDisplayNested.Methods.Add (escapedDisplayCtor0);
+			var escapedDisplayField = new Mono.Cecil.FieldDefinition ("p", Mono.Cecil.FieldAttributes.Public, uMod.TypeSystem.String);
+			escapedDisplayNested.Fields.Add (escapedDisplayField);
+			escapedDisplayPeer.NestedTypes.Add (escapedDisplayNested);
+
+			var edpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			edpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			edpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			edpCtor.Body.InitLocals = true;
+			edpCtor.Body.Variables.Add (new Mono.Cecil.Cil.VariableDefinition (escapedDisplayNested));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Newobj, escapedDisplayCtor0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stloc_0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, escapedDisplayField));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Pop));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldloc_0));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, escapedDisplayField));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			edpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			escapedDisplayPeer.Methods.Add (edpCtor);
+
+			// `this` escaping after `<p>P` capture before `base(...)` invalidates `capturedParamFields`.
+			var escapedThisPeer = AddPeerType ("EscapedThisCapturedFieldPeer");
+			var escapedThisField = new Mono.Cecil.FieldDefinition ("<p>P", Mono.Cecil.FieldAttributes.Private, uMod.TypeSystem.String);
+			escapedThisPeer.Fields.Add (escapedThisField);
+			var etpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			etpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.String));
+			etpCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Stfld, escapedThisField));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Pop));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Pop));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldfld, escapedThisField));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uGetMyStyle));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor3));
+			etpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			escapedThisPeer.Methods.Add (etpCtor);
 
 			var conflictFrag = AddPeerType ("ConflictingFragment");
 			var conflictCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);

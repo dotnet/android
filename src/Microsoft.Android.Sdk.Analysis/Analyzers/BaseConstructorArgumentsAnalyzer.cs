@@ -54,6 +54,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 
 		var initializers = new ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> (SymbolEqualityComparer.Default);
 		var mutatedParameters = new ConcurrentDictionary<IParameterSymbol, byte> (SymbolEqualityComparer.Default);
+		var unforwardableParameters = new ConcurrentDictionary<IParameterSymbol, byte> (SymbolEqualityComparer.Default);
 		var candidateTypes = new ConcurrentDictionary<INamedTypeSymbol, byte> (SymbolEqualityComparer.Default);
 
 		context.RegisterOperationBlockAction (blockContext => {
@@ -75,14 +76,14 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		context.RegisterOperationAction (opContext => {
 			if (opContext.ContainingSymbol?.ContainingType is INamedTypeSymbol containingType &&
 			    InheritsFromSymbol (containingType, javaLangObject)) {
-				RecordMutatedParameters (opContext.Operation, mutatedParameters);
+				RecordInitializerParameterUsage (opContext.Operation, mutatedParameters, unforwardableParameters);
 			}
 		}, OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
 
 		context.RegisterCompilationEndAction (endContext => {
 			var faithfulCache = new Dictionary<IMethodSymbol, bool> (SymbolEqualityComparer.Default);
 			foreach (var classSymbol in candidateTypes.Keys) {
-				AnalyzeType (endContext, classSymbol, initializers, mutatedParameters, faithfulCache);
+				AnalyzeType (endContext, classSymbol, initializers, mutatedParameters, unforwardableParameters, faithfulCache);
 			}
 		});
 	}
@@ -92,6 +93,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		INamedTypeSymbol classSymbol,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
 		Dictionary<IMethodSymbol, bool> faithfulCache)
 	{
 		var visited = new HashSet<IMethodSymbol> (SymbolEqualityComparer.Default);
@@ -124,13 +126,13 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 
 			if (targetCtor.Parameters.Length == 0 ||
 			    IsActivationConstructor (targetCtor) ||
-			    IsIdentityParameterForwarding (ctorSymbol, targetCtor, initializer.Arguments, mutatedParameters)) {
+			    IsIdentityParameterForwarding (ctorSymbol, targetCtor, initializer.Arguments, mutatedParameters, unforwardableParameters: null)) {
 				continue;
 			}
 
 			visited.Clear ();
 			bool hitCycle = false;
-			if (!IsFaithfulBaseConstructor (targetCtor, initializers, mutatedParameters, faithfulCache, visited, ref hitCycle) ||
+			if (!IsFaithfulBaseConstructor (targetCtor, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle) ||
 			    isExportWithoutSuperArgs ||
 			    (TryFindCoveringSeedSignature (classSymbol, ctorSymbol, out var ownSeedSig) &&
 			     (ParametersMatch (targetCtor, ctorSymbol) || !SeedSignatureMatchesManagedParameters (ctorSymbol, ownSeedSig))) ||
@@ -140,7 +142,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			}
 
 			foreach (var arg in initializer.Arguments) {
-				if (!IsSupportedBaseArgument (arg, ctorSymbol, mutatedParameters)) {
+				if (!IsSupportedBaseArgument (arg, ctorSymbol, mutatedParameters, unforwardableParameters)) {
 					context.ReportDiagnostic (Diagnostic.Create (Rule, location, classSymbol.Name));
 					break;
 				}
@@ -181,27 +183,75 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		};
 	}
 
-	static void RecordMutatedParameters (IOperation root, ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters)
+	static void RecordInitializerParameterUsage (
+		IOperation root,
+		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
 	{
+		bool initializerHasInvocation = false;
 		foreach (var op in root.DescendantsAndSelf ()) {
-			switch (op) {
-			case IAssignmentOperation assign:
-				RecordTargetParameters (assign.Target, mutatedParameters);
-				break;
-			case IIncrementOrDecrementOperation inc:
-				RecordTargetParameters (inc.Target, mutatedParameters);
-				break;
-			case IArgumentOperation { Parameter.RefKind: not RefKind.None } arg:
-				RecordTargetParameters (arg.Value, mutatedParameters);
-				break;
-			case IVariableDeclaratorOperation { Symbol.IsRef: true, Initializer.Value: { } refInit }:
-				RecordTargetParameters (refInit, mutatedParameters);
+			if (op is IInvocationOperation or IDynamicInvocationOperation) {
+				initializerHasInvocation = true;
 				break;
 			}
 		}
+
+		WalkInitializerOperation (root, insideClosure: false, initializerHasInvocation, mutatedParameters, unforwardableParameters);
 	}
 
-	static void RecordTargetParameters (IOperation target, ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters)
+	static void WalkInitializerOperation (
+		IOperation operation,
+		bool insideClosure,
+		bool initializerHasInvocation,
+		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
+	{
+		bool nextInsideClosure = insideClosure || operation is IAnonymousFunctionOperation or ILocalFunctionOperation;
+		if (nextInsideClosure && operation is IParameterReferenceOperation closureParamRef) {
+			unforwardableParameters [closureParamRef.Parameter.OriginalDefinition] = 0;
+		}
+
+		switch (operation) {
+		case IAssignmentOperation assign:
+			RecordTargetParameters (assign.Target, !nextInsideClosure || initializerHasInvocation ? mutatedParameters : unforwardableParameters);
+			if (nextInsideClosure) {
+				RecordTargetParameters (assign.Target, unforwardableParameters);
+			}
+			break;
+		case IIncrementOrDecrementOperation inc:
+			RecordTargetParameters (inc.Target, !nextInsideClosure || initializerHasInvocation ? mutatedParameters : unforwardableParameters);
+			if (nextInsideClosure) {
+				RecordTargetParameters (inc.Target, unforwardableParameters);
+			}
+			break;
+		case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } refOutArg:
+			RecordTargetParameters (refOutArg.Value, !nextInsideClosure || initializerHasInvocation ? mutatedParameters : unforwardableParameters);
+			RecordTargetParameters (refOutArg.Value, unforwardableParameters);
+			break;
+		case IArgumentOperation { Parameter.RefKind: not RefKind.None } inArg:
+			RecordTargetParameters (inArg.Value, unforwardableParameters);
+			break;
+		case IVariableDeclaratorOperation { Symbol.IsRef: true, Initializer.Value: { } refInit }:
+			RecordTargetParameters (refInit, !nextInsideClosure || initializerHasInvocation ? mutatedParameters : unforwardableParameters);
+			RecordTargetParameters (refInit, unforwardableParameters);
+			break;
+		case IInvocationOperation { Instance: { Type.IsValueType: true } valInst }:
+			RecordTargetParameters (valInst, unforwardableParameters);
+			break;
+		case IPropertyReferenceOperation { Instance: { Type.IsValueType: true } valPropInst }:
+			RecordTargetParameters (valPropInst, unforwardableParameters);
+			break;
+		case IEventReferenceOperation { Instance: { Type.IsValueType: true } valEvtInst }:
+			RecordTargetParameters (valEvtInst, unforwardableParameters);
+			break;
+		}
+
+		foreach (var child in operation.ChildOperations) {
+			WalkInitializerOperation (child, nextInsideClosure, initializerHasInvocation, mutatedParameters, unforwardableParameters);
+		}
+	}
+
+	static void RecordTargetParameters (IOperation target, ConcurrentDictionary<IParameterSymbol, byte> targetSet)
 	{
 		var current = target;
 		while (true) {
@@ -218,17 +268,18 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 
 		if (current is ITupleOperation tuple) {
 			foreach (var element in tuple.Elements) {
-				RecordTargetParameters (element, mutatedParameters);
+				RecordTargetParameters (element, targetSet);
 			}
 		} else if (current is IParameterReferenceOperation paramRef) {
-			mutatedParameters [paramRef.Parameter.OriginalDefinition] = 0;
+			targetSet [paramRef.Parameter.OriginalDefinition] = 0;
 		}
 	}
 
 	static bool IsSupportedBaseArgument (
 		IArgumentOperation argument,
 		IMethodSymbol ctorSymbol,
-		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters)
+		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
 	{
 		if (argument.Parameter is not { Type: var targetType }) {
 			return false;
@@ -249,7 +300,8 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 
 		if (unwrapped is IParameterReferenceOperation paramRef &&
 		    SymbolEqualityComparer.Default.Equals (paramRef.Parameter.ContainingSymbol, ctorSymbol) &&
-		    !mutatedParameters.ContainsKey (paramRef.Parameter.OriginalDefinition)) {
+		    !mutatedParameters.ContainsKey (paramRef.Parameter.OriginalDefinition) &&
+		    !unforwardableParameters.ContainsKey (paramRef.Parameter.OriginalDefinition)) {
 			return SymbolEqualityComparer.Default.Equals (paramRef.Parameter.Type, targetType) ||
 			       (paramRef.Parameter.Type.SpecialType == SpecialType.System_String &&
 			        (targetType.SpecialType == SpecialType.System_Object ||
@@ -316,7 +368,8 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		IMethodSymbol ctorSymbol,
 		IMethodSymbol targetBaseCtor,
 		ImmutableArray<IArgumentOperation> arguments,
-		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters)
+		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte>? unforwardableParameters)
 	{
 		if (ctorSymbol.Parameters.Length != targetBaseCtor.Parameters.Length || arguments.Length != ctorSymbol.Parameters.Length) {
 			return false;
@@ -327,6 +380,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			    UnwrapOperation (arg.Value) is not IParameterReferenceOperation paramRef ||
 			    !SymbolEqualityComparer.Default.Equals (paramRef.Parameter.ContainingSymbol, ctorSymbol) ||
 			    mutatedParameters.ContainsKey (paramRef.Parameter.OriginalDefinition) ||
+			    (unforwardableParameters is not null && unforwardableParameters.ContainsKey (paramRef.Parameter.OriginalDefinition)) ||
 			    paramRef.Parameter.Ordinal != ordinal ||
 			    !SymbolEqualityComparer.Default.Equals (paramRef.Parameter.Type, targetBaseCtor.Parameters [ordinal].Type)) {
 				return false;
@@ -375,6 +429,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		IMethodSymbol targetCtor,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
 		Dictionary<IMethodSymbol, bool> faithfulCache,
 		HashSet<IMethodSymbol> visited,
 		ref bool hitCycle)
@@ -399,7 +454,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 
 		bool localCycle = false;
 		try {
-			bool result = ComputeFaithfulBaseConstructor (ctorDef, initializers, mutatedParameters, faithfulCache, visited, ref localCycle);
+			bool result = ComputeFaithfulBaseConstructor (ctorDef, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref localCycle);
 			if (!localCycle) {
 				faithfulCache [ctorDef] = result;
 			} else {
@@ -415,6 +470,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		IMethodSymbol ctorDef,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
 		Dictionary<IMethodSymbol, bool> faithfulCache,
 		HashSet<IMethodSymbol> visited,
 		ref bool hitCycle)
@@ -432,7 +488,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			var implicitBaseCtor = FindParameterlessBaseConstructor (ownerDef.BaseType);
 			return implicitBaseCtor is not null &&
 			       HasParameterlessSeedConstructor (ownerDef) &&
-			       IsFaithfulBaseConstructor (implicitBaseCtor, initializers, mutatedParameters, faithfulCache, visited, ref hitCycle);
+			       IsFaithfulBaseConstructor (implicitBaseCtor, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle);
 		}
 
 		if (!initializers.TryGetValue (ctorDef, out var init) || init is null) {
@@ -444,22 +500,22 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			return false;
 		}
 
-		if (!IsFaithfulBaseConstructor (nextTarget, initializers, mutatedParameters, faithfulCache, visited, ref hitCycle)) {
+		if (!IsFaithfulBaseConstructor (nextTarget, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle)) {
 			return false;
 		}
 
 		bool isSeedCtor = TryFindCoveringSeedSignature (ownerDef, ctorDef, out var coveringSeedSig);
 		if (hasExplicitRegOrSuperArgs) {
 			return ParametersMatch (nextTarget, ctorDef) &&
-			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters);
+			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters);
 		}
 
 		if (isSeedCtor && !SeedSignatureMatchesManagedParameters (ctorDef, coveringSeedSig)) {
 			return ParametersMatch (nextTarget, ctorDef) &&
-			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters);
+			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters);
 		}
 
-		if (IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters)) {
+		if (IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters)) {
 			return isSeedCtor || ownerDef.TypeParameters.Length == 0;
 		}
 
@@ -475,7 +531,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		}
 
 		foreach (var arg in init.Arguments) {
-			if (!IsSupportedBaseArgument (arg, ctorDef, mutatedParameters)) {
+			if (!IsSupportedBaseArgument (arg, ctorDef, mutatedParameters, unforwardableParameters)) {
 				return false;
 			}
 		}

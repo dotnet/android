@@ -357,9 +357,15 @@ public sealed partial class JavaPeerScanner
 
 		Dictionary<EntityHandle, int>? capturedParamFields = null;
 		Dictionary<int, RawArg>? spilledLocals = null;
+		HashSet<int>? displayClassLocals = null;
+		Dictionary<(int LocalIndex, EntityHandle Field), int>? displayClassFields = null;
 		HashSet<int>? mutatedArgOrdinals = null;
 		bool collecting = false;
 		bool pendingFieldLoadThis = false;
+		bool pendingNewDisplayClass = false;
+		int pendingDisplayLocal = -1;
+		bool pendingDisplayLocalByRef = false;
+		int pendingDisplayStoreParam = -1;
 		int baseCallCount = 0;
 		int selfCallCount = 0;
 		var reader = body.GetILReader ();
@@ -375,9 +381,28 @@ public sealed partial class JavaPeerScanner
 		void ResetBeforePush ()
 		{
 			if (pendingFieldLoadThis) {
+				capturedParamFields?.Clear ();
 				scratchArgs.Clear ();
 				spilledLocals?.Clear ();
 				pendingFieldLoadThis = false;
+			}
+		}
+
+		void InvalidateDisplayLocal (int localIdx)
+		{
+			displayClassLocals?.Remove (localIdx);
+			if (displayClassFields is not null) {
+				List<(int, EntityHandle)>? keysToRemove = null;
+				foreach (var key in displayClassFields.Keys) {
+					if (key.LocalIndex == localIdx) {
+						(keysToRemove ??= new ()).Add (key);
+					}
+				}
+				if (keysToRemove is not null) {
+					foreach (var key in keysToRemove) {
+						displayClassFields.Remove (key);
+					}
+				}
 			}
 		}
 
@@ -397,8 +422,33 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
+			if (pendingFieldLoadThis && op != ILOpCode.Ldfld) {
+				capturedParamFields?.Clear ();
+				pendingFieldLoadThis = false;
+			}
+
+			if (pendingNewDisplayClass &&
+			    op is not (ILOpCode.Stloc_0 or ILOpCode.Stloc_1 or ILOpCode.Stloc_2 or ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)) {
+				pendingNewDisplayClass = false;
+			}
+
+			if (pendingDisplayLocal >= 0) {
+				bool validDisplayFollowUp = pendingDisplayStoreParam >= 0
+					? op == ILOpCode.Stfld
+					: (collecting && !pendingDisplayLocalByRef && op == ILOpCode.Ldfld) ||
+					  (!collecting && op is ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3 or ILOpCode.Ldarg_s or ILOpCode.Ldarg);
+				if (!validDisplayFollowUp) {
+					InvalidateDisplayLocal (pendingDisplayLocal);
+					pendingDisplayLocal = -1;
+					pendingDisplayLocalByRef = false;
+					pendingDisplayStoreParam = -1;
+					ResetCollecting ();
+				}
+			}
+
 			if (op == ILOpCode.Ldarg_0) {
 				if (mutatedArgOrdinals?.Contains (0) == true) {
+					capturedParamFields?.Clear ();
 					ResetCollecting ();
 				} else if (!collecting) {
 					collecting = true;
@@ -407,6 +457,7 @@ public sealed partial class JavaPeerScanner
 				} else if (!pendingFieldLoadThis) {
 					pendingFieldLoadThis = true;
 				} else {
+					capturedParamFields?.Clear ();
 					scratchArgs.Clear ();
 				}
 				continue;
@@ -494,8 +545,23 @@ public sealed partial class JavaPeerScanner
 				}
 
 				if (mutatedArgOrdinals?.Contains (argOrdinal) == true) {
+					if (argOrdinal == 0) {
+						capturedParamFields?.Clear ();
+					}
+					if (pendingDisplayLocal >= 0) {
+						InvalidateDisplayLocal (pendingDisplayLocal);
+						pendingDisplayLocal = -1;
+						pendingDisplayLocalByRef = false;
+						pendingDisplayStoreParam = -1;
+					}
 					ResetCollecting ();
 				} else if (argOrdinal == 0) {
+					if (pendingDisplayLocal >= 0) {
+						InvalidateDisplayLocal (pendingDisplayLocal);
+						pendingDisplayLocal = -1;
+						pendingDisplayLocalByRef = false;
+						pendingDisplayStoreParam = -1;
+					}
 					if (!collecting) {
 						collecting = true;
 						pendingFieldLoadThis = false;
@@ -503,8 +569,11 @@ public sealed partial class JavaPeerScanner
 					} else if (!pendingFieldLoadThis) {
 						pendingFieldLoadThis = true;
 					} else {
+						capturedParamFields?.Clear ();
 						scratchArgs.Clear ();
 					}
+				} else if (pendingDisplayLocal >= 0 && !collecting) {
+					pendingDisplayStoreParam = argOrdinal - 1;
 				} else if (collecting) {
 					ResetBeforePush ();
 					scratchArgs.Add (new RawArg (RawArgKind.Param, argOrdinal - 1));
@@ -519,6 +588,28 @@ public sealed partial class JavaPeerScanner
 				}
 				int argOrdinal = need == 1 ? reader.ReadByte () : reader.ReadUInt16 ();
 				(mutatedArgOrdinals ??= new ()).Add (argOrdinal);
+				if (collecting && scratchArgs.Count == 0) {
+					capturedParamFields?.Clear ();
+				}
+				ResetCollecting ();
+				continue;
+			}
+
+			if (op == ILOpCode.Newobj) {
+				if (reader.RemainingBytes < 4) {
+					return false;
+				}
+				var ctorHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
+				if (baseCallCount == 0 &&
+				    selfCallCount == 0 &&
+				    !collecting &&
+				    IsDisplayClassConstructor (ctorHandle, currentTypeDef, index)) {
+					pendingNewDisplayClass = true;
+					continue;
+				}
+				if (collecting && DoesMethodCallConsumeThis (ctorHandle, index, scratchArgs.Count, isNewobj: true)) {
+					capturedParamFields?.Clear ();
+				}
 				ResetCollecting ();
 				continue;
 			}
@@ -535,10 +626,18 @@ public sealed partial class JavaPeerScanner
 					return false;
 				}
 
-				if (collecting && !pendingFieldLoadThis && scratchArgs.Count > 0) {
+				InvalidateDisplayLocal (localIdx);
+				if (pendingNewDisplayClass) {
+					pendingNewDisplayClass = false;
+					(displayClassLocals ??= new ()).Add (localIdx);
+					ResetCollecting ();
+				} else if (collecting && !pendingFieldLoadThis && scratchArgs.Count > 0) {
 					(spilledLocals ??= new ()) [localIdx] = scratchArgs [^1];
 					scratchArgs.RemoveAt (scratchArgs.Count - 1);
 				} else {
+					if (collecting && scratchArgs.Count == 0) {
+						capturedParamFields?.Clear ();
+					}
 					ResetCollecting ();
 				}
 				continue;
@@ -556,7 +655,14 @@ public sealed partial class JavaPeerScanner
 					return false;
 				}
 
-				if (collecting && spilledLocals is not null && spilledLocals.TryGetValue (localIdx, out var spilled)) {
+				if (displayClassLocals?.Contains (localIdx) == true) {
+					if (collecting) {
+						ResetBeforePush ();
+					}
+					pendingDisplayLocal = localIdx;
+					pendingDisplayLocalByRef = false;
+					pendingDisplayStoreParam = -1;
+				} else if (collecting && spilledLocals is not null && spilledLocals.TryGetValue (localIdx, out var spilled)) {
 					ResetBeforePush ();
 					scratchArgs.Add (spilled);
 				} else {
@@ -572,7 +678,14 @@ public sealed partial class JavaPeerScanner
 				}
 				int localIdx = op == ILOpCode.Ldloca_s ? reader.ReadByte () : reader.ReadUInt16 ();
 				spilledLocals?.Remove (localIdx);
-				ResetCollecting ();
+				if (baseCallCount == 0 && selfCallCount == 0 && !collecting) {
+					pendingDisplayLocal = localIdx;
+					pendingDisplayLocalByRef = true;
+					pendingDisplayStoreParam = -1;
+				} else {
+					InvalidateDisplayLocal (localIdx);
+					ResetCollecting ();
+				}
 				continue;
 			}
 
@@ -581,16 +694,41 @@ public sealed partial class JavaPeerScanner
 					return false;
 				}
 				var fieldHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
+				if (pendingDisplayLocal >= 0 && pendingDisplayStoreParam >= 0) {
+					int targetLocal = pendingDisplayLocal;
+					int paramIdx = pendingDisplayStoreParam;
+					bool wasByRef = pendingDisplayLocalByRef;
+					pendingDisplayLocal = -1;
+					pendingDisplayLocalByRef = false;
+					pendingDisplayStoreParam = -1;
+					if (baseCallCount == 0 &&
+					    selfCallCount == 0 &&
+					    IsDisplayClassField (fieldHandle, currentTypeDef, index) &&
+					    (displayClassLocals?.Contains (targetLocal) == true || wasByRef) &&
+					    (displayClassFields is null || !displayClassFields.ContainsKey ((targetLocal, fieldHandle)))) {
+						(displayClassLocals ??= new ()).Add (targetLocal);
+						(displayClassFields ??= new ()) [(targetLocal, fieldHandle)] = paramIdx;
+					} else {
+						InvalidateDisplayLocal (targetLocal);
+					}
+					ResetCollecting ();
+					continue;
+				}
+
 				if (baseCallCount == 0 &&
 				    selfCallCount == 0 &&
 				    collecting &&
 				    !pendingFieldLoadThis &&
 				    scratchArgs.Count == 1 &&
 				    scratchArgs [0].Kind == RawArgKind.Param &&
+				    IsSameTypeField (fieldHandle, currentTypeDef, index) &&
 				    (capturedParamFields is null || !capturedParamFields.ContainsKey (fieldHandle))) {
 					(capturedParamFields ??= new ()) [fieldHandle] = (int) scratchArgs [0].Value;
 				} else {
 					capturedParamFields?.Remove (fieldHandle);
+					if (!IsSameTypeField (fieldHandle, currentTypeDef, index) && collecting && scratchArgs.Count <= 1) {
+						capturedParamFields?.Clear ();
+					}
 				}
 				ResetCollecting ();
 				continue;
@@ -611,12 +749,23 @@ public sealed partial class JavaPeerScanner
 				}
 				var fieldHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
 				if (collecting &&
-				    pendingFieldLoadThis &&
-				    capturedParamFields is not null &&
-				    capturedParamFields.TryGetValue (fieldHandle, out int capturedIdx)) {
+				    pendingDisplayLocal >= 0 &&
+				    !pendingDisplayLocalByRef &&
+				    displayClassFields is not null &&
+				    displayClassFields.TryGetValue ((pendingDisplayLocal, fieldHandle), out int displayParamIdx)) {
+					pendingDisplayLocal = -1;
+					scratchArgs.Add (new RawArg (RawArgKind.Param, displayParamIdx));
+				} else if (collecting &&
+				           pendingFieldLoadThis &&
+				           capturedParamFields is not null &&
+				           capturedParamFields.TryGetValue (fieldHandle, out int capturedIdx)) {
 					pendingFieldLoadThis = false;
 					scratchArgs.Add (new RawArg (RawArgKind.Param, capturedIdx));
 				} else {
+					if (pendingDisplayLocal >= 0) {
+						InvalidateDisplayLocal (pendingDisplayLocal);
+						pendingDisplayLocal = -1;
+					}
 					ResetCollecting ();
 				}
 				continue;
@@ -644,15 +793,31 @@ public sealed partial class JavaPeerScanner
 					out var matched)) {
 					baseCallCount++;
 					matchedBaseCtor = matched;
-					capturedArgs = collecting && !pendingFieldLoadThis ? scratchArgs.ToArray () : null;
+					capturedArgs = collecting && !pendingFieldLoadThis && pendingDisplayLocal < 0 ? scratchArgs.ToArray () : null;
 					ResetCollecting ();
 				} else if (collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
 					ResetBeforePush ();
 					scratchArgs.Add (new RawArg (RawArgKind.Int32, resId));
 				} else {
+					if (DoesMethodCallConsumeThis (callHandle, index, collecting ? scratchArgs.Count : int.MaxValue, isNewobj: false)) {
+						capturedParamFields?.Clear ();
+					}
 					ResetCollecting ();
 				}
 				continue;
+			}
+
+			if (op is ILOpCode.Callvirt or ILOpCode.Calli) {
+				capturedParamFields?.Clear ();
+				ResetCollecting ();
+				if (!TrySkipOperand (op, ref reader)) {
+					return false;
+				}
+				continue;
+			}
+
+			if (collecting && scratchArgs.Count == 0 && op is ILOpCode.Dup or ILOpCode.Stsfld or ILOpCode.Stelem_ref or ILOpCode.Stind_ref or ILOpCode.Box) {
+				capturedParamFields?.Clear ();
 			}
 
 			ResetCollecting ();
@@ -685,10 +850,109 @@ public sealed partial class JavaPeerScanner
 		    !index.Reader.StringComparer.Equals (methodDef.Name, ".ctor")) {
 			return false;
 		}
-		var declaringDef = index.Reader.GetTypeDefinition (methodDef.GetDeclaringType ());
+		return IsSameTypeDefinition (methodDef.GetDeclaringType (), currentTypeDef, index);
+	}
+
+	static bool IsSameTypeDefinition (TypeDefinitionHandle candidateHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		var declaringDef = index.Reader.GetTypeDefinition (candidateHandle);
 		return declaringDef.Name == currentTypeDef.Name &&
 		       declaringDef.Namespace == currentTypeDef.Namespace &&
 		       declaringDef.GetDeclaringType () == currentTypeDef.GetDeclaringType ();
+	}
+
+	bool IsSameTypeField (EntityHandle fieldHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		if (fieldHandle.Kind == HandleKind.FieldDefinition) {
+			var fd = index.Reader.GetFieldDefinition ((FieldDefinitionHandle) fieldHandle);
+			return IsSameTypeDefinition (fd.GetDeclaringType (), currentTypeDef, index);
+		}
+		if (fieldHandle.Kind == HandleKind.MemberReference) {
+			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) fieldHandle);
+			var parentRef = ResolveEntityHandle (mr.Parent, index);
+			return parentRef is not null && parentRef.ManagedTypeName == MetadataTypeNameResolver.GetFullName (currentTypeDef, index.Reader);
+		}
+		return false;
+	}
+
+	bool IsDisplayClassConstructor (EntityHandle ctorHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		if (ctorHandle.Kind == HandleKind.MethodDefinition) {
+			var md = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) ctorHandle);
+			if ((md.Attributes & MethodAttributes.Static) != 0 ||
+			    !index.Reader.StringComparer.Equals (md.Name, ".ctor") ||
+			    md.DecodeSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length != 0) {
+				return false;
+			}
+			return IsNestedDisplayClass (md.GetDeclaringType (), currentTypeDef, index);
+		}
+		if (ctorHandle.Kind == HandleKind.MemberReference) {
+			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) ctorHandle);
+			if (!index.Reader.StringComparer.Equals (mr.Name, ".ctor") ||
+			    mr.DecodeMethodSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length != 0) {
+				return false;
+			}
+			return IsNestedDisplayClassParent (mr.Parent, currentTypeDef, index);
+		}
+		return false;
+	}
+
+	bool IsDisplayClassField (EntityHandle fieldHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		if (fieldHandle.Kind == HandleKind.FieldDefinition) {
+			var fd = index.Reader.GetFieldDefinition ((FieldDefinitionHandle) fieldHandle);
+			return IsNestedDisplayClass (fd.GetDeclaringType (), currentTypeDef, index);
+		}
+		if (fieldHandle.Kind == HandleKind.MemberReference) {
+			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) fieldHandle);
+			return IsNestedDisplayClassParent (mr.Parent, currentTypeDef, index);
+		}
+		return false;
+	}
+
+	static bool IsNestedDisplayClass (TypeDefinitionHandle candidateHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		var td = index.Reader.GetTypeDefinition (candidateHandle);
+		var declaringHandle = td.GetDeclaringType ();
+		return !declaringHandle.IsNil &&
+		       IsSameTypeDefinition (declaringHandle, currentTypeDef, index) &&
+		       index.Reader.GetString (td.Name).Contains ("DisplayClass", StringComparison.Ordinal);
+	}
+
+	bool IsNestedDisplayClassParent (EntityHandle parentHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
+	{
+		var parentRef = ResolveEntityHandle (parentHandle, index);
+		if (parentRef is null || parentRef.AssemblyName != index.AssemblyName) {
+			return false;
+		}
+		string ownerPrefix = MetadataTypeNameResolver.GetFullName (currentTypeDef, index.Reader) + "+";
+		if (!parentRef.ManagedTypeName.StartsWith (ownerPrefix, StringComparison.Ordinal)) {
+			return false;
+		}
+		string nestedPart = parentRef.ManagedTypeName.Substring (ownerPrefix.Length);
+		return nestedPart.Contains ("DisplayClass", StringComparison.Ordinal) && !nestedPart.Contains ('+');
+	}
+
+	static bool DoesMethodCallConsumeThis (EntityHandle callHandle, AssemblyIndex index, int pushedSinceThis, bool isNewobj)
+	{
+		if (callHandle.Kind == HandleKind.MethodDefinition) {
+			var md = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
+			bool isInstance = !isNewobj && (md.Attributes & MethodAttributes.Static) == 0;
+			int popped = md.DecodeSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length + (isInstance ? 1 : 0);
+			return (isInstance && pushedSinceThis == int.MaxValue) || popped > pushedSinceThis;
+		}
+		if (callHandle.Kind == HandleKind.MemberReference) {
+			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) callHandle);
+			var sig = mr.DecodeMethodSignature (index.TypeRefSignatureProvider, index);
+			bool isInstance = !isNewobj && sig.Header.IsInstance;
+			int popped = sig.ParameterTypes.Length + (isInstance ? 1 : 0);
+			return (isInstance && pushedSinceThis == int.MaxValue) || popped > pushedSinceThis;
+		}
+		if (callHandle.Kind == HandleKind.MethodSpecification) {
+			var ms = index.Reader.GetMethodSpecification ((MethodSpecificationHandle) callHandle);
+			return DoesMethodCallConsumeThis (ms.Method, index, pushedSinceThis, isNewobj);
+		}
+		return pushedSinceThis != int.MaxValue;
 	}
 
 	bool TryMatchBaseConstructor (
