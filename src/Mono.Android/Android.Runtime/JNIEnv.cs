@@ -1490,11 +1490,8 @@ namespace Android.Runtime {
 
 			for (int i = 0; i < src.Length; i++) {
 				IJavaObject o = src [i];
-				try {
-					JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
-				} finally {
-					GC.KeepAlive (o);
-				}
+				JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
+				GC.KeepAlive (o);
 			}
 		}
 
