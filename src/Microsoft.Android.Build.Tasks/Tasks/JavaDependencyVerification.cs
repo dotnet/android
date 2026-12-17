@@ -44,6 +44,11 @@ public class JavaDependencyVerification : AndroidTask
 	public ITaskItem []? ProjectReferences { get; set; }
 
 	/// <summary>
+	/// Java artifacts declared by referenced projects without an explicit JavaArtifact override.
+	/// </summary>
+	public ITaskItem []? ProjectReferenceArtifacts { get; set; }
+
+	/// <summary>
 	/// Dependencies that we should ignore if they are missing.
 	/// </summary>
 	public ITaskItem []? IgnoredDependencies { get; set; }
@@ -83,6 +88,7 @@ public class JavaDependencyVerification : AndroidTask
 		resolver.AddPackageReferences (PackageReferences);
 		resolver.AddProjectReferences (ProjectReferences);
 		resolver.AddIgnoredDependencies (IgnoredDependencies);
+		resolver.AddProjectReferenceArtifacts (ProjectReferenceArtifacts);
 
 		// Parse microsoft-packages.json so we can provide package recommendations
 		var ms_packages = new MicrosoftNuGetPackageFinder (MicrosoftPackagesFile, Log);
@@ -115,6 +121,7 @@ public class JavaDependencyVerification : AndroidTask
 class DependencyResolver
 {
 	readonly Dictionary<string, Artifact> artifacts = new ();
+	ILookup<string, Artifact>? projectReferenceArtifacts;
 
 	readonly NuGetPackageVersionFinder? finder;
 	readonly TaskLoggingHelper log;
@@ -195,21 +202,21 @@ class DependencyResolver
 	public void AddProjectReferences (ITaskItem []? tasks)
 	{
 		foreach (var task in tasks.OrEmpty ()) {
-			// See if JavaArtifact override was used
-			if (task.TryParseJavaArtifacts ("ProjectReference", log, out var explicit_artifacts, out var attributes_specified)) {
+			if (task.TryParseJavaArtifacts ("ProjectReference", log, out var explicit_artifacts, out _)) {
 				foreach (var explicit_artifact in explicit_artifacts)
 					artifacts.Add (explicit_artifact.ArtifactString, explicit_artifact);
-
-				continue;
 			}
-
-			// If user tried to specify JavaArtifact, but did it incorrectly, we do not perform any fallback
-			if (attributes_specified)
-				continue;
-
-			// There currently is no alternate way to figure this out. Perhaps in
-			// the future we could somehow parse the project to find it automatically?
 		}
+	}
+
+	public void AddProjectReferenceArtifacts (ITaskItem []? tasks)
+	{
+		if (tasks is not { Length: > 0 })
+			return;
+
+		projectReferenceArtifacts = tasks
+			.SelectMany (item => MavenExtensions.TryParseArtifacts (item.GetMetadata ("JavaArtifact"), log, out var found) ? found : [])
+			.ToLookup (artifact => artifact.ArtifactString);
 	}
 
 	public void AddIgnoredDependencies (ITaskItem []? tasks)
@@ -229,14 +236,20 @@ class DependencyResolver
 	bool TrySatisfyDependency (ResolvedDependency dependency)
 	{
 		if (!dependency.Version.HasValue ())
-			return artifacts.ContainsKey (dependency.ArtifactString);
+			return artifacts.ContainsKey (dependency.ArtifactString) || projectReferenceArtifacts?.Contains (dependency.ArtifactString) == true;
 
 		var dep_versions = MavenVersionRange.Parse (dependency.Version);
 
-		if (artifacts.TryGetValue (dependency.ArtifactString, out var artifact))
-			return dep_versions.Any (r => r.ContainsVersion (MavenVersion.Parse (artifact.Version)));
+		if (artifacts.TryGetValue (dependency.ArtifactString, out var artifact) && MatchesVersion (artifact))
+			return true;
 
-		return false;
+		return projectReferenceArtifacts? [dependency.ArtifactString].Any (MatchesVersion) == true;
+
+		bool MatchesVersion (Artifact candidate)
+		{
+			var version = MavenVersion.Parse (candidate.Version);
+			return dep_versions.Any (r => r.ContainsVersion (version));
+		}
 	}
 }
 
