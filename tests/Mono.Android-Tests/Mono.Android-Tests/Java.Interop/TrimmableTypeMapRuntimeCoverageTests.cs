@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
 
+using Android.Bluetooth;
 using Android.Text;
 using Android.Runtime;
 using Android.Views;
@@ -125,6 +126,23 @@ namespace Java.InteropTests
 			Assert.IsTrue (handled);
 			Assert.AreEqual (1, TrimmableRuntimeClickListener.OnLongClickInvocations);
 			Assert.AreEqual (view.Handle, listener.ViewHandle);
+		}
+
+		[TestMethod]
+		public void JavaToManagedGattCallback_UsesCompatibilityConnector ()
+		{
+			using var callback = new TrimmableRuntimeLegacyGattCallback ();
+			using var klass = callback.Class;
+			using var uuid = Java.Util.UUID.RandomUUID ();
+			using var service = new BluetoothGattService (uuid, GattServiceType.Primary);
+			const GattStatus status = GattStatus.Failure;
+
+			var method = JNIEnv.GetMethodID (klass.Handle, "onServiceAdded", "(ILandroid/bluetooth/BluetoothGattService;)V");
+			JNIEnv.CallVoidMethod (callback.Handle, method, new JValue ((int) status), new JValue (service.Handle));
+
+			Assert.AreEqual (1, callback.Invocations);
+			Assert.AreEqual (status, callback.Status);
+			Assert.AreEqual (service.Handle, callback.ServiceHandle);
 		}
 
 		[TestMethod]
@@ -555,6 +573,30 @@ namespace Java.InteropTests
 			OnLongClickInvocations = 0;
 		}
 	}
+
+#nullable enable
+	class TrimmableRuntimeGattCallback : BluetoothGattServerCallback
+	{
+		public int Invocations;
+		public GattStatus Status;
+		public IntPtr ServiceHandle;
+
+		public override void OnServiceAdded (GattStatus status, BluetoothGattService? service)
+		{
+			Invocations++;
+			Status = status;
+			ServiceHandle = service?.Handle ?? IntPtr.Zero;
+		}
+	}
+
+	class TrimmableRuntimeLegacyGattCallback : TrimmableRuntimeGattCallback
+	{
+		// The legacy connector dispatches to the GattStatus overload.
+		[Obsolete]
+		public override void OnServiceAdded (ProfileState status, BluetoothGattService service) =>
+			throw new InvalidOperationException ("The compatibility connector must call the GattStatus overload.");
+	}
+#nullable restore
 
 	class TrimmableRuntimeInvocationHandler : Java.Lang.Object, Java.Lang.Reflect.IInvocationHandler
 	{
