@@ -181,11 +181,14 @@ namespace generator.SourceWriters
 				return symbol.GetGenericType (mappings) ?? symbol.FullName;
 			}
 
-			void AddVisibleInterfaces (ISymbol symbol, Dictionary<string, string> mappings)
+			void AddVisibleInterfaces (ISymbol symbol, Dictionary<string, string> mappings, bool inheritedThroughHiddenInterface = false)
 			{
 				var igen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
 				// Constants-only interfaces can be represented by classes instead of C# interfaces.
 				if (igen is null || igen.IsConstSugar (opt))
+					return;
+
+				if (inheritedThroughHiddenInterface && igen.IsGeneric && (igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
 					return;
 
 				var typeName = GetManagedTypeName (symbol, mappings);
@@ -208,7 +211,7 @@ namespace generator.SourceWriters
 				}
 
 				foreach (var parent in igen.Interfaces)
-					AddVisibleInterfaces (parent, inheritedMappings);
+					AddVisibleInterfaces (parent, inheritedMappings, inheritedThroughHiddenInterface: true);
 			}
 
 			foreach (var isym in iface.Interfaces)

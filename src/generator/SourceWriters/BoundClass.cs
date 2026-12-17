@@ -424,7 +424,7 @@ namespace generator.SourceWriters
 		{
 			var added = new HashSet<string> (StringComparer.Ordinal);
 			foreach (var iface in GetExposedInterfaces (klass, opt).Where (i => !i.IsGeneric)) {
-				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.IsGeneric)) {
+				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod && !p.IsGeneric)) {
 					Property implementation = null;
 					Method implementationGetter = null;
 					for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
@@ -517,12 +517,52 @@ namespace generator.SourceWriters
 
 		static bool IsJavaCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
 		{
-			if (baseMethod.RetVal.JniName == "Ljava/lang/Object;" &&
-					(method.RetVal.JniName.StartsWith ("L", StringComparison.Ordinal) ||
-					 method.RetVal.JniName.StartsWith ("[", StringComparison.Ordinal)))
+			return IsJavaAssignable (method.RetVal.Symbol, baseMethod.RetVal.Symbol, opt);
+		}
+
+		static bool IsJavaAssignable (ISymbol source, ISymbol target, CodeGenerationOptions opt)
+		{
+			if (source.JavaName == target.JavaName)
 				return true;
 
-			return GenBase.IsCovariantReturn (method, baseMethod, opt);
+			if (source is ArraySymbol sourceArray) {
+				if (target is ArraySymbol targetArray) {
+					var sourceElement = sourceArray.ElementSymbol;
+					var targetElement = targetArray.ElementSymbol;
+					var sourceElementIsReference = sourceElement.JniName.StartsWith ("L", StringComparison.Ordinal) || sourceElement.JniName.StartsWith ("[", StringComparison.Ordinal);
+					var targetElementIsReference = targetElement.JniName.StartsWith ("L", StringComparison.Ordinal) || targetElement.JniName.StartsWith ("[", StringComparison.Ordinal);
+					return sourceElementIsReference && targetElementIsReference
+						? IsJavaAssignable (sourceElement, targetElement, opt)
+						: sourceElement.JniName == targetElement.JniName;
+				}
+
+				return target.JavaName is "java.lang.Object" or "java.lang.Cloneable" or "java.io.Serializable";
+			}
+
+			if (target is ArraySymbol)
+				return false;
+
+			if (target.JavaName == "java.lang.Object")
+				return source.JniName.StartsWith ("L", StringComparison.Ordinal);
+
+			// These symbols intentionally replace the corresponding API types.
+			if (source.JavaName == "java.lang.String" && target.JavaName == "java.lang.CharSequence")
+				return true;
+
+			static GenBase GetTypeDefinition (ISymbol symbol) =>
+				symbol as GenBase ?? (symbol as GenericSymbol)?.Gen;
+
+			var sourceType = GetTypeDefinition (source);
+			var targetType = GetTypeDefinition (target);
+			if (sourceType is null || targetType is null)
+				return false;
+
+			for (GenBase type = sourceType; type != null; type = type.GetBaseGen (opt)) {
+				if (type.JavaName == target.JavaName || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == target.JavaName))
+					return true;
+			}
+
+			return false;
 		}
 
 		void AddProperty (ClassGen klass, Property property, CodeGenerationOptions opt)

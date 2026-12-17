@@ -20,7 +20,7 @@ namespace generator.SourceWriters
 			this.opt = opt;
 			this.invokeJavaMethod = invokeJavaMethod;
 
-			Name = method.Name;
+			Name = method.AdjustedName;
 
 			ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 			ExplicitInterfaceImplementation = opt.GetOutputName (iface.FullName);

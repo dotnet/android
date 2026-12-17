@@ -61,7 +61,11 @@ namespace generator.SourceWriters
 			AddMethodInvokers (iface, iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod), members, skipInvokers, opt);
 			AddCharSequenceEnumerators (iface);
 
+			var genericInterfacesBehindHiddenTypes = GetGenericInterfacesBehindHiddenTypes (iface);
 			foreach (var i in iface.GetAllDerivedInterfaces ()) {
+				if (genericInterfacesBehindHiddenTypes.Contains (i.FullName))
+					continue;
+
 				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, setterCallbackSignatures, opt);
 				var inheritedMethods = i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))).ToList ();
 				AddMethodInvokers (iface, inheritedMethods.Where (m => !iface.IsCovariantMethod (m)), members, skipInvokers, opt);
@@ -77,8 +81,40 @@ namespace generator.SourceWriters
 						Methods.Add (new InterfaceInvokerMethod (iface, method, opt, opt.GetOutputName (i.FullName)));
 					}
 				}
+
 				AddCharSequenceEnumerators (i);
 			}
+		}
+
+		static HashSet<string> GetGenericInterfacesBehindHiddenTypes (InterfaceGen iface)
+		{
+			var hiddenPaths = new HashSet<string> (StringComparer.Ordinal);
+			var visiblePaths = new HashSet<string> (StringComparer.Ordinal);
+			var visited = new HashSet<(string Name, bool HiddenPath)> ();
+			var queue = new Queue<(InterfaceGen Interface, bool HiddenPath)> ();
+			queue.Enqueue ((iface, false));
+
+			while (queue.Count > 0) {
+				var (current, hiddenPath) = queue.Dequeue ();
+				foreach (var symbol in current.Interfaces) {
+					var parent = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+					if (parent is null || !visited.Add ((parent.FullName, hiddenPath)))
+						continue;
+
+					var parentHiddenPath = hiddenPath || current.RawVisibility != "public";
+					if (parent.IsGeneric && (parent is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments)) {
+						if (parentHiddenPath)
+							hiddenPaths.Add (parent.FullName);
+						else
+							visiblePaths.Add (parent.FullName);
+					}
+
+					queue.Enqueue ((parent, parentHiddenPath));
+				}
+			}
+
+			hiddenPaths.ExceptWith (visiblePaths);
+			return hiddenPaths;
 		}
 
 		void AddCharSequenceEnumerators (InterfaceGen iface)
