@@ -113,7 +113,7 @@ stages:
               # Do not skip arbitrary Markdown: analyzer release notes and package READMEs are build inputs.
               case "$path" in
                 Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml|Documentation/*/index.yml|Documentation/Java.Interop/LICENSE) ;;
-                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md) ;;
+                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md|.agents/skills.json|.gemini/settings.json) ;;
                 # GitHub Actions workflow files and their action lock are not Azure DevOps build inputs.
                 .github/aw/actions-lock.json|.github/workflows/*) ;;
                 README.md|SECURITY.md|CODE-OF-CONDUCT.md|AGENTS.md) ;;
