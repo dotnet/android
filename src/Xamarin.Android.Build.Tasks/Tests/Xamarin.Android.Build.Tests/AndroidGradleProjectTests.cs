@@ -692,6 +692,8 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			gradleProject.Create ();
+			// Give this test a separate daemon so earlier Gradle tests cannot consume its Metaspace limit.
+			File.AppendAllText (Path.Combine (GradleTestProjectDir, "gradle.properties"), "\norg.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=1g\n");
 			File.AppendAllText (Path.Combine (appModule.ModuleDirectory, "build.gradle.kts"), """
 
 				dependencies {

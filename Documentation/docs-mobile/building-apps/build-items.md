@@ -240,15 +240,19 @@ The following MSBuild metadata are supported:
 This build action was introduced in .NET 9.
 
 For .NET 12 and later, Maven coordinates recorded in the tags of resolved
-NuGet packages, including transitive packages, are added to Gradle Android
-library modules as `compileOnly` dependencies. Kotlin and Java sources can use these libraries
-without repeating their coordinates in `build.gradle.kts`. The .NET build
-packages the libraries from NuGet; Gradle does not package a second copy.
-Gradle application modules must declare their own dependencies: .NET copies
-their APKs without adding libraries from NuGet. Each library module's configured
-Maven repositories must provide the artifacts. An explicit Gradle dependency replaces the matching
-NuGet default on that variant's compilation classpath. Gradle still resolves
-conflicts among the remaining dependencies as usual.
+NuGet packages, including transitive packages, are added as `compileOnly`
+dependencies to the selected Android library module. If the root project is
+selected and is an Android library, only the root receives these defaults;
+unselected child modules do not. No defaults are added when an unqualified task
+name matches an Android application module. Kotlin and Java sources in the
+selected library can use these libraries without repeating their coordinates
+in `build.gradle.kts`. The .NET build packages the libraries from NuGet; Gradle
+does not package a second copy. Gradle application modules must declare their
+own dependencies: .NET copies their APKs without adding libraries from NuGet.
+The selected library module's configured Maven repositories must provide the
+artifacts. An explicit Gradle dependency replaces the matching NuGet default
+on that variant's compilation classpath. Gradle still resolves conflicts among
+the remaining dependencies as usual.
 
 If the Kotlin compiler can't read metadata from the NuGet-provided
 `kotlin-stdlib`, declare a compiler-compatible version with
