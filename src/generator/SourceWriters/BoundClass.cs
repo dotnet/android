@@ -109,6 +109,7 @@ namespace generator.SourceWriters
 			AddProperties (klass, opt);
 			AddCovariantInterfaceProperties (klass, opt);
 			AddMethods (klass, opt, context);
+			AddCovariantInterfaceMethods (klass, opt);
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
@@ -422,19 +423,29 @@ namespace generator.SourceWriters
 		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt)
 		{
 			var added = new HashSet<string> (StringComparer.Ordinal);
-			foreach (var iface in klass.GetAllDerivedInterfaces ().Where (i => i.RawVisibility == "public" && !i.IsGeneric)) {
+			foreach (var iface in GetExposedInterfaces (klass, opt).Where (i => !i.IsGeneric)) {
 				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.IsGeneric)) {
-					var implementation = klass.Properties.FirstOrDefault (candidate =>
-						!candidate.Getter.IsStatic &&
-						string.IsNullOrEmpty (candidate.Getter.ExplicitInterface) &&
-						candidate.Getter.Name == property.Getter.Name &&
-						ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters));
-					var implementationGetter = implementation?.Getter ?? klass.Methods.FirstOrDefault (candidate =>
-						!candidate.IsStatic &&
-						!candidate.IsGeneric &&
-						string.IsNullOrEmpty (candidate.ExplicitInterface) &&
-						candidate.Name == property.Getter.Name &&
-						ParameterList.Equals (candidate.Parameters, property.Getter.Parameters));
+					Property implementation = null;
+					Method implementationGetter = null;
+					for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+						if (gen is not ClassGen classGen)
+							continue;
+
+						implementation = classGen.Properties.FirstOrDefault (candidate =>
+							!candidate.Getter.IsStatic &&
+							string.IsNullOrEmpty (candidate.Getter.ExplicitInterface) &&
+							candidate.Getter.Name == property.Getter.Name &&
+							ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters));
+						implementationGetter = implementation?.Getter ?? classGen.Methods.FirstOrDefault (candidate =>
+							!candidate.IsStatic &&
+							!candidate.IsGeneric &&
+							string.IsNullOrEmpty (candidate.ExplicitInterface) &&
+							candidate.Name == property.Getter.Name &&
+							ParameterList.Equals (candidate.Parameters, property.Getter.Parameters));
+						if (implementationGetter != null)
+							break;
+					}
+
 					if (implementationGetter is null)
 						continue;
 					var hasCovariantReturn = implementationGetter.RetVal.FullName != property.Getter.RetVal.FullName &&
@@ -450,6 +461,58 @@ namespace generator.SourceWriters
 					Properties.Add (new BoundProperty (klass, property, opt, withCallbacks: false, explicitInterfaceImplementation: explicitInterface, registerVirtualConnector: false));
 				}
 			}
+		}
+
+		static IEnumerable<InterfaceGen> GetExposedInterfaces (ClassGen klass, CodeGenerationOptions opt)
+		{
+			var added = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var symbol in klass.Interfaces) {
+				var iface = symbol is GenericSymbol generic ? generic.Gen as InterfaceGen : symbol as InterfaceGen;
+				if (iface is null || iface.RawVisibility != "public" || iface.IsConstSugar (opt))
+					continue;
+
+				foreach (var candidate in new [] { iface }.Concat (iface.GetAllDerivedInterfaces ())) {
+					if (candidate.RawVisibility == "public" && !candidate.IsConstSugar (opt) && added.Add (candidate.FullName))
+						yield return candidate;
+				}
+			}
+		}
+
+		void AddCovariantInterfaceMethods (ClassGen klass, CodeGenerationOptions opt)
+		{
+			if (klass.IsAbstract)
+				return;
+
+			foreach (var iface in GetExposedInterfaces (klass, opt).Where (i => !i.IsGeneric)) {
+				foreach (var method in iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !m.IsGeneric && !m.RetVal.IsGeneric)) {
+					var implementation = FindCovariantMethodImplementation (klass, method, opt);
+					if (implementation == null || implementation.RetVal.FullName == method.RetVal.FullName ||
+							!IsJavaCovariantReturn (implementation, method, opt))
+						continue;
+
+					Methods.Add (new MethodExplicitInterfaceImplementation (iface, method, opt, invokeJavaMethod: true));
+				}
+			}
+		}
+
+		static Method FindCovariantMethodImplementation (ClassGen klass, Method method, CodeGenerationOptions opt)
+		{
+			for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+				if (gen is not ClassGen classGen)
+					continue;
+
+				var implementation = classGen.GetAllMethods ().FirstOrDefault (candidate =>
+					!candidate.IsStatic &&
+					!candidate.IsGeneric &&
+					!candidate.RetVal.IsGeneric &&
+					string.IsNullOrEmpty (candidate.ExplicitInterface) &&
+					candidate.Name == method.Name &&
+					ParameterList.Equals (candidate.Parameters, method.Parameters));
+				if (implementation != null)
+					return implementation;
+			}
+
+			return null;
 		}
 
 		static bool IsJavaCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
