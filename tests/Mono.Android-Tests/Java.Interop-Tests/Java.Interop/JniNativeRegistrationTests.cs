@@ -103,12 +103,9 @@ namespace Java.InteropTests {
 						throw new InvalidOperationException ("JNI did not report the missing native method.");
 					error.Dispose ();
 				} finally {
-					try {
-						type.UnregisterNativeMethods ();
-					} finally {
-						GC.KeepAlive (methods);
-						GC.KeepAlive (callback);
-					}
+					type.UnregisterNativeMethods ();
+					GC.KeepAlive (methods);
+					GC.KeepAlive (callback);
 				}
 			}
 		}
