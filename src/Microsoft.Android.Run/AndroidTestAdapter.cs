@@ -49,10 +49,10 @@ class AndroidTestAdapter(
 	{
 		switch (context.Request) {
 		case RunTestExecutionRequest runRequest:
-			await RunAndReportAsync (context, runRequest.Session.SessionUid);
+			await RunAndReportAsync (context, runRequest.Session.SessionUid, GetFilterArgument (runRequest.Filter));
 			break;
 		case DiscoverTestExecutionRequest discoverRequest:
-			await DiscoverAndReportAsync (context, discoverRequest.Session.SessionUid);
+			await DiscoverAndReportAsync (context, discoverRequest.Session.SessionUid, GetFilterArgument (discoverRequest.Filter));
 			break;
 		default:
 			break;
@@ -61,7 +61,41 @@ class AndroidTestAdapter(
 		context.Complete ();
 	}
 
-	async Task RunAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid)
+	/// <summary>
+	/// Translates the MTP execution filter into the single 'am instrument -e'
+	/// argument that carries it to the on-device instrumentation, or null when
+	/// the request is unfiltered. Filter values are base64-encoded so arbitrary
+	/// uids and filter expressions survive the adb command line. Unsupported
+	/// filter types are rejected instead of silently running every test.
+	/// </summary>
+#pragma warning disable TPEXP // TreeNodeFilter is experimental in Microsoft.Testing.Platform
+	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
+	{
+		if (filter is NopFilter)
+			return null;
+
+		if (filter is TestNodeUidListFilter uidFilter)
+			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeFilterValue (string.Join (",", uidFilter.TestNodeUids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid.Value))))));
+
+		if (filter is TreeNodeFilter treeNodeFilter)
+			return (InstrumentationProtocol.ArgFilterTreeB64, EncodeFilterValue (treeNodeFilter.Filter));
+
+		throw new NotSupportedException ($"Test filter type '{filter.GetType ().Name}' is not supported by the Android test adapter; refusing to run every test.");
+	}
+#pragma warning restore TPEXP
+
+	static string EncodeFilterValue (string value)
+		=> Convert.ToBase64String (Encoding.UTF8.GetBytes (value));
+
+	/// <summary>
+	/// Formats the filter argument (if any) as an 'am instrument -e' pair.
+	/// Base64 values are safe to pass unquoted: they contain no whitespace or
+	/// shell metacharacters.
+	/// </summary>
+	static string BuildFilterArgs ((string Key, string Value)? filterArgument)
+		=> filterArgument is { } filter ? $" -e {filter.Key} {filter.Value}" : "";
+
+	async Task RunAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid, (string Key, string Value)? filterArgument)
 	{
 		// Shared state for the streamed run: the set of tests we've streamed a
 		// final outcome for (a non-empty set means streaming was authoritative, so
@@ -72,7 +106,7 @@ class AndroidTestAdapter(
 
 		bool finished = false;
 		try {
-			var bundleResults = await RunInstrumentationOnDeviceAsync (context, sessionUid, state, context.CancellationToken);
+			var bundleResults = await RunInstrumentationOnDeviceAsync (context, sessionUid, state, context.CancellationToken, filterArgument);
 
 			if (verbose) {
 				Console.WriteLine ($"[AndroidTestAdapter] Instrumentation results: passed={bundleResults.Passed}, failed={bundleResults.Failed}, skipped={bundleResults.Skipped}, streamed={state.ReportedFinal.Count}");
@@ -99,9 +133,9 @@ class AndroidTestAdapter(
 	/// <summary>
 	/// Runs the instrumentation with 'list-tests' and publishes the tests it discovers.
 	/// </summary>
-	async Task DiscoverAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid)
+	async Task DiscoverAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid, (string Key, string Value)? filterArgument)
 	{
-		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, $"shell am instrument -w -r -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}");
+		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}");
 		if (verbose)
 			Console.WriteLine ($"Running: adb {psi.Arguments}");
 
@@ -139,11 +173,11 @@ class AndroidTestAdapter(
 	/// the streamed 'am instrument -w -r' output, and returns the parsed final
 	/// results bundle (summary counts, resultsPath, error, crash state).
 	/// </summary>
-	async Task<InstrumentationBundleResult> RunInstrumentationOnDeviceAsync (ExecuteRequestContext context, SessionUid sessionUid, StreamingState state, CancellationToken cancellationToken)
+	async Task<InstrumentationBundleResult> RunInstrumentationOnDeviceAsync (ExecuteRequestContext context, SessionUid sessionUid, StreamingState state, CancellationToken cancellationToken, (string Key, string Value)? filterArgument)
 	{
 		// '-r' prints raw INSTRUMENTATION_STATUS results (so we can stream them);
 		// '-w' waits for the run to complete.
-		var cmdArgs = $"shell am instrument -w -r {package}/{instrumentation}";
+		var cmdArgs = $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} {package}/{instrumentation}";
 		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, cmdArgs);
 
 		if (verbose)

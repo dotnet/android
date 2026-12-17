@@ -30,6 +30,14 @@ static class InstrumentationProtocol
 	// 'am instrument -e list-tests true' requests test discovery only.
 	public const string ArgListTests = "list-tests";
 
+	// 'am instrument -e <key> <value>' arguments the host passes to forward the
+	// MTP test filter to the device. Values are base64-encoded so arbitrary uids
+	// and filter expressions survive the adb command line. ArgFilterUidsB64
+	// holds a comma-separated list of base64-encoded test node uids;
+	// ArgFilterTreeB64 holds a single base64-encoded tree node filter.
+	public const string ArgFilterUidsB64 = "filter-uids-b64";
+	public const string ArgFilterTreeB64 = "filter-tree-b64";
+
 	// "event" values.
 	public const string EventStart = "start";
 	public const string EventFinish = "finish";
