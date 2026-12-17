@@ -969,13 +969,14 @@ public sealed partial class JavaPeerScanner
 		out MatchedBaseConstructor matched)
 	{
 		matched = default;
-		if (!TryDecodeConstructorCall (callHandle, callerIndex, baseTypeRef.ManagedTypeName, out var callSig, out var callParentRef)) {
+		if (!TryDecodeConstructorCall (callHandle, callerIndex, baseTypeRef, out var callSig, out var callParentRef)) {
 			return false;
 		}
 
 		if (baseDoNotGenerateAcw) {
 			foreach (var baseCtor in baseRegisteredCtors) {
 				if (baseCtor.DeclaringType.ManagedTypeName != baseTypeRef.ManagedTypeName ||
+				    baseCtor.DeclaringType.AssemblyName != baseTypeRef.AssemblyName ||
 				    baseCtor.RegisterInfo.Signature is not string registeredSig) {
 					continue;
 				}
@@ -1045,7 +1046,7 @@ public sealed partial class JavaPeerScanner
 	bool TryDecodeConstructorCall (
 		EntityHandle callHandle,
 		AssemblyIndex callerIndex,
-		string expectedTypeName,
+		TypeRefData expectedTypeRef,
 		out MethodSignature<TypeRefData> callSig,
 		out TypeRefData? callParentRef)
 	{
@@ -1058,7 +1059,9 @@ public sealed partial class JavaPeerScanner
 				return false;
 			}
 			callParentRef = ResolveEntityHandle (memberRef.Parent, callerIndex);
-			if (callParentRef is null || callParentRef.ManagedTypeName != expectedTypeName) {
+			if (callParentRef is null ||
+			    callParentRef.ManagedTypeName != expectedTypeRef.ManagedTypeName ||
+			    callParentRef.AssemblyName != expectedTypeRef.AssemblyName) {
 				return false;
 			}
 			callSig = memberRef.DecodeMethodSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
@@ -1066,10 +1069,13 @@ public sealed partial class JavaPeerScanner
 		}
 
 		if (callHandle.Kind == HandleKind.MethodDefinition) {
+			if (callerIndex.AssemblyName != expectedTypeRef.AssemblyName) {
+				return false;
+			}
 			var methodDef = callerIndex.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
 			if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
 			    !callerIndex.Reader.StringComparer.Equals (methodDef.Name, ".ctor") ||
-			    callerIndex.GetTypeRef (methodDef.GetDeclaringType (), rawTypeKind: 0).ManagedTypeName != expectedTypeName) {
+			    callerIndex.GetTypeRef (methodDef.GetDeclaringType (), rawTypeKind: 0).ManagedTypeName != expectedTypeRef.ManagedTypeName) {
 				return false;
 			}
 			callSig = methodDef.DecodeSignature (callerIndex.TypeRefSignatureProvider, callerIndex);
@@ -1204,7 +1210,7 @@ public sealed partial class JavaPeerScanner
 	{
 		matchedMethodHandle = default;
 		matchedMethodDef = default;
-		if (!TryDecodeConstructorCall (callHandle, callerIndex, targetTypeRef.ManagedTypeName, out var callSig, out var callParentRef)) {
+		if (!TryDecodeConstructorCall (callHandle, callerIndex, targetTypeRef, out var callSig, out var callParentRef)) {
 			return false;
 		}
 
@@ -1237,7 +1243,7 @@ public sealed partial class JavaPeerScanner
 		for (int i = 0; i < baseParams.Count; i++) {
 			var expected = SubstituteGenericArguments (baseParams [i], baseContext);
 			var actual = callContext is null ? callParams [i] : SubstituteGenericArguments (callParams [i], callContext);
-			if (expected.DisplayName != actual.DisplayName) {
+			if (!expected.Equals (actual)) {
 				return false;
 			}
 		}

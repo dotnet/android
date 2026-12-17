@@ -3909,7 +3909,14 @@ public sealed partial class JavaPeerScanner : IDisposable
 				continue;
 			}
 			int symbolLength = i + 1 < value.Length &&
-				((value [i] == '-' && value [i + 1] == '>') || (value [i] == ':' && value [i + 1] == ':')) ? 2 : 1;
+				((value [i] == '-' && value [i + 1] == '>') ||
+				 (value [i] == ':' && value [i + 1] == ':') ||
+				 (value [i] == '!' && value [i + 1] == '=') ||
+				 (value [i] == '=' && value [i + 1] == '=') ||
+				 (value [i] == '<' && value [i + 1] == '=') ||
+				 (value [i] == '>' && value [i + 1] == '=') ||
+				 (value [i] == '&' && value [i + 1] == '&') ||
+				 (value [i] == '|' && value [i + 1] == '|')) ? 2 : 1;
 			tokens.Add (new JavaLexicalToken (value.Substring (i, symbolLength), IsIdentifier: false));
 			i += symbolLength;
 		}

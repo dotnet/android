@@ -1123,8 +1123,9 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("super (((p0.Widget) null));", jcwSources ["P0PackageNullPeer.java"]);
 				Assert.IsEmpty (scannedPeers.Single (p => p.ManagedTypeName == "Example.P0PackageNullPeer").ConstructorDiagnostics);
 				var invalidExportDiags = scannedPeers.Single (p => p.ManagedTypeName == "Example.P0PackageInvalidExportPeer").ConstructorDiagnostics;
-				Assert.HasCount (2, invalidExportDiags);
+				Assert.HasCount (3, invalidExportDiags);
 				Assert.IsTrue (invalidExportDiags.All (d => d.Kind == ConstructorDiagnosticKind.InvalidSuperArgumentsString));
+				Assert.Contains ("super (((com.peerlib.Widget) null));", jcwSources ["SameDisplayNameOverloadPeer.java"]);
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1146,16 +1147,20 @@ namespace Xamarin.Android.Build.Tests {
 			using var framework = Mono.Cecil.AssemblyDefinition.ReadAssembly (frameworkPath);
 			var regType = framework.MainModule.GetType ("Android.Runtime.RegisterAttribute");
 			var regCtor1 = regType.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 1);
+			var regCtor3 = regType.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 3);
 			var jlo = framework.MainModule.GetType ("Java.Lang.Object");
 			var jloCtor = jlo.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 0);
+			var fwP0Widget = framework.MainModule.GetType ("P0.Widget");
 
 			using var peerLib = Mono.Cecil.AssemblyDefinition.CreateAssembly (
 				new Mono.Cecil.AssemblyNameDefinition ("PeerLib", new Version (1, 0)),
 				"PeerLib.dll", Mono.Cecil.ModuleKind.Dll);
 			var pMod = peerLib.MainModule;
 			var pRegCtor1 = pMod.ImportReference (regCtor1);
+			var pRegCtor3 = pMod.ImportReference (regCtor3);
 			var pJlo = pMod.ImportReference (jlo);
 			var pJloCtor = pMod.ImportReference (jloCtor);
+			var pFwP0Widget = pMod.ImportReference (fwP0Widget);
 
 			var libPeer = new Mono.Cecil.TypeDefinition ("PeerLib", "LibPeer",
 				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, pJlo);
@@ -1190,6 +1195,43 @@ namespace Xamarin.Android.Build.Tests {
 			baseCtorPeer.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			baseWithLibPeer.Methods.Add (baseCtorPeer);
 			pMod.Types.Add (baseWithLibPeer);
+
+			var peerLibP0Widget = new Mono.Cecil.TypeDefinition ("P0", "Widget",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, pJlo);
+			var plwAttr = new Mono.Cecil.CustomAttribute (pRegCtor1);
+			plwAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, "com/peerlib/Widget"));
+			plwAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.Boolean, true)));
+			peerLibP0Widget.CustomAttributes.Add (plwAttr);
+			pMod.Types.Add (peerLibP0Widget);
+
+			var sameNameOverloadBase = new Mono.Cecil.TypeDefinition ("PeerLib", "SameNameOverloadBase",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, pJlo);
+			var snobAttr = new Mono.Cecil.CustomAttribute (pRegCtor1);
+			snobAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, "com/peerlib/SameNameOverloadBase"));
+			snobAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.Boolean, true)));
+			sameNameOverloadBase.CustomAttributes.Add (snobAttr);
+
+			void AddPeerLibRegCtor (Mono.Cecil.TypeDefinition owner, string sig, params Mono.Cecil.TypeReference [] pts)
+			{
+				var c = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, pMod.TypeSystem.Void);
+				foreach (var pt in pts) {
+					c.Parameters.Add (new Mono.Cecil.ParameterDefinition (pt));
+				}
+				var ca = new Mono.Cecil.CustomAttribute (pRegCtor3);
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, ".ctor"));
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, sig));
+				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (pMod.TypeSystem.String, ""));
+				c.CustomAttributes.Add (ca);
+				c.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+				owner.Methods.Add (c);
+			}
+
+			AddPeerLibRegCtor (sameNameOverloadBase, "()V");
+			AddPeerLibRegCtor (sameNameOverloadBase, "(Lp0/Widget;)V", pFwP0Widget);
+			AddPeerLibRegCtor (sameNameOverloadBase, "(Lcom/peerlib/Widget;)V", peerLibP0Widget);
+			pMod.Types.Add (sameNameOverloadBase);
 
 			peerLib.Write (peerLibPath);
 		}
@@ -1330,6 +1372,9 @@ namespace Xamarin.Android.Build.Tests {
 			var peerLibType = peerLibAsm.MainModule.GetType ("PeerLib.LibPeer");
 			var baseWithLibPeerType = peerLibAsm.MainModule.GetType ("PeerLib.BaseWithLibPeer");
 			var baseWithLibPeerCtor = baseWithLibPeerType.Methods.Single (m => m.IsConstructor && m.Parameters.Count == 1);
+			var sameNameOverloadBaseType = peerLibAsm.MainModule.GetType ("PeerLib.SameNameOverloadBase");
+			var sameNameSecondOverloadCtor = sameNameOverloadBaseType.Methods.Single (m =>
+				m.IsConstructor && m.Parameters.Count == 1 && m.Parameters [0].ParameterType is Mono.Cecil.TypeDefinition);
 
 			using var designerAsm = Mono.Cecil.AssemblyDefinition.ReadAssembly (designerPath);
 			var designerResource = designerAsm.MainModule.GetType ("_Microsoft.Android.Resource.Designer.Resource");
@@ -1956,6 +2001,30 @@ namespace Xamarin.Android.Build.Tests {
 			invalidMethodCallCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
 			invalidMethodCallCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			p0InvalidExportPeer.Methods.Add (invalidMethodCallCtor);
+
+			var invalidNotEqualsCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			invalidNotEqualsCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			var invalidNeAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			invalidNeAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "(p1) != null ? 1 : 0")));
+			invalidNotEqualsCtor.CustomAttributes.Add (invalidNeAttr);
+			invalidNotEqualsCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			invalidNotEqualsCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			invalidNotEqualsCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			p0InvalidExportPeer.Methods.Add (invalidNotEqualsCtor);
+
+			var sameDisplayNamePeer = new Mono.Cecil.TypeDefinition ("Example", "SameDisplayNameOverloadPeer",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uMod.ImportReference (sameNameOverloadBaseType));
+			var sdnpAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			sdnpAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/SameDisplayNameOverloadPeer"));
+			sameDisplayNamePeer.CustomAttributes.Add (sdnpAttr);
+			var sdnpCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			sdnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			sdnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			sdnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uMod.ImportReference (sameNameSecondOverloadCtor)));
+			sdnpCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			sameDisplayNamePeer.Methods.Add (sdnpCtor);
+			uMod.Types.Add (sameDisplayNamePeer);
 
 			userAsm.Write (userPath);
 		}
