@@ -13,8 +13,8 @@ using Java.Interop;
 namespace Xamarin.Android.Benchmarks.Diagnosers;
 
 /// <summary>
-/// Reports Java heap allocations, JNI global reference churn, and native heap
-/// allocations per operation, plus what each heap retains after a full GC.
+/// Reports Java and native heap allocations, JNI global reference churn, and
+/// retention of heap bytes, references, and bridge-tracked peers per operation.
 /// </summary>
 /// <remarks>
 /// The counters are process-wide (native allocation counts are limited to the
@@ -92,6 +92,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		}
 		yield return new Metric (Descriptors.GlobalReferencesRetained, PerOperation (r.After.GlobalReferences - r.Before.GlobalReferences));
 		yield return new Metric (Descriptors.WeakGlobalReferencesRetained, PerOperation (r.After.WeakGlobalReferences - r.Before.WeakGlobalReferences));
+		yield return new Metric (Descriptors.BridgePeersRetained, PerOperation (r.After.BridgePeers - r.Before.BridgePeers));
 
 		if (NativeAllocationHooks.IsEnabled) {
 			yield return new Metric (Descriptors.NativeAllocations, PerOperation (r.Counted.NativeAllocCount));
@@ -168,10 +169,12 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		var runtime = Java.Lang.Runtime.GetRuntime ();
 		long javaUsed = runtime is null ? 0 : runtime.TotalMemory () - runtime.FreeMemory ();
 		runtime?.Dispose ();
+		int bridgePeers = JniEnvironment.Runtime.ValueManager.GetSurfacedPeers ().Count;
 		return new Snapshot (
 			JavaUsedBytes: javaUsed,
 			GlobalReferences: JniEnvironment.Runtime.GlobalReferenceCount,
 			WeakGlobalReferences: JniEnvironment.Runtime.WeakGlobalReferenceCount,
+			BridgePeers: bridgePeers,
 			NativeLiveBytes: Debug.NativeHeapAllocatedSize);
 	}
 
@@ -186,7 +189,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		}
 	}
 
-	readonly record struct Snapshot (long JavaUsedBytes, int GlobalReferences, int WeakGlobalReferences, long NativeLiveBytes);
+	readonly record struct Snapshot (long JavaUsedBytes, int GlobalReferences, int WeakGlobalReferences, int BridgePeers, long NativeLiveBytes);
 
 	readonly record struct Counted (
 		long JavaAllocCount,
@@ -212,10 +215,11 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		public static readonly IMetricDescriptor WeakGlobalReferencesCreated = Count ("WeakGrefsCreated", "Weak grefs created/op", "JNI weak global references created per operation, excluding GC bridge conversions", 6);
 		public static readonly IMetricDescriptor WeakGlobalReferencesDeleted = Count ("WeakGrefsDeleted", "Weak grefs deleted/op", "JNI weak global references deleted per operation, excluding GC bridge conversions", 7);
 		public static readonly IMetricDescriptor WeakGlobalReferencesRetained = Count ("WeakGrefsRetained", "Weak grefs retained/op", "Growth in live JNI weak global references per operation after full managed and Java collections", 8);
-		public static readonly IMetricDescriptor NativeAllocations = Count ("NativeAllocations", "Native allocs/op", "malloc-family allocations on the benchmark thread per operation", 9);
-		public static readonly IMetricDescriptor NativeAllocatedBytes = Size ("NativeAllocatedBytes", "Native alloc/op", "malloc-family bytes requested on the benchmark thread per operation", 10);
-		public static readonly IMetricDescriptor NativeFrees = Count ("NativeFrees", "Native frees/op", "Native heap blocks freed on the benchmark thread per operation", 11);
-		public static readonly IMetricDescriptor NativeRetainedBytes = Size ("NativeRetainedBytes", "Native retained/op", "Growth in allocated native heap bytes (mallinfo) per operation after full managed and Java collections", 12);
+		public static readonly IMetricDescriptor BridgePeersRetained = Count ("BridgePeersRetained", "Bridge peers retained/op", "Net change in registered managed Java peers per operation after full managed and Java collections", 9);
+		public static readonly IMetricDescriptor NativeAllocations = Count ("NativeAllocations", "Native allocs/op", "malloc-family allocations on the benchmark thread per operation", 10);
+		public static readonly IMetricDescriptor NativeAllocatedBytes = Size ("NativeAllocatedBytes", "Native alloc/op", "malloc-family bytes requested on the benchmark thread per operation", 11);
+		public static readonly IMetricDescriptor NativeFrees = Count ("NativeFrees", "Native frees/op", "Native heap blocks freed on the benchmark thread per operation", 12);
+		public static readonly IMetricDescriptor NativeRetainedBytes = Size ("NativeRetainedBytes", "Native retained/op", "Growth in allocated native heap bytes (mallinfo) per operation after full managed and Java collections", 13);
 
 		static IMetricDescriptor Count (string id, string displayName, string legend, int priority) =>
 			new Descriptor (id, displayName, legend, "0.##", UnitType.Dimensionless, "", priority);

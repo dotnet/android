@@ -35,10 +35,14 @@ for every benchmark are hidden.
 | `Grefs created/op`, `Grefs deleted/op`, `Weak grefs created/op`, `Weak grefs deleted/op` | `Microsoft.Android.Runtime` JNI reference events, excluding GC bridge conversions |
 | `Native allocs/op`, `Native alloc/op`, `Native frees/op` | malloc-family calls on the benchmark thread, counted by bionic malloc hooks |
 | `Java retained/op`, `Grefs retained/op`, `Weak grefs retained/op`, `Native retained/op` | Growth of the Java heap, live JNI references, and `mallinfo` bytes, each measured after full managed and Java collections |
+| `Bridge peers retained/op` | Net change in registered managed Java peers (`ValueManager.GetSurfacedPeers ()`), measured after the same collections |
 
 Allocation counts cover only the actual workload iterations. A nonzero
 `Grefs retained/op` means that references outlive the benchmark and are not
 released by the GC: either the benchmark keeps them on purpose or they leak.
+The bridge peer column is a process-wide snapshot delta, not the number of
+peers created or processed during a GC. A raw JNI global reference can outlive
+the benchmark without registering a managed peer.
 `AndroidMemoryDiagnoserControlBenchmarks` shows the expected values for known
 amounts of work and the noise floor of each column.
 
