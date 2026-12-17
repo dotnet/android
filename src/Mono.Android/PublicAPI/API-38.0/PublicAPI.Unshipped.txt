@@ -1,4 +1,5 @@
 #nullable enable
+virtual Android.Content.PM.PackageManager.QueryIntentActivityOptions(Android.Content.ComponentName? caller, System.Collections.Generic.IList<Android.Content.Intent!>? specifics, Android.Content.Intent! intent, Android.Content.PM.PackageManager.ResolveInfoFlags! flags) -> System.Collections.Generic.IList<Android.Content.PM.ResolveInfo!>!
 *REMOVED*abstract Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
 *REMOVED*abstract Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
 *REMOVED*Android.OS.HandlerThread.HandlerThread(string? name, int priority) -> void
