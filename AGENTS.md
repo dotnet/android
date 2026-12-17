@@ -4,7 +4,7 @@ If not already loaded, read and follow [`.github/copilot-instructions.md`](.gith
 
 ## Skills
 
-When a task matches a skill that is not already loaded, read and follow `.github/skills/<name>/SKILL.md`:
+When a task matches a skill that is not already loaded, read and follow `.github/skills/<name>/SKILL.md`. When you add, rename, or remove a skill, update this list:
 
 - `address-review`: PR review comments
 - `agentic-workflows`: GitHub Agentic Workflows
