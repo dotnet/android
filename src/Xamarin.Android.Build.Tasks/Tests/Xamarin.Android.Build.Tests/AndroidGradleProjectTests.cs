@@ -80,6 +80,9 @@ namespace Xamarin.Android.Build.Tests
 				Modules = { core, module },
 			};
 			gradle.Create ();
+			string buildSrc = Path.Combine (GradleTestProjectDir, "buildSrc");
+			Directory.CreateDirectory (buildSrc);
+			File.WriteAllText (Path.Combine (buildSrc, "build.gradle.kts"), "");
 			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
 			File.WriteAllText (settings, File.ReadAllText (settings)
 				.Replace ("include(\":lib\")", "include(\":services:lib\")", StringComparison.Ordinal)

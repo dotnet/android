@@ -61,7 +61,7 @@ gradle.projectsLoaded {
 }
 
 val netAndroidProperties = gradle.startParameter.projectProperties
-netAndroidProperties["netAndroidDependencyManifest"]?.let { manifestPath ->
+if (gradle.parent == null) netAndroidProperties["netAndroidDependencyManifest"]?.let { manifestPath ->
 	val requested = netAndroidProperties.getValue("netAndroidAssembleTask")
 	val assembleTask = requested.substringAfterLast(':')
 	require(assembleTask.startsWith("assemble")) { "Expected an Android assemble task, got '$requested'." }
