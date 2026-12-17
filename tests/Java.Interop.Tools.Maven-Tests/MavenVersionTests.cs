@@ -109,6 +109,16 @@ public class MavenVersionTests
 	}
 
 	[TestMethod]
+	public void PunctuationIsNotDroppedFromQualifiers ()
+	{
+		var plus = MavenVersion.Parse ("1.0+1");
+		var dot = MavenVersion.Parse ("1.0.1");
+
+		Assert.IsLessThan (0, plus.CompareTo (dot));
+		Assert.IsGreaterThan (0, dot.CompareTo (plus));
+	}
+
+	[TestMethod]
 	public void DotNumericComponentsPrecedeHyphenNumericComponents ()
 	{
 		var dot = MavenVersion.Parse ("1.0.1");
@@ -139,7 +149,8 @@ public class MavenVersionTests
 			"1.0-beta2", "1.0-beta10", "1.0-beta11.foo", "1.0-beta-snapshot",
 			"1.0-rc1", "1.0-snapshot", "1.0-sp", "1.0-custom",
 			"1.0-1", "1.0-2", "1.0.1", "1.0.2", "2",
-			"4.1.99.Final", "4.1.100", "4.1.118.Final", "4.1.118.Final1"
+			"4.1.99.Final", "4.1.100", "4.1.118.Final", "4.1.118.Final1",
+			"1.0+1"
 		];
 		var parsed = versions.Select (MavenVersion.Parse).ToArray ();
 		for (int i = 0; i < parsed.Length; i++) {

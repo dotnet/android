@@ -105,13 +105,14 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 			bool numeric = c >= '0' && c <= '9';
 			int end = i + 1;
 			while (end < version.Length &&
-				(numeric ? version [end] >= '0' && version [end] <= '9' : char.IsLetter (version [end])))
+				(numeric ? version [end] >= '0' && version [end] <= '9' :
+					version [end] != '.' && version [end] != '-' && (version [end] < '0' || version [end] > '9')))
 				end++;
 			string value = version.Substring (i, end - i);
 			if (numeric) {
 				BigInteger.TryParse (value, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
 				result.Add (new VersionToken (number, null, hyphen || i > 0 && char.IsLetter (version [i - 1])));
-			} else if (char.IsLetter (c)) {
+			} else {
 				bool followedByDigit = end < version.Length && (version [end] >= '0' && version [end] <= '9' ||
 					version [end] == '-' && end + 1 < version.Length && version [end + 1] >= '0' && version [end + 1] <= '9');
 				result.Add (new VersionToken (0, NormalizeQualifierName (value, followedByDigit), false, hyphen));
