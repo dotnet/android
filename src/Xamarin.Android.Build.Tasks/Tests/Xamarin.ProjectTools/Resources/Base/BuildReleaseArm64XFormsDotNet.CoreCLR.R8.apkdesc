@@ -2,10 +2,10 @@
   "Comment": null,
   "Entries": {
     "AndroidManifest.xml": {
-      "Size": 6768
+      "Size": 6840
     },
     "classes.dex": {
-      "Size": 1823600
+      "Size": 1823444
     },
     "kotlin/annotation/annotation.kotlin_builtins": {
       "Size": 928
@@ -29,19 +29,19 @@
       "Size": 2396
     },
     "lib/arm64-v8a/libassembly-store.so": {
-      "Size": 9840888
+      "Size": 9908520
     },
     "lib/arm64-v8a/libbinary_blobs.so": {
-      "Size": 21168
+      "Size": 21120
     },
     "lib/arm64-v8a/libclrjit.so": {
-      "Size": 2877064
+      "Size": 2878136
     },
     "lib/arm64-v8a/libcoreclr.so": {
-      "Size": 4607824
+      "Size": 4607936
     },
     "lib/arm64-v8a/libmonodroid.so": {
-      "Size": 101576
+      "Size": 101104
     },
     "lib/arm64-v8a/libSystem.Globalization.Native.so": {
       "Size": 72256
@@ -50,7 +50,7 @@
       "Size": 1259296
     },
     "lib/arm64-v8a/libSystem.Native.so": {
-      "Size": 104432
+      "Size": 102368
     },
     "lib/arm64-v8a/libSystem.Security.Cryptography.Native.Android.so": {
       "Size": 174568
@@ -1462,9 +1462,6 @@
     "res/drawable/abc_ic_menu_cut_mtrl_alpha.xml": {
       "Size": 1096
     },
-    "res/drawable/abc_ic_menu_overflow_material.xml": {
-      "Size": 792
-    },
     "res/drawable/abc_ic_menu_paste_mtrl_am_alpha.xml": {
       "Size": 796
     },
@@ -2098,26 +2095,8 @@
     "res/layout/preference_recyclerview.xml": {
       "Size": 544
     },
-    "res/layout/preference_widget_checkbox.xml": {
-      "Size": 472
-    },
-    "res/layout/preference_widget_seekbar_material.xml": {
-      "Size": 3056
-    },
-    "res/layout/preference_widget_seekbar.xml": {
-      "Size": 2896
-    },
-    "res/layout/preference_widget_switch_compat.xml": {
-      "Size": 504
-    },
-    "res/layout/preference_widget_switch.xml": {
-      "Size": 472
-    },
     "res/layout/preference.xml": {
       "Size": 2352
-    },
-    "res/layout/rootlayout.xml": {
-      "Size": 1352
     },
     "res/layout/select_dialog_item_material.xml": {
       "Size": 640
@@ -2128,87 +2107,21 @@
     "res/layout/select_dialog_singlechoice_material.xml": {
       "Size": 864
     },
-    "res/layout/shellcontent.xml": {
-      "Size": 888
-    },
     "res/layout/support_simple_spinner_dropdown_item.xml": {
       "Size": 464
     },
     "res/layout/tabbar.xml": {
       "Size": 692
     },
-    "res/layout/test_action_chip.xml": {
-      "Size": 488
-    },
-    "res/layout/test_chip_zero_corner_radius.xml": {
-      "Size": 640
-    },
-    "res/layout/test_design_checkbox.xml": {
-      "Size": 836
-    },
-    "res/layout/test_design_radiobutton.xml": {
-      "Size": 840
-    },
-    "res/layout/test_navigation_bar_item_layout.xml": {
-      "Size": 1528
-    },
-    "res/layout/test_reflow_chipgroup.xml": {
-      "Size": 1060
-    },
-    "res/layout/test_toolbar_custom_background.xml": {
-      "Size": 400
-    },
-    "res/layout/test_toolbar_elevation.xml": {
-      "Size": 400
-    },
-    "res/layout/test_toolbar_surface.xml": {
-      "Size": 392
-    },
-    "res/layout/test_toolbar.xml": {
-      "Size": 360
-    },
-    "res/layout/text_view_with_line_height_from_appearance.xml": {
-      "Size": 408
-    },
-    "res/layout/text_view_with_line_height_from_layout.xml": {
-      "Size": 552
-    },
-    "res/layout/text_view_with_line_height_from_style.xml": {
-      "Size": 396
-    },
-    "res/layout/text_view_with_theme_line_height.xml": {
-      "Size": 408
-    },
-    "res/layout/text_view_without_line_height.xml": {
-      "Size": 364
-    },
     "res/layout/toolbar.xml": {
       "Size": 496
-    },
-    "res/xml/image_share_filepaths.xml": {
-      "Size": 308
     },
     "res/xml/splits0.xml": {
       "Size": 8404
     },
-    "res/xml/standalone_badge_gravity_bottom_end.xml": {
-      "Size": 312
-    },
-    "res/xml/standalone_badge_gravity_bottom_start.xml": {
-      "Size": 312
-    },
-    "res/xml/standalone_badge_gravity_top_start.xml": {
-      "Size": 312
-    },
-    "res/xml/standalone_badge_offset.xml": {
-      "Size": 360
-    },
-    "res/xml/standalone_badge.xml": {
-      "Size": 268
-    },
     "resources.arsc": {
-      "Size": 794696
+      "Size": 579080
     }
   },
-  "PackageSize": 15858573
+  "PackageSize": 15696318
 }

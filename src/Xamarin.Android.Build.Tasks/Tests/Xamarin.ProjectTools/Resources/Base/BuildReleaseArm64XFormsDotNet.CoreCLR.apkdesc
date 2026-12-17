@@ -2,7 +2,7 @@
   "Comment": null,
   "Entries": {
     "AndroidManifest.xml": {
-      "Size": 6768
+      "Size": 6840
     },
     "classes.dex": {
       "Size": 9075836
@@ -29,19 +29,19 @@
       "Size": 2396
     },
     "lib/arm64-v8a/libassembly-store.so": {
-      "Size": 9840888
+      "Size": 9908264
     },
     "lib/arm64-v8a/libbinary_blobs.so": {
-      "Size": 21168
+      "Size": 21120
     },
     "lib/arm64-v8a/libclrjit.so": {
-      "Size": 2877064
+      "Size": 2878136
     },
     "lib/arm64-v8a/libcoreclr.so": {
-      "Size": 4607824
+      "Size": 4607936
     },
     "lib/arm64-v8a/libmonodroid.so": {
-      "Size": 101576
+      "Size": 101104
     },
     "lib/arm64-v8a/libSystem.Globalization.Native.so": {
       "Size": 72256
@@ -50,7 +50,7 @@
       "Size": 1259296
     },
     "lib/arm64-v8a/libSystem.Native.so": {
-      "Size": 104432
+      "Size": 102368
     },
     "lib/arm64-v8a/libSystem.Security.Cryptography.Native.Android.so": {
       "Size": 174568
@@ -2210,5 +2210,5 @@
       "Size": 794696
     }
   },
-  "PackageSize": 18377613
+  "PackageSize": 18447245
 }
