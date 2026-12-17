@@ -224,6 +224,36 @@ namespace Java.InteropTests
 		[TestMethod]
 		public void TypedPrimitiveBecomesJavaBox_NullInt32 () => AssertJavaBox<int?> (null, null);
 
+		[TestMethod]
+		public void CachedPrimitiveBoxesShareJavaIdentity ()
+		{
+			AssertCachedJavaBox (true);
+			AssertCachedJavaBox ((byte) 255);
+			AssertCachedJavaBox ((sbyte) -2);
+			AssertCachedJavaBox ('c');
+			AssertCachedJavaBox ((short) -3);
+			AssertCachedJavaBox (42);
+			AssertCachedJavaBox (42L);
+			AssertCachedJavaBox<int?> (42);
+			AssertCachedJavaBox<object> (42);
+		}
+
+		static void AssertCachedJavaBox<T> (T value)
+		{
+			var array = new JniObjectReference (JNIEnv.NewObjectArray (value, value), JniObjectReferenceType.Local);
+			JniObjectReference first = default;
+			JniObjectReference second = default;
+			try {
+				first = JniEnvironment.Arrays.GetObjectArrayElement (array, 0);
+				second = JniEnvironment.Arrays.GetObjectArrayElement (array, 1);
+				Assert.IsTrue (JniEnvironment.Types.IsSameObject (first, second), typeof (T).Name);
+			} finally {
+				JniObjectReference.Dispose (ref second);
+				JniObjectReference.Dispose (ref first);
+				JniObjectReference.Dispose (ref array);
+			}
+		}
+
 		static void AssertJavaBox<
 				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
 				T
