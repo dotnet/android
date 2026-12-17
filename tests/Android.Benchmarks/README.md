@@ -30,8 +30,11 @@ already invokes it many times per iteration, so don't add loops or
 `OperationsPerInvoke`: per-call costs such as a gref or a class lookup would be
 divided across the loop and show up as fractions such as `0.01 Grefs created/op`.
 Use fixed inputs and keep state constant across calls, for example by replacing
-an existing entry. When a call must change state, restore it in an
-`[IterationCleanup]` wrapped in `AndroidMemoryDiagnoser.ExcludeFromCounts ()`
+an existing entry rather than adding one: a collection that grows during an
+iteration makes later calls measure a larger collection and its resizes. When a
+call must consume an input, give every invocation an equivalent one: create one
+input per invocation in an `[IterationSetup]` and release them in an
+`[IterationCleanup]`, both wrapped in `AndroidMemoryDiagnoser.ExcludeFromCounts ()`,
 with an explicit `[InvocationCount]`, as `PeerLookupBenchmarks` does.
 
 ## Memory diagnoser

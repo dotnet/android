@@ -1,27 +1,23 @@
 using Android.Runtime;
 using Android.Util;
 using BenchmarkDotNet.Attributes;
-using Xamarin.Android.Benchmarks.Diagnosers;
 
 namespace Xamarin.Android.Benchmarks;
 
 // Writes primitives into Java collections and arrays, which boxes each value as a java.lang.Integer/Float.
 // Each benchmark makes one call; the array benchmarks convert a Count-element array per call.
 [MemoryDiagnoser]
-[InvocationCount (OperationsPerIteration)]
 public class JavaConvertToJavaBenchmarks
 {
 	const int Count = 100;
 	const int Index = 42;
-	// JavaListOfIntAdd appends once per invocation until the iteration cleanup clears the list.
-	const int OperationsPerIteration = 4096;
 
 	readonly int [] ints = Enumerable.Range (0, Count).ToArray ();
 	readonly float [] floats = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
 	readonly object boxedFloat;
 	readonly string key = Index.ToString ();
 
-	readonly JavaList<int> intList = new ();
+	readonly JavaList<int> intList;
 	readonly JavaList<float> floatList;
 	readonly JavaList untypedList;
 	readonly JavaDictionary<string, int> dictionary = new ();
@@ -31,6 +27,7 @@ public class JavaConvertToJavaBenchmarks
 	public JavaConvertToJavaBenchmarks ()
 	{
 		boxedFloat = floats [Index];
+		intList = new JavaList<int> (ints);
 		floatList = new JavaList<float> (floats);
 		untypedList = new JavaList (floatList.Handle, JniHandleOwnership.DoNotTransfer);
 		dictionary.Add (key, 0);
@@ -42,10 +39,10 @@ public class JavaConvertToJavaBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		JavaListOfIntAdd ();
-		if (intList.Count != 1 || intList [0] != ints [Index])
-			throw new InvalidOperationException ("Unexpected JavaList<int>.Add () result.");
-		CleanupIntList ();
+		intList [Index] = 0;
+		JavaListOfIntIndexerSet ();
+		if (intList [Index] != ints [Index])
+			throw new InvalidOperationException ("Unexpected JavaList<int> indexer result.");
 
 		floatList [Index] = 0;
 		JavaListOfFloatIndexerSet ();
@@ -93,15 +90,8 @@ public class JavaConvertToJavaBenchmarks
 		JNIEnv.DeleteGlobalRef (floatArray);
 	}
 
-	[IterationCleanup (Target = nameof (JavaListOfIntAdd))]
-	public void CleanupIntList ()
-	{
-		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
-		intList.Clear ();
-	}
-
 	[Benchmark]
-	public void JavaListOfIntAdd () => intList.Add (ints [Index]);
+	public void JavaListOfIntIndexerSet () => intList [Index] = ints [Index];
 
 	[Benchmark]
 	public void JavaListOfFloatIndexerSet () => floatList [Index] = floats [Index];
