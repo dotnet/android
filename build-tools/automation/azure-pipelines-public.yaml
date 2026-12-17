@@ -503,6 +503,12 @@ stages:
         installApkDiff: false
         use1ESTemplate: false
 
+    # GradleLibrary and KotlinSuspendTests run the Gradle wrapper, which downloads
+    # the Gradle distribution on first use.
+    - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
+      parameters:
+        xaSourcePath: $(System.DefaultWorkingDirectory)
+
     - task: DownloadPipelineArtifact@2
       inputs:
         artifactName: $(TestAssembliesArtifactName)
