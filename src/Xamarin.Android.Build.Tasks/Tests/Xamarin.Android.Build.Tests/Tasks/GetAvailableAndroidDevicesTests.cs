@@ -3,6 +3,7 @@ using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Xamarin.Android.Tasks;
 using Xamarin.Android.Tools;
@@ -724,6 +725,82 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.AreEqual (1, filtered.Count, "Should return only the online device, filtering unauthorized and non-running");
 			Assert.AreEqual ("0A041FDD400327", filtered [0].Serial);
+		}
+
+		class GetAvailableAndroidDevicesWithEmulators : GetAvailableAndroidDevices
+		{
+			public List<string> AvailableEmulators { get; set; } = [];
+
+			protected override List<string> GetAvailableEmulators () => AvailableEmulators;
+		}
+
+		[TestMethod]
+		[DataRow ("MAUI_Emulator_API_36", "MAUI Emulator API 36", true)]
+		[DataRow ("OK", "OK", true)]
+		[DataRow ("MAUI_Emulator_API_36", "MAUI Emulator API 36", false)]
+		public void RunningEmulatorUsesAvdName (string avdName, string description, bool useGetprop)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), "get-devices-" + Guid.NewGuid ().ToString ("N"));
+			Directory.CreateDirectory (directory);
+			try {
+				string adb = OperatingSystem.IsWindows () ? "adb.cmd" : "adb";
+				string windowsGetpropOutput = useGetprop ? $"echo {avdName}" : "echo.";
+				string windowsEmuOutput = useGetprop ? "echo." : $"echo OK\r\necho {avdName}";
+				string unixGetpropOutput = useGetprop ? $"echo {avdName}" : ":";
+				string unixEmuOutput = useGetprop ? ":" : $"echo OK\necho {avdName}";
+				File.WriteAllText (Path.Combine (directory, adb), OperatingSystem.IsWindows () ? $"""
+					@echo off
+					if "%1"=="devices" (
+					    echo List of devices attached
+					    echo emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1
+					    exit /b 0
+					)
+					if "%3"=="shell" if "%4"=="getprop" if "%5"=="ro.boot.qemu.avd_name" (
+					    {windowsGetpropOutput}
+					    exit /b 0
+					)
+					if "%3"=="emu" if "%4"=="avd" if "%5"=="name" (
+					    {windowsEmuOutput}
+					    exit /b 0
+					)
+					exit /b 0
+					""" : $"""
+					#!/bin/sh
+					if [ "$1" = devices ]; then
+					    echo 'List of devices attached'
+					    echo 'emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1'
+					    exit 0
+					fi
+					if [ "$3" = shell ] && [ "$4" = getprop ] && [ "$5" = ro.boot.qemu.avd_name ]; then
+					    {unixGetpropOutput}
+					    exit 0
+					fi
+					if [ "$3" = emu ] && [ "$4" = avd ] && [ "$5" = name ]; then
+					    {unixEmuOutput}
+					    exit 0
+					fi
+					exit 0
+					""");
+				if (!OperatingSystem.IsWindows ())
+					File.SetUnixFileMode (Path.Combine (directory, adb), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+				var task = new GetAvailableAndroidDevicesWithEmulators {
+					BuildEngine = engine,
+					ToolPath = directory,
+					ToolExe = adb,
+					AvailableEmulators = [avdName],
+				};
+
+				Assert.IsTrue (task.Execute (), "Task should succeed");
+				Assert.AreEqual (1, task.Devices.Length, "Should return only the running emulator");
+				var device = task.Devices [0];
+				Assert.AreEqual ("emulator-5554", device.ItemSpec);
+				Assert.AreEqual ("Online", device.GetMetadata ("Status"));
+				Assert.AreEqual (avdName, device.GetMetadata ("AvdName"));
+				Assert.AreEqual (description, device.GetMetadata ("Description"));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
 		}
 
 		/// <summary>
