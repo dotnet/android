@@ -1061,7 +1061,7 @@ namespace Xamarin.Android.Build.Tests {
 				BuildConstructorSuperArgsFixtures (frameworkPath, designerPath, peerLibPath, userPath, peerLibIsMcw: false);
 
 				var cache = new JavaPeerScanCache ();
-				Dictionary<string, string> ScanWithCache ()
+				(List<JavaPeerInfo> Peers, Dictionary<string, string> Sources) ScanWithCache ()
 				{
 					using var frameworkStream = File.OpenRead (frameworkPath);
 					using var frameworkPe = new System.Reflection.PortableExecutable.PEReader (frameworkStream);
@@ -1079,11 +1079,11 @@ namespace Xamarin.Android.Build.Tests {
 						new AssemblyInput ("PeerLib", peerLibPath, peerLibPe),
 						new AssemblyInput ("UserApp", userPath, userPe),
 					], cache);
-					return new JcwJavaSourceGenerator ().GenerateContent (peers)
-						.ToDictionary (s => Path.GetFileName (s.RelativePath), s => s.Content, StringComparer.Ordinal);
+					return (peers, new JcwJavaSourceGenerator ().GenerateContent (peers)
+						.ToDictionary (s => Path.GetFileName (s.RelativePath), s => s.Content, StringComparer.Ordinal));
 				}
 
-				var jcwSources = ScanWithCache ();
+				var (scannedPeers, jcwSources) = ScanWithCache ();
 
 				Assert.Contains ("super (2131427356);", jcwSources ["AppFragment.java"]);
 				Assert.Contains ("super (p0);", jcwSources ["AppFragment.java"]);
@@ -1120,10 +1120,15 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.IsFalse (jcwSources ["EscapedDisplayClassPeer.java"].Contains ("2130903041", StringComparison.Ordinal));
 				Assert.Contains ("public EscapedThisCapturedFieldPeer (java.lang.String p0, boolean p1)\n\t{\n\t\tsuper ();", jcwSources ["EscapedThisCapturedFieldPeer.java"].Replace ("\r\n", "\n"));
 				Assert.IsFalse (jcwSources ["EscapedThisCapturedFieldPeer.java"].Contains ("2130903041", StringComparison.Ordinal));
+				Assert.Contains ("super (((p0.Widget) null));", jcwSources ["P0PackageNullPeer.java"]);
+				Assert.IsEmpty (scannedPeers.Single (p => p.ManagedTypeName == "Example.P0PackageNullPeer").ConstructorDiagnostics);
+				var invalidExportDiags = scannedPeers.Single (p => p.ManagedTypeName == "Example.P0PackageInvalidExportPeer").ConstructorDiagnostics;
+				Assert.HasCount (2, invalidExportDiags);
+				Assert.IsTrue (invalidExportDiags.All (d => d.Kind == ConstructorDiagnosticKind.InvalidSuperArgumentsString));
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
-				var updatedSources = ScanWithCache ();
+				var (_, updatedSources) = ScanWithCache ();
 				Assert.Contains ("super (((com.example.LibOuter.Peer) null));", updatedSources ["CrossAssemblyNullPeer.java"]);
 			} finally {
 				if (Directory.Exists (tempDir)) {
@@ -1216,6 +1221,14 @@ namespace Xamarin.Android.Build.Tests {
 			registerAttr.Properties.Add (new Mono.Cecil.PropertyDefinition ("DoNotGenerateAcw", Mono.Cecil.PropertyAttributes.None, fwMod.TypeSystem.Boolean));
 			fwMod.Types.Add (registerAttr);
 
+			var exportAttr = new Mono.Cecil.TypeDefinition ("Java.Interop", "ExportAttribute",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, fwMod.ImportReference (typeof (Attribute)));
+			var exportCtor0 = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, fwMod.TypeSystem.Void);
+			exportCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			exportAttr.Methods.Add (exportCtor0);
+			exportAttr.Properties.Add (new Mono.Cecil.PropertyDefinition ("SuperArgumentsString", Mono.Cecil.PropertyAttributes.None, fwMod.TypeSystem.String));
+			fwMod.Types.Add (exportAttr);
+
 			Mono.Cecil.MethodDefinition AddRegCtor (Mono.Cecil.TypeDefinition owner, string jniSig, params Mono.Cecil.TypeReference [] paramTypes)
 			{
 				var ctor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, fwMod.TypeSystem.Void);
@@ -1300,6 +1313,16 @@ namespace Xamarin.Android.Build.Tests {
 			var cssCtor2 = AddRegCtor (charSeqSeedBase, "(Ljava/lang/CharSequence;I)V", fwMod.TypeSystem.String, fwMod.TypeSystem.Int32);
 			fwMod.Types.Add (charSeqSeedBase);
 
+			var p0Widget = new Mono.Cecil.TypeDefinition ("P0", "Widget",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, jlo);
+			var p0wAttr = new Mono.Cecil.CustomAttribute (regCtor1);
+			p0wAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.String, "p0/Widget"));
+			p0wAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (fwMod.TypeSystem.Boolean, true)));
+			p0Widget.CustomAttributes.Add (p0wAttr);
+			fwMod.Types.Add (p0Widget);
+			var fragCtorP0Widget = AddRegCtor (fragmentType, "(Lp0/Widget;)V", p0Widget);
+
 			framework.Write (frameworkPath);
 			WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw);
 
@@ -1319,6 +1342,7 @@ namespace Xamarin.Android.Build.Tests {
 			var uMod = userAsm.MainModule;
 			var uRegCtor1 = uMod.ImportReference (regCtor1);
 			var uRegCtor3 = uMod.ImportReference (regCtor3);
+			var uExportCtor0 = uMod.ImportReference (exportCtor0);
 			var uFrag = uMod.ImportReference (fragmentType);
 			var uFragCtor0 = uMod.ImportReference (fragCtor0);
 			var uFragCtorInt = uMod.ImportReference (fragCtorInt);
@@ -1329,6 +1353,7 @@ namespace Xamarin.Android.Build.Tests {
 			var uCharSeqSeedBase = uMod.ImportReference (charSeqSeedBase);
 			var uCssCtor1 = uMod.ImportReference (cssCtor1);
 			var uCssCtor2 = uMod.ImportReference (cssCtor2);
+			var uFragCtorP0Widget = uMod.ImportReference (fragCtorP0Widget);
 			var uNoDefaultView = uMod.ImportReference (noDefaultView);
 			var uNdvCtor3 = uMod.ImportReference (ndvCtor3);
 			var uBaseWithLibPeer = uMod.ImportReference (baseWithLibPeerType);
@@ -1900,6 +1925,37 @@ namespace Xamarin.Android.Build.Tests {
 			conflictCtorBool.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
 			conflictCtorBool.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			conflictFrag.Methods.Add (conflictCtorBool);
+
+			// Bound parameter type in package `p0` (`p0/Widget`) produces `((p0.Widget) null)` without tripping `p0` parameter validation.
+			var p0NullPeer = AddPeerType ("P0PackageNullPeer");
+			var p0NullCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			p0NullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			p0NullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldnull));
+			p0NullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorP0Widget));
+			p0NullCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			p0NullPeer.Methods.Add (p0NullCtor);
+
+			var p0InvalidExportPeer = AddPeerType ("P0PackageInvalidExportPeer");
+			var invalidCastOperandCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			invalidCastOperandCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.ImportReference (p0Widget)));
+			var invalidCastAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			invalidCastAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "((p0.Widget) p1)")));
+			invalidCastOperandCtor.CustomAttributes.Add (invalidCastAttr);
+			invalidCastOperandCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			invalidCastOperandCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			invalidCastOperandCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			p0InvalidExportPeer.Methods.Add (invalidCastOperandCtor);
+
+			var invalidMethodCallCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			var invalidCallAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			invalidCallAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "(p1.hashCode())")));
+			invalidMethodCallCtor.CustomAttributes.Add (invalidCallAttr);
+			invalidMethodCallCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			invalidMethodCallCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtor0));
+			invalidMethodCallCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			p0InvalidExportPeer.Methods.Add (invalidMethodCallCtor);
 
 			userAsm.Write (userPath);
 		}

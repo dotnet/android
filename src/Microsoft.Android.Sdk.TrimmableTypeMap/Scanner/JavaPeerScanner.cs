@@ -3733,7 +3733,11 @@ public sealed partial class JavaPeerScanner : IDisposable
 			return true;
 		}
 
+		var typeTokenIndices = CollectTypeReferenceTokenIndices (tokens);
 		for (int i = 0; i < tokens.Count; i++) {
+			if (typeTokenIndices?.Contains (i) == true) {
+				continue;
+			}
 			var token = tokens [i];
 			if (!token.IsIdentifier || token.Text.Length < 2 || token.Text [0] != 'p' ||
 			    token.Text.Skip (1).Any (c => !char.IsDigit (c))) {
@@ -3753,7 +3757,111 @@ public sealed partial class JavaPeerScanner : IDisposable
 		return true;
 	}
 
-	readonly record struct JavaLexicalToken (string Text, bool IsIdentifier);
+	static HashSet<int>? CollectTypeReferenceTokenIndices (List<JavaLexicalToken> tokens)
+	{
+		HashSet<int>? indices = null;
+		for (int i = 0; i < tokens.Count; i++) {
+			if (tokens [i].Text == "(" &&
+			    TryReadJavaReferenceType (tokens, i + 1, out int closeIdx) &&
+			    closeIdx < tokens.Count &&
+			    tokens [closeIdx].Text == ")" &&
+			    closeIdx + 1 < tokens.Count &&
+			    IsJavaReferenceCastOperandStart (tokens [closeIdx + 1])) {
+				MarkRange (ref indices, i + 1, closeIdx);
+				continue;
+			}
+
+			if (tokens [i].IsIdentifier &&
+			    tokens [i].Text is "new" or "instanceof" &&
+			    TryReadJavaReferenceType (tokens, i + 1, out int endIdx)) {
+				MarkRange (ref indices, i + 1, endIdx);
+				continue;
+			}
+
+			if (tokens [i].IsIdentifier &&
+			    TryReadJavaReferenceType (tokens, i, out int dotIdx) &&
+			    dotIdx + 1 < tokens.Count &&
+			    tokens [dotIdx].Text == "." &&
+			    tokens [dotIdx + 1].IsIdentifier &&
+			    tokens [dotIdx + 1].Text == "class") {
+				MarkRange (ref indices, i, dotIdx);
+			}
+		}
+		return indices;
+
+		static void MarkRange (ref HashSet<int>? set, int startInclusive, int endExclusive)
+		{
+			set ??= new ();
+			for (int k = startInclusive; k < endExclusive; k++) {
+				set.Add (k);
+			}
+		}
+	}
+
+	static bool TryReadJavaReferenceType (List<JavaLexicalToken> tokens, int startIndex, out int nextIndex)
+	{
+		nextIndex = startIndex;
+		if (startIndex >= tokens.Count ||
+		    !tokens [startIndex].IsIdentifier ||
+		    IsJavaNonTypeKeyword (tokens [startIndex].Text)) {
+			return false;
+		}
+
+		int idx = startIndex + 1;
+		while (idx < tokens.Count) {
+			if (tokens [idx].Text == "<") {
+				if (!TrySkipJavaTypeArguments (tokens, idx, out idx)) {
+					return false;
+				}
+			}
+			if (idx + 1 < tokens.Count &&
+			    tokens [idx].Text == "." &&
+			    tokens [idx + 1].IsIdentifier &&
+			    !IsJavaNonTypeKeyword (tokens [idx + 1].Text)) {
+				idx += 2;
+				continue;
+			}
+			break;
+		}
+
+		while (idx + 1 < tokens.Count && tokens [idx].Text == "[" && tokens [idx + 1].Text == "]") {
+			idx += 2;
+		}
+
+		nextIndex = idx;
+		return true;
+	}
+
+	static bool TrySkipJavaTypeArguments (List<JavaLexicalToken> tokens, int openAngleIndex, out int nextIndex)
+	{
+		nextIndex = openAngleIndex;
+		int depth = 0;
+		for (int i = openAngleIndex; i < tokens.Count; i++) {
+			string text = tokens [i].Text;
+			if (text == "<") {
+				depth++;
+			} else if (text == ">") {
+				depth--;
+				if (depth == 0) {
+					nextIndex = i + 1;
+					return true;
+				}
+			} else if (!tokens [i].IsIdentifier && text is not ("." or "," or "?" or "&" or "[" or "]")) {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	static bool IsJavaNonTypeKeyword (string text) =>
+		text is "null" or "true" or "false" or "new" or "this" or "super" or "instanceof" or "class";
+
+	static bool IsJavaReferenceCastOperandStart (JavaLexicalToken token) =>
+		(token.IsIdentifier && token.Text != "instanceof") ||
+		token.IsLiteral ||
+		token.Text is "(" or "~" or "!";
+
+	readonly record struct JavaLexicalToken (string Text, bool IsIdentifier, bool IsLiteral = false);
 
 	static List<JavaLexicalToken> TokenizeJavaExpression (string value)
 	{
@@ -3781,6 +3889,15 @@ public sealed partial class JavaPeerScanner : IDisposable
 						break;
 					}
 				}
+				tokens.Add (new JavaLexicalToken ("\"\"", IsIdentifier: false, IsLiteral: true));
+				continue;
+			}
+			if (char.IsDigit (value [i])) {
+				int start = i++;
+				while (i < value.Length && (char.IsLetterOrDigit (value [i]) || value [i] == '.' || value [i] == '_')) {
+					i++;
+				}
+				tokens.Add (new JavaLexicalToken (value.Substring (start, i - start), IsIdentifier: false, IsLiteral: true));
 				continue;
 			}
 			if (char.IsLetter (value [i]) || value [i] == '_' || value [i] == '$') {

@@ -276,7 +276,12 @@ public class DNAA0003Tests
 
 			class GoodIdentityStoredWriteLambdaView(Context context, IAttributeSet attrs) : View(context, attrs)
 			{
-				Action reset = () => context = new Context();
+				Action reset = () => context = Helpers.NewContext();
+			}
+
+			class BadIdentityObjectCreationLambdaView(Context context, IAttributeSet attrs) : View{|#20:(context, attrs)|}
+			{
+				Helpers.Invoker inv = new Helpers.Invoker(() => context = new Context());
 			}
 
 			class GoodBodyLambdaBaseFragment : Fragment
@@ -345,6 +350,12 @@ public class DNAA0003Tests
 				public static int GetStyle() => 2;
 				public static View WrapView(View view) => view;
 				public static int Invoke(Action action) { action(); return 0; }
+				public static Context NewContext() => new Context();
+
+				public sealed class Invoker
+				{
+					public Invoker(Action action) => action();
+				}
 			}
 
 			class AppResource
@@ -393,6 +404,7 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (17).WithArguments ("BadDerivedFromFieldInitLambdaBase"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (18).WithArguments ("BadDerivedFromLdargaBase"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (19).WithArguments ("BadIdentityInvokedLambdaView"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (20).WithArguments ("BadIdentityObjectCreationLambdaView"),
 			},
 		};
 		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));

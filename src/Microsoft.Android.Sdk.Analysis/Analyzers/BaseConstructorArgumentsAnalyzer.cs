@@ -188,15 +188,31 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
 		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
 	{
-		bool initializerHasInvocation = false;
-		foreach (var op in root.DescendantsAndSelf ()) {
-			if (op is IInvocationOperation or IDynamicInvocationOperation) {
-				initializerHasInvocation = true;
-				break;
+		bool initializerHasInvocation = HasInitializerTimeCall (root);
+		WalkInitializerOperation (root, insideClosure: false, initializerHasInvocation, mutatedParameters, unforwardableParameters);
+	}
+
+	static bool HasInitializerTimeCall (IOperation operation)
+	{
+		if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation) {
+			return false;
+		}
+		if (operation is IInvocationOperation or
+		                 IDynamicInvocationOperation or
+		                 IObjectCreationOperation or
+		                 IDynamicObjectCreationOperation or
+		                 IPropertyReferenceOperation or
+		                 IDynamicMemberReferenceOperation or
+		                 IDynamicIndexerAccessOperation or
+		                 IEventAssignmentOperation) {
+			return true;
+		}
+		foreach (var child in operation.ChildOperations) {
+			if (HasInitializerTimeCall (child)) {
+				return true;
 			}
 		}
-
-		WalkInitializerOperation (root, insideClosure: false, initializerHasInvocation, mutatedParameters, unforwardableParameters);
+		return false;
 	}
 
 	static void WalkInitializerOperation (
