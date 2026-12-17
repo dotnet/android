@@ -29,10 +29,11 @@ const int UnknownAttempt = 0;
 const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
 const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
 const string DownloadUrl = @"https?://(?:(?:services|downloads|plugins)\.gradle\.org\b|[^\s'""<>]+/(?:distributions/gradle-[^/\s'""<>]+\.zip\b|maven(?:2|/v1)\b))";
-const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|no such host is known|remote name could not be resolved|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|httpclient\.timeout|(?:operation has been|operation) timed out|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
+const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|no such host is known|remote name could not be resolved|nodename nor servname provided, or not known|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|httpclient\.timeout|(?:operation has been|operation) timed out|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
 const string MavenDownloadError = @"\bcannot download (?:maven artifact|pom file for maven artifact)\b";
 const string GradleWrapperDownload = @"\bdownloading(?: from)?\s+https?://(?:services|downloads)\.gradle\.org/distributions/gradle-[^/\s'""<>]+\.zip\b";
 const string ExceptionChainLine = @"^(?:exception in thread\b|caused by:|[\w.$]*(?:exception|error)\b|at\s+\S+|\.\.\.\s+\d+\s+more\b)";
+const string IndependentErrorPattern = @"\berror (?:cs\d+|xa(?!423[67]\b)\d+|apt\d+)|assert\.|expected:";
 const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
 const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
@@ -165,12 +166,14 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 {
 	var messages = IssueMessages (record);
 	var download = messages.Select (FindGradleDownloadFailure).FirstOrDefault (failure => failure is not null);
-	if (type == "Task" && NeedsTaskLog (messages)) {
+	bool downloadLogUnavailable = false;
+	if (type == "Task" && (NeedsTaskLog (messages) || download is not null)) {
 		var (available, logText) = TaskLog (record);
 		if (available) {
 			download ??= FindGradleDownloadFailure (logText);
 			messages.AddRange (SignificantLogLines (logText));
-		}
+		} else if (download is not null)
+			downloadLogUnavailable = true;
 	}
 	messages = DistinctMeaningful (messages);
 	var job = JobFor (record, records);
@@ -181,7 +184,9 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 			return;
 		messages.Add ("No timeline issue or readable task log identified the root cause.");
 	}
-	var classification = ClassifyRoot (messages, prFiles, download is not null);
+	var classification = downloadLogUnavailable
+		? new Classification ("unknown", 0.45, "The task log was unavailable, so the download may not explain every task error.")
+		: ClassifyRoot (messages, prFiles, download is not null);
 	var taskName = type == "Task" ? Str (record ["name"]) : "";
 	var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
 	var fingerprint = RootFingerprint (messages, taskName, jobName);
@@ -723,6 +728,8 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
 
+	if (gradleDownloadFailed && Regex.IsMatch (lower, IndependentErrorPattern, RegexOptions.IgnoreCase))
+		return new Classification ("unknown", 0.45, "A separate deterministic error appears alongside the download failure, so an automatic retry could mask it.");
 	var crashOrIncompleteRun = Regex.IsMatch (lower, CrashPattern);
 	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
 		return new Classification ("likely-pr-regression", 0.70, "The evidence identifies a crash or incomplete test run, and the PR changes runtime/native code. Inspect logcat before retrying.");
@@ -1046,10 +1053,12 @@ List<string> SignificantLogLines (string log)
 	if (log.Length == 0)
 		return [];
 	var pattern = new Regex (@"(?i)##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|timed out|timeout|" +
-		CrashPattern + "|" + DownloadTransportError);
+		CrashPattern);
 	return Lines (log)
 		.Where (line => pattern.IsMatch (line))
 		.Where (line => !Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase))
+		.Where (line => !Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (line, IndependentErrorPattern, RegexOptions.IgnoreCase))
 		.Select (line => Trunc (line.Trim (), 500))
 		.Where (line => line.Length > 0)
 		.Distinct (StringComparer.Ordinal)
@@ -1365,7 +1374,15 @@ JsonArray AzPagedArray (string baseUrl)
 
 (int code, string stdout, string stderr) AzGet (string url)
 {
-	var path = Path.GetTempFileName ();
+	string path;
+	try {
+		path = Path.GetTempFileName ();
+	} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		var error = $"Could not create temporary Azure response file: {e.Message}";
+		fetchErrors.Add (error);
+		return (-1, "", error);
+	}
+
 	try {
 		(int code, string stdout, string stderr) Get ()
 		{
