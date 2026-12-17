@@ -208,6 +208,7 @@
           Condition=" !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.NETCore.App.Runtime.', StringComparison.OrdinalIgnoreCase)) and
               !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.Android.Runtime.', StringComparison.OrdinalIgnoreCase)) " />
       <_TrimmerCustomData Include="AndroidCustomViewAssemblies" Value="@(_AndroidCustomViewAssembly->'%(FullPath)', '|')" />
+      <_TrimmerCustomData Include="AndroidCustomViewProbeAssemblies" Value="@(ReferencePath->'%(FullPath)', '|')" />
     </ItemGroup>
   </Target>
 

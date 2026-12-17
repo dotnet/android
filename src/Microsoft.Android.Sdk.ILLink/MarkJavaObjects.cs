@@ -21,9 +21,19 @@ namespace MonoDroid.Tuner {
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (androidCustomViewMapFile);
 
 			if (customViewMap.Count > 0 && context.TryGetCustomData ("AndroidCustomViewAssemblies", out string assemblies)) {
+				using var resolver = new DefaultAssemblyResolver ();
+				var searchDirectories = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+				if (context.TryGetCustomData ("AndroidCustomViewProbeAssemblies", out string probeAssemblies)) {
+					foreach (var probePath in probeAssemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries))
+						AddSearchDirectory (System.IO.Path.GetDirectoryName (probePath));
+				}
+
 				foreach (var path in assemblies.Split ('|', StringSplitOptions.RemoveEmptyEntries)) {
 					// Resolving an assembly through ILLink can keep it in partial trim mode.
-					using var candidate = AssemblyDefinition.ReadAssembly (path);
+					AddSearchDirectory (System.IO.Path.GetDirectoryName (path));
+					using var candidate = AssemblyDefinition.ReadAssembly (path, new ReaderParameters {
+						AssemblyResolver = resolver,
+					});
 					if (MonoAndroidHelper.IsFrameworkAssembly (candidate))
 						continue;
 
@@ -35,6 +45,12 @@ namespace MonoDroid.Tuner {
 							view.ImplementsIJavaObject (cache))
 							Annotations.Mark (view);
 					}
+				}
+
+				void AddSearchDirectory (string directory)
+				{
+					if (directory != null && searchDirectories.Add (directory))
+						resolver.AddSearchDirectory (directory);
 				}
 			}
 

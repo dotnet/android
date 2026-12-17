@@ -848,7 +848,7 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 						public JavaOnlyView (Context context, IAttributeSet attributes) : base (context, attributes) { }
 					}
 
-					[Android.App.Activity (Name = "com.example.HostActivity")]
+					[Android.App.Activity (Name = "com.example.HostActivity", ConfigurationChanges = Android.Content.PM.ConfigChanges.Orientation)]
 					public class HostActivity : Android.App.Activity
 					{
 						public class NestedView : View
