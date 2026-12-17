@@ -12,6 +12,8 @@ _ResolveAssemblies MSBuild target.
 
   <UsingTask TaskName="Xamarin.Android.Tasks.ProcessAssemblies"      AssemblyFile="$(_XamarinAndroidBuildTasksAssembly)" />
   <UsingTask TaskName="Xamarin.Android.Tasks.ProcessNativeLibraries" AssemblyFile="$(_XamarinAndroidBuildTasksAssembly)" />
+  <UsingTask TaskName="Microsoft.Android.Tasks.FilterOptionalNativeLibraries" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
+  <UsingTask TaskName="Microsoft.Android.Tasks.FilterOptionalNativeLibraries" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 
   <PropertyGroup Condition=" '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' ">
     <!-- Rebuilding references with inner-build properties invalidates their compile-input caches. -->
@@ -37,6 +39,20 @@ _ResolveAssemblies MSBuild target.
       Inputs="$(_AndroidBuildPropertiesCache)"
       Outputs="$(_LinkSemaphore)">
     <Delete Files="$(_LinkSemaphore)" />
+  </Target>
+
+  <Target Name="_AndroidConfigurePInvokeReport"
+      BeforeTargets="_RunILLink"
+      Condition=" '$(_ComputeFilesToPublishForRuntimeIdentifiers)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR' ">
+    <PropertyGroup>
+      <_AndroidPInvokeReportName>android-pinvokes.json</_AndroidPInvokeReportName>
+      <_AndroidPInvokeReportPath>$(IntermediateLinkDir)$(_AndroidPInvokeReportName)</_AndroidPInvokeReportPath>
+      <_ExtraTrimmerArgs Condition=" '@(AndroidOptionalNativeLibrary->Count())' != '0' ">$(_ExtraTrimmerArgs) --output-pinvokes $(_AndroidPInvokeReportName)</_ExtraTrimmerArgs>
+      <!-- Do not consume a report if a global _ExtraTrimmerArgs prevented appending our argument. -->
+      <_AndroidPInvokeReport Condition=" '@(AndroidOptionalNativeLibrary->Count())' != '0' and $(_ExtraTrimmerArgs.EndsWith(' --output-pinvokes $(_AndroidPInvokeReportName)')) ">$(_AndroidPInvokeReportPath)</_AndroidPInvokeReport>
+    </PropertyGroup>
+    <Delete Files="$(_LinkSemaphore)" Condition=" '$(_AndroidPInvokeReport)' != '' and !Exists('$(_AndroidPInvokeReport)') " />
+    <Delete Files="$(_AndroidPInvokeReportPath)" Condition=" '$(_AndroidPInvokeReport)' == '' and Exists('$(_AndroidPInvokeReportPath)') " />
   </Target>
 
   <!--
@@ -136,6 +152,9 @@ _ResolveAssemblies MSBuild target.
         <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
             Condition=" '%(ResolvedFileToPublish.Filename)' == '$(_TypeMapAssemblyName)' "
             AndroidTypeMapLinkedAssemblies="@(_AndroidLinkedTypeMapKeySource)" />
+        <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+            Condition=" '$(_AndroidPInvokeReport)' != '' and '%(ResolvedFileToPublish.Extension)' == '.so' "
+            AndroidPInvokeReport="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(_AndroidPInvokeReport)'))" />
         <ResolvedFileToPublish
             Condition=" '%(ResolvedFileToPublish.RuntimeIdentifier)' == '' "
             Update="@(ResolvedFileToPublish)"
@@ -425,8 +444,20 @@ _ResolveAssemblies MSBuild target.
         InputLibraries="@(_ResolvedNativeLibraries)"
         ExcludedLibraries="@(_ExcludedNativeLibraries)"
         IncludeDebugSymbols="$(AndroidIncludeDebugSymbols)">
-      <Output TaskParameter="OutputLibraries" ItemName="FrameworkNativeLibrary" />
+      <Output TaskParameter="OutputLibraries" ItemName="_AndroidProcessedNativeLibrary" />
     </ProcessNativeLibraries>
+    <PropertyGroup>
+      <_AndroidFilterOptionalNativeLibraries Condition=" '$(_AndroidRuntime)' == 'CoreCLR' and '$(PublishTrimmed)' == 'true' and '$(RunILLink)' != 'false' and '@(AndroidOptionalNativeLibrary->Count())' != '0' ">true</_AndroidFilterOptionalNativeLibraries>
+    </PropertyGroup>
+    <FilterOptionalNativeLibraries Condition=" '$(_AndroidFilterOptionalNativeLibraries)' == 'true' "
+        Libraries="@(_AndroidProcessedNativeLibrary)"
+        OptionalLibraries="@(AndroidOptionalNativeLibrary)"
+        OtherLibraries="@(FrameworkNativeLibrary);@(AndroidNativeLibrary);@(EmbeddedNativeLibrary);@(_AdditionalNativeLibraryReferences);$(_BundleResultNativeLibraries)">
+      <Output TaskParameter="KeptLibraries" ItemName="FrameworkNativeLibrary" />
+    </FilterOptionalNativeLibraries>
+    <ItemGroup Condition=" '$(_AndroidFilterOptionalNativeLibraries)' != 'true' ">
+      <FrameworkNativeLibrary Include="@(_AndroidProcessedNativeLibrary)" />
+    </ItemGroup>
   </Target>
 
 </Project>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
@@ -15,6 +16,39 @@ public partial class BuildTest3 : BaseTest
 {
 	const int ExpectedJniPreloadIndexStride = 4;
 	const string JniPreloadSourceLibraryName = "libtest-jni-library.so";
+
+	[TestMethod]
+	public void OptionalNativeLibrary_Trimming ()
+	{
+		const string libraryEntry = "lib/arm64-v8a/libSystem.Security.Cryptography.Native.Android.so";
+		var proj = new XamarinAndroidApplicationProject {
+			IsRelease = true,
+		};
+		proj.SetRuntime (AndroidRuntime.CoreCLR);
+		proj.OtherBuildItems.Add (new BuildItem ("AndroidOptionalNativeLibrary", "libSystem.Security.Cryptography.Native.Android.so") {
+			MetadataValues = "PackageId=Microsoft.NETCore.App.Runtime.android-arm64",
+		});
+		proj.MainActivity = proj.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", """
+			using var rsa = System.Security.Cryptography.RSA.Create (2048);
+			var data = new byte [] { 1, 2, 3 };
+			var signature = rsa.SignData (data, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+			if (!rsa.VerifyData (data, signature, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1))
+				throw new InvalidOperationException ("RSA signature did not verify.");
+			""");
+
+		using var builder = CreateApkBuilder ();
+		Assert.IsTrue (builder.Build (proj), "Build with a managed P/Invoke should succeed.");
+		string apk = Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+		using (var zip = ZipFile.OpenRead (apk))
+			zip.AssertContainsEntry (apk, libraryEntry);
+
+		proj.MainActivity = proj.DefaultMainActivity;
+		proj.Touch ("MainActivity.cs");
+		builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false);
+		Assert.IsTrue (builder.Build (proj), "Build without a managed P/Invoke should succeed.");
+		using (var zip = ZipFile.OpenRead (apk))
+			zip.AssertDoesNotContainEntry (apk, libraryEntry);
+	}
 
 	[TestMethod]
 	[CombinatorialData]

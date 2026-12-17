@@ -19,6 +19,7 @@ This item group populates the Build Action drop-down in IDEs.
     <AvailableItemName Include="AndroidLibrary" />
     <AvailableItemName Include="AndroidResourceAnalysisConfig" />
     <AvailableItemName Include="AndroidNativeLibrary" />
+    <AvailableItemName Include="AndroidOptionalNativeLibrary" />
     <AvailableItemName Include="AndroidResource" />
     <AvailableItemName Include="AndroidBoundLayout" />
     <AvailableItemName Include="LinkDescription" />
