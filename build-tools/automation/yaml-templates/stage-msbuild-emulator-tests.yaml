@@ -50,7 +50,7 @@ stages:
       parameters:
         xaSourcePath: ${{ parameters.xaSourcePath }}
         dependencyCacheScope: msbuild-device-tests-$(System.JobPositionInPhase)-of-$(System.TotalJobsInPhase)
-        dependencyCacheKeyFiles: ${{ parameters.xaSourcePath }}/tests/MSBuildDeviceIntegration/**/*.cs | ${{ parameters.xaSourcePath }}/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs
+        dependencyCacheKeyFiles: ${{ parameters.xaSourcePath }}/tests/MSBuildDeviceIntegration/**/*.cs | ${{ parameters.xaSourcePath }}/tests/MSBuildDeviceIntegration/MSBuildDeviceIntegration.csproj | ${{ parameters.xaSourcePath }}/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/*.cs | ${{ parameters.xaSourcePath }}/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs | ${{ parameters.xaSourcePath }}/build-tools/automation/yaml-templates/run-mstest-tests.yaml | ${{ parameters.xaSourcePath }}/build-tools/automation/yaml-templates/variables.yaml | ${{ parameters.xaSourcePath }}/build-tools/scripts/MSTestReferences.projitems | ${{ parameters.xaSourcePath }}/eng/Versions.props | ${{ parameters.xaSourcePath }}/Configuration.props
 
     - task: DownloadPipelineArtifact@2
       inputs:
