@@ -98,10 +98,12 @@ namespace generator.SourceWriters
 				var (current, hiddenPath) = queue.Dequeue ();
 				foreach (var symbol in current.Interfaces) {
 					var parent = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
-					if (parent is null || !visited.Add ((parent.FullName, hiddenPath)))
+					if (parent is null)
 						continue;
 
 					var parentHiddenPath = hiddenPath || current.RawVisibility != "public";
+					if (!visited.Add ((parent.FullName, parentHiddenPath)))
+						continue;
 					if (parent.IsGeneric && (parent is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments)) {
 						if (parentHiddenPath)
 							hiddenPaths.Add (parent.FullName);

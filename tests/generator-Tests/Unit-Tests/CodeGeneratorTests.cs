@@ -3284,6 +3284,122 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void InterfaceInvokerKeepsGenericAncestorReachedThroughVisiblePathAfterHiddenPath ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <typeParameters><typeParameter name='T' classBound='java.lang.Object' interfaceBounds='' /></typeParameters>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='accept' jni-signature='(Ljava/lang/Object;)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='T' jni-type='Ljava/lang/Object;' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Visible' static='false' visibility='public' jni-signature='Lcom/example/Visible;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				      <implements name='com.example.Visible' name-generic-aware='com.example.Visible' jni-type='Lcom/example/Visible;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='ReversedLeaf' static='false' visibility='public' jni-signature='Lcom/example/ReversedLeaf;'>
+				      <implements name='com.example.Visible' name-generic-aware='com.example.Visible' jni-type='Lcom/example/Visible;' />
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			((InterfaceGen) gens.Single (g => g.Name == "IParent")).MayHaveManagedGenericArguments = true;
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IHidden"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IVisible"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var output = GetGeneratedTypeOutput (gens.Single (g => g.Name == "IReversedLeaf"));
+			var leafInvoker = output.Substring (output.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+			var reversedLeafInvoker = output.Substring (output.IndexOf ("internal partial class IReversedLeafInvoker", StringComparison.Ordinal));
+
+			Assert.Contains ("public void Accept (Java.Lang.Object", leafInvoker);
+			Assert.Contains ("public void Accept (Java.Lang.Object", reversedLeafInvoker);
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassImplementsCharSequenceEnumeratorsInheritedThroughHiddenInterface ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='CharSequence' managedName='ICharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='length' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='charAt' jni-signature='(I)C' return='char' jni-return='C' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='subSequence' jni-signature='(II)Ljava/lang/CharSequence;' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='start' type='int' jni-type='I' />
+				        <parameter name='end' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='java.lang.CharSequence' name-generic-aware='Java.Lang.ICharSequence' jni-type='Ljava/lang/CharSequence;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='length' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='charAt' jni-signature='(I)C' return='char' jni-return='C' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='subSequence' jni-signature='(II)Ljava/lang/CharSequence;' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='start' type='int' jni-type='I' />
+				        <parameter name='end' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "Object"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IHidden"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			builder.Clear ();
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.Contains ("System.Collections.IEnumerable.GetEnumerator", concreteClass);
+			Assert.Contains ("IEnumerator<char> GetEnumerator ()", concreteClass);
+			var source = """
+				#nullable enable
+				using System;
+				using Android.Runtime;
+				using Java.Interop;
+				namespace Java.Lang {
+					public partial interface ICharSequence : System.Collections.Generic.IEnumerable<char> {}
+				}
+				namespace Com.Example {
+				""" + leafOutput + concreteOutput + """
+				delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);
+				delegate ushort _JniMarshal_PPI_s (IntPtr jnienv, IntPtr native__this, int index);
+				delegate IntPtr _JniMarshal_PPII_L (IntPtr jnienv, IntPtr native__this, int start, int end);
+				}
+				""";
+			Compiler.CompileSources ([source], out var hasErrors, out var compilerOutput);
+			Assert.IsFalse (hasErrors, compilerOutput);
+		}
+
+		[TestMethodAttribute]
 		public void BoundClassDoesNotImplementOmittedDefaultInterfaceProperties ()
 		{
 			options.SupportDefaultInterfaceMethods = false;

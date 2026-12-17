@@ -152,6 +152,50 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		[DataRow ("method")]
+		[DataRow ("property")]
+		public void AccountsForJavaFutureWrappersWhenCheckingNestedAsyncBaseNames (string memberKind)
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"WorkerContainer.class", "WorkerContainer$Worker.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			var container = api.Descendants ("class").Single (e => (string) e.Attribute ("name") == "WorkerContainer");
+			container.Elements ("method").Single (e => (string) e.Attribute ("name") == "iWorkerAsync").Remove ();
+			var name = memberKind == "method" ? "iWorker" : "getIWorker";
+			container.Add (XElement.Parse ($"""
+				<method abstract='false' deprecated='not deprecated' final='false' name='{name}' managedName='{(memberKind == "method" ? "IWorker" : "GetIWorker")}' jni-signature='()Ljava/util/concurrent/CompletableFuture;' return='java.util.concurrent.CompletableFuture&lt;java.lang.String&gt;' jni-return='Ljava/util/concurrent/CompletableFuture;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				"""));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), addReferences: JavaFutureTests.AddFutures).Output;
+
+			if (memberKind == "method") {
+				Assert.Contains ("InvokeIWorkerAsync (", output);
+				Assert.Contains ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.WorkerContainer.IWorker", output);
+			} else {
+				Assert.Contains ("IWorkerAsync (", output);
+				Assert.DoesNotContain ("public abstract partial class IWorkerAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.WorkerContainer.IWorker", output);
+			}
+		}
+
+		[TestMethod]
+		public void SkipsAsyncBaseWhenItCollidesWithGeneratedSiblingType ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
+			api.Descendants ("package").Single (e => (string) e.Attribute ("name") == "xat.bytecode.tests").Add (XElement.Parse ("""
+				<interface abstract='true' deprecated='not deprecated' final='false' name='IISuspendSourceAsync' static='false' visibility='public' jni-signature='Lxat/bytecode/tests/IISuspendSourceAsync;'>
+				  <field deprecated='not deprecated' final='true' name='MARKER' jni-signature='I' static='true' transient='false' type='int' value='1' visibility='public' volatile='false' />
+				  <method abstract='false' deprecated='not deprecated' final='true' name='create' jni-signature='()V' return='void' jni-return='V' static='true' synchronized='false' synthetic='false' visibility='public' />
+				</interface>
+				"""));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.Contains ("public abstract class ISuspendSourceAsync", output);
+			Assert.DoesNotContain ("public abstract partial class ISuspendSourceAsync : global::Java.Lang.Object, Xat.Bytecode.Tests.ISuspendSource", output);
+		}
+
+		[TestMethod]
 		public void PreservesMembersFromPublicBasesOfInaccessibleInterfaces ()
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (

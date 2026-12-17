@@ -61,14 +61,17 @@ namespace generator.SourceWriters
 				.All (m => CanAdaptDeclaration (m, owner, opt));
 		}
 
+		static bool HasGeneratedAsyncMethodNameCollision (Method method, Property? property, GenBase owner, string name, CodeGenerationOptions opt) =>
+			((method.Asyncify || KotlinSuspendMethodWrapper.ShouldGenerate (method, owner, opt)) && method.AdjustedName + "Async" == name) ||
+			(JavaFutureMethodWrapper.ShouldGenerate (method, method.DeclaringType, opt, property) && JavaFutureMethodWrapper.GetName (method, property) == name);
+
 		static bool HasContainingTypeNameCollision (GenBase containingType, string name, CodeGenerationOptions opt)
 		{
 			if (containingType.Name == name ||
 					containingType.HasNestedType (name) ||
 					containingType.Fields.Any (f => f.Name == name) ||
-					containingType.Properties.Any (p => p.AdjustedName == name || p.Name == name) ||
-					containingType.Methods.Any (m => m.AdjustedName == name || m.Name == name ||
-						(m.Asyncify || KotlinSuspendMethodWrapper.ShouldGenerate (m, containingType, opt)) && m.AdjustedName + "Async" == name))
+					containingType.Properties.Any (p => p.AdjustedName == name || p.Name == name || HasGeneratedAsyncMethodNameCollision (p.Getter, p, containingType, name, opt)) ||
+					containingType.Methods.Any (m => m.AdjustedName == name || m.Name == name || HasGeneratedAsyncMethodNameCollision (m, null, containingType, name, opt)))
 				return true;
 
 			if (containingType is not ClassGen klass)
@@ -77,8 +80,9 @@ namespace generator.SourceWriters
 			if (klass.IsAbstract && klass.GetAllDerivedInterfaces ().Any (i =>
 					i.Methods.Any (m => !m.IsStatic && !m.IsInterfaceDefaultMethod &&
 						(m.AdjustedName == name ||
-						(m.Asyncify || KotlinSuspendMethodWrapper.ShouldGenerate (m, klass, opt)) && m.AdjustedName + "Async" == name)) ||
-					i.Properties.Any (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod && p.AdjustedName == name)))
+						HasGeneratedAsyncMethodNameCollision (m, null, klass, name, opt))) ||
+					i.Properties.Any (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod &&
+						(p.AdjustedName == name || HasGeneratedAsyncMethodNameCollision (p.Getter, p, klass, name, opt)))))
 				return true;
 
 			return klass.GetKotlinCompanions ().Any (c =>
@@ -86,11 +90,24 @@ namespace generator.SourceWriters
 				c.Companion.Methods.Any (m => ClassGen.IsKotlinCompanionForwardable (m) && (m.AdjustedName == name || m.Name == name)));
 		}
 
+		static bool HasGeneratedSiblingTypeNameCollision (InterfaceGen iface, string name, CodeGenerationOptions opt)
+		{
+			var javaName = string.IsNullOrEmpty (iface.PackageName) ? "I" + name : iface.PackageName + ".I" + name;
+			if (opt.SymbolTable.Lookup (javaName) is not InterfaceGen sibling || sibling.FullName == iface.FullName ||
+					sibling.NoAlternatives || !(sibling.Fields.Any () || sibling.Methods.Any (m => m.IsStatic)))
+				return false;
+
+			var alternativeName = sibling.HasManagedName ? sibling.Name.Substring (1) + "Consts" : sibling.Name.Substring (1);
+			return alternativeName == name;
+		}
+
 		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
 		{
 			if (iface.IsGeneric || iface.IsSealed || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
 				return false;
 			var asyncName = iface.Name + "Async";
+			if (HasGeneratedSiblingTypeNameCollision (iface, asyncName, opt))
+				return false;
 			GenBase container = iface;
 			while (container.DeclaringType is InterfaceGen parentIface && container.Unnest)
 				container = parentIface;

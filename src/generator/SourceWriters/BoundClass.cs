@@ -208,7 +208,24 @@ namespace generator.SourceWriters
 
 		void AddCharSequenceEnumerator (ClassGen klass)
 		{
-			if (klass.Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence")) {
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+
+			bool ImplementsCharSequence (ISymbol symbol)
+			{
+				if (symbol.FullName == "Java.Lang.ICharSequence")
+					return true;
+
+				var gen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as GenBase;
+				if (gen is null || !visited.Add (gen.FullName))
+					return false;
+
+				return gen.Interfaces.Any (ImplementsCharSequence);
+			}
+
+			if (klass.Interfaces.Any (symbol => {
+					var gen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as GenBase;
+					return (gen is null || gen.RawVisibility == "public") && ImplementsCharSequence (symbol);
+				})) {
 				Methods.Add (new CharSequenceEnumeratorMethod ());
 				var genericEnum = new CharSequenceGenericEnumeratorMethod {
 					IsShadow = klass.RequiresNewForMethod ("GetEnumerator", [], opt),
