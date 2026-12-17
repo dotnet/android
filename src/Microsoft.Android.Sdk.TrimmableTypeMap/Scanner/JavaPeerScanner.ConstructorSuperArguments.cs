@@ -21,6 +21,7 @@ public sealed partial class JavaPeerScanner
 		string EmittedJniSignature,
 		string? ReachedBoundJniSignature,
 		IReadOnlyList<TypeRefData> TargetParameterTypes,
+		IReadOnlyList<string>? ThrownNames,
 		bool CanSynthesize);
 	readonly record struct TypeCacheKey (
 		AssemblyIndex Index,
@@ -28,7 +29,7 @@ public sealed partial class JavaPeerScanner
 		StringHandle Namespace,
 		TypeDefinitionHandle DeclaringType);
 	readonly record struct CachedTypeConstructorAnalysis (
-		Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> Synthesized,
+		Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> Synthesized,
 		HashSet<string> DirectlyUsedBaseSignatures,
 		bool HasUnresolvedBaseCall,
 		HashSet<MethodDefinitionHandle> FaithfulConstructors,
@@ -36,7 +37,7 @@ public sealed partial class JavaPeerScanner
 
 	readonly Dictionary<TypeCacheKey, CachedTypeConstructorAnalysis> constructorSuperArgCache = new ();
 
-	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArguments (
+	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> AnalyzeConstructorSuperArguments (
 		TypeDefinition typeDef,
 		AssemblyIndex index,
 		List<BaseCtorInfo> baseRegisteredCtors,
@@ -114,7 +115,7 @@ public sealed partial class JavaPeerScanner
 		var directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
 		var faithfulConstructors = new HashSet<MethodDefinitionHandle> ();
 		var emittedSignatures = new Dictionary<MethodDefinitionHandle, string> ();
-		var results = new Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> ();
+		var results = new Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> ();
 		bool hasUnresolvedBaseCall = false;
 
 		if (baseRegisteredCtors.Count == 0 ||
@@ -291,7 +292,7 @@ public sealed partial class JavaPeerScanner
 			}
 
 			if (HasValidSuperArgumentReferences (superArgs, ownJniParams.Count)) {
-				results [methodHandle] = (ownJniSignature, superArgs);
+				results [methodHandle] = (ownJniSignature, superArgs, matchedBaseCtor.ThrownNames);
 				emittedSignatures [methodHandle] = ownJniSignature;
 			}
 		}
@@ -987,6 +988,7 @@ public sealed partial class JavaPeerScanner
 						registeredSig,
 						registeredSig,
 						SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef),
+						baseCtor.ThrownNames,
 						CanSynthesize: true);
 					return true;
 				}
@@ -1028,6 +1030,10 @@ public sealed partial class JavaPeerScanner
 				visitedTypes,
 				visitedMethods,
 				ref hitActiveCycle);
+			var thrownNames = baseExpInfo?.ThrownNames;
+			if (baseAnalysis.Synthesized.TryGetValue (baseMethodHandle, out var synthesized)) {
+				thrownNames ??= synthesized.ThrownNames;
+			}
 			bool hasEmittedSig = baseAnalysis.EmittedSignatures.TryGetValue (baseMethodHandle, out var emittedSig);
 			bool canSynthesize = isAccessibleBaseCtor &&
 				hasEmittedSig &&
@@ -1036,6 +1042,7 @@ public sealed partial class JavaPeerScanner
 				hasEmittedSig && emittedSig is not null ? emittedSig : "()V",
 				reachedBoundSig,
 				substitutedParams,
+				thrownNames,
 				canSynthesize);
 			return true;
 		}
@@ -1458,12 +1465,19 @@ public sealed partial class JavaPeerScanner
 		return sb.ToString ();
 	}
 
-	static void UpdateSeedConstructorSuperArguments (List<MarshalMethodInfo> methods, string jniSignature, string superArgumentsString)
+	static void UpdateSeedConstructorSuperArguments (
+		List<MarshalMethodInfo> methods,
+		string jniSignature,
+		string superArgumentsString,
+		IReadOnlyList<string>? thrownNames)
 	{
 		for (int i = 0; i < methods.Count; i++) {
 			var existing = methods [i];
 			if (existing.IsConstructor && !existing.IsExport && existing.SuperArgumentsString is null && existing.JniSignature == jniSignature) {
-				methods [i] = existing with { SuperArgumentsString = superArgumentsString };
+				methods [i] = existing with {
+					SuperArgumentsString = superArgumentsString,
+					ThrownNames = thrownNames,
+				};
 				return;
 			}
 		}

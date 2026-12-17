@@ -1712,6 +1712,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 					ManagedMethodName = ".ctor",
 					NativeCallbackName = "n_ctor",
 					IsConstructor = true,
+					ThrownNames = baseCtor.ThrownNames,
 					Annotations = annotationParser.Parse (baseCtor.Method.GetCustomAttributes (), baseCtor.Index),
 				});
 				alreadyRegisteredSignatures.Add (signature);
@@ -1748,7 +1749,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 					if (hasSynthesized &&
 					    !hasUnresolvedBaseCall &&
 					    !directlyUsedBaseSignatures.Contains (synthesized.OwnJniSignature)) {
-						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString);
+						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString, synthesized.ThrownNames);
 					}
 					continue constructors;
 				}
@@ -1768,7 +1769,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 				if (hasSynthesized &&
 				    !hasUnresolvedBaseCall &&
 				    !directlyUsedBaseSignatures.Contains (jniSignature)) {
-					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString);
+					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString, synthesized.ThrownNames);
 				}
 				continue;
 			}
@@ -1781,6 +1782,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 				NativeCallbackName = "n_ctor",
 				IsConstructor = true,
 				SuperArgumentsString = hasSynthesized ? synthesized.SuperArgumentsString : "",
+				ThrownNames = hasSynthesized ? synthesized.ThrownNames : null,
 			});
 			alreadyRegisteredSignatures.Add (jniSignature);
 		}
@@ -2003,7 +2005,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 	}
 
 	/// <summary>
-	/// Walks the base type hierarchy collecting constructors that have [Register] attributes.
+	/// Walks the base type hierarchy collecting constructors with Java registration metadata.
 	/// Stops after the first base type with DoNotGenerateAcw=true.
 	/// Returns them ordered from nearest base to furthest ancestor.
 	/// </summary>
@@ -2021,9 +2023,9 @@ public sealed partial class JavaPeerScanner : IDisposable
 					continue;
 				}
 
-				if (TryGetMethodRegisterInfo (methodDef, baseIndex, out var registerInfo, out _) &&
+				if (TryGetMethodRegisterInfo (methodDef, baseIndex, out var registerInfo, out var exportInfo) &&
 				    registerInfo is not null && registerInfo.Signature is not null) {
-					result.Add (new BaseCtorInfo (methodDef, baseIndex, registerInfo, baseTypeRef));
+					result.Add (new BaseCtorInfo (methodDef, baseIndex, registerInfo, exportInfo?.ThrownNames, baseTypeRef));
 				}
 			}
 
@@ -2112,7 +2114,12 @@ public sealed partial class JavaPeerScanner : IDisposable
 		};
 	}
 
-	readonly record struct BaseCtorInfo (MethodDefinition Method, AssemblyIndex Index, RegisterInfo RegisterInfo, TypeRefData DeclaringType);
+	readonly record struct BaseCtorInfo (
+		MethodDefinition Method,
+		AssemblyIndex Index,
+		RegisterInfo RegisterInfo,
+		IReadOnlyList<string>? ThrownNames,
+		TypeRefData DeclaringType);
 
 	/// <summary>
 	/// Walks the base type hierarchy looking for a method with [Register] that matches

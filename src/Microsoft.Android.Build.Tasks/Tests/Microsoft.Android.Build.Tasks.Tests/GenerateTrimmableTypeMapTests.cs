@@ -1127,6 +1127,9 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.IsTrue (invalidExportDiags.All (d => d.Kind == ConstructorDiagnosticKind.InvalidSuperArgumentsString));
 				Assert.Contains ("super (((com.peerlib.Widget) null));", jcwSources ["SameDisplayNameOverloadPeer.java"]);
 				Assert.Contains ("super (p0, ((java.lang.String) null), 2130903041);", jcwSources ["CallvirtCapturedParamPeer.java"]);
+				Assert.Contains ("public ThrowsDerivedFragment ()\n\t\tthrows java.io.IOException", jcwSources ["ThrowsDerivedFragment.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public ThrowsRewrittenSeedFragment (int p0)\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper (2L);", jcwSources ["ThrowsRewrittenSeedFragment.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public ThrowsSeedDerivedFragment (long p0)\n\t\tthrows java.io.IOException", jcwSources ["ThrowsSeedDerivedFragment.java"].Replace ("\r\n", "\n"));
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1270,6 +1273,7 @@ namespace Xamarin.Android.Build.Tests {
 			exportCtor0.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			exportAttr.Methods.Add (exportCtor0);
 			exportAttr.Properties.Add (new Mono.Cecil.PropertyDefinition ("SuperArgumentsString", Mono.Cecil.PropertyAttributes.None, fwMod.TypeSystem.String));
+			exportAttr.Properties.Add (new Mono.Cecil.PropertyDefinition ("ThrownNames", Mono.Cecil.PropertyAttributes.None, new Mono.Cecil.ArrayType (fwMod.TypeSystem.String)));
 			fwMod.Types.Add (exportAttr);
 
 			Mono.Cecil.MethodDefinition AddRegCtor (Mono.Cecil.TypeDefinition owner, string jniSig, params Mono.Cecil.TypeReference [] paramTypes)
@@ -1433,6 +1437,79 @@ namespace Xamarin.Android.Build.Tests {
 			appFragSelfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, appFragCtor));
 			appFragSelfCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			appFragment.Methods.Add (appFragSelfCtor);
+
+			// A mismatched JNI signature rewrites the inherited int seed and retains the target's throws clause.
+			var throwsSeedBase = AddPeerType ("ThrowsSeedBaseFragment");
+			throwsSeedBase.CustomAttributes.Single ().Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("DoNotGenerateAcw",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.Boolean, true)));
+			var throwsSeedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsSeedCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Boolean));
+			var throwsSeedRegAttr = new Mono.Cecil.CustomAttribute (uRegCtor3);
+			throwsSeedRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, ".ctor"));
+			throwsSeedRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "(I)V"));
+			throwsSeedRegAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, ""));
+			throwsSeedCtor.CustomAttributes.Add (throwsSeedRegAttr);
+			throwsSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_1));
+			throwsSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, uFragCtorInt));
+			throwsSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsSeedBase.Methods.Add (throwsSeedCtor);
+
+			var throwsBaseFragment = new Mono.Cecil.TypeDefinition ("Example", "ThrowsBaseFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsSeedBase);
+			var throwsBaseAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsBaseAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsBaseFragment"));
+			throwsBaseFragment.CustomAttributes.Add (throwsBaseAttr);
+			var throwsBaseCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsBaseCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int64));
+			var throwsAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			throwsAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "0")));
+			throwsAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("ThrownNames",
+				new Mono.Cecil.CustomAttributeArgument (new Mono.Cecil.ArrayType (uMod.TypeSystem.String), new Mono.Cecil.CustomAttributeArgument [] {
+					new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "java/io/IOException"),
+				})));
+			throwsBaseCtor.CustomAttributes.Add (throwsAttr);
+			throwsBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I4_0));
+			throwsBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, throwsSeedCtor));
+			throwsBaseCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsBaseFragment.Methods.Add (throwsBaseCtor);
+			uMod.Types.Add (throwsBaseFragment);
+
+			var throwsDerivedFragment = new Mono.Cecil.TypeDefinition ("Example", "ThrowsDerivedFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsBaseFragment);
+			var throwsDerivedAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsDerivedAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsDerivedFragment"));
+			throwsDerivedFragment.CustomAttributes.Add (throwsDerivedAttr);
+			var throwsDerivedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsDerivedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsDerivedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I8, 1L));
+			throwsDerivedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, throwsBaseCtor));
+			throwsDerivedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsDerivedFragment.Methods.Add (throwsDerivedCtor);
+			uMod.Types.Add (throwsDerivedFragment);
+
+			var throwsRewrittenSeed = new Mono.Cecil.TypeDefinition ("Example", "ThrowsRewrittenSeedFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsBaseFragment);
+			var throwsRewrittenSeedAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsRewrittenSeedAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsRewrittenSeedFragment"));
+			throwsRewrittenSeed.CustomAttributes.Add (throwsRewrittenSeedAttr);
+			var throwsRewrittenSeedCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
+			throwsRewrittenSeedCtor.Parameters.Add (new Mono.Cecil.ParameterDefinition (uMod.TypeSystem.Int32));
+			throwsRewrittenSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+			throwsRewrittenSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldc_I8, 2L));
+			throwsRewrittenSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, throwsBaseCtor));
+			throwsRewrittenSeedCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+			throwsRewrittenSeed.Methods.Add (throwsRewrittenSeedCtor);
+			uMod.Types.Add (throwsRewrittenSeed);
+
+			var throwsSeedDerived = new Mono.Cecil.TypeDefinition ("Example", "ThrowsSeedDerivedFragment",
+				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, throwsBaseFragment);
+			var throwsSeedAttr = new Mono.Cecil.CustomAttribute (uRegCtor1);
+			throwsSeedAttr.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "com/example/ThrowsSeedDerivedFragment"));
+			throwsSeedDerived.CustomAttributes.Add (throwsSeedAttr);
+			uMod.Types.Add (throwsSeedDerived);
 
 			var libFragCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
 			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
