@@ -253,11 +253,20 @@ namespace Android.Graphics
 			ColorObject.ColorToHSV (color, hsv);
 		}
 
+		/// <summary>Creates an opaque color from hue, saturation, and value components.</summary>
+		/// <param name="hsv">An array containing hue in degrees (0 inclusive to 360 exclusive), saturation (0 to 1), and value (0 to 1), in that order.</param>
+		/// <returns>The converted color with an alpha component of 255.</returns>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#HSVToColor(float[])">Android HSVToColor documentation</seealso>
 		public static Color HSVToColor (float[] hsv)
 		{
 			return new Color (ColorObject.HSVToColor (hsv));
 		}
 
+		/// <summary>Creates a color from an alpha component and hue, saturation, and value components.</summary>
+		/// <param name="alpha">The opacity, from 0 (fully transparent) to 255 (fully opaque).</param>
+		/// <param name="hsv">An array containing hue in degrees (0 inclusive to 360 exclusive), saturation (0 to 1), and value (0 to 1), in that order.</param>
+		/// <returns>The converted color with the specified alpha component.</returns>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#HSVToColor(int,%20float[])">Android HSVToColor documentation</seealso>
 		public static Color HSVToColor (int alpha, float[] hsv)
 		{
 			return new Color (ColorObject.HSVToColor (alpha, hsv));
