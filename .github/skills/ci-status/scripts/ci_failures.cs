@@ -27,11 +27,12 @@ const int MaxEvidenceLength = 500;
 const int UnknownAttempt = 0;
 const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
 const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
-const string GradleDownloadContext = @"\b(?:services|downloads|plugins)\.gradle\.org\b|/distributions/gradle-[^/\s]+\.zip\b|\borg\.gradle\.wrapper\.|/maven(?:2|/v1)(?:/|\b)|\bcould not resolve all (?:files|artifacts|dependencies) for configuration\b";
+const string DownloadUrl = @"https?://(?:(?:services|downloads|plugins)\.gradle\.org\b|[^\s'""<>]+/(?:distributions/gradle-[^/\s'""<>]+\.zip\b|maven(?:2|/v1)\b))";
 const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
 const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
 const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
+var gradleDownloadFailure = new Classification ("transient-infrastructure", 0.90, "Gradle could not fetch its distribution or a Maven dependency because of a transport or server failure.");
 
 string? buildId = null;
 string? pr = null;
@@ -159,14 +160,12 @@ void AnalyzeTimelineFailures ()
 void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray records, bool isCurrent, bool surfacedByGate)
 {
 	var messages = IssueMessages (record);
+	var download = messages.Select (FindGradleDownloadFailure).FirstOrDefault (failure => failure is not null);
 	if (type == "Task" && NeedsTaskLog (messages)) {
 		var (available, logText) = TaskLog (record);
 		if (available) {
-			var logMessages = SignificantLogLines (logText);
-			if (ClassifyGradleDownload (logText) is not null)
-				logMessages.AddRange (DownloadEvidence (Lines (logText)));
-			foreach (var line in logMessages)
-				messages.Add (line);
+			download ??= FindGradleDownloadFailure (logText);
+			messages.AddRange (SignificantLogLines (logText));
 		}
 	}
 	messages = DistinctMeaningful (messages);
@@ -178,13 +177,15 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 			return;
 		messages.Add ("No timeline issue or readable task log identified the root cause.");
 	}
-	var classification = ClassifyRoot (messages, prFiles);
+	var classification = ClassifyRoot (messages, prFiles, download is not null);
 	var taskName = type == "Task" ? Str (record ["name"]) : "";
 	var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
 	var fingerprint = RootFingerprint (messages, taskName, jobName);
 	var terms = SearchTerms (messages, taskName, jobName);
 	var retryable = IsRetryable (classification.Category, classification.Confidence);
-	var evidence = CompactEvidence (messages, classification);
+	var evidence = classification == gradleDownloadFailure && download is { } failure
+		? DownloadEvidence (failure)
+		: CompactEvidence (messages, classification);
 	if (surfacedByGate)
 		evidence.Insert (0, $"This task ended with issues ({Str (record ["result"])}); 'fail if any issues occurred' failed the job.");
 
@@ -229,10 +230,8 @@ bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records
 	var (logAvailable, logText) = TaskLog (task);
 	if (!logAvailable)
 		return false;
-	var logMessages = SignificantLogLines (logText);
-	if (ClassifyGradleDownload (logText) is not null)
-		logMessages.AddRange (DownloadEvidence (Lines (logText)));
-	if (logMessages.Any (message => !IsGenericRunnerMessage (message)))
+	if (FindGradleDownloadFailure (logText) is not null ||
+			SignificantLogLines (logText).Any (message => !IsGenericRunnerMessage (message)))
 		return false;
 
 	var stageRef = Str (stage ["refName"]);
@@ -389,10 +388,10 @@ void AnalyzeFailedTests ()
 			.Distinct ()
 			.Count () > 1);
 		var xref = FindXref (testName, prFiles);
-		var downloadFailure = ClassifyGradleDownload (errorDetails);
-		var classification = downloadFailure ?? (storage.Length == 0 || errorSignature.Length == 0
+		var download = FindGradleDownloadFailure (errorDetails);
+		var classification = download is not null ? gradleDownloadFailure : storage.Length == 0 || errorSignature.Length == 0
 			? new Classification ("unknown", 0.45, "The test assembly or root error is unavailable; retry evidence cannot be matched reliably.")
-			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable));
+			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable);
 		var evidence = new List<string> ();
 		if (retryPassed)
 			evidence.Add ("The same test changed from Failed to Passed on retry.");
@@ -410,8 +409,8 @@ void AnalyzeFailedTests ()
 			evidence.Add ($"PR file overlap: {string.Join (", ", xref.Take (5))}");
 		if (!prDiffAvailable)
 			evidence.Add ("PR diff was unavailable.");
-		if (downloadFailure is not null)
-			evidence.AddRange (DownloadEvidence (Lines (errorDetails)));
+		if (download is { } failure)
+			evidence.AddRange (DownloadEvidence (failure));
 		if (fullError.Length > 0)
 			evidence.Add (Trunc (Regex.Replace (fullError, @"\s+", " "), MaxEvidenceLength));
 		else
@@ -715,7 +714,7 @@ StageInfo UnknownStage ()
 		Attempt = UnknownAttempt,
 	};
 
-Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
+Classification ClassifyRoot (List<string> messages, List<string> changedFiles, bool gradleDownloadFailed)
 {
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
@@ -735,8 +734,8 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 		return new Classification ("transient-infrastructure", 0.96, "The hosted agent exhausted local disk space.");
 	if (Regex.IsMatch (lower, @"device offline|adb.+broken pipe|can't find service: package|cannot connect to daemon"))
 		return new Classification ("transient-infrastructure", 0.90, "The emulator/ADB transport failed without product assertion evidence.");
-	if (ClassifyGradleDownload (text) is Classification downloadFailure)
-		return downloadFailure;
+	if (gradleDownloadFailed)
+		return gradleDownloadFailure;
 	if (Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)"))
 		return new Classification ("transient-infrastructure", 0.90, "An external service or network path returned a transient transport/server failure.");
 	if (lower.Contains ("nu1301") && Regex.IsMatch (lower, @"service index|timed out|timeout|429|5\d\d"))
@@ -749,28 +748,44 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 	return new Classification ("unknown", 0.45, "The available task/job message is generic or lacks corroborating root-cause evidence.");
 }
 
-Classification? ClassifyGradleDownload (string text)
-	=> Regex.IsMatch (text, GradleDownloadContext, RegexOptions.IgnoreCase) &&
-		Regex.IsMatch (text, DownloadTransportError, RegexOptions.IgnoreCase)
-		? new Classification ("transient-infrastructure", 0.90, "Gradle could not fetch its distribution or a Maven dependency because of a transport or server failure.")
-		: null;
+(string request, string transport)? FindGradleDownloadFailure (string text)
+{
+	string? request = null;
+	int requestIndent = 0;
+	foreach (var rawLine in text.Split ('\n')) {
+		var line = Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").TrimEnd ();
+		var content = line.TrimStart ();
+		var indent = line.Length - content.Length;
+		var url = Regex.Match (content, DownloadUrl, RegexOptions.IgnoreCase);
+		if (url.Success && Regex.IsMatch (content [..url.Index], @"\b(?:could not (?:get(?: resource)?|head|download)|downloading(?: from)?|xa4236)\b", RegexOptions.IgnoreCase)) {
+			if (Regex.IsMatch (content [(url.Index + url.Length)..], DownloadTransportError, RegexOptions.IgnoreCase))
+				return (content, content);
+			// Gradle prints causes as more deeply indented '>' lines below a failed request.
+			request = Regex.IsMatch (content [..url.Index], @"^\s*>\s*could not\b", RegexOptions.IgnoreCase) ? content : null;
+			requestIndent = indent;
+		} else if (request is not null && indent > requestIndent && content.StartsWith ('>')) {
+			if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+				return (request, content);
+		} else {
+			request = null;
+		}
+	}
+	return null;
+}
 
 string TestErrorSignature (JsonNode result)
 {
 	var error = Str (result ["errorMessage"]);
 	var signature = NormalizeVolatile (FirstLine (error));
-	var details = error + "\n" + Str (result ["stackTrace"]);
-	if (ClassifyGradleDownload (details) is null)
-		return signature;
-	var transport = Lines (details).FirstOrDefault (line => Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase)) ?? "";
-	return $"{signature} [Gradle download transport failure: {NormalizeVolatile (transport)}]";
+	return FindGradleDownloadFailure (error + "\n" + Str (result ["stackTrace"])) is { } failure
+		? $"{signature} [Gradle download transport failure: {NormalizeVolatile (failure.transport)}]"
+		: signature;
 }
 
-IEnumerable<string> DownloadEvidence (IEnumerable<string> lines)
-	=> lines.Where (line => Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase)).Take (1)
-		.Concat (lines.Where (line => Regex.IsMatch (line, GradleDownloadContext, RegexOptions.IgnoreCase)).Take (1))
-		.Select (line => Trunc (line.Trim (), MaxEvidenceLength))
-		.Distinct (StringComparer.Ordinal);
+List<string> DownloadEvidence ((string request, string transport) failure)
+	=> failure.request == failure.transport
+		? [Trunc (failure.request, MaxEvidenceLength)]
+		: [Trunc (failure.request, MaxEvidenceLength), Trunc (failure.transport, MaxEvidenceLength)];
 
 Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterRetry, bool changedFileOverlap, bool diffAvailable)
 {
@@ -1038,8 +1053,6 @@ List<string> CompactEvidence (List<string> messages, Classification classificati
 	}
 	if (classification.Category == "timeout-or-crash")
 		return [Trunc (FirstRootLine (messages), 500)];
-	if (classification.Category == "transient-infrastructure" && classification == ClassifyGradleDownload (text))
-		return DownloadEvidence (messages.SelectMany (Lines)).ToList ();
 	return messages.Select (message => Trunc (FirstLine (message), 500)).Distinct (StringComparer.Ordinal).Take (4).ToList ();
 }
 

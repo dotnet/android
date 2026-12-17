@@ -64,7 +64,7 @@ Strong infrastructure signatures include:
 - `We stopped hearing from agent`, remote-provider cancellation/deprovisioning, or process-startup failure before repo code runs.
 - Hosted-agent disk exhaustion, checkout/submodule transport failure, or task download/upload failure.
 - `adb: device offline`, broken pipe, emulator service unavailability, or other transport failure without a product assertion.
-- A Gradle distribution download or Gradle/Maven dependency request accompanied by a concrete transport or server error, such as `No route to host`, `Read timed out`, or HTTP `429`/`5xx`. A generic dependency-resolution error, HTTP `401`/`403`/`404`, missing Android SDK platform, or `zip END header not found` alone does not establish a transient download failure.
+- A failed Gradle distribution download or Gradle/Maven dependency request with a transport or server error in that same request, such as `No route to host`, `Read timed out`, or HTTP `429`/`5xx`. A generic dependency-resolution error, HTTP `401`/`403`/`404`, missing Android SDK platform, or `zip END header not found` alone does not establish a transient download failure.
 
 Generic network failures inside a test that intentionally exercises networking are not automatically infrastructure; use the test semantics and tracker history.
 
