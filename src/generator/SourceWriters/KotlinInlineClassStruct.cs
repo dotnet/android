@@ -144,7 +144,8 @@ namespace generator.SourceWriters
 						propertyAccessors.Add (setter);
 				}
 			}
-			members.RemoveAll (m => m.IsKotlinDeprecatedAlias && m.Parameters.Count == 1 && propertyNames.Contains (m.AdjustedName));
+			members.RemoveAll (m => m.IsKotlinDeprecatedAlias && propertyNames.Contains (m.AdjustedName) &&
+				(m.Parameters.Count == 1 || propertyNames.Contains ("Invoke" + m.AdjustedName)));
 			var renamedAliases = new HashSet<Method> (members.Where (m => m.IsKotlinDeprecatedAlias && propertyNames.Contains (m.AdjustedName)));
 			var aliases = members.Where (m => m.IsKotlinDeprecatedAlias).ToList ();
 			foreach (var alias in aliases) {

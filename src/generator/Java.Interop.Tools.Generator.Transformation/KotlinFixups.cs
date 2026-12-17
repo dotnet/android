@@ -199,7 +199,8 @@ namespace Java.Interop.Tools.Generator.Transformation
 		{
 			var signatures = new List<(string, string, string, string [])> ();
 			var explicitInterface = method.ExplicitInterface;
-			if (string.IsNullOrEmpty (explicitInterface) && gen is InterfaceGen && opt.SupportDefaultInterfaceMethods && method.OverriddenInterfaceMethod is Method overridden) {
+			if (string.IsNullOrEmpty (explicitInterface) && gen is InterfaceGen && opt.SupportDefaultInterfaceMethods &&
+					method.IsInterfaceDefaultMethod && method.OverriddenInterfaceMethod is Method overridden) {
 				while (overridden.OverriddenInterfaceMethod is Method parent)
 					overridden = parent;
 				explicitInterface = overridden.DeclaringType.FullName;

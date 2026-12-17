@@ -213,6 +213,36 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DeprecatedInlineAliasDoesNotConflictWithRenamedProperty ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getInvokeCount-impl' managedName='GetInvokeCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_count-impl' managedName='Count' jni-signature='(II)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.Contains ("public int InvokeCount {", output);
+			Assert.DoesNotContain ("-deprecated_count-impl", output);
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedInlineAliasUsesAdjustedCharSequenceName ()
 		{
 			var output = GenerateCSharp ("""

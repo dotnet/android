@@ -443,6 +443,35 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DeprecatedAliasDoesNotCollideWithAbstractRedeclarationOfDefaultMethod ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				  <package name='java.lang'>
+				    <class name='Object' visibility='public' deprecated='not deprecated' />
+				    <class name='String' extends='java.lang.Object' visibility='public' final='true' deprecated='not deprecated' />
+				    <interface name='CharSequence' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='length' return='int' visibility='public' abstract='true' deprecated='not deprecated' />
+				    </interface>
+				  </package>
+				  <package name='com.example'>
+				    <interface name='Root' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='title' return='java.lang.CharSequence' visibility='public' abstract='false' static='false' final='false' deprecated='not deprecated' />
+				    </interface>
+				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Root' name-generic-aware='com.example.Root' jni-type='Lcom/example/Root;' />
+				      <method name='title' return='java.lang.CharSequence' visibility='public' abstract='true' static='false' final='false' deprecated='not deprecated' />
+				      <method name='-deprecated_title' managedName='TitleFormatted' return='java.lang.String' visibility='public' abstract='true' static='false' final='false' deprecated='Use title' kotlin-deprecated-level='ERROR' />
+				    </interface>
+				  </package>
+				</api>
+				""", defaultInterfaceMethods: true).Output;
+
+			Assert.Contains ("TitleFormatted ()", output);
+			Assert.DoesNotContain ("-deprecated_title", output);
+		}
+
+		[TestMethodAttribute]
 		public void DeprecatedAndOptInAnnotations ()
 		{
 			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
