@@ -542,7 +542,7 @@ namespace MonoDroid.Generation
 			}
 
 			foreach (var m in Methods) {
-				if (m.Name == Name || ContainsProperty (m.Name, true) || HasNestedType (m.Name))
+				if (IsGeneratable && (m.Name == Name || ContainsProperty (m.Name, true) || HasNestedType (m.Name)))
 					m.Name = "Invoke" + m.Name;
 				if ((m.Name == "ToString" && m.Parameters.Count == 0) || (BaseGen != null && BaseGen.ContainsMethod (m, false, false)))
 					m.IsOverride = true;

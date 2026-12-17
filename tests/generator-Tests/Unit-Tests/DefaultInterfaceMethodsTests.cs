@@ -21,6 +21,47 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void ReferencedInterfaceManagedNamesAreNotRenamed ()
+		{
+			Compiler.CompileSources (["""
+				namespace Java.Util {
+					[Android.Runtime.Register ("java/util/SequencedCollection")]
+					public interface ISequencedCollection {
+						[Android.Runtime.Register ("getFirst", "()I", "GetGetFirstHandler")]
+						int GetFirst ();
+					}
+
+					[Android.Runtime.Register ("java/util/SortedSet")]
+					public interface ISortedSet : ISequencedCollection {
+						[Android.Runtime.Register ("first", "()I", "GetFirstHandler")]
+						int First ();
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Java.Util.ISequencedCollection"), options));
+			var sortedSet = CecilApiImporter.CreateInterface (module.GetType ("Java.Util.ISortedSet"), options);
+			options.SymbolTable.AddType (sortedSet);
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='MySortedSet' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='java.util.SortedSet' name-generic-aware='java.util.SortedSet' />
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var source = GetGeneratedTypeOutput (gens.Single (gen => gen.Name == "IMySortedSet"));
+			Assert.AreEqual ("First", sortedSet.Methods.Single (method => method.JavaName == "first").Name);
+			Assert.Contains ("public int First ()", source);
+		}
+
+		[TestMethodAttribute]
 		public void WriteInterfaceDefaultMethod ()
 		{
 			// Create an interface with a default method
