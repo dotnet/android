@@ -1798,6 +1798,15 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XAGRDL1004", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle dependency resolution is supported only when building Android applications. Disable &apos;_AndroidGradleResolveDependencies&apos; for this library project..
+        /// </summary>
+        public static string XAGRDL1005 {
+            get {
+                return ResourceManager.GetString("XAGRDL1005", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Adding reference to Gradle output: &apos;{0}&apos;. The &apos;%(CreateAndroidLibrary)&apos; metadata can be set to &apos;false&apos; to opt out of this behavior..

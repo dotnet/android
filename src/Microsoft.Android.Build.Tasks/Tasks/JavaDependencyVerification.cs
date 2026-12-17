@@ -119,7 +119,7 @@ public class JavaDependencyVerification : AndroidTask
 
 class DependencyResolver
 {
-	readonly Dictionary<string, List<ArtifactProvider>> artifacts = new (StringComparer.Ordinal);
+	readonly Dictionary<string, List<Artifact>> artifacts = new (StringComparer.Ordinal);
 	readonly NuGetPackageVersionFinder? finder;
 	readonly bool hasActiveTarget;
 	readonly TaskLoggingHelper log;
@@ -161,7 +161,7 @@ class DependencyResolver
 			if (MavenExtensions.TryParseArtifacts (task.GetJavaArtifactSpecs (), log, out var parsed)) {
 				foreach (var art in parsed) {
 					log.LogMessage ("Found Java dependency '{0}:{1}' version '{2}' from AndroidLibrary '{3}'", art.GroupId, art.Id, art.Version, task.ItemSpec);
-					AddArtifact (art, string.Equals (task.GetMetadata ("Bind"), "true", StringComparison.OrdinalIgnoreCase));
+					AddArtifact (art);
 				}
 			}
 		}
@@ -236,15 +236,12 @@ class DependencyResolver
 	}
 
 	void AddArtifact (Artifact artifact)
-		=> AddArtifact (artifact, true);
-
-	void AddArtifact (Artifact artifact, bool isManagedBinding)
 	{
 		string identity = ResolveAndroidGradleOutputs.GetArtifactIdentity (artifact);
 		if (!artifacts.TryGetValue (identity, out var providers)) {
 			artifacts.Add (identity, providers = []);
 		}
-		providers.Add (new (artifact, isManagedBinding));
+		providers.Add (artifact);
 	}
 
 	public void AddGradleDependencies (ITaskItem []? tasks)
@@ -252,7 +249,7 @@ class DependencyResolver
 		foreach (var item in tasks.OrEmpty ()) {
 			string coordinate = item.GetMetadata ("_AndroidGradleDependencyArtifact");
 			if (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact)) {
-				AddArtifact (artifact, isManagedBinding: false);
+				AddArtifact (artifact);
 			} else {
 				log.LogCodedError ("XA4249", Properties.Resources.XA4249, coordinate);
 			}
@@ -263,25 +260,20 @@ class DependencyResolver
 	{
 		string identity = ResolveAndroidGradleOutputs.GetArtifactIdentity (dependency.ArtifactString, dependency.Classifier);
 		if (!dependency.Version.HasValue ())
-			return HasProvider (identity) || HasManagedBinding (dependency.ArtifactString);
+			return HasProvider (identity);
 
 		var dep_versions = MavenVersionRange.Parse (dependency.Version);
 
-		return Matches (identity) ||
-			(identity != dependency.ArtifactString && MatchesManagedBinding (dependency.ArtifactString));
+		return Matches (identity);
 
-		bool Matches (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (provider => MatchesVersion (provider.Artifact));
-		bool MatchesManagedBinding (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (provider => provider.IsManagedBinding && MatchesVersion (provider.Artifact));
+		bool Matches (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (MatchesVersion);
 		bool HasProvider (string key) => artifacts.TryGetValue (key, out var providers) && providers.Count != 0;
-		bool HasManagedBinding (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (provider => provider.IsManagedBinding);
 		bool MatchesVersion (Artifact artifact)
 		{
 			var version = MavenVersion.Parse (artifact.Version);
 			return dep_versions.Any (range => range.ContainsVersion (version));
 		}
 	}
-
-	record ArtifactProvider (Artifact Artifact, bool IsManagedBinding);
 }
 
 class MSBuildLoggingPomResolver : IProjectResolver

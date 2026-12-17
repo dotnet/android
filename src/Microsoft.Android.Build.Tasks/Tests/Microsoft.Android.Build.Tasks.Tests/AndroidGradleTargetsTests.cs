@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -362,6 +363,26 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	public void GradleBindsExistingNuGetJavaPayloadWithoutManagedBinding ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string existingJar = Path.Combine (directory, "existing.jar");
+		File.WriteAllBytes (existingJar, []);
+		var existing = new TaskItem (existingJar);
+		existing.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+		existing.SetMetadata ("NuGetPackageId", "Example.JavaOnly");
+		existing.SetMetadata ("Bind", "false");
+		task.ExistingAndroidLibraries = [existing];
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreEqual ("true", library.GetMetadata ("Bind"));
+		Assert.AreEqual ("Existing", library.GetMetadata ("_AndroidGradleDependency"));
+		Assert.AreEqual (existing, (task.ReplacedAndroidLibraries ?? []).Single ());
+	}
+
+	[TestMethod]
 	public void GradleBindingWarningNamesTheActualBindingProvider ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);
@@ -499,6 +520,24 @@ public class AndroidGradleTargetsTests : BaseTest
 		Assert.AreSequenceEqual (new byte [] { 2 }, File.ReadAllBytes (occupiedAlias));
 		Assert.IsTrue (task.RunTask ());
 		Assert.AreEqual (disambiguated, (task.AndroidLibraries ?? []).Single ().ItemSpec, "An occupied alias must not change its suffix on a no-op rebuild.");
+	}
+
+	[TestMethod]
+	public void GradleJarNameCollisionWithAarJarIsDisambiguated ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string aarPath = Path.Combine (directory, "dependency.aar");
+		using (var archive = ZipFile.Open (aarPath, ZipArchiveMode.Create)) {
+			using var stream = archive.CreateEntry ("libs/dependency.jar").Open ();
+			stream.WriteByte (1);
+		}
+		task.ExistingAndroidLibraries = [new TaskItem (aarPath)];
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreNotEqual ("dependency.jar", Path.GetFileName (library.ItemSpec));
+		Assert.AreEqual ("example:dependency:1.0", library.GetMetadata ("JavaArtifact"));
 	}
 
 	[TestMethod]

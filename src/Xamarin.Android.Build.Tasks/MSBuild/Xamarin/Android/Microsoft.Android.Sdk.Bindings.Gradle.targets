@@ -94,6 +94,8 @@ in the project directory is an AndroidGradleProject by default.
       <_AndroidGradleDependencyManifest Include="%(AndroidGradleProject.OutputPath)net-android-gradle.dependencies.json"
           Condition=" '%(AndroidGradleProject._AndroidGradleResolveDependencies)' == 'true' " />
     </ItemGroup>
+    <AndroidError Code="XAGRDL1005" ResourceName="XAGRDL1005"
+        Condition=" '$(AndroidApplication)' != 'true' And '@(AndroidGradleProject->WithMetadataValue('_AndroidGradleResolveDependencies', 'true')->Count())' != '0' " />
   </Target>
 
   <Target Name="_AndroidPrepareGradleProjects"

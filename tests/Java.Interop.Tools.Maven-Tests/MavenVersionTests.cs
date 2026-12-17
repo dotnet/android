@@ -119,6 +119,23 @@ public class MavenVersionTests
 	}
 
 	[TestMethod]
+	public void ImplicitHyphenQualifierMatchesExplicitHyphen ()
+	{
+		Assert.AreEqual (0, MavenVersion.Parse ("1.0alpha1").CompareTo (MavenVersion.Parse ("1.0-a1")));
+		Assert.AreEqual (0, MavenVersion.Parse ("1.0beta2").CompareTo (MavenVersion.Parse ("1.0-b2")));
+		Assert.IsLessThan (0, MavenVersion.Parse ("1.0.rc2").CompareTo (MavenVersion.Parse ("1.0-rc2")));
+	}
+
+	[TestMethod]
+	public void TrailingZerosBeforeHyphenNumberAreIgnored ()
+	{
+		var earlier = MavenVersion.Parse ("1.0.0-1");
+		var later = MavenVersion.Parse ("1.0-2");
+
+		Assert.IsLessThan (0, earlier.CompareTo (later));
+	}
+
+	[TestMethod]
 	public void DotNumericComponentsPrecedeHyphenNumericComponents ()
 	{
 		var dot = MavenVersion.Parse ("1.0.1");
@@ -150,7 +167,7 @@ public class MavenVersionTests
 			"1.0-rc1", "1.0-snapshot", "1.0-sp", "1.0-custom",
 			"1.0-1", "1.0-2", "1.0.1", "1.0.2", "2",
 			"4.1.99.Final", "4.1.100", "4.1.118.Final", "4.1.118.Final1",
-			"1.0+1"
+			"1.0+1", "1.0alpha1", "1.0-a1", "1.0.0-1"
 		];
 		var parsed = versions.Select (MavenVersion.Parse).ToArray ();
 		for (int i = 0; i < parsed.Length; i++) {

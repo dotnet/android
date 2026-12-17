@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using Java.Interop.Tools.Maven.Models;
@@ -127,9 +128,17 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		foreach (var item in (ExistingAndroidLibraries ?? []).Concat (libraries)) {
 			paths.TryAdd (CanonicalPath (item.ItemSpec), item);
 		}
-		var jarNames = new HashSet<string> ((ExistingAndroidLibraries ?? []).Concat (libraries)
+		var existingLibraries = (ExistingAndroidLibraries ?? []).Concat (libraries).ToArray ();
+		var jarNames = new HashSet<string> (existingLibraries
 			.Where (item => string.Equals (Path.GetExtension (item.ItemSpec), ".jar", StringComparison.OrdinalIgnoreCase))
 			.Select (item => Path.GetFileName (item.ItemSpec)), StringComparer.OrdinalIgnoreCase);
+		foreach (string aar in existingLibraries.Select (item => item.ItemSpec)
+				.Concat (dependencies.Select (dependency => dependency.Path))
+				.Where (path => string.Equals (Path.GetExtension (path), ".aar", StringComparison.OrdinalIgnoreCase))) {
+			foreach (string name in GetAarJarNames (aar)) {
+				jarNames.Add (name);
+			}
+		}
 		var sourceJarNames = new HashSet<string> (dependencies
 			.Where (dependency => string.Equals (Path.GetExtension (dependency.Path), ".jar", StringComparison.OrdinalIgnoreCase))
 			.Select (dependency => Path.GetFileName (dependency.Path)), StringComparer.OrdinalIgnoreCase);
@@ -159,9 +168,6 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				if (dependency.Bind && bindingProvider is not null) {
 					Log.LogCodedWarning ("XAGRDL1004", Properties.Resources.XAGRDL1004, artifact.VersionedArtifactString, bindingProvider.Name, bindingProvider.Artifact.Version);
 				}
-				if (payloadProvider is { Library: null, HasPayload: true }) {
-					continue;
-				}
 				if (payloadProvider?.Library is ITaskItem library) {
 					existing = library;
 					artifact = payloadProvider.Artifact;
@@ -171,9 +177,6 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				paths.TryGetValue (path, out existing);
 			}
 			if (existing is not null) {
-				if (existing.GetMetadata ("NuGetPackageId").Length != 0) {
-					continue;
-				}
 				if (!replacements.TryGetValue (existing, out var replacement)) {
 					replacement = new TaskItem (existing);
 					replacements.Add (existing, replacement);
@@ -213,6 +216,20 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 			paths.Add (path, item);
 			libraries.Add (item);
+		}
+	}
+
+	IEnumerable<string> GetAarJarNames (string aar)
+	{
+		string absoluteAar = TaskEnvironment.GetAbsolutePath (aar);
+		if (!File.Exists (absoluteAar)) {
+			yield break;
+		}
+		using var archive = ZipFile.OpenRead (absoluteAar);
+		foreach (var entry in archive.Entries) {
+			if (entry.FullName.EndsWith (".jar", StringComparison.OrdinalIgnoreCase)) {
+				yield return Path.GetFileName (entry.FullName);
+			}
 		}
 	}
 
@@ -272,10 +289,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 
 		static ExistingArtifact Select (ExistingArtifact candidate, ExistingArtifact? previous)
 		{
-			if (previous is null)
-				return candidate;
-			int comparison = CompareVersions (candidate.Artifact, previous.Artifact);
-			return comparison > 0 || (comparison == 0 && candidate.HasBinding && !previous.HasBinding) ? candidate : previous;
+			return previous is null || CompareVersions (candidate.Artifact, previous.Artifact) > 0 ? candidate : previous;
 		}
 
 		ITaskItem CreateVerificationItem (Artifact artifact)

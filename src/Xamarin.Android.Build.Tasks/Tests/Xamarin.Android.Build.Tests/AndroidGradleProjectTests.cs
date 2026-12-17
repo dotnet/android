@@ -188,6 +188,29 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void GradleDependencyResolutionIsRejectedForLibraryProjects ()
+		{
+			var proj = new XamarinAndroidLibraryProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => "",
+					},
+				},
+			};
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var builder = CreateApkBuilder ();
+
+			try {
+				builder.Build (proj);
+				Assert.Fail ("Expected a library project with Gradle dependency resolution enabled to fail.");
+			} catch (FailedBuildException) {
+			}
+			Assert.IsTrue (builder.LastBuildOutput.ContainsText ("error XAGRDL1005"),
+				"Gradle Java dependencies cannot be packaged transitively from a library project.");
+		}
+
+		[TestMethod]
 		public void ConsumeGradleDependencies ()
 		{
 			string repository = Path.Combine (GradleTestProjectDir, "repo");

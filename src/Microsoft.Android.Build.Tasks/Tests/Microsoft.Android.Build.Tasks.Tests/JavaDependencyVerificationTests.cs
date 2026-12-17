@@ -482,6 +482,26 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow ("1.0")]
+	[DataRow (null)]
+	public void UnclassifiedManagedBindingDoesNotSatisfyClassifiedPomDependency (string? version)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", version, "extra")
+			.BuildTemporary ();
+		var binding = CreateAndroidLibraryTaskItem ("Example.Binding", null, "example:dependency:1.0");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			ProjectReferences = [binding],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
 	public void GetJavaArtifactSpecsPreservesTwoPartCoordinateWithoutVersion ()
 	{
 		var item = new TaskItem ("dependency.jar");

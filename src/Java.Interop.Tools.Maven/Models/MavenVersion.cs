@@ -115,7 +115,8 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 			} else {
 				bool followedByDigit = end < version.Length && (version [end] >= '0' && version [end] <= '9' ||
 					version [end] == '-' && end + 1 < version.Length && version [end + 1] >= '0' && version [end + 1] <= '9');
-				result.Add (new VersionToken (0, NormalizeQualifierName (value, followedByDigit), false, hyphen));
+				bool hyphenQualifier = hyphen || i > 0 && version [i - 1] >= '0' && version [i - 1] <= '9';
+				result.Add (new VersionToken (0, NormalizeQualifierName (value, followedByDigit), false, hyphenQualifier));
 			}
 			hyphen = false;
 			i = end;
@@ -124,7 +125,8 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		for (int i = result.Count - 1; i >= 0; i--) {
 			var token = result [i];
 			bool isNull = token.Qualifier == "" || token.Qualifier is null && token.Number.IsZero;
-			if (isNull && (i == result.Count - 1 || result [i + 1].Qualifier is not null))
+			bool followedByHyphenToken = i + 1 < result.Count && (result [i + 1].IsHyphenNumber || result [i + 1].Qualifier is not null && result [i + 1].IsHyphenQualifier);
+			if (isNull && (i == result.Count - 1 || result [i + 1].Qualifier is not null || followedByHyphenToken))
 				result.RemoveAt (i);
 		}
 		return result;
