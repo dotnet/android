@@ -120,8 +120,6 @@ public class JavaDependencyVerification : AndroidTask
 class DependencyResolver
 {
 	readonly Dictionary<string, List<ArtifactProvider>> artifacts = new (StringComparer.Ordinal);
-	readonly Dictionary<string, Artifact> gradleArtifacts = new (StringComparer.Ordinal);
-
 	readonly NuGetPackageVersionFinder? finder;
 	readonly bool hasActiveTarget;
 	readonly TaskLoggingHelper log;
@@ -254,7 +252,7 @@ class DependencyResolver
 		foreach (var item in tasks.OrEmpty ()) {
 			string coordinate = item.GetMetadata ("_AndroidGradleDependencyArtifact");
 			if (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact)) {
-				gradleArtifacts.TryAdd (ResolveAndroidGradleOutputs.GetArtifactIdentity (artifact), artifact);
+				AddArtifact (artifact, isManagedBinding: false);
 			} else {
 				log.LogCodedError ("XA4249", Properties.Resources.XA4249, coordinate);
 			}
@@ -265,13 +263,12 @@ class DependencyResolver
 	{
 		string identity = ResolveAndroidGradleOutputs.GetArtifactIdentity (dependency.ArtifactString, dependency.Classifier);
 		if (!dependency.Version.HasValue ())
-			return HasProvider (identity) || HasManagedBinding (dependency.ArtifactString) || gradleArtifacts.ContainsKey (identity);
+			return HasProvider (identity) || HasManagedBinding (dependency.ArtifactString);
 
 		var dep_versions = MavenVersionRange.Parse (dependency.Version);
 
 		return Matches (identity) ||
-			(identity != dependency.ArtifactString && MatchesManagedBinding (dependency.ArtifactString)) ||
-			(gradleArtifacts.TryGetValue (identity, out var gradleArtifact) && MatchesVersion (gradleArtifact));
+			(identity != dependency.ArtifactString && MatchesManagedBinding (dependency.ArtifactString));
 
 		bool Matches (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (provider => MatchesVersion (provider.Artifact));
 		bool MatchesManagedBinding (string key) => artifacts.TryGetValue (key, out var providers) && providers.Any (provider => provider.IsManagedBinding && MatchesVersion (provider.Artifact));

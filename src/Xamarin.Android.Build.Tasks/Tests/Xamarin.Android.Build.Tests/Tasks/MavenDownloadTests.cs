@@ -332,6 +332,7 @@ public class MavenDownloadTests
 	public void ArtifactFilenameDoesNotImplyMavenClassifier ()
 	{
 		var library = new TaskItem ("com.facebook.react:react-android");
+		library.SetMetadata ("ArtifactFilename", "react-android-0.76.1-extra.jar");
 		var artifact = Artifact.Parse ("com.facebook.react:react-android:0.76.1");
 
 		string identity = MavenDownload.GetJavaArtifactIdentity (artifact, library);

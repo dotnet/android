@@ -83,7 +83,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 						}
 					}
 				} else if (ValidateOnly) {
-					Log.LogMessage (MessageImportance.High, "Ignoring invalid or stale Gradle dependency results '{0}': {1}.", manifest, invalidReason);
+					Log.LogDebugMessage ("Ignoring invalid or stale Gradle dependency results '{0}': {1}.", manifest, invalidReason);
 					try {
 						File.Delete (manifest);
 					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -127,6 +127,12 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		foreach (var item in (ExistingAndroidLibraries ?? []).Concat (libraries)) {
 			paths.TryAdd (CanonicalPath (item.ItemSpec), item);
 		}
+		var jarNames = new HashSet<string> ((ExistingAndroidLibraries ?? []).Concat (libraries)
+			.Where (item => string.Equals (Path.GetExtension (item.ItemSpec), ".jar", StringComparison.OrdinalIgnoreCase))
+			.Select (item => Path.GetFileName (item.ItemSpec)), StringComparer.OrdinalIgnoreCase);
+		var sourceJarNames = new HashSet<string> (dependencies
+			.Where (dependency => string.Equals (Path.GetExtension (dependency.Path), ".jar", StringComparison.OrdinalIgnoreCase))
+			.Select (dependency => Path.GetFileName (dependency.Path)), StringComparer.OrdinalIgnoreCase);
 		var replacements = new Dictionary<ITaskItem, ITaskItem> ();
 		foreach (var dependency in dependencies) {
 			var artifact = dependency.Artifact;
@@ -185,7 +191,20 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				replacement.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 				continue;
 			}
-			var item = new TaskItem (path);
+			string libraryPath = path;
+			if (string.Equals (Path.GetExtension (path), ".jar", StringComparison.OrdinalIgnoreCase) &&
+					!jarNames.Add (Path.GetFileName (path))) {
+				// CheckDuplicateJavaLibraries compares filenames, so give colliding Maven artifacts distinct inputs.
+				string hash = Files.HashString (artifact.VersionedArtifactString);
+				string name = $"gradle-{hash}.jar";
+				for (int suffix = 1; sourceJarNames.Contains (name) || jarNames.Contains (name); suffix++) {
+					name = $"gradle-{hash}-{suffix}.jar";
+				}
+				jarNames.Add (name);
+				libraryPath = CanonicalPath (Path.Combine (Projects [0].GetMetadata ("OutputPath"), "dependency-jars", name));
+				Files.CopyIfChanged (TaskEnvironment.GetAbsolutePath (path), TaskEnvironment.GetAbsolutePath (libraryPath), TaskEnvironment);
+			}
+			var item = new TaskItem (libraryPath);
 			item.SetMetadata ("Bind", dependency.Bind && !hasBindingProvider ? "true" : "false");
 			item.SetMetadata ("Pack", "false");
 			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);

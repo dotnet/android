@@ -415,6 +415,90 @@ public class AndroidGradleTargetsTests : BaseTest
 		task.ValidateOnly = true;
 		Assert.IsTrue (task.RunTask ());
 		Assert.IsFalse (File.Exists (manifest), "Deleting an invalid sidecar makes the Gradle target run again.");
+		var message = ((MockBuildEngine) task.BuildEngine).Messages.Single (m => m.Message?.Contains ("Ignoring invalid or stale Gradle dependency results", StringComparison.Ordinal) == true);
+		Assert.AreEqual (MessageImportance.Low, message.Importance);
+	}
+
+	[TestMethod]
+	public void DistinctGradleModulesWithTheSameJarNameRemainDistinct ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string first = Path.Combine (directory, "one", "shared.jar");
+		string second = Path.Combine (directory, "two", "shared.jar");
+		Directory.CreateDirectory (Path.GetDirectoryName (first));
+		Directory.CreateDirectory (Path.GetDirectoryName (second));
+		File.WriteAllBytes (first, [1]);
+		File.WriteAllBytes (second, [2]);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] {
+				new { path = first, kind = "jar", origin = "dependency", bind = true, javaArtifact = "one:shared:1.0" },
+				new { path = second, kind = "jar", origin = "dependency", bind = true, javaArtifact = "two:shared:1.0" },
+			},
+		}));
+
+		Assert.IsTrue (task.RunTask ());
+		var libraries = task.AndroidLibraries ?? [];
+		Assert.HasCount (2, libraries);
+		var firstLibrary = libraries.Single (l => l.GetMetadata ("JavaArtifact") == "one:shared:1.0");
+		var secondLibrary = libraries.Single (l => l.GetMetadata ("JavaArtifact") == "two:shared:1.0");
+		Assert.AreEqual (first, firstLibrary.ItemSpec);
+		Assert.AreNotEqual (Path.GetFileName (firstLibrary.ItemSpec), Path.GetFileName (secondLibrary.ItemSpec));
+		Assert.AreSequenceEqual (File.ReadAllBytes (second), File.ReadAllBytes (secondLibrary.ItemSpec));
+
+		File.WriteAllBytes (second, [3]);
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual (secondLibrary.ItemSpec, (task.AndroidLibraries ?? []).Single (l => l.GetMetadata ("JavaArtifact") == "two:shared:1.0").ItemSpec);
+		Assert.AreSequenceEqual (new byte [] { 3 }, File.ReadAllBytes (secondLibrary.ItemSpec));
+
+		string occupiedAlias = secondLibrary.ItemSpec;
+		File.WriteAllBytes (occupiedAlias, [4]);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] {
+				new { path = first, kind = "jar", origin = "dependency", bind = true, javaArtifact = "one:shared:1.0" },
+				new { path = second, kind = "jar", origin = "dependency", bind = true, javaArtifact = "two:shared:1.0" },
+				new { path = occupiedAlias, kind = "jar", origin = "dependency", bind = true, javaArtifact = "three:alias:1.0" },
+			},
+		}));
+		Assert.IsTrue (task.RunTask ());
+		libraries = task.AndroidLibraries ?? [];
+		string disambiguated = libraries.Single (l => l.GetMetadata ("JavaArtifact") == "two:shared:1.0").ItemSpec;
+		Assert.AreNotEqual (occupiedAlias, disambiguated);
+		Assert.AreEqual (occupiedAlias, libraries.Single (l => l.GetMetadata ("JavaArtifact") == "three:alias:1.0").ItemSpec);
+		Assert.AreSequenceEqual (new byte [] { 4 }, File.ReadAllBytes (occupiedAlias));
+		Assert.AreSequenceEqual (new byte [] { 3 }, File.ReadAllBytes (disambiguated));
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual (disambiguated, (task.AndroidLibraries ?? []).Single (l => l.GetMetadata ("JavaArtifact") == "two:shared:1.0").ItemSpec);
+	}
+
+	[TestMethod]
+	public void GradleJarNameCollisionWithExistingLibraryIsDisambiguated ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string existingPath = Path.Combine (directory, "local", "dependency.jar");
+		Directory.CreateDirectory (Path.GetDirectoryName (existingPath));
+		File.WriteAllBytes (existingPath, [1]);
+		task.ExistingAndroidLibraries = [new TaskItem (existingPath)];
+
+		Assert.IsTrue (task.RunTask ());
+		var library = (task.AndroidLibraries ?? []).Single ();
+		Assert.AreNotEqual (Path.GetFileName (existingPath), Path.GetFileName (library.ItemSpec));
+		Assert.AreEqual ("example:dependency:1.0", library.GetMetadata ("JavaArtifact"));
+		Assert.AreSequenceEqual (new byte [] { 1 }, File.ReadAllBytes (existingPath));
+		Assert.IsTrue (File.Exists (library.ItemSpec));
+
+		string occupiedAlias = Path.Combine (directory, "local", Path.GetFileName (library.ItemSpec));
+		File.WriteAllBytes (occupiedAlias, [2]);
+		task.ExistingAndroidLibraries = [new TaskItem (existingPath), new TaskItem (occupiedAlias)];
+		Assert.IsTrue (task.RunTask ());
+		string disambiguated = (task.AndroidLibraries ?? []).Single ().ItemSpec;
+		Assert.AreNotEqual (Path.GetFileName (occupiedAlias), Path.GetFileName (disambiguated));
+		Assert.AreSequenceEqual (new byte [] { 2 }, File.ReadAllBytes (occupiedAlias));
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreEqual (disambiguated, (task.AndroidLibraries ?? []).Single ().ItemSpec, "An occupied alias must not change its suffix on a no-op rebuild.");
 	}
 
 	[TestMethod]

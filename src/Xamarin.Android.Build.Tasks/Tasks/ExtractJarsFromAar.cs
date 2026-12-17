@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tools;
 using Microsoft.Android.Build.Tasks;
@@ -97,12 +95,10 @@ namespace Xamarin.Android.Tasks
 
 		static string GetPathHash (string path)
 		{
-			using var sha = SHA256.Create ();
-			string canonicalPath = Path.GetFullPath (path);
+			string canonicalPath = TaskEnvironment.Fallback.GetAbsolutePath (path).GetCanonicalForm ().Value;
 			if (Path.DirectorySeparatorChar == '\\')
 				canonicalPath = canonicalPath.ToUpperInvariant ();
-			byte [] hash = sha.ComputeHash (Encoding.UTF8.GetBytes (canonicalPath));
-			return Convert.ToBase64String (hash).Replace ('/', '_').Replace ('+', '-').Substring (0, 16);
+			return Files.HashString (canonicalPath);
 		}
 
 		static void Extract (ZipArchiveEntry entry, MemoryStream stream, AbsolutePath destination)

@@ -119,6 +119,48 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow ("extra", null)]
+	[DataRow (null, "aar")]
+	public void DependencyManagementMatchesTypeAndClassifier (string? managedClassifier, string? managedType)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependencyManagement ("example", "dependency", "1.0", managedClassifier, managedType)
+			.WithDependencyManagement ("example", "dependency", "2.0")
+			.WithDependency ("example", "dependency", null)
+			.BuildTemporary ();
+		var provider = CreateAndroidLibraryTaskItem ("dependency.jar", null, "example:dependency:2.0");
+		provider.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath), provider],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void ClassifiedDependencyInheritsMatchingManagedVersion ()
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependencyManagement ("example", "dependency", "1.0")
+			.WithDependencyManagement ("example", "dependency", "2.0", "extra")
+			.WithDependency ("example", "dependency", null, "extra")
+			.BuildTemporary ();
+		var provider = CreateAndroidLibraryTaskItem ("dependency-extra.jar", null, "example:dependency:2.0:extra");
+		provider.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath), provider],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
 	public void MissingParentSpecifiedDependency ()
 	{
 		using var parent_pom = new PomBuilder ("com.google.android", "material-parent", "1.0")
@@ -396,6 +438,29 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public void GradleProviderCanUseAnyMatchingVersion (bool newerFirst)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "2.0")
+			.BuildTemporary ();
+		var older = new TaskItem ("dependency-1.jar");
+		older.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		var newer = new TaskItem ("dependency-2.jar");
+		newer.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:2.0");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			GradleDependencies = newerFirst ? [newer, older] : [older, newer],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
 	[DataRow ("1.0")]
 	[DataRow (null)]
 	public void UnboundUnclassifiedArtifactDoesNotSatisfyClassifiedPomDependency (string? version)
@@ -604,6 +669,8 @@ class PomBuilder
 					xw.WriteElementString ("version", dependency.Version);
 				if (dependency.Classifier.HasValue ())
 					xw.WriteElementString ("classifier", dependency.Classifier);
+				if (dependency.Type.HasValue ())
+					xw.WriteElementString ("type", dependency.Type);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -626,6 +693,8 @@ class PomBuilder
 					xw.WriteElementString ("version", dependency.Version);
 				if (dependency.Classifier.HasValue ())
 					xw.WriteElementString ("classifier", dependency.Classifier);
+				if (dependency.Type.HasValue ())
+					xw.WriteElementString ("type", dependency.Type);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -638,24 +707,27 @@ class PomBuilder
 		return sw.ToString ();
 	}
 
-	public PomBuilder WithDependency (string groupId, string artifactId, string? version, string? classifier = null)
+	public PomBuilder WithDependency (string groupId, string artifactId, string? version, string? classifier = null, string? type = null)
 	{
 		Dependencies.Add (new Dependency {
 			GroupId = groupId,
 			ArtifactId = artifactId,
 			Version = version,
 			Classifier = classifier,
+			Type = type,
 		});
 
 		return this;
 	}
 
-	public PomBuilder WithDependencyManagement (string groupId, string artifactId, string? version)
+	public PomBuilder WithDependencyManagement (string groupId, string artifactId, string? version, string? classifier = null, string? type = null)
 	{
 		DependencyManagement.Add (new Dependency {
 			GroupId = groupId,
 			ArtifactId = artifactId,
 			Version = version,
+			Classifier = classifier,
+			Type = type,
 		});
 
 		return this;
