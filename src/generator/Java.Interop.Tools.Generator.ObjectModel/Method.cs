@@ -30,6 +30,8 @@ namespace MonoDroid.Generation
 		public bool IsVirtual { get; set; }
 		internal bool IsSetterAllowNull { get; set; }
 		public string JavaName { get; set; }
+		// The `jni-signature` of the Java method in the API description, before metadata fixups.
+		public string ApiJniSignature { get; set; }
 		public string JniSignatureOverride { get; set; }
 		public string ManagedOverride { get; set; }
 		public string ManagedReturn { get; set; }
@@ -181,6 +183,7 @@ namespace MonoDroid.Generation
 			clone.IsStatic = IsStatic;
 			clone.IsVirtual = IsVirtual;
 			clone.JavaName = JavaName;
+			clone.ApiJniSignature = ApiJniSignature;
 			clone.JniSignatureOverride = JniSignatureOverride;
 			clone.ManagedOverride = ManagedOverride;
 			clone.ManagedReturn = ManagedReturn;

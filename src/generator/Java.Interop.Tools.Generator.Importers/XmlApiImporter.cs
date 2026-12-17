@@ -428,6 +428,7 @@ namespace MonoDroid.Generation
 				IsReturnEnumified = elem.Attribute ("enumReturn") != null,
 				IsStatic = elem.XGetAttribute ("static") == "true",
 				JavaName = elem.XGetAttribute ("name"),
+				ApiJniSignature = elem.XGetAttribute ("jni-signature"),
 				JniSignatureOverride = elem.XGetAttribute ("managed-jni-signature"),
 				ManagedOverride = elem.XGetAttribute ("managedOverride"),
 				ManagedReturn = elem.XGetAttribute ("managedReturn"),

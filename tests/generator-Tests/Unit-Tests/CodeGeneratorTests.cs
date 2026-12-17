@@ -2285,34 +2285,67 @@ namespace generatortests
 			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
 			generator.Context.ContextTypes.Pop ();
 
-			if (final == "true") {
-				Assert.IsTrue (writer.ToString ().Contains (
-		@"set {
-			const string __id = ""setText.(Ljava/lang/CharSequence;)V"";
-			global::Java.Interop.JniObjectReference native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
-			try {
-				unsafe {
-					// SAFETY: __id takes one string reference; the initialized argument slot is synchronous and finally releases the local.
+			// Both accessors call Java directly. Overridable members always make a Java virtual call (`InvokeAbstract*`),
+			// which reaches managed overrides through their Java callable wrappers.
+			var invoke = final == "true" ? "Nonvirtual" : "Abstract";
+			Assert.Contains ($$"""
+		get {
+			const string __id = "getText.()Ljava/lang/CharSequence;";
+			unsafe {
+				// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
+				global::Java.Interop.JniObjectReference __rm = default;
+				try {
+					__rm = _members.InstanceMethods.Invoke{{invoke}}ObjectMethod (__id, this, null);
+					return JNIEnv.GetCharSequence (__rm.Handle, JniHandleOwnership.DoNotTransfer);
+				} finally {
+					global::Java.Interop.JniObjectReference.Dispose (ref __rm);
+				}
+			}
+		}
+		set {
+			const string __id = "setText.(Ljava/lang/CharSequence;)V";
+			unsafe {
+				// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.
+				global::Java.Interop.JniObjectReference native_text = default;
+				try {
+					native_text = global::Java.Interop.JniEnvironment.Strings.NewString (value);
 					JniArgumentValue* __args = stackalloc JniArgumentValue [1];
 					__args [0] = new JniArgumentValue (native_text);
-					_members.InstanceMethods.InvokeNonvirtualVoidMethod (__id, this, __args);
+					_members.InstanceMethods.Invoke{{invoke}}VoidMethod (__id, this, __args);
+				} finally {
+					global::Java.Interop.JniObjectReference.Dispose (ref native_text);
 				}
-			} finally {
-				global::Java.Interop.JniObjectReference.Dispose (ref native_text);
 			}
-		}"), $"was: `{writer}`");
-			} else {
-				Assert.IsTrue (writer.ToString ().Contains (
-		@"set {
-			global::Java.Lang.String jls;
-			unsafe {
-				// SAFETY: The constructor copies a managed string into a new Java peer; no raw reference is supplied.
-				jls = value == null ? null : new global::Java.Lang.String (value);
-			}
-			TextFormatted = jls;
-			if (jls != null) jls.Dispose ();
-		}"), $"was: `{writer}`");
-			}
+		}
+""", writer.ToString ());
+		}
+
+		[TestMethodAttribute]
+		public void StringOverloadKeepsManagedCallWhenSignatureDiffersFromJava ()
+		{
+			// `return` disagrees with `jni-signature`, as for `AbstractStringBuilder.append ()`, so the
+			// generated `__id` doesn't exist in Java and the overload must call the managed member.
+			var xml = @"<api>
+			  <package name='java.lang' jni-name='java/lang'>
+			    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' final='false' name='Builder' static='false' visibility='public' jni-signature='Ljava/lang/Builder;'>
+			      <method abstract='false' deprecated='not deprecated' final='false' name='append' jni-signature='(Ljava/lang/CharSequence;)Ljava/lang/Builder;' bridge='false' native='false' return='java.lang.Object' static='false' synchronized='false' synthetic='false' visibility='public'>
+			        <parameter name='s' type='java.lang.CharSequence' />
+			      </method>
+			    </class>
+			  </package>
+			</api>";
+
+			var gens = ParseApiDefinition (xml);
+			var klass = gens.Single (g => g.Name == "Builder");
+
+			generator.Context.ContextTypes.Push (klass);
+			generator.WriteType (klass, string.Empty, new GenerationInfo ("", "", "MyAssembly"));
+			generator.Context.ContextTypes.Pop ();
+
+			var actual = writer.ToString ();
+			Assert.Contains ("Java.Lang.Object __result = Append (jls_s);", actual);
+			Assert.DoesNotContain ("global::Java.Interop.JniEnvironment.Strings.NewString (s)", actual);
 		}
 
 		[TestMethodAttribute]
@@ -2751,7 +2784,7 @@ namespace generatortests
 
 			  <package name='com.example' jni-name='com/example'>
 			    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='MyClass' static='false' visibility='public' jni-signature='Lcom/example/MyClass;'>
-			      <method abstract='false' deprecated='not deprecated' final='false' name='echo' jni-signature='([Ljava/lang/Charsequence;])[Ljava/lang/CharSequence;' bridge='false' native='false' return='java.lang.CharSequence[]' jni-return='[Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+			      <method abstract='false' deprecated='not deprecated' final='false' name='echo' jni-signature='([Ljava/lang/CharSequence;)[Ljava/lang/CharSequence;' bridge='false' native='false' return='java.lang.CharSequence[]' jni-return='[Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
 			        <parameter name='messages' type='java.lang.CharSequence[]' jni-type='[Ljava/lang/CharSequence;'>
 			        </parameter>
 			      </method>
