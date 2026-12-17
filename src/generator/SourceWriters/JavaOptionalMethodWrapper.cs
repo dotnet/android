@@ -136,13 +136,21 @@ namespace generator.SourceWriters
 			var value = names ("__value");
 			if (selfType != null)
 				Parameters.Add (new MethodParameterWriter (self, new TypeReferenceWriter (selfType)) { IsExtension = true });
+			var methodParameterOffset = Parameters.Count;
 			this.AddMethodParameters (method.Parameters, opt);
+			var callArguments = new string [method.Parameters.Count];
+			for (var i = 0; i < method.Parameters.Count; i++) {
+				var parameter = Parameters [methodParameterOffset + i];
+				if (parameter.Name is "JNIEnv" or "JniHandleOwnership")
+					parameter.Name = names (parameter.Name);
+				callArguments [i] = parameter.Name + opt.GetNullForgiveness (method.Parameters [i]);
+			}
 			var target = selfType != null
 				? self
 				: method.IsStatic
 					? GetGlobalTypeName (opt, callTarget ?? owner.FullName)
 					: "this";
-			Body.Add ($"var {optional} = {target}.{method.AdjustedName} ({method.Parameters.GetCall (opt)});");
+			Body.Add ($"var {optional} = {target}.{method.AdjustedName} ({string.Join (", ", callArguments)});");
 			Body.Add ($"if ({optional} == null || !{optional}.IsPresent)");
 			Body.Add ("\treturn null;");
 

@@ -106,6 +106,31 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void RenamesParametersThatShadowMarshalingTypes ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Values' extends='java.lang.Object' visibility='public'>
+						<method name='name' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' static='true'>
+							<parameter name='JNIEnv' type='int' />
+						</method>
+						<method name='bytes' return='java.util.Optional&lt;byte[]&gt;' visibility='public' static='true'>
+							<parameter name='JNIEnv' type='int' />
+						</method>
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.Contains ("string NameOrNull (int _JNIEnv)", output);
+			Assert.Contains ("Values.Name (_JNIEnv)", output);
+			Assert.Contains ("JNIEnv.GetString (__value.Handle, JniHandleOwnership.DoNotTransfer)", output);
+			Assert.Contains ("byte[] BytesOrNull (int _JNIEnv)", output);
+			Assert.Contains ("Values.Bytes (_JNIEnv)", output);
+			Assert.Contains ("JNIEnv.GetArray (__value.Handle, JniHandleOwnership.DoNotTransfer", output);
+		}
+
+		[TestMethod]
 		public void SkipsMethodsOfOptionalTypes ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
