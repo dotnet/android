@@ -214,6 +214,23 @@ object NetAndroidDependencies {
 			// Gradle module metadata variants do not always expose a classifier in the artifact identifier.
 			val classifier = metadataClassifier ?: name.removePrefix(prefix).takeIf { it != name && it.isNotEmpty() }
 			val artifactCapabilities = variantCapabilities(artifact.variant)
+			val selectedCapabilities = artifact.variant.capabilities
+				.filterNot { it.group == id.group && it.name == id.module && it.version == id.version }
+				.sortedWith(compareBy({ it.group }, { it.name }, { it.version }))
+				.map { mapOf("group" to it.group, "name" to it.name, "version" to it.version) }
+			val selectedAttributes = artifact.variant.attributes.keySet()
+				// artifactType selects the file artifact; "kind" already preserves its extension.
+				.filterNot { it.name == "artifactType" }
+				.sortedBy { it.name }
+				.mapNotNull { attribute ->
+					val value = artifact.variant.attributes.getAttribute(attribute) ?: return@mapNotNull null
+					val valueString = when (value) {
+						is org.gradle.api.Named -> value.name
+						is Enum<*> -> value.name
+						else -> value.toString()
+					}
+					mapOf("name" to attribute.name, "type" to attribute.type.name, "value" to valueString)
+				}
 			mapOf(
 				"path" to artifact.file.absolutePath,
 				"kind" to artifact.file.extension,
@@ -222,7 +239,9 @@ object NetAndroidDependencies {
 				"javaArtifact" to "${id.group}:${id.module}:${id.version}" + (classifier?.let { ":$it" } ?: ""),
 				"artifactSelector" to if (selectorName != null && selectorType != null && selectorExtension != null) {
 					mapOf("name" to selectorName, "type" to selectorType, "extension" to selectorExtension, "classifier" to metadataClassifier)
-				} else null
+				} else null,
+				"variantCapabilities" to selectedCapabilities,
+				"variantAttributes" to selectedAttributes
 			)
 		}
 		return JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to true, "outputs" to dependencies))

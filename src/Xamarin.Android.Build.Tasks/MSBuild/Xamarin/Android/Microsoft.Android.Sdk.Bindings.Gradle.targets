@@ -252,6 +252,10 @@ in the project directory is an AndroidGradleProject by default.
   <Target Name="_ResolveAndroidGradleOutputs"
       Condition=" '@(AndroidGradleProject->Count())' != '0' Or '$(_AndroidGradleResolveDependencies)' == 'true' Or Exists('$(_AndroidGradleResultsListFile)') "
       DependsOnTargets="_CalculateAndroidGradleProjectOutputPath;_AndroidResolveGradleProjectReferences;_AndroidRestoreMavenLibrariesForGradle">
+    <PropertyGroup>
+      <_AndroidGradleBindingOnlyAarsListFile>$(IntermediateOutputPath)gradle\gradle-binding-only-aars.files</_AndroidGradleBindingOnlyAarsListFile>
+      <_AndroidGradleBindingOnlyAarsStamp>$(IntermediateOutputPath)gradle\gradle-binding-only-aars.stamp</_AndroidGradleBindingOnlyAarsStamp>
+    </PropertyGroup>
     <PropertyGroup Condition=" '$(_AndroidGradleResolveDependencies)' == 'true' And '$(NoBuild)' != 'true' ">
       <_AndroidGradleReferenceCacheFile>$(IntermediateOutputPath)gradle\gradle.references.json</_AndroidGradleReferenceCacheFile>
     </PropertyGroup>
@@ -279,20 +283,24 @@ in the project directory is an AndroidGradleProject by default.
       <Output TaskParameter="ReferenceOutputs" ItemName="_AndroidGradleReferenceOutputs" />
     </ResolveAndroidGradleOutputs>
     <ItemGroup>
-      <_AndroidGradleBindingOnlyAars Include="@(_AndroidGradleBindingOnlyLibraries->WithMetadataValue('Extension', '.aar'))" />
+      <_AndroidGradleBindingOnlyAars Include="@(_AndroidGradleBindingOnlyLibraries->WithMetadataValue('Extension', '.aar'))">
+        <_AndroidAarOutputSubdirectory>%(_AndroidGradleBindingOnlyLibraries._AndroidGradleBindingOnlyKey)</_AndroidAarOutputSubdirectory>
+      </_AndroidGradleBindingOnlyAars>
       <InputJar Include="@(_AndroidGradleBindingOnlyLibraries->WithMetadataValue('Extension', '.jar'))" />
     </ItemGroup>
-    <ExtractJarsFromAar Condition=" '@(_AndroidGradleBindingOnlyAars)' != '' "
-        Libraries="@(_AndroidGradleBindingOnlyAars)"
-        OutputJarsDirectory="$(IntermediateOutputPath)gradle-binding-jars"
-        OutputAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-annotations"
-        OutputReferenceJarsDirectory="$(IntermediateOutputPath)gradle-binding-reference-jars"
-        OutputReferenceAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-reference-annotations" />
-    <ItemGroup Condition=" '@(_AndroidGradleBindingOnlyAars)' != '' ">
-      <_AndroidGradleBindingOnlyJars Include="$(IntermediateOutputPath)gradle-binding-jars\%(_AndroidGradleBindingOnlyAars.Filename)%(_AndroidGradleBindingOnlyAars.Extension)\**\*.jar" />
+    <WriteLinesToFile File="$(_AndroidGradleBindingOnlyAarsListFile)"
+        Lines="@(_AndroidGradleBindingOnlyAars->'%(Identity)|%(_AndroidAarOutputSubdirectory)')"
+        Overwrite="true" WriteOnlyWhenDifferent="true"
+        Condition=" '$(DesignTimeBuild)' != 'true' And ('@(_AndroidGradleBindingOnlyAars->Count())' != '0' Or Exists('$(_AndroidGradleBindingOnlyAarsListFile)')) " />
+    <ItemGroup Condition=" '$(DesignTimeBuild)' == 'true' ">
+      <_AndroidGradleBindingOnlyJars Include="$(IntermediateOutputPath)gradle-binding-jars\%(_AndroidGradleBindingOnlyAars._AndroidAarOutputSubdirectory)\**\*.jar" />
+      <_AndroidGradleBindingOnlyAnnotations Include="$(IntermediateOutputPath)gradle-binding-annotations\%(_AndroidGradleBindingOnlyAars._AndroidAarOutputSubdirectory)\**\*.zip" />
       <InputJar Include="@(_AndroidGradleBindingOnlyJars)" />
-      <AnnotationsZip Include="$(IntermediateOutputPath)gradle-binding-annotations\**\*.zip" />
-      <FileWrites Include="@(_AndroidGradleBindingOnlyJars);$(IntermediateOutputPath)gradle-binding-annotations\**\*" />
+      <AnnotationsZip Include="@(_AndroidGradleBindingOnlyAnnotations)" />
+    </ItemGroup>
+    <ItemGroup>
+      <_AndroidGradleResultsFile Include="$(_AndroidGradleBindingOnlyAarsListFile)" Condition=" Exists('$(_AndroidGradleBindingOnlyAarsListFile)') " />
+      <FileWrites Include="$(_AndroidGradleBindingOnlyAarsListFile)" Condition=" Exists('$(_AndroidGradleBindingOnlyAarsListFile)') " />
     </ItemGroup>
     <AndroidMessage ResourceName="XAGRDLRefLibraryOutputs" FormatArguments="%(_AndroidGradleProjectLibraryOutputs.Identity)"
         Condition=" '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' " />
@@ -304,9 +312,9 @@ in the project directory is an AndroidGradleProject by default.
     </ItemGroup>
     <!-- Track selected paths and metadata too: a removed or older Java input does not make timestamp checks fail. -->
     <WriteLinesToFile File="$(_AndroidGradleResultsListFile)"
-        Lines="# Gradle results files;@(_AndroidGradleResultsFile);@(_AndroidGradleProjectLibraryOutputs->'%(Identity)|%(Bind)|%(Pack)|%(_AndroidGradleDependencyArtifact)|%(_AndroidGradleUpstreamBindingVersion)')"
+        Lines="# Gradle results files;@(_AndroidGradleResultsFile);@(_AndroidGradleProjectLibraryOutputs->'%(Identity)|%(Bind)|%(Pack)|%(_AndroidGradleDependencyArtifact)|%(_AndroidGradleUpstreamBindingVersion)|%(_AndroidGradleDependencySelection)');@(_AndroidGradleBindingOnlyLibraries->'%(Identity)|%(Bind)|%(Pack)|%(_AndroidGradleDependencyArtifact)|%(_AndroidGradleUpstreamBindingVersion)|%(_AndroidGradleDependencySelection)|%(_AndroidGradleBindingOnlyKey)')"
         Overwrite="true" WriteOnlyWhenDifferent="true"
-        Condition=" '$(DesignTimeBuild)' != 'true' And '$(NoBuild)' != 'true' And ('@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)')) " />
+        Condition=" '$(DesignTimeBuild)' != 'true' And '$(NoBuild)' != 'true' And ('@(_AndroidGradleResultsFile->Count())' != '0' Or '@(_AndroidGradleProjectLibraryOutputs->Count())' != '0' Or '@(_AndroidGradleBindingOnlyLibraries->Count())' != '0' Or Exists('$(_AndroidGradleResultsListFile)')) " />
     <ItemGroup>
       <_AndroidGradleResultsFile Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
       <_AndroidGradleResultsList Include="$(_AndroidGradleResultsListFile)" Condition=" Exists('$(_AndroidGradleResultsListFile)') " />
@@ -321,6 +329,27 @@ in the project directory is an AndroidGradleProject by default.
     </ItemGroup>
   </Target>
 
+  <Target Name="_ExtractAndroidGradleBindingOnlyAars"
+      AfterTargets="_ResolveAndroidGradleOutputs"
+      Condition=" '$(DesignTimeBuild)' != 'true' And ('@(_AndroidGradleBindingOnlyAars->Count())' != '0' Or Exists('$(_AndroidGradleBindingOnlyAarsListFile)')) "
+      Inputs="$(_AndroidGradleBindingOnlyAarsListFile);@(_AndroidGradleBindingOnlyAars)"
+      Outputs="$(_AndroidGradleBindingOnlyAarsStamp)">
+    <ExtractJarsFromAar
+        Libraries="@(_AndroidGradleBindingOnlyAars)"
+        OutputJarsDirectory="$(IntermediateOutputPath)gradle-binding-jars"
+        OutputAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-annotations"
+        OutputReferenceJarsDirectory="$(IntermediateOutputPath)gradle-binding-reference-jars"
+        OutputReferenceAnnotationsDirectory="$(IntermediateOutputPath)gradle-binding-reference-annotations" />
+    <Touch Files="$(_AndroidGradleBindingOnlyAarsStamp)" AlwaysCreate="true" />
+    <ItemGroup>
+      <_AndroidGradleBindingOnlyJars Include="$(IntermediateOutputPath)gradle-binding-jars\%(_AndroidGradleBindingOnlyAars._AndroidAarOutputSubdirectory)\**\*.jar" />
+      <_AndroidGradleBindingOnlyAnnotations Include="$(IntermediateOutputPath)gradle-binding-annotations\%(_AndroidGradleBindingOnlyAars._AndroidAarOutputSubdirectory)\**\*.zip" />
+      <InputJar Include="@(_AndroidGradleBindingOnlyJars)" />
+      <AnnotationsZip Include="@(_AndroidGradleBindingOnlyAnnotations)" />
+      <FileWrites Include="@(_AndroidGradleBindingOnlyJars);@(_AndroidGradleBindingOnlyAnnotations);$(_AndroidGradleBindingOnlyAarsStamp)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_BuildAndroidGradleProjects"
       DependsOnTargets="_RemoveAndroidGradleDefaultItems;_CalculateAndroidGradleProjectOutputPath;_RunAndroidGradleProjects;_ResolveAndroidGradleOutputs" />
 
@@ -331,15 +360,19 @@ in the project directory is an AndroidGradleProject by default.
       Condition=" '$(IncludeBuildOutput)' != 'false' And '$(AndroidApplication)' != 'true' And Exists('$(IntermediateOutputPath)gradle-pack\restore.targets') ">
     <AndroidWarning Code="XAGRDL1005" ResourceName="XAGRDL1005"
         Condition=" '$(AndroidGradleRepositoryUrl)' != '' And Exists('$(IntermediateOutputPath)gradle-pack\restore.gradle.kts') " />
-    <GetNuGetShortFolderName TargetFrameworkMoniker="$(TargetFrameworkMoniker)" TargetPlatformMoniker="$(TargetPlatformMoniker)">
-      <Output TaskParameter="NuGetShortFolderName" PropertyName="_AndroidGradlePackFramework" />
-    </GetNuGetShortFolderName>
+    <ItemGroup>
+      <_AndroidGradlePackageFileConflict Include="@(TfmSpecificPackageFile)"
+          Condition=" '%(TfmSpecificPackageFile.PackagePath)' == 'build/$(PackageId).targets' Or '%(TfmSpecificPackageFile.PackagePath)' == 'buildTransitive/$(PackageId).targets' Or '%(TfmSpecificPackageFile.PackagePath)' == 'buildTransitive/$(PackageId).gradle.kts' " />
+    </ItemGroup>
+    <AndroidError Code="XAGRDL1006" ResourceName="XAGRDL1006"
+        FormatArguments="$(PackageId);@(_AndroidGradlePackageFileConflict->'%(PackagePath)', ', ')"
+        Condition=" '@(_AndroidGradlePackageFileConflict->Count())' != '0' " />
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(IntermediateOutputPath)gradle-pack\restore.targets"
-          PackagePath="buildTransitive/$(_AndroidGradlePackFramework)/$(PackageId).targets" />
+          PackagePath="buildTransitive/$(PackageId).targets" />
       <TfmSpecificPackageFile Include="$(IntermediateOutputPath)gradle-pack\restore.gradle.kts"
           Condition=" Exists('$(IntermediateOutputPath)gradle-pack\restore.gradle.kts') "
-          PackagePath="buildTransitive/$(_AndroidGradlePackFramework)/$(PackageId).gradle.kts" />
+          PackagePath="buildTransitive/$(PackageId).gradle.kts" />
     </ItemGroup>
   </Target>
 
@@ -393,6 +426,6 @@ in the project directory is an AndroidGradleProject by default.
     <!-- All redirected outputs and project caches are SDK-owned. Clean must also work
          before an SDK/JDK has been resolved, without configuring AGP or starting Java. -->
     <RemoveDir Directories="@(AndroidGradleProject->'%(OutputPath)')" />
-    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files;$(_AndroidGradleResultsListFile);$(IntermediateOutputPath)gradle\gradle.references.json" />
+    <Delete Files="$(_AGPOutDirAbs)gradle.inputs.files;$(_AndroidGradleResultsListFile);$(IntermediateOutputPath)gradle\gradle.references.json;$(IntermediateOutputPath)gradle\gradle-binding-only-aars.files;$(IntermediateOutputPath)gradle\gradle-binding-only-aars.stamp;$(IntermediateOutputPath)gradle-binding-jars\**\*;$(IntermediateOutputPath)gradle-binding-annotations\**\*" />
   </Target>
 </Project>

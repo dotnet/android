@@ -22,7 +22,7 @@ namespace Xamarin.Android.Tasks
 		[Required]
 		public string OutputAnnotationsDirectory { get; set; } = "";
 
-		public string []? Libraries { get; set; }
+		public ITaskItem []? Libraries { get; set; }
 
 		[Required]
 		public string OutputReferenceJarsDirectory { get; set; } = "";
@@ -30,7 +30,7 @@ namespace Xamarin.Android.Tasks
 		[Required]
 		public string OutputReferenceAnnotationsDirectory { get; set; } = "";
 
-		public string []? ReferenceLibraries { get; set; }
+		public ITaskItem []? ReferenceLibraries { get; set; }
 
 		public override bool RunTask ()
 		{
@@ -45,16 +45,21 @@ namespace Xamarin.Android.Tasks
 			return !Log.HasLoggedErrors;
 		}
 
-		void ExtractLibraries (string []? libraries, string outputJarsDirectory, string outputAnnotationsDirectory, MemoryStream memoryStream)
+		void ExtractLibraries (ITaskItem []? libraries, string outputJarsDirectory, string outputAnnotationsDirectory, MemoryStream memoryStream)
 		{
 			var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 			var jars = new HashSet<string> (comparer);
 			var annotations = new HashSet<string> (comparer);
 			if (libraries != null) {
-				foreach (var library in libraries) {
+				foreach (var libraryItem in libraries) {
+					string library = libraryItem.ItemSpec;
 					bool isAar = library.EndsWith (".aar", StringComparison.OrdinalIgnoreCase);
-					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, Path.GetFileName (library)));
-					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, Path.GetFileName (library)));
+					string outputSubdirectory = libraryItem.GetMetadata ("_AndroidAarOutputSubdirectory");
+					if (outputSubdirectory.Length == 0) {
+						outputSubdirectory = Path.GetFileName (library);
+					}
+					var jarOutputDirectory = GetOutputDirectory (outputJarsDirectory, outputSubdirectory);
+					var annotationOutputDirectory = GetOutputDirectory (outputAnnotationsDirectory, outputSubdirectory);
 					using (var zip = MonoAndroidHelper.ReadZipFile (library)) {
 						var entries = new List<(ZipArchiveEntry Entry, bool IsAnnotation)> ();
 						foreach (var entry in zip.Entries) {
@@ -84,6 +89,19 @@ namespace Xamarin.Android.Tasks
 			}
 			DeleteUnknownFiles (outputJarsDirectory, jars);
 			DeleteUnknownFiles (outputAnnotationsDirectory, annotations);
+		}
+
+		static AbsolutePath GetOutputDirectory (string outputDirectory, string subdirectory)
+		{
+			var root = TaskEnvironment.Fallback.GetAbsolutePath (outputDirectory).GetCanonicalForm ();
+			var path = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputDirectory, subdirectory)).GetCanonicalForm ();
+			string prefix = root.Value.EndsWith (Path.DirectorySeparatorChar.ToString (), StringComparison.Ordinal)
+				? root.Value : root.Value + Path.DirectorySeparatorChar;
+			var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+			if (!path.Value.StartsWith (prefix, comparison)) {
+				throw new InvalidOperationException ($"AAR extraction directory '{path.Value}' is outside '{root.Value}'.");
+			}
+			return path;
 		}
 
 		static void Extract (ZipArchiveEntry entry, MemoryStream stream, AbsolutePath destination)

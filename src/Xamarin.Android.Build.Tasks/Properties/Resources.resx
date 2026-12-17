@@ -1140,7 +1140,7 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <comment>{0} - Gradle dependency results file</comment>
   </data>
   <data name="XAGRDL1003" xml:space="preserve">
-    <value>Gradle resolved Java dependency '{0}' version '{1}', but '{3}' already provides version '{2}'. Update the existing dependency to version '{1}' or later, or align the Gradle dependency versions.</value>
+    <value>Gradle resolved Java dependency '{0}' version '{1}', but '{3}' provides version '{2}'. Update the existing dependency to a compatible version or align the Gradle dependency versions.</value>
     <comment>{0} - Maven artifact identity; {1} - Gradle version; {2} - existing version; {3} - existing item or NuGet package</comment>
   </data>
   <data name="XAGRDL1004" xml:space="preserve">
@@ -1150,6 +1150,10 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
   <data name="XAGRDL1005" xml:space="preserve">
     <value>The NuGet package does not include the repository configured by AndroidGradleRepositoryUrl. Consumers must configure a repository that can provide the Gradle dependencies.</value>
     <comment>AndroidGradleRepositoryUrl is an MSBuild property name and should not be translated.</comment>
+  </data>
+  <data name="XAGRDL1006" xml:space="preserve">
+    <value>Cannot pack Gradle dependencies for NuGet package '{0}' because an authored file at '{1}' conflicts with the generated Gradle restore files. Rename or remove the authored file.</value>
+    <comment>{0} - NuGet package ID; {1} - conflicting package path</comment>
   </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>

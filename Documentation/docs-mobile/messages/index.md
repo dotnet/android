@@ -47,9 +47,10 @@ ms.date: 04/11/2024
 
 + [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
 + [XAGRDL1002](xagrdl1002.md): Gradle didn't produce valid dependency results.
-+ [XAGRDL1003](xagrdl1003.md): Gradle selected a newer version than an existing Java library.
++ [XAGRDL1003](xagrdl1003.md): Gradle and an existing Java library provide incompatible versions.
 + [XAGRDL1004](xagrdl1004.md): An existing binding already provides a Gradle API dependency.
 + [XAGRDL1005](xagrdl1005.md): A NuGet package does not include the configured Gradle repository.
++ [XAGRDL1006](xagrdl1006.md): A NuGet package contains a conflicting Gradle restore target.
 
 ## XA0xxx: Environment issue or missing tooling
 

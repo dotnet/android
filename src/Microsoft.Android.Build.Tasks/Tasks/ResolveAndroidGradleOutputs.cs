@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -125,7 +126,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			if (!Artifact.TryParse (item.GetMetadata ("_AndroidGradleDependencyArtifact"), allowClassifier: true, out var artifact)) {
 				continue;
 			}
-			AddDependency (new (item.ItemSpec, artifact, Bind: false, DependencyOrigin.ProjectReference, RestoreOnPack: false));
+			var selection = ReadArtifactSelection (item);
+			AddDependency (new (item.ItemSpec, artifact, Bind: false, DependencyOrigin.ProjectReference, RestoreOnPack: false, Selection: selection));
 			if (item.GetMetadata ("_AndroidGradleUpstreamBindingVersion") is { Length: > 0 } version) {
 				string project = item.GetMetadata ("MSBuildSourceProjectFile");
 				AddUpstreamBinding (artifact, version, project.Length != 0 ? project : item.ItemSpec);
@@ -169,6 +171,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				dependencies [identity] = selected with {
 					Bind = dependency.Bind || previous.Bind,
 					RestoreOnPack = dependency.RestoreOnPack || previous.RestoreOnPack,
+					Selection = selected.Selection ?? previous.Selection ?? dependency.Selection,
 				};
 			} else {
 				dependencies.Add (identity, dependency);
@@ -219,11 +222,17 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				}
 				if (existing is null) {
 					if (bind && !provider.HasBinding) {
+						if (CompareVersions (dependency.Artifact, provider.Artifact) != 0) {
+							Log.LogCodedError ("XAGRDL1003", Properties.Resources.XAGRDL1003, identity, dependency.Artifact.Version, provider.Artifact.Version, provider.Name);
+							continue;
+						}
 						var binding = new TaskItem (path);
 						binding.SetMetadata ("Bind", "true");
 						binding.SetMetadata ("Pack", "false");
 						binding.SetMetadata ("_AndroidGradleDependencyArtifact", dependency.Artifact.VersionedArtifactString);
 						binding.SetMetadata ("_AndroidGradleUpstreamBindingVersion", dependency.Artifact.Version);
+						SetArtifactSelection (binding, dependency.Selection);
+						binding.SetMetadata ("_AndroidGradleBindingOnlyKey", GetBindingOnlyKey (dependency.Artifact, dependency.Selection));
 						bindingOnly.Add (binding);
 						artifact = dependency.Artifact;
 						AddPackageArtifact (restore: false, binding: true, packsPayload: false);
@@ -249,6 +258,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
 				replacement.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 				replacement.SetMetadata ("_AndroidGradleUpstreamBindingVersion", upstreamVersion);
+				SetArtifactSelection (replacement, dependency.Selection);
 				bool packsPayload = !string.Equals (replacement.GetMetadata ("Pack"), "false", StringComparison.OrdinalIgnoreCase);
 				AddPackageArtifact (restore: !packsPayload, binding: IsTrue (replacement, "Bind"), packsPayload);
 				continue;
@@ -265,6 +275,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			item.SetMetadata ("_AndroidGradleDependency", dependency.Origin == DependencyOrigin.ProjectReference ? "ProjectReference" : "true");
 			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 			item.SetMetadata ("_AndroidGradleUpstreamBindingVersion", upstreamVersion);
+			SetArtifactSelection (item, dependency.Selection);
 			paths.Add (path, item);
 			libraries.Add (item);
 			AddPackageArtifact (restore: dependency.RestoreOnPack, binding: bind, packsPayload: false);
@@ -275,8 +286,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					return;
 				}
 				if (restore) {
-					string key = GetRestoreArtifactKey (artifact, dependency.Selector);
-					packageRestore [key] = new (artifact, dependency.Selector);
+					string key = GetRestoreArtifactKey (artifact, dependency.Selection);
+					packageRestore [key] = new (artifact, dependency.Selection);
 				}
 				if (binding || packsPayload) {
 					packageOwnership.Add (new XElement ("_AndroidGradlePackageArtifact",
@@ -356,21 +367,51 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	static string GetDependencyIdentity (DependencyOutput dependency)
 	{
 		string identity = GetArtifactIdentity (dependency.Artifact);
-		if (!IsCustomSelector (dependency.Artifact, dependency.Selector) || dependency.Selector is not { } selector) {
+		if (!HasCustomSelection (dependency.Selection)) {
 			return identity;
 		}
-		return $"{identity}\0{selector.Name}\0{selector.Type}\0{selector.Extension}\0{selector.Classifier}";
+		return $"{identity}\0{JsonSerializer.Serialize (dependency.Selection)}";
 	}
 	internal static int CompareVersions (Artifact left, Artifact right) => MavenVersion.Parse (left.Version).CompareTo (MavenVersion.Parse (right.Version));
 	static bool IsTrue (ITaskItem item, string metadata) => string.Equals (item.GetMetadata (metadata), "true", StringComparison.OrdinalIgnoreCase);
 	string CanonicalPath (string path) => TaskEnvironment.GetAbsolutePath (path).GetCanonicalForm ().Value;
 
+	static ArtifactSelection? ReadArtifactSelection (ITaskItem item)
+	{
+		string value = item.GetMetadata ("_AndroidGradleDependencySelection");
+		if (value.Length == 0) {
+			return null;
+		}
+		try {
+			return JsonSerializer.Deserialize<ArtifactSelection> (Convert.FromBase64String (value));
+		} catch (Exception e) when (e is FormatException or JsonException) {
+			return null;
+		}
+	}
+
+	static void SetArtifactSelection (ITaskItem item, ArtifactSelection? selection)
+	{
+		if (selection is not null) {
+			item.SetMetadata ("_AndroidGradleDependencySelection", Convert.ToBase64String (JsonSerializer.SerializeToUtf8Bytes (selection)));
+		}
+	}
+
+	static string GetBindingOnlyKey (Artifact artifact, ArtifactSelection? selection)
+	{
+		using var sha256 = SHA256.Create ();
+		byte [] hash = sha256.ComputeHash (Encoding.UTF8.GetBytes (GetRestoreArtifactKey (artifact, selection)));
+		return BitConverter.ToString (hash).Replace ("-", "");
+	}
+
 	enum DependencyOrigin { Project, ProjectReference, Package }
-	record DependencyOutput (string Path, Artifact Artifact, bool Bind, DependencyOrigin Origin = DependencyOrigin.Project, bool RestoreOnPack = true, ArtifactSelector? Selector = null);
+	record DependencyOutput (string Path, Artifact Artifact, bool Bind, DependencyOrigin Origin = DependencyOrigin.Project, bool RestoreOnPack = true, ArtifactSelection? Selection = null);
 	record ArtifactSelector (string Name, string Type, string Extension, string? Classifier);
-	record PackageRestoreArtifact (Artifact Artifact, ArtifactSelector? Selector);
+	record ArtifactCapability (string Group, string Name, string Version);
+	record ArtifactAttribute (string Name, string Type, string Value);
+	record ArtifactSelection (ArtifactSelector? Selector, string Extension, ArtifactCapability [] Capabilities, ArtifactAttribute [] Attributes);
+	record PackageRestoreArtifact (Artifact Artifact, ArtifactSelection? Selection);
 	record ExistingArtifact (Artifact Artifact, string Name, ITaskItem? Library, bool HasBinding);
-	record ReferenceOutput (string Path, string Artifact, string BindingVersion);
+	record ReferenceOutput (string Path, string Artifact, string BindingVersion, ArtifactSelection? Selection = null);
 
 	void WritePackageFiles (string targetsPath, SortedDictionary<string, PackageRestoreArtifact> restore, XElement ownership)
 	{
@@ -390,17 +431,23 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			var gradle = new StringBuilder ("plugins { id(\"com.android.library\") }\n\ndependencies {\n");
 			foreach (var item in restore.Values) {
 				// The Gradle manifest already contains the resolved closure, including any exclusions.
-				bool customSelector = IsCustomSelector (item.Artifact, item.Selector);
+				var selection = item.Selection;
+				bool customSelector = selection?.Selector is not null;
+				bool hasVariantSelection = selection is { Selector: null } &&
+					(selection.Capabilities.Length != 0 || selection.Attributes.Length != 0);
+				string extension = selection?.Extension ?? "jar";
 				string coordinate = customSelector ?
 					$"{item.Artifact.ArtifactString}:{item.Artifact.Version}" :
-					item.Artifact.VersionedArtifactString;
-				if (!customSelector) {
+					item.Artifact.VersionedArtifactString + (extension != "jar" && !hasVariantSelection ? $"@{extension}" : "");
+				bool hasSelection = selection?.Selector is not null || extension != "jar" ||
+					(selection?.Capabilities.Length ?? 0) != 0 || (selection?.Attributes.Length ?? 0) != 0;
+				if (!hasSelection) {
 					gradle.Append ("\timplementation(\"").Append (EscapeGradleString (coordinate))
 						.Append ("\") { isTransitive = false }\n");
 					continue;
 				}
 				gradle.Append ("\timplementation(\"").Append (EscapeGradleString (coordinate)).Append ("\") {\n");
-				if (item.Selector is { } artifact) {
+				if (selection?.Selector is { } artifact) {
 					gradle.Append ("\t\tartifact {\n")
 						.Append ("\t\t\tname = \"").Append (EscapeGradleString (artifact.Name)).Append ("\"\n")
 						.Append ("\t\t\ttype = \"").Append (EscapeGradleString (artifact.Type)).Append ("\"\n")
@@ -409,6 +456,34 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 						gradle.Append ("\t\t\tclassifier = \"").Append (EscapeGradleString (classifier)).Append ("\"\n");
 					}
 					gradle.Append ("\t\t}\n");
+				}
+				if (selection is { Selector: null, Capabilities.Length: >0 } selectedCapabilities) {
+					gradle.Append ("\t\tcapabilities {\n");
+					foreach (var capability in selectedCapabilities.Capabilities) {
+						gradle.Append ("\t\t\trequireCapability(\"")
+							.Append (EscapeGradleString ($"{capability.Group}:{capability.Name}:{capability.Version}"))
+							.Append ("\")\n");
+					}
+					gradle.Append ("\t\t}\n");
+				}
+				if (selection is { Selector: null, Attributes.Length: >0 } selectedAttributes) {
+					foreach (var attribute in selectedAttributes.Attributes) {
+						gradle.Append ("\t\tattributes {\n")
+							.Append ("\t\t\tval netAndroidAttributeType = Class.forName(\"").Append (EscapeGradleString (attribute.Type)).Append("\") as Class<Any>\n")
+							.Append ("\t\t\tval netAndroidAttributeValue: Any = when {\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == String::class.java -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\"\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == Class.forName(\"java.lang.Boolean\") -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\".toBoolean()\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == Class.forName(\"java.lang.Integer\") -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\".toInt()\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == Class.forName(\"java.lang.Long\") -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\".toLong()\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == Class.forName(\"java.lang.Float\") -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\".toFloat()\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType == Class.forName(\"java.lang.Double\") -> \"").Append (EscapeGradleString (attribute.Value)).Append ("\".toDouble()\n")
+							.Append ("\t\t\t\tnetAndroidAttributeType.isEnum -> netAndroidAttributeType.enumConstants.first { (it as Enum<*>).name == \"").Append (EscapeGradleString (attribute.Value)).Append ("\" }\n")
+							.Append ("\t\t\t\torg.gradle.api.Named::class.java.isAssignableFrom(netAndroidAttributeType) -> project.objects.named(netAndroidAttributeType.asSubclass(org.gradle.api.Named::class.java), \"").Append (EscapeGradleString (attribute.Value)).Append ("\")\n")
+							.Append ("\t\t\t\telse -> error(\"Cannot restore Gradle variant attribute '").Append (EscapeGradleString (attribute.Name)).Append ("' of type '").Append (EscapeGradleString (attribute.Type)).Append ("'.\")\n")
+							.Append ("\t\t\t}\n")
+							.Append ("\t\t\tattribute(org.gradle.api.attributes.Attribute.of(\"").Append (EscapeGradleString (attribute.Name)).Append ("\", netAndroidAttributeType), netAndroidAttributeValue)\n")
+							.Append ("\t\t}\n");
+					}
 				}
 				gradle.Append ("\t\tisTransitive = false\n\t}\n");
 			}
@@ -434,12 +509,13 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		}
 	}
 
-	static bool IsCustomSelector (Artifact artifact, ArtifactSelector? selector) =>
-		selector is not null &&
-		(selector.Name != artifact.Id || selector.Type != selector.Extension || selector.Classifier != artifact.Classifier);
+	static bool HasCustomSelection (ArtifactSelection? selection) =>
+		selection is not null &&
+		(selection.Selector is not null || selection.Extension != "jar" ||
+			selection.Capabilities.Length != 0 || selection.Attributes.Length != 0);
 	static string EscapeGradleString (string value) => value.Replace ("\\", "\\\\").Replace ("\"", "\\\"").Replace ("$", "\\$");
-	static string GetRestoreArtifactKey (Artifact artifact, ArtifactSelector? selector) =>
-		$"{artifact.VersionedArtifactString}\0{selector?.Name}\0{selector?.Type}\0{selector?.Extension}\0{selector?.Classifier}";
+	static string GetRestoreArtifactKey (Artifact artifact, ArtifactSelection? selection) =>
+		$"{artifact.VersionedArtifactString}\0{JsonSerializer.Serialize (selection)}";
 
 	void WriteReferenceOutputs (string cacheFile, List<ITaskItem> libraries, List<ITaskItem> bindingOnly)
 	{
@@ -452,7 +528,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				continue;
 			}
 			string bindingVersion = IsTrue (library, "Bind") ? parsed.Version : library.GetMetadata ("_AndroidGradleUpstreamBindingVersion");
-			outputs.Add (new (CanonicalPath (library.ItemSpec), artifact, bindingVersion));
+			outputs.Add (new (CanonicalPath (library.ItemSpec), artifact, bindingVersion, ReadArtifactSelection (library)));
 		}
 		if (outputs.Count == 0 && !File.Exists (path)) {
 			return;
@@ -493,6 +569,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		var item = new TaskItem (output.Path);
 		item.SetMetadata ("_AndroidGradleDependencyArtifact", output.Artifact);
 		item.SetMetadata ("_AndroidGradleUpstreamBindingVersion", output.BindingVersion);
+		SetArtifactSelection (item, output.Selection);
 		return item;
 	}
 
@@ -529,7 +606,41 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 						? selectorClassifier.GetString () : null;
 					selector = new (artifactName, artifactType, artifactExtension, classifier);
 				}
-				dependencies.Add (new (path, artifact, bind.GetBoolean (), Selector: selector));
+				var capabilities = new List<ArtifactCapability> ();
+				if (output.TryGetProperty ("variantCapabilities", out var variantCapabilities)) {
+					if (variantCapabilities.ValueKind != JsonValueKind.Array) {
+						return null;
+					}
+					foreach (var capability in variantCapabilities.EnumerateArray ()) {
+						if (capability.ValueKind != JsonValueKind.Object ||
+								!capability.TryGetProperty ("group", out var group) || group.GetString () is not string capabilityGroup ||
+								!capability.TryGetProperty ("name", out var capabilityName) || capabilityName.GetString () is not string capabilityId ||
+								!capability.TryGetProperty ("version", out var capabilityVersion) || capabilityVersion.GetString () is not string versionString) {
+							return null;
+						}
+						capabilities.Add (new (capabilityGroup, capabilityId, versionString));
+					}
+				}
+				var attributes = new List<ArtifactAttribute> ();
+				if (output.TryGetProperty ("variantAttributes", out var variantAttributes)) {
+					if (variantAttributes.ValueKind != JsonValueKind.Array) {
+						return null;
+					}
+					foreach (var attribute in variantAttributes.EnumerateArray ()) {
+						if (attribute.ValueKind != JsonValueKind.Object ||
+								!attribute.TryGetProperty ("name", out var attributeName) || attributeName.GetString () is not string attributeId ||
+								!attribute.TryGetProperty ("type", out var attributeType) || attributeType.GetString () is not string typeName ||
+								!attribute.TryGetProperty ("value", out var attributeValue) || attributeValue.GetString () is not string valueString) {
+							return null;
+						}
+						if (attributeId == "artifactType") {
+							continue;
+						}
+						attributes.Add (new (attributeId, typeName, valueString));
+					}
+				}
+				var selection = new ArtifactSelection (selector, k.GetString () ?? "jar", capabilities.ToArray (), attributes.ToArray ());
+				dependencies.Add (new (path, artifact, bind.GetBoolean (), Selection: selection));
 			}
 			return dependencies;
 		} catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) {

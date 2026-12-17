@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tasks;
 
@@ -43,7 +44,7 @@ namespace Xamarin.Android.Build.Tests
 				OutputAnnotationsDirectory = annotationOutputDir,
 				OutputReferenceJarsDirectory = Path.Combine (path, "reference-jars"),
 				OutputReferenceAnnotationsDirectory = Path.Combine (path, "reference-annotations"),
-				Libraries = [aarPath],
+				Libraries = [new TaskItem (aarPath)],
 			};
 
 			Assert.IsFalse (task.Execute (), "Task should reject the traversal entry.");
@@ -69,7 +70,7 @@ namespace Xamarin.Android.Build.Tests
 				OutputAnnotationsDirectory = annotationOutputDir,
 				OutputReferenceJarsDirectory = Path.Combine (path, "reference-jars"),
 				OutputReferenceAnnotationsDirectory = Path.Combine (path, "reference-annotations"),
-				Libraries = [aarPath],
+				Libraries = [new TaskItem (aarPath)],
 			};
 
 			Assert.IsFalse (task.Execute (), "Task should reject the traversal entry.");
@@ -91,7 +92,7 @@ namespace Xamarin.Android.Build.Tests
 				OutputAnnotationsDirectory = annotationOutputDir,
 				OutputReferenceJarsDirectory = Path.Combine (path, "reference-jars"),
 				OutputReferenceAnnotationsDirectory = Path.Combine (path, "reference-annotations"),
-				Libraries = [aarPath],
+				Libraries = [new TaskItem (aarPath)],
 			};
 
 			Assert.IsTrue (task.Execute (), "Task should succeed for valid entry.");
@@ -111,10 +112,10 @@ namespace Xamarin.Android.Build.Tests
 				BuildEngine = engine,
 				OutputJarsDirectory = jarOutputDir,
 				OutputAnnotationsDirectory = annotationOutputDir,
-				Libraries = [boundAar],
+				Libraries = [new TaskItem (boundAar)],
 				OutputReferenceJarsDirectory = referenceJarOutputDir,
 				OutputReferenceAnnotationsDirectory = referenceAnnotationOutputDir,
-				ReferenceLibraries = [referenceAar],
+				ReferenceLibraries = [new TaskItem (referenceAar)],
 			};
 
 			Assert.IsTrue (task.Execute (), "Task should extract both library categories.");
@@ -127,20 +128,49 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (File.Exists (extractedReference), "Stale reference JAR should be deleted.");
 		}
 
+		[TestMethod]
+		public void SameNamedLibrariesUseDistinctOutputDirectories ()
+		{
+			var first = new TaskItem (CreateAarWithEntry (Path.Combine ("first", "api-1.0.aar"), "classes.jar", "first"));
+			first.SetMetadata ("_AndroidAarOutputSubdirectory", "first");
+			var second = new TaskItem (CreateAarWithEntry (Path.Combine ("second", "api-1.0.aar"), "classes.jar", "second"));
+			second.SetMetadata ("_AndroidAarOutputSubdirectory", "second");
+			var jarOutputDir = Path.Combine (path, "jars");
+			var task = new ExtractJarsFromAar {
+				BuildEngine = engine,
+				OutputJarsDirectory = jarOutputDir,
+				OutputAnnotationsDirectory = Path.Combine (path, "annotations"),
+				OutputReferenceJarsDirectory = Path.Combine (path, "reference-jars"),
+				OutputReferenceAnnotationsDirectory = Path.Combine (path, "reference-annotations"),
+				Libraries = [first, second],
+			};
+
+			Assert.IsTrue (task.Execute (), "Task should extract both same-named libraries.");
+			Assert.AreEqual ("first", File.ReadAllText (Path.Combine (jarOutputDir, "first", "classes.jar")));
+			Assert.AreEqual ("second", File.ReadAllText (Path.Combine (jarOutputDir, "second", "classes.jar")));
+		}
+
 		string CreateAarWithEntry (string entryName)
 		{
 			return CreateAarWithEntry ("test.aar", entryName);
 		}
 
-		string CreateAarWithEntry (string fileName, string entryName)
+		string CreateAarWithEntry (string fileName, string entryName) =>
+			CreateAarWithEntry (fileName, entryName, "dummy content");
+
+		string CreateAarWithEntry (string fileName, string entryName, string content)
 		{
 			var aarPath = Path.Combine (path, fileName);
+			string? aarDirectory = Path.GetDirectoryName (aarPath);
+			if (aarDirectory is not null) {
+				Directory.CreateDirectory (aarDirectory);
+			}
 			using (var stream = new FileStream (aarPath, FileMode.Create))
 			using (var archive = new ZipArchive (stream, ZipArchiveMode.Create)) {
 				var entry = archive.CreateEntry (entryName);
 				using (var entryStream = entry.Open ())
 				using (var writer = new StreamWriter (entryStream)) {
-					writer.Write ("dummy content");
+					writer.Write (content);
 				}
 			}
 			return aarPath;

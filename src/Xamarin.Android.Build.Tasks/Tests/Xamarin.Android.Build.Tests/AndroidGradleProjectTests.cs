@@ -41,6 +41,26 @@ namespace Xamarin.Android.Build.Tests
 						Encoding = new System.Text.UTF8Encoding (false),
 						TextContent = () => "package example; public class Producer {}",
 					},
+					new BuildItem.NoActionResource ("build/GradleDependencyPack.AuthoredBuild.targets") {
+						TextContent = () => """
+							<Project>
+							  <Target Name="_RecordGradleAuthoredBuildImport" BeforeTargets="Build">
+							    <WriteLinesToFile File="$(IntermediateOutputPath)authored-build-imported.txt" Lines="true" Overwrite="true" />
+							  </Target>
+							</Project>
+							""",
+						MetadataValues = "Pack=true;PackagePath=build/GradleDependencyPack.AuthoredBuild.targets",
+					},
+					new BuildItem.NoActionResource ("buildTransitive/GradleDependencyPack.AuthoredBuildTransitive.targets") {
+						TextContent = () => """
+							<Project>
+							  <Target Name="_RecordGradleAuthoredBuildTransitiveImport" BeforeTargets="Build">
+							    <WriteLinesToFile File="$(IntermediateOutputPath)authored-buildTransitive-imported.txt" Lines="true" Overwrite="true" />
+							  </Target>
+							</Project>
+							""",
+						MetadataValues = "Pack=true;PackagePath=buildTransitive/GradleDependencyPack.AuthoredBuildTransitive.targets",
+					},
 				},
 			};
 			library.SetProperty ("EnableDefaultAndroidGradleItems", "true");
@@ -54,8 +74,11 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (dotnet.LastBuildOutput.Any (line => line.Contains ("warning XAGRDL1005", StringComparison.Ordinal)));
 			string feed = Path.Combine (libraryDirectory, library.OutputPath);
 			using (var zip = ZipFile.OpenRead (Path.Combine (feed, $"{packageId}.1.0.0.nupkg"))) {
-				var targets = zip.Entries.Single (e => e.FullName.StartsWith ("buildTransitive/", StringComparison.Ordinal) && e.Name == $"{packageId}.targets");
+				string targetsPath = $"buildTransitive/{packageId}.targets";
+				var targets = zip.Entries.Single (e => e.FullName == targetsPath);
 				var script = zip.Entries.Single (e => e.FullName == Path.ChangeExtension (targets.FullName, ".gradle.kts"));
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName == "build/GradleDependencyPack.AuthoredBuild.targets"));
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName == "buildTransitive/GradleDependencyPack.AuthoredBuildTransitive.targets"));
 				using (var targetsReader = new StreamReader (targets.Open ())) {
 					string packageTargets = targetsReader.ReadToEnd ();
 					Assert.Contains ("Configuration=\"Release\"", packageTargets);
@@ -65,8 +88,11 @@ namespace Xamarin.Android.Build.Tests
 				}
 				using var reader = new StreamReader (script.Open ());
 				string restore = reader.ReadToEnd ();
-				Assert.Contains ("implementation(\"com.google.auto.value:auto-value-annotations:1.6.3\") { isTransitive = false }", restore);
-				Assert.Contains ("implementation(\"androidx.annotation:annotation-experimental:1.3.0\") { isTransitive = false }", restore);
+				Assert.Contains ("implementation(\"com.google.auto.value:auto-value-annotations:1.6.3\")", restore);
+				Assert.Contains ("implementation(\"androidx.annotation:annotation-experimental:1.3.0\")", restore);
+				Assert.DoesNotContain ("annotation-experimental:1.3.0@aar", restore);
+				Assert.DoesNotContain ("Attribute.of(\"artifactType\"", restore);
+				Assert.Contains ("isTransitive = false", restore);
 				Assert.DoesNotContain (libraryDirectory, restore);
 				Assert.IsFalse (zip.Entries.Any (e => e.Name.EndsWith (".jar", StringComparison.Ordinal) ||
 					e.Name.StartsWith ("annotation-experimental", StringComparison.Ordinal)));
@@ -132,6 +158,7 @@ namespace Xamarin.Android.Build.Tests
 			app.SetProperty ("_AGPInitScriptPath", "$(MSBuildProjectDirectory)\\custom.init.gradle.kts");
 			app.SetProperty ("RestoreAdditionalProjectSources", feed);
 			app.PackageReferences.Add (new Package { Id = parentPackageId, Version = "1.0.0" });
+			app.PackageReferences.Add (new Package { Id = packageId, Version = "1.0.0" });
 			using var appBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, app.ProjectName));
 			Assert.IsTrue (appBuilder.Build (app));
 			string dex = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));

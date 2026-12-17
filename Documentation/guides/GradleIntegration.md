@@ -93,9 +93,9 @@ dotnet build -t:AndroidGradleRestore
 ### Dependencies also provided by NuGet
 
 If a NuGet binding already supplies a Maven artifact, the build uses it instead
-of packaging a duplicate. If Gradle selects a newer Maven version than the
-NuGet binding supports, the build reports `XAGRDL1003`. Update the NuGet
-binding or select a compatible Maven version.
+of packaging a duplicate. If Gradle selects a version that is incompatible
+with the Java payload or binding supplied by NuGet, the build reports
+`XAGRDL1003`. Update the NuGet binding or align the Gradle dependency version.
 
 If both NuGet and Gradle would generate bindings for the same artifact, the
 build retains the NuGet binding and reports `XAGRDL1004`.
