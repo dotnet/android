@@ -504,10 +504,14 @@ stages:
         use1ESTemplate: false
 
     # GradleLibrary and KotlinSuspendTests run the Gradle wrapper, which downloads
-    # the Gradle distribution on first use.
+    # the Gradle distribution and Maven dependencies on first use. Their
+    # dependencies are not in the shared cache, and only some test slices run
+    # them, so each slice uses its own dependency cache.
     - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
       parameters:
         xaSourcePath: $(System.DefaultWorkingDirectory)
+        dependencyCacheScope: msbuild-device-tests-$(System.JobPositionInPhase)-of-$(System.TotalJobsInPhase)
+        dependencyCacheKeyFiles: $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/**/*.cs | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs
 
     - task: DownloadPipelineArtifact@2
       inputs:
