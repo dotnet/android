@@ -34,6 +34,7 @@ const string MavenDownloadError = @"\bcannot download (?:maven artifact|pom file
 const string GradleWrapperDownload = @"\bdownloading(?: from)?\s+https?://(?:services|downloads)\.gradle\.org/distributions/gradle-[^/\s'""<>]+\.zip\b";
 const string ExceptionChainLine = @"^(?:exception in thread\b|caused by:|[\w.$]*(?:exception|error)\b|at\s+\S+|\.\.\.\s+\d+\s+more\b)";
 const string IndependentErrorPattern = @"\berror (?:(?:cs|msb|nu(?!1301\b)|xa(?!423[67]\b)|apt|xagcpu)\d+)|\berror\s*:|assert\.|expected:";
+const string GradleExecFailurePattern = @"\berror msb3073\b.*\bgradlew(?:\.(?:bat|cmd|sh))?\b.*\bexited with code\s+[\x27\x22]?\d+";
 const string KnownInfrastructureErrorPattern = @"\b(?:nu1301|atcpu|azure artifacts|azure devops|pkgs\.dev\.azure\.com|dev\.azure\.com)\b";
 const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
 const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
@@ -728,7 +729,7 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 {
 	var text = string.Join ("\n", messages);
 	var lower = text.ToLowerInvariant ();
-	var hasIndependentError = Regex.IsMatch (lower, IndependentErrorPattern, RegexOptions.IgnoreCase);
+	var hasIndependentError = HasIndependentError (messages);
 	var hasGenericTransportError = Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)");
 
 	if (hasIndependentError && (gradleDownloadFailed || hasGenericTransportError))
@@ -760,6 +761,16 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 		return new Classification ("likely-pr-regression", 0.86, $"The deterministic error names changed file/component {changedPath}.");
 
 	return new Classification ("unknown", 0.45, "The available task/job message is generic or lacks corroborating root-cause evidence.");
+}
+
+bool HasIndependentError (IEnumerable<string> messages)
+{
+	foreach (var line in messages.SelectMany (message => message.Split ('\n'))) {
+		if (Regex.IsMatch (line, IndependentErrorPattern, RegexOptions.IgnoreCase) &&
+				!Regex.IsMatch (line, GradleExecFailurePattern, RegexOptions.IgnoreCase))
+			return true;
+	}
+	return false;
 }
 
 (string request, string transport)? FindGradleDownloadFailure (string text)
