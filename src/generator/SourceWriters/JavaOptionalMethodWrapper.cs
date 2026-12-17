@@ -14,15 +14,18 @@ namespace generator.SourceWriters
 
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, string? emittedTypeName = null) =>
 			method.IsValid && !method.IsOverride && !method.IsPropertyAccessor &&
-			method.RetVal?.Symbol?.JavaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble" &&
+			method.RetVal is { Symbol.JavaName: var returnType } && IsOptionalType (returnType) &&
+			// Wrappers such as `Optional.OfOrNull (value)` are not useful.
+			!IsOptionalType (type.JavaName) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
 			!type.ContainsName (method.AdjustedName + "OrNull") &&
 			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
-			// Leave the public API of the binding that defines Optional unchanged.
-			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase { IsGeneratable: false } optional &&
-			method.RetVal.FullName == optional.FullName;
+			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
+
+		static bool IsOptionalType (string? javaName) =>
+			javaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble";
 
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
 			JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&

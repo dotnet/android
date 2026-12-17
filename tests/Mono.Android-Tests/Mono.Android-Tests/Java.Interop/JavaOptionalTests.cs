@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Net.Dot.Android.Test;
 
@@ -23,6 +24,18 @@ namespace Java.InteropTests
 			Assert.IsNull (values.DistanceOrNull (false));
 			Assert.AreEqual (0.5, values.RatioOrNull (true));
 			Assert.IsNull (values.RatioOrNull (false));
+		}
+
+		[TestMethod]
+		public void PlatformMethodWithoutValue ()
+		{
+			if (!OperatingSystem.IsAndroidVersionAtLeast (34)) {
+				Assert.Inconclusive ("ServiceLoader.findFirst() requires Android API 34.");
+				return;
+			}
+			using var loader = OptionalValues.Runnables ();
+			Assert.IsNotNull (loader);
+			Assert.IsNull (loader.FindFirstOrNull ());
 		}
 	}
 }

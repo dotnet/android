@@ -1,38 +1,30 @@
 #nullable enable
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MonoDroid.Generation;
 
 namespace generatortests
 {
 	[TestClass]
 	public class JavaOptionalTests
 	{
-		const string JavaLang = """
+		const string Dependencies = """
 			<package name='java.lang'>
 				<class name='Object' visibility='public' />
 				<class name='String' extends='java.lang.Object' visibility='public' final='true' />
 			</package>
+			<package name='java.util'>
+				<class name='Optional' extends='java.lang.Object' visibility='public' final='true' />
+				<class name='OptionalInt' extends='java.lang.Object' visibility='public' final='true' />
+				<class name='OptionalLong' extends='java.lang.Object' visibility='public' final='true' />
+				<class name='OptionalDouble' extends='java.lang.Object' visibility='public' final='true' />
+			</package>
 			""";
-
-		static void AddOptionalReferences (CodeGenerationOptions opt)
-		{
-			foreach (var name in new [] { "Optional", "OptionalInt", "OptionalLong", "OptionalDouble" })
-				opt.SymbolTable.AddType (new ClassGen (new GenBaseSupport {
-					FullName = $"Java.Util.{name}",
-					JavaSimpleName = name,
-					Name = name,
-					Namespace = "Java.Util",
-					PackageName = "java.util",
-					Visibility = "public",
-				}) { BaseType = "java.lang.Object" });
-		}
 
 		[TestMethod]
 		public void GeneratesNullableOptionalMethods ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{JavaLang}
+				<api>{Dependencies}
 				<package name='example'>
 					<class name='Values' extends='java.lang.Object' visibility='public' final='true'>
 						<method name='name' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' static='false' final='true'>
@@ -76,7 +68,7 @@ namespace generatortests
 						<method name='preview' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' abstract='true' />
 					</interface>
 				</package></api>
-				""", nullableReferenceTypes: true, addReferences: AddOptionalReferences).Output;
+				""", nullableReferenceTypes: true).Output;
 
 			Assert.Contains ("public string? NameOrNull (int __optional)", output);
 			Assert.Contains ("var ___optional = this.Name (__optional);", output);
@@ -114,27 +106,35 @@ namespace generatortests
 		}
 
 		[TestMethod]
-		public void DoesNotAddPublicApiWhenBindingOptionalTypes ()
+		public void SkipsMethodsOfOptionalTypes ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{JavaLang}
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ("""
+				<api>
+				<package name='java.lang'>
+					<class name='Object' visibility='public' />
+				</package>
 				<package name='java.util'>
 					<class name='Optional' extends='java.lang.Object' visibility='public' final='true' />
+					<class name='OptionalLong' extends='java.lang.Object' visibility='public' final='true'>
+						<method name='of' return='java.util.OptionalLong' visibility='public' static='true'>
+							<parameter name='value' type='long' />
+						</method>
+					</class>
 					<class name='ServiceLoader' extends='java.lang.Object' visibility='public' final='true'>
 						<method name='findFirst' return='java.util.Optional' visibility='public' />
 					</class>
 				</package></api>
 				""").Output;
 
-			Assert.Contains ("Java.Util.Optional FindFirst ()", output);
-			Assert.DoesNotContain ("FindFirstOrNull", output);
+			Assert.DoesNotContain ("OfOrNull", output);
+			Assert.Contains ("Java.Lang.Object FindFirstOrNull ()", output);
 		}
 
 		[TestMethod]
 		public void DoesNotExposeInaccessibleTypes ()
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{JavaLang}
+				<api>{Dependencies}
 				<package name='example'>
 					<class name='Outer' extends='java.lang.Object' visibility='public'>
 						<method name='value' return='java.util.Optional&lt;example.Outer.Hidden.Value&gt;' visibility='public' />
@@ -147,7 +147,7 @@ namespace generatortests
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
 					</interface>
 				</package></api>
-				""", nullableReferenceTypes: true, addReferences: AddOptionalReferences).Output;
+				""", nullableReferenceTypes: true).Output;
 
 			Assert.Contains ("Java.Util.OptionalInt? Find ()", output);
 			Assert.DoesNotContain ("FindOrNull", output);

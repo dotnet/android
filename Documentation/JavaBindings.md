@@ -177,8 +177,8 @@ back to `Java.Lang.Object?`. A direct `Optional<InputStream>` still returns
 Reference-type `?` annotations are emitted when nullable reference types are
 enabled.
 
-Library bindings get these members when they reference the Optional types in
-`Mono.Android`. The Android platform bindings are unchanged. The new members
+These members are generated for library bindings and the Android platform
+bindings, except for methods of the Optional types themselves. The new members
 require at least Android API 24 and keep any higher API-level requirement,
 removal, or deprecation of the original method. Public interfaces get
 extension methods for instance methods. If the element type is not publicly
