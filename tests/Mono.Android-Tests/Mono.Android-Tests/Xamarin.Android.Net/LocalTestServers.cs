@@ -42,7 +42,12 @@ namespace Xamarin.Android.NetTests {
 		public void Dispose () => listener.Stop ();
 	}
 
-	abstract class LocalTestServer : IDisposable
+	abstract class LocalTestServer :
+#if NETSTANDARD2_0
+		IDisposable
+#else
+		IAsyncDisposable
+#endif
 	{
 		protected const string LoopbackHost = "127.0.0.1";
 
@@ -55,7 +60,14 @@ namespace Xamarin.Android.NetTests {
 			this.name = name;
 		}
 
-		public abstract void Dispose ();
+		public abstract Task DisposeAsync ();
+
+#if NETSTANDARD2_0
+		// The netstandard2.0 LinkDescTest library has no IAsyncDisposable and disposes synchronously.
+		public void Dispose () => DisposeAsync ().GetAwaiter ().GetResult ();
+#else
+		async ValueTask IAsyncDisposable.DisposeAsync () => await DisposeAsync ().ConfigureAwait (false);
+#endif
 
 		public void AssertNoUnhandledExceptions ()
 		{
@@ -78,25 +90,15 @@ namespace Xamarin.Android.NetTests {
 			}
 		}
 
-		protected static void WaitForShutdown (Task task, Func<Exception, bool> isExpectedException)
+		protected static async Task WaitForShutdownAsync (Task task, Func<Exception, bool> isExpectedException)
 		{
-			try {
-				task.Wait (TimeSpan.FromSeconds (5));
-			} catch (AggregateException ex) {
-				if (!OnlyExpectedShutdownExceptions (ex, isExpectedException)) {
-					throw;
-				}
-			}
-		}
+			if (await Task.WhenAny (task, Task.Delay (TimeSpan.FromSeconds (5))).ConfigureAwait (false) != task)
+				return;
 
-		static bool OnlyExpectedShutdownExceptions (AggregateException ex, Func<Exception, bool> isExpectedException)
-		{
-			foreach (var inner in ex.Flatten ().InnerExceptions) {
-				if (!isExpectedException (inner)) {
-					return false;
-				}
+			try {
+				await task.ConfigureAwait (false);
+			} catch (Exception ex) when (isExpectedException (ex)) {
 			}
-			return true;
 		}
 	}
 
@@ -146,11 +148,11 @@ namespace Xamarin.Android.NetTests {
 			return new Uri (Uri, relativeUri);
 		}
 
-		public override void Dispose ()
+		public override async Task DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
-			WaitForShutdown (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException);
+			await WaitForShutdownAsync (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException).ConfigureAwait (false);
 		}
 
 		protected void StartListening ()
@@ -278,6 +280,8 @@ namespace Xamarin.Android.NetTests {
 					return WriteCompressedStringAsync (stream, "gzip", "{ \"gzipped\": true }", "application/json");
 				case "/ok":
 					return WriteStringAsync (stream, "OK", "text/plain");
+				case "/echo-target":
+					return WriteStringAsync (stream, request.Target, "text/plain");
 				case "/head":
 					return HandleHead (stream, request);
 				case "/post":
@@ -392,6 +396,7 @@ namespace Xamarin.Android.NetTests {
 			public LocalHttpRequest (string method, string target, string body)
 			{
 				Method = method;
+				Target = target;
 				Body = body;
 
 				int queryIndex = target.IndexOf ('?');
@@ -406,6 +411,7 @@ namespace Xamarin.Android.NetTests {
 
 			public string Method { get; }
 			public string Path { get; }
+			public string Target { get; }
 			public string Body { get; }
 			public Dictionary<string, string> Query { get; }
 
@@ -502,9 +508,9 @@ namespace Xamarin.Android.NetTests {
 			return base.HandleRequest (stream, request);
 		}
 
-		public override void Dispose ()
+		public override async Task DisposeAsync ()
 		{
-			base.Dispose ();
+			await base.DisposeAsync ().ConfigureAwait (false);
 			ServerCertificate.Dispose ();
 			IssuerCertificate.Dispose ();
 			serverKey.Dispose ();
@@ -563,9 +569,9 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override void Dispose ()
+		public override async Task DisposeAsync ()
 		{
-			base.Dispose ();
+			await base.DisposeAsync ().ConfigureAwait (false);
 			certificate.Dispose ();
 			certificateKey?.Dispose ();
 		}
@@ -649,11 +655,11 @@ namespace Xamarin.Android.NetTests {
 			return server;
 		}
 
-		public override void Dispose ()
+		public override async Task DisposeAsync ()
 		{
 			disposed = true;
 			listener.Stop ();
-			WaitForShutdown (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException);
+			await WaitForShutdownAsync (acceptLoop, inner => inner is ObjectDisposedException || inner is SocketException).ConfigureAwait (false);
 		}
 
 		void StartListening ()

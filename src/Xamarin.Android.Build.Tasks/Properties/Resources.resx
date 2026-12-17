@@ -477,6 +477,11 @@ In this mesage, the term "layout" means an Android UI layout.
     <comment>{0} - The name of the Android layout resource file
 {1} - The name of the metadata item</comment>
   </data>
+  <data name="XA4228" xml:space="preserve">
+    <value>Unable to find specified //activity-alias/@android:targetActivity: '{0}'</value>
+    <comment>The following are literal names and should not be translated: //activity-alias/@android:targetActivity
+{0} - The specified targetActivity name</comment>
+  </data>
   <data name="XA4229" xml:space="preserve">
     <value>Unrecognized `TransformFile` root element: {0}.</value>
     <comment>The following are literal names and should not be translated: TransformFile
@@ -937,6 +942,10 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
   <data name="XA1051" xml:space="preserve">
     <value>The AndroidStaticJniInitFunction MSBuild item is not supported with NativeAOT. Remove it from the project or use a NativeAOT-compatible version of the library that adds it.</value>
     <comment>The following are literal names and should not be translated: AndroidStaticJniInitFunction, MSBuild, NativeAOT.</comment>
+  </data>
+  <data name="XA1053" xml:space="preserve">
+    <value>No Android application packages were found in '{0}'. Build the project with the same configuration, target framework, and output directory before running 'dotnet publish --no-build'.</value>
+    <comment>{0} - The build output directory. The command 'dotnet publish --no-build' should not be translated.</comment>
   </data>
   <data name="XA4241" xml:space="preserve">
     <value>Java dependency '{0}' is not satisfied.</value>

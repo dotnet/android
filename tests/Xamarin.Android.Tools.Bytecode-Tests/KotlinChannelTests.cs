@@ -23,6 +23,8 @@ namespace Xamarin.Android.Tools.BytecodeTests
 			Assert.IsNull (Element ("nullable"));
 			Assert.AreEqual ("kotlin/Any?", Element ("generic"));
 			Assert.AreEqual ("kotlin/Any?", Element ("projected"));
+			Assert.AreEqual ("kotlin/Int", klass.Methods.Single (m => m.Name == "numbers").KotlinReturnTypeArguments);
+			Assert.AreEqual ("kotlin/String?", klass.Methods.Single (m => m.Name == "getNames").KotlinReturnTypeArguments);
 		}
 	}
 }

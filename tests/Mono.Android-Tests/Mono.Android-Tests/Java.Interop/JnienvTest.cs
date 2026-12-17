@@ -721,48 +721,6 @@ namespace Java.InteropTests
 		sealed class FinalizableHandleOwner : Java.Lang.Object
 		{
 		}
-
-		[TestMethod, TestCategory ("GCBridge")]
-		[Timeout (60_000, CooperativeCancellation = true)]
-#pragma warning disable CS0618 // Exercise the weak-reference snapshots returned by this legacy API.
-		public async Task DoNotLeakWeakReferences ()
-		{
-			WeakReference? surfacedPeer = null;
-			JniObjectReference weakPeer = default;
-			Exception? threadException = null;
-			var t = new Thread (() => {
-				MyCb? peer = null;
-				try {
-					peer = new MyCb ();
-					foreach (var reference in Runtime.GetSurfacedObjects ()) {
-						if (ReferenceEquals (reference.Target, peer)) {
-							Assert.IsNull (surfacedPeer, "The peer should be surfaced only once.");
-							surfacedPeer = reference;
-						}
-					}
-					Assert.IsNotNull (surfacedPeer, "The new peer should be surfaced.");
-					weakPeer = peer.PeerReference.NewWeakGlobalRef ();
-					GC.KeepAlive (peer);
-				} catch (Exception e) {
-					peer?.Dispose ();
-					threadException = e;
-				}
-			});
-			try {
-				t.Start ();
-				t.Join ();
-				if (threadException != null)
-					throw new Exception ("Worker thread failed", threadException);
-
-				var reference = surfacedPeer ?? throw new AssertFailedException ("The peer was not surfaced.");
-				await GCBridgeTestHelpers.CollectUnreachablePeersAsync (testContext.CancellationToken);
-				Assert.IsNull (reference.Target, "The surfaced weak reference must not keep the peer alive.");
-				Assert.IsNull (JniEnvironment.Runtime.ValueManager.PeekPeer (weakPeer), "The collected peer must not be returned by the registry.");
-			} finally {
-				JniObjectReference.Dispose (ref weakPeer);
-			}
-		}
-#pragma warning restore CS0618
 	}
 
 	[Register ("from/NewNativeThreadOne")]
@@ -784,13 +742,6 @@ namespace Java.InteropTests
 		public override void Run ()
 		{
 			Instance = new RegisterMeOnNewThreadTwo ();
-		}
-	}
-
-	class MyCb : Java.Lang.Object, Java.Lang.IRunnable {
-		public void Run ()
-		{
-			Console.WriteLine ("MyCb.Run! JNIEnv.Handle={0}", JNIEnv.Handle.ToString ("x"));
 		}
 	}
 

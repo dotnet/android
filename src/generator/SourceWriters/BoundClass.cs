@@ -92,7 +92,7 @@ namespace generator.SourceWriters
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
 					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) ||
-						KotlinFlowMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaFutureMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt, nestedIface.DeclaringType))
+						AsyncEnumerableMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaFutureMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt, nestedIface.DeclaringType))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
@@ -351,7 +351,7 @@ namespace generator.SourceWriters
 			Methods.Add (new BoundMethodAbstractDeclaration (iface, method, opt, klass));
 
 			if (klass.MethodEmitsStringOverload (method, isAbstractDecl: true))
-				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass, directJniCall: iface == null));
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
@@ -359,8 +359,8 @@ namespace generator.SourceWriters
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (AsyncEnumerableMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: klass));
 			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
@@ -380,7 +380,7 @@ namespace generator.SourceWriters
 			Methods.Add (new BoundMethod(klass, method, opt, true));
 
 			if (klass.MethodEmitsStringOverload (method))
-				Methods.Add (new BoundMethodStringOverload (method, opt, klass));
+				Methods.Add (new BoundMethodStringOverload (method, opt, klass, directJniCall: true));
 
 			if (method.Asyncify)
 				Methods.Add (new MethodAsyncWrapper (method, opt, klass));
@@ -388,8 +388,8 @@ namespace generator.SourceWriters
 			if (KotlinSuspendMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-			if (KotlinFlowMethodWrapper.ShouldGenerate (method, klass, opt))
-				Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: klass));
+			if (AsyncEnumerableMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: klass));
 			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
@@ -436,8 +436,8 @@ namespace generator.SourceWriters
 
 		void AddPropertyWrappers (ClassGen klass, Property property, PropertyWriter boundProperty)
 		{
-			if (!boundProperty.IsOverride && KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
-				Methods.Add (new KotlinFlowMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
+			if (!boundProperty.IsOverride && AsyncEnumerableMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
+				Methods.Add (new AsyncEnumerableMethodWrapper (property.Getter, opt, property: property, ownerType: klass));
 
 			if (!boundProperty.IsOverride && JavaFutureMethodWrapper.ShouldGenerate (property.Getter, klass, opt, property))
 				Methods.Add (new JavaFutureMethodWrapper (property.Getter, opt, property: property, ownerType: klass));

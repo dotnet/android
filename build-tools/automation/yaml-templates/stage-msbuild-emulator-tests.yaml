@@ -67,7 +67,6 @@ stages:
         testRunTitle: MSBuildDeviceIntegration On Device - macOS
         xaSourcePath: ${{ parameters.xaSourcePath }}
         sliceTests: true
-        retryFailedTests: 1
 
     - ${{ if ne(parameters.usesCleanImages, true) }}:
       - template: start-stop-emulator.yaml

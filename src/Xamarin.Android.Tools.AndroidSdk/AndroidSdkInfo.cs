@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -133,7 +134,7 @@ namespace Xamarin.Android.Tools
 
 		public string GetPlatformDirectory (int apiLevel)
 		{
-			return GetPlatformDirectoryFromId (apiLevel.ToString ());
+			return GetPlatformDirectoryFromId (apiLevel.ToString (CultureInfo.InvariantCulture));
 		}
 
 		public string GetPlatformDirectoryFromId (string id)

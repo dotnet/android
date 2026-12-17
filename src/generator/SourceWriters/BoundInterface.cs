@@ -71,6 +71,7 @@ namespace generator.SourceWriters
 			AddFields (iface, opt, context);
 			AddProperties (iface, opt);
 			AddMethods (iface, opt);
+			AddIterableEnumerator (iface, opt);
 			if (opt.SupportDefaultInterfaceMethods)
 				KotlinDefaultArguments.AddMethods (this, iface, opt, context);
 			AddNestedTypes (iface, opt, context, genInfo);
@@ -81,7 +82,7 @@ namespace generator.SourceWriters
 
 			if (!iface.AssemblyQualifiedName.Contains ('/')) {
 				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) ||
-					KotlinFlowMethodWrapper.HasExtensions (iface, opt) || JavaFutureMethodWrapper.HasExtensions (iface, opt) || JavaOptionalMethodWrapper.HasExtensions (iface, opt))
+					AsyncEnumerableMethodWrapper.HasExtensions (iface, opt) || JavaFutureMethodWrapper.HasExtensions (iface, opt) || JavaOptionalMethodWrapper.HasExtensions (iface, opt))
 					post_sibling_types.Add (new InterfaceExtensionsClass (iface, null, opt));
 			}
 
@@ -200,8 +201,8 @@ namespace generator.SourceWriters
 			var dim_properties = iface.Properties.Where (p => p.Getter.IsInterfaceDefaultMethod || p.Getter.IsStatic);
 
 			foreach (var prop in dim_properties) {
-				if (prop.Getter.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
-					Methods.Add (new KotlinFlowMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
+				if (prop.Getter.IsStatic && AsyncEnumerableMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
+					Methods.Add (new AsyncEnumerableMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
 
 				if (prop.Getter.IsStatic && JavaFutureMethodWrapper.ShouldGenerate (prop.Getter, iface, opt, prop))
 					Methods.Add (new JavaFutureMethodWrapper (prop.Getter, opt, property: prop, ownerType: iface));
@@ -255,8 +256,8 @@ namespace generator.SourceWriters
 				if (method.IsStatic && KotlinSuspendMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new KotlinSuspendMethodWrapper (method, opt));
 
-				if (method.IsStatic && KotlinFlowMethodWrapper.ShouldGenerate (method, iface, opt))
-					Methods.Add (new KotlinFlowMethodWrapper (method, opt, ownerType: iface));
+				if (method.IsStatic && AsyncEnumerableMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: iface));
 				if (method.IsStatic && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt));
 
@@ -267,6 +268,17 @@ namespace generator.SourceWriters
 					foreach (var overload in KotlinFunctionOverload.CreateOverloads (method, iface, opt))
 						Methods.Add (overload);
 			}
+		}
+
+		void AddIterableEnumerator (InterfaceGen iface, CodeGenerationOptions opt)
+		{
+			var iterator = IterableEnumerator.GetIteratorMethod (iface, opt);
+			if (iterator == null)
+				return;
+
+			Implements.Add (IterableEnumerator.GetEnumerableType (opt));
+			Methods.Add (new IterableGenericEnumeratorMethod (iterator, opt));
+			Methods.Add (new IterableEnumeratorMethod (opt));
 		}
 
 		void AddNestedTypes (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context, GenerationInfo genInfo)

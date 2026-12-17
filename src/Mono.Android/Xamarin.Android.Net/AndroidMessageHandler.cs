@@ -1066,7 +1066,8 @@ namespace Xamarin.Android.Net
 			try {
 				try {
 					stream = await request.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-					await stream.CopyToAsync(httpConnection.OutputStream!, 4096, cancellationToken).ConfigureAwait(false);
+					var output = httpConnection.OutputStream ?? throw new InvalidOperationException ("The HTTP connection has no output stream.");
+					await stream.CopyToAsync (new BoundedWriteStream (output), 4096, cancellationToken).ConfigureAwait (false);
 					uploadCompleted = true;
 				} finally {
 					//
@@ -1106,6 +1107,59 @@ namespace Xamarin.Android.Net
 			} catch (global::System.IO.IOException ex) {
 				// Content acquisition, copying, and rewinding can surface managed I/O failures.
 				throw CreateHttpRequestException (ex.Message, ex, WebExceptionStatus.UnknownError);
+			}
+		}
+
+		// Content streams may write their whole body at once (MemoryStream.CopyToAsync ignores bufferSize), so bound
+		// each write to let OutputStreamInvoker reuse its cached Java array. Wrapping the destination, rather than
+		// replacing CopyToAsync with a read loop, keeps content-stream CopyToAsync overrides in effect.
+		sealed class BoundedWriteStream (Stream inner) : Stream
+		{
+			const int MaxWriteLength = JavaStreamBuffer.MaxCachedLength;
+
+			public override bool CanRead => false;
+			public override bool CanSeek => false;
+			public override bool CanWrite => true;
+			public override long Length => throw new NotSupportedException ();
+			public override long Position {
+				get => throw new NotSupportedException ();
+				set => throw new NotSupportedException ();
+			}
+
+			public override void Flush () => inner.Flush ();
+			public override Task FlushAsync (CancellationToken cancellationToken) => inner.FlushAsync (cancellationToken);
+			public override int Read (byte [] buffer, int offset, int count) => throw new NotSupportedException ();
+			public override long Seek (long offset, SeekOrigin origin) => throw new NotSupportedException ();
+			public override void SetLength (long value) => throw new NotSupportedException ();
+
+			public override void Write (byte [] buffer, int offset, int count)
+			{
+				ValidateBufferArguments (buffer, offset, count);
+				Write (buffer.AsSpan (offset, count));
+			}
+
+			public override void Write (ReadOnlySpan<byte> buffer)
+			{
+				do {
+					int count = Math.Min (buffer.Length, MaxWriteLength);
+					inner.Write (buffer.Slice (0, count));
+					buffer = buffer.Slice (count);
+				} while (!buffer.IsEmpty);
+			}
+
+			public override Task WriteAsync (byte [] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				ValidateBufferArguments (buffer, offset, count);
+				return WriteAsync (buffer.AsMemory (offset, count), cancellationToken).AsTask ();
+			}
+
+			public override async ValueTask WriteAsync (ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+			{
+				do {
+					int count = Math.Min (buffer.Length, MaxWriteLength);
+					await inner.WriteAsync (buffer.Slice (0, count), cancellationToken).ConfigureAwait (false);
+					buffer = buffer.Slice (count);
+				} while (!buffer.IsEmpty);
 			}
 		}
 
