@@ -89,6 +89,7 @@
     <Project Path="src/Xamarin.Android.Tools.ApiXmlAdjuster/Xamarin.Android.Tools.ApiXmlAdjuster.csproj" />
     <Project Path="src/class-parse/class-parse.csproj" />
     <Project Path="src/java-source-utils/java-source-utils.csproj" />
+    <Project Path="src/kotlin-metadata-extractor/kotlin-metadata-extractor.csproj" />
   </Folder>
   <Project Path="src/Microsoft.Android.Run/Microsoft.Android.Run.csproj" />
   <Project Path="src/Microsoft.Android.Sdk.TrimmableTypeMap/Microsoft.Android.Sdk.TrimmableTypeMap.csproj" />
