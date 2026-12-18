@@ -1,5 +1,6 @@
 #nullable enable
 using System.IO;
+using System.IO.Compression;
 using Microsoft.Android.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -30,6 +31,8 @@ public class FilterOptionalNativeLibrariesTests
 			asset.SetMetadata ("Abi", "arm64-v8a");
 			asset.SetMetadata ("NuGetPackageId", "Test.Package");
 			asset.SetMetadata ("AndroidPInvokeReport", report);
+			ITaskItem [] libraries = [asset];
+			ITaskItem [] javaLibraries = [];
 			var optional = new TaskItem ("liboptional.so");
 			optional.SetMetadata ("PackageId", "Test.Package");
 			var root = new TaskItem (dependent);
@@ -44,6 +47,28 @@ public class FilterOptionalNativeLibrariesTests
 			Assert.AreSequenceEqual (new [] { asset }, Filter (root), "ELF dependency by SONAME.");
 			root.SetMetadata ("Abi", "x86_64");
 			Assert.IsEmpty (Filter (root), "A dependency from another ABI must not prevent omission.");
+
+			string x64Report = Path.Combine (directory.FullName, "x64-pinvokes.json");
+			File.WriteAllText (x64Report, """[{"moduleName":"optional"}]""");
+			var x64Asset = new TaskItem (library);
+			x64Asset.SetMetadata ("Abi", "x86_64");
+			x64Asset.SetMetadata ("NuGetPackageId", "Test.Package");
+			x64Asset.SetMetadata ("AndroidPInvokeReport", x64Report);
+			libraries = [asset, x64Asset];
+			Assert.AreSequenceEqual (new [] { asset, x64Asset }, Filter (), "A retained ABI variant must keep the shared JNI preload name in every ABI.");
+			libraries = [asset];
+
+			string jarPath = Path.Combine (directory.FullName, "native-library.jar");
+			using (var jar = ZipFile.Open (jarPath, ZipArchiveMode.Create)) {
+				var entry = jar.CreateEntry ("lib/arm64-v8a/libdependent.so");
+				using var entryStream = entry.Open ();
+				using var libraryStream = File.OpenRead (dependent);
+				libraryStream.CopyTo (entryStream);
+			}
+			javaLibraries = [new TaskItem (jarPath)];
+			Assert.AreSequenceEqual (new [] { asset }, Filter (), "A native library in a Java jar must conservatively retain optional libraries for the same ABI.");
+			javaLibraries = [];
+
 			root.SetMetadata ("Abi", "arm64-v8a");
 			File.WriteAllText (dependent, "Not an ELF file.");
 			Assert.AreSequenceEqual (new [] { asset }, Filter (root), "Unreadable native dependencies.");
@@ -52,9 +77,10 @@ public class FilterOptionalNativeLibrariesTests
 			{
 				var task = new FilterOptionalNativeLibraries {
 					BuildEngine = new MockBuildEngine (TextWriter.Null),
-					Libraries = [asset],
+					Libraries = libraries,
 					OptionalLibraries = [optional],
 					OtherLibraries = otherLibraries,
+					JavaLibraries = javaLibraries,
 				};
 				Assert.IsTrue (task.Execute ());
 				return task.KeptLibraries;

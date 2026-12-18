@@ -23,6 +23,7 @@ public partial class BuildTest3 : BaseTest
 		const string libraryEntry = "lib/arm64-v8a/libSystem.Security.Cryptography.Native.Android.so";
 		var proj = new XamarinAndroidApplicationProject {
 			IsRelease = true,
+			RuntimeIdentifier = "android-arm64",
 		};
 		proj.SetRuntime (AndroidRuntime.CoreCLR);
 		proj.OtherBuildItems.Add (new BuildItem ("AndroidOptionalNativeLibrary", "libSystem.Security.Cryptography.Native.Android.so") {

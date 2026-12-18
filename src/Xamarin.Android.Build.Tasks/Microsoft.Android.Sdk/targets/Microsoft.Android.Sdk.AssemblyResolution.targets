@@ -452,7 +452,10 @@ _ResolveAssemblies MSBuild target.
     <FilterOptionalNativeLibraries Condition=" '$(_AndroidFilterOptionalNativeLibraries)' == 'true' "
         Libraries="@(_AndroidProcessedNativeLibrary)"
         OptionalLibraries="@(AndroidOptionalNativeLibrary)"
-        OtherLibraries="@(FrameworkNativeLibrary);@(AndroidNativeLibrary);@(EmbeddedNativeLibrary);@(_AdditionalNativeLibraryReferences);$(_BundleResultNativeLibraries)">
+        OtherLibraries="@(FrameworkNativeLibrary);@(AndroidNativeLibrary);@(EmbeddedNativeLibrary);@(_AdditionalNativeLibraryReferences);$(_BundleResultNativeLibraries)"
+        JavaSourceFiles="@(AndroidJavaSource)"
+        JavaLibraries="@(AndroidJavaLibrary)"
+        LibraryProjectJars="@(ExtractedJarImports)">
       <Output TaskParameter="KeptLibraries" ItemName="FrameworkNativeLibrary" />
     </FilterOptionalNativeLibraries>
     <ItemGroup Condition=" '$(_AndroidFilterOptionalNativeLibraries)' != 'true' ">
