@@ -207,10 +207,18 @@ and another API level can contain a field with the same name. Check that the fou
 fields no longer have an entry sourced from `api-28.xml.in` and marked `removed-since="29"`;
 check that `QUARTER` and `QUARTERS` retain their earlier source levels.
 
-Removed packages and types stay in the profile without `removed-since`, because `api-merge`
-marks only removed members. Keep their bindings. For example, Beta 2 removed most
-`android.adservices.*` packages, and only five `AdServicesPermissions` fields got
-`removed-since="38.0"`.
+Keep removed package and type entries in the profile so their bindings remain available
+for earlier Android versions. `api-merge` marks removed members, but does not mark removed
+types. Compare Google's class diff with the profile and add `removed-since="<level>"` to
+each removed class, interface, enum, or annotation. Mark nested type nodes individually;
+removal metadata on an enclosing type does not apply to them. Do not mark package nodes or
+types that remain in the new SDK.
+
+For Beta 2, Google's class diff lists 150 removed types. Mark the types removed from the
+eight removed `android.adservices.*` packages and the 13 removed types in
+`android.adservices.common`. `AdServicesVersion`, `AdServicesPermissions`, and
+`AdServicesOutcomeReceiver` remain and must not be marked. `api-merge` marks the five
+removed `AdServicesPermissions` fields.
 
 ## 4. Build the binding and fix the errors
 
