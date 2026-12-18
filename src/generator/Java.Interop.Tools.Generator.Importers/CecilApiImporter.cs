@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Java.Interop.Tools.Cecil;
+using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
 using Mono.Cecil;
 using Mono.Collections.Generic;
@@ -268,8 +270,15 @@ namespace MonoDroid.Generation
 		public static Method CreateMethod (GenBase declaringType, MethodDefinition m, CodeGenerationOptions opt)
 		{
 			var reg_attr = GetRegisterAttribute (m.CustomAttributes, opt);
+			var availability = GetAndroidPlatformAvailability (m);
+			var jnisig = reg_attr != null
+				? (string) (reg_attr.ConstructorArguments.Count > 1 ? reg_attr.ConstructorArguments [1].Value : reg_attr.Properties.First (p => p.Name == "JniSignature").Argument.Value)
+				: null;
 
 			var method = new Method (declaringType) {
+				ApiAvailableSince = availability.ApiAvailableSince,
+				ApiRemovedSince = availability.ApiRemovedSince,
+				ApiJniSignature = jnisig,
 				AssemblyName = m.DeclaringType.Module.Assembly.FullName,
 				Deprecated = m.Deprecated (),
 				GenerateAsyncWrapper = false,
@@ -299,7 +308,6 @@ namespace MonoDroid.Generation
 
 			string valueClass = null;
 			if (reg_attr != null) {
-				var jnisig = (string) (reg_attr.ConstructorArguments.Count > 1 ? reg_attr.ConstructorArguments [1].Value : reg_attr.Properties.First (p => p.Name == "JniSignature").Argument.Value);
 				var rt = JavaNativeTypeManager.ReturnTypeFromSignature (jnisig);
 				if (rt?.Type != null)
 					method.Return = rt.Type;
@@ -352,6 +360,80 @@ namespace MonoDroid.Generation
 
 		static CustomAttribute GetJavaDefaultInterfaceMethodAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.FirstOrDefault (a => a.AttributeType.FullName == "Java.Interop.JavaInterfaceDefaultMethodAttribute");
+
+		static (AndroidSdkVersion ApiAvailableSince, AndroidSdkVersion ApiRemovedSince) GetAndroidPlatformAvailability (Collection<CustomAttribute> attributes, string memberName)
+		{
+			const string supportedAttribute = "System.Runtime.Versioning.SupportedOSPlatformAttribute";
+			const string unsupportedAttribute = "System.Runtime.Versioning.UnsupportedOSPlatformAttribute";
+			var supportedVersions = new List<AndroidSdkVersion> ();
+			var unsupportedVersions = new List<AndroidSdkVersion> ();
+
+			foreach (var attribute in attributes)
+				if (TryGetAndroidPlatformVersion (attribute, supportedAttribute, out var supportedVersion))
+					supportedVersions.Add (supportedVersion);
+				else if (TryGetAndroidPlatformVersion (attribute, unsupportedAttribute, out var unsupportedVersion))
+					unsupportedVersions.Add (unsupportedVersion);
+
+			var apiAvailableSince = supportedVersions.Count == 0 ? default : supportedVersions.Min ();
+			bool hasApiRemovedSince = unsupportedVersions.Count > 0;
+			var apiRemovedSince = hasApiRemovedSince ? unsupportedVersions.Min () : default;
+
+			if (hasApiRemovedSince && apiRemovedSince <= apiAvailableSince)
+				throw new NotSupportedException ($"The Android platform attributes on '{memberName}' describe no supported API range.");
+
+			if (hasApiRemovedSince && supportedVersions.Any (version => version > apiRemovedSince))
+				throw new NotSupportedException ($"The Android platform attributes on '{memberName}' describe disjoint supported ranges, which the generator cannot represent.");
+
+			return (apiAvailableSince, apiRemovedSince);
+		}
+
+		static (AndroidSdkVersion ApiAvailableSince, AndroidSdkVersion ApiRemovedSince) GetAndroidPlatformAvailability (MethodDefinition method)
+		{
+			var memberName = $"{method.DeclaringType.FullName}.{method.Name}";
+			var availability = GetAndroidPlatformAvailability (method.CustomAttributes, memberName);
+			var property = method.DeclaringType.Properties.FirstOrDefault (p => p.GetMethod == method || p.SetMethod == method);
+			if (property != null) {
+				var propertyAvailability = GetAndroidPlatformAvailability (property.CustomAttributes, $"{method.DeclaringType.FullName}.{property.Name}");
+				var apiAvailableSince = availability.ApiAvailableSince > propertyAvailability.ApiAvailableSince
+					? availability.ApiAvailableSince
+					: propertyAvailability.ApiAvailableSince;
+				var apiRemovedSince = availability.ApiRemovedSince.ApiLevel == 0
+					? propertyAvailability.ApiRemovedSince
+					: propertyAvailability.ApiRemovedSince.ApiLevel == 0 || availability.ApiRemovedSince < propertyAvailability.ApiRemovedSince
+						? availability.ApiRemovedSince
+						: propertyAvailability.ApiRemovedSince;
+
+				if (apiRemovedSince.ApiLevel != 0 && apiRemovedSince <= apiAvailableSince)
+					throw new NotSupportedException ($"The Android platform attributes on '{memberName}' and its property '{property.Name}' have no supported API range in common.");
+
+				availability = (apiAvailableSince, apiRemovedSince);
+			}
+
+			return availability;
+		}
+
+		static bool TryGetAndroidPlatformVersion (CustomAttribute attribute, string attributeName, out AndroidSdkVersion version)
+		{
+			version = default;
+			if (attribute.AttributeType.FullName != attributeName ||
+					attribute.ConstructorArguments.Count == 0 ||
+					attribute.ConstructorArguments [0].Value is not string name ||
+					!name.StartsWith ("android", StringComparison.OrdinalIgnoreCase))
+				return false;
+
+			var versionString = name.Substring ("android".Length);
+			if (versionString.Length == 0)
+				return true;
+
+			var versionParts = versionString.Split ('.');
+			if (versionParts.Length > 4 ||
+					versionParts.Any (part => part.Length == 0 || part.Any (c => c < '0' || c > '9')) ||
+					versionParts.Skip (2).Any (part => part.Any (c => c != '0')))
+				return false;
+
+			// AndroidSdkVersion only keeps the major and minor components.
+			return AndroidSdkVersion.TryParse (versionString, out version);
+		}
 
 		static bool HasAllowNullAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.Any (a => a.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.AllowNullAttribute");

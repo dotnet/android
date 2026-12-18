@@ -41,6 +41,7 @@ namespace generator.SourceWriters
 
 			if (property.Setter != null) {
 				HasSet = true;
+				SourceWriterExtensions.AddSupportedOSPlatform (SetterAttributes, property.Setter, opt);
 				if (emitSetterCallback)
 					setter_callback = new MethodCallback (iface, property.Setter, opt, property.AdjustedName, false, iface.FullName + "Invoker", GetDispatchInterface (iface, property.Setter));
 			}

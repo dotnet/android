@@ -376,10 +376,10 @@ namespace generatortests
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendFunctions.class", "SuspendCallback.class"));
 			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib + "</x>").Elements ());
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), useGlobal: true).Output;
 
 			// The bound method that takes the Continuation is unchanged.
-			Assert.Contains ("public Java.Lang.Object GetInt (int value, Kotlin.Coroutines.IContinuation _completion)", output);
+			Assert.Contains ("public global::Java.Lang.Object GetInt (int value, global::Kotlin.Coroutines.IContinuation _completion)", output);
 
 			Assert.Contains ($"public global::System.Threading.Tasks.Task<int> GetIntAsync (int value, {Token})", output);
 			Assert.Contains ($"return {Call}<int> (__continuation => GetInt (value, __continuation), __value => global::Android.Runtime.Extensions.JavaCast<global::Java.Lang.Integer> (__value).IntValue (), cancellationToken);", output);
@@ -394,12 +394,12 @@ namespace generatortests
 			Assert.Contains ($"return {Call} (__continuation => DoWork (__continuation), cancellationToken);", output);
 
 			// A type parameter result is not inferred.
-			Assert.Contains ("public global::System.Threading.Tasks.Task<global::Java.Lang.Object> EchoAsync (Java.Lang.Object value, ", output);
+			Assert.Contains ("public global::System.Threading.Tasks.Task<global::Java.Lang.Object> EchoAsync (global::Java.Lang.Object value, ", output);
 
 			Assert.DoesNotContain ("NotSuspendAsync", output);
 
 			// Generated names do not collide with Kotlin parameter names.
-			Assert.Contains ("MergeAsync (this Xat.Bytecode.Tests.ISuspendCallback _self, bool self, int cancellationToken, global::System.Threading.CancellationToken _cancellationToken = default)", output);
+			Assert.Contains ("MergeAsync (this global::Xat.Bytecode.Tests.ISuspendCallback _self, bool self, int cancellationToken, global::System.Threading.CancellationToken _cancellationToken = default)", output);
 			Assert.Contains ("(__continuation => _self.Merge (self, cancellationToken, __continuation), ", output);
 		}
 

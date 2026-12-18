@@ -20,7 +20,7 @@ steps:
     $env:PATH = (Join-Path $HOME '.dotnetup') + [IO.Path]::PathSeparator + $env:PATH
     if (-not (Get-Command dotnetup -ErrorAction SilentlyContinue)) {
       $installer = "$(Agent.TempDirectory)/get-dotnetup.ps1"
-      Invoke-WebRequest -Uri 'https://aka.ms/dotnetup/get-dotnetup.ps1' -OutFile $installer
+      Invoke-WebRequest -Uri 'https://aka.ms/dotnetup/get-dotnetup.ps1' -OutFile $installer -TimeoutSec 60
       & pwsh -NoProfile -File $installer
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
@@ -30,12 +30,17 @@ steps:
     Write-Host "Using dotnetup: $dotnetup"
     & $dotnetup --version
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $dotnetup --info
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "##vso[task.logissue type=warning]dotnetup --info failed with exit code $LASTEXITCODE"
+    }
     Set-Location "${{ parameters.xaSourcePath }}"
-    & $dotnetup sdk install --no-progress --interactive false
+    & $dotnetup sdk install --no-progress --interactive false --verbosity detailed
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     # Older host-side test/tool assemblies still need their runtime.
-    & $dotnetup runtime install "${{ parameters.toolingRuntimeVersion }}" --no-progress --interactive false
+    & $dotnetup runtime install "${{ parameters.toolingRuntimeVersion }}" --no-progress --interactive false --verbosity detailed
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $dotnetup dotnet -- --info
   displayName: install shared repository SDK and tooling runtime with dotnetup
+  timeoutInMinutes: 15
   retryCountOnTaskFailure: ${{ parameters.retryCountOnTaskFailure }}

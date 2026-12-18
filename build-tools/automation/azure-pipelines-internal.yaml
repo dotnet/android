@@ -172,6 +172,9 @@ extends:
           image: $(WindowsPoolImageNetCoreInternal)
           os: windows
         timeoutInMinutes: 240
+        variables:
+          Codeql.SkipTaskAutoInjection: true
+          Codeql.Enabled: true
         steps:
         - checkout: self
           persistCredentials: false
@@ -179,6 +182,7 @@ extends:
         - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml@self
           parameters:
             buildResultArtifactName: Build Results - Windows
+            runCodeQL: true
             use1ESTemplate: true
 
     # Linux Build Stage
@@ -244,6 +248,8 @@ extends:
         timeoutInMinutes: 180
         workspace:
           clean: all
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -278,6 +284,8 @@ extends:
         timeoutInMinutes: 180
         workspace:
           clean: all
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -674,6 +682,8 @@ extends:
           os: macOS
         timeoutInMinutes: 240
         cancelTimeoutInMinutes: 5
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -718,6 +728,8 @@ extends:
           os: windows
         timeoutInMinutes: 240
         cancelTimeoutInMinutes: 5
+        variables:
+          Codeql.SkipTaskAutoInjection: true
         steps:
         - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
@@ -779,6 +791,8 @@ extends:
         cancelTimeoutInMinutes: 5
         workspace:
           clean: all
+        variables:
+          MSBuildDeviceTestFilter: $(ExcludedNightlyTestCategories)
         steps:
         - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml@self
           parameters:
@@ -786,6 +800,17 @@ extends:
             useAgentJdkPath: true
             installApkDiff: false
             use1ESTemplate: true
+
+        # GradleLibrary and KotlinSuspendTests run the Gradle wrapper, which downloads
+        # the Gradle distribution and Maven dependencies on first use. Their
+        # dependencies are not in the shared cache, and only some test slices run
+        # them, so each slice uses its own dependency cache.
+        - template: /build-tools/automation/yaml-templates/cache-gradle.yaml@self
+          parameters:
+            xaSourcePath: $(System.DefaultWorkingDirectory)
+            dependencyCacheScope: msbuild-device-tests-$(System.JobPositionInPhase)-of-$(System.TotalJobsInPhase)
+            dependencyCacheKeyFiles: $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/**/*.cs | $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/MSBuildDeviceIntegration.csproj | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/*.cs | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/run-mstest-tests.yaml | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/variables.yaml | $(System.DefaultWorkingDirectory)/build-tools/scripts/MSTestReferences.projitems | $(System.DefaultWorkingDirectory)/eng/Versions.props | $(System.DefaultWorkingDirectory)/Configuration.props
+            dependencyCacheFilter: $(MSBuildDeviceTestFilter)
 
         - task: DownloadPipelineArtifact@2
           inputs:
@@ -805,7 +830,7 @@ extends:
         - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml@self
           parameters:
             testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
-            testFilter: $(ExcludedNightlyTestCategories)
+            testFilter: $(MSBuildDeviceTestFilter)
             testRunTitle: MSBuildDeviceIntegration On Device - macOS
             sliceTests: true
 

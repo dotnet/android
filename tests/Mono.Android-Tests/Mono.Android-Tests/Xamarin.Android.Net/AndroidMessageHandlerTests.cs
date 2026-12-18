@@ -79,6 +79,24 @@ namespace Xamarin.Android.NetTests
 			server.AssertNoUnhandledExceptions ();
 		}
 
+		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
+		public async Task CopiesMultiValueResponseAndContentHeaders ()
+		{
+			await using var server = LocalHttpServer.Start ();
+			using var client = new HttpClient (new AndroidMessageHandler ());
+			using HttpResponseMessage response = await client.GetAsync (server.GetUri ("headers"), testContext.CancellationToken);
+			response.EnsureSuccessStatusCode ();
+
+			Assert.AreEqual ("a|b", string.Join ("|", response.Headers.GetValues ("X-Multi")));
+			Assert.AreEqual ("single", string.Join ("|", response.Headers.GetValues ("X-Single")));
+			Assert.AreEqual ("en|de", string.Join ("|", response.Content.Headers.ContentLanguage));
+			Assert.AreEqual ("text/plain", response.Content.Headers.ContentType?.MediaType);
+			Assert.AreEqual (0, response.Content.Headers.ContentLength);
+
+			server.AssertNoUnhandledExceptions ();
+		}
+
 		static int GetAvailablePort ()
 		{
 			using var tcpListener = new TcpListener (IPAddress.Any, 0);

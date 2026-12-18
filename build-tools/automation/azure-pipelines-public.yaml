@@ -113,7 +113,7 @@ stages:
               # Do not skip arbitrary Markdown: analyzer release notes and package READMEs are build inputs.
               case "$path" in
                 Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml|Documentation/*/index.yml|Documentation/Java.Interop/LICENSE) ;;
-                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md) ;;
+                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md|.agents/skills.json|.gemini/settings.json) ;;
                 # GitHub Actions workflow files and their action lock are not Azure DevOps build inputs.
                 .github/aw/actions-lock.json|.github/workflows/*) ;;
                 README.md|SECURITY.md|CODE-OF-CONDUCT.md|AGENTS.md) ;;
@@ -201,6 +201,10 @@ stages:
       # The build runs a .NET TaskHost test that requires MSBuild 18.7 or later.
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
+    variables:
+      # Use explicit CodeQL steps so extraction ends before warning-sensitive smoke tests.
+      Codeql.SkipTaskAutoInjection: true
+      Codeql.Enabled: true
     steps:
     - checkout: self
       submodules: recursive
@@ -209,6 +213,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml
       parameters:
         buildResultArtifactName: Build Results - Windows
+        runCodeQL: true
         use1ESTemplate: false
 
 # Linux Build Stage
@@ -280,6 +285,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -315,6 +322,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -384,6 +393,8 @@ stages:
       os: macOS
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -431,6 +442,8 @@ stages:
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
@@ -495,6 +508,8 @@ stages:
     cancelTimeoutInMinutes: 5
     workspace:
       clean: all
+    variables:
+      MSBuildDeviceTestFilter: $(ExcludedNightlyTestCategories)
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -502,6 +517,17 @@ stages:
         useAgentJdkPath: true
         installApkDiff: false
         use1ESTemplate: false
+
+    # GradleLibrary and KotlinSuspendTests run the Gradle wrapper, which downloads
+    # the Gradle distribution and Maven dependencies on first use. Their
+    # dependencies are not in the shared cache, and only some test slices run
+    # them, so each slice uses its own dependency cache.
+    - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
+      parameters:
+        xaSourcePath: $(System.DefaultWorkingDirectory)
+        dependencyCacheScope: msbuild-device-tests-$(System.JobPositionInPhase)-of-$(System.TotalJobsInPhase)
+        dependencyCacheKeyFiles: $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/**/*.cs | $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/MSBuildDeviceIntegration.csproj | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/*.cs | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/run-mstest-tests.yaml | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/variables.yaml | $(System.DefaultWorkingDirectory)/build-tools/scripts/MSTestReferences.projitems | $(System.DefaultWorkingDirectory)/eng/Versions.props | $(System.DefaultWorkingDirectory)/Configuration.props
+        dependencyCacheFilter: $(MSBuildDeviceTestFilter)
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -521,7 +547,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
-        testFilter: $(ExcludedNightlyTestCategories)
+        testFilter: $(MSBuildDeviceTestFilter)
         testRunTitle: MSBuildDeviceIntegration On Device - macOS
         sliceTests: true
 

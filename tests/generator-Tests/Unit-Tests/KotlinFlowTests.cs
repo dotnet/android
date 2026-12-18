@@ -57,7 +57,7 @@ namespace generatortests
 		[TestMethod]
 		public void GeneratesAsyncEnumerableWrappersForFlows ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"<api>{Dependencies}{Api}</api>").Output;
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"<api>{Dependencies}{Api}</api>", useGlobal: true).Output;
 
 			// Method: the element type comes from Kotlin metadata.
 			Assert.Contains ("public global::System.Collections.Generic.IAsyncEnumerable<int> NumbersAsAsyncEnumerable (int count, global::System.Threading.CancellationToken cancellationToken = default)", output);
@@ -72,7 +72,7 @@ namespace generatortests
 			Assert.Contains ("(State, __value => __value?.ToString (), cancellationToken)", output);
 
 			// Interface property: an extension method, and a `Unit` element stays a `Java.Lang.Object`.
-			Assert.Contains ("public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Example.IStore self, global::System.Threading.CancellationToken cancellationToken = default)", output);
+			Assert.Contains ("public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this global::Example.IStore self, global::System.Threading.CancellationToken cancellationToken = default)", output);
 			Assert.Contains ("(self.Data, __value => __value, cancellationToken)", output);
 		}
 
