@@ -3666,7 +3666,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				runParameters.Add ("--list-tests");
 			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
 			if (mode is "listFiltered" or "listFilteredLegacy")
-				runParameters.AddRange (["--", "--filter", "FullyQualifiedName~TestMethod1 | FullyQualifiedName~TestMethod2"]);
+				runParameters.AddRange (["--", "--filter", "\"FullyQualifiedName~TestMethod1 | FullyQualifiedName~TestMethod2\""]);
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
