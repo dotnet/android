@@ -62,9 +62,12 @@ public class CharSequenceStringOverloadBenchmarks
 	[Benchmark]
 	public void VirtualStringArgument ()
 	{
-		appendBuilder.Clear ();
+		ClearBuilder ();
 		appendBuilder.Append (Text);
 	}
+
+	[Benchmark]
+	public void ClearBuilder () => appendBuilder.Clear ();
 
 	// Virtual method returning `string`.
 	[Benchmark]

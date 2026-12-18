@@ -77,6 +77,12 @@ public class StreamInvokerBenchmarks
 	}
 
 	[Benchmark]
+	public void ResetInputStream () => javaInput.Reset ();
+
+	[Benchmark]
+	public void ResetOutputStream () => javaOutput.Reset ();
+
+	[Benchmark]
 	public int Read1KBInto80KBBuffer ()
 	{
 		javaInput.Reset ();
