@@ -36,16 +36,20 @@ namespace Xamarin.Android.Tasks {
 			var acw_map = MonoAndroidHelper.LoadMapFile (BuildEngine4, Path.GetFullPath (AcwMapFile), StringComparer.Ordinal);
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (BuildEngine4, CustomViewMapFile);
 			var processed = new HashSet<string> ();
+			var resourceFilesByType = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+			foreach (var entry in customViewMap) {
+				var managedTypeName = GetManagedTypeName (entry.Key);
+				if (!resourceFilesByType.TryGetValue (managedTypeName, out var resourceFiles))
+					resourceFilesByType.Add (managedTypeName, resourceFiles = new HashSet<string> ());
+				resourceFiles.UnionWith (entry.Value);
+			}
 
 			foreach (var kvp in acw_map) {
 				var key = kvp.Key;
 				var value = kvp.Value;
 				if (key == value)
 					continue;
-				var resourceFiles = customViewMap
-					.Where (entry => GetManagedTypeName (entry.Key) == key)
-					.SelectMany (entry => entry.Value);
-				if (resourceFiles.Any ()) {
+				if (resourceFilesByType.TryGetValue (key, out var resourceFiles)) {
 					foreach (var file in resourceFiles) {
 						if (processed.Contains (file))
 							continue;

@@ -109,11 +109,35 @@ public class TrimmableTypeMapGenerator
 			return;
 		}
 
-		var names = new HashSet<string> (customViewTypeNames, StringComparer.Ordinal);
+		var names = new HashSet<string> (StringComparer.Ordinal);
+		var assemblyQualifiedNames = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+		foreach (var customViewTypeName in customViewTypeNames) {
+			int separator = customViewTypeName.IndexOf (',');
+			if (separator < 0) {
+				names.Add (customViewTypeName);
+				continue;
+			}
+
+			var managedTypeName = customViewTypeName.Substring (0, separator).Trim ();
+			var assemblyStart = separator + 1;
+			var assemblyEnd = customViewTypeName.IndexOf (',', assemblyStart);
+			var assemblyName = customViewTypeName.Substring (assemblyStart, assemblyEnd < 0 ? customViewTypeName.Length - assemblyStart : assemblyEnd - assemblyStart).Trim ();
+			if (assemblyName.Length == 0) {
+				names.Add (managedTypeName);
+				continue;
+			}
+			if (!assemblyQualifiedNames.TryGetValue (managedTypeName, out var assemblies)) {
+				assemblies = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+				assemblyQualifiedNames.Add (managedTypeName, assemblies);
+			}
+			assemblies.Add (assemblyName);
+		}
+
 		foreach (var peer in allPeers) {
 			if (names.Contains (peer.ManagedTypeName) ||
 					names.Contains (JniSignatureHelper.JniNameToJavaBinaryName (peer.JavaName)) ||
-					names.Contains (JniSignatureHelper.JniNameToJavaBinaryName (peer.CompatJniName))) {
+					names.Contains (JniSignatureHelper.JniNameToJavaBinaryName (peer.CompatJniName)) ||
+					assemblyQualifiedNames.TryGetValue (peer.ManagedTypeName, out var assemblies) && assemblies.Contains (peer.AssemblyName)) {
 				peer.IsUnconditional = true;
 			}
 		}

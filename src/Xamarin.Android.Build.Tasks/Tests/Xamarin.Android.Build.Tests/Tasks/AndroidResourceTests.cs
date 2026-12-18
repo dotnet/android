@@ -120,6 +120,24 @@ namespace Xamarin.Android.Build.Tests {
 		}
 
 		[Test]
+		public void FragmentAssemblyQualifiedNameWithoutAssemblyUsesUnqualifiedTypeName ()
+		{
+			var path = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (path);
+			var layout = Path.Combine (path, "fragment.xml");
+			File.WriteAllText (layout, """<fragment class="Example.Fragment," />""");
+			var customViewNames = new List<string> ();
+
+			Monodroid.AndroidResource.UpdateXmlResource (
+				Path.Combine (path, "res"),
+				layout,
+				registerCustomView: (name, _) => customViewNames.Add (name));
+
+			CollectionAssert.Contains (customViewNames, "Example.Fragment");
+			Directory.Delete (path, recursive: true);
+		}
+
+		[Test]
 		public void MenuActionLayout ()
 		{
 			var path = Path.Combine (Root, "temp", "MenuActionLayout");

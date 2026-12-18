@@ -98,26 +98,22 @@ namespace Xamarin.Android.Tasks
 				Log.LogDebugMessage ("  Processing: {0}   {1} > {2}", file, srcmodifiedDate, lastUpdate);
 				Files.SetWriteable (file);
 				var customViews = new HashSet<string> ();
-				// UpdateXmlResource () reports load and write failures through this callback.
-				// Its return value only tells whether it changed the file.
-				bool failed = false;
+				bool documentLoaded = false;
 				bool changed = AndroidResource.UpdateXmlResource (resdir, file,
 					resourcedirectories, (level, message) => {
 						switch (level) {
 						case TraceLevel.Error:
-							failed = true;
 							Log.FixupResourceFilenameAndLogCodedError ("XA1002", message, file, resdir, resource_name_case_map);
 							break;
 						case TraceLevel.Warning:
-							failed = true;
 							Log.FixupResourceFilenameAndLogCodedWarning ("XA1001", message, file, resdir, resource_name_case_map);
 							break;
 						default:
 							Log.LogDebugMessage (message);
 							break;
 						}
-					}, registerCustomView : (name, _) => customViews.Add (name));
-				if (!failed)
+					}, registerCustomView : (name, _) => customViews.Add (name), documentLoaded : () => documentLoaded = true);
+				if (documentLoaded)
 					processedFiles [file] = customViews;
 				if (!changed) {
 					// Skip BOM cleanup for unchanged files and for files that failed to load

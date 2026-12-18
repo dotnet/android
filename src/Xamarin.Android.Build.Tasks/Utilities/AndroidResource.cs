@@ -14,10 +14,11 @@ using Microsoft.Android.Build.Tasks;
 namespace Monodroid {
 	static class AndroidResource {
 		
-		public static bool UpdateXmlResource (string res, string filename, IEnumerable<string>? additionalDirectories = null, Action<TraceLevel, string>? logMessage = null, Action<string, string>? registerCustomView = null)
+		public static bool UpdateXmlResource (string res, string filename, IEnumerable<string>? additionalDirectories = null, Action<TraceLevel, string>? logMessage = null, Action<string, string>? registerCustomView = null, Action? documentLoaded = null)
 		{
 			try {
 				XDocument doc = XDocument.Load (filename, LoadOptions.SetLineInfo);
+				documentLoaded?.Invoke ();
 				UpdateXmlResource (res, doc.Root, additionalDirectories, (e) => {
 					registerCustomView?.Invoke (e, filename);
 				});
@@ -186,7 +187,7 @@ namespace Monodroid {
 					var separator = name.IndexOf (',');
 					var typeName = name.Substring (0, separator).Trim ();
 					var assemblyName = name.Substring (separator + 1).Split (',') [0].Trim ();
-					name = $"{typeName}, {assemblyName}";
+					name = assemblyName.Length == 0 ? typeName : $"{typeName}, {assemblyName}";
 				}
 				registerCustomView?.Invoke (name);
 			}
