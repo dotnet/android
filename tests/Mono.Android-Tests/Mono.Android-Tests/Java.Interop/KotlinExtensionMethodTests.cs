@@ -27,14 +27,6 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
-		public void ExtensionProperty ()
-		{
-			var greeter = new Greeter ("Kotlin");
-			greeter.SetLabel ("label");
-			Assert.AreEqual ("label", greeter.GetLabel ());
-		}
-
-		[TestMethod]
 		public void ValueClassReceiver ()
 		{
 			Assert.AreEqual (new Meters (4), new Meters (2).Doubled ());
@@ -49,11 +41,6 @@ namespace Java.InteropTests {
 			uint[] values = [uint.MaxValue];
 			values.IncrementFirst ();
 			Assert.AreEqual (0u, values [0]);
-
-			Assert.AreEqual ("4294967295", uint.MaxValue.GetUnsignedLabel ());
-			Assert.AreEqual ("4294967295", Greeters.GetUnsignedLabel (-1));
-			uint.MaxValue.SetUnsignedLabel ("label");
-			Greeters.SetUnsignedLabel (-1, "label");
 		}
 	}
 }

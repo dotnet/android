@@ -16,6 +16,11 @@
   <Import Project="..\..\..\..\Configuration.props" />
   <Import Project="..\..\..\Microsoft.Android.Build.BaseTasks\MSBuildReferences.projitems" />
   <Import Project="..\..\..\..\build-tools\scripts\MSTestReferences.projitems" />
+  <Import Project="..\..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" />
+
+  <PropertyGroup>
+    <TestKotlinGradleResourcePrefix>Xamarin.Android.Build.Tests.kotlin-gradle.</TestKotlinGradleResourcePrefix>
+  </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" />
@@ -28,6 +33,7 @@
     <ProjectReference Include="..\..\..\Xamarin.Android.Build.Debugging.Tasks\Xamarin.Android.Build.Debugging.Tasks.csproj" />
     <ProjectReference Include="..\..\..\Xamarin.Android.Tools.AndroidSdk\Xamarin.Android.Tools.AndroidSdk.csproj" />
     <ProjectReference Include="..\..\..\AndroidBuildConfig\AndroidBuildConfig.csproj" />
+    <ProjectReference Include="..\..\..\..\build-tools\gradle-composite\kotlin\gradle-kotlin.csproj" ReferenceOutputAssembly="False" />
   </ItemGroup>
 
   <ItemGroup>
