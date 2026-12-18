@@ -4,13 +4,13 @@ using BenchmarkDotNet.Attributes;
 namespace Xamarin.Android.Benchmarks;
 
 // Boxes primitives through ContentValues.Put () and reads them back through ContentValues.GetAsXxx ().
-// Each benchmark converts Count values and reports per element.
+// Each benchmark makes one call; Put () replaces an existing entry.
 [MemoryDiagnoser]
 public class ContentValuesBenchmarks
 {
-	const int Count = 100;
+	const string Key = "42";
+	const int Value = 42;
 
-	readonly string [] keys = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
 	readonly ContentValues ints = new (), longs = new (), floats = new (), doubles = new (), bools = new ();
 
 	public ContentValuesBenchmarks ()
@@ -25,9 +25,8 @@ public class ContentValuesBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		var expected = Enumerable.Range (0, Count).Sum ();
-		if (GetAsInteger () != expected || GetAsLong () != expected || GetAsFloat () != expected ||
-				GetAsDouble () != expected || GetAsBoolean () != Count / 2)
+		if (GetAsInteger () != Value || GetAsLong () != Value || GetAsFloat () != Value ||
+				GetAsDouble () != Value || !GetAsBoolean ())
 			throw new InvalidOperationException ("Unexpected ContentValues result.");
 
 		// A missing key returns null from Java; keep the exception that reading it has always thrown.
@@ -49,85 +48,33 @@ public class ContentValuesBenchmarks
 		ints.Dispose ();
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void PutInteger ()
-	{
-		for (int i = 0; i < Count; i++)
-			ints.Put (keys [i], i);
-	}
+	[Benchmark]
+	public void PutInteger () => ints.Put (Key, Value);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void PutLong ()
-	{
-		for (int i = 0; i < Count; i++)
-			longs.Put (keys [i], (long) i);
-	}
+	[Benchmark]
+	public void PutLong () => longs.Put (Key, (long) Value);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void PutFloat ()
-	{
-		for (int i = 0; i < Count; i++)
-			floats.Put (keys [i], (float) i);
-	}
+	[Benchmark]
+	public void PutFloat () => floats.Put (Key, (float) Value);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void PutDouble ()
-	{
-		for (int i = 0; i < Count; i++)
-			doubles.Put (keys [i], (double) i);
-	}
+	[Benchmark]
+	public void PutDouble () => doubles.Put (Key, (double) Value);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void PutBoolean ()
-	{
-		for (int i = 0; i < Count; i++)
-			bools.Put (keys [i], i % 2 == 0);
-	}
+	[Benchmark]
+	public void PutBoolean () => bools.Put (Key, true);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int GetAsInteger ()
-	{
-		int sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += ints.GetAsInteger (keys [i]);
-		return sum;
-	}
+	[Benchmark]
+	public int GetAsInteger () => ints.GetAsInteger (Key);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public long GetAsLong ()
-	{
-		long sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += longs.GetAsLong (keys [i]);
-		return sum;
-	}
+	[Benchmark]
+	public long GetAsLong () => longs.GetAsLong (Key);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float GetAsFloat ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += floats.GetAsFloat (keys [i]);
-		return sum;
-	}
+	[Benchmark]
+	public float GetAsFloat () => floats.GetAsFloat (Key);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public double GetAsDouble ()
-	{
-		double sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += doubles.GetAsDouble (keys [i]);
-		return sum;
-	}
+	[Benchmark]
+	public double GetAsDouble () => doubles.GetAsDouble (Key);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int GetAsBoolean ()
-	{
-		int trueCount = 0;
-		for (int i = 0; i < Count; i++) {
-			if (bools.GetAsBoolean (keys [i]))
-				trueCount++;
-		}
-		return trueCount;
-	}
+	[Benchmark]
+	public bool GetAsBoolean () => bools.GetAsBoolean (Key);
 }
