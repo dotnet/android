@@ -421,7 +421,8 @@ namespace Java.Interop {
 			}
 
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
-			if (interned != null && !(typeof (T) == typeof (object) && IsJavaLangBox (interned))) {
+			// SAFETY: the caller's contract keeps handle live for the shared-box comparison.
+			if (interned != null && !(typeof (T) == typeof (object) && unsafe (IsSharedJavaLangBox (interned, handle)))) {
 				T? r = FromJavaObject<T>(interned, out set);
 				if (set) {
 					unsafe {
@@ -490,7 +491,8 @@ namespace Java.Interop {
 			}
 
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
-			if (interned != null && !(targetType == null && IsJavaLangBox (interned))) {
+			// SAFETY: the caller's contract keeps handle live for the shared-box comparison.
+			if (interned != null && !(targetType == null && unsafe (IsSharedJavaLangBox (interned, handle)))) {
 				var unwrapped = FromJavaObject (interned, targetType);
 				if (unwrapped != null) {
 					unsafe {
@@ -520,11 +522,37 @@ namespace Java.Interop {
 			return Convert.ChangeType (v, targetType!, CultureInfo.InvariantCulture);
 		}
 
-		// Untyped reads convert java.lang boxes to primitives whether or not the box has a peer. valueOf () shares
-		// cached boxes, so a peer surfaced elsewhere must not change what a round-tripped value reads back as.
-		static bool IsJavaLangBox (IJavaObject value) =>
-			value is Java.Lang.Boolean or Java.Lang.Byte or Java.Lang.Character or Java.Lang.Short
-				or Java.Lang.Integer or Java.Lang.Long or Java.Lang.Float or Java.Lang.Double;
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread, borrowed for the call.
+		/// </safety>
+		// valueOf () shares boxes, so a peer surfaced elsewhere for a shared box must not change what a round-tripped
+		// value reads back as in untyped reads. A distinct box, such as one created with new Java.Lang.Integer (),
+		// keeps its peer identity.
+		static unsafe bool IsSharedJavaLangBox (IJavaObject value, IntPtr handle) => value switch {
+			// SAFETY: the caller's contract covers handle for each comparison.
+			Java.Lang.Boolean b => unsafe (IsSharedBox (b.BooleanValue (), handle)),
+			Java.Lang.Byte b => unsafe (IsSharedBox (b.ByteValue (), handle)),
+			Java.Lang.Character c => unsafe (IsSharedBox (c.CharValue (), handle)),
+			Java.Lang.Short s => unsafe (IsSharedBox (s.ShortValue (), handle)),
+			Java.Lang.Integer i => unsafe (IsSharedBox (i.IntValue (), handle)),
+			Java.Lang.Long l => unsafe (IsSharedBox (l.LongValue (), handle)),
+			_ => false,
+		};
+
+		/// <safety>
+		/// <paramref name="handle"/> must be a live JNI object reference usable on the current thread, borrowed for the call.
+		/// </safety>
+		static unsafe bool IsSharedBox<T> (T value, IntPtr handle)
+		{
+			if (!JniBoxedValue.TryCreateLocalReference (value, out var shared))
+				return false;
+			try {
+				// SAFETY: the caller keeps handle live; the comparison only borrows it.
+				return JniEnvironment.Types.IsSameObject (shared, unsafe (new JniObjectReference (handle)));
+			} finally {
+				JniObjectReference.Dispose (ref shared);
+			}
+		}
 
 		static Dictionary<string, Type> TypeMappings = new Dictionary<string, Type> (9, StringComparer.Ordinal) {
 			{ "java/lang/Boolean",    typeof (bool) },

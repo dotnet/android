@@ -244,7 +244,8 @@ namespace Java.InteropTests
 			// valueOf () returns the cached box, which this peer keeps surfaced while the value round-trips.
 			using var peer = Java.Lang.Integer.ValueOf (42);
 			using var list = new Android.Runtime.JavaList ();
-			list.Add (42);
+			// The object overload; Add (42) binds to Add (Java.Lang.Object), which creates its own box.
+			list.Add ((object) 42);
 			Assert.AreEqual ((object) 42, list [0]);
 
 			unsafe {
