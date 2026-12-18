@@ -171,7 +171,8 @@ void AnalyzeTimelineFailures ()
 
 void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray records, bool isCurrent, bool surfacedByGate)
 {
-	var messages = IssueMessages (record);
+	var timelineMessages = IssueMessages (record);
+	var messages = timelineMessages.ToList ();
 	var download = messages.Select (FindGradleDownloadFailure).FirstOrDefault (failure => failure is not null);
 	string fullTaskLog = "";
 	bool downloadLogUnavailable = false;
@@ -195,7 +196,7 @@ void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray
 	}
 	var classification = downloadLogUnavailable
 		? new Classification ("unknown", 0.45, "The task log was unavailable, so the download may not explain every task error.")
-		: ClassifyRoot (messages, prFiles, download is not null, fullTaskLog);
+		: ClassifyRoot (messages, timelineMessages, prFiles, download is not null, fullTaskLog);
 	var taskName = type == "Task" ? Str (record ["name"]) : "";
 	var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
 	var fingerprint = RootFingerprint (messages, taskName, jobName);
@@ -732,7 +733,7 @@ StageInfo UnknownStage ()
 		Attempt = UnknownAttempt,
 	};
 
-Classification ClassifyRoot (List<string> messages, List<string> changedFiles, bool gradleDownloadFailed, string fullTaskLog)
+Classification ClassifyRoot (List<string> messages, List<string> timelineMessages, List<string> changedFiles, bool gradleDownloadFailed, string fullTaskLog)
 {
 	var text = string.Join ("\n", messages);
 	var classificationText = fullTaskLog.Length == 0 ? text : $"{text}\n{fullTaskLog}";
@@ -745,7 +746,7 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles, b
 		var failureKind = gradleDownloadFailed ? "download" : "transport";
 		return new Classification ("unknown", 0.45, $"A separate deterministic error appears alongside a {failureKind} failure, so an automatic retry could mask it.");
 	}
-	if ((gradleDownloadFailed || hasGenericTransportError) && HasUncorroboratedMavenFailure (classificationText))
+	if ((gradleDownloadFailed || hasGenericTransportError) && HasUncorroboratedMavenFailure (timelineMessages, fullTaskLog))
 		return new Classification ("unknown", 0.45, "A separate Maven artifact failure has no corroborating transport error, so an automatic retry could mask it.");
 	var crashOrIncompleteRun = Regex.IsMatch (lower, CrashPattern);
 	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
@@ -794,22 +795,37 @@ bool HasIndependentError (IEnumerable<string> messages, bool hasGenericTransport
 	return false;
 }
 
-bool HasUncorroboratedMavenFailure (string text)
+bool HasUncorroboratedMavenFailure (List<string> timelineMessages, string fullTaskLog)
+{
+	if (fullTaskLog.Length == 0)
+		return HasUncorroboratedMavenFailureInText (string.Join ("\n", timelineMessages));
+	var taskLogHeaders = MavenFailureHeaders (fullTaskLog);
+	return HasUncorroboratedMavenFailureInText (fullTaskLog) ||
+		HasUncorroboratedMavenFailureInText (string.Join ("\n", timelineMessages), taskLogHeaders);
+}
+
+bool HasUncorroboratedMavenFailureInText (string text, ISet<string>? corroboratedHeaders = null)
 {
 	bool blockOpen = false;
 	bool blockHasTransport = false;
 	bool blockHasNonTransientStatus = false;
 	int requestLines = 0;
+	string blockHeader = "";
+	bool IsUncorroboratedBlock ()
+		=> blockOpen && (!blockHasTransport || blockHasNonTransientStatus) &&
+			!(requestLines == 0 && corroboratedHeaders?.Contains (blockHeader) == true);
+
 	foreach (var rawLine in text.Split ('\n')) {
 		var line = Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").TrimEnd ();
 		var content = line.TrimStart ();
 		if (Regex.IsMatch (content, MavenDownloadError, RegexOptions.IgnoreCase)) {
-			if (blockOpen && (!blockHasTransport || blockHasNonTransientStatus))
+			if (IsUncorroboratedBlock ())
 				return true;
 			blockOpen = true;
 			blockHasTransport = false;
 			blockHasNonTransientStatus = false;
 			requestLines = 0;
+			blockHeader = MavenFailureHeader (content);
 			continue;
 		}
 		if (!blockOpen)
@@ -824,11 +840,24 @@ bool HasUncorroboratedMavenFailure (string text)
 				blockHasNonTransientStatus = true;
 			continue;
 		}
-		if (!blockHasTransport || blockHasNonTransientStatus)
+		if (IsUncorroboratedBlock ())
 			return true;
 		blockOpen = false;
 	}
-	return blockOpen && (!blockHasTransport || blockHasNonTransientStatus);
+	return IsUncorroboratedBlock ();
+}
+
+HashSet<string> MavenFailureHeaders (string text)
+	=> Lines (text)
+		.Select (rawLine => Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").Trim ())
+		.Where (line => Regex.IsMatch (line, MavenDownloadError, RegexOptions.IgnoreCase))
+		.Select (MavenFailureHeader)
+		.ToHashSet (StringComparer.OrdinalIgnoreCase);
+
+string MavenFailureHeader (string line)
+{
+	var match = Regex.Match (line, MavenDownloadError, RegexOptions.IgnoreCase);
+	return match.Success ? line [match.Index..].Trim () : "";
 }
 
 (string request, string transport)? FindGradleDownloadFailure (string text)
