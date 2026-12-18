@@ -380,7 +380,10 @@ partial class MicrosoftNuGetPackageFinder
 
 public partial class NuGetPackageVersionFinder
 {
+	static readonly string [] PackageAssetGroups = ["runtime", "runtimeTargets", "build", "buildMultitargeting", "buildTransitive"];
+
 	readonly Dictionary<string, Dictionary<NuGetVersion, Package>> libraries = new (StringComparer.OrdinalIgnoreCase);
+	readonly Dictionary<string, string []> target_libraries = new (StringComparer.OrdinalIgnoreCase);
 	readonly string [] package_folders;
 	readonly TaskEnvironment taskEnvironment;
 
@@ -390,6 +393,20 @@ public partial class NuGetPackageVersionFinder
 	NuGetPackageVersionFinder (JsonElement lockFile, TaskEnvironment taskEnvironment)
 	{
 		this.taskEnvironment = taskEnvironment;
+		if (lockFile.TryGetProperty ("targets", out var targets)) {
+			foreach (var target in targets.EnumerateObject ())
+				target_libraries.Add (target.Name, target.Value.EnumerateObject ()
+					.Where (entry => entry.Value.TryGetProperty ("type", out var type) && type.GetString () == "package" && HasSelectedAssets (entry.Value))
+					.Select (entry => entry.Name).ToArray ());
+		}
+		if (lockFile.TryGetProperty ("project", out var project) && project.TryGetProperty ("frameworks", out var frameworks)) {
+			foreach (var framework in frameworks.EnumerateObject ()) {
+				if (framework.Value.TryGetProperty ("targetAlias", out var alias) && alias.ValueKind == JsonValueKind.String &&
+						alias.GetString () is string targetAlias && target_libraries.TryGetValue (framework.Name, out var packages)) {
+					target_libraries [targetAlias] = packages;
+				}
+			}
+		}
 		package_folders = lockFile.TryGetProperty ("packageFolders", out var folders)
 			? folders.EnumerateObject ().Select (folder => folder.Name).ToArray ()
 			: [];
@@ -419,6 +436,17 @@ public partial class NuGetPackageVersionFinder
 			if (!versions.ContainsKey (version))
 				versions.Add (version, new Package (path, nuspec));
 		}
+	}
+
+	static bool HasSelectedAssets (JsonElement entry)
+	{
+		foreach (string name in PackageAssetGroups) {
+			if (entry.TryGetProperty (name, out var assets) && assets.ValueKind == JsonValueKind.Object &&
+					assets.EnumerateObject ().Any (asset => Path.GetFileName (asset.Name) != "_._")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static NuGetPackageVersionFinder? Create (string filename, TaskLoggingHelper log)
@@ -465,6 +493,35 @@ public partial class NuGetPackageVersionFinder
 		foreach (var path in package_folders)
 			AddArtifactsFromNuspec (artifacts, path, package);
 
+		return artifacts;
+	}
+
+	internal List<Artifact>? GetArtifactsInTargetFramework (string targetFramework, ITaskItem []? packageReferences, TaskLoggingHelper log)
+	{
+		if (!target_libraries.TryGetValue (targetFramework, out var packages))
+			return null;
+
+		var artifacts = new List<Artifact> ();
+		foreach (var package in packages) {
+			var separator = package.LastIndexOf ('/');
+			if (separator <= 0 || separator == package.Length - 1) {
+				log.LogMessage ("Invalid NuGet target package '{0}' in assets file.", package);
+				return null;
+			}
+			string name = package.Substring (0, separator);
+			string version = package.Substring (separator + 1);
+			var packageReference = packageReferences?.FirstOrDefault (reference =>
+				string.Equals (reference.ItemSpec, name, StringComparison.OrdinalIgnoreCase));
+			if (packageReference is not null) {
+				if (packageReference.TryParseJavaArtifacts ("PackageReference", log, out var overriddenArtifacts, out var overrideSpecified)) {
+					artifacts.AddRange (overriddenArtifacts);
+					continue;
+				}
+				if (overrideSpecified)
+					continue;
+			}
+			artifacts.AddRange (GetArtifactsInNugetPackage (name, version, log));
+		}
 		return artifacts;
 	}
 

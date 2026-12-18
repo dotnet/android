@@ -49,6 +49,7 @@ ms.date: 04/11/2024
 + [XAGRDL1003](xagrdl1003.md): A Gradle dependency is newer than an existing Java dependency.
 + [XAGRDL1004](xagrdl1004.md): A Gradle API dependency already has a managed binding.
 + [XAGRDL1005](xagrdl1005.md): A package restores Gradle dependencies without the project's custom repositories.
++ [XAGRDL1006](xagrdl1006.md): Could not read NuGet dependencies for Gradle.
 
 ## XA0xxx: Environment issue or missing tooling
 

@@ -311,7 +311,8 @@ namespace Xamarin.Android.Build.Tests
 			AssertUnchangedBuild ("unchanged-build.log");
 
 			var item = proj.AndroidResources.First (x => x.Include () == "Resources\\values\\Strings.xml");
-			item.TextContent = () => proj.StringsXml.Replace ("${PROJECT_NAME}", "Foo");
+			// R8 removes unused strings from the bundle; change the string referenced by Main.axml.
+			item.TextContent = () => proj.StringsXml.Replace ("Hello World, Click Me!", "Hello from the resource rebuild check");
 			proj.Touch ("Resources\\values\\Strings.xml");
 			builder.BuildLogFile = "resource-change-build.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Build after a resource change should succeed.");

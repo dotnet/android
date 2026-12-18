@@ -232,8 +232,32 @@ The following MSBuild metadata are supported:
   Set this metadata to `false` to consume only the project output.
   External Maven libraries aren't embedded by `dotnet pack`; consuming projects restore
   them through generated `buildTransitive` assets.
+- `%(ImportNuGetDependencies)`: Add Maven coordinates from the .NET project's restored
+  NuGet packages to this Gradle library module's compile classpaths. The default is
+  `true`. Set this metadata to `false` if Gradle should not resolve these NuGet-derived
+  Maven coordinates.
 
 This build action was introduced in .NET 9.
+
+For .NET 12 and later, Maven coordinates recorded in the tags of resolved
+NuGet packages, including transitive packages, are added as `compileOnly`
+dependencies to the selected Android library module. If the root project is
+selected and is an Android library, only the root receives these defaults;
+unselected child modules do not. No defaults are added when an unqualified task
+name matches an Android application module. Kotlin and Java sources in the
+selected library can use these libraries without repeating their coordinates
+in `build.gradle.kts`. The .NET build packages the libraries from NuGet; Gradle
+does not package a second copy. Gradle application modules must declare their
+own dependencies: .NET copies their APKs without adding libraries from NuGet.
+The selected library module's configured Maven repositories must provide the
+artifacts. An explicit Gradle dependency replaces the matching NuGet default
+on that variant's compilation classpath. Gradle still resolves conflicts among
+the remaining dependencies as usual.
+
+If the Kotlin compiler can't read metadata from the NuGet-provided
+`kotlin-stdlib`, declare a compiler-compatible version with
+`compileOnly("org.jetbrains.kotlin:kotlin-stdlib:<version>")` in
+`build.gradle.kts`. This does not change the version packaged by .NET.
 
 ## AndroidJavaLibrary
 

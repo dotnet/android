@@ -17,5 +17,10 @@ class CompanionCounter(val value: Int) {
 class NamedCompanionCounter {
     companion object Factory {
         fun make(): Int = 42
+        @JvmStatic fun nugetDependency(): String {
+            val map = androidx.collection.ArrayMap<String, String>()
+            map["source"] = "NuGet"
+            return map["source"] ?: error("Missing AndroidX value")
+        }
     }
 }

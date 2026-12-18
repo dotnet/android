@@ -1,4 +1,5 @@
 import groovy.json.JsonOutput
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -16,8 +17,12 @@ fun ArtifactRepository.isSdkRepository(): Boolean =
 	)
 
 var customSettingsRepositories = false
+val allProjectsEvaluated = java.util.concurrent.atomic.AtomicBoolean()
 gradle.settingsEvaluated {
 	customSettingsRepositories = dependencyResolutionManagement.repositories.any { !it.isSdkRepository() }
+}
+gradle.projectsEvaluated {
+	allProjectsEvaluated.set(true)
 }
 
 /**
@@ -28,8 +33,64 @@ gradle.settingsEvaluated {
  */
 gradle.projectsLoaded {
 	val properties = gradle.startParameter.projectProperties
+	val nugetDependencies = properties["netAndroidNuGetDependencies"]?.let { java.io.File(it).readLines().filter { it.isNotBlank() } }.orEmpty()
 	rootProject.allprojects {
 		val target = this
+		fun configureNuGetDependencies() {
+			if (nugetDependencies.isEmpty()) return
+			val requested = properties["netAndroidAssembleTask"] ?: return
+			val taskPath = if (requested.startsWith(":")) requested else ":$requested"
+			val requestedPath = taskPath.substringBeforeLast(':').ifEmpty { ":" }
+			val taskName = taskPath.substringAfterLast(':')
+			val unqualifiedSelector = ':' !in requested
+			val sdkSelectsLibrary = target.path == requestedPath && properties["netAndroidResolveDependencies"] != "false"
+			if (!unqualifiedSelector && target.path != requestedPath) return
+			configurations.configureEach {
+				val classpath = this
+				if (classpath.name.endsWith("CompileClasspath", ignoreCase = true)) {
+					classpath.withDependencies {
+						val sdkSelectsRootLibrary = requestedPath == ":" &&
+							properties["netAndroidResolveDependencies"] != "false" &&
+							rootProject.plugins.hasPlugin("com.android.library")
+						if (sdkSelectsRootLibrary && target.path != ":") return@withDependencies
+						val matchingApplicationTask = unqualifiedSelector && !sdkSelectsLibrary && rootProject.allprojects.any {
+							it.plugins.hasPlugin("com.android.application") && taskName in it.tasks.names
+						}
+						val applicationMayNotBeConfigured = unqualifiedSelector &&
+							!sdkSelectsLibrary && !sdkSelectsRootLibrary &&
+							rootProject.subprojects.isNotEmpty() && !allProjectsEvaluated.get()
+						if (matchingApplicationTask) return@withDependencies
+						if (applicationMayNotBeConfigured) {
+							throw GradleException(
+								"The Gradle task selector '$requested' is ambiguous across multiple modules. " +
+									"Set ModuleName on AndroidGradleProject to select a module."
+							)
+						}
+						fun moduleKey(group: String?, name: String) = when ("$group:$name") {
+							// These AndroidX module names are published as redirects to their JVM variants.
+							"androidx.annotation:annotation-jvm" -> group to "annotation"
+							"androidx.collection:collection-jvm" -> group to "collection"
+							else -> group to name
+						}
+						// Omit the NuGet default without changing any Gradle requests.
+						val declared = classpath.hierarchy
+							.flatMap {
+								it.dependencies.filterIsInstance<ExternalModuleDependency>()
+									.filter { dependency -> dependency.artifacts.isEmpty() }
+							}
+							.map { moduleKey(it.group, it.name) }.toSet()
+						nugetDependencies.forEach { coordinate ->
+							val parts = coordinate.split(':', limit = 3)
+							if (moduleKey(parts[0], parts[1]) !in declared) {
+								val dependency = target.dependencies.create(coordinate) as ExternalModuleDependency
+								dependency.isTransitive = false
+								add(dependency)
+							}
+						}
+					}
+				}
+			}
+		}
 		fun configureAndroidDefaults(extensionName: String, pluginClassLoader: ClassLoader) {
 			// Init scripts do not have AGP on their compile classpath. Configure its public
 			// extension API through the plugin classloader, before the user's script.
@@ -59,6 +120,7 @@ gradle.projectsLoaded {
 		}
 		plugins.withId("com.android.library") {
 			configureAndroidDefaults("LibraryExtension", target.plugins.getPlugin("com.android.library").javaClass.classLoader)
+			configureNuGetDependencies()
 		}
 		plugins.withId("com.android.application") {
 			configureAndroidDefaults("ApplicationExtension", target.plugins.getPlugin("com.android.application").javaClass.classLoader)
