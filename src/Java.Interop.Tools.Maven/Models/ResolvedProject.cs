@@ -53,7 +53,7 @@ public class ResolvedProject
 
 	static ResolvedProject FromArtifactCore (Artifact artifact, IProjectResolver resolver, HashSet<string> parentChain)
 	{
-		if (!parentChain.Add (artifact.VersionedArtifactString))
+		if (!parentChain.Add ($"{artifact.ArtifactString}:{artifact.Version}"))
 			throw new InvalidOperationException ($"POM parent cycle detected: '{artifact}' is its own ancestor.");
 
 		var raw = resolver.Resolve (artifact);

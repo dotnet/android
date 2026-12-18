@@ -46,6 +46,11 @@ ms.date: 04/11/2024
 ## XAGRDLxxxx: Gradle
 
 + [XAGRDL1001](xagrdl1001.md): A Gradle command failed.
++ [XAGRDL1002](xagrdl1002.md): Gradle didn't produce valid dependency results.
++ [XAGRDL1003](xagrdl1003.md): Gradle selected a Java version incompatible with an existing library or binding.
++ [XAGRDL1004](xagrdl1004.md): An existing binding already provides a Gradle API dependency.
++ [XAGRDL1005](xagrdl1005.md): Gradle dependency resolution is not supported in library projects.
++ [XAGRDL1007](xagrdl1007.md): One Android library provides both bound and unbound Gradle API artifacts.
 
 ## XA0xxx: Environment issue or missing tooling
 
@@ -207,7 +212,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA4226: Resource item '{file}' does not have the required metadata item '{metadataName}'.
 + [XA4227](xa4227.md): No longer emitted by current SDKs.
 + XA4228: Unable to find specified //activity-alias/@android:targetActivity: '{targetActivity}'
-+ XA4229: Unrecognized \`TransformFile\` root element: {element}.
++ [XA4229](xa4229.md): Unrecognized \`TransformFile\` root element: {element}.
 + XA4230: Error parsing XML: {exception}
 + [XA4231](xa4231.md): No longer emitted by current SDKs.
 + [XA4232](xa4232.md): The Android code generation target '{0}' is no longer supported. The 'AndroidCodegenTarget' property only supports 'XAJavaInterop1'.

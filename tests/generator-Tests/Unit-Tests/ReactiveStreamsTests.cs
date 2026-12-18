@@ -130,7 +130,7 @@ namespace generatortests
 			sourceMethod.SetAttributeValue ("abstract", "true");
 			source.Add (sourceMethod);
 
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), addReferences: JavaFutureTests.AddFutures).Output;
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), useGlobal: true, addReferences: JavaFutureTests.AddFutures).Output;
 			Assert.Contains ("IAsyncEnumerable<int?> NumbersAsAsyncEnumerable", output);
 			Assert.Contains ("return global::__ReactiveStreams.AsAsyncEnumerable<int?> (Numbers (),", output);
 			Assert.Contains ("IAsyncEnumerable<string> NamesAsAsyncEnumerable", output);
@@ -143,7 +143,7 @@ namespace generatortests
 			Assert.Contains ("IAsyncEnumerable<global::Java.Lang.Object> NestedAsAsyncEnumerable", output);
 			Assert.Contains ("IAsyncEnumerable<global::Java.Lang.Object> RawAsAsyncEnumerable", output);
 			Assert.Contains ("(Events, __value =>", output);
-			Assert.Contains ("NumbersAsAsyncEnumerable (this Example.ISource self,", output);
+			Assert.Contains ("NumbersAsAsyncEnumerable (this global::Example.ISource self,", output);
 			Assert.DoesNotContain ("IAsyncEnumerable<string> ClashAsAsyncEnumerable", output);
 			Assert.Contains (" Observable ()", output);
 			Assert.Contains (" JavaFlow ()", output);

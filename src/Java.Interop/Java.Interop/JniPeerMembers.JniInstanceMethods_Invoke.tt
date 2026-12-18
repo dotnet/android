@@ -30,11 +30,11 @@ namespace Java.Interop {
 		partial class JniInstanceMethods {
 <#
 	foreach (var returnType in jniReturnTypes) {
-		string byRefParamDecl       = returnType.ReturnType == "void" ? "" : ", out " + returnType.ReturnType + " r";
-		// string byRefParam           = returnType.ReturnType == "void" ? "" : " r";
-		string setByRefToDefault    = returnType.ReturnType == "void" ? "" : "r = default;";
-		string setByRefParam        = returnType.ReturnType == "void" ? "" : "r = ";
-		string returnByRefParam     = returnType.ReturnType == "void" ? "return" : "return r";
+		bool   isVoid               = returnType.ReturnType == "void";
+		string byRefParamDecl       = isVoid ? "" : ", out " + returnType.ReturnType + " r";
+		string byRefParamArg        = isVoid ? "" : ", out r";
+		string setByRefToDefault    = isVoid ? "" : "r = default;";
+		string setByRefParam        = isVoid ? "" : "r = ";
 #>
 
 #pragma warning disable CA1801
@@ -78,21 +78,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
-							<#= returnByRefParam #>;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+<#
+		if (!isVoid) {
+#>
+				<#= returnType.ReturnType #> r;
+<#
+		}
+#>
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamArg #>)) {
 						<#= setByRefParam #>JniEnvironment.InstanceMethods.Call<#= returnType.JniCallType #>Method (self.PeerReference, m, parameters);
-						<#= returnByRefParam #>;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+<#
+		if (!isVoid) {
+#>
+				return r;
+<#
+		}
+#>
 			}
 
 			/// <safety>
@@ -106,35 +113,40 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
-								<#= returnByRefParam #>;
-							}
+<#
+		if (!isVoid) {
+#>
+				<#= returnType.ReturnType #> r;
+<#
+		}
+#>
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamArg #>)) {
 							<#= setByRefParam #>JniEnvironment.InstanceMethods.Call<#= returnType.JniCallType #>Method (self.PeerReference, m, parameters);
-							<#= returnByRefParam #>;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (n.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (n, self, parameters<#= byRefParamDecl #>)) {
-								<#= returnByRefParam #>;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvoke<#= returnType.ManagedType #>StaticRedirect (n, self, parameters<#= byRefParamArg #>)) {
 							<#= setByRefParam #>JniEnvironment.InstanceMethods.CallNonvirtual<#= returnType.JniCallType #>Method (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							<#= returnByRefParam #>;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+<#
+		if (!isVoid) {
+#>
+				return r;
+<#
+		}
+#>
 			}
 
 			/// <safety>
@@ -149,19 +161,27 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (m.StaticRedirect != null && TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamDecl #>)) {
-							<#= returnByRefParam #>;
-						}
+<#
+		if (!isVoid) {
+#>
+				<#= returnType.ReturnType #> r;
+<#
+		}
+#>
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvoke<#= returnType.ManagedType #>StaticRedirect (m, self, parameters<#= byRefParamArg #>)) {
 						<#= setByRefParam #>JniEnvironment.InstanceMethods.CallNonvirtual<#= returnType.JniCallType #>Method (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						<#= returnByRefParam #>;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+<#
+		if (!isVoid) {
+#>
+				return r;
+<#
+		}
+#>
 			}
 <#
 	}

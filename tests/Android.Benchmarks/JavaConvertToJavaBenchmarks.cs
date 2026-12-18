@@ -5,18 +5,19 @@ using BenchmarkDotNet.Attributes;
 namespace Xamarin.Android.Benchmarks;
 
 // Writes primitives into Java collections and arrays, which boxes each value as a java.lang.Integer/Float.
-// Each benchmark converts Count values and reports per element.
+// Each benchmark makes one call; the array benchmarks convert a Count-element array per call.
 [MemoryDiagnoser]
 public class JavaConvertToJavaBenchmarks
 {
 	const int Count = 100;
+	const int Index = 42;
 
 	readonly int [] ints = Enumerable.Range (0, Count).ToArray ();
 	readonly float [] floats = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
-	readonly object [] boxedFloats;
-	readonly string [] keys = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
+	readonly object boxedFloat;
+	readonly string key = Index.ToString ();
 
-	readonly JavaList<int> intList = new ();
+	readonly JavaList<int> intList;
 	readonly JavaList<float> floatList;
 	readonly JavaList untypedList;
 	readonly JavaDictionary<string, int> dictionary = new ();
@@ -25,9 +26,11 @@ public class JavaConvertToJavaBenchmarks
 
 	public JavaConvertToJavaBenchmarks ()
 	{
-		boxedFloats = floats.Select (f => (object) f).ToArray ();
+		boxedFloat = floats [Index];
+		intList = new JavaList<int> (ints);
 		floatList = new JavaList<float> (floats);
 		untypedList = new JavaList (floatList.Handle, JniHandleOwnership.DoNotTransfer);
+		dictionary.Add (key, 0);
 		var lref = JNIEnv.NewObjectArray (floats);
 		floatArray = JNIEnv.NewGlobalRef (lref);
 		JNIEnv.DeleteLocalRef (lref);
@@ -36,29 +39,28 @@ public class JavaConvertToJavaBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		JavaListOfIntAdd ();
-		if (!intList.SequenceEqual (ints))
-			throw new InvalidOperationException ("Unexpected JavaList<int>.Add () result.");
+		intList [Index] = 0;
+		JavaListOfIntIndexerSet ();
+		if (intList [Index] != ints [Index])
+			throw new InvalidOperationException ("Unexpected JavaList<int> indexer result.");
 
+		floatList [Index] = 0;
 		JavaListOfFloatIndexerSet ();
-		if (!floatList.SequenceEqual (floats))
+		if (floatList [Index] != floats [Index])
 			throw new InvalidOperationException ("Unexpected JavaList<float> indexer result.");
 
+		floatList [Index] = 0;
 		JavaListUntypedIndexerSet ();
-		if (!floatList.SequenceEqual (floats))
+		if (floatList [Index] != floats [Index])
 			throw new InvalidOperationException ("Unexpected JavaList indexer result.");
 
 		JavaDictionaryPut ();
-		for (int i = 0; i < Count; i++) {
-			if (dictionary [keys [i]] != ints [i])
-				throw new InvalidOperationException ("Unexpected JavaDictionary<string, int> indexer result.");
-		}
+		if (dictionary.Count != 1 || dictionary [key] != ints [Index])
+			throw new InvalidOperationException ("Unexpected JavaDictionary<string, int> indexer result.");
 
 		SparseArrayPut ();
-		for (int i = 0; i < Count; i++) {
-			if (sparseArray.Get (i) != floats [i])
-				throw new InvalidOperationException ("Unexpected SparseArray<float>.Put () result.");
-		}
+		if (sparseArray.Size () != 1 || sparseArray.Get (Index) != floats [Index])
+			throw new InvalidOperationException ("Unexpected SparseArray<float>.Put () result.");
 
 		CopyObjectArray ();
 		var copiedFloats = new float [Count];
@@ -88,50 +90,28 @@ public class JavaConvertToJavaBenchmarks
 		JNIEnv.DeleteGlobalRef (floatArray);
 	}
 
-	// Includes one List.clear () per Count adds.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaListOfIntAdd ()
-	{
-		intList.Clear ();
-		for (int i = 0; i < Count; i++)
-			intList.Add (ints [i]);
-	}
+	[Benchmark]
+	public void JavaListOfIntIndexerSet () => intList [Index] = ints [Index];
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaListOfFloatIndexerSet ()
-	{
-		for (int i = 0; i < Count; i++)
-			floatList [i] = floats [i];
-	}
+	[Benchmark]
+	public void JavaListOfFloatIndexerSet () => floatList [Index] = floats [Index];
 
-	// Already-boxed values take JavaConvert's object-typed path.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaListUntypedIndexerSet ()
-	{
-		for (int i = 0; i < Count; i++)
-			untypedList [i] = boxedFloats [i];
-	}
+	// An already-boxed value takes JavaConvert's object-typed path.
+	[Benchmark]
+	public void JavaListUntypedIndexerSet () => untypedList [Index] = boxedFloat;
 
-	// Also converts each string key.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaDictionaryPut ()
-	{
-		for (int i = 0; i < Count; i++)
-			dictionary [keys [i]] = ints [i];
-	}
+	// Replaces an existing entry; also converts the string key.
+	[Benchmark]
+	public void JavaDictionaryPut () => dictionary [key] = ints [Index];
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void SparseArrayPut ()
-	{
-		for (int i = 0; i < Count; i++)
-			sparseArray.Put (i, floats [i]);
-	}
+	[Benchmark]
+	public void SparseArrayPut () => sparseArray.Put (Index, floats [Index]);
 
-	// float[] -> existing java.lang.Float[].
-	[Benchmark (OperationsPerInvoke = Count)]
+	// float[Count] -> existing java.lang.Float[Count].
+	[Benchmark]
 	public void CopyObjectArray () => JNIEnv.CopyObjectArray (floats, floatArray);
 
-	// int[] -> new java.lang.Integer[].
-	[Benchmark (OperationsPerInvoke = Count)]
+	// int[Count] -> new java.lang.Integer[Count].
+	[Benchmark]
 	public void NewObjectArray () => JNIEnv.DeleteLocalRef (JNIEnv.NewObjectArray (ints));
 }

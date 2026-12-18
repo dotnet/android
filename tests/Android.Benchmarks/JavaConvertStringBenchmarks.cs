@@ -4,12 +4,13 @@ using BenchmarkDotNet.Attributes;
 namespace Xamarin.Android.Benchmarks;
 
 // Reads java.lang.String elements as string through the JavaConvert callers that convert string elements.
-// Each benchmark converts Count values and reports per element.
+// Each benchmark makes one call; enumerations cover all elements per call.
 [MemoryDiagnoser]
 public class JavaConvertStringBenchmarks
 {
 	const int Count = 100;
 	const int HeaderCount = 20;
+	const int Index = 42;
 
 	readonly string [] values = Enumerable.Range (0, Count).Select (i => "value" + i).ToArray ();
 	readonly string [] keys = Enumerable.Range (0, Count).Select (i => "key" + i).ToArray ();
@@ -60,10 +61,12 @@ public class JavaConvertStringBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		if (JavaListIndexer () != expectedLength || JavaListUntypedIndexer () != expectedLength ||
-				JavaListOfCharSequenceIndexer () != expectedLength || JavaSetEnumerator () != expectedLength ||
-				JavaDictionaryIndexer () != expectedLength || JavaDictionaryEnumerator () != expectedLength ||
-				HeaderFieldsCopy () != values.Take (HeaderCount).Sum (v => v.Length))
+		int expected = values [Index].Length;
+		if (JavaListIndexer () != expected || JavaListUntypedIndexer () != expected ||
+				JavaListOfCharSequenceIndexer () != expected || JavaSetEnumerator () != expectedLength ||
+				JavaDictionaryIndexer () != expected || JavaDictionaryEnumerator () != expectedLength ||
+				HeaderFieldsCopy () != values.Take (HeaderCount).Sum (v => v.Length) ||
+				JNIEnvGetString () != values [0].Length || !JNIEnvIsInstanceOfString ())
 			throw new InvalidOperationException ("Unexpected conversion result.");
 		if (list [1] != values [1] || charSequenceList [1] != values [1] || dictionary [keys [1]] != values [1])
 			throw new InvalidOperationException ("Unexpected string value.");
@@ -83,36 +86,19 @@ public class JavaConvertStringBenchmarks
 		JNIEnv.DeleteGlobalRef (stringRef);
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaListIndexer ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += list [i]?.Length ?? 0;
-		return length;
-	}
+	[Benchmark]
+	public int JavaListIndexer () => list [Index]?.Length ?? 0;
 
 	// Untyped conversions map java.lang.String to string through the converter table.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaListUntypedIndexer ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += ((string?) untypedList [i])?.Length ?? 0;
-		return length;
-	}
+	[Benchmark]
+	public int JavaListUntypedIndexer () => ((string?) untypedList [Index])?.Length ?? 0;
 
-	// java.lang.StringBuilder elements read as string.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaListOfCharSequenceIndexer ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += charSequenceList [i]?.Length ?? 0;
-		return length;
-	}
+	// A java.lang.StringBuilder element read as string.
+	[Benchmark]
+	public int JavaListOfCharSequenceIndexer () => charSequenceList [Index]?.Length ?? 0;
 
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Enumerates all Count elements.
+	[Benchmark]
 	public int JavaSetEnumerator ()
 	{
 		int length = 0;
@@ -121,18 +107,13 @@ public class JavaConvertStringBenchmarks
 		return length;
 	}
 
-	// Also converts each key to a new java.lang.String.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaDictionaryIndexer ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += dictionary [keys [i]]?.Length ?? 0;
-		return length;
-	}
+	// Also converts the key to a new java.lang.String.
+	[Benchmark]
+	public int JavaDictionaryIndexer () => dictionary [keys [Index]]?.Length ?? 0;
 
+	// Enumerates all Count entries.
 	// Reads each key from the key set's iterator, then its value through the indexer.
-	[Benchmark (OperationsPerInvoke = Count)]
+	[Benchmark]
 	public int JavaDictionaryEnumerator ()
 	{
 		int length = 0;
@@ -141,8 +122,8 @@ public class JavaConvertStringBenchmarks
 		return length;
 	}
 
-	// Per header: read its key, look up its List<String> value (wrapping it in a new JavaList<string>), and enumerate it.
-	[Benchmark (OperationsPerInvoke = HeaderCount)]
+	// Copies all HeaderCount headers: per header, read its key, look up its List<String> value (wrapping it in a new JavaList<string>), and enumerate it.
+	[Benchmark]
 	public int HeaderFieldsCopy ()
 	{
 		int length = 0;
@@ -159,25 +140,11 @@ public class JavaConvertStringBenchmarks
 	}
 
 	// Reference: the direct JNI string read that the conversions above can reach.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JNIEnvGetString ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += JNIEnv.GetString (stringRef, JniHandleOwnership.DoNotTransfer)?.Length ?? 0;
-		return length;
-	}
+	[Benchmark]
+	public int JNIEnvGetString () => JNIEnv.GetString (stringRef, JniHandleOwnership.DoNotTransfer)?.Length ?? 0;
 
 	// Reference: the cost of the java.lang.String instance check the conversions add.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JNIEnvIsInstanceOfString ()
-	{
-		int count = 0;
-		for (int i = 0; i < Count; i++) {
-			// SAFETY: stringRef is a global reference owned until cleanup; Class.String is a retained global class.
-			if (unsafe (JNIEnv.IsInstanceOf (stringRef, Java.Lang.Class.String)))
-				count++;
-		}
-		return count;
-	}
+	// SAFETY: stringRef is a global reference owned until cleanup; Class.String is a retained global class.
+	[Benchmark]
+	public bool JNIEnvIsInstanceOfString () => unsafe (JNIEnv.IsInstanceOf (stringRef, Java.Lang.Class.String));
 }
