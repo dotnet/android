@@ -1050,6 +1050,8 @@ VNZXRob2RzLmphdmFQSwUGAAAAAAcABwDOAQAAVgMAAAAA
 				References = { new BuildItem.ProjectReference ($"..\\{lib.ProjectName}\\{lib.ProjectName}.csproj", lib.ProjectName, lib.ProjectGuid) }
 			};
 			app.SetRuntime (runtime);
+			app.MainActivity = app.DefaultMainActivity
+				.Replace ("//${AFTER_ONCREATE}", "new Com.Xamarin.Android.Test.Msbuildtest.JavaSourceTestExtension ().GreetWithQuestion (\"name\", new Java.Util.Date (), \"question\");");
 
 			using (var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName), cleanupAfterSuccessfulBuild: false))
 			using (var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName))) {

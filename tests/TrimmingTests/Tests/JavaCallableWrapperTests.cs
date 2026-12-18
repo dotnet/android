@@ -61,6 +61,7 @@ public class JavaCallableWrapperTests : TrimmingTestBase
 	// A Java peer whose constructors and type map proxy were trimmed doesn't keep its Java callable wrapper either. Partial
 	// trimming keeps the app assembly whole, so the peer stays activatable there; other cases cover activation from Java.
 	[TestMethod]
+	[DataRow (TrimmingConfiguration.CoreClrFullTrimming)]
 	[DataRow (TrimmingConfiguration.NativeAot)]
 	public void OrphanedJavaCallableWrapperIsRemovedWithoutWarnings (TrimmingConfiguration configuration)
 	{
@@ -72,6 +73,15 @@ public class JavaCallableWrapperTests : TrimmingTestBase
 	public void OrphanedJavaCallableWrapperIsRemovedWithNativeAotRuntimeRemapping ()
 	{
 		var app = BuildAndRun ("Cases/OrphanedJavaCallableWrapper.cs", TrimmingConfiguration.NativeAot,
+			androidR8ObfuscationMode: "runtime-remapping", androidLinkTool: "r8", applicationIdSuffix: ".runtimeremapping");
+		AssertTrimmingExpectations (app);
+		AssertOrphanedJavaPeerRemovedFromDex (app);
+	}
+
+	[TestMethod]
+	public void OrphanedJavaCallableWrapperIsRemovedWithCoreClrRuntimeRemapping ()
+	{
+		var app = BuildAndRun ("Cases/OrphanedJavaCallableWrapper.cs", TrimmingConfiguration.CoreClrFullTrimming,
 			androidR8ObfuscationMode: "runtime-remapping", androidLinkTool: "r8", applicationIdSuffix: ".runtimeremapping");
 		AssertTrimmingExpectations (app);
 		AssertOrphanedJavaPeerRemovedFromDex (app);

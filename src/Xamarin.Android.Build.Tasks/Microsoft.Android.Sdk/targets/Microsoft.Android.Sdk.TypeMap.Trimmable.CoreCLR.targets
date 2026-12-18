@@ -190,10 +190,13 @@
 
   <Target Name="_ComputePostTrimTrimmableTypeMapInputs"
       Condition=" '$(_TrimmableTypeMapRegenerateAfterTrim)' == 'true' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' "
+      DependsOnTargets="_GetLibraryImports"
       AfterTargets="_ResolveAssemblies">
     <PropertyGroup>
       <!-- Device selection can change RuntimeIdentifier after RuntimeIdentifiers was evaluated. -->
       <_PostTrimTypeMapFirstRuntimeIdentifier Condition=" '$(RuntimeIdentifier)' != '' ">$(RuntimeIdentifier)</_PostTrimTypeMapFirstRuntimeIdentifier>
+      <_PostTrimJavaTypeMapAssemblies Condition=" '$(AndroidLinkTool)' == '' or '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">@(ResolvedFileToPublish->'%(AndroidTypeMapLinkedAssemblies)'->Distinct())</_PostTrimJavaTypeMapAssemblies>
+      <_PostTrimJavaInputSetFile>$(IntermediateOutputPath)post-trim-java-input-set.txt</_PostTrimJavaInputSetFile>
     </PropertyGroup>
     <ItemGroup>
       <_PostTrimTrimmableTypeMapInputAssemblies Remove="@(_PostTrimTrimmableTypeMapInputAssemblies)" />
@@ -204,6 +207,37 @@
            out-of-date and run it on every build. -->
       <_PostTrimTrimmableTypeMapInputAssemblies Include="@(ResolvedFileToPublish)"
           Condition=" '%(Extension)' == '.dll' and Exists('%(FullPath)') and ('%(RuntimeIdentifier)' == '' or '$(_PostTrimTypeMapFirstRuntimeIdentifier)' == '' or '%(RuntimeIdentifier)' == '$(_PostTrimTypeMapFirstRuntimeIdentifier)') " />
+      <_PostTrimJavaTypeMapAssembly Include="$(_PostTrimJavaTypeMapAssemblies)" />
+      <_PostTrimUserJavaSource Include="@(AndroidJavaSource)" />
+      <_PostTrimJavaInputSet Remove="@(_PostTrimJavaInputSet)" />
+      <_PostTrimJavaInputSet Include="@(_PostTrimTrimmableTypeMapInputAssemblies->'assembly:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(_PostTrimJavaTypeMapAssembly->'typemap:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(_PostTrimUserJavaSource->'source:%(Identity)')" />
+      <_PostTrimUserProguardConfigurationItem Include="@(ProguardConfiguration)" />
+      <_PostTrimUserProguardConfigurationProperty Include="$(ProguardConfigFiles)" />
+      <_PostTrimJavaInputSet Include="@(_PostTrimUserProguardConfigurationItem->'proguard-item:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(_PostTrimUserProguardConfigurationProperty->'proguard-property:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(AndroidLibrary->'library:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(AndroidAarLibrary->'aar:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(AndroidJavaLibrary->'java-library:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(EmbeddedJar->'embedded-jar:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(LibraryProjectZip->'library-project:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(_AndroidReferenceLibraryProjectZip->'reference-library:%(Identity)')" />
+      <_PostTrimJavaInputSet Include="@(ExtractedJarImports->'extracted-library:%(Identity)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_PostTrimDisableOrphanedJavaPeerPruning>false</_PostTrimDisableOrphanedJavaPeerPruning>
+      <_PostTrimDisableOrphanedJavaPeerPruning
+          Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' and ('@(_PostTrimUserProguardConfigurationItem->Count())' != '0' or '@(_PostTrimUserProguardConfigurationProperty->Count())' != '0') ">true</_PostTrimDisableOrphanedJavaPeerPruning>
+    </PropertyGroup>
+    <WriteLinesToFile
+        File="$(_PostTrimJavaInputSetFile)"
+        Lines="@(_PostTrimJavaInputSet)"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_PostTrimJavaInputSetFile)" />
+      <_PostTrimJavaInputSet Remove="@(_PostTrimJavaInputSet)" />
     </ItemGroup>
   </Target>
 
@@ -245,9 +279,27 @@
       DependsOnTargets="_ComputePostTrimTrimmableTypeMapInputs;_InvalidatePostTrimTrimmableTypeMapStampIfOutputsMissing"
       AfterTargets="_ResolveAssemblies"
       BeforeTargets="_GenerateJavaStubs;_CompileJava;_CompileToDalvik"
-      Inputs="@(_PostTrimTrimmableTypeMapInputAssemblies);$(_ResolvedUserAssembliesHashFile);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
+      Inputs="@(_PostTrimTrimmableTypeMapInputAssemblies);@(_PostTrimJavaTypeMapAssembly);@(_PostTrimUserJavaSource);@(ExtractedJarImports);$(_PostTrimJavaInputSetFile);$(_ResolvedUserAssembliesHashFile);$(_AndroidBuildPropertiesCache);@(_AndroidMSBuildAllProjects)"
       Outputs="$(_PostTrimTrimmableTypeMapJavaStamp)">
 
+    <PropertyGroup Condition=" '@(_PostTrimJavaTypeMapAssembly->Count())' != '0' ">
+      <_PostTrimRetainedJavaTypesFile>$(_TypeMapOutputDirectory)/linked-java-keys.txt</_PostTrimRetainedJavaTypesFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- Runtime-pack Java libraries cannot reference app Java peers and must not disable pruning. -->
+      <_PostTrimJavaLibraryFile Remove="@(_PostTrimJavaLibraryFile)" />
+      <_PostTrimRuntimePackJavaLibrary Remove="@(_PostTrimRuntimePackJavaLibrary)" />
+      <_PostTrimJavaLibraryFile Include="@(AndroidLibrary->'%(FullPath)');@(AndroidAarLibrary->'%(FullPath)');@(AndroidJavaLibrary->'%(FullPath)');@(EmbeddedJar->'%(FullPath)');@(LibraryProjectZip->'%(FullPath)');@(_AndroidReferenceLibraryProjectZip->'%(FullPath)');@(ExtractedJarImports->'%(FullPath)')" />
+      <_PostTrimRuntimePackJavaLibrary Include="@(AndroidJavaLibrary->'%(FullPath)')"
+          Condition=" '%(AndroidJavaLibrary._AndroidRuntimePackJavaLibrary)' == 'true' " />
+      <_PostTrimRuntimePackJavaLibrary Include="@(RuntimePackAsset->'%(FullPath)')"
+          Condition=" '%(RuntimePackAsset.Extension)' == '.jar' " />
+      <_PostTrimJavaLibraryFile Remove="@(_PostTrimRuntimePackJavaLibrary)" />
+    </ItemGroup>
+    <ExtractTypeMapKeysFromAssemblies
+        Condition=" '$(_PostTrimRetainedJavaTypesFile)' != '' "
+        LinkedAssemblies="@(_PostTrimJavaTypeMapAssembly)"
+        OutputFile="$(_PostTrimRetainedJavaTypesFile)" />
     <GenerateTrimmableTypeMap
         ResolvedAssemblies="@(_PostTrimTrimmableTypeMapInputAssemblies)"
         FrameworkAssemblyNames="@(ResolvedFrameworkAssemblies->'%(Filename)')"
@@ -259,6 +311,10 @@
         GenerateTypeMapAssemblies="false"
         CleanJavaSourceOutputDirectory="false"
         JavaSourcesCacheFile="$(_PostTrimTrimmableTypeMapJavaSourcesCacheFile)"
+        RetainedJavaTypesFile="$(_PostTrimRetainedJavaTypesFile)"
+        DisableOrphanedJavaPeerPruning="$(_PostTrimDisableOrphanedJavaPeerPruning)"
+        UserJavaSourceFiles="@(_PostTrimUserJavaSource)"
+        JavaLibraryFiles="@(_PostTrimJavaLibraryFile)"
         AcwMapOutputFile="$(IntermediateOutputPath)acw-map.txt"
         JavaInterfacesOutputFile="$(IntermediateOutputPath)java-interfaces.txt"
         ApplicationRegistrationOutputFile="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java">
@@ -285,6 +341,7 @@
       <FileWrites Include="@(_PostTrimGeneratedJavaFiles)" />
       <FileWrites Include="$(_PostTrimTypeMapJavaFilesList)" />
       <FileWrites Include="$(_PostTrimTrimmableTypeMapJavaSourcesCacheFile)" />
+      <FileWrites Include="$(_PostTrimRetainedJavaTypesFile)" Condition=" '$(_PostTrimRetainedJavaTypesFile)' != '' " />
       <FileWrites Include="$(IntermediateOutputPath)acw-map.txt" />
       <FileWrites Include="$(IntermediateOutputPath)java-interfaces.txt" />
       <FileWrites Include="$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java" />
@@ -292,6 +349,8 @@
       <_PostTrimTrimmableTypeMapInputAssemblies Remove="@(_PostTrimTrimmableTypeMapInputAssemblies)" />
       <_PostTrimGeneratedJavaFiles Remove="@(_PostTrimGeneratedJavaFiles)" />
       <_PostTrimDeletedJavaFiles Remove="@(_PostTrimDeletedJavaFiles)" />
+      <_PostTrimUserJavaSource Remove="@(_PostTrimUserJavaSource)" />
+      <_PostTrimJavaLibraryFile Remove="@(_PostTrimJavaLibraryFile)" />
     </ItemGroup>
   </Target>
   <!-- After ILLink trims per-assembly _X.TypeMap assemblies whose target Java binding was unused,
