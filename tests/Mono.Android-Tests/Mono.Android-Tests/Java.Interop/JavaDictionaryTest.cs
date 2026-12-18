@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 using Android.Runtime;
 
@@ -75,6 +76,57 @@ namespace Java.InteropTests
 			Assert.IsTrue (dictionary.Remove (key));
 			Assert.AreEqual (0, dictionary.Count);
 			Assert.IsFalse (dictionary.Remove (key));
+		}
+
+		[TestMethod]
+		public void EnumerationReturnsEntriesInKeySetOrder ()
+		{
+			using var dictionary = new JavaDictionary<string, string> ();
+			dictionary.Add ("a", "1");
+			dictionary.Add (null, "null key");
+			dictionary.Add ("null value", null);
+			dictionary.Add ("b", "2");
+
+			var keys = new List<string> (dictionary.Keys);
+			var pairs = new List<KeyValuePair<string, string>> (dictionary);
+			Assert.IsTrue (keys.SequenceEqual (pairs.Select (p => p.Key)), "Generic enumeration must follow the key set order.");
+			foreach (var pair in pairs)
+				Assert.AreEqual (dictionary [pair.Key], pair.Value);
+
+			using var untyped = new JavaDictionary (dictionary.Handle, JniHandleOwnership.DoNotTransfer);
+			var entries = new List<System.Collections.DictionaryEntry> ();
+			foreach (System.Collections.DictionaryEntry entry in untyped)
+				entries.Add (entry);
+			Assert.IsTrue (keys.SequenceEqual (entries.Select (e => (string) e.Key)), "Non-generic enumeration must follow the key set order.");
+			foreach (var entry in entries)
+				Assert.AreEqual (dictionary [(string) entry.Key], entry.Value);
+		}
+
+		[TestMethod]
+		public void EnumerationFailsAfterStructuralModification ()
+		{
+			using var dictionary = new JavaDictionary<string, string> ();
+			dictionary.Add ("a", "1");
+			dictionary.Add ("b", "2");
+
+			Assert.ThrowsExactly<Java.Util.ConcurrentModificationException> (() => {
+				foreach (var pair in dictionary)
+					dictionary.Add ("c" + pair.Key, pair.Value);
+			});
+		}
+
+		[TestMethod]
+		public void EnumerationDoesNotReorderAccessOrderedMaps ()
+		{
+			using var map = new Java.Util.LinkedHashMap (16, 0.75f, true);
+			using var dictionary = new JavaDictionary<string, string> (map.Handle, JniHandleOwnership.DoNotTransfer);
+			dictionary.Add ("a", "1");
+			dictionary.Add ("b", "2");
+
+			var pairs = new List<KeyValuePair<string, string>> (dictionary);
+			Assert.AreEqual (2, pairs.Count);
+			Assert.AreEqual (new KeyValuePair<string, string> ("a", "1"), pairs [0]);
+			Assert.AreEqual (new KeyValuePair<string, string> ("b", "2"), pairs [1]);
 		}
 
 		static void AssertPairOperations<[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] T> (string key, T value, T equalValue, T mismatch)

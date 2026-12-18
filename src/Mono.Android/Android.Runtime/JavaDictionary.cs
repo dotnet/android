@@ -51,6 +51,39 @@ namespace Android.Runtime {
 
 
 		internal static IntPtr map_class = JNIEnv.FindClass ("java/util/Map");
+
+		// Members used to enumerate Map.entrySet (), resolved on first enumeration.
+		static class EntryIteration {
+			internal static readonly IntPtr id_entrySet;
+			internal static readonly IntPtr id_iterator;
+			internal static readonly IntPtr id_next;
+			internal static readonly IntPtr id_getKey;
+			internal static readonly IntPtr id_getValue;
+
+			static EntryIteration ()
+			{
+				unsafe {
+					// SAFETY: map_class, set_class, and the owned class references are live; each name and signature
+					// matches the interface method. The finally blocks release the owned class references.
+					id_entrySet = JNIEnv.GetMethodID (map_class, "entrySet", "()Ljava/util/Set;");
+					id_iterator = JNIEnv.GetMethodID (JavaSet.set_class, "iterator", "()Ljava/util/Iterator;");
+					IntPtr iterator_class = JNIEnv.FindClass ("java/util/Iterator");
+					try {
+						id_next = JNIEnv.GetMethodID (iterator_class, "next", "()Ljava/lang/Object;");
+					} finally {
+						JNIEnv.DeleteGlobalRef (iterator_class);
+					}
+					IntPtr entry_class = JNIEnv.FindClass ("java/util/Map$Entry");
+					try {
+						id_getKey = JNIEnv.GetMethodID (entry_class, "getKey", "()Ljava/lang/Object;");
+						id_getValue = JNIEnv.GetMethodID (entry_class, "getValue", "()Ljava/lang/Object;");
+					} finally {
+						JNIEnv.DeleteGlobalRef (entry_class);
+					}
+				}
+			}
+		}
+
 		static IntPtr id_clear;
 		internal static IntPtr id_containsKey;
 		internal static IntPtr id_get;
@@ -145,6 +178,59 @@ namespace Android.Runtime {
 				GC.KeepAlive (this);
 				return values;
 			}
+		}
+
+		//
+		// Exception audit:
+		//
+		//  Verdict
+		//    No need to wrap thrown exceptions in a BCL class
+		//
+		//  Rationale
+		//    `java.util.Map.entrySet()` and `java.util.Set.iterator()` are not documented to throw any exceptions.
+		//
+		// Enumerators read each key and value from its entry. Looking each key up instead would convert it back
+		// to Java for every entry, and Map.get() reorders access-ordered maps while their iterators are in use.
+		internal Java.Util.IIterator GetEntryIterator ()
+		{
+			unsafe {
+				// SAFETY: entrySet.()Ljava/util/Set; matches this peer and iterator.()Ljava/util/Iterator; matches the
+				// returned set; GC.KeepAlive (this) retains this peer, the set local is released after the iterator call,
+				// and the iterator local transfers to its peer.
+				IntPtr entries = JNIEnv.CallObjectMethod (Handle, EntryIteration.id_entrySet);
+				GC.KeepAlive (this);
+				IntPtr iterator;
+				try {
+					iterator = JNIEnv.CallObjectMethod (entries, EntryIteration.id_iterator);
+				} finally {
+					JNIEnv.DeleteLocalRef (entries);
+				}
+				return Java.Lang.Object.GetObject<Java.Util.IIterator> (iterator, JniHandleOwnership.TransferLocalRef)
+					?? throw new InvalidOperationException ("java.util.Set.iterator() returned null.");
+			}
+		}
+
+		// Returns the iterator's next java.util.Map.Entry as an owned local reference.
+		internal static IntPtr NextEntry (Java.Util.IIterator entries)
+		{
+			// SAFETY: next.()Ljava/lang/Object; matches the iterator peer, which GC.KeepAlive retains across the call.
+			IntPtr entry = unsafe (JNIEnv.CallObjectMethod (entries.Handle, EntryIteration.id_next));
+			GC.KeepAlive (entries);
+			return entry;
+		}
+
+		// Returns the entry's key as an owned local reference.
+		internal static IntPtr GetEntryKey (IntPtr entry)
+		{
+			// SAFETY: entry is a live java.util.Map.Entry reference and getKey.()Ljava/lang/Object; matches it.
+			return unsafe (JNIEnv.CallObjectMethod (entry, EntryIteration.id_getKey));
+		}
+
+		// Returns the entry's value as an owned local reference.
+		internal static IntPtr GetEntryValue (IntPtr entry)
+		{
+			// SAFETY: entry is a live java.util.Map.Entry reference and getValue.()Ljava/lang/Object; matches it.
+			return unsafe (JNIEnv.CallObjectMethod (entry, EntryIteration.id_getValue));
 		}
 
 		//
@@ -417,8 +503,24 @@ namespace Android.Runtime {
 
 		IEnumerator IEnumerable.GetEnumerator ()
 		{
-			foreach (var key in Keys)
-				yield return new DictionaryEntry (key!, this [key!]);
+			using (var entries = GetEntryIterator ())
+				while (entries.HasNext) {
+					IntPtr entry = NextEntry (entries);
+					object? key, value;
+					try {
+						// SAFETY: GetEntryKey and GetEntryValue return owned local references, which transfer to conversion.
+						key = unsafe (JavaConvert.FromJniHandle (GetEntryKey (entry), JniHandleOwnership.TransferLocalRef));
+						value = unsafe (JavaConvert.FromJniHandle (GetEntryValue (entry), JniHandleOwnership.TransferLocalRef));
+					} finally {
+						unsafe {
+							// SAFETY: entry is this method's owned local; no JNI reference spans the yield.
+							JNIEnv.DeleteLocalRef (entry);
+						}
+					}
+#pragma warning disable CS8604 // java.util.HashMap allows null keys.
+					yield return new DictionaryEntry (key, value);
+#pragma warning restore CS8604
+				}
 		}
 
 		public IDictionaryEnumerator GetEnumerator ()
@@ -697,10 +799,25 @@ namespace Android.Runtime {
 
 		public new IEnumerator<KeyValuePair<K, V>> GetEnumerator ()
 		{
-			foreach (K key in Keys)
+			using (var entries = GetEntryIterator ())
+				while (entries.HasNext) {
+					IntPtr entry = NextEntry (entries);
+					K? key;
+					V? value;
+					try {
+						// SAFETY: GetEntryKey and GetEntryValue return owned local references, which transfer to conversion.
+						key = unsafe (JavaConvert.FromJniHandle<K> (GetEntryKey (entry), JniHandleOwnership.TransferLocalRef));
+						value = unsafe (JavaConvert.FromJniHandle<V> (GetEntryValue (entry), JniHandleOwnership.TransferLocalRef));
+					} finally {
+						unsafe {
+							// SAFETY: entry is this method's owned local; no JNI reference spans the yield.
+							JNIEnv.DeleteLocalRef (entry);
+						}
+					}
 #pragma warning disable CS8604 // Possible null reference argument.
-				yield return new KeyValuePair<K, V> (key, this [key]);
+					yield return new KeyValuePair<K, V> (key, value);
 #pragma warning restore CS8604 // Possible null reference argument.
+				}
 		}
 
 		public bool Remove (KeyValuePair<K, V> pair)
