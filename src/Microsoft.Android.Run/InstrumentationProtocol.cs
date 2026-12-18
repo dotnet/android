@@ -36,6 +36,11 @@ static class InstrumentationProtocol
 	public const string ArgFilterUidsB64 = "filter-uids-b64";
 	public const string ArgFilterTestCaseB64 = "filter-test-case-b64";
 
+	// A list-only instrumentation launch checks filter support without running tests.
+	public const string ArgFilterProtocolProbe = "filter-protocol-probe";
+	public const string KeyFilterProtocolVersion = "filter-protocol-version";
+	public const string FilterProtocolVersion = "1";
+
 	// "event" values.
 	public const string EventStart = "start";
 	public const string EventFinish = "finish";

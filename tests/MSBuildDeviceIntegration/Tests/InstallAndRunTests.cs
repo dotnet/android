@@ -3614,6 +3614,7 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 		[DataRow ("test", MSTestPackageChannel.Nightly)]
 		[DataRow ("list", MSTestPackageChannel.Stable)]
 		[DataRow ("listFiltered", MSTestPackageChannel.Stable)]
+		[DataRow ("listFilteredLegacy", MSTestPackageChannel.Stable)]
 		public void DotNetNewAndroidTest (string mode, MSTestPackageChannel msTestPackageChannel)
 		{
 			var templateName = $"DotNetNewAndroidTest_{mode}_{msTestPackageChannel}";
@@ -3641,6 +3642,18 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				buildParameters.Add ("RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/test-tools/nuget/v3/index.json");
 			}
 
+			if (mode == "listFilteredLegacy") {
+				var instrumentationPath = Path.Combine (projectDirectory, "TestInstrumentation.cs");
+				var instrumentation = File.ReadAllText (instrumentationPath);
+				int probeStart = instrumentation.IndexOf ("            if (_filterProtocolProbe)", StringComparison.Ordinal);
+				int probeEnd = probeStart < 0 ? -1 : instrumentation.IndexOf ("            var writeablePath", probeStart, StringComparison.Ordinal);
+				Assert.IsTrue (probeStart >= 0 && probeEnd > probeStart, "The generated instrumentation should contain the filter protocol probe.");
+				instrumentation = instrumentation.Remove (probeStart, probeEnd - probeStart)
+					.Replace ("    bool _filterProtocolProbe;", "", StringComparison.Ordinal)
+					.Replace ("        _filterProtocolProbe = arguments?.GetString(\"filter-protocol-probe\") == \"true\";", "", StringComparison.Ordinal);
+				File.WriteAllText (instrumentationPath, instrumentation);
+			}
+
 			// Build and assert 0 warnings
 			Assert.IsTrue (dotnet.Build (parameters: buildParameters.ToArray ()), "`dotnet build` should succeed");
 			dotnet.AssertHasNoWarnings ();
@@ -3649,11 +3662,11 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			var runParameters = buildParameters.Select (p => $"/p:{p}").ToList ();
 			if (mode == "test")
 				runParameters.Add ("--report-trx");
-			else if (mode is "list" or "listFiltered")
+			else if (mode is "list" or "listFiltered" or "listFilteredLegacy")
 				runParameters.Add ("--list-tests");
 			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
-			if (mode == "listFiltered")
-				runParameters.AddRange (["--", "--filter", "FullyQualifiedName~TestMethod1"]);
+			if (mode is "listFiltered" or "listFilteredLegacy")
+				runParameters.AddRange (["--", "--filter", "FullyQualifiedName~TestMethod1 | FullyQualifiedName~TestMethod2"]);
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
@@ -3685,10 +3698,14 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				Assert.Contains ("Discovered 3 tests", outputText, $"Output should list 3 tests. See {logPath} for details.");
 			} else if (mode == "listFiltered") {
 				Assert.AreEqual (0, process.ExitCode, $"Filtered discovery should succeed. See {logPath} for details.");
-				Assert.Contains ("Discovered 1 test", outputText, $"Output should list 1 test. See {logPath} for details.");
+				Assert.Contains ("Discovered 2 tests", outputText, $"Output should list 2 tests. See {logPath} for details.");
 				Assert.Contains ("TestMethod1", outputText, $"Output should contain the matching test. See {logPath} for details.");
-				Assert.DoesNotContain ("TestMethod2", outputText, $"Filtered discovery should not list unmatched tests. See {logPath} for details.");
+				Assert.Contains ("TestMethod2", outputText, $"Output should contain the second matching test. See {logPath} for details.");
 				Assert.DoesNotContain ("TestMethod3", outputText, $"Filtered discovery should not list unmatched tests. See {logPath} for details.");
+			} else if (mode == "listFilteredLegacy") {
+				Assert.AreNotEqual (0, process.ExitCode, $"Filtered discovery should reject instrumentation without filter support. See {logPath} for details.");
+				Assert.Contains ("does not support filtered tests", outputText, $"Output should explain how to update old instrumentation. See {logPath} for details.");
+				Assert.DoesNotContain ("Discovered 3 tests", outputText, $"Legacy instrumentation must not run unfiltered discovery. See {logPath} for details.");
 			} else {
 				// dotnet test reports results via MTP protocol
 				// Verify non-zero exit code (there is a failing test) and stable summary counts
@@ -3710,19 +3727,40 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 
 				if (msTestPackageChannel == MSTestPackageChannel.Stable) {
 					// MSTest uses the same GUID for the TRX testId and MTP test UID.
-					var uid = trxDoc.Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult")
-						.Single (r => (string?) r.Attribute ("testName") == "TestMethod1").Attribute ("testId")?.Value;
-					Assert.IsNotNull (uid, "The baseline TRX should contain a test id for TestMethod1.");
+					var uids = trxDoc.Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult")
+						.Where (r => (string?) r.Attribute ("testName") is "TestMethod1" or "TestMethod3")
+						.Select (r => r.Attribute ("testId")?.Value)
+						.ToArray ();
+					Assert.IsNotNull (uids, "The baseline TRX should contain test ids for TestMethod1 and TestMethod3.");
+					Assert.AreEqual (2, uids.Length);
 
-					using var filteredProcess = dotnet.StartTest (parameters: [.. runParameters, "--", "--filter-uid", uid, "--report-trx-filename", "filtered.trx"]);
+					using var filteredProcess = dotnet.StartTest (parameters: [.. runParameters, "--", "--filter-uid", .. uids, "--report-trx-filename", "filtered.trx"]);
 					var filteredOutput = new StringBuilder ();
 					Assert.IsTrue (filteredProcess.WaitForExitAndOutput (filteredOutput, TimeSpan.FromMinutes (5)), $"The filtered test run timed out: {filteredOutput}");
 					Assert.AreEqual (0, filteredProcess.ExitCode, filteredOutput.ToString ());
 
 					var filteredTrx = Directory.GetFiles (projectDirectory, "filtered.trx", SearchOption.AllDirectories).Single ();
 					TestContext.AddResultFile (filteredTrx);
-					var filteredResult = XDocument.Load (filteredTrx).Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult").Single ();
-					Assert.AreEqual ("TestMethod1", (string?) filteredResult?.Attribute ("testName"), $"Only TestMethod1 should run. See {filteredTrx}.");
+					var filteredResults = XDocument.Load (filteredTrx).Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult").ToArray ();
+					Assert.IsNotNull (filteredResults, $"Filtered TRX should contain results. File: {filteredTrx}");
+					Assert.AreEqual (2, filteredResults.Length, $"Both selected tests should be reported. File: {filteredTrx}");
+					var filteredNames = filteredResults.Select (r => (string?) r.Attribute ("testName")).ToArray ();
+					Assert.IsTrue (filteredNames.Contains ("TestMethod1") && filteredNames.Contains ("TestMethod3"), $"Only selected tests should run. See {filteredTrx}.");
+
+					var testMethod1Uid = trxDoc.Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult")
+						.Single (r => (string?) r.Attribute ("testName") == "TestMethod1").Attribute ("testId")?.Value;
+					Assert.IsNotNull (testMethod1Uid, "The baseline TRX should contain a test id for TestMethod1.");
+					using var colonFilterProcess = dotnet.StartTest (parameters: [.. runParameters, "--", $"--filter-uid:{testMethod1Uid}", "--report-trx-filename", "filtered-colon.trx"]);
+					var colonFilterOutput = new StringBuilder ();
+					Assert.IsTrue (colonFilterProcess.WaitForExitAndOutput (colonFilterOutput, TimeSpan.FromMinutes (5)), $"The colon-form filtered test run timed out: {colonFilterOutput}");
+					Assert.AreEqual (0, colonFilterProcess.ExitCode, colonFilterOutput.ToString ());
+
+					var colonFilteredTrx = Directory.GetFiles (projectDirectory, "filtered-colon.trx", SearchOption.AllDirectories).Single ();
+					TestContext.AddResultFile (colonFilteredTrx);
+					var colonFilteredResults = XDocument.Load (colonFilteredTrx).Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult").ToArray ();
+					Assert.IsNotNull (colonFilteredResults, $"Colon-form filtered TRX should contain results. File: {colonFilteredTrx}");
+					Assert.AreEqual (1, colonFilteredResults.Length, $"The colon-form UID filter should select one test. File: {colonFilteredTrx}");
+					Assert.AreEqual ("TestMethod1", (string?) colonFilteredResults [0].Attribute ("testName"), $"The colon-form UID filter should select TestMethod1. See {colonFilteredTrx}.");
 				}
 			}
 		}

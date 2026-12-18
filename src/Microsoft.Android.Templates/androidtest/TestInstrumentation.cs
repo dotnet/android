@@ -12,6 +12,7 @@ namespace AndroidTest1;
 public class TestInstrumentation : Instrumentation
 {
     bool _listTests;
+    bool _filterProtocolProbe;
     string? _encodedFilterUids;
     string? _encodedTestCaseFilter;
     int _passed, _failed, _skipped;
@@ -24,6 +25,7 @@ public class TestInstrumentation : Instrumentation
         base.OnCreate(arguments);
         // Set by 'dotnet test --list-tests'
         _listTests = arguments?.GetString("list-tests") == "true";
+        _filterProtocolProbe = arguments?.GetString("filter-protocol-probe") == "true";
         _encodedFilterUids = arguments?.GetString("filter-uids-b64");
         _encodedTestCaseFilter = arguments?.GetString("filter-test-case-b64");
         Start();
@@ -36,6 +38,13 @@ public class TestInstrumentation : Instrumentation
         var bundle = new Bundle();
         try
         {
+            if (_filterProtocolProbe)
+            {
+                bundle.PutString("filter-protocol-version", "1");
+                Finish(Result.Ok, bundle);
+                return;
+            }
+
             var writeablePath = Application.Context.GetExternalFilesDir(null)?.AbsolutePath ?? Path.GetTempPath();
             var resultsPath = Path.Combine(writeablePath, "TestResults");
             var filterUids = _encodedFilterUids?.Split(',').Select(DecodeFilterValue).ToArray();

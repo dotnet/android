@@ -626,7 +626,7 @@ static bool TryExtractFilterArguments (List<string> args, out string? testCaseFi
 				return false;
 			}
 			args.RemoveRange (i, separate ? 2 : 1);
-		} else if (arg == "--filter-uid" || arg.StartsWith ("--filter-uid=", StringComparison.Ordinal)) {
+		} else if (arg == "--filter-uid" || arg.StartsWith ("--filter-uid=", StringComparison.Ordinal) || arg.StartsWith ("--filter-uid:", StringComparison.Ordinal)) {
 			if (filterUids is not null) {
 				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
 				return false;
@@ -637,7 +637,8 @@ static bool TryExtractFilterArguments (List<string> args, out string? testCaseFi
 					end++;
 				filterUids = args.GetRange (i + 1, end - i - 1).ToArray ();
 			} else {
-				filterUids = [arg.Substring ("--filter-uid=".Length)];
+				int separator = arg.IndexOfAny (['=', ':']);
+				filterUids = [arg.Substring (separator + 1)];
 			}
 			if (filterUids.Length == 0 || Array.Exists (filterUids, string.IsNullOrWhiteSpace)) {
 				Console.Error.WriteLine ("Error: --filter-uid requires at least one non-empty value.");

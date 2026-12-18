@@ -134,6 +134,8 @@ class AndroidTestAdapter(
 	/// </summary>
 	async Task DiscoverAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid, (string Key, string Value)? filterArgument)
 	{
+		await EnsureFilterSupportAsync (filterArgument, context.CancellationToken);
+
 		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}");
 		if (verbose)
 			Console.WriteLine ($"Running: adb {psi.Arguments}");
@@ -174,6 +176,8 @@ class AndroidTestAdapter(
 	/// </summary>
 	async Task<InstrumentationBundleResult> RunInstrumentationOnDeviceAsync (ExecuteRequestContext context, SessionUid sessionUid, StreamingState state, CancellationToken cancellationToken, (string Key, string Value)? filterArgument)
 	{
+		await EnsureFilterSupportAsync (filterArgument, cancellationToken);
+
 		// '-r' prints raw INSTRUMENTATION_STATUS results (so we can stream them);
 		// '-w' waits for the run to complete.
 		var cmdArgs = $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} {package}/{instrumentation}";
@@ -248,6 +252,25 @@ class AndroidTestAdapter(
 			result.Error = ExtractCrashMessage (output) ?? (exitCode != 0 ? $"Instrumentation exited with code {exitCode}." : "Instrumentation ended without a final result bundle.");
 
 		return result;
+	}
+
+	async Task EnsureFilterSupportAsync ((string Key, string Value)? filterArgument, CancellationToken cancellationToken)
+	{
+		if (filterArgument is null)
+			return;
+
+		var (exitCode, output, error) = await AdbHelper.RunAsync (
+			adbPath,
+			adbTarget,
+			$"shell am instrument -w -r -e {InstrumentationProtocol.ArgFilterProtocolProbe} true -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}",
+			cancellationToken,
+			verbose);
+		var result = ParseInstrumentationBundle (output, error);
+		if (exitCode != 0 || result.InstrumentationCode != -1)
+			throw new InvalidOperationException ($"Could not check whether the installed Android test instrumentation supports filtering: {result.Error ?? error}");
+
+		if (result.FilterProtocolVersion != InstrumentationProtocol.FilterProtocolVersion)
+			throw new NotSupportedException ("The installed Android test instrumentation does not support filtered tests. Update the project's TestInstrumentation.cs from the current androidtest template, then redeploy the project. Unfiltered runs are not affected.");
 	}
 
 	/// <summary>
@@ -538,6 +561,8 @@ class AndroidTestAdapter(
 			result.ResultsPath = resultsPath;
 		if (bundleValues.TryGetValue (InstrumentationProtocol.KeyError, out var bundleError))
 			result.Error = bundleError;
+		if (bundleValues.TryGetValue (InstrumentationProtocol.KeyFilterProtocolVersion, out var filterProtocolVersion))
+			result.FilterProtocolVersion = filterProtocolVersion;
 
 		// Surface adb stderr if no results were parsed
 		if (!string.IsNullOrWhiteSpace (error) && result.ResultsPath == null && result.Error == null)
@@ -618,6 +643,7 @@ class InstrumentationBundleResult
 	public int Skipped { get; set; }
 	public string? ResultsPath { get; set; }
 	public string? Error { get; set; }
+	public string? FilterProtocolVersion { get; set; }
 	public int? InstrumentationCode { get; set; }
 	public bool Crashed { get; set; }
 }
