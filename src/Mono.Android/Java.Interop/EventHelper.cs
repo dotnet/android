@@ -14,8 +14,8 @@ namespace Java.Interop {
 		// exactly as before. A dependent handle is not an object graph edge, so an owner and its implementor
 		// never end up in one strongly connected component, which the bridge would have to link with
 		// monodroidAddReference and which framework types such as android.view.View do not implement.
-		// The key is the WeakReference and not setListener.Target, because for a listener property the
-		// setter delegate targets a closure rather than the owner.
+		// The key is the WeakReference and not the owner: an owner can subscribe to several events and
+		// ConditionalWeakTable holds one value per key, and RemoveEventHandler receives the field, not the owner.
 		static readonly ConditionalWeakTable<WeakReference, object> implementors = new ();
 
 		public static void AddEventHandler<TInterface, TImplementor> (
@@ -29,9 +29,9 @@ namespace Java.Interop {
 			if (implementor == null || (impl = (TImplementor?) implementor.Target) == null) {
 				impl = creator ();
 				var reference = new WeakReference (impl, true);
-				implementor = reference;
 				setListener (impl);
 				implementors.Add (reference, impl);
+				implementor = reference;
 			}
 			add (impl);
 		}
