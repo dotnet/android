@@ -1072,7 +1072,7 @@ namespace Xamarin.Android.Net
 					uploadCompleted = true;
 				} finally {
 					// The connection owns the Java stream; release only the invoker's cached buffer.
-					(output as OutputStreamInvoker)?.ReleaseCachedBuffer ();
+					(output as Android.Runtime.OutputStreamInvoker)?.ReleaseCachedBuffer ();
 
 					//
 					// Rewind the stream to beginning in case the HttpContent implementation
