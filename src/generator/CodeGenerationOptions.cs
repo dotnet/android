@@ -55,6 +55,8 @@ namespace MonoDroid.Generation
 		internal bool UsesListenableFuture { get; set; }
 		internal bool UsesCompletableFuture { get; set; }
 
+		internal bool UsesJavaOptional { get; set; }
+
 		// `IFunctionN` arities that KotlinFunctionOverload wraps; see KotlinFunctionsHelper.
 		internal SortedSet<int> KotlinFunctionArities { get; } = new SortedSet<int> ();
 

@@ -91,7 +91,8 @@ namespace generator.SourceWriters
 			// Sibling classes
 			if (!klass.AssemblyQualifiedName.Contains ('/')) {
 				foreach (InterfaceExtensionInfo nestedIface in klass.GetNestedInterfaceTypes ())
-					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) || AsyncEnumerableMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaFutureMethodWrapper.HasExtensions (nestedIface.Type, opt))
+					if (nestedIface.Type.Methods.Any (m => m.CanHaveStringOverload) || nestedIface.Type.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, nestedIface.Type, opt) || KotlinFunctionOverload.HasOverloads (m, nestedIface.Type, opt)))) ||
+						AsyncEnumerableMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaFutureMethodWrapper.HasExtensions (nestedIface.Type, opt) || JavaOptionalMethodWrapper.HasExtensions (nestedIface.Type, opt, nestedIface.DeclaringType))
 						sibling_types.Add (new InterfaceExtensionsClass (nestedIface.Type, nestedIface.DeclaringType, opt));
 
 				if (KotlinExtensionsClass.ShouldGenerate (klass)) {
@@ -360,6 +361,8 @@ namespace generator.SourceWriters
 
 			if (AsyncEnumerableMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: klass));
+			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
+				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
 			if (JavaFutureMethodWrapper.ShouldGenerate (method, klass, opt) && !(iface != null && method.RetVal.IsGeneric))
 				Methods.Add (new JavaFutureMethodWrapper (method, opt, ownerType: klass));
@@ -387,6 +390,8 @@ namespace generator.SourceWriters
 
 			if (AsyncEnumerableMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: klass));
+			if (JavaOptionalMethodWrapper.ShouldGenerate (method, klass, opt))
+				Methods.Add (new JavaOptionalMethodWrapper (method, klass, opt));
 
 			if (JavaFutureMethodWrapper.ShouldGenerate (method, klass, opt))
 				Methods.Add (new JavaFutureMethodWrapper (method, opt, ownerType: klass));

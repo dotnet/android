@@ -35,6 +35,7 @@ namespace MonoDroid.Generation
 		public List<GenBase> NestedTypes { get; private set; } = new List<GenBase> ();
 		public List<Property> Properties { get; } = new List<Property> ();
 		internal GenBase DeclaringType { get; private set; }
+		internal bool HasNonPublicDeclaringType { get; set; }
 		public string DefaultValue { get; set; }
 		public bool HasVirtualMethods { get; set; }
 
@@ -289,6 +290,32 @@ namespace MonoDroid.Generation
 
 			return Methods.Any (m => m.Name == name);
 		}
+
+#nullable enable
+		internal IEnumerable<(string Name, Method ListenerMethod)> GetListenerMemberNames ()
+		{
+			var connectors = Methods.Concat (Properties.Select (p => p.Setter).OfType<Method> ());
+			foreach (var connector in connectors) {
+				if (!connector.IsListenerConnector || connector.EventName == "" || connector.ListenerType is not { IsValid: true } listener)
+					continue;
+				var eventName = connector.CalculateEventName (ContainsName);
+				if (string.IsNullOrEmpty (eventName))
+					continue;
+
+				foreach (var method in listener.Methods) {
+					if (method.EventName == "")
+						continue;
+					var nameSpec = listener.Methods.Count > 1 ? method.EventName ?? method.AdjustedName : "";
+					var name = string.IsNullOrEmpty (nameSpec) ? eventName : nameSpec;
+					if (name.StartsWith ("On", StringComparison.Ordinal))
+						name = name.Substring (2);
+					if (ContainsName (name))
+						name += "Event";
+					yield return (name, method);
+				}
+			}
+		}
+#nullable restore
 
 		public bool ContainsProperty (string name, bool check_ifaces) => ContainsProperty (name, check_ifaces, true);
 
@@ -1306,46 +1333,50 @@ namespace MonoDroid.Generation
 
 		private protected sealed class EmittedMemberTable
 		{
-			readonly Dictionary<string, List<string []>> entries = new Dictionary<string, List<string []>> (StringComparer.Ordinal);
+			readonly Dictionary<string, List<(string [] Types, bool IsVariadic)>> entries = new (StringComparer.Ordinal);
 
 			public void AddNonMethod (string name)
 			{
 				if (string.IsNullOrEmpty (name))
 					return;
 				if (!entries.TryGetValue (name, out var list)) {
-					list = new List<string []> (1);
+					list = new (1);
 					entries [name] = list;
 				}
-				if (!list.Contains (null))
-					list.Add (null);
+				if (!list.Contains ((null, false)))
+					list.Add ((null, false));
 			}
 
-			public void AddMethod (string name, string [] paramTypes)
+			public void AddMethod (string name, string [] paramTypes, bool isVariadic = false)
 			{
 				if (string.IsNullOrEmpty (name))
 					return;
 				if (!entries.TryGetValue (name, out var list)) {
-					list = new List<string []> (1);
+					list = new (1);
 					entries [name] = list;
 				}
-				list.Add (paramTypes);
+				list.Add ((paramTypes, isVariadic));
 			}
 
-			public bool Matches (string name, string [] paramTypes)
+			public bool Matches (string name, string [] paramTypes, (int Min, int Max)? argumentCounts = null)
 			{
 				if (!entries.TryGetValue (name, out var list))
 					return false;
-				if (paramTypes == null)
+				if (paramTypes == null && argumentCounts == null)
 					return true;
-				foreach (var entry in list) {
-					if (entry == null || ParameterTypesMatch (entry, paramTypes))
+				foreach (var (types, isVariadic) in list) {
+					if (types == null)
+						return true;
+					if (argumentCounts is { } counts
+						? counts.Max >= types.Length - (isVariadic ? 1 : 0) && (isVariadic || counts.Min <= types.Length)
+						: ParameterTypesMatch (types, paramTypes))
 						return true;
 				}
 				return false;
 			}
 		}
 
-		(bool valid, bool supportDim, bool supportConsts, EmittedMemberTable accessible, EmittedMemberTable privateOnly) emitted_members_cache;
+		(bool valid, CodeGenerationOptions options, bool supportDim, bool supportConsts, EmittedMemberTable accessible, EmittedMemberTable privateOnly) emitted_members_cache;
 
 		public bool RequiresNew (Property property) =>
 			RequiresNew (property, null);
@@ -1371,22 +1402,45 @@ namespace MonoDroid.Generation
 		internal bool RequiresNewForMethod (string memberName, string [] paramTypes, CodeGenerationOptions opt) =>
 			!string.IsNullOrEmpty (memberName) && HidesInheritedMember (memberName, paramTypes, opt);
 
-		private protected abstract bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt);
+		internal bool HasOverlappingInheritedMember (string name, ParameterList parameters, CodeGenerationOptions opt)
+		{
+			var count = parameters.Count;
+			var counts = parameters.IsVariadic ? (count - 1, int.MaxValue) : (count, count);
+			return HidesInheritedMember (name, null, opt, counts);
+		}
+
+		private protected abstract bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt, (int Min, int Max)? argumentCounts = null);
 
 		private protected abstract void PopulateEmittedMembers (EmittedMemberTable accessible, EmittedMemberTable privateOnly, CodeGenerationOptions opt);
 
-		internal bool HasEmittedMember (string name, string [] paramTypes, CodeGenerationOptions opt, bool includePrivate)
+#nullable enable
+		Dictionary<string, List<(int Min, int Max)>>? referenced_method_arities;
+
+		internal void AddReferencedMethodArity (string name, int min, int max)
 		{
+			referenced_method_arities ??= new (StringComparer.Ordinal);
+			if (!referenced_method_arities.TryGetValue (name, out var arities))
+				referenced_method_arities.Add (name, arities = []);
+			arities.Add ((min, max));
+		}
+#nullable restore
+
+		internal bool HasEmittedMember (string name, string [] paramTypes, CodeGenerationOptions opt, bool includePrivate, (int Min, int Max)? argumentCounts = null)
+		{
+			if (argumentCounts is { } counts && referenced_method_arities?.TryGetValue (name, out var arities) == true &&
+					arities.Any (arity => counts.Min <= arity.Max && counts.Max >= arity.Min))
+				return true;
+
 			bool supportDim = opt?.SupportDefaultInterfaceMethods ?? false;
 			bool supportConsts = opt?.SupportInterfaceConstants ?? false;
-			if (!emitted_members_cache.valid || emitted_members_cache.supportDim != supportDim || emitted_members_cache.supportConsts != supportConsts) {
+			if (!emitted_members_cache.valid || emitted_members_cache.options != opt || emitted_members_cache.supportDim != supportDim || emitted_members_cache.supportConsts != supportConsts) {
 				var accessible = new EmittedMemberTable ();
 				var privateOnly = new EmittedMemberTable ();
 				PopulateEmittedMembers (accessible, privateOnly, opt);
-				emitted_members_cache = (true, supportDim, supportConsts, accessible, privateOnly);
+				emitted_members_cache = (true, opt, supportDim, supportConsts, accessible, privateOnly);
 			}
-			return emitted_members_cache.accessible.Matches (name, paramTypes) ||
-				(includePrivate && emitted_members_cache.privateOnly.Matches (name, paramTypes));
+			return emitted_members_cache.accessible.Matches (name, paramTypes, argumentCounts) ||
+				(includePrivate && emitted_members_cache.privateOnly.Matches (name, paramTypes, argumentCounts));
 		}
 
 		internal bool MethodEmitsStringOverload (Method m, bool isAbstractDecl = false)

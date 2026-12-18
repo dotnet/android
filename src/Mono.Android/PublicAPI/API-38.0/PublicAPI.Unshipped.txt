@@ -8259,3 +8259,4 @@ static Java.Util.Logging.Level.Severe.get -> Java.Util.Logging.Level!
 static Java.Util.Logging.Level.Warning.get -> Java.Util.Logging.Level!
 *REMOVED*static Org.Json.JSONObject.Null.get -> Java.Lang.Object?
 static Org.Json.JSONObject.Null.get -> Java.Lang.Object!
+Java.Util.ServiceLoader.FindFirstOrNull() -> Java.Lang.Object?

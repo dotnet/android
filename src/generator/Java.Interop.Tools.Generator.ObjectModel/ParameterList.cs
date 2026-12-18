@@ -11,6 +11,8 @@ using Xamarin.Android.Binder;
 namespace MonoDroid.Generation {
 
 	public class ParameterList : IEnumerable<Parameter> {
+		internal bool IsVariadic => Count > 0 && this [Count - 1] is { } last &&
+			(last.IsParamArray || last.Symbol is ArraySymbol { IsParams: true });
 		
 		public static bool Equals (ParameterList l1, ParameterList l2)
 		{

@@ -280,6 +280,8 @@ namespace Xamarin.Android.Binder
 
 			if (opt.UsesKotlinCoroutines || opt.UsesKotlinFlows || opt.UsesKotlinChannels)
 				KotlinCoroutinesHelper.Generate (opt, gen_info);
+			if (opt.UsesJavaOptional)
+				JavaOptionalHelper.Generate (opt, gen_info);
 
 			if (opt.UsesListenableFuture || opt.UsesCompletableFuture)
 				JavaFuturesHelper.Generate (opt, gen_info);
@@ -416,7 +418,7 @@ namespace Xamarin.Android.Binder
 			return type_full_names.GetValue (types, t => new HashSet<string> (t.Select (x => x.FullName), StringComparer.Ordinal));
 		}
 
-		internal static void ProcessReferencedType (TypeDefinition td, CodeGenerationOptions opt)
+		internal static void ProcessReferencedType (TypeDefinition td, CodeGenerationOptions opt, bool hasNonPublicDeclaringType = false)
 		{
 			if (!td.IsPublic && !td.IsNested)
 				return;
@@ -440,10 +442,12 @@ namespace Xamarin.Android.Binder
 			}
 
 			ISymbol gb = td.IsEnum ? (ISymbol)new EnumSymbol (td.FullNameCorrected ()) : td.IsInterface ? (ISymbol)CecilApiImporter.CreateInterface (td, opt) : CecilApiImporter.CreateClass (td, opt);
+			if (gb is GenBase gen)
+				gen.HasNonPublicDeclaringType = hasNonPublicDeclaringType;
 			opt.SymbolTable.AddType (gb);
 
 			foreach (var nt in td.NestedTypes)
-				ProcessReferencedType (nt, opt);
+				ProcessReferencedType (nt, opt, hasNonPublicDeclaringType || !(td.IsPublic || td.IsNestedPublic));
 		}
 
 		static void GenerateAnnotationAttributes (List<GenBase> gens, IEnumerable<string> zips)
