@@ -79,11 +79,13 @@ public class ExtractTypeMapKeysFromAssembliesTests : IDisposable
 		byte [] expected = new UTF8Encoding (false).GetBytes ("test/Alias\ntest/Alpha\ntest/Outer$Inner\ntest/Zebra\ntest/\u00e9clair\n");
 		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
 
-		File.SetLastWriteTimeUtc (task.OutputFile, new DateTime (2000, 1, 1));
+		var old = new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+		File.SetLastWriteTimeUtc (task.OutputFile, old);
+		old = File.GetLastWriteTimeUtc (task.OutputFile);
 		task.LinkedAssemblies = task.LinkedAssemblies.Reverse ().ToArray ();
 		Assert.IsTrue (task.Execute ());
 		Assert.AreSequenceEqual (expected, File.ReadAllBytes (task.OutputFile));
-		Assert.IsTrue (File.GetLastWriteTimeUtc (task.OutputFile).Year > 2000);
+		Assert.AreEqual (old, File.GetLastWriteTimeUtc (task.OutputFile));
 	}
 
 	[TestMethod]

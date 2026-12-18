@@ -101,6 +101,10 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 	[Required]
 	public string JavaSourceOutputDirectory { get; set; } = "";
 	public string? JavaSourceInputDirectory { get; set; }
+	public string? RetainedJavaTypesFile { get; set; }
+	public ITaskItem []? UserJavaSourceFiles { get; set; }
+	public ITaskItem []? JavaLibraryFiles { get; set; }
+	public bool DisableOrphanedJavaPeerPruning { get; set; }
 	[Required]
 	public string TargetFrameworkVersion { get; set; } = "";
 
@@ -309,9 +313,13 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 				WriteTypeMapFingerprints (typeMapFingerprints);
 			}
 			var javaSourcesCache = ReadJavaSourcesCache ();
-			GeneratedJavaFiles = JavaSourceInputDirectory.IsNullOrEmpty ()
-				? WriteJavaSourcesToDisk (result.GeneratedJavaSources, javaSourcesCache)
-				: CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources, javaSourcesCache);
+			HashSet<string> orphanedPeers = [];
+			if (JavaSourceInputDirectory.IsNullOrEmpty ()) {
+				GeneratedJavaFiles = WriteJavaSourcesToDisk (result.GeneratedJavaSources, javaSourcesCache);
+			} else {
+				orphanedPeers = FindOrphanedJavaPeers (result.AllPeers, JavaSourceInputDirectory);
+				GeneratedJavaFiles = CopyJavaSourcesFromInputDirectory (result.GeneratedJavaSources, javaSourcesCache, orphanedPeers);
+			}
 			WriteJavaSourcesCache (javaSourcesCache);
 			DeletedJavaFiles = DeleteStaleJavaSources (GeneratedJavaFiles, priorJavaSnapshot);
 
@@ -338,7 +346,7 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 					Directory.CreateDirectory (acwDirectory);
 				}
 				using (var sw = MemoryStreamPool.Shared.CreateStreamWriter ()) {
-					AcwMapWriter.Write (sw, result.AllPeers);
+					AcwMapWriter.Write (sw, result.AllPeers.Where (peer => !orphanedPeers.Contains (peer.JavaName)));
 					sw.Flush ();
 					Files.CopyIfStreamChanged (sw.BaseStream, acwPath, TaskEnvironment);
 				}
@@ -478,10 +486,245 @@ public class GenerateTrimmableTypeMap : MultithreadedAndroidTask
 		Files.CopyIfStringChanged (text, listPath);
 	}
 
-	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache)
+	HashSet<string> FindOrphanedJavaPeers (IReadOnlyList<JavaPeerInfo> peers, string javaSourceInputDirectory)
+	{
+		if (DisableOrphanedJavaPeerPruning || RetainedJavaTypesFile.IsNullOrEmpty () || UserJavaSourceFiles?.Length > 0 || JavaLibraryFiles?.Length > 0) {
+			return [];
+		}
+
+		var retained = File.ReadLines (TaskEnvironment.GetAbsolutePath (RetainedJavaTypesFile)).ToHashSet (StringComparer.Ordinal);
+		var orphaned = peers
+			.GroupBy (peer => peer.JavaName, StringComparer.Ordinal)
+			.Where (group => group.All (peer => !peer.DoNotGenerateAcw && !peer.IsInterface && !peer.IsAbstract &&
+				!peer.CannotRegisterInStaticConstructor && !retained.Contains (peer.JavaName) &&
+				peer.MarshalMethods.All (method => method.IsConstructor) && !peer.JavaConstructors.Any (constructor => constructor.HasMatchingManagedCtor)))
+			.Select (group => group.Key)
+			.ToHashSet (StringComparer.Ordinal);
+
+		var referencesByJavaName = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+		foreach (var peer in peers) {
+			if (!referencesByJavaName.TryGetValue (peer.JavaName, out var references)) {
+				references = new HashSet<string> (StringComparer.Ordinal);
+				referencesByJavaName.Add (peer.JavaName, references);
+				string sourcePath = TaskEnvironment.GetAbsolutePath (Path.Combine (
+					javaSourceInputDirectory,
+					peer.JavaName.Replace ('/', Path.DirectorySeparatorChar) + ".java"));
+				if (File.Exists (sourcePath)) {
+					AddJavaTextReferences (File.ReadAllText (sourcePath), peer.JavaName, references);
+				}
+			}
+			AddJavaPeerReferences (peer, references);
+		}
+
+		var orphanedNamesByReference = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+		foreach (string javaName in orphaned) {
+			AddJavaNameAlias (orphanedNamesByReference, javaName, javaName);
+			AddJavaNameAlias (orphanedNamesByReference, javaName.Replace ('/', '.'), javaName);
+			AddJavaNameAlias (orphanedNamesByReference, javaName.Replace ('/', '.').Replace ('$', '.'), javaName);
+		}
+
+		var pending = new Queue<string> (
+			peers.Select (peer => peer.JavaName).Where (javaName => !orphaned.Contains (javaName)).Distinct (StringComparer.Ordinal));
+		while (pending.Count > 0) {
+			string javaName = pending.Dequeue ();
+			if (!referencesByJavaName.TryGetValue (javaName, out var references)) {
+				continue;
+			}
+			foreach (string reference in references) {
+				if (!orphanedNamesByReference.TryGetValue (reference, out var referencedNames)) {
+					continue;
+				}
+				foreach (string referencedName in referencedNames) {
+					if (orphaned.Remove (referencedName)) {
+						pending.Enqueue (referencedName);
+					}
+				}
+			}
+		}
+
+		return orphaned;
+	}
+
+	static void AddJavaNameAlias (Dictionary<string, HashSet<string>> aliases, string alias, string javaName)
+	{
+		if (!aliases.TryGetValue (alias, out var names)) {
+			names = new HashSet<string> (StringComparer.Ordinal);
+			aliases.Add (alias, names);
+		}
+		names.Add (javaName);
+	}
+
+	static void AddJavaPeerReferences (JavaPeerInfo peer, HashSet<string> references)
+	{
+		if (peer.BaseJavaName is not null) {
+			references.Add (peer.BaseJavaName);
+		}
+		foreach (string interfaceName in peer.ImplementedInterfaceJavaNames) {
+			references.Add (interfaceName);
+		}
+		foreach (var annotation in peer.Annotations) {
+			AddJavaAnnotationReferences (annotation, peer.JavaName, references);
+		}
+		foreach (var method in peer.MarshalMethods) {
+			AddJavaTypeReferences (method.JniSignature, references);
+			if (method.SuperArgumentsString is not null) {
+				AddJavaTextReferences (method.SuperArgumentsString, peer.JavaName, references);
+			}
+			if (method.ThrownNames is not null) {
+				references.UnionWith (method.ThrownNames);
+			}
+			foreach (var annotation in method.Annotations) {
+				AddJavaAnnotationReferences (annotation, peer.JavaName, references);
+			}
+		}
+		foreach (var constructor in peer.JavaConstructors) {
+			AddJavaTypeReferences (constructor.JniSignature, references);
+			if (constructor.SuperArgumentsString is not null) {
+				AddJavaTextReferences (constructor.SuperArgumentsString, peer.JavaName, references);
+			}
+			if (constructor.ThrownNames is not null) {
+				references.UnionWith (constructor.ThrownNames);
+			}
+			foreach (var annotation in constructor.Annotations) {
+				AddJavaAnnotationReferences (annotation, peer.JavaName, references);
+			}
+		}
+		foreach (var field in peer.JavaFields) {
+			string javaTypeName = field.JavaTypeName;
+			while (javaTypeName.EndsWith ("[]", StringComparison.Ordinal)) {
+				javaTypeName = javaTypeName [..^2];
+			}
+			references.Add (javaTypeName);
+			foreach (var annotation in field.Annotations) {
+				AddJavaAnnotationReferences (annotation, peer.JavaName, references);
+			}
+		}
+	}
+
+	static void AddJavaAnnotationReferences (JavaAnnotationInfo annotation, string javaName, HashSet<string> references)
+	{
+		references.Add (annotation.Name);
+		foreach (var property in annotation.Properties) {
+			AddJavaTextReferences (property.Value, javaName, references);
+		}
+	}
+
+	static void AddJavaTextReferences (string text, string javaName, HashSet<string> references)
+	{
+		int packageSeparator = javaName.LastIndexOf ('/');
+		string packageName = packageSeparator < 0 ? "" : javaName [..(packageSeparator + 1)];
+		int position = 0;
+		char quote = '\0';
+		while (position < text.Length) {
+			if (quote != '\0') {
+				if (text [position] == '\\') {
+					position += Math.Min (2, text.Length - position);
+					continue;
+				}
+				if (text [position] == quote) {
+					quote = '\0';
+					position++;
+					continue;
+				}
+			} else if (text [position] == '"' || text [position] == '\'') {
+				quote = text [position++];
+				continue;
+			} else if (text [position] == '/' && position + 1 < text.Length) {
+				if (text [position + 1] == '/' || text [position + 1] == '*') {
+					position = SkipJavaWhitespaceAndComments (text, position, skipComments: true);
+					continue;
+				}
+			}
+
+			if (!IsJavaIdentifierStart (text [position])) {
+				position++;
+				continue;
+			}
+
+			int start = position++;
+			while (position < text.Length && IsJavaIdentifierPart (text [position])) {
+				position++;
+			}
+			string simpleName = text [start..position];
+			string qualifiedName = simpleName;
+			references.Add (packageName + simpleName);
+			while (position < text.Length) {
+				int separatorPosition = SkipJavaWhitespaceAndComments (text, position, skipComments: quote == '\0');
+				if (separatorPosition >= text.Length || text [separatorPosition] != '.') {
+					break;
+				}
+
+				int segmentStart = SkipJavaWhitespaceAndComments (text, separatorPosition + 1, skipComments: quote == '\0');
+				if (segmentStart >= text.Length || !IsJavaIdentifierStart (text [segmentStart])) {
+					break;
+				}
+				position = segmentStart + 1;
+				while (position < text.Length && IsJavaIdentifierPart (text [position])) {
+					position++;
+				}
+				qualifiedName += "." + text [segmentStart..position];
+				references.Add (qualifiedName);
+				references.Add (packageName.Replace ('/', '.') + qualifiedName);
+			}
+		}
+	}
+
+	static int SkipJavaWhitespaceAndComments (string text, int position, bool skipComments)
+	{
+		while (position < text.Length) {
+			if (char.IsWhiteSpace (text [position])) {
+				position++;
+				continue;
+			}
+			if (!skipComments || text [position] != '/' || position + 1 >= text.Length) {
+				break;
+			}
+			if (text [position + 1] == '/') {
+				position += 2;
+				while (position < text.Length && text [position] != '\r' && text [position] != '\n') {
+					position++;
+				}
+				continue;
+			}
+			if (text [position + 1] == '*') {
+				int commentEnd = text.IndexOf ("*/", position + 2, StringComparison.Ordinal);
+				if (commentEnd < 0) {
+					return text.Length;
+				}
+				position = commentEnd + 2;
+				continue;
+			}
+			break;
+		}
+		return position;
+	}
+
+	static bool IsJavaIdentifierStart (char value) =>
+		JavaNameValidator.IsSupportedIdentifierStart (value);
+
+	static bool IsJavaIdentifierPart (char value) =>
+		JavaNameValidator.IsSupportedIdentifierPart (value);
+
+	static void AddJavaTypeReferences (string jniSignature, HashSet<string> references)
+	{
+		int position = 0;
+		while ((position = jniSignature.IndexOf ('L', position)) >= 0) {
+			int end = jniSignature.IndexOf (';', position);
+			if (end < 0) {
+				return;
+			}
+			references.Add (jniSignature [(position + 1)..end]);
+			position = end + 1;
+		}
+	}
+
+	ITaskItem [] CopyJavaSourcesFromInputDirectory (IReadOnlyList<GeneratedJavaSource> javaSources, GeneratedFileCache cache, HashSet<string> orphanedPeers)
 	{
 		var items = new List<ITaskItem> ();
 		foreach (var source in javaSources) {
+			if (orphanedPeers.Count != 0 && orphanedPeers.Contains (source.RelativePath [..^".java".Length])) {
+				continue;
+			}
 			AbsolutePath inputPath = TaskEnvironment.GetAbsolutePath (Path.Combine (JavaSourceInputDirectory ?? "", source.RelativePath));
 			if (!File.Exists (inputPath)) {
 				Log.LogCodedError ("XA4255", Properties.Resources.XA4255, inputPath);

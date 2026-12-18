@@ -488,6 +488,225 @@ namespace Xamarin.Android.Build.Tests {
 		}
 
 		[TestMethod]
+		public void Execute_DisablesPruningWhenGeneratingJavaSources ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var javaOutputDir = Path.Combine (directory, "java");
+			var task = CreateTask ([new TaskItem (CreateRegisteredPeerAssembly (directory))], Path.Combine (directory, "typemap"), javaOutputDir);
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.AcwMapOutputFile = acwMap;
+
+			Assert.IsTrue (task.Execute ());
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "Peer.java")));
+			Assert.Contains ("com.example.Peer", File.ReadAllText (acwMap));
+		}
+
+		[TestMethod]
+		public void Execute_PreservesJavaPeerWhenUserSourceReferencesIt ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory);
+			var javaSource = Path.Combine (directory, "User.java");
+			File.WriteAllText (javaSource, """
+				package example;
+				public class User {
+					public void accept (Peer peer) {}
+				}
+				""");
+
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			var task = CreateTask ([new TaskItem (assembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.AcwMapOutputFile = acwMap;
+			task.UserJavaSourceFiles = [new TaskItem (javaSource)];
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "Peer.java")),
+				"A generated peer referenced from Java source must remain available to javac.");
+			Assert.Contains ("com.example.Peer", File.ReadAllText (acwMap),
+				"The referenced peer must remain in acw-map.txt.");
+		}
+
+		[TestMethod]
+		public void Execute_DisablesPruningWhenJavaLibrariesArePresent ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory);
+
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			var task = CreateTask ([new TaskItem (assembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.JavaLibraryFiles = [new TaskItem (Path.Combine (directory, "library.aar"))];
+			task.AcwMapOutputFile = acwMap;
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "Peer.java")),
+				"Java libraries may contain references to generated peers, so pruning must remain disabled.");
+			Assert.Contains ("com.example.Peer", File.ReadAllText (acwMap));
+		}
+
+		[TestMethod]
+		public void Execute_PreservesPeerReferencedByGeneratedWrapper ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory, includeHostReference: true);
+
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+			Assert.Contains ("throws com.example.Callback", File.ReadAllText (Path.Combine (javaInputDir, "com", "example", "Host.java")));
+			Assert.Contains ("new com.example.ArgumentPeer ()", File.ReadAllText (Path.Combine (javaInputDir, "com", "example", "Host.java")));
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "com/example/Host\n");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			var linkedAssembly = CreateRegisteredPeerAssembly (directory, includeHostReference: true,
+				includeHostConstructor: false, includeHostMethod: false);
+			var task = CreateTask ([new TaskItem (linkedAssembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.AcwMapOutputFile = acwMap;
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "Callback.java")),
+				"A generated peer referenced by another wrapper must remain available to javac.");
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "ArgumentPeer.java")),
+				"A generated peer referenced by raw constructor arguments must remain available to javac.");
+			Assert.Contains ("com.example.Callback", File.ReadAllText (acwMap),
+				"The referenced peer must remain in acw-map.txt.");
+			Assert.IsFalse (File.Exists (Path.Combine (javaOutputDir, "com", "example", "Unused.java")),
+				"An unreferenced peer should still be removed.");
+			Assert.DoesNotContain ("com.example.Unused", File.ReadAllText (acwMap),
+				"An unreferenced peer should not remain in acw-map.txt.");
+		}
+
+		[TestMethod]
+		[DataRow ("com/example/£Peer", "new com.example.£Peer ()", DisplayName = "CurrencySymbol")]
+		[DataRow ("com/example/Outer$Inner", "new Outer.Inner ()", DisplayName = "SamePackageNestedType")]
+		[DataRow ("other/pkg/Peer", "new other.pkg . Peer.class.getName ()", DisplayName = "QualifiedNameWhitespace")]
+		[DataRow ("other/pkg/Peer", "new other /* comment */ . pkg.Peer.class.getName ()", DisplayName = "QualifiedNameComments")]
+		[DataRow ("other/pkg/Peer", "new java.lang.Object[] { \"prefix // text\", new other.pkg.Peer () }", DisplayName = "CommentMarkerInString")]
+		public void Execute_PreservesPeerReferencedByRawJavaExpression (string argumentPeerJavaName, string superArgumentsString)
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory, includeHostReference: true,
+				argumentPeerJavaName: argumentPeerJavaName, superArgumentsString: superArgumentsString);
+
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "com/example/Host\n");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			var task = CreateTask ([new TaskItem (assembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.AcwMapOutputFile = acwMap;
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			string relativePath = argumentPeerJavaName.Replace ('/', Path.DirectorySeparatorChar) + ".java";
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, relativePath)),
+				"A peer referenced by a generated Java expression must remain available to javac.");
+			Assert.Contains (argumentPeerJavaName.Replace ('/', '.'), File.ReadAllText (acwMap),
+				"The referenced peer must remain in acw-map.txt.");
+		}
+
+		[TestMethod]
+		public void Execute_PrunesSuperclassesOfOrphanedPeers ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory, includeBaseAndDerived: true);
+
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "");
+			var acwMap = Path.Combine (directory, "acw-map.txt");
+			var task = CreateTask ([new TaskItem (assembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.AcwMapOutputFile = acwMap;
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			foreach (string name in new [] { "Base", "Derived" }) {
+				Assert.IsFalse (File.Exists (Path.Combine (javaOutputDir, "com", "example", name + ".java")),
+					$"Orphaned {name} wrapper should be removed.");
+				Assert.DoesNotContain ($"com.example.{name}", File.ReadAllText (acwMap),
+					$"Orphaned {name} wrapper should not remain in acw-map.txt.");
+			}
+		}
+
+		[TestMethod]
+		public void Execute_PreservesDeferredApplicationRegistrationType ()
+		{
+			var directory = Path.Combine (Root, "temp", TestName);
+			Directory.CreateDirectory (directory);
+			var outputDir = Path.Combine (directory, "typemap");
+			var javaInputDir = Path.Combine (directory, "java");
+			var javaOutputDir = Path.Combine (directory, "linked-java");
+			var assembly = CreateRegisteredPeerAssembly (directory, includeApplicationPeer: true);
+			var applicationRegistration = Path.Combine (directory, "ApplicationRegistration.java");
+			var firstTask = CreateTask ([new TaskItem (assembly)], outputDir, javaInputDir);
+			firstTask.ApplicationRegistrationOutputFile = applicationRegistration;
+			Assert.IsTrue (firstTask.Execute (), "First run should generate Java inputs.");
+			Assert.Contains ("com.example.App.class", File.ReadAllText (applicationRegistration));
+
+			var retainedJavaTypes = Path.Combine (directory, "retained-java-types.txt");
+			File.WriteAllText (retainedJavaTypes, "");
+			var task = CreateTask ([new TaskItem (assembly)], outputDir, javaOutputDir);
+			task.JavaSourceInputDirectory = javaInputDir;
+			task.RetainedJavaTypesFile = retainedJavaTypes;
+			task.ApplicationRegistrationOutputFile = applicationRegistration;
+			task.GenerateTypeMapAssemblies = false;
+
+			Assert.IsTrue (task.Execute (), "The linked typemap should be regenerated.");
+			Assert.IsTrue (File.Exists (Path.Combine (javaOutputDir, "com", "example", "App.java")),
+				"A type referenced by ApplicationRegistration.java must remain available to javac.");
+			Assert.Contains ("com.example.App.class", File.ReadAllText (applicationRegistration));
+		}
+
+		[TestMethod]
 		public void Execute_EquivalentAssemblyPathsAreRecognized ()
 		{
 			var directory = Path.Combine (Root, "temp", TestName);
@@ -990,7 +1209,15 @@ namespace Xamarin.Android.Build.Tests {
 			};
 		}
 
-		static string CreateRegisteredPeerAssembly (string directory)
+		static string CreateRegisteredPeerAssembly (
+			string directory,
+			bool includeHostReference = false,
+			bool includeApplicationPeer = false,
+			bool includeHostConstructor = true,
+			bool includeHostMethod = true,
+			string argumentPeerJavaName = "com/example/ArgumentPeer",
+			string? superArgumentsString = null,
+			bool includeBaseAndDerived = false)
 		{
 			var path = Path.Combine (directory, "Fixture.dll");
 			using var assembly = Mono.Cecil.AssemblyDefinition.CreateAssembly (
@@ -1002,12 +1229,92 @@ namespace Xamarin.Android.Build.Tests {
 			var attributeType = new Mono.Cecil.TypeReference ("Java.Interop", "JniTypeSignatureAttribute", module, interop);
 			var constructor = new Mono.Cecil.MethodReference (".ctor", module.TypeSystem.Void, attributeType) { HasThis = true };
 			constructor.Parameters.Add (new Mono.Cecil.ParameterDefinition (module.TypeSystem.String));
-			var attribute = new Mono.Cecil.CustomAttribute (constructor);
-			attribute.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, "com/example/Peer"));
-			var peer = new Mono.Cecil.TypeDefinition ("Example", "Peer",
-				Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
-			peer.CustomAttributes.Add (attribute);
-			module.Types.Add (peer);
+			Mono.Cecil.CustomAttribute CreateJniTypeSignature (string name)
+			{
+				var attribute = new Mono.Cecil.CustomAttribute (constructor);
+				attribute.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, name));
+				return attribute;
+			}
+
+			if (includeHostReference) {
+				var callback = new Mono.Cecil.TypeDefinition ("Example", "Callback",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				callback.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Callback"));
+				module.Types.Add (callback);
+
+				var argumentPeer = new Mono.Cecil.TypeDefinition ("Example", "ArgumentPeer",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				argumentPeer.CustomAttributes.Add (CreateJniTypeSignature (argumentPeerJavaName));
+				module.Types.Add (argumentPeer);
+
+				var host = new Mono.Cecil.TypeDefinition ("Example", "Host",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				host.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Host"));
+				var exportAttributeType = new Mono.Cecil.TypeReference ("Java.Interop", "ExportAttribute", module, interop);
+				var exportConstructor = new Mono.Cecil.MethodReference (".ctor", module.TypeSystem.Void, exportAttributeType) { HasThis = true };
+				exportConstructor.Parameters.Add (new Mono.Cecil.ParameterDefinition (module.TypeSystem.String));
+				if (includeHostConstructor) {
+					var hostConstructor = new Mono.Cecil.MethodDefinition (".ctor",
+						Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.HideBySig |
+						Mono.Cecil.MethodAttributes.SpecialName | Mono.Cecil.MethodAttributes.RTSpecialName,
+						module.TypeSystem.Void);
+					var constructorExport = new Mono.Cecil.CustomAttribute (exportConstructor);
+					constructorExport.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, ".ctor"));
+					constructorExport.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+						new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String,
+							superArgumentsString ?? $"new {argumentPeerJavaName.Replace ('/', '.')} ()")));
+					hostConstructor.CustomAttributes.Add (constructorExport);
+					hostConstructor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+					host.Methods.Add (hostConstructor);
+				}
+				if (includeHostMethod) {
+					var accept = new Mono.Cecil.MethodDefinition ("Accept",
+						Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.HideBySig, module.TypeSystem.Void);
+					accept.Parameters.Add (new Mono.Cecil.ParameterDefinition (argumentPeer));
+					var export = new Mono.Cecil.CustomAttribute (exportConstructor);
+					export.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, "accept"));
+					accept.CustomAttributes.Add (export);
+					export.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("ThrownNames",
+						new Mono.Cecil.CustomAttributeArgument (new Mono.Cecil.ArrayType (module.TypeSystem.String), new Mono.Cecil.CustomAttributeArgument [] {
+							new Mono.Cecil.CustomAttributeArgument (module.TypeSystem.String, "com/example/Callback"),
+						})));
+					accept.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+					host.Methods.Add (accept);
+				}
+				module.Types.Add (host);
+
+				var unused = new Mono.Cecil.TypeDefinition ("Example", "Unused",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				unused.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Unused"));
+				module.Types.Add (unused);
+			} else {
+				var peer = new Mono.Cecil.TypeDefinition ("Example", "Peer",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				peer.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Peer"));
+				module.Types.Add (peer);
+			}
+			if (includeBaseAndDerived) {
+				var basePeer = new Mono.Cecil.TypeDefinition ("Example", "Base",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				basePeer.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Base"));
+				module.Types.Add (basePeer);
+
+				var derivedPeer = new Mono.Cecil.TypeDefinition ("Example", "Derived",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, basePeer);
+				derivedPeer.CustomAttributes.Add (CreateJniTypeSignature ("com/example/Derived"));
+				module.Types.Add (derivedPeer);
+			}
+			if (includeApplicationPeer) {
+				var applicationBase = new Mono.Cecil.TypeDefinition ("Example", "ApplicationBase",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+				applicationBase.CustomAttributes.Add (CreateJniTypeSignature ("android/app/Application"));
+				module.Types.Add (applicationBase);
+
+				var app = new Mono.Cecil.TypeDefinition ("Example", "App",
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, applicationBase);
+				app.CustomAttributes.Add (CreateJniTypeSignature ("com/example/App"));
+				module.Types.Add (app);
+			}
 			assembly.Write (path);
 			return path;
 		}
