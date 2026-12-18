@@ -88,6 +88,10 @@ public static class JavaNameValidator
 			? value <= char.MaxValue && JavaIdentifierData.IsPackageIdentifierPart ((char) value)
 			: JavaIdentifierData.IsSupportedIdentifierPart (value);
 
+	public static bool IsSupportedIdentifierStart (char value) => JavaIdentifierData.IsIdentifierStart (value);
+
+	public static bool IsSupportedIdentifierPart (char value) => JavaIdentifierData.IsSupportedIdentifierPart (value);
+
 	public static bool TryGetInvalidPackageSegment (ReadOnlySpan<char> packageName, char separator, out ReadOnlySpan<char> invalidSegment)
 	{
 		foreach (var range in packageName.Split (separator)) {

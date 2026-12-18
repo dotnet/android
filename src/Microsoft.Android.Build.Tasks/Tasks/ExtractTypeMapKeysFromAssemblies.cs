@@ -53,7 +53,9 @@ namespace Microsoft.Android.Tasks
 				var temporaryOutputFile = TaskEnvironment.GetAbsolutePath (outputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp");
 				try {
 					WriteOutputFile (temporaryOutputFile, keys);
-					File.Move (temporaryOutputFile, outputFile, overwrite: true);
+					if (Files.HasFileChanged (temporaryOutputFile, outputFile)) {
+						File.Move (temporaryOutputFile, outputFile, overwrite: true);
+					}
 				} finally {
 					File.Delete (temporaryOutputFile);
 				}
