@@ -3,6 +3,7 @@
 
 parameters:
   buildResultArtifactName: Build Results - Windows
+  runCodeQL: false
   use1ESTemplate: true
 
 steps:
@@ -29,6 +30,11 @@ steps:
   parameters:
     xaSourcePath: $(System.DefaultWorkingDirectory)
 
+- ${{ if eq(parameters.runCodeQL, true) }}:
+  - task: CodeQL3000Init@0
+    displayName: CodeQL 3000 Init
+    condition: and(succeeded(), eq(variables['Codeql.Enabled'], 'true'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+
 - pwsh: |
     dotnetup dotnet build Microsoft.Android.slnx -c $(XA.Build.Configuration) -t:Prepare --no-restore -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\dotnet-build-prepare.binlog
   displayName: Prepare Solution
@@ -49,6 +55,16 @@ steps:
     continueOnError: false
     env:
       AndroidSdkInstallEmulator: false
+
+- ${{ if eq(parameters.runCodeQL, true) }}:
+  - pwsh: dotnetup dotnet build-server shutdown
+    displayName: Shut down build servers before CodeQL finalization
+    condition: and(succeededOrFailed(), eq(variables['Codeql.Enabled'], 'true'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+
+- ${{ if eq(parameters.runCodeQL, true) }}:
+  - task: CodeQL3000Finalize@0
+    displayName: CodeQL 3000 Finalize
+    condition: and(succeededOrFailed(), eq(variables['Codeql.Enabled'], 'true'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
 
 - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
   parameters:

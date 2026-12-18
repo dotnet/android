@@ -91,7 +91,7 @@ public class ResolvedDependency
 		result = null;
 
 		foreach (var imported in project.ImportedPomProjects) {
-			var imported_dep = imported.Resolved.DependencyManagement?.Dependencies.FirstOrDefault (x => x.ArtifactId == dependency.ArtifactId && x.GroupId == dependency.GroupId);
+			var imported_dep = imported.Resolved.DependencyManagement?.Dependencies.FirstOrDefault (x => MatchesManagedDependency (dependency, x));
 
 			if (imported_dep != null) {
 				result = property (new ResolvedDependency (imported, imported_dep, true));
@@ -113,7 +113,7 @@ public class ResolvedDependency
 		result = null;
 
 		// Check <dependencyManagement>
-		var dep_man = project.Resolved.DependencyManagement?.Dependencies.FirstOrDefault (x => x.ArtifactId == dependency.ArtifactId && x.GroupId == dependency.GroupId);
+		var dep_man = project.Resolved.DependencyManagement?.Dependencies.FirstOrDefault (x => MatchesManagedDependency (dependency, x));
 
 		if (dep_man != null) {
 			result = property (new ResolvedDependency (project, dep_man, true)) ?? string.Empty;
@@ -122,4 +122,10 @@ public class ResolvedDependency
 
 		return false;
 	}
+
+	static bool MatchesManagedDependency (ResolvedDependency dependency, Dependency managed) =>
+		managed.ArtifactId == dependency.ArtifactId &&
+		managed.GroupId == dependency.GroupId &&
+		(managed.Type.HasValue () ? managed.Type : "jar") == (dependency.Type.HasValue () ? dependency.Type : "jar") &&
+		managed.Classifier.OrEmpty () == dependency.Classifier.OrEmpty ();
 }

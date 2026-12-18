@@ -522,8 +522,8 @@ namespace MonoDroid.Generation
 				}
 			}
 
-			// Interface default methods can be overriden. We want to process them differently.
-			var checkDimOverrideTargets = opt.SupportDefaultInterfaceMethods ? Methods : Methods.Where (m => m.IsInterfaceDefaultMethod);
+			// Include accessors that FillProperties moved out of Methods.
+			var checkDimOverrideTargets = GetAllMethods ().Where (m => !m.IsStatic && (opt.SupportDefaultInterfaceMethods || m.IsInterfaceDefaultMethod));
 
 			// We need to check all the implemented interfaces of all the base types.
 			var allIfaces = new List<InterfaceGen> ();
@@ -532,23 +532,42 @@ namespace MonoDroid.Generation
 			for (var gen = this; gen != null; gen = gen.BaseGen)
 				gen.GetAllDerivedInterfaces (allIfaces, allIfaceNames);
 
-			foreach (var m in checkDimOverrideTargets.Where (m => !m.IsStatic)) {
-				foreach (var bt in allIfaces.Distinct ()) {
-					// We mark a method as an override if (1) it is a DIM, or (2) if the base method is DIM
-					// (i.e. we don't mark as override if a class method "implements" normal iface method.)
-					var bm = bt.Methods.FirstOrDefault (mm => (m.IsInterfaceDefaultMethod || !mm.IsAbstract) && mm.Name == m.Name && ParameterList.Equals (mm.Parameters, m.Parameters));
+			foreach (var iface in allIfaces)
+				if (iface.IsGeneratable)
+					iface.FixupMethodOverrides (opt);
 
-					if (bm != null) {
-						m.OverriddenInterfaceMethod = bm;
+			foreach (var m in checkDimOverrideTargets) {
+				var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
+				var jniSignature = string.IsNullOrEmpty (m.ApiJniSignature) ? m.JniSignature : m.ApiJniSignature;
+				foreach (var bm in allIfaces.SelectMany (iface => iface.GetAllMethods ())) {
+					if (bm.IsStatic)
+						continue;
+
+					// Availability follows Java overrides, even when there is no managed override link.
+					var baseJniSignature = string.IsNullOrEmpty (bm.ApiJniSignature) ? bm.JniSignature : bm.ApiJniSignature;
+					if (m.IsInterfaceDefaultMethod && bm.JavaName == m.JavaName && baseJniSignature == jniSignature && m.ApiAvailableSince < bm.ApiAvailableSince)
+						m.ApiAvailableSince = bm.ApiAvailableSince;
+
+					if (!IsGeneratable || bm.Name != m.Name || !ParameterList.Equals (bm.Parameters, m.Parameters) || m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
+						continue;
+
+					var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);
+					bool sameManagedShape = (property == null && baseProperty == null) ||
+						(property != null && baseProperty != null && property.Name == baseProperty.Name &&
+							(property.Getter == m) == (baseProperty.Getter == bm));
+					if (!sameManagedShape)
+						continue;
+
+					m.OverriddenInterfaceMethod = bm;
+					if (!m.IsInterfaceDefaultMethod)
 						break;
-					}
 				}
 			}
 
 			foreach (var m in Methods) {
 				var collidesWithProperty = ContainsProperty (m.Name, true) &&
 					!(this is ClassGen { IsKotlinInlineClass: true } && m.IsKotlinDeprecatedAlias);
-				if (m.Name == Name || collidesWithProperty || HasNestedType (m.Name))
+				if (IsGeneratable && (m.Name == Name || collidesWithProperty || HasNestedType (m.Name)))
 					m.Name = "Invoke" + m.Name;
 				if ((m.Name == "ToString" && m.Parameters.Count == 0) || (BaseGen != null && BaseGen.ContainsMethod (m, false, false)))
 					m.IsOverride = true;

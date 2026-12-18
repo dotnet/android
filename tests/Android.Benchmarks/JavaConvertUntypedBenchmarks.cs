@@ -5,11 +5,12 @@ namespace Xamarin.Android.Benchmarks;
 
 // Untyped conversions pick a converter from the Java element's class: java.lang boxes and String
 // become primitives and strings, and Map/List/Collection become JavaDictionary/JavaList/JavaCollection.
-// Each benchmark converts Count values and reports per element.
+// Each benchmark makes one call; the enumeration and copy cover all Count elements per call.
 [MemoryDiagnoser]
 public class JavaConvertUntypedBenchmarks
 {
 	const int Count = 100;
+	const int Index = 42;
 
 	readonly float [] floats = Enumerable.Range (0, Count).Select (i => i + 0.5f).ToArray ();
 	readonly string [] strings = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
@@ -41,12 +42,11 @@ public class JavaConvertUntypedBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		var expected = floats.Sum ();
-		if (JavaListFloatIndexer () != expected || JavaDictionaryFloatIndexer () != expected || IIterableFloatToEnumerable () != expected)
+		if (JavaListFloatIndexer () != floats [Index] || JavaDictionaryFloatIndexer () != floats [Index] || IIterableFloatToEnumerable () != floats.Sum ())
 			throw new InvalidOperationException ("Unexpected float conversion result.");
-		if (JavaListStringIndexer () != strings.Sum (s => s.Length))
+		if (JavaListStringIndexer () != strings [Index].Length)
 			throw new InvalidOperationException ("Unexpected string conversion result.");
-		if (nestedList.Count != Count || JavaListNestedListIndexer () != Count)
+		if (nestedList.Count != Count || !JavaListNestedListIndexer ())
 			throw new InvalidOperationException ("Unexpected nested list conversion result.");
 		JavaCollectionFloatCopyToObjectArray ();
 		if (!destination.SequenceEqual (floats.Select (v => (object) v)))
@@ -64,47 +64,25 @@ public class JavaConvertUntypedBenchmarks
 		floatList.Dispose ();
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaListFloatIndexer ()
+	[Benchmark]
+	public float JavaListFloatIndexer () => (float) (floatList [Index] ?? 0f);
+
+	[Benchmark]
+	public int JavaListStringIndexer () => ((string?) stringList [Index])?.Length ?? 0;
+
+	// Includes creating and disposing the JavaList wrapper.
+	[Benchmark]
+	public bool JavaListNestedListIndexer ()
 	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += (float) (floatList [i] ?? 0f);
-		return sum;
+		using var element = (JavaList?) nestedList [Index];
+		return element != null;
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaListStringIndexer ()
-	{
-		int length = 0;
-		for (int i = 0; i < Count; i++)
-			length += ((string?) stringList [i])?.Length ?? 0;
-		return length;
-	}
+	[Benchmark]
+	public float JavaDictionaryFloatIndexer () => (float) (floatDictionary [strings [Index]] ?? 0f);
 
-	// Includes creating and disposing a JavaList wrapper per element.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaListNestedListIndexer ()
-	{
-		int count = 0;
-		for (int i = 0; i < Count; i++) {
-			using var element = (JavaList?) nestedList [i];
-			if (element != null)
-				count++;
-		}
-		return count;
-	}
-
-	[Benchmark (OperationsPerInvoke = Count)]
-	public float JavaDictionaryFloatIndexer ()
-	{
-		float sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += (float) (floatDictionary [strings [i]] ?? 0f);
-		return sum;
-	}
-
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Enumerates all Count elements.
+	[Benchmark]
 	public float IIterableFloatToEnumerable ()
 	{
 		float sum = 0;
@@ -113,6 +91,7 @@ public class JavaConvertUntypedBenchmarks
 		return sum;
 	}
 
-	[Benchmark (OperationsPerInvoke = Count)]
+	// Copies all Count elements.
+	[Benchmark]
 	public void JavaCollectionFloatCopyToObjectArray () => floatCollection.CopyTo (destination, 0);
 }

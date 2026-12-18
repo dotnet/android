@@ -24,6 +24,8 @@ namespace Android.Runtime
 			isBoundPeer = stream.GetType () == stream.JniPeerMembers.ManagedPeerType;
 		}
 
+		internal void ReleaseCachedBuffer () => javaBuffer.Dispose ();
+
 		//
 		// Exception audit:
 		//
@@ -54,7 +56,7 @@ namespace Android.Runtime
 		protected override void Dispose (bool disposing)
 		{
 			if (disposing && BaseOutputStream != null) {
-				javaBuffer.Dispose ();
+				ReleaseCachedBuffer ();
 				try {
 					if (BaseOutputStream.PeerReference.IsValid) {
 						BaseOutputStream.Close ();

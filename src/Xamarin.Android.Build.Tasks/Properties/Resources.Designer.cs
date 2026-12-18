@@ -1771,6 +1771,51 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XAGRDL1001", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle did not produce valid dependency results in &apos;{0}&apos;..
+        /// </summary>
+        public static string XAGRDL1002 {
+            get {
+                return ResourceManager.GetString("XAGRDL1002", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle resolved Java dependency &apos;{0}&apos; version &apos;{1}&apos;, but &apos;{3}&apos; already provides version &apos;{2}&apos;..
+        /// </summary>
+        public static string XAGRDL1003 {
+            get {
+                return ResourceManager.GetString("XAGRDL1003", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle API dependency &apos;{0}&apos; is already bound by &apos;{1}&apos; (version &apos;{2}&apos;)..
+        /// </summary>
+        public static string XAGRDL1004 {
+            get {
+                return ResourceManager.GetString("XAGRDL1004", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle dependency resolution is supported only when building Android applications. Disable &apos;_AndroidGradleResolveDependencies&apos; for this library project..
+        /// </summary>
+        public static string XAGRDL1005 {
+            get {
+                return ResourceManager.GetString("XAGRDL1005", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Android library &apos;{0}&apos; provides Java artifact &apos;{1}&apos;, which &apos;{2}&apos; already binds, and Gradle API dependency &apos;{3}&apos;, which needs a binding. Use a separate AndroidLibrary item for each artifact..
+        /// </summary>
+        public static string XAGRDL1007 {
+            get {
+                return ResourceManager.GetString("XAGRDL1007", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Adding reference to Gradle output: &apos;{0}&apos;. The &apos;%(CreateAndroidLibrary)&apos; metadata can be set to &apos;false&apos; to opt out of this behavior..
