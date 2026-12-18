@@ -13,8 +13,10 @@ to `api.xml`. Then the generator uses it to make a better C# API.
 The features work automatically in a binding project that binds a Kotlin
 `.aar` or `.jar`, for example with `<AndroidLibrary/>`,
 `<AndroidMavenLibrary/>`, or `<AndroidGradleProject/>`. You do not set a
-property to enable them. The existing bound members do not change; most
-features add new members next to them.
+property to enable them. Most features add new members next to existing ones.
+One exception is Kotlin extension properties: with `LangVersion` 14 or later,
+the binding replaces eligible `GetX`/`SetX` extension methods with C# extension
+properties. The static facade accessors remain available.
 
 | Kotlin feature | C# API | Requires |
 |---|---|---|

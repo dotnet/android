@@ -162,6 +162,7 @@ namespace generatortests
 			Assert.Contains ("public static bool GetHasValue (this Xat.Bytecode.Tests.MyColor? obj)", output);
 			Assert.Contains ($"public static int GetTextFormatted (this {Target} obj)", output);
 			Assert.Contains ($"public static string GetHandle (this {Target} obj)", output);
+			Assert.Contains ("public static string GetHandle (this Java.Lang.ICharSequence obj)", output);
 			Assert.DoesNotContain ("public string Handle {", output);
 			Assert.Contains ("public static string GetGetType (this Xat.Bytecode.Tests.MyColor obj)", output);
 			Assert.Contains ("public static int GetRounded (this Xat.Bytecode.Tests.MemberLength obj)", output);
@@ -208,6 +209,7 @@ namespace generatortests
 					public int ReadFormattedTextExtension (PropertyTarget value) => value.GetTextFormatted ();
 					public string ReadInheritedHandleExtension (PropertyTarget value) => value.GetHandle ();
 					public string ReadInheritedInterfaceHandleExtension (IPropertyShape value) => value.GetHandle ();
+					public string ReadInheritedCharSequenceHandleExtension (Java.Lang.ICharSequence value) => value.GetHandle ();
 					public string ReadInheritedObjectMemberExtension (MyColor value) => value.GetGetType ();
 					public int ReadRoundedExtension (MemberLength value) => value.GetRounded ();
 					public string ReadIntExtension (int value) => value.GetToString ();

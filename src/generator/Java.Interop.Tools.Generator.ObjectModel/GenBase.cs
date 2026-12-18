@@ -1419,6 +1419,9 @@ namespace MonoDroid.Generation
 			return false;
 		}
 
+		internal static bool RequiresNewForJavaInterface (string memberName) =>
+			JavaInterfaceMembers.Matches (memberName, null);
+
 		internal static bool RequiresNewForJavaObjectMethod (string memberName, Method method, CodeGenerationOptions opt, bool stringOverload = false) =>
 			RequiresNewForJavaObject (memberName, GetParameterTypes (method.Parameters, opt, stringOverload), opt);
 

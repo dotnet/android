@@ -173,6 +173,12 @@ namespace generator.SourceWriters
 			if (projectedType != null && HasPublicMember (projectedType, name))
 				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
+			if (symbol is CharSequenceSymbol) {
+				if (GenBase.RequiresNewForJavaInterface (name))
+					return true;
+				// Resolve CharSequence by its managed name to inspect ICharSequence members.
+				symbol = opt.SymbolTable.Lookup (symbol.FullName);
+			}
 			if (symbol is GenBase receiverType && receiverType.RequiresNewForMemberName (name, opt))
 				return true;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
