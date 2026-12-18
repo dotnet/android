@@ -33,3 +33,11 @@ interface DefaultArgumentsChild : DefaultArgumentsInterface {
 
     fun send (message: String, urgent: Boolean = false)
 }
+
+open class DefaultArgumentsSuspendBase {
+    open suspend fun load(): Int = 0
+}
+
+class DefaultArgumentsSuspendChild : DefaultArgumentsSuspendBase() {
+    fun greet(name: String = ""): String = name
+}

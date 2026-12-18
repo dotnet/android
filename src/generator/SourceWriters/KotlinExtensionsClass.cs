@@ -166,12 +166,15 @@ namespace generator.SourceWriters
 					var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (receiver.KotlinInlineClassJniType);
 					inlineClass = javaName == null ? null : opt.SymbolTable.Lookup (javaName, null) as ClassGen;
 				}
-				return inlineClass != null && KotlinInlineClassStruct.HasEmittedMember (inlineClass, opt, name);
+				return GenBase.RequiresNewForSystemObject (name) ||
+					inlineClass != null && KotlinInlineClassStruct.HasEmittedMember (inlineClass, opt, name);
 			}
 			var projectedType = GetProjectedType (receiver.Symbol);
 			if (projectedType != null && HasPublicMember (projectedType, name))
 				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
+			if (symbol is ClassGen classGen && classGen.RequiresNewForMemberName (name, opt))
+				return true;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
 				if (gen.HasEmittedMember (name, null, opt, includePrivate: false) ||
 					gen.GetAllImplementedInterfaces ().Any (i => i.HasEmittedMember (name, null, opt, includePrivate: false)))

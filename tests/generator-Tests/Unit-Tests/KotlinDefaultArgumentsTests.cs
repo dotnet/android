@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace generatortests
@@ -58,6 +59,20 @@ namespace generatortests
 			Assert.Contains ("void Send (string message, int retries, bool urgent);", output);
 			Assert.Contains ("void Send (string message, bool urgent);", output);
 			Assert.DoesNotContain ("send$default.(Lxat/bytecode/tests/DefaultArgumentsChild;", output);
+		}
+
+		[TestMethod]
+		public void SupportsSuspendAncestorsWhenCheckingDefaultArgumentOverloads ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture (
+				"DefaultArgumentsSuspendBase.class", "DefaultArgumentsSuspendChild.class");
+			var api = XDocument.Parse (apiXml);
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinSuspendTests.KotlinStdLib + "</x>").Elements ());
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString (), defaultInterfaceMethods: true).Output;
+
+			Assert.Contains ("public global::System.Threading.Tasks.Task<int> LoadAsync (", output);
+			Assert.Contains ("public string Greet ()", output);
 		}
 	}
 }

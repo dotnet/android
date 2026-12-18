@@ -45,6 +45,8 @@ val PropertyTarget.isReady: Boolean
     get() = true
 val MyColor.brightness: Int
     get() = 0
+val MyColor.getType: String
+    get() = ""
 val MyColor?.hasValue: Boolean
     get() = this == null
 var UInt.unsignedText: String
@@ -62,6 +64,8 @@ val java.io.InputStream.length: Long
     get() = 0L
 val PropertyTarget.textFormatted: Int
     get() = 0
+val PropertyTarget.handle: String
+    get() = ""
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER")
 val PropertyTarget.shadowed: Int
     get() = 2
