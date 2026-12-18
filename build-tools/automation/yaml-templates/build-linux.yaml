@@ -24,7 +24,7 @@ stages:
   - job: ${{ parameters.jobName }}
     displayName: ${{ parameters.jobDisplayName }}
     pool:
-      name: MAUI-1ESPT
+      name: $(LinuxPoolNameDevDiv)
       image: $(LinuxPoolImage1ESPT)
       os: linux
     timeoutInMinutes: 240

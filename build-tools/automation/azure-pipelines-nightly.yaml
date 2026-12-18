@@ -83,7 +83,7 @@ stages:
   - job: linux_codeql_build
     displayName: Linux > CodeQL
     pool:
-      name: MAUI-1ESPT
+      name: $(LinuxPoolNameDevDiv)
       demands: ImageOverride -equals $(LinuxPoolImage1ESPT)
     timeoutInMinutes: 360
     workspace:
