@@ -38,7 +38,7 @@ If steps 1–2 changed code, or the change is not validated yet, run the smalles
 
 ## 4. Rubber duck
 
-Always do this step, also for small changes. Run the `task` tool with `agent_type: rubber-duck` and `model: gemini-4-carbon`. Give it the base branch, the goal of the change, and the diff. Fix real bugs only; ignore style comments. Validate again after fixes.
+Always do this step, also for small changes. Run the `task` tool with `agent_type: rubber-duck` and `model: claude-opus-5.5`. Give it the base branch, the goal of the change, and the diff. Fix real bugs only; ignore style comments. Validate again after fixes.
 
 ## 5. Squash and push
 

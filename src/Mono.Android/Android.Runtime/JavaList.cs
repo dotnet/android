@@ -540,6 +540,7 @@ namespace Android.Runtime {
 					};
 					obj = list_members.InstanceMethods.InvokeAbstractObjectMethod (id, this, parameters);
 				}
+				GC.KeepAlive (item);
 			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
 				throw new NotSupportedException (ex.Message, ex);
 			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
@@ -550,8 +551,6 @@ namespace Android.Runtime {
 				throw new ArgumentException (ex.Message, ex);
 			} catch (Java.Lang.IndexOutOfBoundsException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
 				throw new ArgumentOutOfRangeException (ex.Message, ex);
-			} finally {
-				GC.KeepAlive (item);
 			}
 			return Java.Lang.Object.GetObject<Java.Lang.Object> (
 					obj.Handle,

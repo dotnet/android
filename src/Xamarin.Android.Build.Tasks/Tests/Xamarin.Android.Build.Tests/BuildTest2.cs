@@ -72,6 +72,38 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void PublishWithExplicitRuntimeIdentifier ()
+		{
+			const string rid = "android-arm64";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
+			proj.SetProperty ("AndroidPackageFormats", "apk");
+			proj.SetProperty ("PublishReadyToRun", "false");
+
+			using var builder = CreateDllBuilder ();
+			builder.Save (proj);
+			var projectDirectory = Path.Combine (Root, builder.ProjectDirectory);
+			var dotnet = new DotNetCLI (Path.Combine (projectDirectory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Publish (runtimeIdentifier: rid, parameters: [$"Configuration={proj.Configuration}"]),
+				$"`dotnet publish -r {rid}` should have succeeded. See {dotnet.BuildLogFile}.");
+
+			var apk = Path.Combine (projectDirectory, proj.OutputPath, rid, "publish", $"{proj.PackageName}-Signed.apk");
+			using var zip = ZipHelper.OpenZip (apk);
+			var abis = zip.Entries
+				.Where (entry => entry.FullName.StartsWith ("lib/", StringComparison.Ordinal) && entry.FullName.EndsWith (".so", StringComparison.Ordinal))
+				.Select (entry => entry.FullName.Split ('/') [1])
+				.Distinct ()
+				.ToArray ();
+			Assert.AreSequenceEqual (new [] { "arm64-v8a" }, abis);
+			var assemblies = new ArchiveAssemblyHelper (apk, true);
+			Assert.IsTrue (assemblies.Exists ($"assemblies/arm64-v8a/{proj.ProjectName}.dll"), "The APK should contain the app assembly for ARM64.");
+			Assert.IsFalse (assemblies.Exists ($"assemblies/x86_64/{proj.ProjectName}.dll"), "The APK should not contain the app assembly for x86_64.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void BasicApplicationPublishReadyToRun (bool isComposite, [CombinatorialValues ("android-x64", "android-arm64")] string rid)
 		{
