@@ -37,11 +37,11 @@ test "$(git rev-parse HEAD)" = "$PR_HEAD_SHA" || { echo "Local branch has unpubl
 gh api graphql --paginate -F n=$PR -f query='
 query($n:Int!,$endCursor:String){repository(owner:"dotnet",name:"android"){pullRequest(number:$n){
   reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
-    nodes{id isResolved isOutdated path line comments(first:1){nodes{databaseId url author{__typename login}}}}}}}}' \
-  --jq '.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)'
+    nodes{id isResolved isOutdated path line comments(first:1){nodes{databaseId body url author{__typename login}}}}}}}}' \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[]'
 ```
 
-Keep each thread `id` (`PRRT_...`) and the `databaseId` of its first comment. Then get all comments of each thread:
+Keep each thread `id` (`PRRT_...`) and the `databaseId` of its first comment. Get all comments for unresolved threads and for resolved threads that match items in a review body:
 
 ```bash
 gh api graphql --paginate -f id=$THREAD_ID -f query='
@@ -56,10 +56,11 @@ Read review bodies even if there are no unresolved threads:
 
 ```bash
 gh api --paginate "repos/dotnet/android/pulls/$PR/reviews?per_page=100" \
-  --jq '.[] | select(.state == "CHANGES_REQUESTED" or .state == "COMMENTED") | select((.body // "") | test("\\S")) | {id, html_url, author: .user.login, submitted_at, commit_id, body}'
+  --jq '.[] | select(.state == "CHANGES_REQUESTED" or .state == "COMMENTED" or .state == "APPROVED") | select((.body // "") | test("\\S")) | {id, html_url, author: .user.login, submitted_at, commit_id, body}'
+gh api --paginate "repos/dotnet/android/issues/$PR/comments?per_page=100" --jq '.[].body'
 ```
 
-Record each review ID and body so you can compare them before the final report. Keep the review URL for each item that needs a decision. Do not skip an unanswered item only because the reviewer reviewed an older commit. If the review body repeats an inline comment, handle it in the thread and do not post a second reply.
+Record each review ID and body so you can compare them before the final report. Before step 2, check the PR comments for replies that link to the review. Skip items that a reply or a resolved thread already answers. If a body repeats an unresolved inline comment, handle it in the thread only. Skip review summaries that have no feedback to answer. Do not skip an unanswered item only because the reviewer reviewed an older commit. Keep the review URL for each remaining item.
 
 ## 2. Decide
 
@@ -143,7 +144,7 @@ mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}
 
 Run the combined reply-and-resolve command only for threads that should be resolved. For a human thread that should stay open, run only the reply command. Use `author.__typename` to distinguish bots from people.
 
-For review bodies, post one top-level PR comment per review with `gh pr comment "$PR" --repo dotnet/android --body "$BODY"`. Include the exact review URL in the comment, and give the result for each item you handled outside an inline thread. Before replying, read the PR's issue comments with `gh api --paginate "repos/dotnet/android/issues/$PR/comments?per_page=100" --jq '.[].body'` and look for that exact URL. Do not post a duplicate reply if one already addresses the current body. If the body changed after an earlier reply, address only the new or changed items. Use the same fix or reason as above, but do not try to resolve or dismiss the review.
+If you handled items outside inline threads, post one top-level PR comment per review with `gh pr comment "$PR" --repo dotnet/android --body "$BODY"`. Include the exact review URL and the fix or reason for each item. Check for replies posted since step 1 so you do not reply twice to the same item. Do not try to resolve or dismiss the review.
 
 Keep replies short and plain. No thanks, no restating the comment.
 
@@ -153,7 +154,7 @@ Use the `ci-status` skill on the build for the pushed SHA, not an older build. C
 
 ## 7. Report
 
-Before you report, run the review-body query in step 1 again. Compare each review ID and body with the values recorded in step 1. Check for new or changed feedback, even if the PR head did not change, and apply steps 2–6 to each new or changed unanswered item. Do not wait for another review.
+Before you report, rerun the feedback queries in step 1 once. Do not reset `PR_HEAD_SHA`. Check for new unresolved threads and compare review IDs and bodies with the values recorded in step 1. Apply steps 2–6 to the new or changed unanswered feedback. Do not wait for another review.
 
 End with one table: one row for each thread, each item handled from a review body, and each related CI lane.
 
