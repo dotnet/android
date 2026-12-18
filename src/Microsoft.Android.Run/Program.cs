@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Text;
 using Microsoft.Testing.Extensions;
+using Microsoft.Testing.Platform.Helpers;
 using Mono.Options;
 using Xamarin.Android.Tools;
 
@@ -591,6 +592,13 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 		(_, _) => adapter);
 
 	testApplicationBuilder.AddTrxReportProvider ();
+
+	// MTP registers the '--filter-uid' option by default, but '--treenode-filter' is
+	// only available after explicitly registering its option provider. Without this,
+	// 'dotnet test -- --treenode-filter ...' fails with exit code 5 (InvalidCommandLine)
+	// instead of reaching the adapter, which translates the filter into an
+	// instrumentation extra for the device.
+	testApplicationBuilder.AddTreeNodeFilterService (adapter);
 
 	using var testApplication = await testApplicationBuilder.BuildAsync ();
 	return await testApplication.RunAsync ();
