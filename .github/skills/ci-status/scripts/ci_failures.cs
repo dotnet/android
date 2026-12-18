@@ -1108,6 +1108,8 @@ bool NeedsTaskLog (List<string> messages)
 {
 	if (messages.Count == 0)
 		return true;
+	if (messages.Any (message => Regex.IsMatch (message, GradleExecFailurePattern, RegexOptions.IgnoreCase)))
+		return true;
 	var text = string.Join ("\n", messages).ToLowerInvariant ();
 	if (Regex.IsMatch (text, @"atcpu|stopped hearing from agent|maximum time of|no space left|enospc|device offline|no route to host|status code.+(429|5\d\d)|error (cs|xa|apt|nu|xagcpu)\d+"))
 		return false;
