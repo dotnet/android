@@ -15,11 +15,13 @@ that Java binding dependencies are satisfied.
   <UsingTask TaskName="Microsoft.Android.Tasks.JavaDependencyVerification" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 
   <Target Name="_AndroidGetJavaArtifacts"
-      Returns="@(AndroidLibrary->HasMetadata('JavaArtifact'));@(_AndroidMavenJavaArtifact)">
+      Returns="@(_AndroidJavaArtifact);@(_AndroidMavenJavaArtifact)">
     <!-- Read Maven coordinates without restoring or building the referenced project. -->
     <ItemGroup>
+      <_AndroidJavaArtifact Include="@(AndroidLibrary)"
+          Condition=" '%(AndroidLibrary.JavaArtifact)' != '' And ('%(AndroidLibrary.Pack)' != 'false' Or '%(AndroidLibrary.Extension)' != '.jar') " />
       <_AndroidMavenJavaArtifact Include="@(AndroidMavenLibrary)"
-          Condition=" '%(AndroidMavenLibrary.Version)' != '' "
+          Condition=" '%(AndroidMavenLibrary.Version)' != '' And '%(AndroidMavenLibrary.Pack)' != 'false' "
           JavaArtifact="%(AndroidMavenLibrary.Identity):%(AndroidMavenLibrary.Version)" />
     </ItemGroup>
   </Target>

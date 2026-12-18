@@ -247,11 +247,14 @@ public class JavaDependencyVerificationTests : BaseTest
 	}
 
 	[TestMethod]
-	[DataRow ("", null, null)]
-	[DataRow ("""BuildReference="false" """, null, null)]
-	[DataRow ("""JavaArtifact="example:helper:1.0,example:maven-helper:1.0" """, "XA4241", "example:helper:[2.0]")]
-	[DataRow ("""ReferenceOutputAssembly="false" """, "XA4241", "example:maven-helper:[1.0]")]
-	public void VerifyJavaDependenciesFromProjectReference (string referenceMetadata, string? expectedError, string? expectedDependency)
+	[DataRow ("", ".jar", "", "", null, null)]
+	[DataRow ("""BuildReference="false" """, ".jar", "", "", null, null)]
+	[DataRow ("""JavaArtifact="example:helper:1.0,example:maven-helper:1.0" """, ".jar", "", "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("""ReferenceOutputAssembly="false" """, ".jar", "", "", "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".jar", """Pack="false" """, "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("", ".jar", "", """Pack="false" """, "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".aar", """Pack="false" """, "", null, null)]
+	public void VerifyJavaDependenciesFromProjectReference (string referenceMetadata, string libraryExtension, string libraryMetadata, string mavenMetadata, string? expectedError, string? expectedDependency)
 	{
 		var directory = Path.Combine (Root, "temp", TestName);
 		Directory.CreateDirectory (directory);
@@ -290,14 +293,14 @@ public class JavaDependencyVerificationTests : BaseTest
 			  <Target Name="_CategorizeAndroidLibraries" />
 			</Project>
 			""");
-		File.WriteAllText (Path.Combine (directory, "Binding.csproj"), """
+		File.WriteAllText (Path.Combine (directory, "Binding.csproj"), $"""
 			<Project Sdk="Microsoft.NET.Sdk">
 			  <PropertyGroup>
 			    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 			  </PropertyGroup>
 			  <ItemGroup Condition=" '$(TargetFramework)' == 'net11.0' ">
-			    <AndroidLibrary Include="helper.jar" JavaArtifact="example:helper:2.0" />
-			    <AndroidMavenLibrary Include="example:maven-helper" Version="1.0" />
+			    <AndroidLibrary Include="helper{libraryExtension}" JavaArtifact="example:helper:2.0" {libraryMetadata} />
+			    <AndroidMavenLibrary Include="example:maven-helper" Version="1.0" {mavenMetadata} />
 			  </ItemGroup>
 			  <Import Project="$(JavaDependencyVerificationTargets)" />
 			  <Target Name="FailIfBuilt" BeforeTargets="Build">
