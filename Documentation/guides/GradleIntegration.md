@@ -292,6 +292,8 @@ those additional outputs.
 | `XAGRDL1002` | Gradle did not produce valid dependency results. |
 | `XAGRDL1003` | The selected Maven version is incompatible with an existing Java payload or binding. |
 | `XAGRDL1004` | NuGet and Gradle both supply bindings for the same artifact. |
+| `XAGRDL1005` | Gradle dependency resolution is enabled in a library project. Only applications support it. |
+| `XAGRDL1007` | One `AndroidLibrary` provides an artifact that is already bound and a Gradle API dependency that still needs a binding. |
 
 ## References
 

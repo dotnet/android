@@ -118,21 +118,42 @@ public class MavenVersionTests
 		Assert.IsGreaterThan (0, dot.CompareTo (plus));
 	}
 
+	// Vectors from Maven 3.9 ComparableVersionTest.
 	[TestMethod]
-	public void ImplicitHyphenQualifierMatchesExplicitHyphen ()
+	[DataRow ("1-alpha2snapshot,1-alpha2,1-alpha-123,1-beta-2,1-beta123,1-m2,1-m11,1-rc,1-cr2,1-rc123,1-SNAPSHOT,1,1-sp,1-sp2,1-sp123,1-abc,1-def,1-pom-1,1-1-snapshot,1-1,1-2,1-123")]
+	[DataRow ("2.0,2.0.a,2-1,2.0.2,2.0.123,2.1.0,2.1-a,2.1b,2.1-c,2.1-1,2.1.0.1,2.2,2.123,11.a2,11.a11,11.b2,11.b11,11.m2,11.m11,11,11.a,11b,11c,11m")]
+	[DataRow ("1.0.0-1,1.0-2,1.0.1")]
+	[DataRow ("1.0+1,1.0+.1,1.0.1")]
+	[DataRow ("6.1.0rc3,6.1.0,6.1H.5-beta")]
+	[DataRow ("1-0.alpha,1-0.beta,1")]
+	public void MatchesMavenOrder (string versions)
 	{
-		Assert.AreEqual (0, MavenVersion.Parse ("1.0alpha1").CompareTo (MavenVersion.Parse ("1.0-a1")));
-		Assert.AreEqual (0, MavenVersion.Parse ("1.0beta2").CompareTo (MavenVersion.Parse ("1.0-b2")));
-		Assert.IsLessThan (0, MavenVersion.Parse ("1.0.rc2").CompareTo (MavenVersion.Parse ("1.0-rc2")));
+		var parsed = versions.Split (',').Select (MavenVersion.Parse).ToArray ();
+		for (int i = 0; i < parsed.Length; i++) {
+			for (int j = i + 1; j < parsed.Length; j++) {
+				Assert.IsLessThan (0, parsed [i].CompareTo (parsed [j]), $"{parsed [i].RawVersion} < {parsed [j].RawVersion}");
+				Assert.IsGreaterThan (0, parsed [j].CompareTo (parsed [i]), $"{parsed [j].RawVersion} > {parsed [i].RawVersion}");
+			}
+		}
 	}
 
 	[TestMethod]
-	public void TrailingZerosBeforeHyphenNumberAreIgnored ()
+	[DataRow ("1", "1.0.0")]
+	[DataRow ("1", "1.0-0")]
+	[DataRow ("1a", "1.0.0-a")]
+	[DataRow ("1a1", "1-alpha-1")]
+	[DataRow ("1m3", "1MILESTONE3")]
+	[DataRow ("1cr", "1rc")]
+	[DataRow ("1.0alpha1", "1.0-a1")]
+	[DataRow ("1.0.rc2", "1.0-rc2")]
+	[DataRow ("1.0.SNAPSHOT", "1.0-SNAPSHOT")]
+	[DataRow ("2-abc", "2.0.0.abc")]
+	[DataRow ("1..2", "1.0.2")]
+	[DataRow ("000000000000000000001", "1")]
+	public void MatchesMavenEquality (string left, string right)
 	{
-		var earlier = MavenVersion.Parse ("1.0.0-1");
-		var later = MavenVersion.Parse ("1.0-2");
-
-		Assert.IsLessThan (0, earlier.CompareTo (later));
+		Assert.AreEqual (0, MavenVersion.Parse (left).CompareTo (MavenVersion.Parse (right)));
+		Assert.AreEqual (0, MavenVersion.Parse (right).CompareTo (MavenVersion.Parse (left)));
 	}
 
 	[TestMethod]
@@ -155,7 +176,6 @@ public class MavenVersionTests
 		Assert.AreEqual (0, MavenVersion.Parse ("1.0.0-release").CompareTo (MavenVersion.Parse ("1-ga")));
 		Assert.AreEqual (0, MavenVersion.Parse ("1.0-beta2").CompareTo (MavenVersion.Parse ("1.0-beta-2")));
 		Assert.IsLessThan (0, MavenVersion.Parse ("1.0-cr1").CompareTo (MavenVersion.Parse ("1.0-snapshot")));
-		Assert.IsLessThan (0, MavenVersion.Parse ("1.0.rc2").CompareTo (MavenVersion.Parse ("1.0-rc2")));
 	}
 
 	[TestMethod]

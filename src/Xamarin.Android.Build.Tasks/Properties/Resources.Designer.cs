@@ -1807,6 +1807,15 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XAGRDL1005", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Android library &apos;{0}&apos; provides Java artifact &apos;{1}&apos;, which &apos;{2}&apos; already binds, and Gradle API dependency &apos;{3}&apos;, which needs a binding. Use a separate AndroidLibrary item for each artifact..
+        /// </summary>
+        public static string XAGRDL1007 {
+            get {
+                return ResourceManager.GetString("XAGRDL1007", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Adding reference to Gradle output: &apos;{0}&apos;. The &apos;%(CreateAndroidLibrary)&apos; metadata can be set to &apos;false&apos; to opt out of this behavior..

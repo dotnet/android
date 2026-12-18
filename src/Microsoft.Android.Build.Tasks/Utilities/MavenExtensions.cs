@@ -48,12 +48,19 @@ static class MavenExtensions
 		return IncludesAsset (item, "compile");
 	}
 
+	public static bool ExcludesAllAssets (this ITaskItem item)
+	{
+		string include = item.GetMetadata ("IncludeAssets");
+		return ContainsAsset (item.GetMetadata ("ExcludeAssets"), "all") ||
+			(include.Length != 0 && ContainsAsset (include, "none"));
+	}
+
+	static bool ContainsAsset (string assets, string value) =>
+		assets.Split ([';', ','], StringSplitOptions.RemoveEmptyEntries)
+			.Any (asset => string.Equals (asset.Trim (), value, StringComparison.OrdinalIgnoreCase));
+
 	static bool IncludesAsset (ITaskItem item, string name)
 	{
-		static bool ContainsAsset (string assets, string value) =>
-			assets.Split ([';', ','], StringSplitOptions.RemoveEmptyEntries)
-				.Any (asset => string.Equals (asset.Trim (), value, StringComparison.OrdinalIgnoreCase));
-
 		string include = item.GetMetadata ("IncludeAssets");
 		string exclude = item.GetMetadata ("ExcludeAssets");
 		return !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, name) &&

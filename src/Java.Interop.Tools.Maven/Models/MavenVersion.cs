@@ -9,7 +9,7 @@ namespace Java.Interop.Tools.Maven.Models;
 // https://maven.apache.org/pom.html#version-order-specification
 public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<MavenVersion>
 {
-	readonly List<VersionToken> tokens;
+	readonly ListItem items;
 
 	public string? Major { get; private set; }
 	public string? Minor { get; private set; }
@@ -20,7 +20,7 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 	MavenVersion (string rawVersion)
 	{
 		RawVersion = rawVersion;
-		tokens = Tokenize (rawVersion ?? "");
+		items = ParseItems (rawVersion ?? "");
 	}
 
 	public static MavenVersion Parse (string version)
@@ -59,15 +59,7 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		if (other is null)
 			return 1;
 
-		int count = Math.Max (tokens.Count, other.tokens.Count);
-		for (int i = 0; i < count; i++) {
-			VersionToken? left = i < tokens.Count ? tokens [i] : null;
-			VersionToken? right = i < other.tokens.Count ? other.tokens [i] : null;
-			int comparison = CompareTokens (left, right);
-			if (comparison != 0)
-				return comparison;
-		}
-		return 0;
+		return items.CompareTo (other.items);
 	}
 
 	public bool Equals (MavenVersion other)
@@ -75,106 +67,169 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		return CompareTo (other) == 0;
 	}
 
-	readonly struct VersionToken
+	abstract class Item
 	{
-		public readonly BigInteger Number;
-		public readonly string? Qualifier;
-		public readonly bool IsHyphenNumber;
-		public readonly bool IsHyphenQualifier;
+		public abstract bool IsNull { get; }
+		public abstract int CompareTo (Item? other);
+	}
 
-		public VersionToken (BigInteger number, string? qualifier, bool isHyphenNumber, bool isHyphenQualifier = false)
+	sealed class NumberItem : Item
+	{
+		readonly BigInteger value;
+
+		public NumberItem (BigInteger value) => this.value = value;
+
+		public override bool IsNull => value.IsZero;
+
+		public override int CompareTo (Item? other) => other switch {
+			null => value.IsZero ? 0 : 1,
+			NumberItem number => value.CompareTo (number.value),
+			_ => 1,
+		};
+	}
+
+	sealed class StringItem : Item
+	{
+		static readonly string [] Qualifiers = ["alpha", "beta", "milestone", "rc", "snapshot", "", "sp"];
+		static readonly string ReleaseQualifier = Array.IndexOf (Qualifiers, "").ToString (CultureInfo.InvariantCulture);
+
+		readonly string comparable;
+
+		public StringItem (string value, bool followedByDigit)
 		{
-			Number = number;
-			Qualifier = qualifier;
-			IsHyphenNumber = isHyphenNumber;
-			IsHyphenQualifier = isHyphenQualifier;
+			if (followedByDigit && value.Length == 1) {
+				value = value [0] switch {
+					'a' => "alpha",
+					'b' => "beta",
+					'm' => "milestone",
+					_ => value,
+				};
+			}
+			value = value switch {
+				"ga" or "final" or "release" => "",
+				"cr" => "rc",
+				_ => value,
+			};
+			int index = Array.IndexOf (Qualifiers, value);
+			comparable = index < 0 ?
+				$"{Qualifiers.Length.ToString (CultureInfo.InvariantCulture)}-{value}" :
+				index.ToString (CultureInfo.InvariantCulture);
+		}
+
+		public override bool IsNull => comparable == ReleaseQualifier;
+
+		public override int CompareTo (Item? other) => other switch {
+			null => string.CompareOrdinal (comparable, ReleaseQualifier),
+			StringItem str => string.CompareOrdinal (comparable, str.comparable),
+			_ => -1,
+		};
+	}
+
+	sealed class ListItem : Item
+	{
+		public readonly List<Item> Items = [];
+
+		public override bool IsNull => Items.Count == 0;
+
+		public void Normalize ()
+		{
+			for (int i = Items.Count - 1; i >= 0; i--) {
+				if (Items [i].IsNull) {
+					Items.RemoveAt (i);
+				} else if (Items [i] is not ListItem) {
+					break;
+				}
+			}
+		}
+
+		public override int CompareTo (Item? other)
+		{
+			switch (other) {
+			case null:
+				foreach (var item in Items) {
+					int result = item.CompareTo (null);
+					if (result != 0)
+						return result;
+				}
+				return 0;
+			case NumberItem:
+				return -1;
+			case StringItem:
+				return 1;
+			case ListItem list:
+				int count = Math.Max (Items.Count, list.Items.Count);
+				for (int i = 0; i < count; i++) {
+					Item? left = i < Items.Count ? Items [i] : null;
+					Item? right = i < list.Items.Count ? list.Items [i] : null;
+					int result = left is null ? (right is null ? 0 : -right.CompareTo (null)) : left.CompareTo (right);
+					if (result != 0)
+						return result;
+				}
+				return 0;
+			default:
+				throw new InvalidOperationException ($"Unexpected version item '{other.GetType ()}'.");
+			}
 		}
 	}
 
-	static List<VersionToken> Tokenize (string version)
+	// Follows Maven 3.9 ComparableVersion parsing, where '-' and digit/letter transitions open nested lists.
+	static ListItem ParseItems (string version)
 	{
-		var result = new List<VersionToken> ();
-		bool hyphen = false;
-		for (int i = 0; i < version.Length;) {
+		version = version.ToLowerInvariant ();
+		var items = new ListItem ();
+		var list = items;
+		var lists = new Stack<ListItem> ();
+		lists.Push (list);
+		bool isDigit = false;
+		int start = 0;
+		for (int i = 0; i < version.Length; i++) {
 			char c = version [i];
 			if (c == '.' || c == '-') {
-				hyphen = c == '-';
-				i++;
-				continue;
-			}
-			bool numeric = c >= '0' && c <= '9';
-			int end = i + 1;
-			while (end < version.Length &&
-				(numeric ? version [end] >= '0' && version [end] <= '9' :
-					version [end] != '.' && version [end] != '-' && (version [end] < '0' || version [end] > '9')))
-				end++;
-			string value = version.Substring (i, end - i);
-			if (numeric) {
-				BigInteger.TryParse (value, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
-				result.Add (new VersionToken (number, null, hyphen || i > 0 && char.IsLetter (version [i - 1])));
+				list.Items.Add (i == start ? new NumberItem (BigInteger.Zero) : ParseItem (isDigit, version.Substring (start, i - start)));
+				start = i + 1;
+				if (c == '-')
+					list = AddList (list, lists);
+			} else if (IsDigit (c)) {
+				if (!isDigit && i > start) {
+					if (list.Items.Count != 0)
+						list = AddList (list, lists);
+					list.Items.Add (new StringItem (version.Substring (start, i - start), followedByDigit: true));
+					start = i;
+					list = AddList (list, lists);
+				}
+				isDigit = true;
 			} else {
-				bool followedByDigit = end < version.Length && (version [end] >= '0' && version [end] <= '9' ||
-					version [end] == '-' && end + 1 < version.Length && version [end + 1] >= '0' && version [end + 1] <= '9');
-				bool hyphenQualifier = hyphen || i > 0 && version [i - 1] >= '0' && version [i - 1] <= '9';
-				result.Add (new VersionToken (0, NormalizeQualifierName (value, followedByDigit), false, hyphenQualifier));
+				if (isDigit && i > start) {
+					list.Items.Add (ParseItem (true, version.Substring (start, i - start)));
+					start = i;
+					list = AddList (list, lists);
+				}
+				isDigit = false;
 			}
-			hyphen = false;
-			i = end;
+		}
+		if (version.Length > start) {
+			if (!isDigit && list.Items.Count != 0)
+				list = AddList (list, lists);
+			list.Items.Add (ParseItem (isDigit, version.Substring (start)));
+		}
+		while (lists.Count != 0)
+			lists.Pop ().Normalize ();
+		return items;
+
+		static ListItem AddList (ListItem parent, Stack<ListItem> lists)
+		{
+			var child = new ListItem ();
+			parent.Items.Add (child);
+			lists.Push (child);
+			return child;
 		}
 
-		for (int i = result.Count - 1; i >= 0; i--) {
-			var token = result [i];
-			bool isNull = token.Qualifier == "" || token.Qualifier is null && token.Number.IsZero;
-			bool followedByHyphenToken = i + 1 < result.Count && (result [i + 1].IsHyphenNumber || result [i + 1].Qualifier is not null && result [i + 1].IsHyphenQualifier);
-			if (isNull && (i == result.Count - 1 || result [i + 1].Qualifier is not null || followedByHyphenToken))
-				result.RemoveAt (i);
-		}
-		return result;
+		static Item ParseItem (bool isDigit, string value) => isDigit ?
+			new NumberItem (BigInteger.Parse (value, NumberStyles.None, CultureInfo.InvariantCulture)) :
+			new StringItem (value, followedByDigit: false);
+
+		static bool IsDigit (char c) => c >= '0' && c <= '9';
 	}
-
-	static int CompareTokens (VersionToken? left, VersionToken? right)
-	{
-		int leftRank = GetTokenRank (left);
-		int rightRank = GetTokenRank (right);
-		if (leftRank != rightRank)
-			return leftRank.CompareTo (rightRank);
-		if (left?.Qualifier is string leftQualifier && right?.Qualifier is string rightQualifier) {
-			int comparison = string.Compare (leftQualifier, rightQualifier, StringComparison.Ordinal);
-			return comparison != 0 || leftQualifier.Length == 0 ? comparison :
-				left.Value.IsHyphenQualifier.CompareTo (right.Value.IsHyphenQualifier);
-		}
-		return left?.Number.CompareTo (right?.Number ?? 0) ?? 0;
-	}
-
-	static int GetTokenRank (VersionToken? token)
-	{
-		if (token is null)
-			return GetQualifierRank ("");
-		if (token.Value.Qualifier is string qualifier)
-			return GetQualifierRank (qualifier);
-		return token.Value.IsHyphenNumber ? 8 : 9;
-	}
-
-	static string NormalizeQualifierName (string qualifier, bool followedByDigit) => qualifier.ToLowerInvariant () switch {
-		"a" when followedByDigit => "alpha",
-		"b" when followedByDigit => "beta",
-		"m" when followedByDigit => "milestone",
-		"cr" => "rc",
-		"ga" or "final" or "release" => "",
-		_ => qualifier.ToLowerInvariant (),
-	};
-
-	static int GetQualifierRank (string qualifier) => qualifier switch {
-		"alpha" => 0,
-		"beta" => 1,
-		"milestone" => 2,
-		"rc" => 3,
-		"snapshot" => 4,
-		"" => 5,
-		"sp" => 6,
-		_ => 7,
-	};
-
 	static bool TryParsePart (string part, out BigInteger version, out string? qualifier)
 	{
 		int separator = part.IndexOf ('-');

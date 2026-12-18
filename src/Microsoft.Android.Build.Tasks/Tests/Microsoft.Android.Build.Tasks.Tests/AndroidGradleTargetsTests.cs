@@ -541,6 +541,67 @@ public class AndroidGradleTargetsTests : BaseTest
 	}
 
 	[TestMethod]
+	public void GradleJarNameCollisionWithAndroidJavaLibraryIsDisambiguated ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, _) = CreateConsumptionTask (directory);
+		string existing = Path.Combine (directory, "local", "dependency.jar");
+		Directory.CreateDirectory (Path.GetDirectoryName (existing));
+		File.WriteAllBytes (existing, [1]);
+		task.ExistingJavaLibraries = [new TaskItem (existing)];
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreNotEqual ("dependency.jar", Path.GetFileName ((task.AndroidLibraries ?? []).Single ().ItemSpec));
+	}
+
+	[TestMethod]
+	public void GradleKeepsJarAndAarForTheSameCoordinate ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, jar) = CreateConsumptionTask (directory);
+		string aar = Path.Combine (directory, "dependency.aar");
+		using (ZipFile.Open (aar, ZipArchiveMode.Create)) {
+		}
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] {
+				new { path = jar, kind = "jar", origin = "dependency", bind = false, javaArtifact = "example:dependency:1.0" },
+				new { path = aar, kind = "aar", origin = "dependency", bind = false, javaArtifact = "example:dependency:1.0" },
+			},
+		}));
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.AreSequenceEqual (new [] { aar, jar }, (task.AndroidLibraries ?? []).Select (l => l.ItemSpec).Order ().ToArray ());
+	}
+
+	[TestMethod]
+	public void LibraryWithBoundAndUnboundGradleApiArtifactsReportsError ()
+	{
+		string directory = Path.Combine (Root, "temp", TestName);
+		var (task, _, jar) = CreateConsumptionTask (directory);
+		string bound = Path.Combine (directory, "bound.jar");
+		File.WriteAllBytes (bound, []);
+		File.WriteAllText (Path.Combine (directory, ResolveAndroidGradleOutputs.DependenciesFileName), JsonSerializer.Serialize (new {
+			schemaVersion = 1,
+			outputs = new [] {
+				new { path = bound, kind = "jar", origin = "dependency", bind = false, javaArtifact = "example:bound:1.0" },
+				new { path = jar, kind = "jar", origin = "dependency", bind = true, javaArtifact = "example:dependency:1.0" },
+			},
+		}));
+		string combinedJar = Path.Combine (directory, "combined.jar");
+		File.WriteAllBytes (combinedJar, []);
+		var combined = new TaskItem (combinedJar);
+		combined.SetMetadata ("JavaArtifact", "example:bound:1.0;example:dependency:1.0");
+		var binding = new TaskItem ("Example.Binding.dll");
+		binding.SetMetadata ("JavaArtifact", "example:bound:1.0");
+		task.ExistingAndroidLibraries = [combined];
+		task.References = [binding];
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XAGRDL1007", ((MockBuildEngine) task.BuildEngine).Errors.Single ().Code);
+	}
+
+	[TestMethod]
 	public void GradleResultsMergeDependenciesAcrossProjects ()
 	{
 		string directory = Path.Combine (Root, "temp", TestName);

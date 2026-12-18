@@ -33,6 +33,10 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 	public bool ValidateOnly { get; set; }
 	public bool DesignTimeBuild { get; set; }
 	public ITaskItem []? ExistingAndroidLibraries { get; set; }
+	/// <summary>
+	/// Other Java inputs that _CheckDuplicateJavaLibraries compares by filename.
+	/// </summary>
+	public ITaskItem []? ExistingJavaLibraries { get; set; }
 	public ITaskItem []? References { get; set; }
 	public ITaskItem []? PackageReferences { get; set; }
 	public string? ProjectAssetsFile { get; set; }
@@ -72,7 +76,8 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				if (ReadDependencies (manifest, out string invalidReason) is { } resolved) {
 					if (!ValidateOnly) {
 						foreach (var dependency in resolved) {
-							string identity = GetArtifactIdentity (dependency.Artifact);
+							// Gradle can select both an explicit @jar and @aar artifact for one coordinate.
+							string identity = $"{GetArtifactIdentity (dependency.Artifact)}|{Path.GetExtension (dependency.Path).ToLowerInvariant ()}";
 							if (dependencies.TryGetValue (identity, out var previous)) {
 								int order = CompareVersions (dependency.Artifact, previous.Artifact);
 								var selected = order > 0 || (order == 0 && StringComparer.Ordinal.Compare (dependency.Path, previous.Path) < 0)
@@ -128,7 +133,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 		foreach (var item in (ExistingAndroidLibraries ?? []).Concat (libraries)) {
 			paths.TryAdd (CanonicalPath (item.ItemSpec), item);
 		}
-		var existingLibraries = (ExistingAndroidLibraries ?? []).Concat (libraries).ToArray ();
+		var existingLibraries = (ExistingAndroidLibraries ?? []).Concat (ExistingJavaLibraries ?? []).Concat (libraries).ToArray ();
 		var jarNames = new HashSet<string> (existingLibraries
 			.Where (item => string.Equals (Path.GetExtension (item.ItemSpec), ".jar", StringComparison.OrdinalIgnoreCase))
 			.Select (item => Path.GetFileName (item.ItemSpec)), StringComparer.OrdinalIgnoreCase);
@@ -143,15 +148,16 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			.Where (dependency => string.Equals (Path.GetExtension (dependency.Path), ".jar", StringComparison.OrdinalIgnoreCase))
 			.Select (dependency => Path.GetFileName (dependency.Path)), StringComparer.OrdinalIgnoreCase);
 		var replacements = new Dictionary<ITaskItem, ITaskItem> ();
+		// One library can provide several artifacts, so decide its binding after visiting all of them.
+		var ownership = new Dictionary<ITaskItem, (ExistingArtifact? Bound, Artifact? Unbound)> ();
 		foreach (var dependency in dependencies) {
 			var artifact = dependency.Artifact;
 			string path = CanonicalPath (dependency.Path);
 			ITaskItem? existing = null;
-			bool hasBindingProvider = false;
+			ExistingArtifact? bindingProvider = null;
 			if (providers.TryGetValue (GetArtifactIdentity (artifact), out var artifactProviders)) {
 				var payloadProvider = artifactProviders.Payload;
-				var bindingProvider = artifactProviders.Binding;
-				hasBindingProvider = bindingProvider is not null;
+				bindingProvider = artifactProviders.Binding;
 				var versionProvider = bindingProvider;
 				if (payloadProvider is not null && (versionProvider is null || CompareVersions (payloadProvider.Artifact, versionProvider.Artifact) < 0)) {
 					versionProvider = payloadProvider;
@@ -185,11 +191,13 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 					}
 					libraries.Add (replacement);
 				}
-				if (hasBindingProvider) {
-					replacement.SetMetadata ("Bind", "false");
+				ownership.TryGetValue (replacement, out var owner);
+				if (bindingProvider is not null) {
+					owner.Bound ??= bindingProvider with { Artifact = artifact };
 				} else if (dependency.Bind) {
-					replacement.SetMetadata ("Bind", "true");
+					owner.Unbound ??= artifact;
 				}
+				ownership [replacement] = owner;
 				replacement.SetMetadata ("_AndroidGradleDependency", "Existing");
 				replacement.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 				continue;
@@ -208,7 +216,7 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 				Files.CopyIfChanged (TaskEnvironment.GetAbsolutePath (path), TaskEnvironment.GetAbsolutePath (libraryPath), TaskEnvironment);
 			}
 			var item = new TaskItem (libraryPath);
-			item.SetMetadata ("Bind", dependency.Bind && !hasBindingProvider ? "true" : "false");
+			item.SetMetadata ("Bind", dependency.Bind && bindingProvider is null ? "true" : "false");
 			item.SetMetadata ("Pack", "false");
 			item.SetMetadata ("JavaArtifact", artifact.VersionedArtifactString);
 			item.SetMetadata ("VerifyDependencies", "false");
@@ -216,6 +224,16 @@ public class ResolveAndroidGradleOutputs : MultithreadedAndroidTask
 			item.SetMetadata ("_AndroidGradleDependencyArtifact", artifact.VersionedArtifactString);
 			paths.Add (path, item);
 			libraries.Add (item);
+		}
+		foreach (var pair in ownership) {
+			var (bound, unbound) = pair.Value;
+			if (bound is not null && unbound is not null) {
+				Log.LogCodedError ("XAGRDL1007", Properties.Resources.XAGRDL1007, pair.Key.ItemSpec, bound.Artifact.VersionedArtifactString, bound.Name, unbound.VersionedArtifactString);
+			} else if (bound is not null) {
+				pair.Key.SetMetadata ("Bind", "false");
+			} else if (unbound is not null) {
+				pair.Key.SetMetadata ("Bind", "true");
+			}
 		}
 	}
 

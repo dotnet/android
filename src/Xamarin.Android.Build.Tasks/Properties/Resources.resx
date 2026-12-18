@@ -1155,6 +1155,11 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <value>Gradle dependency resolution is supported only when building Android applications. Disable '_AndroidGradleResolveDependencies' for this library project.</value>
     <comment>The following are literal names and should not be translated: Gradle, Android, '_AndroidGradleResolveDependencies'</comment>
   </data>
+  <data name="XAGRDL1007" xml:space="preserve">
+    <value>Android library '{0}' provides Java artifact '{1}', which '{2}' already binds, and Gradle API dependency '{3}', which needs a binding. Use a separate AndroidLibrary item for each artifact.</value>
+    <comment>The following are literal names and should not be translated: Android, Java, Gradle, API, AndroidLibrary.
+{0} - library path; {1} - versioned Maven coordinate; {2} - existing binding item or NuGet package; {3} - versioned Maven coordinate</comment>
+  </data>
   <data name="XAGRDLRefLibraryOutputs" xml:space="preserve">
     <value>Adding reference to Gradle output: '{0}'. The '%(CreateAndroidLibrary)' metadata can be set to 'false' to opt out of this behavior.</value>
     <comment>The following are literal names and should not be translated: Gradle, '%(CreateAndroidLibrary)', metadata, 'false'

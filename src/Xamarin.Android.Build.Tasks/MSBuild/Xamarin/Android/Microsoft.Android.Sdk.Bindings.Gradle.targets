@@ -248,6 +248,7 @@ in the project directory is an AndroidGradleProject by default.
         Projects="@(AndroidGradleProject)"
         DesignTimeBuild="$(DesignTimeBuild)"
         ExistingAndroidLibraries="@(AndroidLibrary)"
+        ExistingJavaLibraries="@(AndroidJavaLibrary);@(AndroidAarLibrary);@(AndroidJavaSource)"
         References="@(ProjectReference->WithoutMetadataValue('ReferenceOutputAssembly', 'false'));@(Reference);@(ReferencePath)"
         PackageReferences="@(PackageReference)"
         ProjectAssetsFile="$(ProjectAssetsFile)"

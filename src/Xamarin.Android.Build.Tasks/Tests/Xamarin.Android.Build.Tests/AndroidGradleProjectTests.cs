@@ -241,6 +241,11 @@ namespace Xamarin.Android.Build.Tests
 							rootProject.name = "dependencies"
 							""",
 					},
+					new AndroidItem.AndroidJavaSource ("UseApi.java") {
+						TextContent = () => "public class UseApi { public static String greet () { return example.Api.greet (); } }",
+						Encoding = new System.Text.UTF8Encoding (false),
+						MetadataValues = "Bind=False",
+					},
 				},
 				Sources = {
 					new BuildItem.Source ("UseGradle.cs") {
@@ -268,6 +273,7 @@ namespace Xamarin.Android.Build.Tests
 
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
 			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileJava"));
 			Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
 
 			string manifest = Directory.EnumerateFiles (intermediate, "net-android-gradle.dependencies.json", SearchOption.AllDirectories).Single ();
@@ -279,6 +285,7 @@ namespace Xamarin.Android.Build.Tests
 			includeRuntime = false;
 			proj.Touch ("build.gradle.kts");
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileJava"), "javac must see the new Gradle classpath.");
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
 			dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));

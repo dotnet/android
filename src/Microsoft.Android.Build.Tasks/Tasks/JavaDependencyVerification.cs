@@ -170,9 +170,10 @@ class DependencyResolver
 	public void AddPackageReferences (ITaskItem []? tasks)
 	{
 		foreach (var task in tasks.OrEmpty ()) {
-			if (!task.IncludesBindingAssets ())
+			// A Java-only package can provide its payload through build assets, without a compile assembly.
+			if (task.ExcludesAllAssets ())
 				continue;
-			if (hasActiveTarget && (finder is null || !finder.HasBindingAssets (task.ItemSpec)))
+			if (hasActiveTarget && (finder is null || !finder.IsActivePackage (task.ItemSpec)))
 				continue;
 
 			// See if JavaArtifact override was used
@@ -412,10 +413,14 @@ public partial class NuGetPackageVersionFinder
 	readonly string [] package_folders;
 	readonly TaskEnvironment environment;
 
+	readonly HashSet<string> active_packages = new (StringComparer.OrdinalIgnoreCase);
+
 	internal List<(string Name, string Version)> TargetPackages { get; } = [];
 
 	internal bool HasBindingAssets (string packageName)
 		=> TargetPackages.Any (package => string.Equals (package.Name, packageName, StringComparison.OrdinalIgnoreCase));
+
+	internal bool IsActivePackage (string packageName) => active_packages.Contains (packageName);
 
 	[GeneratedRegex (@"artifact(?:_versioned)?=(?<GroupId>[^:\s;,]+):(?<ArtifactId>[^:\s;,]+):(?<Version>[^:\s;,]+)(?::(?<Classifier>[^:\s;,]+))?(?=$|[\s;,])", RegexOptions.Compiled, 5000)]
 	static partial Regex TagRegex { get; }
@@ -447,12 +452,18 @@ public partial class NuGetPackageVersionFinder
 				throw new JsonException ($"No target '{target}' in the NuGet assets file.");
 			}
 			foreach (var package in packages.EnumerateObject ()) {
-				if (package.Value.TryGetProperty ("type", out var type) && type.GetString () == "package" && HasBindingAssets (package.Value)) {
-					int separator = package.Name.LastIndexOf ('/');
-					if (separator <= 0) {
-						throw new JsonException ($"Invalid NuGet package '{package.Name}' in target '{target}'.");
-					}
-					string packageName = package.Name.Substring (0, separator);
+				if (!package.Value.TryGetProperty ("type", out var type) || type.GetString () != "package")
+					continue;
+				int separator = package.Name.LastIndexOf ('/');
+				if (separator <= 0) {
+					throw new JsonException ($"Invalid NuGet package '{package.Name}' in target '{target}'.");
+				}
+				string packageName = package.Name.Substring (0, separator);
+				if (HasAssets (package.Value, "compile") || HasAssets (package.Value, "runtime") || HasAssets (package.Value, "native") ||
+						HasAssets (package.Value, "build") || HasAssets (package.Value, "buildMultiTargeting")) {
+					active_packages.Add (packageName);
+				}
+				if (HasBindingAssets (package.Value)) {
 					TargetPackages.Add ((packageName, package.Name.Substring (separator + 1)));
 				}
 			}
