@@ -137,22 +137,21 @@
     <PropertyGroup>
       <ApiMerge>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api-merge.dll</ApiMerge>
       <_ConfigurationFile>$(MSBuildThisFileDirectory)..\api-merge\merge-configuration.xml</_ConfigurationFile>
-      <!-- No trailing separator: on Windows, `\"` escapes the closing quote of the Exec argument. -->
-      <_ConfigurationInputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api</_ConfigurationInputBaseDirectory>
-      <_ConfigurationOutputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api</_ConfigurationOutputBaseDirectory>
+      <_ConfigurationInputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api\</_ConfigurationInputBaseDirectory>
+      <_ConfigurationOutputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api\</_ConfigurationOutputBaseDirectory>
     </PropertyGroup>
 
     <ItemGroup>
       <_ApiMergeArg Include="-config=$(_ConfigurationFile)" />
-      <_ApiMergeArg Include="-config-input-dir=$(_ConfigurationInputBaseDirectory)" />
-      <_ApiMergeArg Include="-config-output-dir=$(_ConfigurationOutputBaseDirectory)" />
+      <_ApiMergeArg Include="-config-input-dir=$(_ConfigurationInputBaseDirectory.TrimEnd('\'))" />
+      <_ApiMergeArg Include="-config-output-dir=$(_ConfigurationOutputBaseDirectory.TrimEnd('\'))" />
     </ItemGroup>
     
     <Exec
         Command="&quot;$(DotNetPreviewTool)&quot; &quot;$(ApiMerge)&quot; @(_ApiMergeArg->'&quot;%(Identity)&quot;', ' ')" />
     
     <ItemGroup>
-      <_GeneratedApiDescriptionFiles Include="$(_ConfigurationOutputBaseDirectory)\*.xml" />
+      <_GeneratedApiDescriptionFiles Include="$(_ConfigurationOutputBaseDirectory)*.xml" />
     </ItemGroup>
     
     <Copy SourceFiles="@(_GeneratedApiDescriptionFiles)" DestinationFolder="..\..\src\Mono.Android\Profiles\" />

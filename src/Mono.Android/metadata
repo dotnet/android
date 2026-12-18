@@ -1975,7 +1975,9 @@
   <!-- Adding new DIM to interface changes existing EventArgs name, revert to old name. -->
   <attr api-since="36" path="/api/package[@name='android.net.wifi.p2p']/interface[@name='WifiP2pManager.ServiceResponseListener']/method[@name='onServiceAvailable' and count(parameter)=3 and parameter[1][@type='int'] and parameter[2][@type='byte[]'] and parameter[3][@type='android.net.wifi.p2p.WifiP2pDevice']]" name="argsType">ServiceResponseEventArgs</attr>
 
-  <!-- API-38 adds a DIM overload with the same name, which duplicates the implementor's OnOverBudgetHandler field (CS0102). No event uses this listener. -->
+  <!-- Keep OnOverBudget(OverBudgetEvent) bound, but suppress its event handler.
+       Registration takes Looper before the listener, so no manager event is generated.
+       Otherwise both overloads emit OnOverBudgetHandler (CS0102). -->
   <attr api-since="38.0" path="/api/package[@name='android.app']/interface[@name='MemoryBudgetManager.OnOverBudgetListener']/method[@name='onOverBudget' and count(parameter)=1 and parameter[1][@type='android.app.MemoryBudgetManager.OverBudgetEvent']]" name="eventName"></attr>
 
   <!-- Enumify new overloads without affecting existing methods. -->

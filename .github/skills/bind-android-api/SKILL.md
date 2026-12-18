@@ -251,13 +251,15 @@ these fixes:
 
 API-38.0 Beta 2 needed this fix:
 
-- `CS0102` (`…Implementor already contains a definition for 'OnXxxHandler'`): a listener
-  interface got a default method with the same name as an existing method, so both
-  overloads get the same implementor handler field. If no event uses the listener (no
-  `setOnXxxListener` or `addXxxListener` method with only the listener parameter), set
-  `eventName` to empty on the new overload. Example: `MemoryBudgetManager.OnOverBudgetListener.onOverBudget(OverBudgetEvent)`.
-  If an event uses the listener, rename the new overload with `managedName` and `eventName`,
-  as the API-19 `RemoteController.OnClientUpdateListener` rules do.
+- `CS0102` (`…Implementor already contains a definition for 'OnXxxHandler'`): a new default
+  listener method can collide with an existing method's generated handler field. Setting
+  `eventName` to empty suppresses only that method's event-handler plumbing; it does not
+  remove the interface method overload. For `MemoryBudgetManager.OnOverBudgetListener`,
+  keep `OnOverBudget(OverBudgetEvent)` bound and suppress its event handler. The registration
+  methods take `Looper` before the listener, so the manager has no generated event to rename.
+  If a listener connector does generate an event and the new callback should have one, give
+  the callback a distinct `managedName` to avoid a handler-field collision, set `eventName`
+  only if the generated event needs a specific name, and verify the generated C#.
 
 Then update `src/Mono.Android/PublicAPI/API-<level>/PublicAPI.Unshipped.txt`:
 
