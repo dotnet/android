@@ -73,6 +73,25 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void SkipsAsyncBaseWhenMappedNamespaceContainsCompatibilityType ()
+		{
+			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class"));
+			api.Root.AddFirst (XElement.Parse ("<x>" + KotlinStdLib +
+				"<package name='kotlin' jni-name='kotlin'><class abstract='false' deprecated='not deprecated' final='true' name='Unit' static='false' visibility='public' jni-signature='Lkotlin/Unit;' /></package></x>").Elements ());
+			api.Root.Add (XElement.Parse ("""
+				<package name='com.example' managedName='Xat.Bytecode.Tests' jni-name='com/example'>
+				  <interface abstract='false' deprecated='not deprecated' final='false' name='ISuspendSourceAsync' static='false' visibility='public' jni-signature='Lcom/example/ISuspendSourceAsync;'>
+				    <method abstract='false' deprecated='not deprecated' final='false' name='create' jni-signature='()V' return='void' jni-return='V' static='true' synchronized='false' synthetic='false' visibility='public' />
+				  </interface>
+				</package>
+				"""));
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (api.ToString ()).Output;
+
+			Assert.DoesNotContain ("public abstract partial class ISuspendSourceAsync", output);
+		}
+
+		[TestMethod]
 		public void DoesNotGenerateAsyncBaseForSealedSuspendInterface ()
 		{
 			var api = XDocument.Parse (KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("SuspendSource.class"));

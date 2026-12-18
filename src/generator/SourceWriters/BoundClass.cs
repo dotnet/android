@@ -232,17 +232,23 @@ namespace generator.SourceWriters
 
 		void AddExplicitGenericInterfaceMembers (ClassGen klass, CodeGenerationOptions opt)
 		{
-			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete)) {
-				var mappings = new Dictionary<string, string> ();
-				for (var i = 0; i < gs.TypeParams.Length; i++)
-					mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
+			var added = new HashSet<string> (StringComparer.Ordinal);
+
+			void AddMembers (GenericSymbol gs, Dictionary<string, string> mappings)
+			{
+				if (!gs.IsConcrete)
+					return;
+
+				var key = gs.Gen.FullName + "<" + string.Join (", ", gs.Gen.TypeParameters.Select (parameter => mappings.TryGetValue (parameter.Name, out var mapped) ? mapped : parameter.Name)) + ">";
+				if (!added.Add (key))
+					return;
 
 				// FIXME: not sure if excluding default methods is a valid idea...
 				foreach (var m in gs.Gen.Methods) {
 					if (m.IsInterfaceDefaultMethod || m.IsStatic)
 						continue;
 					if (m.IsGeneric)
-						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), opt));
+						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), mappings, opt));
 				}
 
 				foreach (var p in gs.Gen.Properties) {
@@ -264,6 +270,55 @@ namespace generator.SourceWriters
 				}
 			}
 
+			Dictionary<string, string> GetMappings (GenericSymbol generic, Dictionary<string, string> inheritedMappings = null)
+			{
+				var mappings = inheritedMappings is null
+					? new Dictionary<string, string> ()
+					: new Dictionary<string, string> (inheritedMappings);
+				for (var i = 0; i < generic.TypeParams.Length; i++) {
+					var typeParameter = generic.Gen.TypeParameters [i];
+					var typeArgument = generic.TypeParams [i].GetGenericType (mappings) ?? generic.TypeParams [i].FullName;
+					mappings [typeParameter.Name] = typeArgument;
+				}
+				return mappings;
+			}
+
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+			void AddInheritedGenericInterfaces (InterfaceGen iface, Dictionary<string, string> mappings, bool inheritedThroughHiddenInterface)
+			{
+				foreach (var symbol in iface.Interfaces) {
+					var parent = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+					if (parent is null || parent.IsConstSugar (opt))
+						continue;
+
+					if (inheritedThroughHiddenInterface && parent.IsGeneric &&
+							(parent is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
+						continue;
+
+					var inheritedMappings = symbol is GenericSymbol genericSymbol
+						? GetMappings (genericSymbol, mappings)
+						: new Dictionary<string, string> (mappings);
+					if (symbol is GenericSymbol inheritedGeneric)
+						AddMembers (inheritedGeneric, inheritedMappings);
+
+					var key = parent.FullName + "|" + string.Join (";", inheritedMappings.OrderBy (mapping => mapping.Key).Select (mapping => mapping.Key + "=" + mapping.Value));
+					if (visited.Add (key))
+						AddInheritedGenericInterfaces (parent, inheritedMappings, parent.RawVisibility != "public");
+				}
+			}
+
+			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete))
+				AddMembers (gs, GetMappings (gs));
+
+			foreach (var symbol in klass.Interfaces) {
+				var iface = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+				if (iface is null || iface.IsConstSugar (opt))
+					continue;
+				var mappings = symbol is GenericSymbol genericSymbol
+					? GetMappings (genericSymbol)
+					: new Dictionary<string, string> ();
+				AddInheritedGenericInterfaces (iface, mappings, inheritedThroughHiddenInterface: false);
+			}
 		}
 
 		static Method FindConcreteMethod (ClassGen klass, Method method, Dictionary<string, string> mappings, CodeGenerationOptions opt)
@@ -451,7 +506,10 @@ namespace generator.SourceWriters
 					var hasCovariantReturn = implementationGetter.RetVal.FullName != property.Getter.RetVal.FullName &&
 						IsJavaCovariantReturn (implementationGetter, property.Getter, opt);
 					var hasMissingSetter = property.Setter != null && implementation?.Setter == null;
-					if (!hasCovariantReturn && !hasMissingSetter)
+					var hasEnclosingNameCollisionMethod = implementation is null &&
+						implementationGetter.DeclaringType.Name == property.Name &&
+						implementationGetter.RetVal.FullName == property.Getter.RetVal.FullName;
+					if (!hasCovariantReturn && !hasMissingSetter && !hasEnclosingNameCollisionMethod)
 						continue;
 
 					var explicitInterface = opt.GetOutputName (iface.FullName);

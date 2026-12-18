@@ -121,14 +121,13 @@ namespace generator.SourceWriters
 		{
 			bool HasAlternativeName (InterfaceGen sibling) =>
 				sibling.FullName != iface.FullName &&
-				sibling.PackageName == iface.PackageName &&
+				sibling.Namespace == iface.Namespace &&
 				!sibling.NoAlternatives &&
 				(sibling.Fields.Any () || sibling.Methods.Any (m => m.IsStatic)) &&
 				GetAlternativeTypeName (sibling) == name &&
 				GetGeneratedContainingType (sibling)?.FullName == containingType?.FullName;
 
-			var javaName = string.IsNullOrEmpty (iface.PackageName) ? "I" + name : iface.PackageName + ".I" + name;
-			if (opt.SymbolTable.Lookup (javaName) is InterfaceGen packageSibling && HasAlternativeName (packageSibling))
+			if (opt.SymbolTable.GetNonShallowTypes ().OfType<InterfaceGen> ().Any (HasAlternativeName))
 				return true;
 
 			var root = containingType ?? scopeRoot;
