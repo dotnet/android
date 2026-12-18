@@ -2590,6 +2590,7 @@ namespace Xamarin.Android.Build.Tests {
 				IsRelease = true,
 			};
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");
@@ -2788,6 +2789,7 @@ namespace Xamarin.Android.Build.Tests {
 				IsRelease = true,
 			};
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");
@@ -2810,6 +2812,7 @@ namespace Xamarin.Android.Build.Tests {
 				IsRelease = true,
 			};
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");
@@ -2858,6 +2861,7 @@ namespace Xamarin.Android.Build.Tests {
 				IsRelease = true,
 			};
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");
@@ -2869,6 +2873,19 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "No-op rebuild should have succeeded.");
 			builder.Output.AssertTargetIsSkipped ("_GeneratePostTrimTrimmableTypeMapJavaSources");
 			builder.Output.AssertTargetIsSkipped ("_GenerateJavaStubs");
+
+			var postTrimStamp = builder.Output.GetIntermediaryPath (Path.Combine ("stamp", "_GeneratePostTrimTrimmableTypeMapJavaSources.stamp"));
+			var oldInputTimestamp = new DateTimeOffset (File.GetLastWriteTimeUtc (postTrimStamp).AddSeconds (-10), TimeSpan.Zero);
+			proj.AndroidJavaSources.Add (new AndroidItem.AndroidJavaSource ("LateAdded.java") {
+				TextContent = () => "class LateAdded {}",
+				Encoding = new UTF8Encoding (encoderShouldEmitUTF8Identifier: false),
+				Timestamp = oldInputTimestamp,
+			});
+			builder.Save (proj, doNotCleanupOnUpdate: true);
+			File.SetLastWriteTimeUtc (Path.Combine (Root, builder.ProjectDirectory, proj.ProjectFilePath), oldInputTimestamp.UtcDateTime);
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Build with a newly added Java source should have succeeded.");
+			builder.Output.AssertTargetIsNotSkipped ("_GeneratePostTrimTrimmableTypeMapJavaSources");
 
 			var acwMap = builder.Output.GetIntermediaryPath ("acw-map.txt");
 			Assert.IsTrue (File.Exists (acwMap), "First build should have generated the post-trim ACW map.");
@@ -2884,6 +2901,97 @@ namespace Xamarin.Android.Build.Tests {
 			Assert.IsTrue (File.Exists (acwMap), "Post-trim generation should restore a missing ACW map even when linked assemblies are unchanged.");
 			Assert.IsTrue (File.Exists (linkedJava), "Post-trim generation should restore a missing linked Java source even when linked assemblies are unchanged.");
 			Assert.IsGreaterThan (0, new FileInfo (acwMap).Length, "The restored ACW map should contain the linked mappings.");
+		}
+
+		[TestMethod]
+		[DataRow (false, false, DisplayName = "ProguardConfiguration item")]
+		[DataRow (true, false, DisplayName = "ProguardConfigFiles property")]
+		[DataRow (false, true, DisplayName = "Multiple runtime identifiers")]
+		public void Build_WithTrimmableTypeMap_PublishTrimmed_RuntimeRemappingJavaPeerRetention (bool useProperty, bool multiRid)
+		{
+			if (IgnoreUnsupportedConfiguration (AndroidRuntime.CoreCLR, release: true)) {
+				return;
+			}
+
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
+			proj.SetProperty ("TrimMode", "full");
+			if (multiRid) {
+				proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
+			} else {
+				proj.SetProperty (KnownProperties.RuntimeIdentifier, "android-arm64");
+			}
+			proj.SetProperty (KnownProperties.AndroidLinkTool, "r8");
+			proj.SetProperty ("AndroidR8ObfuscationMode", "runtime-remapping");
+			proj.SetProperty ("AndroidCreateProguardMappingFile", "true");
+			proj.Sources.Add (new BuildItem.Source ("OrphanPeer.cs") {
+				TextContent = () => """
+					[Android.Runtime.Register ("net/dot/trimmingtests/OrphanPeer")]
+					public class OrphanPeer : Java.Lang.Object
+					{
+						public static bool Created;
+
+						public OrphanPeer () => Created = true;
+					}
+					""",
+			});
+			proj.MainActivity = proj.DefaultMainActivity.Replace (
+				"//${AFTER_ONCREATE}",
+				"if (global::OrphanPeer.Created) { System.Console.WriteLine (); }");
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "The initial build should succeed.");
+
+			string intermediatePath = multiRid ? "" : "android-arm64";
+			var linkedJavaDirectory = builder.Output.GetIntermediaryPath (Path.Combine (intermediatePath, "typemap", "linked-java"));
+			Assert.IsTrue (Directory.Exists (linkedJavaDirectory), "The post-trim Java source directory should exist.");
+			Assert.IsGreaterThan (0, Directory.GetFiles (linkedJavaDirectory, "*.java", SearchOption.AllDirectories).Length,
+				"The post-trim Java source directory should contain retained wrappers.");
+			var javaPeer = builder.Output.GetIntermediaryPath (Path.Combine (
+				intermediatePath, "typemap", "linked-java", "net", "dot", "trimmingtests", "OrphanPeer.java"));
+			Assert.IsFalse (File.Exists (javaPeer), "Without user rules, the unreferenced wrapper should be pruned.");
+
+			if (multiRid) {
+				return;
+			}
+
+			const string originalDescriptor = "Lnet/dot/trimmingtests/OrphanPeer;";
+			var dexDirectory = builder.Output.GetIntermediaryPath (Path.Combine (intermediatePath, "android", "bin"));
+			var dexFiles = Directory.GetFiles (dexDirectory, "classes*.dex");
+			Assert.IsNotEmpty (dexFiles, "R8 should produce DEX files.");
+			Assert.IsFalse (
+				dexFiles.Any (dex => DexUtils.ContainsClass (originalDescriptor, dex, AndroidSdkPath)),
+				"The unreferenced wrapper should not be in DEX before a user keep rule is added.");
+
+			const string keepRule = "-keep class net.dot.trimmingtests.OrphanPeer { *; }";
+			if (useProperty) {
+				proj.OtherBuildItems.Add (new BuildItem ("None", "keep-orphan.rules") {
+					TextContent = () => keepRule,
+				});
+				proj.SetProperty ("ProguardConfigFiles", Path.Combine (Root, builder.ProjectDirectory, "keep-orphan.rules"));
+			} else {
+				proj.OtherBuildItems.Add (new BuildItem ("ProguardConfiguration", "orphan-keep.pro") {
+					TextContent = () => keepRule,
+				});
+			}
+			proj.Touch ("MainActivity.cs");
+			builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: true);
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "The build with a user keep rule should succeed.");
+			builder.Output.AssertTargetIsNotSkipped ("_GeneratePostTrimTrimmableTypeMapJavaSources");
+			Assert.IsTrue (File.Exists (javaPeer), "A user keep rule must prevent pre-javac pruning.");
+			dexFiles = Directory.GetFiles (dexDirectory, "classes*.dex");
+			Assert.IsTrue (
+				dexFiles.Any (dex => DexUtils.ContainsClass (originalDescriptor, dex, AndroidSdkPath)),
+				"R8 should keep the Java peer named by the user's rule.");
+
+			var inputSet = File.ReadAllLines (builder.Output.GetIntermediaryPath (Path.Combine (intermediatePath, "post-trim-java-input-set.txt")));
+			Assert.IsTrue (
+				inputSet.Any (line => line.StartsWith (useProperty ? "proguard-property:" : "proguard-item:", StringComparison.Ordinal)),
+				"The post-trim input set must record the user ProGuard input that changes pruning.");
 		}
 
 		[TestMethod]
@@ -2938,6 +3046,7 @@ namespace Xamarin.Android.Build.Tests {
 				IsRelease = true,
 			};
 			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetProperty ("PublishTrimmed", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "First build should have succeeded.");

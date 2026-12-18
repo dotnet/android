@@ -133,5 +133,24 @@ namespace Xamarin.Android.Build.Tests
 			var environment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ());
 			Assert.IsTrue (MonoAndroidHelper.HasMonoAndroidReference (item, environment));
 		}
+
+		[TestMethod]
+		public void RuntimePackJavaLibrariesAreTagged ()
+		{
+			var runtimePackJar = new TaskItem ("libSystem.Security.Cryptography.Native.Android.jar");
+			runtimePackJar.SetMetadata ("NuGetPackageId", "Microsoft.NETCore.App.Runtime.android-arm64");
+			var otherJar = new TaskItem ("library.jar");
+			otherJar.SetMetadata ("NuGetPackageId", "Example.Library");
+			var task = new ProcessAssemblies {
+				BuildEngine = new MockBuildEngine (Console.Out),
+				InputJavaLibraries = [runtimePackJar, otherJar],
+			};
+
+			Assert.IsTrue (task.Execute ());
+			var output = task.OutputJavaLibraries ?? throw new InvalidOperationException ("OutputJavaLibraries was not set.");
+			Assert.AreEqual (1, output.Length);
+			Assert.AreEqual ("true", output [0].GetMetadata ("_AndroidRuntimePackJavaLibrary"));
+			Assert.AreEqual ("", runtimePackJar.GetMetadata ("_AndroidRuntimePackJavaLibrary"), "The input item should not be modified.");
+		}
 	}
 }

@@ -2212,10 +2212,9 @@ namespace App1
 			};
 			proj.SetRuntime (runtime);
 			proj.SetProperty ("MauiEnablePlatformUsings", "true"); // Avoids MAUI replacing @(Using)
-			// Just use the library in some way, so the C# compiler doesn't drop the assembly reference
 			proj.MainActivity = proj.DefaultMainActivity
 				.Replace ("//${USINGS}", "using Button = Android.Widget.Button;")
-				.Replace ("//${AFTER_ONCREATE}", "Plugin.Maui.Audio.AudioManager.Current.ToString ();");
+				.Replace ("//${AFTER_ONCREATE}", "Plugin.Maui.Audio.AudioManager.Current.CreatePlayer (new System.IO.MemoryStream ());");
 
 			using var b = CreateApkBuilder ();
 			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");

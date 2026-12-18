@@ -93,7 +93,9 @@ namespace Xamarin.Android.Tasks
 						continue;
 					var name = Path.GetFileNameWithoutExtension(item.ItemSpec);
 					if (!javaLibraries.ContainsKey (name)) {
-						javaLibraries [name] = item;
+						var runtimePackJavaLibrary = new TaskItem (item);
+						runtimePackJavaLibrary.SetMetadata ("_AndroidRuntimePackJavaLibrary", "true");
+						javaLibraries [name] = runtimePackJavaLibrary;
 					}
 				}
 				OutputJavaLibraries = javaLibraries.Values.ToArray ();

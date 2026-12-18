@@ -149,11 +149,11 @@ bootstrap roots rather than whole wrapper packages. User Java source
 retention and application/library ProGuard rules remain separate.
 
 The temporary private override `_AndroidEnableTypemapR8Trimming` controls
-retained-key R8 rules. It replaces the old NativeAOT-specific trimming and
-ProGuard switches. Leave it unset for automatic CoreCLR behavior; for
-NativeAOT it defaults to `true` in eligible managed-trimmed R8 builds. Set it
-to `false` to use legacy ACW retention without running the new tasks. The
-switch does not enable R8 or managed trimming in otherwise ineligible builds.
+retained-key R8 rules, not CoreCLR's post-trim Java wrapper pruning. It
+replaces the old NativeAOT-specific trimming and ProGuard switches. Leave it
+unset to use retained keys in eligible managed-trimmed CoreCLR and NativeAOT
+R8 builds. Set it to `false` to use legacy ACW class roots. The switch does
+not enable R8 or managed trimming in otherwise ineligible builds.
 
 NativeAOT object inspection uses `llvm-readobj` and adjacent `llvm-objdump`
 from the resolved Android NDK. NativeAOT already requires this NDK for its
@@ -176,6 +176,15 @@ descriptor types. It retains its non-optimizing defaults. With
 runtime-remapping, rules generated from retained keys keep their classes and
 members while allowing R8 to rename them; NativeAOT uses optimizing defaults
 in this mode.
+CoreCLR D8 and runtime-remapping exclude wrappers whose managed constructors
+and callbacks were trimmed, unless the wrappers have retained keys or are
+needed as base classes. For runtime-remapping builds, user ProGuard rules also
+disable pre-javac wrapper pruning so explicit keep rules can retain wrappers.
+This applies to `ProguardConfiguration` items and `ProguardConfigFiles` known
+before pruning. Rules added later by `AfterGenerateAndroidManifest` can reach
+R8, but cannot restore a wrapper already pruned before Java compilation.
+If the project includes `AndroidJavaSource` files or Java library dependencies,
+the build conservatively keeps all wrappers because those sources may reference them.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 
