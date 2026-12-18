@@ -533,19 +533,22 @@ namespace MonoDroid.Generation
 				gen.GetAllDerivedInterfaces (allIfaces, allIfaceNames);
 
 			foreach (var iface in allIfaces)
-				iface.FixupMethodOverrides (opt);
+				if (iface.IsGeneratable)
+					iface.FixupMethodOverrides (opt);
 
 			foreach (var m in checkDimOverrideTargets) {
 				var property = m.DeclaringType.Properties.FirstOrDefault (p => p.Getter == m || p.Setter == m);
+				var jniSignature = string.IsNullOrEmpty (m.ApiJniSignature) ? m.JniSignature : m.ApiJniSignature;
 				foreach (var bm in allIfaces.SelectMany (iface => iface.GetAllMethods ())) {
-					if (bm.IsStatic || !ParameterList.Equals (bm.Parameters, m.Parameters))
+					if (bm.IsStatic)
 						continue;
 
 					// Availability follows Java overrides, even when there is no managed override link.
-					if (m.IsInterfaceDefaultMethod && bm.JavaName == m.JavaName && m.ApiAvailableSince < bm.ApiAvailableSince)
+					var baseJniSignature = string.IsNullOrEmpty (bm.ApiJniSignature) ? bm.JniSignature : bm.ApiJniSignature;
+					if (m.IsInterfaceDefaultMethod && bm.JavaName == m.JavaName && baseJniSignature == jniSignature && m.ApiAvailableSince < bm.ApiAvailableSince)
 						m.ApiAvailableSince = bm.ApiAvailableSince;
 
-					if (!IsGeneratable || bm.Name != m.Name || m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
+					if (!IsGeneratable || bm.Name != m.Name || !ParameterList.Equals (bm.Parameters, m.Parameters) || m.OverriddenInterfaceMethod != null || (!m.IsInterfaceDefaultMethod && bm.IsAbstract))
 						continue;
 
 					var baseProperty = bm.DeclaringType.Properties.FirstOrDefault (p => p.Getter == bm || p.Setter == bm);
