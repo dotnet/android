@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Text;
 using Microsoft.Testing.Extensions;
-using Microsoft.Testing.Platform.Helpers;
 using Mono.Options;
 using Xamarin.Android.Tools;
 
@@ -578,6 +577,12 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 		mtpArgs.AddRange (["--results-directory", Path.Combine (Environment.CurrentDirectory, "TestResults")]);
 	}
 
+	// Stack the filter arguments from the dotnet test command line. The
+	// dotnet test runner sends its discover/run requests in server mode with
+	// NopFilter, so the adapter applies this filter as a fallback.
+	if (!TryExtractFilterArguments (mtpArgs, out var commandLineTreeFilter, out var commandLineFilterUids))
+		return 1;
+
 	var testApplicationBuilder = await Microsoft.Testing.Platform.Builder.TestApplication.CreateBuilderAsync (mtpArgs.ToArray ());
 
 	var adapter = new AndroidTestAdapter (
@@ -585,7 +590,9 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 		adbTarget,
 		validatedPackage,
 		validatedInstrumentation,
-		verbose);
+		verbose,
+		commandLineTreeFilter,
+		commandLineFilterUids);
 
 	testApplicationBuilder.RegisterTestFramework (
 		_ => new AndroidTestCapabilities (),
@@ -593,15 +600,77 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 
 	testApplicationBuilder.AddTrxReportProvider ();
 
-	// MTP registers the '--filter-uid' option by default, but '--treenode-filter' is
-	// only available after explicitly registering its option provider. Without this,
-	// 'dotnet test -- --treenode-filter ...' fails with exit code 5 (InvalidCommandLine)
-	// instead of reaching the adapter, which translates the filter into an
-	// instrumentation extra for the device.
-	testApplicationBuilder.AddTreeNodeFilterService (adapter);
-
 	using var testApplication = await testApplicationBuilder.BuildAsync ();
 	return await testApplication.RunAsync ();
+}
+
+// Removes the supported filter options from the MTP arguments so their
+// values can be forwarded to the device by the adapter.
+bool TryExtractFilterArguments (List<string> args, out string? treeFilter, out string[]? filterUids)
+{
+	treeFilter = null;
+	filterUids = null;
+	List<string>? uids = null;
+	for (int i = 0; i < args.Count; ) {
+		var arg = args [i];
+		if (arg == "--treenode-filter" || arg.StartsWith ("--treenode-filter=", StringComparison.Ordinal)) {
+			if (treeFilter is not null) {
+				Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
+				return false;
+			}
+			if (arg == "--treenode-filter") {
+				if (i + 1 >= args.Count) {
+					Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
+					return false;
+				}
+				treeFilter = args [i + 1];
+				args.RemoveRange (i, 2);
+			} else {
+				treeFilter = arg.Substring ("--treenode-filter=".Length);
+				if (treeFilter.Length == 0) {
+					Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
+					return false;
+				}
+				args.RemoveAt (i);
+			}
+		} else if (arg == "--filter-uid") {
+			if (uids is not null) {
+				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
+				return false;
+			}
+			int start = i++;
+			while (i < args.Count && !args [i].StartsWith ("-", StringComparison.Ordinal))
+				i++;
+			if (i == start + 1) {
+				Console.Error.WriteLine ("Error: --filter-uid requires at least one value.");
+				return false;
+			}
+			uids = args.GetRange (start + 1, i - start - 1);
+			args.RemoveRange (start, i - start);
+			i = start;
+		} else if (arg.StartsWith ("--filter-uid=", StringComparison.Ordinal)) {
+			if (uids is not null) {
+				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
+				return false;
+			}
+			var value = arg.Substring ("--filter-uid=".Length);
+			if (value.Length == 0) {
+				Console.Error.WriteLine ("Error: --filter-uid requires at least one value.");
+				return false;
+			}
+			uids = [value];
+			args.RemoveAt (i);
+		} else {
+			i++;
+		}
+	}
+
+	if (treeFilter is not null && uids is not null) {
+		Console.Error.WriteLine ("Error: --treenode-filter and --filter-uid cannot be used together.");
+		return false;
+	}
+	filterUids = uids?.ToArray ();
+	return true;
 }
 
 async Task<int> RunAppAsync ()

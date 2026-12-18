@@ -29,7 +29,9 @@ class AndroidTestAdapter(
 	string? adbTarget,
 	string package,
 	string instrumentation,
-	bool verbose) : ITestFramework, IDataProducer
+	bool verbose,
+	string? commandLineTreeFilter = null,
+	string[]? commandLineFilterUids = null) : ITestFramework, IDataProducer
 {
 	public string Uid => "android-test-adapter";
 	public string DisplayName => "Android Instrumentation Test Adapter";
@@ -69,11 +71,18 @@ class AndroidTestAdapter(
 	/// </summary>
 	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
 	{
-		if (filter is NopFilter)
+		if (filter is NopFilter) {
+			// In dotnet test server mode the host request does not carry the
+			// command-line filter, so fall back to the one parsed from mtpArgs.
+			if (commandLineTreeFilter is not null)
+				return (InstrumentationProtocol.ArgFilterTreeB64, EncodeFilterValue (commandLineTreeFilter));
+			if (commandLineFilterUids is { Length: > 0 })
+				return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (commandLineFilterUids));
 			return null;
+		}
 
 		if (filter is TestNodeUidListFilter uidFilter)
-			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (uidFilter.TestNodeUids));
+			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (uidFilter.TestNodeUids.Select (uid => uid.Value)));
 
 #pragma warning disable TPEXP // TreeNodeFilter is experimental in Microsoft.Testing.Platform
 		if (filter is TreeNodeFilter treeNodeFilter)
@@ -89,8 +98,8 @@ class AndroidTestAdapter(
 	// Encodes each uid on its own and joins the results with commas, matching
 	// TestInstrumentation.ParseFilterUids, which splits on commas and decodes
 	// each part exactly once.
-	static string EncodeUids (IEnumerable<TestNodeUid> uids)
-		=> string.Join (",", uids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid.Value))));
+	static string EncodeUids (IEnumerable<string> uids)
+		=> string.Join (",", uids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid))));
 
 	/// <summary>
 	/// Formats the filter argument (if any) as an 'am instrument -e' pair.
