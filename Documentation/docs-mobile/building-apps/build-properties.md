@@ -1294,8 +1294,8 @@ including types in member signatures, are preserved. Public static interface
 fields are also preserved for older precompiled bindings that access inherited
 fields through a child interface; other Java names can change. With `disabled`,
 all Java names are preserved. Both modes use the optimizing Android defaults
-on this path. The opt-in NativeAOT retained-key path still disables renaming
-and uses the non-optimizing defaults.
+on this path. NativeAOT uses retained typemap rules by default. It disables
+renaming and uses the non-optimizing defaults.
 The `runtime-remapping` mode uses a separate retention policy that also
 allows bound Java names to change.
 
