@@ -8,11 +8,13 @@ namespace Xamarin.Android.Benchmarks;
 
 // Passes managed arguments to Java through the handwritten collection and adapter wrappers.
 // String arguments keep the managed -> Java conversion itself allocation-free, so allocations
-// measure the per-call argument plumbing. Each benchmark makes Count calls and reports per call.
+// measure the per-call argument plumbing. Each benchmark makes one call; adds and puts replace
+// existing entries, and the array benchmarks convert a Count-element array per call.
 [MemoryDiagnoser]
 public class CollectionArgumentBenchmarks
 {
 	const int Count = 100;
+	const int Index = 42;
 
 	readonly string [] values = Enumerable.Range (0, Count).Select (i => i.ToString ()).ToArray ();
 	readonly JavaDictionary<string, string> dictionary = new ();
@@ -40,10 +42,8 @@ public class CollectionArgumentBenchmarks
 	[GlobalSetup]
 	public void Setup ()
 	{
-		if (JavaDictionaryIndexerGet () != Count || JavaDictionaryContainsKey () != Count ||
-				JavaSetContains () != Count || JavaCollectionContains () != Count ||
-				SparseArrayGetWithDefault () != Count || ArrayAdapterGetItem () != Count ||
-				ArrayAdapterGetPosition () != (Count - 1) * Count / 2)
+		if (!JavaDictionaryIndexerGet () || !JavaDictionaryContainsKey () || !JavaSetContains () || !JavaCollectionContains () ||
+				!SparseArrayGetWithDefault () || !ArrayAdapterGetItem () || ArrayAdapterGetPosition () != Index)
 			throw new InvalidOperationException ("Unexpected collection result.");
 		JavaDictionaryIndexerSet ();
 		JavaSetAdd ();
@@ -75,104 +75,44 @@ public class CollectionArgumentBenchmarks
 	}
 
 	// containsKey () + get ()
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaDictionaryIndexerGet ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (dictionary [values [i]] != null)
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool JavaDictionaryIndexerGet () => dictionary [values [Index]] != null;
 
 	// put ()
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaDictionaryIndexerSet ()
-	{
-		for (int i = 0; i < Count; i++)
-			dictionary [values [i]] = values [i];
-	}
+	[Benchmark]
+	public void JavaDictionaryIndexerSet () => dictionary [values [Index]] = values [Index];
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaDictionaryContainsKey ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (dictionary.ContainsKey (values [i]))
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool JavaDictionaryContainsKey () => dictionary.ContainsKey (values [Index]);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void JavaSetAdd ()
-	{
-		for (int i = 0; i < Count; i++)
-			set.Add (values [i]);
-	}
+	[Benchmark]
+	public void JavaSetAdd () => set.Add (values [Index]);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaSetContains ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (set.Contains (values [i]))
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool JavaSetContains () => set.Contains (values [Index]);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int JavaCollectionContains ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (collection.Contains (values [i]))
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool JavaCollectionContains () => collection.Contains (values [Index]);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public void SparseArrayPut ()
-	{
-		for (int i = 0; i < Count; i++)
-			sparseArray.Put (i, values [i]);
-	}
+	[Benchmark]
+	public void SparseArrayPut () => sparseArray.Put (Index, values [Index]);
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int SparseArrayGetWithDefault ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (sparseArray.Get (i, "missing") != "missing")
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool SparseArrayGetWithDefault () => sparseArray.Get (Index, "missing") != "missing";
 
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int ArrayAdapterGetItem ()
-	{
-		int found = 0;
-		for (int i = 0; i < Count; i++)
-			if (arrayAdapter.GetItem (i) != null)
-				found++;
-		return found;
-	}
+	[Benchmark]
+	public bool ArrayAdapterGetItem () => arrayAdapter.GetItem (Index) != null;
 
 	// getPosition () is a linear indexOf () on the Java side.
-	[Benchmark (OperationsPerInvoke = Count)]
-	public int ArrayAdapterGetPosition ()
-	{
-		int sum = 0;
-		for (int i = 0; i < Count; i++)
-			sum += arrayAdapter.GetPosition (values [i]);
-		return sum;
-	}
+	[Benchmark]
+	public int ArrayAdapterGetPosition () => arrayAdapter.GetPosition (values [Index]);
 
-	// string[] -> existing java.lang.String[], per element.
-	[Benchmark (OperationsPerInvoke = Count)]
+	// string[Count] -> existing java.lang.String[Count].
+	[Benchmark]
 	public void JNIEnvCopyObjectArray () => JNIEnv.CopyObjectArray (values, objectArray);
 
-	// string[] -> new java.lang.String[], per element; includes the array class lookup and allocation.
-	[Benchmark (OperationsPerInvoke = Count)]
+	// string[Count] -> new java.lang.String[Count]; includes the array class lookup and allocation.
+	[Benchmark]
 	public void JNIEnvNewObjectArray ()
 	{
 		var lref = JNIEnv.NewObjectArray (values);

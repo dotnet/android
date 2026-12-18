@@ -1,5 +1,6 @@
 using Android.Runtime;
 using BenchmarkDotNet.Attributes;
+using Xamarin.Android.Benchmarks.Diagnosers;
 
 namespace Xamarin.Android.Benchmarks;
 
@@ -45,6 +46,7 @@ public class PeerLookupBenchmarks
 	[IterationSetup (Target = nameof (GetObjectUncached))]
 	public void SetupUncachedPeer ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		uncachedIndex = 0;
 		for (int i = 0; i < uncachedReferences.Length; i++)
 			uncachedReferences [i] = CreateGlobalString ();
@@ -53,6 +55,7 @@ public class PeerLookupBenchmarks
 	[IterationCleanup (Target = nameof (GetObjectUncached))]
 	public void CleanupUncachedPeer ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		for (int i = 0; i < uncachedReferences.Length; i++) {
 			uncachedPeers [i]?.Dispose ();
 			uncachedPeers [i] = null;
@@ -80,6 +83,7 @@ public class PeerLookupBenchmarks
 	[IterationSetup (Target = nameof (GetObjectCachedWithNewGlobalReference))]
 	public void SetupNewGlobalReference ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		newGlobalReferenceIndex = 0;
 		for (int i = 0; i < newGlobalReferences.Length; i++)
 			newGlobalReferences [i] = JNIEnv.NewGlobalRef (cachedObjectReference);
@@ -88,6 +92,7 @@ public class PeerLookupBenchmarks
 	[IterationCleanup (Target = nameof (GetObjectCachedWithNewGlobalReference))]
 	public void CleanupNewGlobalReference ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		for (int i = 0; i < newGlobalReferences.Length; i++)
 			DeleteGlobalReference (ref newGlobalReferences [i]);
 	}

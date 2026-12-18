@@ -8,6 +8,7 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains.InProcess.NoEmit;
+using Xamarin.Android.Benchmarks.Diagnosers;
 
 namespace Xamarin.Android.Benchmarks;
 
@@ -22,6 +23,8 @@ public class BenchmarkInstrumentation : Instrumentation
 	public override void OnCreate (Bundle? arguments)
 	{
 		base.OnCreate (arguments);
+		// Install before any benchmark runs. Runtime threads may already allocate; see native/jni/malloc-hooks.c.
+		Console.WriteLine ($"Native allocation hooks enabled: {NativeAllocationHooks.IsEnabled}");
 		Filter = GetFilter (arguments);
 		Start ();
 	}
@@ -40,6 +43,7 @@ public class BenchmarkInstrumentation : Instrumentation
 					.WithId ("Android"))
 				.AddLogger (ConsoleLogger.Default)
 				.AddColumnProvider (DefaultColumnProviders.Instance)
+				.AddDiagnoser (AndroidMemoryDiagnoser.Default)
 				.AddExporter (CsvExporter.Default, MarkdownExporter.GitHub)
 				.WithArtifactsPath (artifactsPath)
 				.WithOptions (ConfigOptions.DisableOptimizationsValidator);

@@ -1,6 +1,7 @@
 using Android.Runtime;
 using BenchmarkDotNet.Attributes;
 using Java.Interop;
+using Xamarin.Android.Benchmarks.Diagnosers;
 
 namespace Xamarin.Android.Benchmarks;
 
@@ -47,7 +48,11 @@ public class UriParseAllocationBenchmarks
 	public void SetupBoundParse () => boundIndex = 0;
 
 	[IterationCleanup (Target = nameof (BoundParse))]
-	public void CleanupBoundParse () => DisposeAll (boundResults);
+	public void CleanupBoundParse ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (boundResults);
+	}
 
 	[Benchmark]
 	public global::Android.Net.Uri? BoundParse ()
@@ -82,6 +87,7 @@ public class UriParseAllocationBenchmarks
 	[IterationSetup (Target = nameof (ActivateParsedUri))]
 	public void SetupActivation ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		activationIndex = 0;
 		for (int i = 0; i < parsedReferences.Length; i++) {
 			// SAFETY: Setup owns uriString as a global reference until Cleanup.
@@ -97,6 +103,7 @@ public class UriParseAllocationBenchmarks
 	[IterationCleanup (Target = nameof (ActivateParsedUri))]
 	public void CleanupActivation ()
 	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
 		DisposeAll (activatedResults);
 		for (int i = 0; i < parsedReferences.Length; i++)
 			DeleteGlobalReference (ref parsedReferences [i]);

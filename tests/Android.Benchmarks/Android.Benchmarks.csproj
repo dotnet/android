@@ -13,10 +13,32 @@
     <RootNamespace>Xamarin.Android.Benchmarks</RootNamespace>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <IsPackable>false</IsPackable>
+    <!-- AndroidMemoryDiagnoser counts JNI reference events from the Microsoft.Android.Runtime event source. -->
+    <EventSourceSupport>true</EventSourceSupport>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Listed explicitly because ndk-build creates them after the default **/*.so glob is evaluated. -->
+    <AndroidNativeLibrary Remove="native\**" />
+    <AndroidNativeLibrary Include="native\libs\arm64-v8a\libbenchmark-malloc-hooks.so" />
+    <AndroidNativeLibrary Include="native\libs\x86_64\libbenchmark-malloc-hooks.so" />
+  </ItemGroup>
+
+  <Target Name="BuildNativeLibs"
+      BeforeTargets="CoreBuild"
+      DependsOnTargets="AndroidPrepareForBuild"
+      Inputs="native\jni\malloc-hooks.c;native\jni\Android.mk;native\jni\Application.mk"
+      Outputs="@(AndroidNativeLibrary)">
+    <PropertyGroup>
+      <_BenchmarkNdkBuild Condition=" '$(OS)' != 'Windows_NT' ">$(_AndroidNdkDirectory)ndk-build</_BenchmarkNdkBuild>
+      <_BenchmarkNdkBuild Condition=" '$(OS)' == 'Windows_NT' ">$(_AndroidNdkDirectory)ndk-build.cmd</_BenchmarkNdkBuild>
+    </PropertyGroup>
+    <Error Text="Could not locate the Android NDK; set %24(AndroidNdkDirectory)." Condition=" '$(_AndroidNdkDirectory)' == '' Or !Exists ('$(_BenchmarkNdkBuild)') " />
+    <Exec Command="&quot;$(_BenchmarkNdkBuild)&quot;" WorkingDirectory="$(MSBuildThisFileDirectory)native" />
+  </Target>
 
 </Project>

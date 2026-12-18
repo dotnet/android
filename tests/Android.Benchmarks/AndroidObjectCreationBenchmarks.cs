@@ -2,6 +2,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using BenchmarkDotNet.Attributes;
+using Xamarin.Android.Benchmarks.Diagnosers;
 
 namespace Xamarin.Android.Benchmarks;
 
@@ -56,7 +57,11 @@ public class AndroidObjectCreationBenchmarks
 	public void SetupAppendedUris () => appendedUriIndex = 0;
 
 	[IterationCleanup (Target = nameof (WithAppendedPathTwoArguments))]
-	public void CleanupAppendedUris () => DisposeAll (appendedUris);
+	public void CleanupAppendedUris ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (appendedUris);
+	}
 
 	[Benchmark]
 	public global::Android.Net.Uri? WithAppendedPathTwoArguments ()
@@ -68,7 +73,11 @@ public class AndroidObjectCreationBenchmarks
 	public void SetupChooserIntents () => chooserIntentIndex = 0;
 
 	[IterationCleanup (Target = nameof (CreateChooserTwoArguments))]
-	public void CleanupChooserIntents () => DisposeAll (chooserIntents);
+	public void CleanupChooserIntents ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (chooserIntents);
+	}
 
 	[Benchmark]
 	public Intent? CreateChooserTwoArguments ()
@@ -80,7 +89,11 @@ public class AndroidObjectCreationBenchmarks
 	public void SetupApplicationInfos () => applicationInfoIndex = 0;
 
 	[IterationCleanup (Target = nameof (GetApplicationInfoTwoArguments))]
-	public void CleanupApplicationInfos () => DisposeAll (applicationInfos);
+	public void CleanupApplicationInfos ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (applicationInfos);
+	}
 
 	[Benchmark]
 	public ApplicationInfo? GetApplicationInfoTwoArguments ()
@@ -93,7 +106,11 @@ public class AndroidObjectCreationBenchmarks
 	public void SetupThreeArgumentBitmaps () => threeArgumentBitmapIndex = 0;
 
 	[IterationCleanup (Target = nameof (CreateBitmapThreeArguments))]
-	public void CleanupThreeArgumentBitmaps () => DisposeAll (threeArgumentBitmaps);
+	public void CleanupThreeArgumentBitmaps ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (threeArgumentBitmaps);
+	}
 
 	[Benchmark]
 	public Bitmap? CreateBitmapThreeArguments ()
@@ -105,7 +122,11 @@ public class AndroidObjectCreationBenchmarks
 	public void SetupFourArgumentBitmaps () => fourArgumentBitmapIndex = 0;
 
 	[IterationCleanup (Target = nameof (CreateBitmapFourArguments))]
-	public void CleanupFourArgumentBitmaps () => DisposeAll (fourArgumentBitmaps);
+	public void CleanupFourArgumentBitmaps ()
+	{
+		using var _ = AndroidMemoryDiagnoser.ExcludeFromCounts ();
+		DisposeAll (fourArgumentBitmaps);
+	}
 
 	[Benchmark]
 	public Bitmap? CreateBitmapFourArguments ()
