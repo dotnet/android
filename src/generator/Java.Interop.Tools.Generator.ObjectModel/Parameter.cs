@@ -44,6 +44,7 @@ namespace MonoDroid.Generation {
 		// A Kotlin value class projected as a struct, either unboxed (`Foo`) or boxed (`Foo?`).
 		public bool IsKotlinInlineClass => sym is KotlinInlineClassBoxedSymbol || !string.IsNullOrEmpty (KotlinInlineClassJniType);
 		public string JniTypeOverride { get; set; }
+		internal bool IsParamArray { get; set; }
 
 		// Kotlin function type from class-parse, e.g. `(kotlin/Int) -> kotlin/Unit`; see KotlinFunctionOverload.
 		public string KotlinFunctionType { get; set; }
@@ -52,6 +53,7 @@ namespace MonoDroid.Generation {
 		{
 			return new Parameter (name, type, managed_type, is_enumified, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
+				IsParamArray = IsParamArray,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
 				KotlinInlineClassNullable = KotlinInlineClassNullable,
 				KotlinFunctionType = KotlinFunctionType,

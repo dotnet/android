@@ -31,6 +31,18 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			var project = new XamarinAndroidBindingProject {
+				Sources = {
+					new BuildItem.Source ("Usage.cs") {
+						TextContent = () => """
+							using Com.Example;
+
+							static class Usage
+							{
+								static int ReadCount (Values.Child child, int index) => child.CountOrNull (index);
+							}
+							""",
+					},
+				},
 				OtherBuildItems = {
 					new AndroidItem.AndroidJavaSource ("Values.java") {
 						Encoding = Encoding.ASCII,
@@ -45,6 +57,12 @@ namespace Xamarin.Android.Build.Tests
 								@Deprecated public static class OldValue { }
 								public static final class FindOrNull {
 									public Optional<String> find() { return Optional.of("name"); }
+								}
+								public static class Parent {
+									public int countOrNull(int index) { return index; }
+								}
+								public static class Child extends Parent {
+									public OptionalInt count(long index) { return OptionalInt.empty(); }
 								}
 								public Optional<String> name() { return Optional.of("name"); }
 								public Optional<Values> peer() { return Optional.of(this); }

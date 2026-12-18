@@ -253,13 +253,13 @@ namespace MonoDroid.Generation
 			base.ResetValidation ();
 		}
 
-		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
+		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt, (int Min, int Max)? argumentCounts)
 		{
-			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes))
+			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes, argumentCounts))
 				return true;
 
 			foreach (var baseIface in GetEmittedBaseInterfaces (opt)) {
-				if (baseIface.HasEmittedMember (memberName, paramTypes, opt, includePrivate: false))
+				if (baseIface.HasEmittedMember (memberName, paramTypes, opt, includePrivate: false, argumentCounts))
 					return true;
 			}
 
@@ -307,10 +307,11 @@ namespace MonoDroid.Generation
 						continue;
 				}
 				var paramTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
-				accessible.AddMethod (m.AdjustedName, paramTypes);
+				var isVariadic = m.Parameters.IsVariadic;
+				accessible.AddMethod (m.AdjustedName, paramTypes, isVariadic);
 				if (isDimOrStatic) {
 					if (MethodEmitsStringOverload (m))
-						accessible.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
+						accessible.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true), isVariadic);
 					if (m.Asyncify)
 						accessible.AddMethod (m.AdjustedName + "Async", paramTypes);
 				}
@@ -319,7 +320,7 @@ namespace MonoDroid.Generation
 				if (m.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
 					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (m.IsStatic && generator.SourceWriters.JavaOptionalMethodWrapper.ShouldGenerate (m, this, opt))
-					accessible.AddMethod (m.AdjustedName + "OrNull", paramTypes);
+					accessible.AddMethod (m.AdjustedName + "OrNull", paramTypes, isVariadic);
 			}
 		}
 

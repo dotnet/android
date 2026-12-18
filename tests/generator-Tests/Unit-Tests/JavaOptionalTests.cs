@@ -181,23 +181,36 @@ namespace generatortests
 				<api>{Dependencies}
 				<package name='example'>
 					<class name='Parent' extends='java.lang.Object' visibility='public'>
-						<method name='countOrNull' return='int' visibility='public' />
+						<method name='countOrNull' return='int' visibility='public'>
+							<parameter name='index' type='int' />
+						</method>
+						<method name='findOrNull' return='int' visibility='public'>
+							<parameter name='indices' type='int...' />
+						</method>
 					</class>
 					<class name='Child' extends='example.Parent' visibility='public'>
 						<method name='count' return='java.util.OptionalInt' visibility='public' />
 						<method name='count' return='java.util.OptionalInt' visibility='public'>
+							<parameter name='index' type='long' />
+						</method>
+						<method name='count' return='java.util.OptionalInt' visibility='public'>
 							<parameter name='index' type='int' />
 						</method>
+						<method name='find' return='java.util.OptionalInt' visibility='public' />
 					</class>
 				</package></api>
 				""").Output;
 
-			Assert.DoesNotContain ("int? CountOrNull ()", output);
-			Assert.Contains ("int? CountOrNull (int index)", output);
+			Assert.DoesNotContain ("int? CountOrNull (long index)", output);
+			Assert.DoesNotContain ("int? CountOrNull (int index)", output);
+			Assert.DoesNotContain ("int? FindOrNull ()", output);
+			Assert.Contains ("int? CountOrNull ()", output);
 		}
 
 		[TestMethod]
-		public void DoesNotEmitExtensionContainerOverExistingType ()
+		[DataRow ("<class name='ISourceExtensions' extends='java.lang.Object' visibility='public' />", "partial class ISourceExtensions")]
+		[DataRow ("<interface name='IISourceExtensions' visibility='public'><method name='create' return='int' visibility='public' static='true' /></interface>", "abstract class ISourceExtensions")]
+		public void DoesNotEmitExtensionContainerOverExistingType (string otherType, string declaration)
 		{
 			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
 				<api>{Dependencies}
@@ -205,11 +218,11 @@ namespace generatortests
 					<interface name='Source' visibility='public'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
 					</interface>
-					<class name='ISourceExtensions' extends='java.lang.Object' visibility='public' />
+					{otherType}
 				</package></api>
 				""").Output;
 
-			Assert.Contains ("partial class ISourceExtensions : Java.Lang.Object", output);
+			Assert.Contains (declaration + " : Java.Lang.Object", output);
 			Assert.DoesNotContain ("static partial class ISourceExtensions", output);
 		}
 

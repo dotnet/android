@@ -104,14 +104,8 @@ namespace generator.SourceWriters
 
 		void AddAlternativesClass (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
-			if (iface.NoAlternatives)
-				return;
-
-			var staticMethods = iface.Methods.Where (m => m.IsStatic);
-
-			if (iface.Fields.Any () || staticMethods.Any ()) {
+			if (InterfaceMemberAlternativeClass.ShouldGenerate (iface))
 				pre_sibling_types.Add (new InterfaceMemberAlternativeClass (iface, opt, context));
-			}
 		}
 
 		void AddInterfaceEventHandler (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context)

@@ -183,9 +183,10 @@ require at least Android API 24 and keep any higher API-level requirement,
 removal, or deprecation of the original method. Public interfaces get
 extension methods for instance methods. If the element type is not publicly
 accessible, the wrapper returns `Java.Lang.Object?`. Properties are unchanged.
-An override uses the inherited wrapper. A wrapper is not added if it would
-hide an existing member or require an extension class whose name is already
-in use.
+An override uses the inherited wrapper. A wrapper is not added if it could
+redirect a call to an inherited method with the same name and an overlapping
+argument count, hide another existing member, or require an extension class
+whose name is already in use.
 
 For `name()` above, the generated method with nullable reference types enabled
 is:

@@ -13,6 +13,9 @@ namespace generator.SourceWriters
 	{
 		readonly List<TypeWriter> sibling_classes = new List<TypeWriter> ();
 
+		internal static bool ShouldGenerate (InterfaceGen iface) =>
+			!iface.NoAlternatives && (iface.Fields.Count > 0 || iface.Methods.Any (m => m.IsStatic));
+
 		// Historically .NET has not allowed interface implemented fields or constants, so we
 		// initially worked around that by moving them to an abstract class, generally
 		// IMyInterface -> MyInterfaceConsts

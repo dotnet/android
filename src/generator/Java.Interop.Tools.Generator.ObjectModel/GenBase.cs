@@ -1307,39 +1307,43 @@ namespace MonoDroid.Generation
 
 		private protected sealed class EmittedMemberTable
 		{
-			readonly Dictionary<string, List<string []>> entries = new Dictionary<string, List<string []>> (StringComparer.Ordinal);
+			readonly Dictionary<string, List<(string [] Types, bool IsVariadic)>> entries = new (StringComparer.Ordinal);
 
 			public void AddNonMethod (string name)
 			{
 				if (string.IsNullOrEmpty (name))
 					return;
 				if (!entries.TryGetValue (name, out var list)) {
-					list = new List<string []> (1);
+					list = new (1);
 					entries [name] = list;
 				}
-				if (!list.Contains (null))
-					list.Add (null);
+				if (!list.Contains ((null, false)))
+					list.Add ((null, false));
 			}
 
-			public void AddMethod (string name, string [] paramTypes)
+			public void AddMethod (string name, string [] paramTypes, bool isVariadic = false)
 			{
 				if (string.IsNullOrEmpty (name))
 					return;
 				if (!entries.TryGetValue (name, out var list)) {
-					list = new List<string []> (1);
+					list = new (1);
 					entries [name] = list;
 				}
-				list.Add (paramTypes);
+				list.Add ((paramTypes, isVariadic));
 			}
 
-			public bool Matches (string name, string [] paramTypes)
+			public bool Matches (string name, string [] paramTypes, (int Min, int Max)? argumentCounts = null)
 			{
 				if (!entries.TryGetValue (name, out var list))
 					return false;
-				if (paramTypes == null)
+				if (paramTypes == null && argumentCounts == null)
 					return true;
-				foreach (var entry in list) {
-					if (entry == null || ParameterTypesMatch (entry, paramTypes))
+				foreach (var (types, isVariadic) in list) {
+					if (types == null)
+						return true;
+					if (argumentCounts is { } counts
+						? counts.Max >= types.Length - (isVariadic ? 1 : 0) && (isVariadic || counts.Min <= types.Length)
+						: ParameterTypesMatch (types, paramTypes))
 						return true;
 				}
 				return false;
@@ -1372,11 +1376,18 @@ namespace MonoDroid.Generation
 		internal bool RequiresNewForMethod (string memberName, string [] paramTypes, CodeGenerationOptions opt) =>
 			!string.IsNullOrEmpty (memberName) && HidesInheritedMember (memberName, paramTypes, opt);
 
-		private protected abstract bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt);
+		internal bool HasOverlappingInheritedMember (string name, ParameterList parameters, CodeGenerationOptions opt)
+		{
+			var count = parameters.Count;
+			var counts = parameters.IsVariadic ? (count - 1, int.MaxValue) : (count, count);
+			return HidesInheritedMember (name, null, opt, counts);
+		}
+
+		private protected abstract bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt, (int Min, int Max)? argumentCounts = null);
 
 		private protected abstract void PopulateEmittedMembers (EmittedMemberTable accessible, EmittedMemberTable privateOnly, CodeGenerationOptions opt);
 
-		internal bool HasEmittedMember (string name, string [] paramTypes, CodeGenerationOptions opt, bool includePrivate)
+		internal bool HasEmittedMember (string name, string [] paramTypes, CodeGenerationOptions opt, bool includePrivate, (int Min, int Max)? argumentCounts = null)
 		{
 			bool supportDim = opt?.SupportDefaultInterfaceMethods ?? false;
 			bool supportConsts = opt?.SupportInterfaceConstants ?? false;
@@ -1386,8 +1397,8 @@ namespace MonoDroid.Generation
 				PopulateEmittedMembers (accessible, privateOnly, opt);
 				emitted_members_cache = (true, supportDim, supportConsts, accessible, privateOnly);
 			}
-			return emitted_members_cache.accessible.Matches (name, paramTypes) ||
-				(includePrivate && emitted_members_cache.privateOnly.Matches (name, paramTypes));
+			return emitted_members_cache.accessible.Matches (name, paramTypes, argumentCounts) ||
+				(includePrivate && emitted_members_cache.privateOnly.Matches (name, paramTypes, argumentCounts));
 		}
 
 		internal bool MethodEmitsStringOverload (Method m, bool isAbstractDecl = false)

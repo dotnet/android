@@ -26,7 +26,7 @@ namespace generator.SourceWriters
 			!HasGeneratedAbstractInterfaceMember (type, method.AdjustedName + "OrNull") &&
 			!HasKotlinCompanionMember (type, method.AdjustedName + "OrNull", opt) &&
 			!HasNestedInterfaceGeneratedType (type, method.AdjustedName + "OrNull", opt) &&
-			!type.RequiresNewForMethod (method.AdjustedName + "OrNull", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false), opt) &&
+			!type.HasOverlappingInheritedMember (method.AdjustedName + "OrNull", method.Parameters, opt) &&
 			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
 
 		static bool IsOptionalType (string? javaName) =>
@@ -107,10 +107,14 @@ namespace generator.SourceWriters
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null)
 		{
 			var name = InterfaceExtensionsClass.GetName (iface, declaringTypeName);
-			var fullName = string.IsNullOrEmpty (iface.Namespace) ? name : $"{iface.Namespace}.{name}";
+			var prefix = string.IsNullOrEmpty (iface.Namespace) ? "" : iface.Namespace + ".";
+			var companionInterface = prefix + "I" + name;
 			return JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
 				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, name)) &&
-				!opt.SymbolTable.ContainsManagedType (fullName);
+				!opt.SymbolTable.ContainsManagedType (prefix + name) &&
+				// The legacy companion drops the leading 'I' from the interface's managed name.
+				!(opt.SymbolTable.Lookup (companionInterface) is InterfaceGen { HasManagedName: false, IsGeneratable: true } companion &&
+					companion.FullName == companionInterface && InterfaceMemberAlternativeClass.ShouldGenerate (companion));
 		}
 
 		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool isShadow = false, string? callTarget = null)
