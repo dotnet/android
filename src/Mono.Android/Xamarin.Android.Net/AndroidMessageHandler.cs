@@ -1062,14 +1062,18 @@ namespace Xamarin.Android.Net
 				return;
 
 			Stream? stream = null;
+			Stream? output = null;
 			bool uploadCompleted = false;
 			try {
 				try {
 					stream = await request.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-					var output = httpConnection.OutputStream ?? throw new InvalidOperationException ("The HTTP connection has no output stream.");
+					output = httpConnection.OutputStream ?? throw new InvalidOperationException ("The HTTP connection has no output stream.");
 					await stream.CopyToAsync (new BoundedWriteStream (output), 4096, cancellationToken).ConfigureAwait (false);
 					uploadCompleted = true;
 				} finally {
+					// The connection owns the Java stream; release only the invoker's cached buffer.
+					(output as OutputStreamInvoker)?.ReleaseCachedBuffer ();
+
 					//
 					// Rewind the stream to beginning in case the HttpContent implementation
 					// will be accessed again (e.g. after redirect or retry) and it keeps its stream
