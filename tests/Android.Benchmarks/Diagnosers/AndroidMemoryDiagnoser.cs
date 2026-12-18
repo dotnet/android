@@ -91,12 +91,20 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 				break;
 			case HostSignal.AfterActualRun:
 				var counted = StopCounting ();
-				CollectAll ();
 				var descriptor = parameters.BenchmarkCase.Descriptor;
 				bool hasIterationCallbacks = descriptor.IterationSetupMethod != null || descriptor.IterationCleanupMethod != null;
 				results = new Results (counted, TakeLiveSnapshot (), before, CountsExcludeCallbacks: !hasIterationCallbacks || exclusions > 0);
 				if (!results.CountsExcludeCallbacks)
 					uncountedBenchmarks.Add (parameters.BenchmarkCase.DisplayInfo);
+				break;
+			case HostSignal.AfterAll:
+				// AfterActualRun isn't sent when the workload throws; don't leave
+				// the instrumentation enabled for the following in-process runs.
+				if (counting) {
+					excluding = false;
+					jniReferences.Paused = false;
+					StopCounting ();
+				}
 				break;
 		}
 	}
@@ -193,11 +201,13 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 			return;
 		// Reading the counters doesn't reset them, unlike restarting ART's
 		// allocation counting, so subtract the excluded span at the end.
+		// Read the runtime stat first: it allocates Java strings.
+		long approximateJavaAllocBytes = GetArtBytesAllocated () - exclusionArtBytesAllocated;
 #pragma warning disable CS0618 // See StartCounting.
 		excludedJavaAllocCount += unchecked ((uint) Debug.GlobalAllocCount - exclusionJavaAllocCount);
 		uint javaAllocBytes = unchecked ((uint) Debug.GlobalAllocSize - exclusionJavaAllocBytes);
 #pragma warning restore CS0618
-		excludedJavaAllocBytes += UnwrapCounter (javaAllocBytes, GetArtBytesAllocated () - exclusionArtBytesAllocated);
+		excludedJavaAllocBytes += UnwrapCounter (javaAllocBytes, approximateJavaAllocBytes);
 		if (NativeAllocationHooks.IsEnabled)
 			NativeAllocationHooks.TrackCurrentThread ();
 		jniReferences.Paused = false;
@@ -210,13 +220,17 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		var native = NativeAllocationHooks.IsEnabled ? NativeAllocationHooks.Read () : default;
 		if (NativeAllocationHooks.IsEnabled)
 			NativeAllocationHooks.StopTrackingThread ();
-		jniReferences.Stop ();
 #pragma warning disable CS0618 // See StartCounting.
 		Debug.StopAllocCounting ();
 		uint javaAllocCount = unchecked ((uint) Debug.GlobalAllocCount);
 		uint javaAllocBytes = unchecked ((uint) Debug.GlobalAllocSize);
 #pragma warning restore CS0618
 		long approximateJavaAllocBytes = GetArtBytesAllocated () - artBytesAllocatedStart;
+		// Peers the workload abandoned are deleted when collected, which for the
+		// last iterations only happens now.
+		jniReferences.CollectionsOnly = true;
+		CollectAll ();
+		jniReferences.Stop ();
 
 		return new Counted (
 			JavaAllocCount: javaAllocCount - excludedJavaAllocCount,
@@ -290,7 +304,7 @@ public sealed class AndroidMemoryDiagnoser : IDiagnoser
 		public static readonly IMetricDescriptor JavaAllocatedBytes = Size ("JavaAllocatedBytes", "Java alloc/op", "Java heap bytes allocated per operation (Debug.StartAllocCounting)", 1);
 		public static readonly IMetricDescriptor JavaRetainedBytes = Size ("JavaRetainedBytes", "Java retained/op", "Java heap growth per operation after full managed and Java collections", 2);
 		public static readonly IMetricDescriptor GlobalReferencesCreated = Count ("GrefsCreated", "Grefs created/op", "JNI global references created per operation, excluding GC bridge conversions", 3);
-		public static readonly IMetricDescriptor GlobalReferencesDeleted = Count ("GrefsDeleted", "Grefs deleted/op", "JNI global references deleted per operation, excluding GC bridge conversions", 4);
+		public static readonly IMetricDescriptor GlobalReferencesDeleted = Count ("GrefsDeleted", "Grefs deleted/op", "JNI global references deleted per operation, including peers the GC collected and excluding other GC bridge conversions", 4);
 		public static readonly IMetricDescriptor GlobalReferencesRetained = Count ("GrefsRetained", "Grefs retained/op", "Growth in live JNI global references per operation after full managed and Java collections", 5);
 		public static readonly IMetricDescriptor WeakGlobalReferencesCreated = Count ("WeakGrefsCreated", "Weak grefs created/op", "JNI weak global references created per operation, excluding GC bridge conversions", 6);
 		public static readonly IMetricDescriptor WeakGlobalReferencesDeleted = Count ("WeakGrefsDeleted", "Weak grefs deleted/op", "JNI weak global references deleted per operation, excluding GC bridge conversions", 7);

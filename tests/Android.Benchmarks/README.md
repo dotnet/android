@@ -46,7 +46,7 @@ for every benchmark are hidden.
 | Column | Source |
 |---|---|
 | `Java allocs/op`, `Java alloc/op` | ART allocation counting (`Debug.StartAllocCounting ()`) |
-| `Grefs created/op`, `Grefs deleted/op`, `Weak grefs created/op`, `Weak grefs deleted/op` | `Microsoft.Android.Runtime` JNI reference events, excluding GC bridge conversions |
+| `Grefs created/op`, `Grefs deleted/op`, `Weak grefs created/op`, `Weak grefs deleted/op` | `Microsoft.Android.Runtime` JNI reference events, excluding GC bridge conversions; a peer the GC collected counts as a deleted gref |
 | `Native allocs/op`, `Native alloc/op`, `Native frees/op` | malloc-family calls on the benchmark thread, counted by bionic malloc hooks |
 | `Java retained/op`, `Grefs retained/op`, `Weak grefs retained/op`, `Native retained/op` | Growth of the Java heap, live JNI references, and `mallinfo` bytes, each measured after full managed and Java collections |
 | `Bridge peers retained/op` | Net change in registered managed Java peers (`ValueManager.GetSurfacedPeers ()`), measured after the same collections |

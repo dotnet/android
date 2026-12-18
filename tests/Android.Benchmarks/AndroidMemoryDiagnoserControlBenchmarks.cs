@@ -51,6 +51,11 @@ public class AndroidMemoryDiagnoserControlBenchmarks
 		using var peer = new Java.Util.ArrayList ();
 	}
 
+	// The GC collects the peer; its gref is counted as deleted then, which
+	// happens between iterations or after the run.
+	[Benchmark]
+	public void AbandonedJavaObject () => GC.KeepAlive (new Java.Util.ArrayList ());
+
 	[Benchmark]
 	public void RetainedJavaObject () => retainedPeers.Add (new Java.Util.ArrayList ());
 

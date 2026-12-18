@@ -14,6 +14,7 @@ sealed class JniReferenceListener : EventListener
 	const int GlobalReferenceDeletedEventId = 12;
 	const int WeakGlobalReferenceCreatedEventId = 13;
 	const int WeakGlobalReferenceDeletedEventId = 14;
+	const int WeakGlobalReferenceCollectedEventId = 20;
 	const int BridgeOperationPayloadIndex = 7;
 
 	EventSource? runtimeSource;
@@ -22,6 +23,7 @@ sealed class JniReferenceListener : EventListener
 	long weakCreated;
 	long weakDeleted;
 	volatile bool paused;
+	volatile bool collectionsOnly;
 
 	public bool IsAvailable => runtimeSource != null;
 
@@ -36,6 +38,13 @@ sealed class JniReferenceListener : EventListener
 		set => paused = value;
 	}
 
+	// Counts only peers the GC collected; set for the diagnoser's final
+	// collection, which collects peers the last iterations abandoned.
+	public bool CollectionsOnly {
+		get => collectionsOnly;
+		set => collectionsOnly = value;
+	}
+
 	public void Start ()
 	{
 		Interlocked.Exchange (ref globalCreated, 0);
@@ -43,6 +52,7 @@ sealed class JniReferenceListener : EventListener
 		Interlocked.Exchange (ref weakCreated, 0);
 		Interlocked.Exchange (ref weakDeleted, 0);
 		paused = false;
+		collectionsOnly = false;
 		if (runtimeSource != null)
 			EnableEvents (runtimeSource, EventLevel.Verbose, GlobalReferenceKeyword);
 	}
@@ -64,8 +74,18 @@ sealed class JniReferenceListener : EventListener
 		if (paused)
 			return;
 
-		// GC bridge conversions between global and weak-global references are
-		// collector bookkeeping, not work done by the benchmark.
+		// The bridge converts the gref of a peer the GC collected to a weak
+		// reference, which then turns out to be cleared. Count that as the
+		// deletion of the peer's gref, so created - deleted matches retained.
+		if (eventData.EventId == WeakGlobalReferenceCollectedEventId) {
+			Interlocked.Increment (ref globalDeleted);
+			return;
+		}
+		if (collectionsOnly)
+			return;
+
+		// Other GC bridge conversions between global and weak-global references
+		// are collector bookkeeping, not work done by the benchmark.
 		if (eventData.Payload is { Count: > BridgeOperationPayloadIndex } payload &&
 				payload [BridgeOperationPayloadIndex] is int bridgeOperation && bridgeOperation != 0)
 			return;
