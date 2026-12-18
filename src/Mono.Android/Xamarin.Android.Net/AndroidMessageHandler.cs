@@ -1549,39 +1549,50 @@ namespace Xamarin.Android.Net
 
 		void CopyHeaders (HttpURLConnection httpConnection, HttpResponseMessage response, ContentState contentState)
 		{
-			var headers = httpConnection.HeaderFields;
 			bool removeContentLength = contentState.RemoveContentLengthHeader ?? false;
 			bool removeContentEncoding = contentState.RemoveContentEncodingHeader ?? false;
 			bool setNewContentEncodingValue = !removeContentEncoding && contentState.NewContentEncodingHeaderValue != null && contentState.NewContentEncodingHeaderValue.Count > 0;
 
-			foreach (var key in headers!.Keys) {
-				if (key == null) // First header entry has null key, it corresponds to the response message
-					continue;
+			var entries = HeaderFieldsReader.GetEntryIterator (httpConnection);
+			try {
+				while (HeaderFieldsReader.MoveNext (entries, out var entry)) {
+					try {
+						string? key = HeaderFieldsReader.GetKey (entry);
+						if (key == null) // First header entry has null key, it corresponds to the response message
+							continue;
 
-				HttpHeaders item_headers;
+						HttpHeaders item_headers;
 
-				if (known_content_headers.Contains (key)) {
-					item_headers = response.Content.Headers;
-				} else {
-					item_headers = response.Headers;
-				}
+						if (known_content_headers.Contains (key)) {
+							item_headers = response.Content.Headers;
+						} else {
+							item_headers = response.Headers;
+						}
 
-				IEnumerable<string> values = headers [key];
-				if (removeContentLength && string.Equals (ContentLengthHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
-					removeContentLength = false;
-					continue;
-				}
+						if (removeContentLength && string.Equals (ContentLengthHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
+							removeContentLength = false;
+							continue;
+						}
 
-				if ((removeContentEncoding || setNewContentEncodingValue) && string.Equals (ContentEncodingHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
-					if (removeContentEncoding) {
-						removeContentEncoding = false;
-						continue;
+						IEnumerable<string?> values;
+						if ((removeContentEncoding || setNewContentEncodingValue) && string.Equals (ContentEncodingHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
+							if (removeContentEncoding) {
+								removeContentEncoding = false;
+								continue;
+							}
+
+							setNewContentEncodingValue = false;
+							values = contentState.NewContentEncodingHeaderValue!;
+						} else {
+							values = HeaderFieldsReader.GetValues (entry);
+						}
+						item_headers.TryAddWithoutValidation (key, values);
+					} finally {
+						Java.Interop.JniObjectReference.Dispose (ref entry);
 					}
-
-					setNewContentEncodingValue = false;
-					values = contentState.NewContentEncodingHeaderValue!;
 				}
-				item_headers.TryAddWithoutValidation (key, values);
+			} finally {
+				Java.Interop.JniObjectReference.Dispose (ref entries);
 			}
 			contentState.Reset ();
 		}
