@@ -107,10 +107,15 @@ public class JavaDependencyVerificationTests
 		using var pom = new PomBuilder ("example", "consumer", "1.0")
 			.WithDependency ("example", "dependency", "1.0", "extra")
 			.BuildTemporary ();
+		var unclassifiedProvider = CreateAndroidLibraryTaskItem ("dependency.jar", null, "example:dependency:1.0");
+		unclassifiedProvider.SetMetadata ("Bind", "false");
 		var engine = new MockBuildEngine (Console.Out, []);
 		var task = new JavaDependencyVerification {
 			BuildEngine = engine,
-			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			AndroidLibraries = [
+				CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath),
+				unclassifiedProvider,
+			],
 		};
 
 		Assert.IsFalse (task.RunTask ());
@@ -454,6 +459,28 @@ public class JavaDependencyVerificationTests
 			BuildEngine = engine,
 			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
 			GradleDependencies = newerFirst ? [newer, older] : [older, newer],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void MultipleGradleCoordinatesOnOnePayloadSatisfyPomDependencies ()
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "first", "1.0")
+			.WithDependency ("example", "middle", "1.0")
+			.WithDependency ("example", "last", "1.0")
+			.BuildTemporary ();
+		var payload = new TaskItem ("shared.jar");
+		payload.SetMetadata ("_AndroidGradleDependencyArtifact", "example:last:1.0");
+		payload.SetMetadata ("_AndroidGradleDependencyArtifacts", "example:first:1.0,example:middle:1.0,example:last:1.0");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			GradleDependencies = [payload],
 		};
 
 		Assert.IsTrue (task.RunTask ());
