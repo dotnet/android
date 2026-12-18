@@ -272,8 +272,8 @@ public sealed record MarshalMethodInfo
 	public string? JavaAccess { get; init; }
 
 	/// <summary>
-	/// Java exception types emitted in the generated Java declaration.
-	/// For constructors, this includes the exceptions declared by the base constructor that the generated super (...) call invokes.
+	/// For [Export] methods: Java exception types that the method declares it can throw.
+	/// Null for [Register] methods.
 	/// </summary>
 	public IReadOnlyList<string>? ThrownNames { get; init; }
 
@@ -382,7 +382,8 @@ public sealed record JavaConstructorInfo
 	public string? SuperArgumentsString { get; init; }
 
 	/// <summary>
-	/// Java exception types emitted in the constructor declaration.
+	/// For [Export] constructors: Java exception types that the constructor declares it can throw.
+	/// Null for [Register] constructors.
 	/// </summary>
 	public IReadOnlyList<string>? ThrownNames { get; init; }
 

@@ -906,10 +906,17 @@ namespace Java.InteropTests
 		{
 			CapturedReader = () => action;
 		}
+
+		// The JCW of a subclass can call this constructor through super (...) only because it gives its
+		// parameters unchanged to the base constructor with the same parameter types.
+		public ConstructorActivationClosureBasePeer (string action, Android.Net.Uri? data) : base (action, data)
+		{
+			CapturedReader = () => action;
+		}
 	}
 
 	[Register ("net/dot/android/test/ConstructorActivationClosureLeafPeer")]
-	public sealed class ConstructorActivationClosureLeafPeer () : ConstructorActivationClosureBasePeer ("com.example.CLOSURE_ACTION", 0)
+	public sealed class ConstructorActivationClosureLeafPeer () : ConstructorActivationClosureBasePeer ("com.example.CLOSURE_ACTION", (Android.Net.Uri?) null)
 	{
 	}
 

@@ -413,7 +413,6 @@ public sealed partial class JavaPeerScanner : IDisposable
 	List<JavaPeerInfo> ScanCore (IEnumerable<AssemblyInput> assemblies, JavaPeerScanCache? cache)
 	{
 		assemblyLookupCache.Clear ();
-		constructorSuperArgCache.Clear ();
 		int indexedBefore = createdIndexes.Count;
 		var inputSlots = new List<AssemblySlot> ();
 		foreach (var assembly in assemblies) {
@@ -1721,13 +1720,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 			}
 		}
 
-		var synthesizedSuperArgs = AnalyzeConstructorSuperArguments (
-			typeDef,
-			index,
-			baseRegisteredCtors,
-			out var directlyUsedBaseSignatures,
-			out bool hasUnresolvedBaseCall,
-			out var constructorThrownNames);
+		var synthesizedSuperArgs = AnalyzeConstructorSuperArguments (typeDef, index, out var reachedSignatures, out bool hasUnresolvedBaseCall);
 
 		// Check each ctor on this type for additional constructors not yet covered
 		constructors: foreach (var methodHandle in typeDef.GetMethods ()) {
@@ -1741,39 +1734,41 @@ public sealed partial class JavaPeerScanner : IDisposable
 				continue;
 			}
 
+			// A bound base constructor creates the Java object with the JCW constructor that has its
+			// signature. Change the super (...) arguments of a seed constructor only when no managed
+			// constructor reaches a bound base constructor with the signature of the seed.
 			bool hasSynthesized = synthesizedSuperArgs.TryGetValue (methodHandle, out var synthesized);
+			bool canRewriteSeed = hasSynthesized && !hasUnresolvedBaseCall && !reachedSignatures.Contains (synthesized.OwnJniSignature);
 
 			// Check if this ctor's params are already covered by a base registered ctor
 			foreach (var baseCtor in baseRegisteredCtors) {
 				if (HaveIdenticalParameterTypes (methodDef, index, baseCtor.Method, baseCtor.Index, baseCtor.DeclaringType)) {
-					if (hasSynthesized &&
-					    !hasUnresolvedBaseCall &&
-					    !directlyUsedBaseSignatures.Contains (synthesized.OwnJniSignature)) {
+					if (canRewriteSeed && baseCtor.RegisterInfo.Signature == synthesized.OwnJniSignature) {
 						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString);
 					}
 					continue constructors;
 				}
 			}
 
+			// Fallback: if any base registered ctor is parameterless, accept this ctor
+			// and compute its JNI signature from the managed parameter types.
+			// The generated Java ctor calls super() (the parameterless base ctor),
+			// or the synthesized super (...) arguments of the C# base call,
+			// then delegates to nctor_N(...) which handles the args on the managed side.
 			if (!hasSynthesized && !hasParameterlessBaseCtor) {
 				continue;
 			}
-
 			var sig = methodDef.DecodeSignature (index.TypeRefSignatureProvider, index);
 			var jniSignature = BuildJniCtorSignature (sig);
 			if (jniSignature is null) {
 				continue;
 			}
-
 			if (alreadyRegisteredSignatures.Contains (jniSignature)) {
-				if (hasSynthesized &&
-				    !hasUnresolvedBaseCall &&
-				    !directlyUsedBaseSignatures.Contains (jniSignature)) {
+				if (canRewriteSeed) {
 					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString);
 				}
 				continue;
 			}
-
 			methods.Add (new MarshalMethodInfo {
 				JniName = ".ctor",
 				JniSignature = jniSignature,
@@ -1784,12 +1779,6 @@ public sealed partial class JavaPeerScanner : IDisposable
 				SuperArgumentsString = hasSynthesized ? synthesized.SuperArgumentsString : "",
 			});
 			alreadyRegisteredSignatures.Add (jniSignature);
-		}
-
-		for (int i = 0; i < methods.Count; i++) {
-			if (methods [i].IsConstructor && constructorThrownNames.TryGetValue (methods [i].JniSignature, out var thrownNames)) {
-				methods [i] = methods [i] with { ThrownNames = thrownNames };
-			}
 		}
 	}
 
@@ -2010,7 +1999,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 	}
 
 	/// <summary>
-	/// Walks the base type hierarchy collecting constructors with Java registration metadata.
+	/// Walks the base type hierarchy collecting constructors that have [Register] attributes.
 	/// Stops after the first base type with DoNotGenerateAcw=true.
 	/// Returns them ordered from nearest base to furthest ancestor.
 	/// </summary>
@@ -2028,9 +2017,9 @@ public sealed partial class JavaPeerScanner : IDisposable
 					continue;
 				}
 
-				if (TryGetMethodRegisterInfo (methodDef, baseIndex, out var registerInfo, out var exportInfo) &&
+				if (TryGetMethodRegisterInfo (methodDef, baseIndex, out var registerInfo, out _) &&
 				    registerInfo is not null && registerInfo.Signature is not null) {
-					result.Add (new BaseCtorInfo (methodDef, baseIndex, registerInfo, exportInfo?.ThrownNames, baseTypeRef));
+					result.Add (new BaseCtorInfo (methodDef, baseIndex, registerInfo, baseTypeRef));
 				}
 			}
 
@@ -2119,12 +2108,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 		};
 	}
 
-	readonly record struct BaseCtorInfo (
-		MethodDefinition Method,
-		AssemblyIndex Index,
-		RegisterInfo RegisterInfo,
-		IReadOnlyList<string>? ThrownNames,
-		TypeRefData DeclaringType);
+	readonly record struct BaseCtorInfo (MethodDefinition Method, AssemblyIndex Index, RegisterInfo RegisterInfo, TypeRefData DeclaringType);
 
 	/// <summary>
 	/// Walks the base type hierarchy looking for a method with [Register] that matches
@@ -3627,7 +3611,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 			}
 		}
 
-		foreach (var constructor in marshalMethods.Where (m => m.IsConstructor && m.SuperArgumentsString is not null)) {
+		foreach (var constructor in marshalMethods.Where (m => m.IsConstructor && m.IsExport && m.SuperArgumentsString is not null)) {
 			if (!HasValidSuperArgumentReferences (constructor.SuperArgumentsString ?? "", JniSignatureHelper.ParseParameters (constructor.JniSignature).Count)) {
 				diagnostics.Add (new ConstructorDiagnosticInfo {
 					Kind = ConstructorDiagnosticKind.InvalidSuperArgumentsString,
@@ -3745,11 +3729,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 			return true;
 		}
 
-		var typeTokenIndices = CollectTypeReferenceTokenIndices (tokens);
 		for (int i = 0; i < tokens.Count; i++) {
-			if (typeTokenIndices?.Contains (i) == true) {
-				continue;
-			}
 			var token = tokens [i];
 			if (!token.IsIdentifier || token.Text.Length < 2 || token.Text [0] != 'p' ||
 			    token.Text.Skip (1).Any (c => !char.IsDigit (c))) {
@@ -3769,111 +3749,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 		return true;
 	}
 
-	static HashSet<int>? CollectTypeReferenceTokenIndices (List<JavaLexicalToken> tokens)
-	{
-		HashSet<int>? indices = null;
-		for (int i = 0; i < tokens.Count; i++) {
-			if (tokens [i].Text == "(" &&
-			    TryReadJavaReferenceType (tokens, i + 1, out int closeIdx) &&
-			    closeIdx < tokens.Count &&
-			    tokens [closeIdx].Text == ")" &&
-			    closeIdx + 1 < tokens.Count &&
-			    IsJavaReferenceCastOperandStart (tokens [closeIdx + 1])) {
-				MarkRange (ref indices, i + 1, closeIdx);
-				continue;
-			}
-
-			if (tokens [i].IsIdentifier &&
-			    tokens [i].Text is "new" or "instanceof" &&
-			    TryReadJavaReferenceType (tokens, i + 1, out int endIdx)) {
-				MarkRange (ref indices, i + 1, endIdx);
-				continue;
-			}
-
-			if (tokens [i].IsIdentifier &&
-			    TryReadJavaReferenceType (tokens, i, out int dotIdx) &&
-			    dotIdx + 1 < tokens.Count &&
-			    tokens [dotIdx].Text == "." &&
-			    tokens [dotIdx + 1].IsIdentifier &&
-			    tokens [dotIdx + 1].Text == "class") {
-				MarkRange (ref indices, i, dotIdx);
-			}
-		}
-		return indices;
-
-		static void MarkRange (ref HashSet<int>? set, int startInclusive, int endExclusive)
-		{
-			set ??= new ();
-			for (int k = startInclusive; k < endExclusive; k++) {
-				set.Add (k);
-			}
-		}
-	}
-
-	static bool TryReadJavaReferenceType (List<JavaLexicalToken> tokens, int startIndex, out int nextIndex)
-	{
-		nextIndex = startIndex;
-		if (startIndex >= tokens.Count ||
-		    !tokens [startIndex].IsIdentifier ||
-		    IsJavaNonTypeKeyword (tokens [startIndex].Text)) {
-			return false;
-		}
-
-		int idx = startIndex + 1;
-		while (idx < tokens.Count) {
-			if (tokens [idx].Text == "<") {
-				if (!TrySkipJavaTypeArguments (tokens, idx, out idx)) {
-					return false;
-				}
-			}
-			if (idx + 1 < tokens.Count &&
-			    tokens [idx].Text == "." &&
-			    tokens [idx + 1].IsIdentifier &&
-			    !IsJavaNonTypeKeyword (tokens [idx + 1].Text)) {
-				idx += 2;
-				continue;
-			}
-			break;
-		}
-
-		while (idx + 1 < tokens.Count && tokens [idx].Text == "[" && tokens [idx + 1].Text == "]") {
-			idx += 2;
-		}
-
-		nextIndex = idx;
-		return true;
-	}
-
-	static bool TrySkipJavaTypeArguments (List<JavaLexicalToken> tokens, int openAngleIndex, out int nextIndex)
-	{
-		nextIndex = openAngleIndex;
-		int depth = 0;
-		for (int i = openAngleIndex; i < tokens.Count; i++) {
-			string text = tokens [i].Text;
-			if (text == "<") {
-				depth++;
-			} else if (text == ">") {
-				depth--;
-				if (depth == 0) {
-					nextIndex = i + 1;
-					return true;
-				}
-			} else if (!tokens [i].IsIdentifier && text is not ("." or "," or "?" or "&" or "[" or "]")) {
-				return false;
-			}
-		}
-		return false;
-	}
-
-	static bool IsJavaNonTypeKeyword (string text) =>
-		text is "null" or "true" or "false" or "new" or "this" or "super" or "instanceof" or "class";
-
-	static bool IsJavaReferenceCastOperandStart (JavaLexicalToken token) =>
-		(token.IsIdentifier && token.Text != "instanceof") ||
-		token.IsLiteral ||
-		token.Text is "(" or "~" or "!";
-
-	readonly record struct JavaLexicalToken (string Text, bool IsIdentifier, bool IsLiteral = false);
+	readonly record struct JavaLexicalToken (string Text, bool IsIdentifier);
 
 	static List<JavaLexicalToken> TokenizeJavaExpression (string value)
 	{
@@ -3901,15 +3777,6 @@ public sealed partial class JavaPeerScanner : IDisposable
 						break;
 					}
 				}
-				tokens.Add (new JavaLexicalToken ("\"\"", IsIdentifier: false, IsLiteral: true));
-				continue;
-			}
-			if (char.IsDigit (value [i])) {
-				int start = i++;
-				while (i < value.Length && (char.IsLetterOrDigit (value [i]) || value [i] == '.' || value [i] == '_')) {
-					i++;
-				}
-				tokens.Add (new JavaLexicalToken (value.Substring (start, i - start), IsIdentifier: false, IsLiteral: true));
 				continue;
 			}
 			if (char.IsLetter (value [i]) || value [i] == '_' || value [i] == '$') {
@@ -3921,14 +3788,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 				continue;
 			}
 			int symbolLength = i + 1 < value.Length &&
-				((value [i] == '-' && value [i + 1] == '>') ||
-				 (value [i] == ':' && value [i + 1] == ':') ||
-				 (value [i] == '!' && value [i + 1] == '=') ||
-				 (value [i] == '=' && value [i + 1] == '=') ||
-				 (value [i] == '<' && value [i + 1] == '=') ||
-				 (value [i] == '>' && value [i + 1] == '=') ||
-				 (value [i] == '&' && value [i + 1] == '&') ||
-				 (value [i] == '|' && value [i + 1] == '|')) ? 2 : 1;
+				((value [i] == '-' && value [i + 1] == '>') || (value [i] == ':' && value [i + 1] == ':')) ? 2 : 1;
 			tokens.Add (new JavaLexicalToken (value.Substring (i, symbolLength), IsIdentifier: false));
 			i += symbolLength;
 		}

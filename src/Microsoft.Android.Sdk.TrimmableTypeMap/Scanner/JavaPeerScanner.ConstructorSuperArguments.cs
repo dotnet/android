@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -11,139 +12,67 @@ using System.Text;
 
 namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 
+/// <summary>
+/// Synthesizes the Java <c>super (...)</c> arguments of JCW constructors from the C# <c>: base (...)</c> call.
+/// The supported values are constants, resource designer IDs, and the parameters of the constructor, also when
+/// C# keeps a parameter in a primary constructor field, in a closure, or in a local for a named argument.
+/// </summary>
 public sealed partial class JavaPeerScanner
 {
 	const string ResourceDesignerTypePrefix = "_Microsoft.Android.Resource.Designer.Resource+";
 
-	enum RawArgKind { Int32, Int64, Null, String, Param }
-	readonly record struct RawArg (RawArgKind Kind, long Value = 0, string? Text = null);
-	readonly record struct MatchedBaseConstructor (
-		string EmittedJniSignature,
-		string? ReachedBoundJniSignature,
-		IReadOnlyList<TypeRefData> TargetParameterTypes,
-		IReadOnlyList<string>? ThrownNames,
-		bool CanSynthesize);
-	readonly record struct TypeCacheKey (
-		AssemblyIndex Index,
-		StringHandle Name,
-		StringHandle Namespace,
-		TypeDefinitionHandle DeclaringType);
-	readonly record struct CachedTypeConstructorAnalysis (
-		Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> Synthesized,
-		Dictionary<string, IReadOnlyList<string>?> ConstructorThrownNames,
-		HashSet<string> DirectlyUsedBaseSignatures,
-		bool HasUnresolvedBaseCall,
-		HashSet<MethodDefinitionHandle> FaithfulConstructors,
-		Dictionary<MethodDefinitionHandle, string> EmittedSignatures);
+	// Stops the walk through `this (...)` calls and intermediate base classes for malformed IL.
+	const int MaxConstructorChainDepth = 32;
 
-	readonly Dictionary<TypeCacheKey, CachedTypeConstructorAnalysis> constructorSuperArgCache = new ();
+	// The first byte of the two-byte IL opcodes, such as `ldarg` and `stloc`.
+	const byte TwoByteOpCodePrefix = 0xFE;
 
-	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> AnalyzeConstructorSuperArguments (
+	enum RawArgKind { Int32, Int64, Null, String, Param, Local, Field }
+
+	/// <summary>
+	/// A value that IL gives to a constructor. For <see cref="RawArgKind.Local"/>, <c>Value</c> is the local index.
+	/// For <see cref="RawArgKind.Field"/>, <c>Value</c> is the field token and <c>Object</c> loads the object.
+	/// </summary>
+	readonly record struct RawArg (RawArgKind Kind, long Value = 0, string? Text = null, ILInstruction Object = default);
+
+	/// <summary>
+	/// An IL instruction. Short forms use the long opcode: <c>ldarg.1</c> is <c>ldarg</c> with operand 1.
+	/// </summary>
+	readonly record struct ILInstruction (int Offset, ILOpCode OpCode, long Operand);
+
+	/// <summary>
+	/// The base constructor call of a managed constructor.
+	/// <c>ReachedSignature</c> is the registered signature of the bound base constructor that the managed calls
+	/// reach. That constructor creates the Java object with the JCW constructor that has the same signature.
+	/// When <c>TargetSignature</c> is set, the Java call <c>super (Args)</c> to the constructor with that
+	/// signature has the same result as the managed base call.
+	/// </summary>
+	readonly record struct BaseCall (
+		string? ReachedSignature,
+		string? TargetSignature = null,
+		IReadOnlyList<TypeRefData>? TargetParameterTypes = null,
+		RawArg []? Args = null);
+
+	/// <summary>
+	/// Returns the constructors of <paramref name="typeDef"/> whose JCW constructor must give <c>super (...)</c>
+	/// other values than its own parameters, with the Java text of these values.
+	/// <paramref name="reachedSignatures"/> gets the signatures of the bound base constructors that the managed
+	/// constructors reach. A JCW constructor with one of these signatures must keep forwarding its parameters.
+	/// <paramref name="hasUnresolvedBaseCall"/> is true when the base call of a constructor is not known.
+	/// </summary>
+	Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString)> AnalyzeConstructorSuperArguments (
 		TypeDefinition typeDef,
 		AssemblyIndex index,
-		List<BaseCtorInfo> baseRegisteredCtors,
-		out HashSet<string> directlyUsedBaseSignatures,
-		out bool hasUnresolvedBaseCall,
-		out Dictionary<string, IReadOnlyList<string>?> constructorThrownNames)
+		out HashSet<string> reachedSignatures,
+		out bool hasUnresolvedBaseCall)
 	{
-		bool hitActiveCycle = false;
-		var analysis = GetOrAnalyzeTypeConstructors (
-			typeDef,
-			index,
-			baseRegisteredCtors,
-			visitedTypes: null,
-			visitedMethods: null,
-			ref hitActiveCycle);
-		directlyUsedBaseSignatures = analysis.DirectlyUsedBaseSignatures;
-		hasUnresolvedBaseCall = analysis.HasUnresolvedBaseCall;
-		constructorThrownNames = analysis.ConstructorThrownNames;
-		return analysis.Synthesized;
-	}
-
-	CachedTypeConstructorAnalysis GetOrAnalyzeTypeConstructors (
-		TypeDefinition typeDef,
-		AssemblyIndex index,
-		List<BaseCtorInfo>? precomputedBaseCtors,
-		HashSet<TypeCacheKey>? visitedTypes,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		ref bool hitActiveCycle)
-	{
-		var cacheKey = new TypeCacheKey (index, typeDef.Name, typeDef.Namespace, typeDef.GetDeclaringType ());
-		if (constructorSuperArgCache.TryGetValue (cacheKey, out var cached)) {
-			RecordDependency (index.AssemblyName);
-			return cached;
+		var results = new Dictionary<MethodDefinitionHandle, (string, string)> ();
+		reachedSignatures = new HashSet<string> (StringComparer.Ordinal);
+		hasUnresolvedBaseCall = false;
+		if (typeDef.GetGenericParameters ().Count > 0) {
+			return results;
 		}
 
-		visitedTypes ??= new ();
-		if (!visitedTypes.Add (cacheKey)) {
-			hitActiveCycle = true;
-			return new CachedTypeConstructorAnalysis (
-				new (),
-				new (StringComparer.Ordinal),
-				new (StringComparer.Ordinal),
-				HasUnresolvedBaseCall: true,
-				new (),
-				new ());
-		}
-
-		bool localCycle = false;
-		try {
-			using var dependencyOwner = EnterDependencyOwner (index.AssemblyName);
-			var baseRegisteredCtors = precomputedBaseCtors ?? CollectBaseRegisteredCtors (typeDef, index);
-			var computed = AnalyzeConstructorSuperArgumentsCore (
-				typeDef,
-				index,
-				baseRegisteredCtors,
-				visitedTypes,
-				visitedMethods,
-				ref localCycle);
-			if (!localCycle) {
-				constructorSuperArgCache [cacheKey] = computed;
-			} else {
-				hitActiveCycle = true;
-			}
-			return computed;
-		} finally {
-			visitedTypes.Remove (cacheKey);
-		}
-	}
-
-	CachedTypeConstructorAnalysis AnalyzeConstructorSuperArgumentsCore (
-		TypeDefinition typeDef,
-		AssemblyIndex index,
-		List<BaseCtorInfo> baseRegisteredCtors,
-		HashSet<TypeCacheKey> visitedTypes,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		ref bool hitActiveCycle)
-	{
-		var directlyUsedBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
-		var faithfulConstructors = new HashSet<MethodDefinitionHandle> ();
-		var emittedSignatures = new Dictionary<MethodDefinitionHandle, string> ();
-		var results = new Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> ();
-		bool hasUnresolvedBaseCall = false;
-
-		if (baseRegisteredCtors.Count == 0 ||
-		    !TryResolveBaseType (typeDef, index, out var baseTypeDef, out var baseHandle, out var baseIndex, out _, out _, out var baseTypeRef)) {
-			return new CachedTypeConstructorAnalysis (results, new (StringComparer.Ordinal), directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
-		}
-
-		bool canSynthesizeOnThisType = typeDef.GetGenericParameters ().Count == 0;
-		bool baseDoNotGenerateAcw = baseIndex.RegisterInfoByType.TryGetValue (baseHandle, out var baseReg) && baseReg.DoNotGenerateAcw;
-		var availableBaseSignatures = new HashSet<string> (StringComparer.Ordinal);
-		foreach (var baseCtor in baseRegisteredCtors) {
-			if (baseCtor.RegisterInfo.Signature is string sig) {
-				availableBaseSignatures.Add (sig);
-			}
-		}
-		bool hasParameterlessBaseCtor = availableBaseSignatures.Contains ("()V");
-		var baseConstructorThrownNames = baseDoNotGenerateAcw
-			? null
-			: GetOrAnalyzeTypeConstructors (baseTypeDef, baseIndex, precomputedBaseCtors: null, visitedTypes, visitedMethods, ref hitActiveCycle).ConstructorThrownNames;
-		var explicitRegisteredSignatures = new HashSet<string> (StringComparer.Ordinal);
-		var registeredConstructors = new List<(string Signature, ExportInfo? ExportInfo)> ();
-		var seedIdentityCandidates = new List<(MethodDefinitionHandle Handle, string SeedSignature)> ();
-
-		var scratchArgs = new List<RawArg> (4);
 		foreach (var methodHandle in typeDef.GetMethods ()) {
 			var methodDef = index.Reader.GetMethodDefinition (methodHandle);
 			if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
@@ -156,959 +85,371 @@ public sealed partial class JavaPeerScanner
 				continue;
 			}
 
-			string? inferredOwnSig = BuildJniCtorSignature (sig);
-			bool hasRegistration = TryGetMethodRegisterInfo (methodDef, index, out var registerInfo, out var exportInfo);
-			string? coveringSeedSig = null;
-			if (!hasRegistration) {
-				foreach (var baseCtor in baseRegisteredCtors) {
-					if (HaveIdenticalParameterTypes (methodDef, index, baseCtor.Method, baseCtor.Index, baseCtor.DeclaringType)) {
-						coveringSeedSig = baseCtor.RegisterInfo.Signature;
-						break;
-					}
-				}
+			bool isRegistered = TryGetMethodRegisterInfo (methodDef, index, out var registerInfo, out var exportInfo);
+			if (exportInfo is null && registerInfo?.Signature is string registeredSignature) {
+				reachedSignatures.Add (registeredSignature);
 			}
 
-			string? ownedSeedSig = null;
-			if (hasRegistration) {
-				if (registerInfo?.Signature is string registeredSig) {
-					registeredConstructors.Add ((registeredSig, exportInfo));
-				}
-				if (exportInfo is null && registerInfo?.Signature is string explicitSig) {
-					explicitRegisteredSignatures.Add (explicitSig);
-					directlyUsedBaseSignatures.Add (explicitSig);
-					ownedSeedSig = explicitSig;
-				}
-				if ((registerInfo?.Signature ?? inferredOwnSig) is string regEmittedSig) {
-					emittedSignatures [methodHandle] = regEmittedSig;
-				}
-			} else {
-				if (coveringSeedSig is not null) {
-					emittedSignatures [methodHandle] = coveringSeedSig;
-					if (string.Equals (coveringSeedSig, inferredOwnSig, StringComparison.Ordinal)) {
-						ownedSeedSig = coveringSeedSig;
-					}
-				} else if (inferredOwnSig is not null) {
-					ownedSeedSig = inferredOwnSig;
-					if (availableBaseSignatures.Contains (inferredOwnSig) || hasParameterlessBaseCtor) {
-						emittedSignatures [methodHandle] = inferredOwnSig;
-					}
-				}
-			}
-
-			var body = index.TryGetMethodBody (methodDef);
-			if (body is null ||
-			    !TryScanConstructorBody (
-				    typeDef,
-				    body,
-				    index,
-				    baseTypeDef,
-				    baseHandle,
-				    baseIndex,
-				    baseTypeRef,
-				    baseDoNotGenerateAcw,
-				    baseRegisteredCtors,
-				    scratchArgs,
-				    visitedTypes,
-				    visitedMethods,
-				    ref hitActiveCycle,
-				    out var matchedBaseCtor,
-				    out var capturedArgs,
-				    out bool isSelfChain)) {
+			if (!TryGetBaseCall (typeDef, index, typeRef: null, methodDef, depth: 0, out var call) ||
+			    call.ReachedSignature is null) {
 				hasUnresolvedBaseCall = true;
-				if (hasRegistration && exportInfo?.SuperArgumentsString is not null) {
-					faithfulConstructors.Add (methodHandle);
-				}
 				continue;
 			}
-
-			if (isSelfChain) {
-				if (hasRegistration && exportInfo?.SuperArgumentsString is not null) {
-					faithfulConstructors.Add (methodHandle);
-				}
-				continue;
-			}
-
-			if (matchedBaseCtor.ReachedBoundJniSignature is string reachedBoundSig) {
-				if (!string.Equals (ownedSeedSig, reachedBoundSig, StringComparison.Ordinal)) {
-					directlyUsedBaseSignatures.Add (reachedBoundSig);
-				}
-			} else {
-				hasUnresolvedBaseCall = true;
-			}
-
-			if (hasRegistration) {
-				if (exportInfo?.SuperArgumentsString is not null) {
-					faithfulConstructors.Add (methodHandle);
-				} else if (exportInfo is null &&
-				           registerInfo?.Signature is string regSig &&
-				           matchedBaseCtor.CanSynthesize &&
-				           capturedArgs is not null &&
-				           matchedBaseCtor.EmittedJniSignature == regSig &&
-				           IsIdentityParamArgs (capturedArgs, JniSignatureHelper.ParseParameters (regSig).Count)) {
-					faithfulConstructors.Add (methodHandle);
-				}
-				continue;
-			}
-
-			if (!matchedBaseCtor.CanSynthesize || capturedArgs is null || matchedBaseCtor.EmittedJniSignature.Length == 0) {
-				continue;
-			}
+			reachedSignatures.Add (call.ReachedSignature);
 
 			var access = methodDef.Attributes & MethodAttributes.MemberAccessMask;
-			bool isPublic = access == MethodAttributes.Public;
-			bool isFamily = access is MethodAttributes.Family or MethodAttributes.FamORAssem;
-			if (!isPublic && !isFamily) {
+			if (isRegistered ||
+			    access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem) ||
+			    call is not { TargetSignature: string targetSignature, TargetParameterTypes: { } targetTypes, Args: { } args } ||
+			    BuildJniCtorSignature (sig) is not string ownSignature ||
+			    ownSignature == targetSignature) {
 				continue;
 			}
 
-			// When a base registered constructor covers these managed parameter types with a different JNI
-			// signature (e.g. C# `B(string)` registered as `(Ljava/lang/CharSequence;)V`), CollectBaseConstructorChain
-			// skips emitting an inferred `(Ljava/lang/String;)V` wrapper and keeps the seed wrapper untouched.
-			if (coveringSeedSig is not null && !string.Equals (coveringSeedSig, inferredOwnSig, StringComparison.Ordinal)) {
-				if (matchedBaseCtor.EmittedJniSignature == coveringSeedSig &&
-				    IsIdentityParamArgs (capturedArgs, JniSignatureHelper.ParseParameters (coveringSeedSig).Count)) {
-					seedIdentityCandidates.Add ((methodHandle, coveringSeedSig));
-				}
-				continue;
-			}
-
-			if (inferredOwnSig is not string ownJniSignature) {
-				continue;
-			}
-
-			var ownJniParams = JniSignatureHelper.ParseParameters (ownJniSignature);
-			if (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) {
-				if (IsIdentityParamArgs (capturedArgs, ownJniParams.Count)) {
-					seedIdentityCandidates.Add ((methodHandle, ownJniSignature));
-				}
-				continue;
-			}
-
-			if (!canSynthesizeOnThisType) {
-				if (!availableBaseSignatures.Contains (ownJniSignature) &&
-				    !explicitRegisteredSignatures.Contains (ownJniSignature) &&
-				    hasParameterlessBaseCtor &&
-				    matchedBaseCtor.EmittedJniSignature == "()V" &&
-				    capturedArgs.Length == 0) {
-					faithfulConstructors.Add (methodHandle);
-				}
-				continue;
-			}
-
-			var targetBaseJniParams = JniSignatureHelper.ParseParameters (matchedBaseCtor.EmittedJniSignature);
-			if (capturedArgs.Length != targetBaseJniParams.Count ||
-			    matchedBaseCtor.TargetParameterTypes.Count != targetBaseJniParams.Count ||
-			    !TryFormatCapturedArguments (capturedArgs, ownJniParams, targetBaseJniParams, matchedBaseCtor.TargetParameterTypes, out var superArgs)) {
-				continue;
-			}
-
-			if (HasValidSuperArgumentReferences (superArgs, ownJniParams.Count)) {
-				results [methodHandle] = (ownJniSignature, superArgs, matchedBaseCtor.ThrownNames);
-				emittedSignatures [methodHandle] = ownJniSignature;
+			var ownParameters = JniSignatureHelper.ParseParameters (ownSignature);
+			var targetParameters = JniSignatureHelper.ParseParameters (targetSignature);
+			if (targetParameters.Count == args.Length &&
+			    TryFormatCapturedArguments (args, ownParameters, targetParameters, targetTypes, out var superArgs)) {
+				results [methodHandle] = (ownSignature, superArgs);
 			}
 		}
 
-		var rewrittenSeedSignatures = new HashSet<string> (StringComparer.Ordinal);
-		foreach (var kvp in results) {
-			string sig = kvp.Value.OwnJniSignature;
-			bool isPreExisting = availableBaseSignatures.Contains (sig) || explicitRegisteredSignatures.Contains (sig);
-			if (!isPreExisting) {
-				faithfulConstructors.Add (kvp.Key);
-			} else if (!explicitRegisteredSignatures.Contains (sig) &&
-			           !hasUnresolvedBaseCall &&
-			           !directlyUsedBaseSignatures.Contains (sig)) {
-				faithfulConstructors.Add (kvp.Key);
-				rewrittenSeedSignatures.Add (sig);
-			}
-		}
-
-		foreach (var (candidateHandle, seedSig) in seedIdentityCandidates) {
-			if (!rewrittenSeedSignatures.Contains (seedSig) && !explicitRegisteredSignatures.Contains (seedSig)) {
-				faithfulConstructors.Add (candidateHandle);
-			}
-		}
-
-		// Map each Java constructor of this type to its throws clause: the checked exceptions of the
-		// base Java constructor that its super (...) call invokes. Subclasses use this map for their own calls.
-		var constructorThrownNames = new Dictionary<string, IReadOnlyList<string>?> (StringComparer.Ordinal);
-		foreach (var sig in availableBaseSignatures) {
-			constructorThrownNames [sig] = GetBaseThrownNames (sig);
-		}
-		foreach (var (handle, sig) in emittedSignatures) {
-			if (!results.TryGetValue (handle, out var synthesized)) {
-				// An inferred constructor without synthesized arguments calls super ().
-				constructorThrownNames.TryAdd (sig, GetBaseThrownNames ("()V"));
-			} else if (rewrittenSeedSignatures.Contains (sig) || !constructorThrownNames.ContainsKey (sig)) {
-				constructorThrownNames [sig] = synthesized.ThrownNames;
-			}
-		}
-		foreach (var (sig, exportInfo) in registeredConstructors) {
-			string? superArgs = exportInfo?.SuperArgumentsString;
-			constructorThrownNames [sig] = superArgs is { Length: > 0 }
-				? exportInfo?.ThrownNames
-				: MergeThrownNames (exportInfo?.ThrownNames, GetBaseThrownNames (superArgs is null ? sig : "()V"));
-		}
-
-		return new CachedTypeConstructorAnalysis (results, constructorThrownNames, directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
-
-		IReadOnlyList<string>? GetBaseThrownNames (string signature)
-		{
-			if (baseConstructorThrownNames is not null && baseConstructorThrownNames.TryGetValue (signature, out var thrownNames)) {
-				return thrownNames;
-			}
-			foreach (var baseCtor in baseRegisteredCtors) {
-				if (baseCtor.RegisterInfo.Signature == signature) {
-					return baseCtor.ThrownNames;
-				}
-			}
-			return null;
-		}
+		return results;
 	}
 
-	static IReadOnlyList<string>? MergeThrownNames (IReadOnlyList<string>? first, IReadOnlyList<string>? second)
+	/// <summary>
+	/// Reads the base constructor call of <paramref name="ctorDef"/>, a constructor of <paramref name="typeDef"/>.
+	/// Follows <c>this (...)</c> calls and intermediate managed base classes to the bound base constructor.
+	/// Returns false when the IL does not have exactly one call to a constructor of the type or of its base type.
+	/// </summary>
+	bool TryGetBaseCall (TypeDefinition typeDef, AssemblyIndex index, TypeRefData? typeRef, MethodDefinition ctorDef, int depth, out BaseCall call)
 	{
-		if (first is null || first.Count == 0) {
-			return second;
-		}
-		if (second is null || second.Count == 0) {
-			return first;
-		}
-
-		var merged = new List<string> (first);
-		var names = new HashSet<string> (first, StringComparer.Ordinal);
-		foreach (var name in second) {
-			if (names.Add (name)) {
-				merged.Add (name);
-			}
-		}
-		return merged;
-	}
-
-	static bool IsIdentityParamArgs (RawArg [] capturedArgs, int expectedCount)
-	{
-		if (capturedArgs.Length != expectedCount) {
+		call = default;
+		if (depth > MaxConstructorChainDepth ||
+		    index.TryGetMethodBody (ctorDef) is not { } body ||
+		    DecodeInstructions (body, out var branchTargets) is not { } instructions ||
+		    !TryResolveBaseType (typeDef, index, typeRef, out var baseDef, out var baseHandle, out var baseIndex, out _, out _, out var baseRef)) {
 			return false;
 		}
-		for (int i = 0; i < expectedCount; i++) {
-			if (capturedArgs [i].Kind != RawArgKind.Param || capturedArgs [i].Value != i) {
+
+		int callIndex = -1;
+		bool isSelfCall = false;
+		MethodDefinition target = default;
+		for (int i = 0; i < instructions.Count; i++) {
+			if (instructions [i].OpCode != ILOpCode.Call) {
+				continue;
+			}
+			var handle = MetadataTokens.EntityHandle ((int) instructions [i].Operand);
+			bool isSelf = IsSelfConstructorCall (handle, ctorDef, index, out var found);
+			if (!isSelf && !TryFindMatchingConstructorOnType (handle, index, baseDef, baseIndex, baseRef, out found)) {
+				continue;
+			}
+			if (callIndex >= 0) {
+				return false;
+			}
+			callIndex = i;
+			isSelfCall = isSelf;
+			target = found;
+		}
+
+		if (callIndex < 0) {
+			return false;
+		}
+
+		if (isSelfCall) {
+			if (!TryGetBaseCall (typeDef, index, typeRef, target, depth + 1, out var selfCall)) {
+				return false;
+			}
+			call = new BaseCall (selfCall.ReachedSignature);
+			return true;
+		}
+
+		var targetSig = target.DecodeSignature (baseIndex.TypeRefSignatureProvider, baseIndex);
+		if (IsActivationConstructor (targetSig.ParameterTypes)) {
+			// The constructor creates the Java object itself, with its registered signature.
+			bool isRegistered = TryGetMethodRegisterInfo (ctorDef, index, out var ownRegisterInfo, out var ownExportInfo) && ownExportInfo is null;
+			call = new BaseCall (isRegistered ? ownRegisterInfo?.Signature : null);
+			return true;
+		}
+
+		var targetTypes = SubstituteParameterTypes (targetSig.ParameterTypes, baseRef);
+		var args = TryReadArguments (instructions, branchTargets, callIndex, targetTypes.Count, index);
+		if (baseIndex.RegisterInfoByType.TryGetValue (baseHandle, out var baseRegisterInfo) && baseRegisterInfo.DoNotGenerateAcw) {
+			string? signature = TryGetMethodRegisterInfo (target, baseIndex, out var registerInfo, out _) ? registerInfo?.Signature : null;
+			call = new BaseCall (signature, signature, targetTypes, args);
+			return true;
+		}
+
+		// The JCW constructor of an intermediate base class does the same as its managed constructor only when the
+		// managed constructor is not registered and gives its parameters unchanged to a base constructor with the
+		// same parameter types. The JCW then has a seed constructor that forwards its parameters to that constructor.
+		if (!TryGetBaseCall (baseDef, baseIndex, baseRef, target, depth + 1, out var inner)) {
+			return false;
+		}
+		bool forwardsParameters = inner is { TargetSignature: not null, TargetParameterTypes: { } innerTypes, Args: { } innerArgs } &&
+			!TryGetMethodRegisterInfo (target, baseIndex, out _, out _) &&
+			IsParameterForwarding (innerArgs, targetTypes.Count) &&
+			targetTypes.SequenceEqual (innerTypes);
+		call = forwardsParameters ? inner with { Args = args } : new BaseCall (inner.ReachedSignature);
+		return true;
+	}
+
+	static bool IsSelfConstructorCall (EntityHandle handle, MethodDefinition ctorDef, AssemblyIndex index, out MethodDefinition target)
+	{
+		target = default;
+		if (handle.Kind != HandleKind.MethodDefinition) {
+			return false;
+		}
+		target = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) handle);
+		return target.GetDeclaringType () == ctorDef.GetDeclaringType () &&
+		       index.Reader.StringComparer.Equals (target.Name, ".ctor");
+	}
+
+	static bool IsParameterForwarding (RawArg [] args, int parameterCount)
+	{
+		if (args.Length != parameterCount) {
+			return false;
+		}
+		for (int i = 0; i < args.Length; i++) {
+			if (args [i] != new RawArg (RawArgKind.Param, i)) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	bool TryScanConstructorBody (
-		TypeDefinition currentTypeDef,
-		MethodBodyBlock body,
-		AssemblyIndex index,
-		TypeDefinition baseTypeDef,
-		TypeDefinitionHandle baseHandle,
-		AssemblyIndex baseIndex,
-		TypeRefData baseTypeRef,
-		bool baseDoNotGenerateAcw,
-		List<BaseCtorInfo> baseRegisteredCtors,
-		List<RawArg> scratchArgs,
-		HashSet<TypeCacheKey> visitedTypes,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		ref bool hitActiveCycle,
-		out MatchedBaseConstructor matchedBaseCtor,
-		out RawArg []? capturedArgs,
-		out bool isSelfChain)
+	/// <summary>
+	/// Reads the values that the IL gives to the constructor call at <paramref name="callIndex"/>, from the last
+	/// value back to the <c>this</c> argument. Returns null when a value is not a constant, a resource designer ID,
+	/// or an unchanged parameter of the calling constructor.
+	/// </summary>
+	RawArg []? TryReadArguments (List<ILInstruction> instructions, HashSet<int> branchTargets, int callIndex, int count, AssemblyIndex index)
 	{
-		matchedBaseCtor = default;
-		capturedArgs = null;
-		isSelfChain = false;
-		scratchArgs.Clear ();
-
-		Dictionary<EntityHandle, int>? capturedParamFields = null;
-		Dictionary<int, RawArg>? spilledLocals = null;
-		HashSet<int>? displayClassLocals = null;
-		Dictionary<(int LocalIndex, EntityHandle Field), int>? displayClassFields = null;
-		HashSet<int>? mutatedArgOrdinals = null;
-		bool collecting = false;
-		bool pendingFieldLoadThis = false;
-		bool pendingNewDisplayClass = false;
-		int pendingDisplayLocal = -1;
-		bool pendingDisplayLocalByRef = false;
-		int pendingDisplayStoreParam = -1;
-		int baseCallCount = 0;
-		int selfCallCount = 0;
-		var reader = body.GetILReader ();
-
-		void ResetCollecting ()
-		{
-			collecting = false;
-			pendingFieldLoadThis = false;
-			scratchArgs.Clear ();
-			spilledLocals?.Clear ();
-		}
-
-		void ResetBeforePush ()
-		{
-			if (pendingFieldLoadThis) {
-				capturedParamFields?.Clear ();
-				scratchArgs.Clear ();
-				spilledLocals?.Clear ();
-				pendingFieldLoadThis = false;
-			}
-		}
-
-		void InvalidateDisplayLocal (int localIdx)
-		{
-			displayClassLocals?.Remove (localIdx);
-			if (displayClassFields is not null) {
-				List<(int, EntityHandle)>? keysToRemove = null;
-				foreach (var key in displayClassFields.Keys) {
-					if (key.LocalIndex == localIdx) {
-						(keysToRemove ??= new ()).Add (key);
-					}
+		var args = new RawArg [count];
+		Dictionary<long, RawArg>? locals = null;
+		int next = count - 1;
+		int i = callIndex - 1;
+		while (i >= 0 && (next >= 0 || instructions [i].OpCode == ILOpCode.Stloc)) {
+			if (instructions [i].OpCode == ILOpCode.Stloc) {
+				// C# keeps named arguments that are not in parameter order in locals.
+				long local = instructions [i].Operand;
+				i = TryReadValue (instructions, i - 1, index, out var stored);
+				if (i < 0 || !(locals ??= new ()).TryAdd (local, stored)) {
+					return null;
 				}
-				if (keysToRemove is not null) {
-					foreach (var key in keysToRemove) {
-						displayClassFields.Remove (key);
-					}
-				}
-			}
-		}
-
-		while (reader.RemainingBytes > 0) {
-			byte b1 = reader.ReadByte ();
-			ILOpCode op;
-			if (b1 == 0xFE) {
-				if (reader.RemainingBytes < 1) {
-					return false;
-				}
-				op = (ILOpCode) (0xFE00 | reader.ReadByte ());
 			} else {
-				op = (ILOpCode) b1;
+				i = TryReadValue (instructions, i, index, out args [next--]);
+				if (i < 0) {
+					return null;
+				}
+			}
+			i--;
+		}
+
+		if (i < 0 || next >= 0 || instructions [i] is not { OpCode: ILOpCode.Ldarg, Operand: 0 }) {
+			return null;
+		}
+		for (int j = i + 1; j <= callIndex; j++) {
+			if (branchTargets.Contains (instructions [j].Offset)) {
+				return null;
+			}
+		}
+
+		for (int a = 0; a < args.Length; a++) {
+			var arg = args [a];
+			if (arg.Kind == RawArgKind.Local && (locals is null || !locals.TryGetValue (arg.Value, out arg))) {
+				return null;
+			}
+			if (arg.Kind == RawArgKind.Field) {
+				int parameter = FindCapturedParameter (instructions, callIndex, arg);
+				if (parameter < 0) {
+					return null;
+				}
+				arg = new RawArg (RawArgKind.Param, parameter);
+			}
+			if (arg.Kind == RawArgKind.Local ||
+			    (arg.Kind == RawArgKind.Param && IsParameterChanged (instructions, callIndex, arg.Value + 1))) {
+				return null;
+			}
+			args [a] = arg;
+		}
+		return args;
+	}
+
+	/// <summary>
+	/// Reads one value that ends at <c>instructions [end]</c>. Returns the index of its first instruction, or -1.
+	/// </summary>
+	int TryReadValue (List<ILInstruction> instructions, int end, AssemblyIndex index, out RawArg value)
+	{
+		value = default;
+		if (end < 0) {
+			return -1;
+		}
+
+		var instruction = instructions [end];
+		var previous = end > 0 ? instructions [end - 1] : default;
+		switch (instruction.OpCode) {
+		case ILOpCode.Ldarg when instruction.Operand > 0:
+			value = new RawArg (RawArgKind.Param, instruction.Operand - 1);
+			return end;
+		case ILOpCode.Ldloc:
+			value = new RawArg (RawArgKind.Local, instruction.Operand);
+			return end;
+		case ILOpCode.Ldc_i4:
+			value = new RawArg (RawArgKind.Int32, instruction.Operand);
+			return end;
+		case ILOpCode.Ldc_i8:
+			value = new RawArg (RawArgKind.Int64, instruction.Operand);
+			return end;
+		case ILOpCode.Conv_i8 or ILOpCode.Conv_u8 when previous.OpCode == ILOpCode.Ldc_i4:
+			value = new RawArg (RawArgKind.Int64, instruction.OpCode == ILOpCode.Conv_u8 ? (uint) previous.Operand : previous.Operand);
+			return end - 1;
+		case ILOpCode.Ldnull:
+			value = new RawArg (RawArgKind.Null);
+			return end;
+		case ILOpCode.Ldstr when MetadataTokens.Handle ((int) instruction.Operand) is { Kind: HandleKind.UserString } handle:
+			value = new RawArg (RawArgKind.String, Text: index.Reader.GetUserString ((UserStringHandle) handle));
+			return end;
+		case ILOpCode.Call when TryResolveResourceDesignerGetter (MetadataTokens.EntityHandle ((int) instruction.Operand), index, out int resourceId):
+			value = new RawArg (RawArgKind.Int32, resourceId);
+			return end;
+		case ILOpCode.Ldfld when previous.OpCode is ILOpCode.Ldarg or ILOpCode.Ldloc or ILOpCode.Ldloca:
+			// A primary constructor parameter field or a closure field.
+			value = new RawArg (RawArgKind.Field, instruction.Operand, Object: previous);
+			return end - 1;
+		default:
+			return -1;
+		}
+	}
+
+	/// <summary>
+	/// Finds the constructor parameter that a primary constructor field or a closure field keeps. The IL before
+	/// <c>instructions [end]</c> must store the field one time, as <c>object; ldarg k; stfld field</c>, on the
+	/// object that <paramref name="field"/> reads. Returns -1 when this is not known.
+	/// </summary>
+	static int FindCapturedParameter (List<ILInstruction> instructions, int end, RawArg field)
+	{
+		var obj = field.Object;
+		bool inLocal = obj.OpCode is ILOpCode.Ldloc or ILOpCode.Ldloca;
+		if (!inLocal && obj is not { OpCode: ILOpCode.Ldarg, Operand: 0 }) {
+			return -1;
+		}
+
+		int store = -1;
+		int localStore = -1;
+		for (int i = 0; i < end; i++) {
+			var instruction = instructions [i];
+			if (instruction.Operand == field.Value && instruction.OpCode is ILOpCode.Stfld or ILOpCode.Ldflda) {
+				if (instruction.OpCode == ILOpCode.Ldflda || store >= 0 || i < 2 ||
+				    instructions [i - 1] is not { OpCode: ILOpCode.Ldarg, Operand: > 0 } ||
+				    !IsSameObject (instructions [i - 2], obj)) {
+					return -1;
+				}
+				store = i;
+			} else if (inLocal && instruction.Operand == obj.Operand && instruction.OpCode == ILOpCode.Stloc) {
+				// A class closure is stored in its local one time, before its fields.
+				if (localStore >= 0) {
+					return -1;
+				}
+				localStore = i;
+			} else if (inLocal && instruction.Operand == obj.Operand && instruction.OpCode == ILOpCode.Ldloca &&
+			           (i + 2 >= end || instructions [i + 1].OpCode != ILOpCode.Ldarg || instructions [i + 2].OpCode != ILOpCode.Stfld)) {
+				// The address of a struct closure is used only to store parameters.
+				return -1;
+			}
+		}
+
+		return store >= 0 && localStore < store ? (int) instructions [store - 1].Operand - 1 : -1;
+	}
+
+	static bool IsSameObject (ILInstruction first, ILInstruction second) =>
+		first.Operand == second.Operand &&
+		(first.OpCode == ILOpCode.Ldarg
+			? second.OpCode == ILOpCode.Ldarg
+			: first.OpCode is ILOpCode.Ldloc or ILOpCode.Ldloca && second.OpCode is ILOpCode.Ldloc or ILOpCode.Ldloca);
+
+	static bool IsParameterChanged (List<ILInstruction> instructions, int end, long ordinal)
+	{
+		for (int i = 0; i < end; i++) {
+			if (instructions [i].Operand == ordinal && instructions [i].OpCode is ILOpCode.Starg or ILOpCode.Ldarga) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// Decodes a method body without its <c>nop</c> instructions, and collects the offsets that branches go to.
+	/// Returns null for malformed IL.
+	/// </summary>
+	static List<ILInstruction>? DecodeInstructions (MethodBodyBlock body, out HashSet<int> branchTargets)
+	{
+		var instructions = new List<ILInstruction> ();
+		branchTargets = new HashSet<int> ();
+		var reader = body.GetILReader ();
+		while (reader.RemainingBytes > 0) {
+			int offset = reader.Offset;
+			byte first = reader.ReadByte ();
+			ILOpCode op;
+			if (first == TwoByteOpCodePrefix) {
+				if (reader.RemainingBytes < 1) {
+					return null;
+				}
+				op = (ILOpCode) ((TwoByteOpCodePrefix << 8) | reader.ReadByte ());
+			} else {
+				op = (ILOpCode) first;
+			}
+
+			long operand = 0;
+			if (op == ILOpCode.Switch) {
+				if (reader.RemainingBytes < sizeof (uint)) {
+					return null;
+				}
+				uint count = reader.ReadUInt32 ();
+				if ((long) count * sizeof (int) > reader.RemainingBytes) {
+					return null;
+				}
+				int next = reader.Offset + (int) count * sizeof (int);
+				for (uint i = 0; i < count; i++) {
+					branchTargets.Add (next + reader.ReadInt32 ());
+				}
+			} else {
+				int size = GetOperandByteCount (op);
+				if (size < 0 || reader.RemainingBytes < size) {
+					return null;
+				}
+				bool isBranch = op.IsBranch ();
+				operand = size switch {
+					1 => isBranch || op == ILOpCode.Ldc_i4_s ? (long) reader.ReadSByte () : reader.ReadByte (),
+					2 => reader.ReadUInt16 (),
+					4 => reader.ReadInt32 (),
+					8 => reader.ReadInt64 (),
+					_ => 0,
+				};
+				if (isBranch) {
+					branchTargets.Add (reader.Offset + (int) operand);
+				}
 			}
 
 			if (op == ILOpCode.Nop) {
 				continue;
 			}
-
-			if (pendingFieldLoadThis && op != ILOpCode.Ldfld) {
-				capturedParamFields?.Clear ();
-				pendingFieldLoadThis = false;
-			}
-
-			if (pendingNewDisplayClass &&
-			    op is not (ILOpCode.Stloc_0 or ILOpCode.Stloc_1 or ILOpCode.Stloc_2 or ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)) {
-				pendingNewDisplayClass = false;
-			}
-
-			if (pendingDisplayLocal >= 0) {
-				bool validDisplayFollowUp = pendingDisplayStoreParam >= 0
-					? op == ILOpCode.Stfld
-					: (collecting && !pendingDisplayLocalByRef && op == ILOpCode.Ldfld) ||
-					  (!collecting && op is ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3 or ILOpCode.Ldarg_s or ILOpCode.Ldarg);
-				if (!validDisplayFollowUp) {
-					InvalidateDisplayLocal (pendingDisplayLocal);
-					pendingDisplayLocal = -1;
-					pendingDisplayLocalByRef = false;
-					pendingDisplayStoreParam = -1;
-					ResetCollecting ();
-				}
-			}
-
-			if (op == ILOpCode.Ldarg_0) {
-				if (mutatedArgOrdinals?.Contains (0) == true) {
-					capturedParamFields?.Clear ();
-					ResetCollecting ();
-				} else if (!collecting) {
-					collecting = true;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
-				} else if (!pendingFieldLoadThis) {
-					pendingFieldLoadThis = true;
-				} else {
-					capturedParamFields?.Clear ();
-					scratchArgs.Clear ();
-				}
-				continue;
-			}
-
-			if (op is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8) {
-				if (collecting) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Int32, (int) op - (int) ILOpCode.Ldc_i4_0));
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Ldc_i4_s or ILOpCode.Ldc_i4) {
-				int need = op == ILOpCode.Ldc_i4_s ? 1 : 4;
-				if (reader.RemainingBytes < need) {
-					return false;
-				}
-				int val = op == ILOpCode.Ldc_i4_s ? reader.ReadSByte () : reader.ReadInt32 ();
-				if (collecting) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Int32, val));
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Conv_i8 or ILOpCode.Conv_u8) {
-				if (collecting && !pendingFieldLoadThis && scratchArgs.Count > 0 && scratchArgs [^1].Kind == RawArgKind.Int32) {
-					long widened = op == ILOpCode.Conv_u8 ? (uint) (int) scratchArgs [^1].Value : scratchArgs [^1].Value;
-					scratchArgs [^1] = new RawArg (RawArgKind.Int64, widened);
-				} else {
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
-				}
-				continue;
-			}
-
-			if (op == ILOpCode.Ldc_i8) {
-				if (reader.RemainingBytes < 8) {
-					return false;
-				}
-				long val = reader.ReadInt64 ();
-				if (collecting) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Int64, val));
-				}
-				continue;
-			}
-
-			if (op == ILOpCode.Ldnull) {
-				if (collecting) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Null));
-				}
-				continue;
-			}
-
-			if (op == ILOpCode.Ldstr) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var strHandle = MetadataTokens.Handle (reader.ReadInt32 ());
-				if (collecting && strHandle.Kind == HandleKind.UserString) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.String, Text: index.Reader.GetUserString ((UserStringHandle) strHandle)));
-				} else {
-					collecting = false;
-					pendingFieldLoadThis = false;
-					scratchArgs.Clear ();
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3 or ILOpCode.Ldarg_s or ILOpCode.Ldarg) {
-				int argOrdinal;
-				if (op is ILOpCode.Ldarg_s && reader.RemainingBytes >= 1) {
-					argOrdinal = reader.ReadByte ();
-				} else if (op is ILOpCode.Ldarg && reader.RemainingBytes >= 2) {
-					argOrdinal = reader.ReadUInt16 ();
-				} else if (op is ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3) {
-					argOrdinal = (int) op - (int) ILOpCode.Ldarg_0;
-				} else {
-					return false;
-				}
-
-				if (mutatedArgOrdinals?.Contains (argOrdinal) == true) {
-					if (argOrdinal == 0) {
-						capturedParamFields?.Clear ();
-					}
-					if (pendingDisplayLocal >= 0) {
-						InvalidateDisplayLocal (pendingDisplayLocal);
-						pendingDisplayLocal = -1;
-						pendingDisplayLocalByRef = false;
-						pendingDisplayStoreParam = -1;
-					}
-					ResetCollecting ();
-				} else if (argOrdinal == 0) {
-					if (pendingDisplayLocal >= 0) {
-						InvalidateDisplayLocal (pendingDisplayLocal);
-						pendingDisplayLocal = -1;
-						pendingDisplayLocalByRef = false;
-						pendingDisplayStoreParam = -1;
-					}
-					if (!collecting) {
-						collecting = true;
-						pendingFieldLoadThis = false;
-						scratchArgs.Clear ();
-					} else if (!pendingFieldLoadThis) {
-						pendingFieldLoadThis = true;
-					} else {
-						capturedParamFields?.Clear ();
-						scratchArgs.Clear ();
-					}
-				} else if (pendingDisplayLocal >= 0 && !collecting) {
-					pendingDisplayStoreParam = argOrdinal - 1;
-				} else if (collecting) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Param, argOrdinal - 1));
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Starg_s or ILOpCode.Starg or ILOpCode.Ldarga_s or ILOpCode.Ldarga) {
-				int need = op is ILOpCode.Starg_s or ILOpCode.Ldarga_s ? 1 : 2;
-				if (reader.RemainingBytes < need) {
-					return false;
-				}
-				int argOrdinal = need == 1 ? reader.ReadByte () : reader.ReadUInt16 ();
-				(mutatedArgOrdinals ??= new ()).Add (argOrdinal);
-				if (collecting && scratchArgs.Count == 0) {
-					capturedParamFields?.Clear ();
-				}
-				ResetCollecting ();
-				continue;
-			}
-
-			if (op == ILOpCode.Newobj) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var ctorHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (baseCallCount == 0 &&
-				    selfCallCount == 0 &&
-				    !collecting &&
-				    IsDisplayClassConstructor (ctorHandle, currentTypeDef, index)) {
-					pendingNewDisplayClass = true;
-					continue;
-				}
-				if (collecting && DoesMethodCallConsumeThis (ctorHandle, index, scratchArgs.Count, isNewobj: true)) {
-					capturedParamFields?.Clear ();
-				}
-				ResetCollecting ();
-				continue;
-			}
-
-			if (op is ILOpCode.Stloc_0 or ILOpCode.Stloc_1 or ILOpCode.Stloc_2 or ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc) {
-				int localIdx;
-				if (op == ILOpCode.Stloc_s && reader.RemainingBytes >= 1) {
-					localIdx = reader.ReadByte ();
-				} else if (op == ILOpCode.Stloc && reader.RemainingBytes >= 2) {
-					localIdx = reader.ReadUInt16 ();
-				} else if (op is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3) {
-					localIdx = (int) op - (int) ILOpCode.Stloc_0;
-				} else {
-					return false;
-				}
-
-				InvalidateDisplayLocal (localIdx);
-				if (pendingNewDisplayClass) {
-					pendingNewDisplayClass = false;
-					(displayClassLocals ??= new ()).Add (localIdx);
-					ResetCollecting ();
-				} else if (collecting && !pendingFieldLoadThis && scratchArgs.Count > 0) {
-					(spilledLocals ??= new ()) [localIdx] = scratchArgs [^1];
-					scratchArgs.RemoveAt (scratchArgs.Count - 1);
-				} else {
-					if (collecting && scratchArgs.Count == 0) {
-						capturedParamFields?.Clear ();
-					}
-					ResetCollecting ();
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Ldloc_0 or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3 or ILOpCode.Ldloc_s or ILOpCode.Ldloc) {
-				int localIdx;
-				if (op == ILOpCode.Ldloc_s && reader.RemainingBytes >= 1) {
-					localIdx = reader.ReadByte ();
-				} else if (op == ILOpCode.Ldloc && reader.RemainingBytes >= 2) {
-					localIdx = reader.ReadUInt16 ();
-				} else if (op is >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3) {
-					localIdx = (int) op - (int) ILOpCode.Ldloc_0;
-				} else {
-					return false;
-				}
-
-				if (displayClassLocals?.Contains (localIdx) == true) {
-					if (collecting) {
-						ResetBeforePush ();
-					}
-					pendingDisplayLocal = localIdx;
-					pendingDisplayLocalByRef = false;
-					pendingDisplayStoreParam = -1;
-				} else if (collecting && spilledLocals is not null && spilledLocals.TryGetValue (localIdx, out var spilled)) {
-					ResetBeforePush ();
-					scratchArgs.Add (spilled);
-				} else {
-					ResetCollecting ();
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Ldloca_s or ILOpCode.Ldloca) {
-				int need = op == ILOpCode.Ldloca_s ? 1 : 2;
-				if (reader.RemainingBytes < need) {
-					return false;
-				}
-				int localIdx = op == ILOpCode.Ldloca_s ? reader.ReadByte () : reader.ReadUInt16 ();
-				spilledLocals?.Remove (localIdx);
-				if (baseCallCount == 0 && selfCallCount == 0 && !collecting) {
-					pendingDisplayLocal = localIdx;
-					pendingDisplayLocalByRef = true;
-					pendingDisplayStoreParam = -1;
-				} else {
-					InvalidateDisplayLocal (localIdx);
-					ResetCollecting ();
-				}
-				continue;
-			}
-
-			if (op == ILOpCode.Stfld) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var fieldHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (pendingDisplayLocal >= 0 && pendingDisplayStoreParam >= 0) {
-					int targetLocal = pendingDisplayLocal;
-					int paramIdx = pendingDisplayStoreParam;
-					bool wasByRef = pendingDisplayLocalByRef;
-					pendingDisplayLocal = -1;
-					pendingDisplayLocalByRef = false;
-					pendingDisplayStoreParam = -1;
-					if (baseCallCount == 0 &&
-					    selfCallCount == 0 &&
-					    IsDisplayClassField (fieldHandle, currentTypeDef, index) &&
-					    (displayClassLocals?.Contains (targetLocal) == true || wasByRef) &&
-					    (displayClassFields is null || !displayClassFields.ContainsKey ((targetLocal, fieldHandle)))) {
-						(displayClassLocals ??= new ()).Add (targetLocal);
-						(displayClassFields ??= new ()) [(targetLocal, fieldHandle)] = paramIdx;
-					} else {
-						InvalidateDisplayLocal (targetLocal);
-					}
-					ResetCollecting ();
-					continue;
-				}
-
-				if (baseCallCount == 0 &&
-				    selfCallCount == 0 &&
-				    collecting &&
-				    !pendingFieldLoadThis &&
-				    scratchArgs.Count == 1 &&
-				    scratchArgs [0].Kind == RawArgKind.Param &&
-				    IsSameTypeField (fieldHandle, currentTypeDef, index) &&
-				    (capturedParamFields is null || !capturedParamFields.ContainsKey (fieldHandle))) {
-					(capturedParamFields ??= new ()) [fieldHandle] = (int) scratchArgs [0].Value;
-				} else {
-					capturedParamFields?.Remove (fieldHandle);
-					if (!IsSameTypeField (fieldHandle, currentTypeDef, index) && collecting && scratchArgs.Count <= 1) {
-						capturedParamFields?.Clear ();
-					}
-				}
-				ResetCollecting ();
-				continue;
-			}
-
-			if (op == ILOpCode.Ldflda) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				capturedParamFields?.Remove (MetadataTokens.EntityHandle (reader.ReadInt32 ()));
-				ResetCollecting ();
-				continue;
-			}
-
-			if (op == ILOpCode.Ldfld) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var fieldHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (collecting &&
-				    pendingDisplayLocal >= 0 &&
-				    !pendingDisplayLocalByRef &&
-				    displayClassFields is not null &&
-				    displayClassFields.TryGetValue ((pendingDisplayLocal, fieldHandle), out int displayParamIdx)) {
-					pendingDisplayLocal = -1;
-					scratchArgs.Add (new RawArg (RawArgKind.Param, displayParamIdx));
-				} else if (collecting &&
-				           pendingFieldLoadThis &&
-				           capturedParamFields is not null &&
-				           capturedParamFields.TryGetValue (fieldHandle, out int capturedIdx)) {
-					pendingFieldLoadThis = false;
-					scratchArgs.Add (new RawArg (RawArgKind.Param, capturedIdx));
-				} else {
-					if (pendingDisplayLocal >= 0) {
-						InvalidateDisplayLocal (pendingDisplayLocal);
-						pendingDisplayLocal = -1;
-					}
-					ResetCollecting ();
-				}
-				continue;
-			}
-
-			if (op is ILOpCode.Call or ILOpCode.Callvirt) {
-				if (reader.RemainingBytes < 4) {
-					return false;
-				}
-				var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-				if (op == ILOpCode.Call && IsSameTypeConstructorCall (callHandle, currentTypeDef, index)) {
-					selfCallCount++;
-					ResetCollecting ();
-				} else if (op == ILOpCode.Call && TryMatchBaseConstructor (
-					callHandle,
-					index,
-					baseTypeDef,
-					baseIndex,
-					baseTypeRef,
-					baseDoNotGenerateAcw,
-					baseRegisteredCtors,
-					visitedTypes,
-					visitedMethods,
-					ref hitActiveCycle,
-					out var matched)) {
-					baseCallCount++;
-					matchedBaseCtor = matched;
-					capturedArgs = collecting && !pendingFieldLoadThis && pendingDisplayLocal < 0 ? scratchArgs.ToArray () : null;
-					ResetCollecting ();
-				} else if (op == ILOpCode.Call && collecting && TryResolveResourceDesignerGetter (callHandle, index, out int resId)) {
-					ResetBeforePush ();
-					scratchArgs.Add (new RawArg (RawArgKind.Int32, resId));
-				} else {
-					if (collecting && DoesMethodCallConsumeThis (callHandle, index, scratchArgs.Count, isNewobj: false)) {
-						capturedParamFields?.Clear ();
-					}
-					ResetCollecting ();
-				}
-				continue;
-			}
-
-			if (op == ILOpCode.Calli) {
-				capturedParamFields?.Clear ();
-				ResetCollecting ();
-				if (!TrySkipOperand (op, ref reader)) {
-					return false;
-				}
-				continue;
-			}
-
-			if (collecting && scratchArgs.Count == 0 && op is ILOpCode.Dup or ILOpCode.Stsfld or ILOpCode.Stelem_ref or ILOpCode.Stind_ref or ILOpCode.Box) {
-				capturedParamFields?.Clear ();
-			}
-
-			ResetCollecting ();
-			if (!TrySkipOperand (op, ref reader)) {
-				return false;
-			}
+			instructions.Add (op switch {
+				>= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3 => new (offset, ILOpCode.Ldarg, (int) op - (int) ILOpCode.Ldarg_0),
+				>= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => new (offset, ILOpCode.Ldloc, (int) op - (int) ILOpCode.Ldloc_0),
+				>= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 => new (offset, ILOpCode.Stloc, (int) op - (int) ILOpCode.Stloc_0),
+				>= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8 => new (offset, ILOpCode.Ldc_i4, (int) op - (int) ILOpCode.Ldc_i4_0),
+				ILOpCode.Ldc_i4_s => new (offset, ILOpCode.Ldc_i4, operand),
+				ILOpCode.Ldarg_s => new (offset, ILOpCode.Ldarg, operand),
+				ILOpCode.Ldarga_s => new (offset, ILOpCode.Ldarga, operand),
+				ILOpCode.Starg_s => new (offset, ILOpCode.Starg, operand),
+				ILOpCode.Ldloc_s => new (offset, ILOpCode.Ldloc, operand),
+				ILOpCode.Ldloca_s => new (offset, ILOpCode.Ldloca, operand),
+				ILOpCode.Stloc_s => new (offset, ILOpCode.Stloc, operand),
+				_ => new (offset, op, operand),
+			});
 		}
-
-		if (selfCallCount == 1 && baseCallCount == 0) {
-			isSelfChain = true;
-			return true;
-		}
-
-		if (baseCallCount != 1 || matchedBaseCtor.EmittedJniSignature.Length == 0) {
-			matchedBaseCtor = default;
-			capturedArgs = null;
-			return false;
-		}
-
-		return true;
-	}
-
-	static bool IsSameTypeConstructorCall (EntityHandle callHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		if (callHandle.Kind != HandleKind.MethodDefinition) {
-			return false;
-		}
-		var methodDef = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
-		if ((methodDef.Attributes & MethodAttributes.Static) != 0 ||
-		    !index.Reader.StringComparer.Equals (methodDef.Name, ".ctor")) {
-			return false;
-		}
-		return IsSameTypeDefinition (methodDef.GetDeclaringType (), currentTypeDef, index);
-	}
-
-	static bool IsSameTypeDefinition (TypeDefinitionHandle candidateHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		var declaringDef = index.Reader.GetTypeDefinition (candidateHandle);
-		return declaringDef.Name == currentTypeDef.Name &&
-		       declaringDef.Namespace == currentTypeDef.Namespace &&
-		       declaringDef.GetDeclaringType () == currentTypeDef.GetDeclaringType ();
-	}
-
-	bool IsSameTypeField (EntityHandle fieldHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		if (fieldHandle.Kind == HandleKind.FieldDefinition) {
-			var fd = index.Reader.GetFieldDefinition ((FieldDefinitionHandle) fieldHandle);
-			return IsSameTypeDefinition (fd.GetDeclaringType (), currentTypeDef, index);
-		}
-		if (fieldHandle.Kind == HandleKind.MemberReference) {
-			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) fieldHandle);
-			var parentRef = ResolveEntityHandle (mr.Parent, index);
-			return parentRef is not null && parentRef.ManagedTypeName == MetadataTypeNameResolver.GetFullName (currentTypeDef, index.Reader);
-		}
-		return false;
-	}
-
-	bool IsDisplayClassConstructor (EntityHandle ctorHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		if (ctorHandle.Kind == HandleKind.MethodDefinition) {
-			var md = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) ctorHandle);
-			if ((md.Attributes & MethodAttributes.Static) != 0 ||
-			    !index.Reader.StringComparer.Equals (md.Name, ".ctor") ||
-			    md.DecodeSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length != 0) {
-				return false;
-			}
-			return IsNestedDisplayClass (md.GetDeclaringType (), currentTypeDef, index);
-		}
-		if (ctorHandle.Kind == HandleKind.MemberReference) {
-			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) ctorHandle);
-			if (!index.Reader.StringComparer.Equals (mr.Name, ".ctor") ||
-			    mr.DecodeMethodSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length != 0) {
-				return false;
-			}
-			return IsNestedDisplayClassParent (mr.Parent, currentTypeDef, index);
-		}
-		return false;
-	}
-
-	bool IsDisplayClassField (EntityHandle fieldHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		if (fieldHandle.Kind == HandleKind.FieldDefinition) {
-			var fd = index.Reader.GetFieldDefinition ((FieldDefinitionHandle) fieldHandle);
-			return IsNestedDisplayClass (fd.GetDeclaringType (), currentTypeDef, index);
-		}
-		if (fieldHandle.Kind == HandleKind.MemberReference) {
-			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) fieldHandle);
-			return IsNestedDisplayClassParent (mr.Parent, currentTypeDef, index);
-		}
-		return false;
-	}
-
-	static bool IsNestedDisplayClass (TypeDefinitionHandle candidateHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		var td = index.Reader.GetTypeDefinition (candidateHandle);
-		var declaringHandle = td.GetDeclaringType ();
-		return !declaringHandle.IsNil &&
-		       IsSameTypeDefinition (declaringHandle, currentTypeDef, index) &&
-		       index.Reader.GetString (td.Name).Contains ("DisplayClass", StringComparison.Ordinal);
-	}
-
-	bool IsNestedDisplayClassParent (EntityHandle parentHandle, TypeDefinition currentTypeDef, AssemblyIndex index)
-	{
-		var parentRef = ResolveEntityHandle (parentHandle, index);
-		if (parentRef is null || parentRef.AssemblyName != index.AssemblyName) {
-			return false;
-		}
-		string ownerPrefix = MetadataTypeNameResolver.GetFullName (currentTypeDef, index.Reader) + "+";
-		if (!parentRef.ManagedTypeName.StartsWith (ownerPrefix, StringComparison.Ordinal)) {
-			return false;
-		}
-		string nestedPart = parentRef.ManagedTypeName.Substring (ownerPrefix.Length);
-		return nestedPart.Contains ("DisplayClass", StringComparison.Ordinal) && !nestedPart.Contains ('+');
-	}
-
-	static bool DoesMethodCallConsumeThis (EntityHandle callHandle, AssemblyIndex index, int pushedSinceThis, bool isNewobj)
-	{
-		if (callHandle.Kind == HandleKind.MethodDefinition) {
-			var md = index.Reader.GetMethodDefinition ((MethodDefinitionHandle) callHandle);
-			bool isInstance = !isNewobj && (md.Attributes & MethodAttributes.Static) == 0;
-			int popped = md.DecodeSignature (index.TypeRefSignatureProvider, index).ParameterTypes.Length + (isInstance ? 1 : 0);
-			return popped > pushedSinceThis;
-		}
-		if (callHandle.Kind == HandleKind.MemberReference) {
-			var mr = index.Reader.GetMemberReference ((MemberReferenceHandle) callHandle);
-			var sig = mr.DecodeMethodSignature (index.TypeRefSignatureProvider, index);
-			bool isInstance = !isNewobj && sig.Header.IsInstance;
-			int popped = sig.ParameterTypes.Length + (isInstance ? 1 : 0);
-			return popped > pushedSinceThis;
-		}
-		if (callHandle.Kind == HandleKind.MethodSpecification) {
-			var ms = index.Reader.GetMethodSpecification ((MethodSpecificationHandle) callHandle);
-			return DoesMethodCallConsumeThis (ms.Method, index, pushedSinceThis, isNewobj);
-		}
-		return true;
-	}
-
-	bool TryMatchBaseConstructor (
-		EntityHandle callHandle,
-		AssemblyIndex callerIndex,
-		TypeDefinition baseTypeDef,
-		AssemblyIndex baseIndex,
-		TypeRefData baseTypeRef,
-		bool baseDoNotGenerateAcw,
-		List<BaseCtorInfo> baseRegisteredCtors,
-		HashSet<TypeCacheKey> visitedTypes,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		ref bool hitActiveCycle,
-		out MatchedBaseConstructor matched)
-	{
-		matched = default;
-		if (!TryDecodeConstructorCall (callHandle, callerIndex, baseTypeRef, out var callSig, out var callParentRef)) {
-			return false;
-		}
-
-		if (baseDoNotGenerateAcw) {
-			foreach (var baseCtor in baseRegisteredCtors) {
-				if (baseCtor.DeclaringType.ManagedTypeName != baseTypeRef.ManagedTypeName ||
-				    baseCtor.DeclaringType.AssemblyName != baseTypeRef.AssemblyName ||
-				    baseCtor.RegisterInfo.Signature is not string registeredSig) {
-					continue;
-				}
-
-				var baseSig = baseCtor.Method.DecodeSignature (baseCtor.Index.TypeRefSignatureProvider, baseCtor.Index);
-				if (ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
-					matched = new MatchedBaseConstructor (
-						registeredSig,
-						registeredSig,
-						SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef),
-						baseCtor.ThrownNames,
-						CanSynthesize: true);
-					return true;
-				}
-			}
-			return false;
-		}
-
-		foreach (var baseMethodHandle in baseTypeDef.GetMethods ()) {
-			var baseMethodDef = baseIndex.Reader.GetMethodDefinition (baseMethodHandle);
-			if ((baseMethodDef.Attributes & MethodAttributes.Static) != 0 ||
-			    !baseIndex.Reader.StringComparer.Equals (baseMethodDef.Name, ".ctor")) {
-				continue;
-			}
-			var baseSig = baseMethodDef.DecodeSignature (baseIndex.TypeRefSignatureProvider, baseIndex);
-			if (!ParametersMatch (baseSig.ParameterTypes, baseTypeRef, callSig.ParameterTypes, callParentRef)) {
-				continue;
-			}
-
-			var substitutedParams = SubstituteParameterTypes (baseSig.ParameterTypes, baseTypeRef);
-			bool hasExplicitRegister = TryGetMethodRegisterInfo (baseMethodDef, baseIndex, out _, out var baseExpInfo) && baseExpInfo is null;
-			var baseAccess = baseMethodDef.Attributes & MethodAttributes.MemberAccessMask;
-			bool isAccessibleBaseCtor = hasExplicitRegister ||
-				baseAccess is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
-			string? reachedBoundSig = TryResolveReachedBoundSignature (
-				baseTypeDef,
-				baseMethodHandle,
-				baseMethodDef,
-				baseIndex,
-				baseTypeRef,
-				visitedMethods,
-				out var resolved)
-				? resolved
-				: null;
-
-			var baseAnalysis = GetOrAnalyzeTypeConstructors (
-				baseTypeDef,
-				baseIndex,
-				precomputedBaseCtors: null,
-				visitedTypes,
-				visitedMethods,
-				ref hitActiveCycle);
-			bool hasEmittedSig = baseAnalysis.EmittedSignatures.TryGetValue (baseMethodHandle, out var emittedSig);
-			string emittedJniSignature = hasEmittedSig && emittedSig is not null ? emittedSig : "()V";
-			bool canSynthesize = isAccessibleBaseCtor &&
-				hasEmittedSig &&
-				baseAnalysis.FaithfulConstructors.Contains (baseMethodHandle);
-			matched = new MatchedBaseConstructor (
-				emittedJniSignature,
-				reachedBoundSig,
-				substitutedParams,
-				baseAnalysis.ConstructorThrownNames.TryGetValue (emittedJniSignature, out var thrownNames) ? thrownNames : baseExpInfo?.ThrownNames,
-				canSynthesize);
-			return true;
-		}
-
-		return false;
+		return instructions;
 	}
 
 	bool TryDecodeConstructorCall (
@@ -1165,118 +506,14 @@ public sealed partial class JavaPeerScanner
 		return substituted;
 	}
 
-	bool TryResolveReachedBoundSignature (
-		TypeDefinition currentTypeDef,
-		MethodDefinitionHandle currentMethodHandle,
-		MethodDefinition currentMethodDef,
-		AssemblyIndex currentIndex,
-		TypeRefData currentTypeRef,
-		HashSet<(AssemblyIndex, MethodDefinitionHandle)>? visitedMethods,
-		[NotNullWhen (true)] out string? reachedBoundSignature)
-	{
-		reachedBoundSignature = null;
-		visitedMethods ??= new ();
-		if (!visitedMethods.Add ((currentIndex, currentMethodHandle))) {
-			return false;
-		}
-
-		try {
-			var body = currentIndex.TryGetMethodBody (currentMethodDef);
-			if (body is null ||
-			    !TryResolveBaseType (currentTypeDef, currentIndex, currentTypeRef, out var nextBaseDef, out var nextBaseHandle, out var nextBaseIndex, out _, out _, out var nextBaseRef)) {
-				return false;
-			}
-
-			bool nextBaseDoNotGenerateAcw = nextBaseIndex.RegisterInfoByType.TryGetValue (nextBaseHandle, out var nextReg) && nextReg.DoNotGenerateAcw;
-
-			MethodDefinitionHandle selfTargetHandle = default;
-			MethodDefinition selfTargetDef = default;
-			MethodDefinitionHandle baseTargetHandle = default;
-			MethodDefinition baseTargetDef = default;
-			string? directRegisteredSig = null;
-			bool baseTargetIsActivation = false;
-			int selfCallCount = 0;
-			int baseCallCount = 0;
-
-			var reader = body.GetILReader ();
-			while (reader.RemainingBytes > 0) {
-				byte b1 = reader.ReadByte ();
-				ILOpCode op;
-				if (b1 == 0xFE) {
-					if (reader.RemainingBytes < 1) {
-						return false;
-					}
-					op = (ILOpCode) (0xFE00 | reader.ReadByte ());
-				} else {
-					op = (ILOpCode) b1;
-				}
-
-				if (op == ILOpCode.Call) {
-					if (reader.RemainingBytes < 4) {
-						return false;
-					}
-					var callHandle = MetadataTokens.EntityHandle (reader.ReadInt32 ());
-					if (TryFindMatchingConstructorOnType (callHandle, currentIndex, currentTypeDef, currentIndex, currentTypeRef, out var matchedSelfHandle, out var matchedSelf)) {
-						selfCallCount++;
-						selfTargetHandle = matchedSelfHandle;
-						selfTargetDef = matchedSelf;
-					} else if (TryFindMatchingConstructorOnType (callHandle, currentIndex, nextBaseDef, nextBaseIndex, nextBaseRef, out var matchedBaseHandle, out var matchedBase)) {
-						baseCallCount++;
-						baseTargetHandle = matchedBaseHandle;
-						baseTargetDef = matchedBase;
-						var matchedBaseSig = matchedBase.DecodeSignature (nextBaseIndex.TypeRefSignatureProvider, nextBaseIndex);
-						baseTargetIsActivation = IsActivationConstructor (matchedBaseSig.ParameterTypes);
-						directRegisteredSig = TryGetMethodRegisterInfo (matchedBase, nextBaseIndex, out var regInfo, out var expInfo) && expInfo is null
-							? regInfo?.Signature
-							: null;
-					}
-					continue;
-				}
-
-				if (!TrySkipOperand (op, ref reader)) {
-					return false;
-				}
-			}
-
-			if (selfCallCount == 1 && baseCallCount == 0) {
-				return TryResolveReachedBoundSignature (currentTypeDef, selfTargetHandle, selfTargetDef, currentIndex, currentTypeRef, visitedMethods, out reachedBoundSignature);
-			}
-
-			if (baseCallCount == 1 && selfCallCount == 0) {
-				if (baseTargetIsActivation) {
-					if (TryGetMethodRegisterInfo (currentMethodDef, currentIndex, out var ownReg, out var ownExp) &&
-					    ownExp is null &&
-					    ownReg?.Signature is string ownRegSig) {
-						reachedBoundSignature = ownRegSig;
-						return true;
-					}
-					return false;
-				}
-
-				if (nextBaseDoNotGenerateAcw && directRegisteredSig is not null) {
-					reachedBoundSignature = directRegisteredSig;
-					return true;
-				}
-
-				return TryResolveReachedBoundSignature (nextBaseDef, baseTargetHandle, baseTargetDef, nextBaseIndex, nextBaseRef, visitedMethods, out reachedBoundSignature);
-			}
-
-			return false;
-		} finally {
-			visitedMethods.Remove ((currentIndex, currentMethodHandle));
-		}
-	}
-
 	bool TryFindMatchingConstructorOnType (
 		EntityHandle callHandle,
 		AssemblyIndex callerIndex,
 		TypeDefinition targetTypeDef,
 		AssemblyIndex targetIndex,
 		TypeRefData targetTypeRef,
-		out MethodDefinitionHandle matchedMethodHandle,
 		out MethodDefinition matchedMethodDef)
 	{
-		matchedMethodHandle = default;
 		matchedMethodDef = default;
 		if (!TryDecodeConstructorCall (callHandle, callerIndex, targetTypeRef, out var callSig, out var callParentRef)) {
 			return false;
@@ -1290,7 +527,6 @@ public sealed partial class JavaPeerScanner
 			}
 			var methodSig = methodDef.DecodeSignature (targetIndex.TypeRefSignatureProvider, targetIndex);
 			if (ParametersMatch (methodSig.ParameterTypes, targetTypeRef, callSig.ParameterTypes, callParentRef)) {
-				matchedMethodHandle = methodHandle;
 				matchedMethodDef = methodDef;
 				return true;
 			}
@@ -1453,51 +689,14 @@ public sealed partial class JavaPeerScanner
 			    !designerIndex.Reader.StringComparer.Equals (methodDef.Name, getterName)) {
 				continue;
 			}
-			var body = designerIndex.TryGetMethodBody (methodDef);
-			return body is not null && TryReadSingleInt32Return (body, out resourceId);
-		}
-
-		return false;
-	}
-
-	static bool TryReadSingleInt32Return (MethodBodyBlock body, out int value)
-	{
-		value = 0;
-		var reader = body.GetILReader ();
-		bool haveValue = false;
-		while (reader.RemainingBytes > 0) {
-			var op = (ILOpCode) reader.ReadByte ();
-			if (op == ILOpCode.Nop) {
-				continue;
-			}
-			if (!haveValue) {
-				if (op is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8) {
-					value = (int) op - (int) ILOpCode.Ldc_i4_0;
-					haveValue = true;
-					continue;
-				}
-				if (op == ILOpCode.Ldc_i4_s && reader.RemainingBytes >= 1) {
-					value = reader.ReadSByte ();
-					haveValue = true;
-					continue;
-				}
-				if (op == ILOpCode.Ldc_i4 && reader.RemainingBytes >= 4) {
-					value = reader.ReadInt32 ();
-					haveValue = true;
-					continue;
-				}
-				return false;
-			}
-			if (op == ILOpCode.Ret) {
-				while (reader.RemainingBytes > 0) {
-					if ((ILOpCode) reader.ReadByte () != ILOpCode.Nop) {
-						return false;
-					}
-				}
+			if (designerIndex.TryGetMethodBody (methodDef) is { } body &&
+			    DecodeInstructions (body, out _) is [{ OpCode: ILOpCode.Ldc_i4 } value, { OpCode: ILOpCode.Ret }]) {
+				resourceId = (int) value.Operand;
 				return true;
 			}
 			return false;
 		}
+
 		return false;
 	}
 
@@ -1538,28 +737,6 @@ public sealed partial class JavaPeerScanner
 				return;
 			}
 		}
-	}
-
-	static bool TrySkipOperand (ILOpCode op, ref BlobReader reader)
-	{
-		if (op == ILOpCode.Switch) {
-			if (reader.RemainingBytes < 4) {
-				return false;
-			}
-			long switchBytes = (long) reader.ReadUInt32 () * 4;
-			if (switchBytes > reader.RemainingBytes) {
-				return false;
-			}
-			reader.Offset += (int) switchBytes;
-			return true;
-		}
-
-		int size = GetOperandByteCount (op);
-		if (size < 0 || reader.RemainingBytes < size) {
-			return false;
-		}
-		reader.Offset += size;
-		return true;
 	}
 
 	static int GetOperandByteCount (ILOpCode op) => op switch {

@@ -81,9 +81,8 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		}, OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
 
 		context.RegisterCompilationEndAction (endContext => {
-			var faithfulCache = new Dictionary<IMethodSymbol, bool> (SymbolEqualityComparer.Default);
 			foreach (var classSymbol in candidateTypes.Keys) {
-				AnalyzeType (endContext, classSymbol, initializers, mutatedParameters, unforwardableParameters, faithfulCache);
+				AnalyzeType (endContext, classSymbol, initializers, mutatedParameters, unforwardableParameters);
 			}
 		});
 	}
@@ -93,10 +92,8 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		INamedTypeSymbol classSymbol,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
-		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
-		Dictionary<IMethodSymbol, bool> faithfulCache)
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
 	{
-		var visited = new HashSet<IMethodSymbol> (SymbolEqualityComparer.Default);
 		foreach (var ctorSymbol in classSymbol.InstanceConstructors) {
 			if (ctorSymbol.IsImplicitlyDeclared ||
 			    IsActivationConstructor (ctorSymbol) ||
@@ -130,12 +127,9 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 
-			visited.Clear ();
-			bool hitCycle = false;
-			if (!IsFaithfulBaseConstructor (targetCtor, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle) ||
+			if (!IsFaithfulBaseConstructor (targetCtor, initializers, mutatedParameters, unforwardableParameters) ||
 			    isExportWithoutSuperArgs ||
-			    (TryFindCoveringSeedSignature (classSymbol, ctorSymbol, out var ownSeedSig) &&
-			     (ParametersMatch (targetCtor, ctorSymbol) || !SeedSignatureMatchesManagedParameters (ctorSymbol, ownSeedSig))) ||
+			    ParametersMatch (targetCtor, ctorSymbol) ||
 			    HasConflictingSiblingConstructor (classSymbol, ctorSymbol, initializers)) {
 				context.ReportDiagnostic (Diagnostic.Create (Rule, location, classSymbol.Name));
 				continue;
@@ -427,143 +421,43 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		return false;
 	}
 
-	static bool HasExplicitExportSuperArgs (IMethodSymbol ctor)
-	{
-		foreach (var attr in ctor.GetAttributes ()) {
-			if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
-				foreach (var named in attr.NamedArguments) {
-					if (named.Key == "SuperArgumentsString" && named.Value.Value is string) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	}
-
+	// The JCW constructor of a managed base class gives the same values to its Java base constructor
+	// only when the managed constructor is not registered and gives its parameters unchanged to a base
+	// constructor with the same parameter types. The scanner synthesizes super (...) only in this case.
 	static bool IsFaithfulBaseConstructor (
 		IMethodSymbol targetCtor,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
 		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
-		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
-		Dictionary<IMethodSymbol, bool> faithfulCache,
-		HashSet<IMethodSymbol> visited,
-		ref bool hitCycle)
+		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters)
 	{
-		if (!IsJavaVisibleBaseConstructor (targetCtor) || targetCtor.ContainingType is not INamedTypeSymbol containingType) {
-			return false;
-		}
-
-		if (DoesNotGenerateAcw (containingType)) {
-			return true;
-		}
-
-		var ctorDef = targetCtor.OriginalDefinition;
-		if (faithfulCache.TryGetValue (ctorDef, out bool cached)) {
-			return cached;
-		}
-
-		if (!visited.Add (ctorDef)) {
-			hitCycle = true;
-			return false;
-		}
-
-		bool localCycle = false;
-		try {
-			bool result = ComputeFaithfulBaseConstructor (ctorDef, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref localCycle);
-			if (!localCycle) {
-				faithfulCache [ctorDef] = result;
-			} else {
-				hitCycle = true;
-			}
-			return result;
-		} finally {
-			visited.Remove (ctorDef);
-		}
-	}
-
-	static bool ComputeFaithfulBaseConstructor (
-		IMethodSymbol ctorDef,
-		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
-		ConcurrentDictionary<IParameterSymbol, byte> mutatedParameters,
-		ConcurrentDictionary<IParameterSymbol, byte> unforwardableParameters,
-		Dictionary<IMethodSymbol, bool> faithfulCache,
-		HashSet<IMethodSymbol> visited,
-		ref bool hitCycle)
-	{
-		TryGetRegistrationState (ctorDef, out bool hasExplicitRegOrSuperArgs, out bool isExportWithoutSuperArgs);
-		if (isExportWithoutSuperArgs) {
-			return false;
-		}
-		if (hasExplicitRegOrSuperArgs && HasExplicitExportSuperArgs (ctorDef)) {
-			return true;
-		}
-
-		var ownerDef = ctorDef.ContainingType;
-		if (ctorDef.IsImplicitlyDeclared) {
-			var implicitBaseCtor = FindParameterlessBaseConstructor (ownerDef.BaseType);
-			return implicitBaseCtor is not null &&
-			       HasParameterlessSeedConstructor (ownerDef) &&
-			       IsFaithfulBaseConstructor (implicitBaseCtor, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle);
-		}
-
-		if (!initializers.TryGetValue (ctorDef, out var init) || init is null) {
-			return false;
-		}
-
-		var nextTarget = init.TargetMethod;
-		if (SymbolEqualityComparer.Default.Equals (nextTarget.ContainingType, ownerDef)) {
-			return false;
-		}
-
-		if (!IsFaithfulBaseConstructor (nextTarget, initializers, mutatedParameters, unforwardableParameters, faithfulCache, visited, ref hitCycle)) {
-			return false;
-		}
-
-		bool isSeedCtor = TryFindCoveringSeedSignature (ownerDef, ctorDef, out var coveringSeedSig);
-		if (hasExplicitRegOrSuperArgs) {
-			return ParametersMatch (nextTarget, ctorDef) &&
-			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters);
-		}
-
-		if (isSeedCtor && !SeedSignatureMatchesManagedParameters (ctorDef, coveringSeedSig)) {
-			return ParametersMatch (nextTarget, ctorDef) &&
-			       IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters);
-		}
-
-		if (IsIdentityParameterForwarding (ctorDef, nextTarget, init.Arguments, mutatedParameters, unforwardableParameters)) {
-			return isSeedCtor || ownerDef.TypeParameters.Length == 0;
-		}
-
-		if (nextTarget.Parameters.Length == 0 && init.Arguments.Length == 0) {
-			return (!isSeedCtor || ctorDef.Parameters.Length == 0) &&
-			       HasParameterlessSeedConstructor (ownerDef);
-		}
-
-		if (ownerDef.TypeParameters.Length > 0 ||
-		    (isSeedCtor && ParametersMatch (nextTarget, ctorDef)) ||
-		    (isSeedCtor && HasConflictingSiblingConstructor (ownerDef, ctorDef, initializers))) {
-			return false;
-		}
-
-		foreach (var arg in init.Arguments) {
-			if (!IsSupportedBaseArgument (arg, ctorDef, mutatedParameters, unforwardableParameters)) {
+		// The visited set stops a constructor that calls itself, which C# reports as an error.
+		var visited = new HashSet<IMethodSymbol> (SymbolEqualityComparer.Default);
+		for (var ctor = targetCtor.OriginalDefinition; visited.Add (ctor); ) {
+			if (!IsJavaVisibleBaseConstructor (ctor) || ctor.ContainingType is not INamedTypeSymbol containingType) {
 				return false;
 			}
-		}
+			if (DoesNotGenerateAcw (containingType)) {
+				return true;
+			}
 
-		return true;
+			TryGetRegistrationState (ctor, out bool skipAnalysis, out bool isExportWithoutSuperArgs);
+			if (skipAnalysis || isExportWithoutSuperArgs ||
+			    !initializers.TryGetValue (ctor, out var init) || init is null ||
+			    !IsIdentityParameterForwarding (ctor, init.TargetMethod, init.Arguments, mutatedParameters, unforwardableParameters)) {
+				return false;
+			}
+			ctor = init.TargetMethod.OriginalDefinition;
+		}
+		return false;
 	}
 
+	// The scanner keeps the super (...) arguments of a JCW constructor when another constructor reaches
+	// a bound base constructor with the same parameters, or when it cannot follow another base call.
 	static bool HasConflictingSiblingConstructor (
 		INamedTypeSymbol classSymbol,
 		IMethodSymbol analyzedCtor,
 		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers)
 	{
-		if (!TryFindCoveringSeedSignature (classSymbol, analyzedCtor, out var analyzedSeedSig)) {
-			return false;
-		}
-
 		var visited = new HashSet<IMethodSymbol> (SymbolEqualityComparer.Default);
 		foreach (var sibling in classSymbol.InstanceConstructors) {
 			if (SymbolEqualityComparer.Default.Equals (sibling, analyzedCtor) ||
@@ -573,45 +467,13 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			}
 
 			visited.Clear ();
-			if (ChainsToConstructorOnSameType (sibling, analyzedCtor, initializers, visited)) {
-				continue;
-			}
-
-			visited.Clear ();
 			if (!TryResolveReachedBoundConstructor (sibling, initializers, visited, out var reachedBound) ||
 			    reachedBound is null ||
-			    (analyzedSeedSig is not null &&
-			     TryGetRegisteredConstructorSignature (reachedBound, out var reachedSeedSig) &&
-			     reachedSeedSig is not null
-				     ? string.Equals (reachedSeedSig, analyzedSeedSig, System.StringComparison.Ordinal)
-				     : ParametersMatch (reachedBound, analyzedCtor))) {
+			    ParametersMatch (reachedBound, analyzedCtor)) {
 				return true;
 			}
 		}
 
-		return false;
-	}
-
-	static bool ChainsToConstructorOnSameType (
-		IMethodSymbol current,
-		IMethodSymbol targetOnSameType,
-		ConcurrentDictionary<IMethodSymbol, IInvocationOperation?> initializers,
-		HashSet<IMethodSymbol> visited)
-	{
-		var cursor = current;
-		while (visited.Add (cursor.OriginalDefinition)) {
-			if (!initializers.TryGetValue (cursor.OriginalDefinition, out var init) || init is null) {
-				return false;
-			}
-			var next = init.TargetMethod;
-			if (!SymbolEqualityComparer.Default.Equals (next.ContainingType, current.ContainingType)) {
-				return false;
-			}
-			if (SymbolEqualityComparer.Default.Equals (next.OriginalDefinition, targetOnSameType.OriginalDefinition)) {
-				return true;
-			}
-			cursor = next;
-		}
 		return false;
 	}
 
@@ -677,159 +539,6 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 			}
 		}
 		return null;
-	}
-
-	static bool TryFindCoveringSeedSignature (INamedTypeSymbol typeSymbol, IMethodSymbol ctorSymbol, out string? seedJniSignature)
-	{
-		seedJniSignature = null;
-		for (var current = typeSymbol.BaseType; current is not null; current = current.BaseType) {
-			foreach (var baseCtor in current.InstanceConstructors) {
-				if (IsSeedConstructor (baseCtor, out var sig) && ParametersMatch (baseCtor, ctorSymbol)) {
-					seedJniSignature = sig;
-					return true;
-				}
-			}
-			if (DoesNotGenerateAcw (current)) {
-				break;
-			}
-		}
-		return false;
-	}
-
-	// Like the scanner, treat [Export] constructors as inherited Java constructors too. Their JNI
-	// signature comes from their own managed parameter types, so the signature stays null.
-	static bool IsSeedConstructor (IMethodSymbol ctor, out string? signature) =>
-		TryGetRegisteredConstructorSignature (ctor, out signature) || HasExportAttribute (ctor);
-
-	static bool TryGetRegisteredConstructorSignature (IMethodSymbol ctor, out string? signature)
-	{
-		signature = null;
-		foreach (var attr in ctor.GetAttributes ()) {
-			if (IsExactType (attr.AttributeClass, "Android.Runtime", "RegisterAttribute")) {
-				if (attr.ConstructorArguments.Length >= 2 && attr.ConstructorArguments [1].Value is string regSig) {
-					signature = regSig;
-				}
-				return true;
-			}
-			if (IsExactType (attr.AttributeClass, "Java.Interop", "JniConstructorSignatureAttribute")) {
-				if (attr.ConstructorArguments.Length >= 1 && attr.ConstructorArguments [0].Value is string jniSig) {
-					signature = jniSig;
-				}
-				return true;
-			}
-		}
-		return false;
-	}
-
-	static bool SeedSignatureMatchesManagedParameters (IMethodSymbol ctorSymbol, string? seedJniSignature)
-	{
-		if (seedJniSignature is null || seedJniSignature.Length < 2 || seedJniSignature [0] != '(') {
-			return true;
-		}
-
-		var jniParams = new List<string> (ctorSymbol.Parameters.Length);
-		int idx = 1;
-		while (idx < seedJniSignature.Length && seedJniSignature [idx] != ')') {
-			int start = idx;
-			while (idx < seedJniSignature.Length && seedJniSignature [idx] == '[') {
-				idx++;
-			}
-			if (idx >= seedJniSignature.Length) {
-				return false;
-			}
-			if (seedJniSignature [idx] == 'L') {
-				int semi = seedJniSignature.IndexOf (';', idx);
-				if (semi < 0) {
-					return false;
-				}
-				idx = semi + 1;
-			} else {
-				idx++;
-			}
-			jniParams.Add (seedJniSignature.Substring (start, idx - start));
-		}
-
-		if (jniParams.Count != ctorSymbol.Parameters.Length) {
-			return false;
-		}
-
-		for (int i = 0; i < jniParams.Count; i++) {
-			if (!ManagedParameterMatchesJniDescriptor (ctorSymbol.Parameters [i].Type, jniParams [i])) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	static bool ManagedParameterMatchesJniDescriptor (ITypeSymbol paramType, string jniDescriptor)
-	{
-		int rank = 0;
-		while (paramType is IArrayTypeSymbol { Rank: 1 } arrayType) {
-			rank++;
-			paramType = arrayType.ElementType;
-		}
-
-		int jniRank = 0;
-		while (jniRank < jniDescriptor.Length && jniDescriptor [jniRank] == '[') {
-			jniRank++;
-		}
-
-		if (rank != jniRank) {
-			return false;
-		}
-
-		string elemDesc = jniDescriptor.Substring (jniRank);
-		if (paramType.TypeKind == TypeKind.Enum && paramType is INamedTypeSymbol { EnumUnderlyingType: { } underlying }) {
-			paramType = underlying;
-		}
-
-		return paramType.SpecialType switch {
-			SpecialType.System_Boolean => elemDesc == "Z",
-			SpecialType.System_SByte => elemDesc == "B",
-			SpecialType.System_Char => elemDesc == "C",
-			SpecialType.System_Int16 => elemDesc == "S",
-			SpecialType.System_Int32 => elemDesc == "I",
-			SpecialType.System_Int64 => elemDesc == "J",
-			SpecialType.System_Single => elemDesc == "F",
-			SpecialType.System_Double => elemDesc == "D",
-			SpecialType.System_String => elemDesc == "Ljava/lang/String;",
-			SpecialType.System_Object => elemDesc == "Ljava/lang/Object;",
-			_ => TryGetRegisteredTypeJniName (paramType, out var regName)
-				? elemDesc == $"L{regName};"
-				: elemDesc.Length >= 3 && elemDesc [0] == 'L' && elemDesc [elemDesc.Length - 1] == ';',
-		};
-	}
-
-	static bool TryGetRegisteredTypeJniName (ITypeSymbol typeSymbol, out string? jniName)
-	{
-		jniName = null;
-		foreach (var attr in typeSymbol.GetAttributes ()) {
-			if ((IsExactType (attr.AttributeClass, "Android.Runtime", "RegisterAttribute") ||
-			     IsExactType (attr.AttributeClass, "Java.Interop", "JniTypeSignatureAttribute")) &&
-			    attr.ConstructorArguments.Length >= 1 &&
-			    attr.ConstructorArguments [0].Value is string name &&
-			    name.Length > 0) {
-				jniName = name;
-				return true;
-			}
-		}
-		return false;
-	}
-
-	static bool HasParameterlessSeedConstructor (INamedTypeSymbol typeSymbol)
-	{
-		for (var current = typeSymbol.BaseType; current is not null; current = current.BaseType) {
-			foreach (var baseCtor in current.InstanceConstructors) {
-				if (baseCtor.Parameters.Length == 0 && IsSeedConstructor (baseCtor, out _)) {
-					return true;
-				}
-			}
-			if (DoesNotGenerateAcw (current)) {
-				break;
-			}
-		}
-		return false;
 	}
 
 	static bool ParametersMatch (IMethodSymbol first, IMethodSymbol second)
