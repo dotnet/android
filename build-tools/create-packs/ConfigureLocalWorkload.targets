@@ -65,8 +65,24 @@
       <_WorkloadPlanInput Include="$(DotNetPreviewPath)sdk-manifests/$(_LocalSdkFeatureBand)/**/WorkloadManifest.json" />
       <_WorkloadPlanInput Include="$(_WorkloadDestination)sdk-manifests/$(_LocalSdkFeatureBand)/**/WorkloadManifest.json" />
       <_WorkloadPlanInput Include="$(_WorkloadManifestDirectory)WorkloadManifest.json" />
-      <_WorkloadPlanInput Include="$(XamarinAndroidSourcePath)bin/Build$(Configuration)/nuget-unsigned/*.nupkg" />
-      <_WorkloadPlanInput Condition=" '$(MauiUseLocalPacks)' == 'true' " Include="$(MauiPackagePath)/*.nupkg;$(MauiSourcePath)/NuGet.config" />
+      <_WorkloadPlanPackage Include="$(XamarinAndroidSourcePath)bin/Build$(Configuration)/nuget-unsigned/*.nupkg" />
+      <_WorkloadPlanPackage Condition=" '$(MauiUseLocalPacks)' == 'true' " Include="$(MauiPackagePath)/*.nupkg" />
+      <_WorkloadPlanInput Include="@(_WorkloadPlanPackage);$(MauiSourcePath)/NuGet.config" Condition=" '$(MauiUseLocalPacks)' == 'true' " />
+      <_WorkloadPlanInput Include="@(_WorkloadPlanPackage)" Condition=" '$(MauiUseLocalPacks)' != 'true' " />
+      <_WorkloadPlanPackageInventory Include="@(_WorkloadPlanPackage->'%(FullPath)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_WorkloadPlanPackageInventoryFile>$(BootstrapOutputDirectory)workload-dependencies\packages.txt</_WorkloadPlanPackageInventoryFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(BootstrapOutputDirectory)workload-dependencies" />
+    <WriteLinesToFile
+        File="$(_WorkloadPlanPackageInventoryFile)"
+        Lines="@(_WorkloadPlanPackageInventory)"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <_WorkloadPlanInput Include="$(_WorkloadPlanPackageInventoryFile)" />
     </ItemGroup>
   </Target>
 
@@ -107,6 +123,15 @@
       <_LocalLibraryPackInputList Include="@(_LocalLibraryPackId->'$(_LocalLibraryPackInputsPath)\%(Identity).txt')" />
       <_LocalLibraryPackOutput Include="@(_LocalLibraryPackId->ToLowerInvariant()->'$(BuildOutputDirectory)lib\library-packs\%(Identity).$(_LibraryPackVersion).nupkg')" />
     </ItemGroup>
+    <PropertyGroup>
+      <_LocalLibraryPackSettingsFile>$(_LocalLibraryPackInputsPath)\settings.txt</_LocalLibraryPackSettingsFile>
+    </PropertyGroup>
+    <WriteLinesToFile
+        File="$(_LocalLibraryPackSettingsFile)"
+        Lines="AndroidSupportedTargetJitAbis=$(AndroidSupportedTargetJitAbis);AndroidNdkFullPath=$(AndroidNdkFullPath);AndroidSdkFullPath=$(AndroidSdkFullPath)"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
     <!-- Repack when the set of packages changes, such as when an API level is removed. -->
     <WriteLinesToFile
         File="$(_LocalLibraryPackInputsPath)\packages.txt"
@@ -127,7 +152,7 @@
     </ReadLinesFromFile>
     <ItemGroup>
       <!-- A missing list means the package has not been packed by these targets yet. -->
-      <_LocalLibraryPackInput Include="@(_LocalLibraryPackInputList);$(_LocalLibraryPackInputsPath)\packages.txt" />
+      <_LocalLibraryPackInput Include="@(_LocalLibraryPackInputList);$(_LocalLibraryPackInputsPath)\packages.txt;$(_LocalLibraryPackSettingsFile)" />
       <!-- The recorded lists contain files generated while packing, but not their sources. -->
       <_LocalLibraryPackInput Include="$(MSBuildAllProjects);$(XamarinAndroidSourcePath)global.json" />
       <_LocalLibraryPackInput Include="$(MSBuildThisFileDirectory)*" />

@@ -51,7 +51,7 @@ namespace Xamarin.Android.BuildTools.PrepTasks
 			}
 
 			var contents    = o.ToString ();
-			if (WriteOnlyWhenDifferent && File.Exists (DestinationFile.ItemSpec) && File.ReadAllText (DestinationFile.ItemSpec) == contents) {
+			if (WriteOnlyWhenDifferent && File.Exists (DestinationFile.ItemSpec) && File.ReadAllBytes (DestinationFile.ItemSpec).SequenceEqual (Encoding.UTF8.GetBytes (contents))) {
 				Log.LogMessage (MessageImportance.Low, $"  Skipping unchanged {DestinationFile.ItemSpec}");
 				return !Log.HasLoggedErrors;
 			}

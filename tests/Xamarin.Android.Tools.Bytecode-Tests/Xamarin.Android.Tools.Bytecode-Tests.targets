@@ -21,7 +21,23 @@
     <_BuildClassOutputs Include="@(TestJarRecords->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
   </ItemGroup>
 
+  <Target Name="BuildClassesInputs">
+    <PropertyGroup>
+      <_BuildClassOutputsFile>$(IntermediateOutputPath)classes.outputs</_BuildClassOutputsFile>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_BuildClassOutputsFile)" Condition=" Exists('$(_BuildClassOutputsFile)') ">
+      <Output TaskParameter="Lines" ItemName="_BuildClassPreviousOutput" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_BuildClassMissingOutput Include="@(_BuildClassPreviousOutput)" Condition=" !Exists('%(_BuildClassPreviousOutput.Identity)') " />
+      <_BuildClassOutputs Include="$(IntermediateOutputPath)classes\**\*.class" />
+      <_BuildClassOutputs Include="$(_BuildClassOutputsFile)" />
+    </ItemGroup>
+    <Delete Files="$(_BuildClassOutputsFile)" Condition=" '@(_BuildClassMissingOutput)' != '' " />
+  </Target>
+
   <Target Name="BuildClasses"
+        DependsOnTargets="BuildClassesInputs"
         BeforeTargets="BeforeCompile"
         Inputs="java\android\annotation\NonNull.java;@(TestJar);@(TestJarNoParameters);@(TestJarRecords)"
         Outputs="@(_BuildClassOutputs)">
@@ -29,6 +45,15 @@
     <Exec Command="&quot;$(JavaCPath)&quot; -parameters $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; java/android/annotation/NonNull.java @(TestJar->'%(Identity)', ' ')" />
     <Exec Command="&quot;$(JavaCPath)&quot; $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarNoParameters->'%(Identity)', ' ')" />
     <Exec Command="&quot;$(JavaCPath)&quot; -parameters --release 17 -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarRecords->'%(Identity)', ' ')" />
+    <ItemGroup>
+      <_BuildClassGeneratedOutput Include="$(IntermediateOutputPath)classes\**\*.class" />
+    </ItemGroup>
+    <WriteLinesToFile
+        File="$(_BuildClassOutputsFile)"
+        Lines="@(_BuildClassGeneratedOutput->'%(FullPath)')"
+        Overwrite="true"
+        WriteOnlyWhenDifferent="true"
+    />
   </Target>
 
   <!-- 
