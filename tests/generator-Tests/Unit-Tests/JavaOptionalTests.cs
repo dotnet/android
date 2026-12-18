@@ -208,6 +208,33 @@ namespace generatortests
 		}
 
 		[TestMethod]
+		public void DoesNotHideInheritedKotlinDefaultOverloads ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Parent' extends='java.lang.Object' visibility='public'>
+						<method name='countOrNull' return='int' visibility='public' kotlin-default-parameters='0'
+								kotlin-default-jni-signature='(Lexample/Parent;IILjava/lang/Object;)I'>
+							<parameter name='index' type='int' />
+						</method>
+					</class>
+					<class name='Child' extends='example.Parent' visibility='public'>
+						<method name='count' return='java.util.OptionalInt' visibility='public' />
+						<method name='count' return='java.util.OptionalInt' visibility='public'>
+							<parameter name='start' type='int' />
+							<parameter name='end' type='int' />
+						</method>
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.Contains ("int CountOrNull ()", output);
+			Assert.DoesNotContain ("int? CountOrNull ()", output);
+			Assert.Contains ("int? CountOrNull (int start, int end)", output);
+		}
+
+		[TestMethod]
 		[DataRow ("<class name='ISourceExtensions' extends='java.lang.Object' visibility='public' />", "partial class ISourceExtensions")]
 		[DataRow ("<interface name='IISourceExtensions' visibility='public'><method name='create' return='int' visibility='public' static='true' /></interface>", "abstract class ISourceExtensions")]
 		public void DoesNotEmitExtensionContainerOverExistingType (string otherType, string declaration)
@@ -224,6 +251,28 @@ namespace generatortests
 
 			Assert.Contains (declaration + " : Java.Lang.Object", output);
 			Assert.DoesNotContain ("static partial class ISourceExtensions", output);
+		}
+
+		[TestMethod]
+		public void DoesNotEmitOptionalExtensionOverKotlinExtensionFacade ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Outer' extends='java.lang.Object' visibility='public' />
+					<interface name='Outer.SourceKt' visibility='public' static='true'>
+						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
+					</interface>
+					<class name='OuterISourceKt' extends='java.lang.Object' visibility='public'>
+						<method name='findOrNull' return='int' visibility='public' static='true' kotlin-extension='true'>
+							<parameter name='receiver' type='example.Outer.SourceKt' />
+						</method>
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.Contains ("static int FindOrNull (this Example.Outer.ISourceKt receiver)", output);
+			Assert.DoesNotContain ("int? FindOrNull (this Example.Outer.ISourceKt self)", output);
 		}
 
 		[TestMethod]

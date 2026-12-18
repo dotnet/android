@@ -185,8 +185,9 @@ extension methods for instance methods. If the element type is not publicly
 accessible, the wrapper returns `Java.Lang.Object?`. Properties are unchanged.
 An override uses the inherited wrapper. A wrapper is not added if it could
 redirect a call to an inherited method with the same name and an overlapping
-argument count, hide another existing member, or require an extension class
-whose name is already in use.
+argument count, including overloads from Kotlin default arguments. A wrapper is
+also omitted if it would hide another existing member or need an extension
+class whose name is used by a bound or generated type.
 
 For `name()` above, the generated method with nullable reference types enabled
 is:

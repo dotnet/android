@@ -3,6 +3,7 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Net.Dot.Android.Test;
+using Net.Dot.Android.Test.Kotlin;
 
 namespace Java.InteropTests
 {
@@ -33,6 +34,14 @@ namespace Java.InteropTests
 			using var array = value.TextArrayOrNull ();
 			Assert.IsNotNull (array);
 			Assert.AreEqual ("[Ljava.lang.String;", array.Class?.Name);
+		}
+
+		[TestMethod]
+		public void PreservesInheritedKotlinDefaultOverload ()
+		{
+			using var child = new OptionalChild ();
+			int count = child.CountOrNull ();
+			Assert.AreEqual (42, count);
 		}
 
 		[TestMethod]

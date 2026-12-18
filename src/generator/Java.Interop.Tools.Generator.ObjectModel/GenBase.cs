@@ -1350,7 +1350,7 @@ namespace MonoDroid.Generation
 			}
 		}
 
-		(bool valid, bool supportDim, bool supportConsts, EmittedMemberTable accessible, EmittedMemberTable privateOnly) emitted_members_cache;
+		(bool valid, CodeGenerationOptions options, bool supportDim, bool supportConsts, EmittedMemberTable accessible, EmittedMemberTable privateOnly) emitted_members_cache;
 
 		public bool RequiresNew (Property property) =>
 			RequiresNew (property, null);
@@ -1391,11 +1391,11 @@ namespace MonoDroid.Generation
 		{
 			bool supportDim = opt?.SupportDefaultInterfaceMethods ?? false;
 			bool supportConsts = opt?.SupportInterfaceConstants ?? false;
-			if (!emitted_members_cache.valid || emitted_members_cache.supportDim != supportDim || emitted_members_cache.supportConsts != supportConsts) {
+			if (!emitted_members_cache.valid || emitted_members_cache.options != opt || emitted_members_cache.supportDim != supportDim || emitted_members_cache.supportConsts != supportConsts) {
 				var accessible = new EmittedMemberTable ();
 				var privateOnly = new EmittedMemberTable ();
 				PopulateEmittedMembers (accessible, privateOnly, opt);
-				emitted_members_cache = (true, supportDim, supportConsts, accessible, privateOnly);
+				emitted_members_cache = (true, opt, supportDim, supportConsts, accessible, privateOnly);
 			}
 			return emitted_members_cache.accessible.Matches (name, paramTypes, argumentCounts) ||
 				(includePrivate && emitted_members_cache.privateOnly.Matches (name, paramTypes, argumentCounts));

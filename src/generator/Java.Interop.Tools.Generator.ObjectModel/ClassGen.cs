@@ -645,6 +645,9 @@ namespace MonoDroid.Generation
 				if (target != null)
 					AddEmittedMethod (m, isAbstractDecl: true, target);
 			}
+
+			foreach (var (method, _, count) in generator.SourceWriters.KotlinDefaultArguments.GetMethodOverloads (this, opt))
+				Target (method.Visibility)?.AddMethod (method.AdjustedName, GetParameterTypes (method.Parameters, opt, stringOverload: false) [..count]);
 		}
 
 		public string PeerConstructorPartialMethod { get; set; }

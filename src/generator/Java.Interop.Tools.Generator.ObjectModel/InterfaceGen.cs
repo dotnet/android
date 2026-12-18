@@ -322,6 +322,11 @@ namespace MonoDroid.Generation
 				if (m.IsStatic && generator.SourceWriters.JavaOptionalMethodWrapper.ShouldGenerate (m, this, opt))
 					accessible.AddMethod (m.AdjustedName + "OrNull", paramTypes, isVariadic);
 			}
+
+			if (supportDim) {
+				foreach (var (method, _, count) in generator.SourceWriters.KotlinDefaultArguments.GetMethodOverloads (this, opt))
+					accessible.AddMethod (method.AdjustedName, GetParameterTypes (method.Parameters, opt, stringOverload: false) [..count]);
+			}
 		}
 
 		public override string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)

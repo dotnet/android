@@ -23,6 +23,20 @@ namespace generator.SourceWriters
 
 		public static void AddMethods (TypeWriter writer, GenBase type, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
+			foreach (var (method, helper, count) in GetMethodOverloads (type, opt, context)) {
+				// Interfaces only have `_members` when they have default or static methods.
+				if (type is InterfaceGen && !writer.Fields.Any (f => f.Name == "_members"))
+					writer.Fields.Add (new PeerMembersField (opt, type.RawJniName, type.Name, isInterface: true));
+				writer.Methods.Add (new KotlinDefaultMethod (type, method, helper, count, opt));
+			}
+		}
+
+		internal static IEnumerable<(Method Method, Method Helper, int ParameterCount)> GetMethodOverloads (GenBase type, CodeGenerationOptions opt, CodeGeneratorContext context = null)
+		{
+			var candidates = type.Methods.Where (m => m.IsValid && IsSupported (m) && GetParameterCounts (m).Any ());
+			if (opt == null || !candidates.Any ())
+				yield break;
+
 			// Do not add an overload that already exists: string overloads, inherited methods,
 			// interface methods, and the default-argument overloads of base types.
 			var inherited = type.GetAllDerivedInterfaces ().SelectMany (i => i.Methods);
@@ -35,21 +49,15 @@ namespace generator.SourceWriters
 				foreach (var count in GetParameterCounts (m))
 					signatures.Add (GetSignature (m.AdjustedName, m.Parameters, count, opt));
 
-			foreach (var method in type.Methods) {
-				if (!method.IsValid || !IsSupported (method) || !GetParameterCounts (method).Any ())
-					continue;
-
+			context ??= new CodeGeneratorContext ();
+			foreach (var method in candidates) {
 				var helper = CreateHelperMethod (type, method, opt, context);
 				if (helper is null)
 					continue;
 
 				foreach (var count in GetParameterCounts (method)) {
-					if (!signatures.Add (GetSignature (method.AdjustedName, method.Parameters, count, opt)))
-						continue;
-					// Interfaces only have `_members` when they have default or static methods.
-					if (type is InterfaceGen && !writer.Fields.Any (f => f.Name == "_members"))
-						writer.Fields.Add (new PeerMembersField (opt, type.RawJniName, type.Name, isInterface: true));
-					writer.Methods.Add (new KotlinDefaultMethod (type, method, helper, count, opt));
+					if (signatures.Add (GetSignature (method.AdjustedName, method.Parameters, count, opt)))
+						yield return (method, helper, count);
 				}
 			}
 		}

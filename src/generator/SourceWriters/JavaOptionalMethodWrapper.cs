@@ -109,12 +109,16 @@ namespace generator.SourceWriters
 			var name = InterfaceExtensionsClass.GetName (iface, declaringTypeName);
 			var prefix = string.IsNullOrEmpty (iface.Namespace) ? "" : iface.Namespace + ".";
 			var companionInterface = prefix + "I" + name;
+			var kotlinFacadeOwner = prefix + declaringTypeName + iface.Name;
 			return JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
 				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, name)) &&
 				!opt.SymbolTable.ContainsManagedType (prefix + name) &&
 				// The legacy companion drops the leading 'I' from the interface's managed name.
 				!(opt.SymbolTable.Lookup (companionInterface) is InterfaceGen { HasManagedName: false, IsGeneratable: true } companion &&
-					companion.FullName == companionInterface && InterfaceMemberAlternativeClass.ShouldGenerate (companion));
+					companion.FullName == companionInterface && InterfaceMemberAlternativeClass.ShouldGenerate (companion)) &&
+				// Do not take the Kotlin facade's name, even if its writer has not run yet.
+				!(opt.SymbolTable.Lookup (kotlinFacadeOwner) is ClassGen { IsGeneratable: true } owner &&
+					owner.FullName == kotlinFacadeOwner && !owner.AssemblyQualifiedName.Contains ('/') && KotlinExtensionsClass.ShouldGenerate (owner));
 		}
 
 		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool isShadow = false, string? callTarget = null)
