@@ -23,6 +23,21 @@ Filter benchmarks by passing BenchmarkDotNet's `--filter` argument:
 The instrumentation result reports the on-device artifacts directory. Results
 are also streamed through logcat by `dotnet run`.
 
+## Writing benchmarks
+
+Each `[Benchmark]` invocation measures one call to the API under test. Let
+BenchmarkDotNet repeat it; don't loop over independent calls or divide by
+`OperationsPerInvoke`. Report whole-array conversions or collection traversals
+per array or traversal, not per element.
+
+Keep the input state equivalent across invocations. Overwrite existing entries
+where appropriate; clearing a growing collection between iterations doesn't
+help when each iteration invokes the benchmark many times. If a call consumes
+its input, supply an equivalent input for each invocation or reset it in the
+benchmark and document the extra work included in the measurement. Prefer
+letting BenchmarkDotNet choose how many calls to time for short operations.
+Keep correctness checks in `[GlobalSetup]`.
+
 ## Console projects
 
 Generate a file-based benchmark app with the .NET 12 Android workload:
