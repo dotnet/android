@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Globalization;
 using System.Collections.Concurrent;
 
 namespace Java.Interop
@@ -20,7 +21,7 @@ namespace Java.Interop
 			var info    = jvm.TypeManager.GetTypeSignature (declaringType);
 			if (info.SimpleReference == null)
 				throw new NotSupportedException (
-						string.Format ("Cannot create instance of type '{0}': no Java peer type found.",
+						string.Format (CultureInfo.InvariantCulture, "Cannot create instance of type '{0}': no Java peer type found.",
 							declaringType.FullName));
 
 			DeclaringType   = declaringType;
@@ -191,14 +192,11 @@ namespace Java.Interop
 
 			var methods = GetConstructorsForType (self.GetType ());
 			var ctor    = methods.GetConstructor (constructorSignature);
-			try {
-				unsafe {
-					// SAFETY: The caller keeps constructor-compatible slots/references alive for the nonvirtual JNI call; finally keeps self alive.
-					JniEnvironment.InstanceMethods.CallNonvirtualVoidMethod (self.PeerReference, methods.JniPeerType.PeerReference, ctor, parameters);
-				}
-			} finally {
-				GC.KeepAlive (self);
+			unsafe {
+				// SAFETY: The caller keeps constructor-compatible slots/references alive for the nonvirtual JNI call; GC.KeepAlive retains self.
+				JniEnvironment.InstanceMethods.CallNonvirtualVoidMethod (self.PeerReference, methods.JniPeerType.PeerReference, ctor, parameters);
 			}
+			GC.KeepAlive (self);
 		}
 	}
 	}

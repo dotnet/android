@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -82,7 +83,7 @@ namespace Bug12935
 			proj.MainActivity = ScreenOrientationActivity;
 			using (var builder = CreateApkBuilder ()) {
 
-				proj.AndroidManifest = string.Format (TargetSdkManifest, "17");
+				proj.AndroidManifest = string.Format (CultureInfo.InvariantCulture, TargetSdkManifest, "17");
 				Assert.IsTrue (builder.Build (proj), "Build for TargetFrameworkVersion 17 should have succeeded");
 				var manifestFile = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "android", "AndroidManifest.xml");
 
@@ -103,7 +104,7 @@ namespace Bug12935
 				Assert.AreEqual ("sensorPortrait", screenOrientation.Value, "screenOrientation should have been sensorPortrait");
 
 				builder.Cleanup ();
-				proj.AndroidManifest = string.Format (TargetSdkManifest, "16");
+				proj.AndroidManifest = string.Format (CultureInfo.InvariantCulture, TargetSdkManifest, "16");
 				Assert.IsTrue (builder.Build (proj), "Build for TargetFrameworkVersion 16 should have succeeded");
 
 				doc = XDocument.Load (manifestFile);
@@ -118,7 +119,7 @@ namespace Bug12935
 
 				builder.Cleanup ();
 				builder.ThrowOnBuildFailure = false;
-				proj.AndroidManifest = string.Format (TargetSdkManifest, "15");
+				proj.AndroidManifest = string.Format (CultureInfo.InvariantCulture, TargetSdkManifest, "15");
 				Assert.IsFalse (builder.Build (proj), "Build for TargetFrameworkVersion 15 should have failed");
 				StringAssertEx.Contains ("APT2259: ", builder.LastBuildOutput);
 				StringAssertEx.Contains ("APT2067", builder.LastBuildOutput);
@@ -423,185 +424,6 @@ namespace Bug12935
 			}
 		}
 
-		static object [] [] VersionCodeTestSource = new object [] [] {
-			new object[] {
-				/* seperateApk */ false,
-				/* abis */ "armeabi-v7a",
-				/* versionCode */ "123",
-				/* useLagacy */ true,
-				/* pattern */ null,
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "123",
-			},
-			new object[] {
-				/* seperateApk */ false,
-				/* abis */ "armeabi-v7a",
-				/* versionCode */ "123",
-				/* useLagacy */ false,
-				/* pattern */ null,
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "123",
-			},
-			new object[] {
-				/* seperateApk */ false,
-				/* abis */ "armeabi-v7a",
-				/* versionCode */ "123",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{versionCode}",
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "123",
-			},
-			new object[] {
-				/* seperateApk */ false,
-				/* abis */ "armeabi-v7a",
-				/* versionCode */ "1",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{versionCode}",
-				/* props */ "versionCode=123",
-				/* shouldBuild */ true,
-				/* expected */ "123",
-			},
-			new object[] {
-				/* seperateApk */ false,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "123",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{versionCode}",
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "123",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "123",
-				/* useLagacy */ true,
-				/* pattern */ null,
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "131195;196731",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "123",
-				/* useLagacy */ false,
-				/* pattern */ null,
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "200123;300123",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "123",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{versionCode}",
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "2123;3123",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "12",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{minSDK:00}{versionCode:000}",
-				/* props */ null,
-				/* shouldBuild */ true,
-				/* expected */ "224012;324012",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "12",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{minSDK:00}{screen}{versionCode:000}",
-				/* props */ "screen=24",
-				/* shouldBuild */ true,
-				/* expected */ "22424012;32424012",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "12",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{minSDK:00}{screen}{foo:0}{versionCode:000}",
-				/* props */ "screen=24;foo=$(Foo)",
-				/* shouldBuild */ true,
-				/* expected */ "224241012;324241012",
-			},
-			new object[] {
-				/* seperateApk */ true,
-				/* abis */ "armeabi-v7a;x86",
-				/* versionCode */ "12",
-				/* useLagacy */ false,
-				/* pattern */ "{abi}{minSDK:00}{screen}{foo:00}{versionCode:000}",
-				/* props */ "screen=24;foo=$(Foo)",
-				/* shouldBuild */ false,
-				/* expected */ "2242401012;3242401012",
-			},
-		};
-
-		// TODO: make it work on CoreCLR and NativeAOT. The test data uses 32-bit ABIs
-		// (armeabi-v7a, x86) that are not supported on CoreCLR/NativeAOT, and the expected
-		// version codes were computed and verified manually for the Mono mobile runtime.
-		[TestMethod]
-		[DynamicData (nameof (VersionCodeTestSource))]
-		public void VersionCodeTests (bool seperateApk, string abis, string versionCode, bool useLegacy, string versionCodePattern, string versionCodeProperties, bool shouldBuild, string expectedVersionCode)
-		{
-			Assert.Inconclusive ("TODO: rework the test data for CoreCLR/NativeAOT supported ABIs.");
-
-			var proj = new XamarinAndroidApplicationProject () {
-				IsRelease = true,
-				MinSdkVersion = "24",
-				SupportedOSPlatformVersion = "24.0",
-			};
-
-			proj.SetProperty ("Foo", "1");
-			proj.SetProperty ("GenerateApplicationManifest", "false"); // Disable $(AndroidVersionCode) support
-			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidCreatePackagePerAbi, seperateApk);
-			if (!string.IsNullOrEmpty (abis))
-				proj.SetRuntimeIdentifiers (abis.Split (';'));
-			if (!string.IsNullOrEmpty (versionCodePattern))
-				proj.SetProperty (proj.ReleaseProperties, "AndroidVersionCodePattern", versionCodePattern);
-			else
-				proj.RemoveProperty (proj.ReleaseProperties, "AndroidVersionCodePattern");
-			if (!string.IsNullOrEmpty (versionCodeProperties))
-				proj.SetProperty (proj.ReleaseProperties, "AndroidVersionCodeProperties", versionCodeProperties);
-			else
-				proj.RemoveProperty (proj.ReleaseProperties, "AndroidVersionCodeProperties");
-			if (useLegacy)
-				proj.SetProperty (proj.ReleaseProperties, "AndroidUseLegacyVersionCode", true);
-			proj.AndroidManifest = proj.AndroidManifest.Replace ("android:versionCode=\"1\"", $"android:versionCode=\"{versionCode}\"");
-			using (var builder = CreateApkBuilder ()) {
-				builder.ThrowOnBuildFailure = false;
-				Assert.AreEqual (shouldBuild, builder.Build (proj), shouldBuild ? "Build should have succeeded." : "Build should have failed.");
-				if (!shouldBuild)
-					return;
-				var abiItems = seperateApk ? abis.Split (';') : new string[1];
-				var expectedItems = expectedVersionCode.Split (';');
-				XNamespace aNS = "http://schemas.android.com/apk/res/android";
-				Assert.AreEqual (abiItems.Length, expectedItems.Length, "abis parameter should have matching elements for expected");
-				for (int i = 0; i < abiItems.Length; i++) {
-					var path = seperateApk ? Path.Combine ("android", abiItems[i], "AndroidManifest.xml") : Path.Combine ("android", "manifest", "AndroidManifest.xml");
-					var manifest = builder.Output.GetIntermediaryAsText (Root, path);
-					var doc = XDocument.Parse (manifest);
-					var nsResolver = new XmlNamespaceManager (new NameTable ());
-					nsResolver.AddNamespace ("android", "http://schemas.android.com/apk/res/android");
-					var m = doc.XPathSelectElement ("/manifest") as XElement;
-					Assert.IsNotNull (m, "no manifest element found");
-					var vc = m.Attribute (aNS + "versionCode");
-					Assert.IsNotNull (vc, "no versionCode attribute found");
-					Assert.AreEqual (expectedItems[i], vc.Value, ignoreCase: true,
-						$"Version Code is incorrect. Found {vc.Value} expect {expectedItems[i]}");
-				}
-			}
-		}
-
 		static IEnumerable<object[]> Get_ApplicationVersionTests_Data ()
 		{
 			var ret = new List<object[]> ();
@@ -647,6 +469,8 @@ namespace Bug12935
 			proj.SetProperty (proj.ReleaseProperties, "ApplicationVersion", applicationVersion);
 			proj.SetProperty (proj.ReleaseProperties, "ApplicationDisplayVersion", applicationVersion);
 			proj.SetProperty (proj.ReleaseProperties, KnownProperties.AndroidCreatePackagePerAbi, seperateApk);
+			if (seperateApk)
+				proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
 			proj.AndroidManifest = proj.AndroidManifest
 				.Replace ("android:versionCode=\"1\"", string.Empty)
 				.Replace ("android:versionName=\"1.0\"", string.Empty);
@@ -1456,7 +1280,7 @@ class TestActivity : Activity { }"
 			Assert.IsTrue (File.Exists (manifestPath));
 			var manifest = XDocument.Load (manifestPath);
 			XNamespace ns = "http://schemas.android.com/apk/res/android";
-			Assert.AreEqual (minSdkVersionInt.ToString (), manifest.Root.Element ("uses-sdk").Attribute (ns + "minSdkVersion").Value);
+			Assert.AreEqual (minSdkVersionInt.ToString (CultureInfo.InvariantCulture), manifest.Root.Element ("uses-sdk").Attribute (ns + "minSdkVersion").Value);
 		}
 
 		static object [] [] SupportedOSErrorsTestSources = new object [] [] {
@@ -1645,12 +1469,12 @@ class TestActivity : Activity { }"
 			// Manifest generation strips "36.1" to "36" before setting TargetSdkVersion.
 			string targetSdkVersion = "36.1";
 			if (MonoAndroidHelper.TryParseApiLevel (targetSdkVersion, out var version)) {
-				targetSdkVersion = version.Major.ToString ();
+				targetSdkVersion = version.Major.ToString (CultureInfo.InvariantCulture);
 			}
 
 			var templateFile = Path.GetTempFileName ();
 			try {
-				File.WriteAllText (templateFile, string.Format (TargetSdkManifest, "36"));
+				File.WriteAllText (templateFile, string.Format (CultureInfo.InvariantCulture, TargetSdkManifest, "36"));
 
 				var manifest = new ManifestDocument (templateFile) {
 					PackageName = "com.test.targetsdkversion",

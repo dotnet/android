@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.IO;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
@@ -56,18 +57,19 @@ namespace Xamarin.Android.Tasks
 
 		public string? AdditionalArguments { get; set; }
 
-		void AddStorePass (CommandLineBuilder cmd, string cmdLineSwitch, string value)
+		internal static void AddStorePass (CommandLineBuilder cmd, string cmdLineSwitch, string value)
 		{
-			string pass = value.Replace ("env:", "")
-				.Replace ("file:", "")
-				.Replace ("pass:", "");
-			if (value.StartsWith ("env:", StringComparison.Ordinal)) {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} env:", pass);
-			}
-			else if (value.StartsWith ("file:", StringComparison.Ordinal)) {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} file:", pass);
-			} else {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", pass);
+			var (kind, password) = SigningPassword.Parse (value);
+			switch (kind) {
+			case SigningPasswordKind.EnvironmentVariable:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} env:", password);
+				break;
+			case SigningPasswordKind.File:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} file:", password);
+				break;
+			default:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", password);
+				break;
 			}
 		}
 
@@ -107,10 +109,10 @@ namespace Xamarin.Android.Tasks
 			}
 
 			if (minSdk is not null) {
-				cmd.AppendSwitchIfNotNull ("--min-sdk-version ", minSdk.ToString ());
+				cmd.AppendSwitchIfNotNull ("--min-sdk-version ", minSdk.Value.ToString (CultureInfo.InvariantCulture));
 			}
 			if (maxSdk is not null) {
-				cmd.AppendSwitchIfNotNull ("--max-sdk-version ", maxSdk.ToString ());
+				cmd.AppendSwitchIfNotNull ("--max-sdk-version ", maxSdk.Value.ToString (CultureInfo.InvariantCulture));
 			}
 
 

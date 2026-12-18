@@ -1,3 +1,4 @@
+#if !NATIVEAOT
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -12,14 +13,13 @@ namespace Java.InteropTests {
 	[TestClass]
 	[DoNotParallelize]
 	[TestCategory ("JniRegistrationSafety")]
-	[TestCategory ("NativeAOTIgnore")]
+	[RequiresDynamicCode ("Tests delegate-based native registration.")]
 	public class JniNativeRegistrationTests {
 
 		const string ClassName = "net/dot/jni/test/RegisterNativesTestType";
 
 		[TestMethod]
 		[TestCategory ("JniModifiedUtf8")]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
 		public void RegisterNativeMethods_RejectsNullNameOrSignature ()
 		{
 			using (var type = new JniType (ClassName)) {
@@ -84,7 +84,6 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
 		public void RegistrationFailurePropagatesJavaException ()
 		{
 			using (var type = new JniType (ClassName)) {
@@ -104,12 +103,9 @@ namespace Java.InteropTests {
 						throw new InvalidOperationException ("JNI did not report the missing native method.");
 					error.Dispose ();
 				} finally {
-					try {
-						type.UnregisterNativeMethods ();
-					} finally {
-						GC.KeepAlive (methods);
-						GC.KeepAlive (callback);
-					}
+					type.UnregisterNativeMethods ();
+					GC.KeepAlive (methods);
+					GC.KeepAlive (callback);
 				}
 			}
 		}
@@ -208,7 +204,6 @@ namespace Java.InteropTests {
 		}
 
 		[MethodImpl (MethodImplOptions.NoInlining)]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
 		static (WeakReference Methods, WeakReference Callback) RegisterCapturedDelegate (JniType type, int offset)
 		{
 			var callback = new AddCallback ((env, self, a, b) => a + b + offset);
@@ -222,7 +217,6 @@ namespace Java.InteropTests {
 		}
 
 		[MethodImpl (MethodImplOptions.NoInlining)]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Delegate registration tests run only on runtimes supporting dynamic code.")]
 		static (WeakReference Methods, WeakReference Callback) RegisterInvalidMethods (JniType type)
 		{
 			int offset = 1;
@@ -274,3 +268,4 @@ namespace Java.InteropTests {
 		}
 	}
 }
+#endif

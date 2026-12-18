@@ -35,6 +35,8 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 
 	public override string TaskPrefix => "PAGP";
 
+	public bool ResolveDependencies { get; set; }
+
 	[Required]
 	public ITaskItem [] Projects { get; set; } = [];
 
@@ -172,6 +174,9 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			project.SetMetadata ("_AndroidGradleProjectDirectory", directory);
 			project.SetMetadata ("_AndroidGradleAssembleTask", $"{(module.Length == 0 ? "" : module + ":")}assemble{project.GetMetadata ("Configuration")}");
 			project.SetMetadata ("_AndroidGradleIsNoOp", noOp ? "true" : "false");
+			bool resolveDependencies = ResolveDependencies && DefaultInitScript &&
+				string.Equals (project.GetMetadata ("ResolveDependencies"), "true", StringComparison.OrdinalIgnoreCase);
+			project.SetMetadata ("_AndroidGradleResolveDependencies", resolveDependencies ? "true" : "false");
 			project.SetMetadata ("OutputPath", Path.TrimEndingDirectorySeparator (output) + Path.DirectorySeparatorChar);
 			// Only the values that Gradle uses. Changes to other MSBuild properties do not run Gradle again.
 			Write (Path.Combine (output, "gradle.inputs.cache"), $"""
@@ -186,6 +191,7 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 				ProjectDirectory={directory}
 				AssembleTask={project.GetMetadata ("_AndroidGradleAssembleTask")}
 				_AndroidGradleIsNoOp={noOp}
+				ResolveDependencies={resolveDependencies}
 				InitScriptPath={InitScriptPath}
 				WrapperPath={wrapper}
 				AndroidSdkDirectory={AndroidSdkDirectory}
@@ -195,6 +201,9 @@ public partial class PrepareAndroidGradleProjects : MultithreadedAndroidTask
 			if (noOp) {
 				// Not added to GeneratedFiles: it is an output of the Gradle step, not an input.
 				ResolveAndroidGradleOutputs.WriteFiles (Path.Combine (output, ResolveAndroidGradleOutputs.ResultsFileName), [], TaskEnvironment);
+				if (resolveDependencies) {
+					ResolveAndroidGradleOutputs.WriteFiles (Path.Combine (output, ResolveAndroidGradleOutputs.DependenciesFileName), [], TaskEnvironment);
+				}
 			}
 			projects.Add (project);
 		}

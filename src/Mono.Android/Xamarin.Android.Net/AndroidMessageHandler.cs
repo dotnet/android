@@ -1062,13 +1062,18 @@ namespace Xamarin.Android.Net
 				return;
 
 			Stream? stream = null;
+			Stream? output = null;
 			bool uploadCompleted = false;
 			try {
 				try {
 					stream = await request.Content.ReadAsStreamAsync ().ConfigureAwait (false);
-					await stream.CopyToAsync(httpConnection.OutputStream!, 4096, cancellationToken).ConfigureAwait(false);
+					output = httpConnection.OutputStream ?? throw new InvalidOperationException ("The HTTP connection has no output stream.");
+					await stream.CopyToAsync (new BoundedWriteStream (output), 4096, cancellationToken).ConfigureAwait (false);
 					uploadCompleted = true;
 				} finally {
+					// The connection owns the Java stream; release only the invoker's cached buffer.
+					(output as global::Android.Runtime.OutputStreamInvoker)?.ReleaseCachedBuffer ();
+
 					//
 					// Rewind the stream to beginning in case the HttpContent implementation
 					// will be accessed again (e.g. after redirect or retry) and it keeps its stream
@@ -1106,6 +1111,59 @@ namespace Xamarin.Android.Net
 			} catch (global::System.IO.IOException ex) {
 				// Content acquisition, copying, and rewinding can surface managed I/O failures.
 				throw CreateHttpRequestException (ex.Message, ex, WebExceptionStatus.UnknownError);
+			}
+		}
+
+		// Content streams may write their whole body at once (MemoryStream.CopyToAsync ignores bufferSize), so bound
+		// each write to let OutputStreamInvoker reuse its cached Java array. Wrapping the destination, rather than
+		// replacing CopyToAsync with a read loop, keeps content-stream CopyToAsync overrides in effect.
+		sealed class BoundedWriteStream (Stream inner) : Stream
+		{
+			const int MaxWriteLength = JavaStreamBuffer.MaxCachedLength;
+
+			public override bool CanRead => false;
+			public override bool CanSeek => false;
+			public override bool CanWrite => true;
+			public override long Length => throw new NotSupportedException ();
+			public override long Position {
+				get => throw new NotSupportedException ();
+				set => throw new NotSupportedException ();
+			}
+
+			public override void Flush () => inner.Flush ();
+			public override Task FlushAsync (CancellationToken cancellationToken) => inner.FlushAsync (cancellationToken);
+			public override int Read (byte [] buffer, int offset, int count) => throw new NotSupportedException ();
+			public override long Seek (long offset, SeekOrigin origin) => throw new NotSupportedException ();
+			public override void SetLength (long value) => throw new NotSupportedException ();
+
+			public override void Write (byte [] buffer, int offset, int count)
+			{
+				ValidateBufferArguments (buffer, offset, count);
+				Write (buffer.AsSpan (offset, count));
+			}
+
+			public override void Write (ReadOnlySpan<byte> buffer)
+			{
+				do {
+					int count = Math.Min (buffer.Length, MaxWriteLength);
+					inner.Write (buffer.Slice (0, count));
+					buffer = buffer.Slice (count);
+				} while (!buffer.IsEmpty);
+			}
+
+			public override Task WriteAsync (byte [] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				ValidateBufferArguments (buffer, offset, count);
+				return WriteAsync (buffer.AsMemory (offset, count), cancellationToken).AsTask ();
+			}
+
+			public override async ValueTask WriteAsync (ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+			{
+				do {
+					int count = Math.Min (buffer.Length, MaxWriteLength);
+					await inner.WriteAsync (buffer.Slice (0, count), cancellationToken).ConfigureAwait (false);
+					buffer = buffer.Slice (count);
+				} while (!buffer.IsEmpty);
 			}
 		}
 
@@ -1495,39 +1553,50 @@ namespace Xamarin.Android.Net
 
 		void CopyHeaders (HttpURLConnection httpConnection, HttpResponseMessage response, ContentState contentState)
 		{
-			var headers = httpConnection.HeaderFields;
 			bool removeContentLength = contentState.RemoveContentLengthHeader ?? false;
 			bool removeContentEncoding = contentState.RemoveContentEncodingHeader ?? false;
 			bool setNewContentEncodingValue = !removeContentEncoding && contentState.NewContentEncodingHeaderValue != null && contentState.NewContentEncodingHeaderValue.Count > 0;
 
-			foreach (var key in headers!.Keys) {
-				if (key == null) // First header entry has null key, it corresponds to the response message
-					continue;
+			var entries = HeaderFieldsReader.GetEntryIterator (httpConnection);
+			try {
+				while (HeaderFieldsReader.MoveNext (entries, out var entry)) {
+					try {
+						string? key = HeaderFieldsReader.GetKey (entry);
+						if (key == null) // First header entry has null key, it corresponds to the response message
+							continue;
 
-				HttpHeaders item_headers;
+						HttpHeaders item_headers;
 
-				if (known_content_headers.Contains (key)) {
-					item_headers = response.Content.Headers;
-				} else {
-					item_headers = response.Headers;
-				}
+						if (known_content_headers.Contains (key)) {
+							item_headers = response.Content.Headers;
+						} else {
+							item_headers = response.Headers;
+						}
 
-				IEnumerable<string> values = headers [key];
-				if (removeContentLength && string.Equals (ContentLengthHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
-					removeContentLength = false;
-					continue;
-				}
+						if (removeContentLength && string.Equals (ContentLengthHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
+							removeContentLength = false;
+							continue;
+						}
 
-				if ((removeContentEncoding || setNewContentEncodingValue) && string.Equals (ContentEncodingHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
-					if (removeContentEncoding) {
-						removeContentEncoding = false;
-						continue;
+						IEnumerable<string?> values;
+						if ((removeContentEncoding || setNewContentEncodingValue) && string.Equals (ContentEncodingHeaderName, key, StringComparison.OrdinalIgnoreCase)) {
+							if (removeContentEncoding) {
+								removeContentEncoding = false;
+								continue;
+							}
+
+							setNewContentEncodingValue = false;
+							values = contentState.NewContentEncodingHeaderValue!;
+						} else {
+							values = HeaderFieldsReader.GetValues (entry);
+						}
+						item_headers.TryAddWithoutValidation (key, values);
+					} finally {
+						Java.Interop.JniObjectReference.Dispose (ref entry);
 					}
-
-					setNewContentEncodingValue = false;
-					values = contentState.NewContentEncodingHeaderValue!;
 				}
-				item_headers.TryAddWithoutValidation (key, values);
+			} finally {
+				Java.Interop.JniObjectReference.Dispose (ref entries);
 			}
 			contentState.Reset ();
 		}

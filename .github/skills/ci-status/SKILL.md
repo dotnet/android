@@ -18,7 +18,8 @@ The pipeline is definition **333** on `dev.azure.com/dnceng-public` (project `pu
 
 - Judge green/red by Azure build `result` plus GitHub check states, never by failed-test count alone. Device lanes use `continueOnError`, so failed tests can exist in a green build.
 - A fork PR can await `/azp run` approval; direct PRs auto-start. Fork status changes triggering, not the pipeline being analyzed.
-- `build`-area `az devops invoke` works unauthenticated. `az rest`, logs, artifacts, test APIs, and stage retries need `az login`.
+- `build`-area `az devops invoke` works unauthenticated. `az rest`, logs, artifacts, test APIs, and stage retries need `az login`; plain `curl` to test APIs returns a sign-in page, so use `az rest --resource $RES`.
+- For several PRs or builds, run `.github/skills/ci-status/scripts/ci_failures.cs` per build instead of hand-rolling REST calls. Run analyzers serially when they share an Azure CLI profile. The analyzer retries an MSAL token-cache lock error twice, but other Azure CLI commands can still contend for the same cache.
 - Root-cause context outranks error-code prefixes. `NU1301` with Azure Artifacts HTTP 500/ATCPU is infrastructure, not automatically a package regression.
 - Never mutate Azure or GitHub without explicit user confirmation. Analysis, issue search, and command generation are read-only.
 - Prefer targeted retry of selected failed stages. `/azp run` is an explicit last resort, not the default retry action.
@@ -95,14 +96,14 @@ For ETA, failed-test details, run→job mapping, previous attempts, and crash lo
 
 ### 3. Analyze and classify every red build
 
-Run the helper in JSON mode; this is the structured source for the report. It requires a .NET 11 SDK and `az login`:
+Run the helper in JSON mode with the repository-pinned SDK and `az login`; this is the structured source for the report:
 
 ```bash
 az account show >/dev/null || {
   echo "Azure login required. Run: az login --tenant <tenant-associated-with-dnceng-public>"
 }
 
-if ! dotnet run .github/skills/ci-status/scripts/ci_failures.cs -- \
+if ! dotnetup dotnet run .github/skills/ci-status/scripts/ci_failures.cs -- \
   --build-id $BUILD_ID --pr $PR --format json > /tmp/ci-analysis.json; then
   if test -s /tmp/ci-analysis.json; then
     jq '{errors,build,failures}' /tmp/ci-analysis.json
@@ -118,10 +119,14 @@ If the command fails, stop the CI verdict/retry flow after reporting the error; 
 The analyzer:
 
 - follows `previousAttempts` so original failures remain visible while targeted retries run;
+- maps test runs to stage attempts when the timeline identifies them, reports per-attempt outcomes (for example `Failed (attempt 1) -> Failed (attempt 2)`), and leaves ambiguous attempts unknown;
 - associates tasks/jobs/tests with the ancestor stage and stable stage `refName`;
-- reads failed task logs when timeline issues are generic;
+- reads the full test name, error message, and stack trace from the run results, because `ResultsByBuild` strips test parameters and omits them;
+- reads failed task logs when timeline issues are generic, including test-run exit-code summaries;
+- excludes crash or incomplete-run evidence from retry recommendations when the PR changes runtime/native code, even when only a task log reports the crash;
 - matches cross-configuration/retry evidence by test name and assembly, keeping normalized error signatures separate;
-- suppresses the synthetic `fail if any issues occurred` gate only when the same stage/attempt has underlying test or incomplete-run evidence;
+- suppresses a generic test-runner exit task only when a matching test run has incomplete-run evidence for the same stage, attempt, and job (or a single-job fallback), and its readable log has no additional failure. It matches sliced and auto-retry run titles and ignores ISO timestamp prefixes; unavailable logs and unrelated task errors remain roots;
+- suppresses the synthetic `fail if any issues occurred` gate only when test or incomplete-run evidence explains it and no other task reported an error. When the test run has no job name, the analyzer matches by stage and attempt only if the stage has one job; otherwise it keeps the gate or reports the job's `succeededWithIssues` tasks;
 - emits normalized fingerprints, classification/confidence, issue-search terms, and a stage-safe retry plan;
 - never PATCHes Azure or mutates GitHub.
 

@@ -66,14 +66,19 @@ namespace generatortests
 		public static Assembly CompileSources (IEnumerable<string> sources, out bool hasErrors, out string output)
 			=> CompileSources (sources, out hasErrors, out output, out _);
 
-		public static Assembly CompileSources (IEnumerable<string> sources, out bool hasErrors, out string output, out byte [] assemblyImage, bool allowWarnings = true)
+		public static Assembly CompileSources (IEnumerable<string> sources, out bool hasErrors, out string output, out byte [] assemblyImage,
+			bool allowWarnings = true, string referenceWithSupportFiles = null)
 		{
 			var supportFiles = Directory.EnumerateFiles (Path.Combine (Path.GetDirectoryName (supportFilePath), "SupportFiles"),
 				"*.cs", SearchOption.AllDirectories);
 			var parseOptions = new CSharpParseOptions (preprocessorSymbols: new [] { "NET" });
-			var syntaxTrees = sources.Concat (supportFiles.Select (File.ReadAllText))
-				.Select (s => CSharpSyntaxTree.ParseText (s, parseOptions));
-			var references = GetReferencePaths ().Select (p => MetadataReference.CreateFromFile (p));
+			if (referenceWithSupportFiles == null)
+				sources = sources.Concat (supportFiles.Select (File.ReadAllText));
+			var syntaxTrees = sources.Select (s => CSharpSyntaxTree.ParseText (s, parseOptions));
+			var referencePaths = GetReferencePaths ().AsEnumerable ();
+			if (referenceWithSupportFiles != null)
+				referencePaths = referencePaths.Append (referenceWithSupportFiles);
+			var references = referencePaths.Select (p => MetadataReference.CreateFromFile (p));
 
 			return Compile ("GeneratedCallbacks_" + Guid.NewGuid ().ToString ("N"), syntaxTrees, references,
 				out hasErrors, out output, allowWarnings, out assemblyImage);

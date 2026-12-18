@@ -109,15 +109,14 @@ namespace generator.SourceWriters
 
 		void WriteDeclaredMembers (CodeWriter writer)
 		{
-			var members = GetDeclaredMembers (klass);
-			var declaredProperties = GetDeclaredProperties (klass, opt, members);
+			var (members, declaredProperties, renamedAliases) = GetDeclaredMembers (klass, opt);
 			var properties = declaredProperties.ToDictionary (p => p.Getter);
 			var setters = new HashSet<Method> (declaredProperties.Where (p => p.Setter != null).Select (p => p.Setter));
 			for (var i = 0; i < members.Count; i++) {
 				var method = members [i];
 				if (setters.Contains (method))
 					continue;
-				var bound = CreateDeclaredMember (writer, method, i);
+				var bound = CreateDeclaredMember (writer, method, i, renamedAliases.Contains (method));
 				if (!properties.TryGetValue (method, out var declaredProperty)) {
 					bound.Write (writer);
 					continue;
@@ -152,21 +151,11 @@ namespace generator.SourceWriters
 
 		internal static bool HasEmittedMember (ClassGen klass, CodeGenerationOptions opt, string name)
 		{
-			var reserved = GetReservedMembers (klass);
-			if (reserved.Contains (name) || name == "FromJniListHandle" || name == "ToLocalJniListHandle")
+			if (GetReservedMembers (klass).Contains (name))
 				return true;
-			var members = GetDeclaredMembers (klass);
-			var properties = GetDeclaredProperties (klass, opt, members).ToDictionary (p => p.Getter);
-			var setters = new HashSet<Method> (properties.Values.Where (p => p.Setter != null).Select (p => p.Setter));
-			foreach (var method in members) {
-				if (properties.TryGetValue (method, out var property)) {
-					if (property.Name == name)
-						return true;
-				} else if (!setters.Contains (method) && method.AdjustedName == name) {
-					return true;
-				}
-			}
-			return false;
+			var (members, properties, renamedAliases) = GetDeclaredMembers (klass, opt);
+			return properties.Any (p => p.Name == name) ||
+				members.Any (m => GetManagedName (m, renamedAliases) == name && !properties.Any (p => p.Getter == m || p.Setter == m));
 		}
 
 		static HashSet<string> GetReservedMembers (ClassGen klass) =>
@@ -176,27 +165,22 @@ namespace generator.SourceWriters
 				"ToString", "ConstructorImpl", "__GetJniType",
 			};
 
-		static List<Method> GetDeclaredMembers (ClassGen klass)
+		static (List<Method> Methods, List<(Method Getter, Method Setter, string Name)> Properties, HashSet<Method> RenamedAliases)
+			GetDeclaredMembers (ClassGen klass, CodeGenerationOptions opt)
 		{
 			var reserved = GetReservedMembers (klass);
-			return klass.Methods.Where (m =>
+			var members = klass.Methods.Where (m =>
 				m.IsValid && m.Visibility == "public" && m.IsStatic &&
 				m.JavaName.Contains ('-') && !m.JavaName.StartsWith ("constructor-", StringComparison.Ordinal) &&
 				m.Parameters.Count > 0 && m.Parameters [0].JniType == klass.KotlinInlineClassUnderlyingJniType &&
 				(m.GenericArguments == null || m.GenericArguments.Count == 0) &&
 				m.KotlinSuspendReturnType == null && !reserved.Contains (m.AdjustedName))
 				.OrderBy (m => m.IsVoid).ToList ();
-		}
-
-		static List<(Method Getter, Method Setter, string Name)> GetDeclaredProperties (ClassGen klass, CodeGenerationOptions opt, List<Method> members)
-		{
 			var properties = new HashSet<string> (StringComparer.Ordinal);
 			var setters = new HashSet<Method> ();
 			var result = new List<(Method Getter, Method Setter, string Name)> ();
-			var reserved = GetReservedMembers (klass);
-			for (var i = 0; i < members.Count; i++) {
-				var method = members [i];
-				if (setters.Contains (method))
+			foreach (var method in members) {
+				if (method.IsKotlinDeprecatedAlias || setters.Contains (method))
 					continue;
 				// The first JVM parameter is `this`, not a C# property index.
 				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
@@ -206,22 +190,46 @@ namespace generator.SourceWriters
 					 (isStyleGetter && method.Parameters.Count == 1));
 				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
 					isStyleGetter ? method.Name.Substring (2) : method.Name;
-				var setter = getter && accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => m.Name == "Set" + accessorPropertyName &&
+				var setter = getter && accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => !m.IsKotlinDeprecatedAlias && m.Name == "Set" + accessorPropertyName &&
 					m.IsVoid && m.Parameters.Count == 2 &&
 					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
 					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
 				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
 				if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
-				    !members.Any (m => m != method && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
+				    !members.Any (m => m != method && !m.IsKotlinDeprecatedAlias && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
 					result.Add ((method, setter, propertyName));
 					if (setter != null)
 						setters.Add (setter);
 				}
 			}
-			return result;
+			var propertyAccessors = new HashSet<Method> (result.Select (p => p.Getter).Concat (setters));
+			members.RemoveAll (m => m.IsKotlinDeprecatedAlias && properties.Contains (m.AdjustedName) &&
+				(m.Parameters.Count == 1 || properties.Contains ("Invoke" + m.AdjustedName)));
+			var renamedAliases = new HashSet<Method> (members.Where (m => m.IsKotlinDeprecatedAlias && properties.Contains (m.AdjustedName)));
+			foreach (var alias in members.Where (m => m.IsKotlinDeprecatedAlias).ToList ()) {
+				if (members.Any (m => !m.IsKotlinDeprecatedAlias && !propertyAccessors.Contains (m) && HasSameManagedSignature (m, alias, opt, renamedAliases)) ||
+					members.TakeWhile (m => m != alias).Any (m => m.IsKotlinDeprecatedAlias && HasSameManagedSignature (m, alias, opt, renamedAliases)))
+					members.Remove (alias);
+			}
+			return (members, result, renamedAliases);
 		}
 
-		BoundMethod CreateDeclaredMember (CodeWriter writer, Method method, int index)
+		static bool HasSameManagedSignature (Method method, Method other, CodeGenerationOptions opt, HashSet<Method> renamedAliases) =>
+			GetManagedName (method, renamedAliases) == GetManagedName (other, renamedAliases) &&
+			GetManagedParameterTypes (method, opt).SequenceEqual (GetManagedParameterTypes (other, opt));
+
+		static string GetManagedName (Method method, HashSet<Method> renamedAliases) =>
+			renamedAliases.Contains (method) ? "Invoke" + method.AdjustedName : method.AdjustedName;
+
+		static string [] GetManagedParameterTypes (Method method, CodeGenerationOptions opt)
+		{
+			var parameters = new ParameterList ();
+			foreach (var parameter in method.Parameters.Skip (1))
+				parameters.Add (parameter);
+			return GenBase.GetParameterTypes (parameters, opt, stringOverload: false);
+		}
+
+		BoundMethod CreateDeclaredMember (CodeWriter writer, Method method, int index, bool renameAlias = false)
 		{
 			var cache = "__member" + index;
 			var call = $"global::Java.Interop.JniEnvironment.StaticMethods.CallStatic{method.RetVal.CallMethodPrefix}Method (__GetJniType ().PeerReference, __GetJniType ().GetCachedStaticMethod (ref {cache}, \"{method.JavaName}\", \"{method.JniSignature}\"), __args)";
@@ -229,8 +237,11 @@ namespace generator.SourceWriters
 			while (method.Parameters.Skip (1).Any (p => opt.GetSafeIdentifier (p.Name) == receiverName))
 				receiverName += "_";
 			var originalName = method.Parameters [0].Name;
+			var originalMethodName = method.Name;
 			BoundMethod bound;
 			try {
+				if (renameAlias)
+					method.Name = "Invoke" + originalMethodName;
 				method.Parameters [0].Name = receiverName;
 				bound = new BoundMethod (klass, method, opt, generateCallbacks: false, invokeExpression: call) {
 					IsStatic = false,
@@ -240,6 +251,7 @@ namespace generator.SourceWriters
 					IsSealed = false,
 				};
 			} finally {
+				method.Name = originalMethodName;
 				method.Parameters [0].Name = originalName;
 			}
 			// The managed signature omits the JVM receiver, so it is not a Java peer method.

@@ -33,6 +33,18 @@ public class ArtifactTests
 	}
 
 	[TestMethod]
+	public void Parse_ClassifierRequiresOptIn ()
+	{
+		const string coordinate = "example:dependency:1.0:extra";
+		Assert.IsFalse (Artifact.TryParse (coordinate, out _));
+		Assert.IsTrue (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact));
+		Assert.IsNotNull (artifact);
+		Assert.AreEqual ("extra", artifact.Classifier);
+		Assert.AreEqual (coordinate, artifact.VersionedArtifactString);
+		Assert.IsFalse (Artifact.TryParse ("example:dependency:1.0:bad/name", allowClassifier: true, out _));
+	}
+
+	[TestMethod]
 	[DataRow ("")]
 	[DataRow ("foo")]
 	[DataRow ("foo:bar")]

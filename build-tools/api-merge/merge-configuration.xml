@@ -29,8 +29,9 @@
     <File Path="api-37.0.xml.in" Level="37" />
     <File Path="api-37.1.xml.in"  Level="37.1" />
     <File Path="api-37.2.xml.in"  Level="37.2" />
+    <File Path="api-38.0.xml.in"  Level="38.0" />
   </Inputs>
   <Outputs>
-    <File Path="api-37.2.xml"     LastLevel="37.2" />
+    <File Path="api-38.0.xml"     LastLevel="38.0" />
   </Outputs>
 </Configuration>

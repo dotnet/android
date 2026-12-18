@@ -77,13 +77,28 @@ dotnet build -t:AndroidGradleRestore
 
 ### Dependencies also provided by NuGet
 
-If a NuGet binding already supplies a Maven artifact, the build uses it instead
-of packaging a duplicate. If Gradle selects a newer Maven version than the
-NuGet binding supports, the build reports `XAGRDL1003`. Update the NuGet
-binding or select a compatible Maven version.
+An existing `AndroidLibrary` with matching `JavaArtifact` metadata supplies
+the Java payload instead of a duplicate Gradle artifact. A NuGet package's
+runtime DLL alone does not establish Java payload ownership, so a matching
+NuGet binding does not suppress the Gradle JAR or AAR. If Gradle selects a
+newer Maven version than an existing Java payload or binding supports, or
+selects a payload older than its managed binding, the build reports
+`XAGRDL1003`. Align the Java payload and binding versions.
 
 If both NuGet and Gradle would generate bindings for the same artifact, the
 build retains the NuGet binding and reports `XAGRDL1004`.
+
+The build checks NuGet packages selected for the current target framework and
+runtime identifier. A package used only by another target doesn't replace the
+Gradle artifact. Maven variants with different classifiers are separate artifacts.
+
+Dependency resolution is currently opt-in through
+`_AndroidGradleResolveDependencies=true`. The build cannot yet identify Java
+classes inside a NuGet binding's embedded JARs or adjacent AARs as the same
+Maven artifact. When a NuGet binding already includes those classes, declaring
+the same artifact in Gradle may produce duplicate-class errors. Until
+[payload ownership is tracked](https://github.com/dotnet/android/issues/14265),
+avoid combining those inputs for the same artifact.
 
 ### Pack a library
 
@@ -137,9 +152,18 @@ To include the compiled code without generating bindings, set:
 </PropertyGroup>
 ```
 
-Existing `AndroidJavaSource` items are also compiled by Gradle. Their `Bind`
-metadata controls whether each item is bound. For example, to include an
-automatically discovered Java file without generating bindings:
+When the SDK automatically includes a root Gradle build file, it removes
+default `AndroidJavaSource` items under `src/`. Gradle compiles files in its
+source sets, such as `src/main/java`. Setting `Bind="false"` with
+`AndroidJavaSource Update` does not move a file from Gradle to the .NET build.
+Gradle compiles its Java source before the build generates Java callable
+wrappers for C# types. To call C# from Gradle-compiled Java code, use a Java
+interface implemented by C# instead.
+
+By default, .NET for Android still compiles `AndroidJavaSource` files outside
+`src/`, such as `Helpers\Unbound.java`. In an Android application project,
+set `Bind="false"` on such a file to compile it after the build generates
+the wrappers, without generating a C# binding:
 
 ```xml
 <ItemGroup>
@@ -147,18 +171,8 @@ automatically discovered Java file without generating bindings:
 </ItemGroup>
 ```
 
-Java source can use the Java and Android libraries supplied by NuGet and local
-references, as well as `mono.android.jar`. These libraries are available to
-Gradle for compilation without embedding a second copy. Java parameter names
-are preserved for generated bindings.
-
-Explicit `AndroidJavaSource` items continue to compile if you delete the
-optional build file. The SDK supplies the required Gradle configuration under
-the intermediate output directory.
-
-Unbound Java source is compiled before C#-generated Android Callable Wrapper
-(ACW) classes are available. If such source refers to a generated C# ACW
-class, use a Java interface implemented by C# instead.
+See [AndroidJavaSource](../docs-mobile/building-apps/build-items.md#androidjavasource)
+for how to preserve the C# types and members that Java calls in a trimmed app.
 
 ## Use an existing Gradle project
 
@@ -275,8 +289,11 @@ those additional outputs.
 |---|---|
 | `XAGRDL1000` | The selected Gradle wrapper is missing. |
 | `XAGRDL1001` | A Gradle command failed. Check the Gradle output for details. |
-| `XAGRDL1003` | The selected Maven version is newer than the NuGet binding supports. |
+| `XAGRDL1002` | Gradle did not produce valid dependency results. |
+| `XAGRDL1003` | The selected Maven version is incompatible with an existing Java payload or binding. |
 | `XAGRDL1004` | NuGet and Gradle both supply bindings for the same artifact. |
+| `XAGRDL1005` | Gradle dependency resolution is enabled in a library project. Only applications support it. |
+| `XAGRDL1007` | One `AndroidLibrary` provides an artifact that is already bound and a Gradle API dependency that still needs a binding. |
 
 ## References
 

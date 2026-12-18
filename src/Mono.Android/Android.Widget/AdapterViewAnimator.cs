@@ -87,27 +87,21 @@ namespace Android.Widget {
 			get {
 				const string id = "getAdapter.()Landroid/widget/Adapter;";
 				unsafe {
-					// SAFETY: the Adapter-returning getter and one-Adapter void setter match their literal signatures; stack storage and existing KeepAlive retain receiver/value.
-					try {
-						var reference = _members.InstanceMethods.InvokeVirtualObjectMethod (id, this, null);
-						return Java.Lang.Object.GetObject<Android.Widget.IAdapter> (reference.Handle, JniHandleOwnership.TransferLocalRef);
-					} finally {
-						GC.KeepAlive (this);
-					}
+					// SAFETY: the Adapter-returning getter and one-Adapter void setter match their literal signatures; stack storage and GC.KeepAlive retain receiver/value.
+					var reference = _members.InstanceMethods.InvokeVirtualObjectMethod (id, this, null);
+					GC.KeepAlive (this);
+					return Java.Lang.Object.GetObject<Android.Widget.IAdapter> (reference.Handle, JniHandleOwnership.TransferLocalRef);
 				}
 			}
 			set {
 				const string id = "setAdapter.(Landroid/widget/Adapter;)V";
 				unsafe {
-					// SAFETY: the Adapter-returning getter and one-Adapter void setter match their literal signatures; stack storage and existing KeepAlive retain receiver/value.
-					try {
-						JniArgumentValue* args = stackalloc JniArgumentValue [1];
-						args [0] = new JniArgumentValue (value);
-						_members.InstanceMethods.InvokeVirtualVoidMethod (id, this, args);
-					} finally {
-						GC.KeepAlive (value);
-						GC.KeepAlive (this);
-					}
+					// SAFETY: the Adapter-returning getter and one-Adapter void setter match their literal signatures; stack storage and GC.KeepAlive retain receiver/value.
+					JniArgumentValue* args = stackalloc JniArgumentValue [1];
+					args [0] = new JniArgumentValue (value);
+					_members.InstanceMethods.InvokeVirtualVoidMethod (id, this, args);
+					GC.KeepAlive (value);
+					GC.KeepAlive (this);
 				}
 			}
 		}

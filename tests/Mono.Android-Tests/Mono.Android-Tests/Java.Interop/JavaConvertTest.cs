@@ -120,17 +120,20 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
-		public void DeleteLocalRefWithDoNotRegister ()
+		public void StringElementsConvertNonStringsThroughToString ()
 		{
-			int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
+			using (var source = new JavaList ())
+			using (var builder = new Java.Lang.StringBuilder ("builder")) {
+				source.Add ("string");
+				source.Add (builder);
+				using (var list = new JavaList<string> (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+					int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
 
-			using (var value = new Java.Lang.String (
-					JNIEnv.NewString ("value"),
-					JniHandleOwnership.TransferLocalRef | JniHandleOwnership.DoNotRegister)) {
-				Assert.AreEqual ("value", value.ToString ());
+					Assert.AreEqual ("string", list [0]);
+					Assert.AreEqual ("builder", list [1]);
+					Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
+				}
 			}
-
-			Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
 		}
 
 		[TestMethod]
@@ -185,6 +188,53 @@ namespace Java.InteropTests
 				} finally {
 					(converted as IDisposable)?.Dispose ();
 				}
+			}
+		}
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Boolean () => AssertJavaBox (true, "java/lang/Boolean");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Byte () => AssertJavaBox ((byte) 0xFF, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_SByte () => AssertJavaBox ((sbyte) -2, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Char () => AssertJavaBox ('c', "java/lang/Character");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int16 () => AssertJavaBox ((short) -3, "java/lang/Short");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int32 () => AssertJavaBox (int.MinValue, "java/lang/Integer");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int64 () => AssertJavaBox (long.MaxValue, "java/lang/Long");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Single () => AssertJavaBox (1.5f, "java/lang/Float");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Double () => AssertJavaBox (2.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullableDouble () => AssertJavaBox<double?> (3.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullInt32 () => AssertJavaBox<int?> (null, null);
+
+		static void AssertJavaBox<
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				T
+		> (T value, string javaClass)
+		{
+			using (var list = new JavaList<T> ())
+			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
+				list.Add (value);
+				Assert.AreEqual (value, list [0], typeof (T).Name);
+				using (var box = boxes [0])
+					Assert.AreEqual (javaClass, box == null ? null : JNIEnv.GetClassNameFromInstance (box.Handle), typeof (T).Name);
 			}
 		}
 

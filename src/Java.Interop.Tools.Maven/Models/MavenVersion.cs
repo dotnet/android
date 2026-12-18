@@ -1,18 +1,27 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
 using Java.Interop.Tools.Maven.Extensions;
 
 namespace Java.Interop.Tools.Maven.Models;
 
-// https://docs.oracle.com/middleware/1212/core/MAVEN/maven_version.htm#MAVEN8855
+// https://maven.apache.org/pom.html#version-order-specification
 public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<MavenVersion>
 {
+	readonly ListItem items;
+
 	public string? Major { get; private set; }
 	public string? Minor { get; private set; }
 	public string? Patch { get; private set; }
 	public string RawVersion { get; private set; }
 	public bool IsValid { get; private set; } = true;
 
-	MavenVersion (string rawVersion) => RawVersion = rawVersion;
+	MavenVersion (string rawVersion)
+	{
+		RawVersion = rawVersion;
+		items = ParseItems (rawVersion ?? "");
+	}
 
 	public static MavenVersion Parse (string version)
 	{
@@ -23,36 +32,19 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 			return mv;
 		}
 
-		// We're going to parse through this assuming it's a valid Maven version
-		mv.Major = version.FirstSubset ('.');
-		version = version.ChompFirst ('.');
-
-		if (!TryParsePart (mv.Major, out var _, out var _))
-			mv.IsValid = false;
-
-		if (!version.HasValue ())
-			return mv;
-
-		mv.Minor = version.FirstSubset ('.');
-		version = version.ChompFirst ('.');
-
-		if (!TryParsePart (mv.Minor, out var _, out var _))
-			mv.IsValid = false;
-
-		if (!version.HasValue ())
-			return mv;
-
-		mv.Patch = version.FirstSubset ('.');
-		version = version.ChompFirst ('.');
-
-		if (!TryParsePart (mv.Patch, out var _, out var _))
-			mv.IsValid = false;
-
-		if (!version.HasValue ())
-			return mv;
-
-		// If there's something left, this is a nonstandard Maven version and all bets are off
-		mv.IsValid = false;
+		var parts = version.Split ('.');
+		if (parts.Length > 0)
+			mv.Major = parts [0];
+		if (parts.Length > 1)
+			mv.Minor = parts [1];
+		if (parts.Length > 2)
+			mv.Patch = parts [2];
+		foreach (string part in parts) {
+			if (!TryParsePart (part, out _, out _)) {
+				mv.IsValid = false;
+				break;
+			}
+		}
 
 		return mv;
 	}
@@ -67,21 +59,7 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		if (other is null)
 			return 1;
 
-		// If either instance is nonstandard, Maven does a simple string compare
-		if (!IsValid || !other.IsValid)
-			return string.Compare (RawVersion, other.RawVersion, StringComparison.Ordinal);
-
-		var major_compare = ComparePart (Major ?? "0", other.Major ?? "0");
-
-		if (major_compare != 0)
-			return major_compare;
-
-		var minor_compare = ComparePart (Minor ?? "0", other.Minor ?? "0");
-
-		if (minor_compare != 0)
-			return minor_compare;
-
-		return ComparePart (Patch ?? "0", other.Patch ?? "0");
+		return items.CompareTo (other.items);
 	}
 
 	public bool Equals (MavenVersion other)
@@ -89,52 +67,176 @@ public class MavenVersion : IComparable, IComparable<MavenVersion>, IEquatable<M
 		return CompareTo (other) == 0;
 	}
 
-	int ComparePart (string a, string b)
+	abstract class Item
 	{
-		// Check if they're the same string
-		if (a == b)
-			return 0;
-
-		// Don't need to check the return because this shouldn't be called if IsValid = false
-		TryParsePart (a, out var a_version, out var a_qualifier);
-		TryParsePart (b, out var b_version, out var b_qualifier);
-
-		// If neither have a qualifier, treat them like numbers
-		if (a_qualifier is null && b_qualifier is null)
-			return a_version.CompareTo (b_version);
-
-		// If the numeric versions are different, just use those
-		if (a_version != b_version)
-			return a_version.CompareTo (b_version);
-
-		// Identical versions with different qualifier fields are compared by using basic string comparison.
-		if (a_qualifier is not null && b_qualifier is not null)
-			return string.Compare (a_qualifier, b_qualifier, StringComparison.Ordinal);
-
-		// All versions with a qualifier are older than the same version without a qualifier (release version).
-		if (a_qualifier is not null)
-			return -1;
-
-		return 1;
+		public abstract bool IsNull { get; }
+		public abstract int CompareTo (Item? other);
 	}
 
-	static bool TryParsePart (string part, out int version, out string? qualifier)
+	sealed class NumberItem : Item
 	{
-		// These can look like:
-		// 1
-		// 1-anything
-		var version_string = part.FirstSubset ('-');
-		qualifier = null;
+		readonly BigInteger value;
 
-		// The first piece must be a number
-		if (!int.TryParse (version_string, out version))
+		public NumberItem (BigInteger value) => this.value = value;
+
+		public override bool IsNull => value.IsZero;
+
+		public override int CompareTo (Item? other) => other switch {
+			null => value.IsZero ? 0 : 1,
+			NumberItem number => value.CompareTo (number.value),
+			_ => 1,
+		};
+	}
+
+	sealed class StringItem : Item
+	{
+		static readonly string [] Qualifiers = ["alpha", "beta", "milestone", "rc", "snapshot", "", "sp"];
+		static readonly string ReleaseQualifier = Array.IndexOf (Qualifiers, "").ToString (CultureInfo.InvariantCulture);
+
+		readonly string comparable;
+
+		public StringItem (string value, bool followedByDigit)
+		{
+			if (followedByDigit && value.Length == 1) {
+				value = value [0] switch {
+					'a' => "alpha",
+					'b' => "beta",
+					'm' => "milestone",
+					_ => value,
+				};
+			}
+			value = value switch {
+				"ga" or "final" or "release" => "",
+				"cr" => "rc",
+				_ => value,
+			};
+			int index = Array.IndexOf (Qualifiers, value);
+			comparable = index < 0 ?
+				$"{Qualifiers.Length.ToString (CultureInfo.InvariantCulture)}-{value}" :
+				index.ToString (CultureInfo.InvariantCulture);
+		}
+
+		public override bool IsNull => comparable == ReleaseQualifier;
+
+		public override int CompareTo (Item? other) => other switch {
+			null => string.CompareOrdinal (comparable, ReleaseQualifier),
+			StringItem str => string.CompareOrdinal (comparable, str.comparable),
+			_ => -1,
+		};
+	}
+
+	sealed class ListItem : Item
+	{
+		public readonly List<Item> Items = [];
+
+		public override bool IsNull => Items.Count == 0;
+
+		public void Normalize ()
+		{
+			for (int i = Items.Count - 1; i >= 0; i--) {
+				if (Items [i].IsNull) {
+					Items.RemoveAt (i);
+				} else if (Items [i] is not ListItem) {
+					break;
+				}
+			}
+		}
+
+		public override int CompareTo (Item? other)
+		{
+			switch (other) {
+			case null:
+				foreach (var item in Items) {
+					int result = item.CompareTo (null);
+					if (result != 0)
+						return result;
+				}
+				return 0;
+			case NumberItem:
+				return -1;
+			case StringItem:
+				return 1;
+			case ListItem list:
+				int count = Math.Max (Items.Count, list.Items.Count);
+				for (int i = 0; i < count; i++) {
+					Item? left = i < Items.Count ? Items [i] : null;
+					Item? right = i < list.Items.Count ? list.Items [i] : null;
+					int result = left is null ? (right is null ? 0 : -right.CompareTo (null)) : left.CompareTo (right);
+					if (result != 0)
+						return result;
+				}
+				return 0;
+			default:
+				throw new InvalidOperationException ($"Unexpected version item '{other.GetType ()}'.");
+			}
+		}
+	}
+
+	// Follows Maven 3.9 ComparableVersion parsing, where '-' and digit/letter transitions open nested lists.
+	static ListItem ParseItems (string version)
+	{
+		version = version.ToLowerInvariant ();
+		var items = new ListItem ();
+		var list = items;
+		var lists = new Stack<ListItem> ();
+		lists.Push (list);
+		bool isDigit = false;
+		int start = 0;
+		for (int i = 0; i < version.Length; i++) {
+			char c = version [i];
+			if (c == '.' || c == '-') {
+				list.Items.Add (i == start ? new NumberItem (BigInteger.Zero) : ParseItem (isDigit, version.Substring (start, i - start)));
+				start = i + 1;
+				if (c == '-')
+					list = AddList (list, lists);
+			} else if (IsDigit (c)) {
+				if (!isDigit && i > start) {
+					if (list.Items.Count != 0)
+						list = AddList (list, lists);
+					list.Items.Add (new StringItem (version.Substring (start, i - start), followedByDigit: true));
+					start = i;
+					list = AddList (list, lists);
+				}
+				isDigit = true;
+			} else {
+				if (isDigit && i > start) {
+					list.Items.Add (ParseItem (true, version.Substring (start, i - start)));
+					start = i;
+					list = AddList (list, lists);
+				}
+				isDigit = false;
+			}
+		}
+		if (version.Length > start) {
+			if (!isDigit && list.Items.Count != 0)
+				list = AddList (list, lists);
+			list.Items.Add (ParseItem (isDigit, version.Substring (start)));
+		}
+		while (lists.Count != 0)
+			lists.Pop ().Normalize ();
+		return items;
+
+		static ListItem AddList (ListItem parent, Stack<ListItem> lists)
+		{
+			var child = new ListItem ();
+			parent.Items.Add (child);
+			lists.Push (child);
+			return child;
+		}
+
+		static Item ParseItem (bool isDigit, string value) => isDigit ?
+			new NumberItem (BigInteger.Parse (value, NumberStyles.None, CultureInfo.InvariantCulture)) :
+			new StringItem (value, followedByDigit: false);
+
+		static bool IsDigit (char c) => c >= '0' && c <= '9';
+	}
+	static bool TryParsePart (string part, out BigInteger version, out string? qualifier)
+	{
+		int separator = part.IndexOf ('-');
+		string version_string = separator < 0 ? part : part.Substring (0, separator);
+		qualifier = separator < 0 ? null : part.Substring (separator + 1);
+		if (!BigInteger.TryParse (version_string, NumberStyles.None, CultureInfo.InvariantCulture, out version))
 			return false;
-
-		part = part.ChompFirst ('-');
-
-		if (part.HasValue ())
-			qualifier = part;
-
-		return true;
+		return qualifier is null || !string.IsNullOrWhiteSpace (qualifier);
 	}
 }

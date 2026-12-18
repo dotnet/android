@@ -333,11 +333,58 @@ namespace Java.InteropTests
 	[TestClass]
 	public class JavaListNonGenericTest : JavaListTest<JavaList>
 	{
+#nullable enable
+		[TestMethod]
+		public void ToArrayPreservesNullAndBoxedPeers ()
+		{
+			using var list = new JavaList ();
+			using var item = Java.Lang.Integer.ValueOf (42);
+			Assert.IsNotNull (item);
+			list.Add ((object) item);
+			list.Add ((object?) null);
+
+			var snapshot = list.ToArray ();
+			Assert.AreEqual (2, snapshot.Length);
+			Assert.AreSame (item, snapshot [0]);
+			Assert.IsNull (snapshot [1]);
+
+			var destination = new Java.Lang.Object [] { item, item, item };
+			Assert.AreSame (destination, list.ToArray (destination));
+			Assert.AreSame (item, destination [0]);
+			Assert.IsNull (destination [1]);
+			Assert.AreSame (item, destination [2]);
+		}
+
+		[TestMethod]
+		public void GenericCopyToUnboxesIntegersAtOffset ()
+		{
+			using var list = new JavaList<int> ([42, 17]);
+			int [] destination = [-1, -2, -3, -4];
+
+			list.CopyTo (destination, 1);
+			Assert.AreSequenceEqual (new [] { -1, 42, 17, -4 }, destination);
+		}
+#nullable restore
 	}
 
 	[TestClass]
 	public class JavaListStringTest : JavaListTest<JavaList<string>>
 	{
+#nullable enable
+		[TestMethod]
+		public void GenericCopyToPreservesNull ()
+		{
+			using var list = new JavaList<string> (["first"]);
+			((JavaList) list).Add ((object?) null);
+			string [] destination = ["before", "old", "old", "after"];
+
+			list.CopyTo (destination, 1);
+			Assert.AreEqual ("before", destination [0]);
+			Assert.AreEqual ("first", destination [1]);
+			Assert.IsNull (destination [2]);
+			Assert.AreEqual ("after", destination [3]);
+		}
+#nullable restore
 	}
 
 	public class BulkRemovalJavaList : JavaList

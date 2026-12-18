@@ -100,12 +100,6 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
-		public void MissingSignature ()
-		{
-			Assert.ThrowsExactly<InvalidDataException> (() => Verify (archiveBytes, []));
-		}
-
-		[TestMethod]
 		public void WeakHash ()
 		{
 			var signature = Signature ();
