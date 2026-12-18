@@ -8,7 +8,7 @@ namespace Android.Bluetooth
 	{
 		// Old and busted
 		[Obsolete ("Use OnServiceAdded(Android.Bluetooth.GattStatus, Android.Bluetooth.BluetoothGattService)", true)]
-		[Register ("onServiceAdded", "(ILandroid/bluetooth/BluetoothGattService;)V", "GetOnServiceAdded_ILandroid_bluetooth_BluetoothGattService_Handler_ext")]
+		[Register ("onServiceAdded", "(ILandroid/bluetooth/BluetoothGattService;)V", "GetOnServiceAdded_ILandroid_bluetooth_BluetoothGattService_extHandler")]
 		public virtual void OnServiceAdded (ProfileState status, BluetoothGattService service)
 		{
 			ActualOnServiceAdded (status, service);
@@ -21,7 +21,7 @@ namespace Android.Bluetooth
 
 		static Delegate? cb_onServiceAdded_ILandroid_bluetooth_BluetoothGattService_ext;
 #pragma warning disable 0169
-		static Delegate GetOnServiceAdded_ILandroid_bluetooth_BluetoothGattService_Handler_ext ()
+		static Delegate GetOnServiceAdded_ILandroid_bluetooth_BluetoothGattService_extHandler ()
 		{
 			return cb_onServiceAdded_ILandroid_bluetooth_BluetoothGattService_ext ??= new _JniMarshal_PPIL_V (n_OnServiceAdded_ILandroid_bluetooth_BluetoothGattService_ext);
 		}

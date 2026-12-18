@@ -20,6 +20,11 @@ namespace Xamarin.Android.NetTests
 	[TestClass]
 	public class AndroidMessageHandlerTests : AndroidHandlerTestBase
 	{
+		public AndroidMessageHandlerTests (TestContext testContext)
+			: base (testContext)
+		{
+		}
+
 		protected override HttpMessageHandler CreateHandler ()
 		{
 			return new AndroidMessageHandler ();
@@ -42,6 +47,7 @@ namespace Xamarin.Android.NetTests
 		};
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[DynamicData (nameof (DecompressionSource))]
 		public async Task Decompression (string urlPath, string encoding, string jsonFieldName)
 		{
@@ -49,9 +55,9 @@ namespace Xamarin.Android.NetTests
 				AutomaticDecompression = DecompressionMethods.All
 			};
 
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 			using var client = new HttpClient (handler);
-			using HttpResponseMessage response = await client.GetAsync (server.GetUri (urlPath));
+			using HttpResponseMessage response = await client.GetAsync (server.GetUri (urlPath), testContext.CancellationToken);
 			response.EnsureSuccessStatusCode ();
 
 			foreach (string enc in response.Content.Headers.ContentEncoding) {
@@ -60,7 +66,7 @@ namespace Xamarin.Android.NetTests
 				}
 			}
 
-			string responseBody = await response.Content.ReadAsStringAsync ();
+			string responseBody = await response.Content.ReadAsStringAsync (testContext.CancellationToken);
 
 			Console.WriteLine ("-- Retrieved JSON start");
 			Console.WriteLine (responseBody);
@@ -83,6 +89,7 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task DoesNotDisposeContentStream()
 		{
 			int port = GetAvailablePort ();
@@ -99,31 +106,32 @@ namespace Xamarin.Android.NetTests
 			var jsonContent = new StringContent ("hello");
 			var request = new HttpRequestMessage (HttpMethod.Post, $"http://localhost:{port}/") { Content = jsonContent };
 
-			var response = await new HttpClient (new AndroidMessageHandler ()).SendAsync (request);
+			var response = await new HttpClient (new AndroidMessageHandler ()).SendAsync (request, testContext.CancellationToken);
 			Assert.IsTrue (response.IsSuccessStatusCode);
 
-			var contentValue = await jsonContent.ReadAsStringAsync ();
+			var contentValue = await jsonContent.ReadAsStringAsync (testContext.CancellationToken);
 			Assert.AreEqual ("hello", contentValue);
 
 			listener.Close ();
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[DataRow (false, false)]
 		[DataRow (false, true)]
 		[DataRow (true, false)]
 		[DataRow (true, true)]
 		public async Task CheckCertificateRevocationList_ValidatesCertificate (bool checkRevocation, bool revoked)
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked);
-			using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
+			await using var revocationServer = LocalRevocationServer.Start (revoked);
+			await using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation);
 			using var client = new HttpClient (handler);
 
 			if (checkRevocation && revoked) {
-				await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri));
+				await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 			} else {
-				Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+				Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 				server.AssertNoUnhandledExceptions ();
 			}
 			revocationServer.AssertNoUnhandledExceptions ();
@@ -135,12 +143,13 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[DataRow (true)]
 		[DataRow (false)]
 		[DoNotParallelize]
 		public async Task CheckCertificateRevocationList_RejectsWhenUnhandledExceptionIsHandled (bool trustedIssuer)
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked: trustedIssuer);
+			await using var revocationServer = LocalRevocationServer.Start (revoked: trustedIssuer);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation: true);
 			if (!trustedIssuer) {
 				handler.TrustedCerts = null;
@@ -150,11 +159,11 @@ namespace Xamarin.Android.NetTests
 			listener.Start ();
 			int port = ((IPEndPoint) listener.LocalEndpoint).Port;
 			var receivedTask = Task.Run (async () => {
-				using var connection = await listener.AcceptTcpClientAsync ();
+				using var connection = await listener.AcceptTcpClientAsync (testContext.CancellationToken);
 				using var ssl = new SslStream (connection.GetStream (), leaveInnerStreamOpen: false);
 				try {
 					await ssl.AuthenticateAsServerAsync (revocationServer.ServerCertificate, clientCertificateRequired: false, enabledSslProtocols: System.Security.Authentication.SslProtocols.None, checkCertificateRevocation: false);
-					return await ssl.ReadAsync (new byte [1]);
+					return await ssl.ReadAsync (new byte [1], testContext.CancellationToken);
 				} catch (System.Security.Authentication.AuthenticationException) {
 					return 0;
 				} catch (IOException) {
@@ -169,9 +178,9 @@ namespace Xamarin.Android.NetTests
 
 			AndroidEnvironment.UnhandledExceptionRaiser += markHandled;
 			try {
-				await Assert.ThrowsAsync<HttpRequestException> (() => client.SendAsync (request));
+				await Assert.ThrowsAsync<HttpRequestException> (() => client.SendAsync (request, testContext.CancellationToken));
 				listener.Stop ();
-				Assert.AreEqual (0, await receivedTask, "The rejected server must not receive any HTTP request bytes.");
+				Assert.AreEqual (0, await receivedTask.WaitAsync (testContext.CancellationToken), "The rejected server must not receive any HTTP request bytes.");
 				if (trustedIssuer) {
 					Assert.IsGreaterThan (0, revocationServer.CrlRequests, "The revoked certificate must reach the revocation checker.");
 				}
@@ -182,12 +191,13 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_RejectsRevokedIntermediate ()
 		{
 			if (!OperatingSystem.IsAndroidVersionAtLeast (24)) {
 				Assert.Inconclusive ("PKIX revocation checking requires Android API 24 or later.");
 			}
-			using var revocationServer = LocalRevocationServer.Start (revoked: false);
+			await using var revocationServer = LocalRevocationServer.Start (revoked: false);
 			using var intermediateKey = RSA.Create (2048);
 			var intermediateRequest = new CertificateRequest ("CN=Revoked intermediate", intermediateKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 			intermediateRequest.CertificateExtensions.Add (new X509BasicConstraintsExtension (true, false, 0, true));
@@ -218,7 +228,7 @@ namespace Xamarin.Android.NetTests
 			}
 
 			var exception = await Task.Run (() => Assert.ThrowsExactly<Java.Security.Cert.CertificateException> (() =>
-				manager.CheckServerTrusted (new [] { javaLeaf, javaIntermediate, javaRoot }, "RSA")));
+				manager.CheckServerTrusted (new [] { javaLeaf, javaIntermediate, javaRoot }, "RSA"))).WaitAsync (testContext.CancellationToken);
 			Assert.IsNotNull (exception);
 			var cause = exception.Cause as Java.Security.Cert.CertPathValidatorException;
 			Assert.IsNotNull (cause);
@@ -228,17 +238,19 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_RejectsUnknownStatus ()
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked: false, publishRevocationInformation: false);
-			using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
+			await using var revocationServer = LocalRevocationServer.Start (revoked: false, publishRevocationInformation: false);
+			await using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation: true);
 			using var client = new HttpClient (handler);
 
-			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri));
+			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[DataRow (false, false, false)]
 		[DataRow (false, false, true)]
 		[DataRow (false, true, false)]
@@ -249,8 +261,8 @@ namespace Xamarin.Android.NetTests
 		[DataRow (true, true, true)]
 		public async Task CheckCertificateRevocationList_CustomCallback (bool checkRevocation, bool revoked, bool accept)
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked);
-			using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
+			await using var revocationServer = LocalRevocationServer.Start (revoked);
+			await using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation);
 			bool called = false;
 			handler.ServerCertificateCustomValidationCallback = (request, certificate, chain, errors) => {
@@ -263,18 +275,19 @@ namespace Xamarin.Android.NetTests
 			using var client = new HttpClient (handler);
 
 			if (accept) {
-				Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+				Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 			} else {
-				await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri));
+				await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 			}
 			Assert.IsTrue (called, "custom validation callback hasn't been called");
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_CallbackCanOverrideUnknownStatus ()
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked: false, publishRevocationInformation: false);
-			using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
+			await using var revocationServer = LocalRevocationServer.Start (revoked: false, publishRevocationInformation: false);
+			await using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation: true);
 			bool called = false;
 			handler.ServerCertificateCustomValidationCallback = (request, certificate, chain, errors) => {
@@ -284,17 +297,18 @@ namespace Xamarin.Android.NetTests
 			};
 			using var client = new HttpClient (handler);
 
-			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 			Assert.IsTrue (called, "custom validation callback hasn't been called");
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_ExcludesDirectlyTrustedCertificate ()
 		{
 			if (!OperatingSystem.IsAndroidVersionAtLeast (24)) {
 				Assert.Inconclusive ("PKIX revocation checking requires Android API 24 or later.");
 			}
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 			using var stream = new MemoryStream (server.CertificateData);
 			using var factory = Java.Security.Cert.CertificateFactory.GetInstance ("X.509")
 				?? throw new InvalidOperationException ("Failed to create the X.509 certificate factory.");
@@ -306,7 +320,7 @@ namespace Xamarin.Android.NetTests
 			};
 			using var client = new HttpClient (handler);
 
-			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 			server.AssertNoUnhandledExceptions ();
 		}
 
@@ -333,9 +347,9 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
-		public void CheckCertificateRevocationList_RejectsUnsupportedCustomTrustManager ()
+		public async Task CheckCertificateRevocationList_RejectsUnsupportedCustomTrustManager ()
 		{
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 			using var stream = new MemoryStream (server.CertificateData);
 			using var factory = Java.Security.Cert.CertificateFactory.GetInstance ("X.509")
 				?? throw new InvalidOperationException ("Failed to create the test X.509 certificate factory.");
@@ -354,27 +368,29 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_RejectsCustomSocketFactory ()
 		{
 			if (!OperatingSystem.IsAndroidVersionAtLeast (24)) {
 				Assert.Inconclusive ("PKIX revocation checking requires Android API 24 or later.");
 			}
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 			using var handler = new CustomSocketFactoryHandler { CheckCertificateRevocationList = true };
 			using var client = new HttpClient (handler);
 
-			await Assert.ThrowsExactlyAsync<InvalidOperationException> (async () => await client.GetStringAsync (server.OkUri));
+			await Assert.ThrowsExactlyAsync<InvalidOperationException> (async () => await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task CheckCertificateRevocationList_PreservesHostnameValidation ()
 		{
-			using var revocationServer = LocalRevocationServer.Start (revoked: false, certificateHost: "wrong.host.test");
-			using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
+			await using var revocationServer = LocalRevocationServer.Start (revoked: false, certificateHost: "wrong.host.test");
+			await using var server = LocalHttpsServer.Start (revocationServer.ServerCertificate);
 			using var handler = CreateRevocationHandler (revocationServer, checkRevocation: true);
 			using var client = new HttpClient (handler);
 
-			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri));
+			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 		}
 
 		static AndroidMessageHandler CreateRevocationHandler (LocalRevocationServer server, bool checkRevocation)
@@ -398,10 +414,11 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ServerCertificateCustomValidationCallback_ApproveRequest ()
 		{
 			bool callbackHasBeenCalled = false;
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 
 			var handler = new AndroidMessageHandler {
 				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
@@ -417,17 +434,18 @@ namespace Xamarin.Android.NetTests
 			};
 
 			var client = new HttpClient (handler);
-			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 
 			Assert.IsTrue (callbackHasBeenCalled, "custom validation callback hasn't been called");
 			server.AssertNoUnhandledExceptions ();
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ServerCertificateCustomValidationCallback_RejectRequest ()
 		{
 			bool callbackHasBeenCalled = false;
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 
 			var handler = new AndroidMessageHandler {
 				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
@@ -437,35 +455,16 @@ namespace Xamarin.Android.NetTests
 			};
 			var client = new HttpClient (handler);
 
-			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri));
+			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 
 			Assert.IsTrue (callbackHasBeenCalled, "custom validation callback hasn't been called");
 		}
 
 		[TestMethod]
-		public async Task ServerCertificateCustomValidationCallback_ApprovesRequestWithInvalidCertificate ()
-		{
-			bool callbackHasBeenCalled = false;
-			using var server = LocalHttpsServer.Start ();
-
-			var handler = new AndroidMessageHandler {
-				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
-					callbackHasBeenCalled = true;
-					return true;
-				}
-			};
-
-			var client = new HttpClient (handler);
-			await client.GetStringAsync (server.OkUri);
-
-			Assert.IsTrue (callbackHasBeenCalled, "custom validation callback hasn't been called");
-			server.AssertNoUnhandledExceptions ();
-		}
-
-		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task NoServerCertificateCustomValidationCallback_ThrowsWhenThereIsCertificateHostnameMismatch ()
 		{
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 			using var certificateStream = new MemoryStream (server.CertificateData);
 			using var certificateFactory = Java.Security.Cert.CertificateFactory.GetInstance ("X.509")
 				?? throw new InvalidOperationException ("Failed to create the X.509 certificate factory.");
@@ -476,20 +475,21 @@ namespace Xamarin.Android.NetTests
 			};
 			var client = new HttpClient (handler);
 
-			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri));
+			Assert.AreEqual ("OK", await client.GetStringAsync (server.OkUri, testContext.CancellationToken));
 
 			Uri mismatchedUri = new UriBuilder (server.OkUri) {
 				Host = "127.0.0.1",
 			}.Uri;
-			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (mismatchedUri));
+			await AssertRejectsRemoteCertificate (() => client.GetStringAsync (mismatchedUri, testContext.CancellationToken));
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ServerCertificateCustomValidationCallback_IgnoresCertificateHostnameMismatch ()
 		{
 			bool callbackHasBeenCalled = false;
 			SslPolicyErrors reportedErrors = SslPolicyErrors.None;
-			using var server = LocalHttpsServer.Start (certificateHost: "wrong.host.test");
+			await using var server = LocalHttpsServer.Start (certificateHost: "wrong.host.test");
 
 			var handler = new AndroidMessageHandler {
 				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
@@ -500,7 +500,7 @@ namespace Xamarin.Android.NetTests
 			};
 
 			var client = new HttpClient (handler);
-			await client.GetStringAsync (server.OkUri);
+			await client.GetStringAsync (server.OkUri, testContext.CancellationToken);
 
 			Assert.IsTrue (callbackHasBeenCalled, "custom validation callback hasn't been called");
 			Assert.AreEqual (SslPolicyErrors.RemoteCertificateNameMismatch, reportedErrors & SslPolicyErrors.RemoteCertificateNameMismatch);
@@ -508,10 +508,11 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task ServerCertificateCustomValidationCallback_Redirects ()
 		{
 			int callbackCounter = 0;
-			using var server = LocalHttpsServer.Start ();
+			await using var server = LocalHttpsServer.Start ();
 
 			var handler = new AndroidMessageHandler {
 				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => {
@@ -524,39 +525,41 @@ namespace Xamarin.Android.NetTests
 			var client = new HttpClient (handler) {
 				BaseAddress = server.Uri
 			};
-			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}");
+			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}", testContext.CancellationToken);
 			result.EnsureSuccessStatusCode ();
 			Assert.AreEqual (2, callbackCounter);
 			server.AssertNoUnhandledExceptions ();
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task AndroidMessageHandlerFollows308PermanentRedirect ()
 		{
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 
 			var handler = new AndroidMessageHandler ();
 
 			var client = new HttpClient (handler) {
 				BaseAddress = server.Uri
 			};
-			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}&status_code=308");
+			using var result = await client.GetAsync ($"/redirect-to?url={Uri.EscapeDataString (server.OkUri.ToString ())}&status_code=308", testContext.CancellationToken);
 			result.EnsureSuccessStatusCode ();
 			Assert.AreEqual (server.OkUri.ToString (), result.RequestMessage.RequestUri.ToString ());
 			server.AssertNoUnhandledExceptions ();
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		public async Task AndroidMessageHandlerPreservesHeadMethodOnRedirect ()
 		{
-			using var server = LocalHttpServer.Start ();
+			await using var server = LocalHttpServer.Start ();
 			Uri redirectUri = server.GetUri ("head");
 			Uri requestUri = server.GetUri ($"redirect-to?url={Uri.EscapeDataString (redirectUri.ToString ())}&status_code=302");
 
 			using var handler = new AndroidMessageHandler ();
 			using var client = new HttpClient (handler);
 			using var request = new HttpRequestMessage (HttpMethod.Head, requestUri);
-			using HttpResponseMessage response = await client.SendAsync (request);
+			using HttpResponseMessage response = await client.SendAsync (request, testContext.CancellationToken);
 
 			Assert.AreEqual (HttpStatusCode.OK, response.StatusCode);
 			Assert.AreEqual (HttpMethod.Head, response.RequestMessage.Method);
@@ -565,11 +568,12 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial.CombinatorialData]
 		public async Task AndroidMessageHandlerSendsClientCertificate ([Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial.CombinatorialValues(true, false)] bool setClientCertificateOptionsExplicitly)
 		{
 			using X509Certificate2 certificate = BuildClientCertificate ();
-			using var server = LocalHttpsServer.Start (clientCertificateRequired: true);
+			await using var server = LocalHttpsServer.Start (clientCertificateRequired: true);
 
 			using var handler = new AndroidMessageHandler {
 				ServerCertificateCustomValidationCallback = (request, cert, chain, errors) => true,
@@ -580,8 +584,8 @@ namespace Xamarin.Android.NetTests
 			handler.ClientCertificates.Add (certificate);
 
 			using var client = new HttpClient (handler);
-			var response = await client.GetAsync (server.GetUri ("echo-client-certificate"));
-			var content = await response.EnsureSuccessStatusCode ().Content.ReadAsStringAsync ();
+			var response = await client.GetAsync (server.GetUri ("echo-client-certificate"), testContext.CancellationToken);
+			var content = await response.EnsureSuccessStatusCode ().Content.ReadAsStringAsync (testContext.CancellationToken);
 
 			using X509Certificate2 certificate2 = X509CertificateLoader.LoadCertificate (global::System.Convert.FromBase64String (content));
 			Assert.AreEqual (certificate.Thumbprint, certificate2.Thumbprint);
@@ -589,7 +593,7 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
-		public async Task AndroidMessageHandlerRejectsClientCertificateOptionsAutomatic ()
+		public void AndroidMessageHandlerRejectsClientCertificateOptionsAutomatic ()
 		{
 			var handler = new AndroidMessageHandler
 			{
@@ -644,6 +648,7 @@ namespace Xamarin.Android.NetTests
 
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[TestCategory ("AndroidMessageHandlerExceptions")]
 		public async global::System.Threading.Tasks.Task ConnectionFailureThrowsHttpRequestException ()
 		{
@@ -653,7 +658,7 @@ namespace Xamarin.Android.NetTests
 			int unusedPort = GetAvailablePort ();
 			using var client = new HttpClient (new AndroidMessageHandler ());
 
-			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.GetAsync ($"http://localhost:{unusedPort}/"));
+			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.GetAsync ($"http://localhost:{unusedPort}/", testContext.CancellationToken));
 			Assert.IsInstanceOfType<HttpRequestException> (ex, $"Expected HttpRequestException but got {ex?.GetType ()}: {ex?.Message}");
 			var inner = ex?.InnerException as WebException;
 			Assert.IsNotNull (inner, $"Expected inner WebException but got {ex?.InnerException?.GetType ()}");
@@ -661,6 +666,7 @@ namespace Xamarin.Android.NetTests
 		}
 
 		[TestMethod]
+		[Timeout (60_000, CooperativeCancellation = true)]
 		[TestCategory ("AndroidMessageHandlerExceptions")]
 		public async global::System.Threading.Tasks.Task ExceedingMaxAutomaticRedirectionsThrowsHttpRequestException ()
 		{
@@ -682,7 +688,7 @@ namespace Xamarin.Android.NetTests
 			var handler = new AndroidMessageHandler { MaxAutomaticRedirections = 1 };
 			using var client = new HttpClient (handler);
 
-			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.GetAsync ($"http://localhost:{port}/"));
+			var ex = await Assert.ThrowsAsync<global::System.Exception> (async () => await client.GetAsync ($"http://localhost:{port}/", testContext.CancellationToken));
 			listener.Close ();
 
 			Assert.IsInstanceOfType<HttpRequestException> (ex, $"Expected HttpRequestException but got {ex?.GetType ()}: {ex?.Message}");

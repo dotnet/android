@@ -185,10 +185,25 @@ public class GetAvailableAndroidDevices : AndroidToolTask
     }
 
     /// <summary>
-    /// Queries the emulator for its AVD name using 'adb -s &lt;serial&gt; emu avd name'.
-    /// Returns the raw AVD name (not formatted).
+    /// Queries the emulator for its raw AVD name (not formatted).
+    /// Tries 'adb shell getprop ro.boot.qemu.avd_name' first, then 'adb emu avd name'.
+    /// The 'emu avd name' command returns empty output on newer emulators.
+    /// Keep in sync with AdbRunner.GetEmulatorAvdNameAsync.
     /// </summary>
     protected virtual string? GetEmulatorAvdName (string serial)
+    {
+        var avdName = RunAdbForFirstLine ($"-s {serial} shell getprop ro.boot.qemu.avd_name", ignoreOkLine: false)
+            ?? RunAdbForFirstLine ($"-s {serial} emu avd name", ignoreOkLine: true);
+        if (avdName is not null)
+            Log.LogDebugMessage ($"Emulator {serial} has AVD name: {avdName}");
+        return avdName;
+    }
+
+    /// <summary>
+    /// Runs adb and returns the first non-empty output line, or null on failure.
+    /// The "OK" line is ignored only for the emulator console command.
+    /// </summary>
+    string? RunAdbForFirstLine (string arguments, bool ignoreOkLine)
     {
         try {
             var adbPath = Path.Combine (ToolPath, ToolExe);
@@ -196,26 +211,24 @@ public class GetAvailableAndroidDevices : AndroidToolTask
 
             var exitCode = MonoAndroidHelper.RunProcess (
                 adbPath,
-                $"-s {serial} emu avd name",
+                arguments,
                 Log,
                 onOutput: (sender, e) => {
-                    if (!e.Data.IsNullOrEmpty ()) {
-                        outputLines.Add (e.Data);
+                    if (!e.Data.IsNullOrWhiteSpace ()) {
+                        outputLines.Add (e.Data.Trim ());
                     }
                 },
                 logWarningOnFailure: false
             );
 
-            if (exitCode == 0 && outputLines.Count > 0) {
-                var avdName = outputLines [0].Trim ();
-                // Verify it's not the "OK" response
-                if (!avdName.IsNullOrEmpty () && !avdName.Equals ("OK", StringComparison.OrdinalIgnoreCase)) {
-                    Log.LogDebugMessage ($"Emulator {serial} has AVD name: {avdName}");
-                    return avdName;
+            if (exitCode == 0) {
+                foreach (var line in outputLines) {
+                    if (!ignoreOkLine || !line.Equals ("OK", StringComparison.OrdinalIgnoreCase))
+                        return line;
                 }
             }
         } catch (Exception ex) {
-            Log.LogDebugMessage ($"Failed to get AVD name for {serial}: {ex.Message}");
+            Log.LogDebugMessage ($"Failed to run 'adb {arguments}': {ex.Message}");
         }
 
         return null;

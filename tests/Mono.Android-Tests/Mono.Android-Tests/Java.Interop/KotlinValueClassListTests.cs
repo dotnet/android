@@ -75,9 +75,15 @@ namespace Java.InteropTests {
 				Assert.IsTrue (list.Contains (new Meters (5)));
 				Assert.AreEqual (1, list.IndexOf (new Meters (5)));
 
-				var copy = new Meters [list.Count];
-				((ICollection) list).CopyTo (copy, 0);
-				Assert.AreEqual (new Meters (4), copy [0]);
+				var copy = new Meters [list.Count + 2];
+				copy [0] = new Meters (9);
+				copy [^1] = new Meters (9);
+				((ICollection) list).CopyTo (copy, 1);
+				Assert.AreEqual (new Meters (9), copy [0]);
+				Assert.AreEqual (new Meters (4), copy [1]);
+				Assert.AreEqual (new Meters (5), copy [2]);
+				Assert.AreEqual (new Meters (9), copy [^1]);
+				Assert.ThrowsExactly<ArgumentException> (() => ((ICollection) list).CopyTo (copy, int.MaxValue));
 				Assert.AreEqual (new Meters (4), ValueClassLists.FirstLength (values));
 				list.Remove (new Meters (5));
 				Assert.AreEqual (3, list.Count);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -120,7 +121,12 @@ namespace MonoDroid.Generation
 						unmatched.Add (m);
 					else {
 						if (prop_hash.TryGetValue (prop_name, out var existing)) {
-							if (m.Name.StartsWith ("Get", StringComparison.Ordinal))
+							if (m.IsKotlinDeprecatedAlias && !existing.Getter.IsKotlinDeprecatedAlias)
+								unmatched.Add (m);
+							else if (!m.IsKotlinDeprecatedAlias && existing.Getter.IsKotlinDeprecatedAlias) {
+								unmatched.Add (existing.Getter);
+								existing.Getter = m;
+							} else if (m.Name.StartsWith ("Get", StringComparison.Ordinal))
 								unmatched.Add (m);
 							else {
 								unmatched.Add (existing.Getter);
@@ -141,14 +147,17 @@ namespace MonoDroid.Generation
 			// Second pass adds setters
 			unmatched = new List<Method> ();
 			foreach (Method m in Methods) {
-				if (!m.CanSet) {
+				if (!m.CanSet || m.IsKotlinDeprecatedAlias) {
 					unmatched.Add (m);
 					continue;
 				}
 
 				if (Ancestors ().All (a => !a.prop_hash.ContainsKey (m.PropertyName)) && Ancestors ().Any (a => a.Methods.Any (mm => mm.Name == m.Name && ReturnTypeMatches (m, mm) && ParameterList.Equals (mm.Parameters, m.Parameters))))
 					unmatched.Add (m); // base setter exists, and it was not a property.
-				else if (prop_hash.TryGetValue (m.PropertyName, out var prop)) {
+				else if (prop_hash.TryGetValue (m.PropertyName, out var prop) &&
+					!(prop.Getter.IsKotlinDeprecatedAlias &&
+						prop_hash.TryGetValue ("Is" + m.PropertyName, out var isStyleProperty) &&
+						!isStyleProperty.Getter.IsKotlinDeprecatedAlias)) {
 					Property baseProp = BaseGen?.Properties.FirstOrDefault (p => p.Name == m.PropertyName);
 					if (!IsRecordComponent (prop) &&
 							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
@@ -162,9 +171,15 @@ namespace MonoDroid.Generation
 				} else if (prop_hash.TryGetValue ("Is" + m.PropertyName, out prop)) {
 					if (!IsRecordComponent (prop) &&
 							prop.Getter.RetVal.FullName == m.Parameters [0].Type &&
+							prop.Getter.IsAbstract == m.IsAbstract &&
 							prop.Getter.Visibility == m.Visibility &&
 							CanMethodBeIsStyleSetter (m) &&
 							prop.Getter.SourceApiLevel <= m.SourceApiLevel) {
+						if (prop_hash.TryGetValue (m.PropertyName, out var existing) &&
+							existing != prop && existing.Getter.IsKotlinDeprecatedAlias) {
+							unmatched.Add (existing.Getter);
+							prop_hash.Remove (m.PropertyName);
+						}
 						prop.Name = m.PropertyName;
 						prop.Setter = m;
 						prop_hash [m.PropertyName] = prop;
@@ -358,9 +373,14 @@ namespace MonoDroid.Generation
 					mm.RetVal.FullName == m.RetVal.FullName;
 
 				for (var bt = GetBaseGen (opt); bt != null; bt = bt.GetBaseGen (opt)) {
-					var bm = bt.Methods.FirstOrDefault (Matches);
+					// Prefer a real method when a deprecated Kotlin alias has the same signature.
+					var matchingMethods = bt.Methods.Where (mm => !mm.IsKotlinDeprecatedAlias && MatchesSignature (mm));
+					if (!matchingMethods.Any ())
+						matchingMethods = bt.Methods.Where (MatchesSignature);
+
+					var bm = matchingMethods.FirstOrDefault (Matches);
 					if (bm == null) {
-						var hidden = bt.Methods.FirstOrDefault (mm => MatchesSignature (mm) && (!m.IsAbstract || mm.IsAbstract));
+						var hidden = matchingMethods.FirstOrDefault (mm => !m.IsAbstract || mm.IsAbstract);
 						if (hidden != null && IsCovariantReturn (m, hidden, opt))
 							bm = hidden;
 						else if (hidden != null && hidden.IsAbstract && CanReturnBaseType (m, hidden)) {
@@ -542,7 +562,9 @@ namespace MonoDroid.Generation
 			}
 
 			foreach (var m in Methods) {
-				if (IsGeneratable && (m.Name == Name || ContainsProperty (m.Name, true) || HasNestedType (m.Name)))
+				var collidesWithProperty = ContainsProperty (m.Name, true) &&
+					!(this is ClassGen { IsKotlinInlineClass: true } && m.IsKotlinDeprecatedAlias);
+				if (IsGeneratable && (m.Name == Name || collidesWithProperty || HasNestedType (m.Name)))
 					m.Name = "Invoke" + m.Name;
 				if ((m.Name == "ToString" && m.Parameters.Count == 0) || (BaseGen != null && BaseGen.ContainsMethod (m, false, false)))
 					m.IsOverride = true;
@@ -908,6 +930,25 @@ namespace MonoDroid.Generation
 			return set;
 		}
 
+		internal IEnumerable<InterfaceGen> GetEmittedBaseInterfaces (CodeGenerationOptions opt)
+		{
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+			var queue = new Queue<GenBase> ();
+			queue.Enqueue (this);
+			while (queue.Count > 0) {
+				var cur = queue.Dequeue ();
+				foreach (var isym in cur.Interfaces) {
+					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
+					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || igen.RawVisibility != "public")
+						continue;
+					if (visited.Add (igen.FullName)) {
+						yield return igen;
+						queue.Enqueue (igen);
+					}
+				}
+			}
+		}
+
 		public IEnumerable<Method> GetAllMethods () =>
 			Methods.Concat (Properties.Select (p => p.Getter)).Concat (Properties.Select (p => p.Setter)).Where (m => m != null);
 
@@ -1242,7 +1283,7 @@ namespace MonoDroid.Generation
 			string doNotTransfer = "JniHandleOwnership.DoNotTransfer";
 
 			return new string []{
-				string.Format (format,
+				string.Format (CultureInfo.InvariantCulture, format,
 					       "var",
 					       opt.GetSafeIdentifier (var_name),
 					       opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),

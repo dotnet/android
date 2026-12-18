@@ -38,15 +38,19 @@
     <_TrimmableTypeMapConfiguredRuntimeIdentifiers Condition=" '$(_TrimmableTypeMapConfiguredRuntimeIdentifiers)' == '' ">$(RuntimeIdentifier)</_TrimmableTypeMapConfiguredRuntimeIdentifiers>
     <_PostTrimTypeMapFirstRuntimeIdentifier Condition=" '$(RuntimeIdentifiers)' != '' ">$([System.String]::Copy('$(RuntimeIdentifiers)').Split(';')[0])</_PostTrimTypeMapFirstRuntimeIdentifier>
     <_PostTrimTypeMapFirstRuntimeIdentifier Condition=" '$(_PostTrimTypeMapFirstRuntimeIdentifier)' == '' ">$(RuntimeIdentifier)</_PostTrimTypeMapFirstRuntimeIdentifier>
-    <_TypeMapJavaStubsSourceDirectory Condition=" '$(_TypeMapJavaStubsSourceDirectory)' == '' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(PublishTrimmed)' == 'true' ">$(_PostTrimTypeMapJavaOutputDirectory)</_TypeMapJavaStubsSourceDirectory>
+    <!-- CoreCLR regenerates the JCWs from the linked assemblies only when ILLink actually runs.
+         With $(RunILLink)=false (e.g. $(PublishAot)=true in a Debug CoreCLR build), the
+         "post-trim" assemblies are the untrimmed inputs, so the pre-trim outputs are final. -->
+    <_TrimmableTypeMapRegenerateAfterTrim Condition=" '$(_AndroidRuntime)' == 'CoreCLR' and '$(PublishTrimmed)' == 'true' and '$(RunILLink)' != 'false' ">true</_TrimmableTypeMapRegenerateAfterTrim>
+    <_TypeMapJavaStubsSourceDirectory Condition=" '$(_TypeMapJavaStubsSourceDirectory)' == '' and '$(_TrimmableTypeMapRegenerateAfterTrim)' == 'true' ">$(_PostTrimTypeMapJavaOutputDirectory)</_TypeMapJavaStubsSourceDirectory>
     <_TypeMapJavaStubsSourceDirectory Condition=" '$(_TypeMapJavaStubsSourceDirectory)' == '' ">$(_TypeMapJavaOutputDirectory)</_TypeMapJavaStubsSourceDirectory>
     <_PostTrimTrimmableTypeMapJavaStamp>$(_PostTrimTypeMapJavaBaseOutputDir)stamp/_GeneratePostTrimTrimmableTypeMapJavaSources.stamp</_PostTrimTrimmableTypeMapJavaStamp>
     <!-- CoreCLR trimmed builds regenerate these files from the linked assemblies. Keep the
          pre-trim pass from overwriting those final post-trim outputs when only an unrelated
          generator input (for example AndroidManifest.xml) changes. -->
-    <_PreTrimTypeMapAcwMapOutputFile Condition=" '$(_AndroidRuntime)' != 'CoreCLR' or '$(PublishTrimmed)' != 'true' ">$(IntermediateOutputPath)acw-map.txt</_PreTrimTypeMapAcwMapOutputFile>
+    <_PreTrimTypeMapAcwMapOutputFile Condition=" '$(_TrimmableTypeMapRegenerateAfterTrim)' != 'true' ">$(IntermediateOutputPath)acw-map.txt</_PreTrimTypeMapAcwMapOutputFile>
     <_PreTrimTypeMapJavaInterfacesOutputFile Condition=" '$(_PreTrimTypeMapAcwMapOutputFile)' != '' ">$(IntermediateOutputPath)java-interfaces.txt</_PreTrimTypeMapJavaInterfacesOutputFile>
-    <_PreTrimTypeMapApplicationRegistrationOutputFile Condition=" '$(_AndroidRuntime)' != 'CoreCLR' or '$(PublishTrimmed)' != 'true' ">$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java</_PreTrimTypeMapApplicationRegistrationOutputFile>
+    <_PreTrimTypeMapApplicationRegistrationOutputFile Condition=" '$(_TrimmableTypeMapRegenerateAfterTrim)' != 'true' ">$(IntermediateOutputPath)android/src/net/dot/android/ApplicationRegistration.java</_PreTrimTypeMapApplicationRegistrationOutputFile>
     <!-- Stamp file touched on every _GenerateTrimmableTypeMap run. It is a stable
          incremental sentinel: the generated TypeMap DLLs are only rewritten when their
          content changes (CopyIfStreamChanged), so their timestamps cannot be used as
@@ -54,6 +58,8 @@
          touched, so the target is correctly skipped when none of its Inputs changed. -->
     <_TrimmableTypeMapOutputStamp>$(_TypeMapOutputDirectory)_GenerateTrimmableTypeMap.stamp</_TrimmableTypeMapOutputStamp>
     <_TrimmableTypeMapFingerprintsFile>$(_TypeMapOutputDirectory)typemap-fingerprints.txt</_TrimmableTypeMapFingerprintsFile>
+    <_TrimmableTypeMapJavaSourcesCacheFile>$(_TypeMapOutputDirectory)java-sources.cache</_TrimmableTypeMapJavaSourcesCacheFile>
+    <_PostTrimTrimmableTypeMapJavaSourcesCacheFile>$(_PostTrimTypeMapJavaBaseOutputDir)typemap/linked-java-sources.cache</_PostTrimTrimmableTypeMapJavaSourcesCacheFile>
     <_TrimmableRemoveRegisterFlag>$(_AndroidStampDirectory)_RemoveRegisterAttribute.stamp</_TrimmableRemoveRegisterFlag>
     <_TrimmableRemoveRegisterTarget Condition=" '$(_AndroidRuntime)' == 'CoreCLR' ">_RemoveRegisterAttributeCoreClr</_TrimmableRemoveRegisterTarget>
     <_TrimmableRemoveRegisterTarget Condition=" '$(_AndroidRuntime)' == 'NativeAOT' ">_RemoveRegisterAttributeNativeAot</_TrimmableRemoveRegisterTarget>
@@ -61,7 +67,7 @@
          from the linked assemblies (CoreCLR + PublishTrimmed), otherwise the generator stamp.
          Both are touched only when their producing target actually runs, so _GenerateJavaStubs
          stays incremental while still reacting to post-trim JCW regeneration. -->
-    <_TrimmableJavaSourceStamp Condition=" '$(_TrimmableJavaSourceStamp)' == '' and '$(_AndroidRuntime)' == 'CoreCLR' and '$(PublishTrimmed)' == 'true' ">$(_PostTrimTrimmableTypeMapJavaStamp)</_TrimmableJavaSourceStamp>
+    <_TrimmableJavaSourceStamp Condition=" '$(_TrimmableJavaSourceStamp)' == '' and '$(_TrimmableTypeMapRegenerateAfterTrim)' == 'true' ">$(_PostTrimTrimmableTypeMapJavaStamp)</_TrimmableJavaSourceStamp>
     <_TrimmableJavaSourceStamp Condition=" '$(_TrimmableJavaSourceStamp)' == '' ">$(_TrimmableTypeMapOutputStamp)</_TrimmableJavaSourceStamp>
     <!-- On NativeAOT, ensure ILC's dynamic build properties (e.g. RuntimeIdentifier-derived
          paths) are computed before the typemap is generated. -->
@@ -129,9 +135,9 @@
     <PropertyGroup>
       <_TrimmableTypeMapResolveProperties>
         _ComputeFilesToPublishForRuntimeIdentifiers=true
-        ;SelfContained=true
         ;DesignTimeBuild=$(DesignTimeBuild)
         ;_AndroidForceRidOutputPath=true
+        ;_AndroidInnerBuildRid=true
         ;ResolveAssemblyReferencesFindRelatedSatellites=false
         ;SkipCompilerExecution=true
         ;_OuterIntermediateAssembly=@(IntermediateAssembly)
@@ -147,7 +153,7 @@
     <MSBuild
         Condition=" '@(_TrimmableTypeMapResolveRid->Count())' != '0' "
         Projects="$(MSBuildProjectFullPath)"
-        Properties="RuntimeIdentifier=%(_TrimmableTypeMapResolveRid.Identity);$(_TrimmableTypeMapResolveProperties)"
+        Properties="_AndroidInnerRuntimeIdentifier=%(_TrimmableTypeMapResolveRid.Identity);$(_TrimmableTypeMapResolveProperties)"
         Targets="_ResolveImplementationAssembliesForTypeMap">
       <Output TaskParameter="TargetOutputs" ItemName="_ResolvedImplementationAssemblyForTypeMap" />
     </MSBuild>
@@ -273,6 +279,7 @@
         IncludeBuiltInValueTypeUniverses="$(_AndroidIncludeBuiltInValueTypeUniverses)"
         GeneratedAssembliesListFile="$(_TypeMapAssembliesListFile)"
         TypeMapFingerprintsFile="$(_TrimmableTypeMapFingerprintsFile)"
+        JavaSourcesCacheFile="$(_TrimmableTypeMapJavaSourcesCacheFile)"
         AcwMapOutputFile="$(_PreTrimTypeMapAcwMapOutputFile)"
         JavaInterfacesOutputFile="$(_PreTrimTypeMapJavaInterfacesOutputFile)"
         ApplicationRegistrationOutputFile="$(_PreTrimTypeMapApplicationRegistrationOutputFile)">
@@ -315,6 +322,7 @@
           Condition=" '$(_AndroidRuntime)' == 'CoreCLR' " />
       <FileWrites Include="$(_TypeMapAssembliesListFile)" />
       <FileWrites Include="$(_TrimmableTypeMapFingerprintsFile)" />
+      <FileWrites Include="$(_TrimmableTypeMapJavaSourcesCacheFile)" />
       <FileWrites Include="$(_TypeMapJavaFilesList)" />
       <FileWrites Include="$(_TrimmableTypeMapOutputStamp)" />
       <FileWrites Include="$(_TypeMapBaseOutputDir)AndroidManifest.xml" />
@@ -389,6 +397,8 @@
       <FileWrites Include="$(_PostTrimTrimmableTypeMapJavaStamp)" Condition="Exists('$(_PostTrimTrimmableTypeMapJavaStamp)')" />
       <FileWrites Include="$(_TypeMapAssembliesListFile)" />
       <FileWrites Include="$(_TrimmableTypeMapFingerprintsFile)" Condition="Exists('$(_TrimmableTypeMapFingerprintsFile)')" />
+      <FileWrites Include="$(_TrimmableTypeMapJavaSourcesCacheFile)" Condition="Exists('$(_TrimmableTypeMapJavaSourcesCacheFile)')" />
+      <FileWrites Include="$(_PostTrimTrimmableTypeMapJavaSourcesCacheFile)" Condition="Exists('$(_PostTrimTrimmableTypeMapJavaSourcesCacheFile)')" />
       <FileWrites Include="$(_TypeMapJavaFilesList)" Condition="Exists('$(_TypeMapJavaFilesList)')" />
       <FileWrites Include="$(_TrimmableTypeMapOutputStamp)" Condition="Exists('$(_TrimmableTypeMapOutputStamp)')" />
       <FileWrites Include="$(_TypeMapOutputDirectory)framework-implementation-assemblies.txt" Condition="Exists('$(_TypeMapOutputDirectory)framework-implementation-assemblies.txt')" />

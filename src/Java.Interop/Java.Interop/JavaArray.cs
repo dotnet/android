@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -137,7 +138,7 @@ namespace Java.Interop
 		internal static Exception CreateMarshalNotSupportedException (Type sourceType, Type? targetType)
 		{
 			return new NotSupportedException (
-					string.Format ("Do not know how to marshal a `{0}`{1}.",
+					string.Format (CultureInfo.InvariantCulture, "Do not know how to marshal a `{0}`{1}.",
 						sourceType.FullName,
 						targetType != null ? $" into a `{targetType.FullName}`" : ""));
 		}
@@ -371,27 +372,20 @@ namespace Java.Interop
 
 		public void CopyToJava ()
 		{
-			try {
-				Synchronize (JniReleaseArrayElementsMode.Commit);
-			} finally {
-				GC.KeepAlive (owner);
-			}
+			Synchronize (JniReleaseArrayElementsMode.Commit);
+			GC.KeepAlive (owner);
 		}
 
 		public void Release (JniReleaseArrayElementsMode releaseMode)
 		{
 			ObjectDisposedException.ThrowIf (IsDisposed, this);
-			var owner = this.owner;
-			try {
-				Synchronize (releaseMode);
-				unsafe {
-					// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
-					elements = null;
-				}
-				this.owner = null;
-			} finally {
-				GC.KeepAlive (owner);
+			Synchronize (releaseMode);
+			GC.KeepAlive (owner);
+			unsafe {
+				// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
+				elements = null;
 			}
+			owner = null;
 		}
 
 		public void Dispose ()

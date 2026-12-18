@@ -25,8 +25,10 @@ namespace generator.SourceWriters
 			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");
 			var intrinsics = GetTypeName (opt, "kotlin.coroutines.intrinsics.IntrinsicsKt");
 			var job = GetTypeName (opt, "kotlinx.coroutines.Job");
+			var job_kt = GetTypeName (opt, "kotlinx.coroutines.JobKt");
+			var completable_job = GetTypeName (opt, "kotlinx.coroutines.CompletableJob");
 			var disposable = GetTypeName (opt, "kotlinx.coroutines.DisposableHandle");
-			var use_job = job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
+			var use_job = job != null && job_kt != null && completable_job != null && disposable != null && KotlinFunctionsHelper.IsSupported (opt, 1);
 			if (use_job)
 				opt.KotlinFunctionArities.Add (1);
 
@@ -43,10 +45,16 @@ namespace generator.SourceWriters
 								}
 								return {{KotlinFunctionsHelper.TypeName}}.Unit;
 							});
+							{{completable_job}} childJob = null;
 							{{disposable}} registration = null;
 				""" : "";
-			var register = use_job ? """
-								registration = GetJob (continuation)?.InvokeOnCompletion (true, true, handler);
+			var register = use_job ? $$"""
+								var parentJob = GetJob (continuation);
+								if (parentJob != null) {
+									// A child with no coroutine completes on cancellation, even while the parent waits for this callback to return.
+									childJob = {{job_kt}}.Job (parentJob);
+									registration = childJob.InvokeOnCompletion (handler);
+								}
 				""" : "";
 			var cleanup = use_job ? """
 							} finally {
@@ -55,6 +63,7 @@ namespace generator.SourceWriters
 									pendingCancellation = cancellationTask;
 								}
 								registration?.Dispose ();
+								childJob?.Complete ();
 								GC.KeepAlive (handler);
 				""" : "";
 			var finish = use_job ? """

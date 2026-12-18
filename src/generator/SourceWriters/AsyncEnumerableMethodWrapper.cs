@@ -4,23 +4,19 @@ using Xamarin.SourceWriter;
 
 namespace generator.SourceWriters
 {
-	// Exposes Kotlin flows and receive channels through `*AsAsyncEnumerable` members.
-	public class KotlinFlowMethodWrapper : MethodWriter
+	// Shares naming, conflict checks, parameters, and conversions across async stream adapters.
+	public class AsyncEnumerableMethodWrapper : MethodWriter
 	{
 		readonly bool suppress_obsolete_warning;
 
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, Property property = null) =>
-			(method.KotlinFlowElementType != null || method.KotlinChannelElementType != null) &&
 			method.IsValid &&
+			AsyncEnumerableAdapter.Find (method, opt) != null &&
 			!IsMethodOrPropertyOverride (method, type, property) &&
 			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
 			string.IsNullOrEmpty (method.ExplicitInterface) &&
 			!type.ContainsName (GetName (method, property)) &&
-			!type.Fields.Any (f => f.Name == GetName (method, property)) &&
-			opt.SymbolTable.Lookup (method.RetVal.JavaName) is GenBase result &&
-			(method.KotlinChannelElementType != null
-				? IsChannel (result) && KotlinCoroutinesHelper.IsChannelSupported (opt)
-				: IsFlow (result) && KotlinCoroutinesHelper.IsFlowSupported (opt));
+			!type.Fields.Any (f => f.Name == GetName (method, property));
 
 		internal static bool IsMethodOrPropertyOverride (Method method, GenBase type, Property property)
 		{
@@ -49,14 +45,9 @@ namespace generator.SourceWriters
 
 		// True when the interface extensions class has a wrapper for an instance member.
 		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt) =>
-			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
-			iface.Properties.Any (p => !p.Getter.IsStatic && ShouldGenerate (p.Getter, iface, opt, p));
-
-		static bool IsFlow (GenBase type) =>
-			type.JavaName == "kotlinx.coroutines.flow.Flow" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.flow.Flow");
-
-		static bool IsChannel (GenBase type) =>
-			type.JavaName == "kotlinx.coroutines.channels.ReceiveChannel" || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == "kotlinx.coroutines.channels.ReceiveChannel");
+			JavaFutureMethodWrapper.IsPubliclyVisible (iface) && (
+				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt)) ||
+				iface.Properties.Any (p => !p.Getter.IsStatic && ShouldGenerate (p.Getter, iface, opt, p)));
 
 		internal static string GetName (Method method, Property property) =>
 			(property?.AdjustedName ?? (method.IsPropertyAccessor ? method.PropertyName : method.AdjustedName)) + "AsAsyncEnumerable";
@@ -66,12 +57,10 @@ namespace generator.SourceWriters
 				.Append ("System.Threading.CancellationToken")
 				.ToArray ();
 
-		public KotlinFlowMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null, GenBase ownerType = null)
+		public AsyncEnumerableMethodWrapper (Method method, CodeGenerationOptions opt, string selfType = null, Property property = null, GenBase ownerType = null)
 		{
-			if (method.KotlinChannelElementType != null)
-				opt.UsesKotlinChannels = true;
-			else
-				opt.UsesKotlinFlows = true;
+			var adapter = AsyncEnumerableAdapter.Find (method, opt);
+			opt.AsyncEnumerableAdapters.Add (adapter);
 
 			Name = GetName (method, property);
 			IsStatic = method.IsStatic || selfType != null;
@@ -93,12 +82,12 @@ namespace generator.SourceWriters
 
 			var target = AddParameters (this, method, opt, selfType, self, token, property);
 
-			var element = KotlinSuspendMethodWrapper.GetResult (method.KotlinChannelElementType ?? method.KotlinFlowElementType, value, opt);
+			var element = adapter.GetResult (method, value, opt);
 			if (element.Type == null)
-				element = ("global::Java.Lang.Object", value, value);
+				element = ("global::Java.Lang.Object", value);
 
 			ReturnType = new TypeReferenceWriter ($"global::System.Collections.Generic.IAsyncEnumerable<{element.Type}>");
-			Body.Add ($"return {KotlinCoroutinesHelper.TypeName}.AsAsyncEnumerable<{element.Type}> ({target}, {value} => {element.Convert}, {token});");
+			Body.Add ($"return {adapter.HelperType}.AsAsyncEnumerable<{element.Type}> ({target}, {value} => {element.Convert}, {token});");
 
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (method.DeclaringType, opt) &&
 				SourceWriterExtensions.ReferencesObsoleteType (method, opt);

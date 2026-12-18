@@ -134,7 +134,8 @@ namespace generator.SourceWriters
 				return ("string" + reference_nullable, $"{value}{deref}.ToString ()" + (nullable ? "" : opt.NullForgivingOperator), $"(global::Java.Lang.Object{opt.NullableOperator}) {value}");
 
 			// Inline classes are boxed in this position; generic, invalid or non-public types are not generated.
-			if (opt.SymbolTable.Lookup (name.Replace ('/', '.')) is GenBase { IsValid: true, IsGeneric: false, RawVisibility: "public" } gen && gen is not ClassGen { IsKotlinInlineClass: true }) {
+			if (opt.SymbolTable.Lookup (name.Replace ('/', '.')) is GenBase { IsValid: true, IsGeneric: false } gen &&
+					JavaFutureMethodWrapper.IsPubliclyVisible (gen) && gen is not ClassGen { IsKotlinInlineClass: true }) {
 				var type = opt.GetOutputName (gen.FullName);
 				// Interfaces and `Throwable` subclasses do not inherit `Java.Lang.Object`.
 				return (type + reference_nullable, JavaCast (type, value) + (nullable ? "" : opt.NullForgivingOperator),

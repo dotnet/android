@@ -162,7 +162,9 @@ asynchronous error-handling mechanism must observe the failure.
 is a notification hook on paths that call `TryRaiseUnhandledException`.
 Setting `RaiseThrowableEventArgs.Handled` to `true` suppresses conversion to a
 pending Java exception on those paths. This does not resume the failed managed
-method at the throw site or produce its intended return value.
+method at the throw site or produce its intended return value. A subscriber
+that throws is logged and cannot mark the exception handled; later subscribers
+still run.
 
 Hook coverage depends on the path: the `AndroidRuntime` override used by both
 CoreCLR and NativeAOT checks the event before delegating to the default

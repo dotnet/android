@@ -190,10 +190,58 @@ public class AndroidGradleTargetsTests : BaseTest
 			Assert.Contains ("--console=plain", args);
 			Assert.Contains ("--no-daemon", args);
 			Assert.Contains ("--init-script", args);
+			Assert.IsFalse (args.Any (a => a.StartsWith ("-PnetAndroidDependencyManifest=", StringComparison.Ordinal)));
 			Assert.IsTrue (args.Any (a => a.Replace ('\\', '/') == initScript.Replace ('\\', '/')), string.Join ("\n", args));
 			string buildDir = args.Single (a => a.StartsWith ("-PnetAndroidBuildDirOverride=", StringComparison.Ordinal));
 			Assert.StartsWith ($"-PnetAndroidBuildDirOverride={Path.Combine (intermediate, "gradle", moduleName + "Release-")}", buildDir);
 		}
+	}
+
+	[TestMethod]
+	[DataRow (false, "parent:lib:assembleDemoRelease", "parent:lib:netAndroidBuild")]
+	[DataRow (true, ":parent:lib:assembleDemoRelease", ":parent:lib:netAndroidBuild")]
+	public void DependencyExportRunsInTheRequestedModuleAndClearsStaleManifest (bool staleManifest, string gradleTask, string expectedTask)
+	{
+		string directory = Path.Combine (Root, "temp", TestName, staleManifest ? "stale" : "fresh");
+		Directory.CreateDirectory (directory);
+		string output = Path.Combine (directory, "output");
+		string manifest = Path.Combine (output, "net-android-gradle.dependencies.json");
+		if (staleManifest) {
+			Directory.CreateDirectory (output);
+			File.WriteAllText (manifest, "stale");
+		} else if (Directory.Exists (output)) {
+			Directory.Delete (output);
+		}
+		string invocation = Path.Combine (directory, "invocation.log");
+		string wrapper = Path.Combine (directory, OperatingSystem.IsWindows () ? "gradlew.bat" : "gradlew");
+		File.WriteAllText (wrapper, OperatingSystem.IsWindows () ? """
+			@echo off
+			> "%~dp0invocation.log" echo %*
+			exit /b 1
+			""" : """
+			#!/bin/sh
+			printf '%s\n' "$@" > "$(dirname "$0")/invocation.log"
+			exit 1
+			""");
+		if (!OperatingSystem.IsWindows ()) {
+			File.SetUnixFileMode (wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+		}
+
+		var task = new RunAndroidGradle {
+			BuildEngine = new MockBuildEngine (Console.Out),
+			WrapperPath = wrapper,
+			ProjectDirectory = directory,
+			OutputPath = output,
+			GradleTask = gradleTask,
+			InitScript = Path.Combine (directory, "init.gradle.kts"),
+			ResolveDependencies = true,
+		};
+		Assert.IsFalse (task.RunTask ());
+		Assert.IsFalse (File.Exists (manifest));
+		string arguments = File.ReadAllText (invocation).TrimStart ('"', ' ');
+		Assert.StartsWith (expectedTask, arguments);
+		Assert.Contains ($"-PnetAndroidAssembleTask={gradleTask}", arguments);
+		Assert.Contains ($"-PnetAndroidDependencyManifest={manifest}", arguments);
 	}
 
 	[TestMethod]
