@@ -59,7 +59,16 @@ namespace generator.SourceWriters
 					? iface.FullName.Replace ('.', '/')
 					: iface.Namespace + "." + iface.FullName.Substring (iface.Namespace.Length + 1).Replace ('.', '/');
 
-				Attributes.Add (new RegisterAttr (iface.RawJniName, string.Empty, signature + "Invoker", additionalProperties: iface.AdditionalAttributeString ()));
+				var javaGenericInterfaces = iface.GetAllDerivedInterfaces ()
+					.Prepend (iface)
+					.SelectMany (i => i.JavaGenericInterfaces)
+					.Distinct (StringComparer.Ordinal)
+					.ToList ();
+				var javaGenericInterfaceAttribute = opt.BuildingCoreAssembly || javaGenericInterfaces.Count == 0 ? string.Empty
+					: ", JavaGenericInterfaces = new string[] { " + string.Join (", ", javaGenericInterfaces.Select (name =>
+						"\"" + name.Replace ("\\", "\\\\").Replace ("\"", "\\\"") + "\"")) + " }";
+				Attributes.Add (new RegisterAttr (iface.RawJniName, string.Empty, signature + "Invoker",
+					additionalProperties: iface.AdditionalAttributeString () + javaGenericInterfaceAttribute));
 			}
 
 			if (iface.TypeParameters != null && iface.TypeParameters.Any ())
@@ -86,6 +95,9 @@ namespace generator.SourceWriters
 			}
 
 			post_sibling_types.Add (new InterfaceInvokerClass (iface, opt));
+
+			if (KotlinSuspendInterfaceClass.ShouldGenerate (iface, opt))
+				post_sibling_types.Add (new KotlinSuspendInterfaceClass (iface, opt));
 
 			AddInterfaceEventHandler (iface, opt, context);
 
@@ -150,20 +162,61 @@ namespace generator.SourceWriters
 		void AddInheritedInterfaces (InterfaceGen iface, CodeGenerationOptions opt)
 		{
 			var ifaceIsObsolete = SourceWriterExtensions.IsTypeObsolete (iface, opt);
-			foreach (var isym in iface.Interfaces) {
-				var igen = (isym is GenericSymbol ? (isym as GenericSymbol).Gen : isym) as InterfaceGen;
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+			var emitted = new HashSet<string> (StringComparer.Ordinal);
 
-				// igen *should not* be null here because we *should* only be inheriting interfaces, but
-				// in the case of constants on that interface we create a C# *class* that is registered for the
-				// Java *interface*. Thus when we do type resolution, we are actually pointed to the
-				// Foo abstract class instead of the IFoo interface.
-				if (igen is null || igen.IsConstSugar (opt) || igen.RawVisibility != "public")
-					continue;
+			string GetManagedTypeName (ISymbol symbol, Dictionary<string, string> mappings)
+			{
+				if (symbol is GenericTypeParameter parameter)
+					return mappings.TryGetValue (parameter.Definition.Name, out var mapped) ? mapped : parameter.Definition.Name;
 
-				Implements.Add (opt.GetOutputName (isym.FullName));
-				if (!ifaceIsObsolete && SourceWriterExtensions.IsSymbolObsolete (isym, opt))
-					suppress_obsolete_signature = true;
+				if (symbol is GenericSymbol generic) {
+					if (generic.Gen is IRequireGenericMarshal marshal && !marshal.MayHaveManagedGenericArguments)
+						return generic.Gen.FullName;
+
+					var typeParams = generic.TypeParams.Select (p => GetManagedTypeName (p, mappings));
+					return generic.Gen.FullName + "<" + string.Join (", ", typeParams) + ">";
+				}
+
+				return symbol.GetGenericType (mappings) ?? symbol.FullName;
 			}
+
+			void AddVisibleInterfaces (ISymbol symbol, Dictionary<string, string> mappings, bool inheritedThroughHiddenInterface = false)
+			{
+				var igen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+				// Constants-only interfaces can be represented by classes instead of C# interfaces.
+				if (igen is null || igen.IsConstSugar (opt))
+					return;
+
+				if (inheritedThroughHiddenInterface && igen.IsGeneric &&
+						(igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
+					return;
+
+				var typeName = GetManagedTypeName (symbol, mappings);
+				if (igen.RawVisibility == "public") {
+					var outputName = opt.GetOutputName (typeName);
+					if (emitted.Add (outputName))
+						Implements.Add (outputName);
+					if (!ifaceIsObsolete && SourceWriterExtensions.IsSymbolObsolete (symbol, opt))
+						suppress_obsolete_signature = true;
+					return;
+				}
+
+				if (!visited.Add (typeName))
+					return;
+
+				var inheritedMappings = new Dictionary<string, string> (mappings);
+				if (symbol is GenericSymbol inheritedGeneric) {
+					for (var i = 0; i < inheritedGeneric.TypeParams.Length; i++)
+						inheritedMappings [inheritedGeneric.Gen.TypeParameters [i].Name] = GetManagedTypeName (inheritedGeneric.TypeParams [i], mappings);
+				}
+
+				foreach (var parent in igen.Interfaces)
+					AddVisibleInterfaces (parent, inheritedMappings, inheritedThroughHiddenInterface: true);
+			}
+
+			foreach (var isym in iface.Interfaces)
+				AddVisibleInterfaces (isym, new Dictionary<string, string> ());
 
 			if (Implements.Count == 0 && !iface.IsConstSugar (opt)) {
 				Implements.Add ("IJavaObject");
@@ -287,6 +340,17 @@ namespace generator.SourceWriters
 				var nestedWriter = SourceWriterExtensions.BuildManagedTypeModel (nest, opt, context, genInfo);
 				if (iface.RequiresNewForMemberName (nestedWriter.Name, opt))
 					nestedWriter.IsShadow = true;
+				if (nestedWriter is BoundInterface nestedIface) {
+					foreach (var sibling in nestedIface.PreSiblingTypes)
+						if (iface.RequiresNewForMemberName (sibling.Name, opt))
+							sibling.IsShadow = true;
+					foreach (var sibling in nestedIface.PostSiblingTypes) {
+						if (sibling is TypeWriter typeWriter && iface.RequiresNewForMemberName (typeWriter.Name, opt))
+							typeWriter.IsShadow = true;
+						else if (sibling is DelegateWriter delegateWriter && iface.RequiresNewForMemberName (delegateWriter.Name, opt))
+							delegateWriter.IsShadow = true;
+					}
+				}
 				NestedTypes.Add (nestedWriter);
 			}
 		}

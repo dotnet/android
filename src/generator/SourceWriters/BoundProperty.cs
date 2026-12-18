@@ -15,13 +15,15 @@ namespace generator.SourceWriters
 		readonly MethodCallback setter_callback;
 		List<string> disabled_warnings;
 
-		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false, bool omitObsolete = false, bool? isObsoleteContext = null, bool errorOnlyObsolete = false)
+		public BoundProperty (GenBase gen, Property property, CodeGenerationOptions opt, bool withCallbacks = true, bool forceOverride = false, bool omitObsolete = false, bool? isObsoleteContext = null, bool errorOnlyObsolete = false, string explicitInterfaceImplementation = null, bool registerVirtualConnector = true)
 		{
 			Name = property.AdjustedName;
-			ExplicitInterfaceImplementation = property.ExplicitInterface;
+			ExplicitInterfaceImplementation = explicitInterfaceImplementation ?? property.ExplicitInterface;
 			PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property.Getter.RetVal));
 
-			SetVisibility (gen is InterfaceGen ? string.Empty : property.Getter.IsAbstract && property.Getter.RetVal.IsGeneric ? "protected" : (property.Setter ?? property.Getter).Visibility);
+			var isExplicit = !string.IsNullOrEmpty (ExplicitInterfaceImplementation);
+			if (!isExplicit)
+				SetVisibility (gen is InterfaceGen ? string.Empty : property.Getter.IsAbstract && property.Getter.RetVal.IsGeneric ? "protected" : (property.Setter ?? property.Getter).Visibility);
 
 			HasGet = true;
 
@@ -36,40 +38,42 @@ namespace generator.SourceWriters
 					setter_callback = new MethodCallback (gen, property.Setter, opt, property.AdjustedName, false);
 			}
 
-			var forced_adapter_override = !forceOverride && ShouldForceOverride (property);
-			if (forceOverride || forced_adapter_override) {
-				IsVirtual = false;
-				IsOverride = true;
-			}
-
-			if ((property.Getter ?? property.Setter).IsStatic) {
-				IsStatic = true;
-				IsVirtual = false;
-				IsOverride = false;
-			}  else if (gen.BaseSymbol != null) {
-				var base_prop = gen.BaseSymbol.GetPropertyByName (property.Name, true);
-
-				// If the matching base getter we found is a DIM, we do not override it, it should stay virtual
-				if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod && OverridesBaseProperty (property, base_prop, opt)) {
+			var forced_adapter_override = !isExplicit && !forceOverride && ShouldForceOverride (property);
+			if (!isExplicit) {
+				if (forceOverride || forced_adapter_override) {
 					IsVirtual = false;
 					IsOverride = true;
 				}
-			}
 
-			// Allow user to override our virtual/override logic
-			if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "virtual", StringComparison.OrdinalIgnoreCase)) {
-				IsVirtual = true;
-				IsOverride = false;
-			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "override", StringComparison.OrdinalIgnoreCase)) {
-				IsVirtual = false;
-				IsOverride = true;
-			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "none", StringComparison.OrdinalIgnoreCase)) {
-				IsVirtual = false;
-				IsOverride = false;
-			} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "new", StringComparison.OrdinalIgnoreCase)) {
-				IsVirtual = false;
-				IsOverride = false;
-				IsShadow = true;
+				if ((property.Getter ?? property.Setter).IsStatic) {
+					IsStatic = true;
+					IsVirtual = false;
+					IsOverride = false;
+				}  else if (gen.BaseSymbol != null) {
+					var base_prop = gen.BaseSymbol.GetPropertyByName (property.Name, true);
+
+					// If the matching base getter we found is a DIM, we do not override it, it should stay virtual
+					if (base_prop != null && !base_prop.Getter.IsInterfaceDefaultMethod && OverridesBaseProperty (property, base_prop, opt)) {
+						IsVirtual = false;
+						IsOverride = true;
+					}
+				}
+
+				// Allow user to override our virtual/override logic
+				if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "virtual", StringComparison.OrdinalIgnoreCase)) {
+					IsVirtual = true;
+					IsOverride = false;
+				} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "override", StringComparison.OrdinalIgnoreCase)) {
+					IsVirtual = false;
+					IsOverride = true;
+				} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "none", StringComparison.OrdinalIgnoreCase)) {
+					IsVirtual = false;
+					IsOverride = false;
+				} else if (!forceOverride && string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "new", StringComparison.OrdinalIgnoreCase)) {
+					IsVirtual = false;
+					IsOverride = false;
+					IsShadow = true;
+				}
 			}
 
 			if (!IsOverride && !ExplicitInterfaceImplementation.HasValue () && gen.RequiresNew (property, opt))
@@ -111,7 +115,7 @@ namespace generator.SourceWriters
 			if (gen.IsGeneratable)
 				GetterComments.Add ($"// Metadata.xml XPath method reference: path=\"{gen.MetadataXPathReference}/method[@name='{property.Getter.JavaName}'{property.Getter.Parameters.GetMethodXPathPredicate ()}]\"");
 
-			GetterAttributes.Add (new RegisterAttr (property.Getter.JavaName, property.Getter.JniSignature, property.Getter.IsVirtual ? UnmanagedCallbackSupport.GetPropertyConnectorNameFull (gen, property, property.Getter, opt) : string.Empty, additionalProperties: property.Getter.AdditionalAttributeString ()));
+			GetterAttributes.Add (new RegisterAttr (property.Getter.JavaName, property.Getter.JniSignature, property.Getter.IsVirtual && registerVirtualConnector ? UnmanagedCallbackSupport.GetPropertyConnectorNameFull (gen, property, property.Getter, opt) : string.Empty, additionalProperties: property.Getter.AdditionalAttributeString ()));
 
 			SourceWriterExtensions.AddMethodBody (GetBody, property.Getter, opt);
 
@@ -124,7 +128,7 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.AddSupportedOSPlatform (SetterAttributes, property.Setter, opt);
 
 				SourceWriterExtensions.AddMethodCustomAttributes (SetterAttributes, property.Setter);
-				SetterAttributes.Add (new RegisterAttr (property.Setter.JavaName, property.Setter.JniSignature, property.Setter.IsVirtual ? UnmanagedCallbackSupport.GetPropertyConnectorNameFull (gen, property, property.Setter, opt) : string.Empty, additionalProperties: property.Setter.AdditionalAttributeString ()));
+				SetterAttributes.Add (new RegisterAttr (property.Setter.JavaName, property.Setter.JniSignature, property.Setter.IsVirtual && registerVirtualConnector ? UnmanagedCallbackSupport.GetPropertyConnectorNameFull (gen, property, property.Setter, opt) : string.Empty, additionalProperties: property.Setter.AdditionalAttributeString ()));
 
 				var pname = property.Setter.Parameters [0].Name;
 				property.Setter.Parameters [0].Name = "value";

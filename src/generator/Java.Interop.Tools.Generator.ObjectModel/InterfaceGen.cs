@@ -42,6 +42,12 @@ namespace MonoDroid.Generation
 
 		public string ArgsType { get; set; }
 
+		public List<string> JavaGenericInterfaces { get; } = new List<string> ();
+
+		public bool HasJavaTypeParameters { get; set; }
+
+		public bool IsSealed { get; set; }
+
 		public bool IsFunctionalInterface { get; set; }
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
@@ -58,22 +64,34 @@ namespace MonoDroid.Generation
 		public override void FixupAccessModifiers (CodeGenerationOptions opt)
 		{
 			if (!IsAnnotation) {
+				var visited = new HashSet<string> (StringComparer.Ordinal);
+
+				void AddMethods (InterfaceGen iface)
+				{
+					if (iface.RawVisibility == "public" || !visited.Add (iface.FullName))
+						return;
+
+					foreach (var method in iface.Methods)
+						if (!Methods.Any (m => m.Matches (method)))
+							Methods.Add (method.Clone (this));
+
+					foreach (var parentName in iface.ImplementedInterfaces) {
+						var parent = opt.SymbolTable.Lookup (parentName);
+						if (parent is InterfaceGen parentInterface)
+							AddMethods (parentInterface);
+					}
+				}
+
 				foreach (var implementedInterface in ImplementedInterfaces) {
 					if (string.IsNullOrEmpty (implementedInterface)) {
 						System.Diagnostics.Debug.Assert (false, "BUGBUG - We should never have an empty or null string added on the implemented interface list.");
 						continue;
 					}
 
-					var baseType = opt.SymbolTable.Lookup (implementedInterface);
-					if (baseType is InterfaceGen interfaceGen && interfaceGen.RawVisibility != "public") {
-						// Copy over "private" methods
-						foreach (var method in interfaceGen.Methods.ToList ())
-							if (!Methods.Any (m => m.Matches (method)))
-								Methods.Add (method.Clone (this));
-					}
+					if (opt.SymbolTable.Lookup (implementedInterface) is InterfaceGen interfaceGen)
+						AddMethods (interfaceGen);
 				}
 			}
-
 
 			base.FixupAccessModifiers (opt);
 		}
@@ -253,12 +271,39 @@ namespace MonoDroid.Generation
 			base.ResetValidation ();
 		}
 
+		// Java interfaces can inherit public interfaces through non-public intermediates.
+		internal IEnumerable<InterfaceGen> GetPublicAncestorInterfaces (CodeGenerationOptions opt)
+		{
+			var visited = new HashSet<(string Name, bool HiddenPath)> ();
+			var yielded = new HashSet<string> (StringComparer.Ordinal);
+			var queue = new Queue<(InterfaceGen Interface, bool HiddenPath)> ();
+			queue.Enqueue ((this, false));
+			while (queue.Count > 0) {
+				var (cur, hiddenPath) = queue.Dequeue ();
+				foreach (var isym in cur.Interfaces) {
+					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
+					if (igen is null || (opt != null && igen.IsConstSugar (opt)) ||
+							(hiddenPath && igen.IsGeneric && (igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments)) ||
+							!visited.Add ((igen.FullName, hiddenPath)))
+						continue;
+
+					if (igen.RawVisibility == "public") {
+						if (yielded.Add (igen.FullName))
+							yield return igen;
+						queue.Enqueue ((igen, false));
+					} else {
+						queue.Enqueue ((igen, true));
+					}
+				}
+			}
+		}
+
 		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
 		{
 			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes))
 				return true;
 
-			foreach (var baseIface in GetEmittedBaseInterfaces (opt)) {
+			foreach (var baseIface in GetPublicAncestorInterfaces (opt)) {
 				if (baseIface.HasEmittedMember (memberName, paramTypes, opt, includePrivate: false))
 					return true;
 			}
@@ -294,8 +339,11 @@ namespace MonoDroid.Generation
 			}
 
 			foreach (var nt in NestedTypes) {
-				if (!nt.Unnest)
+				if (!nt.Unnest) {
 					accessible.AddNonMethod (nt.Name);
+					if (opt != null && nt is InterfaceGen nestedIface && generator.SourceWriters.KotlinSuspendInterfaceClass.ShouldGenerate (nestedIface, opt))
+						accessible.AddNonMethod (nestedIface.Name + "Async");
+				}
 			}
 
 			foreach (var m in Methods) {

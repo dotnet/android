@@ -15,13 +15,15 @@ namespace generator.SourceWriters
 		readonly Method implementation;
 		readonly CodeGenerationOptions opt;
 		readonly GenericSymbol gen;
+		readonly Dictionary<string, string> mappings;
 
-		public GenericExplicitInterfaceImplementationMethod (Method method, GenericSymbol gen, Method implementation, CodeGenerationOptions opt)
+		public GenericExplicitInterfaceImplementationMethod (Method method, GenericSymbol gen, Method implementation, Dictionary<string, string> mappings, CodeGenerationOptions opt)
 		{
 			this.method = method;
 			this.implementation = implementation;
 			this.opt = opt;
 			this.gen = gen;
+			this.mappings = mappings;
 
 			Name = method.Name;
 
@@ -37,11 +39,6 @@ namespace generator.SourceWriters
 
 		protected override void WriteBody (CodeWriter writer)
 		{
-			var mappings = new Dictionary<string, string> ();
-
-			for (var i = 0; i < gen.TypeParams.Length; i++)
-				mappings [gen.Gen.TypeParameters [i].Name] = gen.TypeParams [i].FullName;
-
 			var arguments = method.Parameters.Select (parameter => {
 				var value = parameter.GetGenericCall (opt, mappings);
 				return parameter.NotNull && parameter.GetGenericType (mappings) == "string"

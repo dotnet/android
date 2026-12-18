@@ -107,12 +107,14 @@ namespace generator.SourceWriters
 			AddBindingInfrastructure (klass, opt);
 			AddConstructors (klass, opt, context);
 			AddProperties (klass, opt);
+			AddCovariantInterfaceProperties (klass, opt);
 			AddMethods (klass, opt, context);
+			AddCovariantInterfaceMethods (klass, opt);
 			AddAbstractMembers (klass, opt, context);
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
 			DeconstructMethod.Add (this, klass, opt);
-			AddCharSequenceEnumerator (klass);
+			AddCharSequenceEnumerator (klass, opt);
 			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
 			KotlinOperators.Add (this, klass, opt);
 
@@ -204,9 +206,9 @@ namespace generator.SourceWriters
 			KotlinDefaultArguments.AddConstructors (this, klass, opt, context);
 		}
 
-		void AddCharSequenceEnumerator (ClassGen klass)
+		void AddCharSequenceEnumerator (ClassGen klass, CodeGenerationOptions opt)
 		{
-			if (klass.Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence")) {
+			if (GetExposedInterfaces (klass, opt).Any (iface => iface.FullName == "Java.Lang.ICharSequence")) {
 				Methods.Add (new CharSequenceEnumeratorMethod ());
 				var genericEnum = new CharSequenceGenericEnumeratorMethod {
 					IsShadow = klass.RequiresNewForMethod ("GetEnumerator", [], opt),
@@ -230,17 +232,23 @@ namespace generator.SourceWriters
 
 		void AddExplicitGenericInterfaceMembers (ClassGen klass, CodeGenerationOptions opt)
 		{
-			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete)) {
-				var mappings = new Dictionary<string, string> ();
-				for (var i = 0; i < gs.TypeParams.Length; i++)
-					mappings [gs.Gen.TypeParameters [i].Name] = gs.TypeParams [i].FullName;
+			var added = new HashSet<string> (StringComparer.Ordinal);
+
+			void AddMembers (GenericSymbol gs, Dictionary<string, string> mappings)
+			{
+				if (!gs.IsConcrete)
+					return;
+
+				var key = gs.Gen.FullName + "<" + string.Join (", ", gs.Gen.TypeParameters.Select (parameter => mappings.TryGetValue (parameter.Name, out var mapped) ? mapped : parameter.Name)) + ">";
+				if (!added.Add (key))
+					return;
 
 				// FIXME: not sure if excluding default methods is a valid idea...
 				foreach (var m in gs.Gen.Methods) {
 					if (m.IsInterfaceDefaultMethod || m.IsStatic)
 						continue;
 					if (m.IsGeneric)
-						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), opt));
+						Methods.Add (new GenericExplicitInterfaceImplementationMethod (m, gs, FindConcreteMethod (klass, m, mappings, opt), mappings, opt));
 				}
 
 				foreach (var p in gs.Gen.Properties) {
@@ -262,6 +270,55 @@ namespace generator.SourceWriters
 				}
 			}
 
+			Dictionary<string, string> GetMappings (GenericSymbol generic, Dictionary<string, string> inheritedMappings = null)
+			{
+				var mappings = inheritedMappings is null
+					? new Dictionary<string, string> ()
+					: new Dictionary<string, string> (inheritedMappings);
+				for (var i = 0; i < generic.TypeParams.Length; i++) {
+					var typeParameter = generic.Gen.TypeParameters [i];
+					var typeArgument = generic.TypeParams [i].GetGenericType (mappings) ?? generic.TypeParams [i].FullName;
+					mappings [typeParameter.Name] = typeArgument;
+				}
+				return mappings;
+			}
+
+			var visited = new HashSet<string> (StringComparer.Ordinal);
+			void AddInheritedGenericInterfaces (InterfaceGen iface, Dictionary<string, string> mappings, bool inheritedThroughHiddenInterface)
+			{
+				foreach (var symbol in iface.Interfaces) {
+					var parent = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+					if (parent is null || parent.IsConstSugar (opt))
+						continue;
+
+					if (inheritedThroughHiddenInterface && parent.IsGeneric &&
+							(parent is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
+						continue;
+
+					var inheritedMappings = symbol is GenericSymbol genericSymbol
+						? GetMappings (genericSymbol, mappings)
+						: new Dictionary<string, string> (mappings);
+					if (symbol is GenericSymbol inheritedGeneric)
+						AddMembers (inheritedGeneric, inheritedMappings);
+
+					var key = parent.FullName + "|" + string.Join (";", inheritedMappings.OrderBy (mapping => mapping.Key).Select (mapping => mapping.Key + "=" + mapping.Value));
+					if (visited.Add (key))
+						AddInheritedGenericInterfaces (parent, inheritedMappings, parent.RawVisibility != "public");
+				}
+			}
+
+			foreach (var gs in klass.Interfaces.Where (sym => sym is GenericSymbol).Cast<GenericSymbol> ().Where (sym => sym.IsConcrete))
+				AddMembers (gs, GetMappings (gs));
+
+			foreach (var symbol in klass.Interfaces) {
+				var iface = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
+				if (iface is null || iface.IsConstSugar (opt))
+					continue;
+				var mappings = symbol is GenericSymbol genericSymbol
+					? GetMappings (genericSymbol)
+					: new Dictionary<string, string> ();
+				AddInheritedGenericInterfaces (iface, mappings, inheritedThroughHiddenInterface: false);
+			}
 		}
 
 		static Method FindConcreteMethod (ClassGen klass, Method method, Dictionary<string, string> mappings, CodeGenerationOptions opt)
@@ -416,6 +473,160 @@ namespace generator.SourceWriters
 				if (prop.Setter != null)
 					prop.Setter.IsVirtual = set_virt;
 			}
+		}
+
+		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt)
+		{
+			var added = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var iface in GetExposedInterfaces (klass, opt)) {
+				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod && !p.IsGeneric)) {
+					Property implementation = null;
+					Method implementationGetter = null;
+					for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+						if (gen is not ClassGen classGen)
+							continue;
+
+						implementation = classGen.Properties.FirstOrDefault (candidate =>
+							!candidate.Getter.IsStatic &&
+							string.IsNullOrEmpty (candidate.Getter.ExplicitInterface) &&
+							candidate.Getter.Name == property.Getter.Name &&
+							ParameterList.Equals (candidate.Getter.Parameters, property.Getter.Parameters));
+						implementationGetter = implementation?.Getter ?? classGen.Methods.FirstOrDefault (candidate =>
+							!candidate.IsStatic &&
+							!candidate.IsGeneric &&
+							string.IsNullOrEmpty (candidate.ExplicitInterface) &&
+							candidate.Name == property.Getter.Name &&
+							ParameterList.Equals (candidate.Parameters, property.Getter.Parameters));
+						if (implementationGetter != null)
+							break;
+					}
+
+					if (implementationGetter is null)
+						continue;
+					var hasCovariantReturn = implementationGetter.RetVal.FullName != property.Getter.RetVal.FullName &&
+						IsJavaCovariantReturn (implementationGetter, property.Getter, opt);
+					var hasMissingSetter = property.Setter != null && implementation?.Setter == null;
+					var hasEnclosingNameCollisionMethod = implementation is null &&
+						implementationGetter.DeclaringType.Name == property.Name &&
+						implementationGetter.RetVal.FullName == property.Getter.RetVal.FullName;
+					if (!hasCovariantReturn && !hasMissingSetter && !hasEnclosingNameCollisionMethod)
+						continue;
+
+					var explicitInterface = opt.GetOutputName (iface.FullName);
+					if (!added.Add ($"{explicitInterface}.{property.AdjustedName}"))
+						continue;
+
+					Properties.Add (new BoundProperty (klass, property, opt, withCallbacks: false, explicitInterfaceImplementation: explicitInterface, registerVirtualConnector: false));
+				}
+			}
+		}
+
+		static IEnumerable<InterfaceGen> GetExposedInterfaces (ClassGen klass, CodeGenerationOptions opt)
+		{
+			var added = new HashSet<string> (StringComparer.Ordinal);
+			foreach (var symbol in klass.Interfaces) {
+				var iface = symbol is GenericSymbol generic ? generic.Gen as InterfaceGen : symbol as InterfaceGen;
+				if (iface is null || iface.RawVisibility != "public" || iface.IsConstSugar (opt))
+					continue;
+
+				foreach (var candidate in new [] { iface }.Concat (GetManagedBaseInterfaces (iface, opt))) {
+					if (candidate.RawVisibility == "public" && !candidate.IsConstSugar (opt) &&
+							(!candidate.IsGeneric || candidate is IRequireGenericMarshal marshal && !marshal.MayHaveManagedGenericArguments) &&
+							added.Add (candidate.FullName))
+						yield return candidate;
+				}
+			}
+		}
+
+		static IEnumerable<InterfaceGen> GetManagedBaseInterfaces (InterfaceGen iface, CodeGenerationOptions opt)
+			=> iface.GetPublicAncestorInterfaces (opt);
+
+		void AddCovariantInterfaceMethods (ClassGen klass, CodeGenerationOptions opt)
+		{
+			if (klass.IsAbstract)
+				return;
+
+			foreach (var iface in GetExposedInterfaces (klass, opt)) {
+				foreach (var method in iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !m.IsGeneric && !m.RetVal.IsGeneric)) {
+					var implementation = FindCovariantMethodImplementation (klass, method, opt);
+					if (implementation == null || implementation.RetVal.FullName == method.RetVal.FullName ||
+							!IsJavaCovariantReturn (implementation, method, opt))
+						continue;
+
+					Methods.Add (new MethodExplicitInterfaceImplementation (iface, method, opt, invokeJavaMethod: true));
+				}
+			}
+		}
+
+		static Method FindCovariantMethodImplementation (ClassGen klass, Method method, CodeGenerationOptions opt)
+		{
+			for (var gen = (GenBase) klass; gen != null; gen = gen.GetBaseGen (opt)) {
+				if (gen is not ClassGen classGen)
+					continue;
+
+				var implementation = classGen.GetAllMethods ().FirstOrDefault (candidate =>
+					!candidate.IsStatic &&
+					!candidate.IsGeneric &&
+					!candidate.RetVal.IsGeneric &&
+					string.IsNullOrEmpty (candidate.ExplicitInterface) &&
+					candidate.Name == method.Name &&
+					ParameterList.Equals (candidate.Parameters, method.Parameters));
+				if (implementation != null)
+					return implementation;
+			}
+
+			return null;
+		}
+
+		static bool IsJavaCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
+		{
+			return method.RetVal.JavaName != baseMethod.RetVal.JavaName &&
+				IsJavaAssignable (method.RetVal.Symbol, baseMethod.RetVal.Symbol, opt);
+		}
+
+		static bool IsJavaAssignable (ISymbol source, ISymbol target, CodeGenerationOptions opt)
+		{
+			if (source.JavaName == target.JavaName)
+				return true;
+
+			if (source is ArraySymbol sourceArray) {
+				if (target is ArraySymbol targetArray) {
+					var sourceElement = sourceArray.ElementSymbol;
+					var targetElement = targetArray.ElementSymbol;
+					var sourceElementIsReference = sourceElement.JniName.StartsWith ("L", StringComparison.Ordinal) || sourceElement.JniName.StartsWith ("[", StringComparison.Ordinal);
+					var targetElementIsReference = targetElement.JniName.StartsWith ("L", StringComparison.Ordinal) || targetElement.JniName.StartsWith ("[", StringComparison.Ordinal);
+					return sourceElementIsReference && targetElementIsReference
+						? IsJavaAssignable (sourceElement, targetElement, opt)
+						: sourceElement.JniName == targetElement.JniName;
+				}
+
+				return target.JavaName is "java.lang.Object" or "java.lang.Cloneable" or "java.io.Serializable";
+			}
+
+			if (target is ArraySymbol)
+				return false;
+
+			if (target.JavaName == "java.lang.Object")
+				return source.JniName.StartsWith ("L", StringComparison.Ordinal);
+
+			// These symbols intentionally replace the corresponding API types.
+			if (source.JavaName == "java.lang.String" && target.JavaName == "java.lang.CharSequence")
+				return true;
+
+			static GenBase GetTypeDefinition (ISymbol symbol) =>
+				symbol as GenBase ?? (symbol as GenericSymbol)?.Gen;
+
+			var sourceType = GetTypeDefinition (source);
+			var targetType = GetTypeDefinition (target);
+			if (sourceType is null || targetType is null)
+				return false;
+
+			for (GenBase type = sourceType; type != null; type = type.GetBaseGen (opt)) {
+				if (type.JavaName == target.JavaName || type.GetAllDerivedInterfaces ().Any (i => i.JavaName == target.JavaName))
+					return true;
+			}
+
+			return false;
 		}
 
 		void AddProperty (ClassGen klass, Property property, CodeGenerationOptions opt)
