@@ -16,3 +16,6 @@ Gradle did not produce valid dependency results in 'obj/Debug/gradle/Release/net
 The Gradle dependency results file is missing, invalid, or refers to a file
 that isn't available. Check the Gradle output for details. Keep Gradle's cache
 available until the .NET build finishes.
+
+If the message names `gradle.references.json`, rebuild the referenced project
+without `--no-dependencies` or `NoBuild=true` to refresh its saved outputs.

@@ -93,12 +93,27 @@ runtime identifier. A package used only by another target doesn't replace the
 Gradle artifact. Maven variants with different classifiers are separate artifacts.
 
 Dependency resolution is currently opt-in through
-`_AndroidGradleResolveDependencies=true`. The build cannot yet identify Java
+`_AndroidGradleResolveDependencies=true` for applications and binding projects.
+It is not supported in Android library projects. The build cannot yet identify Java
 classes inside a NuGet binding's embedded JARs or adjacent AARs as the same
 Maven artifact. When a NuGet binding already includes those classes, declaring
 the same artifact in Gradle may produce duplicate-class errors. Until
 [payload ownership is tracked](https://github.com/dotnet/android/issues/14265),
 avoid combining those inputs for the same artifact.
+
+### Dependencies from project references
+
+A `ProjectReference` brings in external Maven dependencies that its Android
+library does not package. The build selects one Java payload for each Maven
+artifact and classifier and reuses bindings from the referenced project.
+If the selected Java version is newer than those bindings, the build reports
+`XAGRDL1003`. Update the referenced project's dependency or select a
+compatible Java version.
+
+With `dotnet build --no-dependencies` or `NoBuild=true`, the build reads the
+referenced project's previous outputs without running Gradle or restoring its
+Maven dependencies. Build the referenced project first. A project reference
+with `ReferenceOutputAssembly="false"` does not bring in Java dependencies.
 
 ### Pack a library
 

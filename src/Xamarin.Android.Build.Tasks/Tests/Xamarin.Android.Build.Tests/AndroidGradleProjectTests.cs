@@ -188,6 +188,67 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void ApplicationDependencyExportDoesNotIncludeRuntimeDependencies ()
+		{
+			int compileSdk = XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major;
+			int minSdk = XABuildConfig.AndroidMinimumDotNetApiLevel.Major;
+			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "app")) {
+				BuildGradleFileContent = $$"""
+					plugins { id("com.android.application") }
+					android {
+					    namespace = "example.app"
+					    compileSdk = {{compileSdk}}
+					    defaultConfig {
+					        applicationId = "example.app"
+					        minSdk = {{minSdk}}
+					    }
+					}
+					dependencies {
+					    implementation("example:runtime:1.0")
+					}
+					""",
+			};
+			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
+				AgpVersion = "9.5.1",
+				GradleVersion = null,
+				Modules = { module },
+			};
+			gradle.Create ();
+			string repository = Path.Combine (GradleTestProjectDir, "repo");
+			string artifact = Path.Combine (repository, "example", "runtime", "1.0");
+			Directory.CreateDirectory (artifact);
+			using (ZipFile.Open (Path.Combine (artifact, "runtime-1.0.jar"), ZipArchiveMode.Create)) { }
+			File.WriteAllText (Path.Combine (artifact, "runtime-1.0.pom"),
+				"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>runtime</artifactId><version>1.0</version></project>");
+			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
+			File.WriteAllText (settings, File.ReadAllText (settings).Replace (
+				"dependencyResolutionManagement {",
+				$$"""
+				dependencyResolutionManagement {
+				    repositories {
+				        maven { url = uri("{{new Uri (repository).AbsoluteUri}}"); content { includeGroup("example") } }
+				    }
+				""",
+				StringComparison.Ordinal));
+
+			string jdk = AndroidSdkResolver.GetJavaSdkPath ();
+			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
+			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
+			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
+			var result = RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
+				$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{GradleTestProjectDir}\" :netAndroidBuild --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask=assembleDebug \"-PnetAndroidDependencyManifest={manifest}\"",
+				timeoutInSeconds: 600, environment: new Dictionary<string, string> {
+					["ANDROID_HOME"] = AndroidSdkPath,
+					["JAVA_HOME"] = jdk,
+					["RUNNINGONCI"] = "true",
+				});
+			Assert.AreEqual (0, result.code, result.stdOutput + result.stdError);
+			Assert.IsTrue (File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "apk", "debug", "app-debug.apk")));
+			using var json = JsonDocument.Parse (File.ReadAllText (manifest));
+			Assert.IsEmpty (json.RootElement.GetProperty ("outputs").EnumerateArray ());
+		}
+
+		[TestMethod]
 		public void GradleDependencyResolutionIsRejectedForLibraryProjects ()
 		{
 			var proj = new XamarinAndroidLibraryProject {
@@ -289,6 +350,34 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
 			dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
 			Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
+
+			includeRuntime = true;
+			var library = new XamarinAndroidLibraryProject { ProjectName = "GradleBinding" };
+			foreach (var item in proj.OtherBuildItems.Where (item => item.Include () is "build.gradle.kts" or "settings.gradle.kts")) {
+				library.OtherBuildItems.Add (item);
+			}
+			library.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			library.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var libraryBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library));
+
+			var middle = new XamarinAndroidLibraryProject { ProjectName = "GradleMiddle" };
+			middle.AddReference (library);
+			using var middleBuilder = CreateDllBuilder (Path.Combine ("temp", TestName, middle.ProjectName));
+			Assert.IsTrue (middleBuilder.Build (middle));
+			string referenceCache = Path.Combine (Root, middleBuilder.ProjectDirectory, middle.IntermediateOutputPath, "gradle", "gradle.references.json");
+			Assert.IsTrue (File.Exists (referenceCache), "The intermediate project must cache its forwarded Gradle outputs.");
+
+			var consumer = new XamarinAndroidApplicationProject { ProjectName = "GradleConsumer" };
+			consumer.AddReference (middle);
+			using var consumerBuilder = CreateApkBuilder (Path.Combine ("temp", TestName, consumer.ProjectName));
+			Assert.IsTrue (consumerBuilder.Build (consumer, parameters: ["BuildProjectReferences=false"]));
+			dex = consumerBuilder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Api;", dex, AndroidSdkPath), "The consumer must package the bound Java class through an intermediate project reference.");
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath), "The consumer must also package implementation-only dependencies through an intermediate project reference.");
+
+			Assert.IsTrue (middleBuilder.Build (middle, doNotCleanupOnUpdate: true, parameters: ["_AndroidGradleResolveDependencies=false"]));
+			Assert.IsFalse (File.Exists (referenceCache), "A normal build with dependency resolution disabled must remove the stale reference cache.");
 
 			void AddArtifact (string name, string className)
 			{
@@ -559,8 +648,8 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{moduleName}-release-unsigned.apk")));
 			string referenceJars = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "reference_library_project_jars");
-			Assert.IsTrue (Directory.Exists (referenceJars) && Directory.GetFiles (referenceJars, "*.jar", SearchOption.AllDirectories).Length > 0,
-				"Unbound application dependencies must be extracted as class-parse reference JARs.");
+			Assert.IsFalse (Directory.Exists (referenceJars) && Directory.GetFiles (referenceJars, "*.jar", SearchOption.AllDirectories).Length > 0,
+				"Application dependencies are already packaged in the Gradle APK.");
 		}
 
 		static IEnumerable<object[]> Get_AGPMetadataTestSources ()

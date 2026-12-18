@@ -248,11 +248,19 @@ class DependencyResolver
 	public void AddGradleDependencies (ITaskItem []? tasks)
 	{
 		foreach (var item in tasks.OrEmpty ()) {
-			string coordinate = item.GetMetadata ("_AndroidGradleDependencyArtifact");
-			if (Artifact.TryParse (coordinate, allowClassifier: true, out var artifact)) {
+			string coordinates = item.GetMetadata ("_AndroidGradleDependencyArtifacts");
+			if (coordinates.Length == 0) {
+				coordinates = item.GetMetadata ("_AndroidGradleDependencyArtifact");
+			}
+			if (coordinates.Length == 0) {
+				log.LogCodedError ("XA4249", Properties.Resources.XA4249, coordinates);
+				continue;
+			}
+			if (!MavenExtensions.TryParseArtifacts (coordinates, log, out var parsed)) {
+				continue;
+			}
+			foreach (var artifact in parsed) {
 				AddArtifact (artifact);
-			} else {
-				log.LogCodedError ("XA4249", Properties.Resources.XA4249, coordinate);
 			}
 		}
 	}
@@ -441,7 +449,11 @@ public partial class NuGetPackageVersionFinder
 				assets.EnumerateObject ().Any (asset => !string.Equals (asset.Name.Split ('/').Last (), "_._", StringComparison.Ordinal));
 		}
 
-		static bool HasBindingAssets (JsonElement package) => HasAssets (package, "compile");
+		static bool HasBindingAssets (JsonElement package)
+		{
+			return package.TryGetProperty ("compile", out var assets) && assets.ValueKind == JsonValueKind.Object &&
+				assets.EnumerateObject ().Any (asset => asset.Name.EndsWith (".dll", StringComparison.OrdinalIgnoreCase));
+		}
 
 		if (targetFramework is not null && lockFile.TryGetProperty ("targets", out var targets)) {
 			string target = GetTargetName (lockFile, targetFramework);

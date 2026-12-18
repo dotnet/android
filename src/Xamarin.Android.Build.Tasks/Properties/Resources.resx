@@ -1152,8 +1152,12 @@ To use a custom JDK path for a command line build, set the 'JavaSdkDirectory' MS
     <comment>{0} - versioned Maven coordinate; {1} - existing item or NuGet package; {2} - existing version</comment>
   </data>
   <data name="XAGRDL1005" xml:space="preserve">
-    <value>Gradle dependency resolution is supported only when building Android applications. Disable '_AndroidGradleResolveDependencies' for this library project.</value>
+    <value>Gradle dependency resolution is supported only when building Android applications or binding projects. Disable '_AndroidGradleResolveDependencies' for this library project.</value>
     <comment>The following are literal names and should not be translated: Gradle, Android, '_AndroidGradleResolveDependencies'</comment>
+  </data>
+  <data name="XAGRDL1006" xml:space="preserve">
+    <value>Gradle payload '{0}' requires conflicting binding ownership. Local binding is required for '{1}', but '{2}' supplies an external binding for the same file.</value>
+    <comment>{0} - payload file path; {1} - Maven artifact identities requiring local binding; {2} - external binding providers</comment>
   </data>
   <data name="XAGRDL1007" xml:space="preserve">
     <value>Android library '{0}' provides Java artifact '{1}', which '{2}' already binds, and Gradle API dependency '{3}', which needs a binding. Use a separate AndroidLibrary item for each artifact.</value>
