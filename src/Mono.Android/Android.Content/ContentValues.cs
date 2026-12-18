@@ -76,23 +76,35 @@ namespace Android.Content {
 		public void Put (string key, double value) =>
 			Put (key, value, ref putDouble, "(Ljava/lang/String;Ljava/lang/Double;)V");
 
-		// Reads the boxed result without creating a managed peer for it.
+		static JniMethodInfo? getObject;
+
+		// Reads the stored box from get () without creating a managed peer for it. getAsXxx () returns
+		// ((Number) value).xxxValue () autoboxed into a new Java box for float, double, and integers outside
+		// the valueOf () cache; reading the stored box applies the same conversion without that allocation.
+		// Other values, such as strings that getAsXxx () parses, still go through getAsXxx ().
 		T GetAs<T> (string key, ref JniMethodInfo? cachedMethod, string name, string signature, Type boxType)
 			where T : struct
 		{
-			var method = _members.JniPeerType.GetCachedInstanceMethod (ref cachedMethod, name, signature);
+			var get = _members.JniPeerType.GetCachedInstanceMethod (ref getObject, "get", "(Ljava/lang/String;)Ljava/lang/Object;");
 			var jkey = JniEnvironment.Strings.NewString (key);
 			var jvalue = new JniObjectReference ();
 			try {
 				unsafe {
-					// SAFETY: method takes one String, matching the stack argument slot, which outlives the call.
-					// This peer and the owned key local last until finally; jvalue is an owned local reference.
+					// SAFETY: get and getAsXxx take one String, matching the stack argument slot, which outlives
+					// the calls. This peer and the owned key local last until finally; jvalue is an owned local reference.
 					JniArgumentValue* args = stackalloc JniArgumentValue [1] {
 						new JniArgumentValue (jkey),
 					};
-					jvalue = JniEnvironment.InstanceMethods.CallObjectMethod (PeerReference, method, args);
+					jvalue = JniEnvironment.InstanceMethods.CallObjectMethod (PeerReference, get, args);
 					if (JniBoxedValue.TryGetValue (jvalue, out T value))
 						return value;
+					if (jvalue.IsValid) {
+						JniObjectReference.Dispose (ref jvalue);
+						var method = _members.JniPeerType.GetCachedInstanceMethod (ref cachedMethod, name, signature);
+						jvalue = JniEnvironment.InstanceMethods.CallObjectMethod (PeerReference, method, args);
+						if (JniBoxedValue.TryGetValue (jvalue, out value))
+							return value;
+					}
 				}
 				// A null result (missing or unconvertible value) used to be read through a peer without a handle.
 				throw new ObjectDisposedException (boxType.FullName, "Cannot access disposed object with JniIdentityHashCode=0.");
