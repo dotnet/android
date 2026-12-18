@@ -566,6 +566,10 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 	var validatedDotnetTestPipe = dotnetTestPipe;
 	var validatedPackage = package;
 
+	// The dotnet test server sends NopFilter for command-line requests.
+	if (!TryExtractFilterArguments (mtpArgs, out var commandLineTestCaseFilter, out var commandLineFilterUids))
+		return 1;
+
 	// Re-add the MTP protocol args that Mono.Options consumed,
 	// since MTP needs them to set up the test communication channel.
 	mtpArgs.AddRange (["--server", "dotnettestcli", "--dotnet-test-pipe", validatedDotnetTestPipe]);
@@ -577,12 +581,6 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 		mtpArgs.AddRange (["--results-directory", Path.Combine (Environment.CurrentDirectory, "TestResults")]);
 	}
 
-	// Stack the filter arguments from the dotnet test command line. The
-	// dotnet test runner sends its discover/run requests in server mode with
-	// NopFilter, so the adapter applies this filter as a fallback.
-	if (!TryExtractFilterArguments (mtpArgs, out var commandLineTreeFilter, out var commandLineFilterUids))
-		return 1;
-
 	var testApplicationBuilder = await Microsoft.Testing.Platform.Builder.TestApplication.CreateBuilderAsync (mtpArgs.ToArray ());
 
 	var adapter = new AndroidTestAdapter (
@@ -591,7 +589,7 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 		validatedPackage,
 		validatedInstrumentation,
 		verbose,
-		commandLineTreeFilter,
+		commandLineTestCaseFilter,
 		commandLineFilterUids);
 
 	testApplicationBuilder.RegisterTestFramework (
@@ -606,70 +604,55 @@ async Task<int> RunDotnetTestAsync (List<string> mtpArgs)
 
 // Removes the supported filter options from the MTP arguments so their
 // values can be forwarded to the device by the adapter.
-bool TryExtractFilterArguments (List<string> args, out string? treeFilter, out string[]? filterUids)
+static bool TryExtractFilterArguments (List<string> args, out string? testCaseFilter, out string[]? filterUids)
 {
-	treeFilter = null;
+	testCaseFilter = null;
 	filterUids = null;
-	List<string>? uids = null;
 	for (int i = 0; i < args.Count; ) {
 		var arg = args [i];
 		if (arg == "--treenode-filter" || arg.StartsWith ("--treenode-filter=", StringComparison.Ordinal)) {
-			if (treeFilter is not null) {
-				Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
+			Console.Error.WriteLine ("Error: --treenode-filter is not supported by androidtest. Use MSTest --filter or --filter-uid.");
+			return false;
+		}
+		if (arg == "--filter" || arg.StartsWith ("--filter=", StringComparison.Ordinal)) {
+			bool separate = arg == "--filter";
+			if (testCaseFilter is not null || (separate && (i + 1 >= args.Count || args [i + 1].StartsWith ("-", StringComparison.Ordinal)))) {
+				Console.Error.WriteLine ("Error: --filter requires exactly one value.");
 				return false;
 			}
-			if (arg == "--treenode-filter") {
-				if (i + 1 >= args.Count) {
-					Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
-					return false;
-				}
-				treeFilter = args [i + 1];
-				args.RemoveRange (i, 2);
+			testCaseFilter = separate ? args [i + 1] : arg.Substring ("--filter=".Length);
+			if (string.IsNullOrWhiteSpace (testCaseFilter)) {
+				Console.Error.WriteLine ("Error: --filter requires exactly one value.");
+				return false;
+			}
+			args.RemoveRange (i, separate ? 2 : 1);
+		} else if (arg == "--filter-uid" || arg.StartsWith ("--filter-uid=", StringComparison.Ordinal)) {
+			if (filterUids is not null) {
+				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
+				return false;
+			}
+			int end = i + 1;
+			if (arg == "--filter-uid") {
+				while (end < args.Count && !args [end].StartsWith ("-", StringComparison.Ordinal))
+					end++;
+				filterUids = args.GetRange (i + 1, end - i - 1).ToArray ();
 			} else {
-				treeFilter = arg.Substring ("--treenode-filter=".Length);
-				if (treeFilter.Length == 0) {
-					Console.Error.WriteLine ("Error: --treenode-filter requires exactly one value.");
-					return false;
-				}
-				args.RemoveAt (i);
+				filterUids = [arg.Substring ("--filter-uid=".Length)];
 			}
-		} else if (arg == "--filter-uid") {
-			if (uids is not null) {
-				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
+			if (filterUids.Length == 0 || Array.Exists (filterUids, string.IsNullOrWhiteSpace)) {
+				Console.Error.WriteLine ("Error: --filter-uid requires at least one non-empty value.");
 				return false;
 			}
-			int start = i++;
-			while (i < args.Count && !args [i].StartsWith ("-", StringComparison.Ordinal))
-				i++;
-			if (i == start + 1) {
-				Console.Error.WriteLine ("Error: --filter-uid requires at least one value.");
-				return false;
-			}
-			uids = args.GetRange (start + 1, i - start - 1);
-			args.RemoveRange (start, i - start);
-			i = start;
-		} else if (arg.StartsWith ("--filter-uid=", StringComparison.Ordinal)) {
-			if (uids is not null) {
-				Console.Error.WriteLine ("Error: --filter-uid may be specified only once.");
-				return false;
-			}
-			var value = arg.Substring ("--filter-uid=".Length);
-			if (value.Length == 0) {
-				Console.Error.WriteLine ("Error: --filter-uid requires at least one value.");
-				return false;
-			}
-			uids = [value];
-			args.RemoveAt (i);
+			args.RemoveRange (i, end - i);
 		} else {
 			i++;
 		}
 	}
 
-	if (treeFilter is not null && uids is not null) {
-		Console.Error.WriteLine ("Error: --treenode-filter and --filter-uid cannot be used together.");
+	if (testCaseFilter is not null && filterUids is not null) {
+		Console.Error.WriteLine ("Error: --filter and --filter-uid cannot be used together.");
 		return false;
 	}
-	filterUids = uids?.ToArray ();
 	return true;
 }
 

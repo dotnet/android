@@ -30,7 +30,7 @@ class AndroidTestAdapter(
 	string package,
 	string instrumentation,
 	bool verbose,
-	string? commandLineTreeFilter = null,
+	string? commandLineTestCaseFilter = null,
 	string[]? commandLineFilterUids = null) : ITestFramework, IDataProducer
 {
 	public string Uid => "android-test-adapter";
@@ -64,30 +64,23 @@ class AndroidTestAdapter(
 		context.Complete ();
 	}
 
-	/// <summary>
-	/// Translates the MTP execution filter into the single 'am instrument -e'
-	/// argument that carries it to the on-device instrumentation, or null when
-	/// the request is unfiltered.
-	/// </summary>
 	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
 	{
 		if (filter is NopFilter) {
 			// In dotnet test server mode the host request does not carry the
 			// command-line filter, so fall back to the one parsed from mtpArgs.
-			if (commandLineTreeFilter is not null)
-				return (InstrumentationProtocol.ArgFilterTreeB64, EncodeFilterValue (commandLineTreeFilter));
+			if (commandLineTestCaseFilter is not null)
+				return (InstrumentationProtocol.ArgFilterTestCaseB64, EncodeFilterValue (commandLineTestCaseFilter));
 			if (commandLineFilterUids is { Length: > 0 })
 				return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (commandLineFilterUids));
 			return null;
 		}
 
-		if (filter is TestNodeUidListFilter uidFilter)
+		if (filter is TestNodeUidListFilter uidFilter) {
+			if (uidFilter.TestNodeUids.Length == 0)
+				throw new NotSupportedException ("A test UID filter must contain at least one UID.");
 			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (uidFilter.TestNodeUids.Select (uid => uid.Value)));
-
-#pragma warning disable TPEXP // TreeNodeFilter is experimental in Microsoft.Testing.Platform
-		if (filter is TreeNodeFilter treeNodeFilter)
-			return (InstrumentationProtocol.ArgFilterTreeB64, EncodeFilterValue (treeNodeFilter.Filter));
-#pragma warning restore TPEXP
+		}
 
 		throw new NotSupportedException ($"Test filter type '{filter.GetType ().Name}' is not supported by the Android test adapter; refusing to run every test.");
 	}
@@ -95,17 +88,9 @@ class AndroidTestAdapter(
 	static string EncodeFilterValue (string value)
 		=> Convert.ToBase64String (Encoding.UTF8.GetBytes (value));
 
-	// Encodes each uid on its own and joins the results with commas, matching
-	// TestInstrumentation.ParseFilterUids, which splits on commas and decodes
-	// each part exactly once.
 	static string EncodeUids (IEnumerable<string> uids)
-		=> string.Join (",", uids.Select (uid => Convert.ToBase64String (Encoding.UTF8.GetBytes (uid))));
+		=> string.Join (",", uids.Select (EncodeFilterValue));
 
-	/// <summary>
-	/// Formats the filter argument (if any) as an 'am instrument -e' pair.
-	/// Base64 values are safe to pass unquoted: they contain no whitespace or
-	/// shell metacharacters.
-	/// </summary>
 	static string BuildFilterArgs ((string Key, string Value)? filterArgument)
 		=> filterArgument is { } filter ? $" -e {filter.Key} {filter.Value}" : "";
 

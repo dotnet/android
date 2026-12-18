@@ -2,6 +2,7 @@ using Android.Runtime;
 using Microsoft.Testing.Extensions;
 using Microsoft.Testing.Platform.Builder;
 using Microsoft.Testing.Platform.ServerMode.Client;
+using System.Text;
 
 [assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
 
@@ -11,8 +12,8 @@ namespace AndroidTest1;
 public class TestInstrumentation : Instrumentation
 {
     bool _listTests;
-    string[]? _filterUids;
-    string? _filterTree;
+    string? _encodedFilterUids;
+    string? _encodedTestCaseFilter;
     int _passed, _failed, _skipped;
 
     protected TestInstrumentation(IntPtr handle, JniHandleOwnership ownership)
@@ -23,12 +24,8 @@ public class TestInstrumentation : Instrumentation
         base.OnCreate(arguments);
         // Set by 'dotnet test --list-tests'
         _listTests = arguments?.GetString("list-tests") == "true";
-        // Set by the host (AndroidTestAdapter) to forward the MTP test filter;
-        // see InstrumentationProtocol in Microsoft.Android.Run for the wire
-        // contract. An unrecognized filter never reaches the device: the host
-        // rejects it before running the instrumentation.
-        _filterUids = ParseFilterUids(arguments);
-        _filterTree = ParseTreeFilter(arguments);
+        _encodedFilterUids = arguments?.GetString("filter-uids-b64");
+        _encodedTestCaseFilter = arguments?.GetString("filter-test-case-b64");
         Start();
     }
 
@@ -41,11 +38,15 @@ public class TestInstrumentation : Instrumentation
         {
             var writeablePath = Application.Context.GetExternalFilesDir(null)?.AbsolutePath ?? Path.GetTempPath();
             var resultsPath = Path.Combine(writeablePath, "TestResults");
+            var filterUids = _encodedFilterUids?.Split(',').Select(DecodeFilterValue).ToArray();
             using var client = await MtpServerClient.LaunchInProcessAsync(async (serverArgs, cancellationToken) =>
             {
-                var builder = await TestApplication.CreateBuilderAsync(_listTests
+                string[] args = _listTests
                     ? [.. serverArgs, "--results-directory", resultsPath]
-                    : [.. serverArgs, "--results-directory", resultsPath, "--report-trx"]);
+                    : [.. serverArgs, "--results-directory", resultsPath, "--report-trx"];
+                if (_encodedTestCaseFilter is { } filter)
+                    args = [.. args, "--filter", DecodeFilterValue(filter)];
+                var builder = await TestApplication.CreateBuilderAsync(args);
                 builder.AddMSTest(() => [GetType().Assembly]);
                 builder.AddTrxReportProvider();
                 using ITestApplication app = await builder.BuildAsync();
@@ -60,13 +61,9 @@ public class TestInstrumentation : Instrumentation
             await client.InitializeAsync();
             if (_listTests)
             {
-                if (_filterUids is not null)
+                if (filterUids is not null)
                 {
-                    await client.DiscoverTestsAsync(_filterUids);
-                }
-                else if (_filterTree is not null)
-                {
-                    await client.DiscoverTestsWithFilterAsync(_filterTree);
+                    await client.DiscoverTestsAsync(filterUids);
                 }
                 else
                 {
@@ -75,11 +72,7 @@ public class TestInstrumentation : Instrumentation
             }
             else
             {
-                var result = _filterUids is not null
-                    ? await client.RunTestsAsync(_filterUids)
-                    : _filterTree is not null
-                        ? await client.RunTestsWithFilterAsync(_filterTree)
-                        : await client.RunTestsAsync();
+                var result = filterUids is not null ? await client.RunTestsAsync(filterUids) : await client.RunTestsAsync();
                 bundle.PutInt("passed", _passed);
                 bundle.PutInt("failed", _failed);
                 bundle.PutInt("skipped", _skipped);
@@ -135,21 +128,6 @@ public class TestInstrumentation : Instrumentation
         SendStatus(0, b);
     }
 
-    // The host forwards the MTP test filter as base64-encoded '-e' arguments so
-    // arbitrary uids and filter expressions survive the adb command line.
-    // 'filter-uids-b64' is a comma-separated list of base64-encoded uids;
-    // 'filter-tree-b64' is a single base64-encoded tree node filter.
-    string[]? ParseFilterUids(Bundle? arguments)
-    {
-        var encoded = arguments?.GetString("filter-uids-b64");
-        if (encoded is null)
-            return null;
-        return [.. encoded.Split(',').Select(part => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(part)))];
-    }
-
-    string? ParseTreeFilter(Bundle? arguments)
-    {
-        var encoded = arguments?.GetString("filter-tree-b64");
-        return encoded is null ? null : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
-    }
+    static string DecodeFilterValue(string encoded)
+        => Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
 }
