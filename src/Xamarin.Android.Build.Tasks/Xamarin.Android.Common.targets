@@ -1860,8 +1860,8 @@ because xbuild doesn't support framework reference assemblies.
     <_ProguardConfiguration Include="$(ProguardConfigFiles)" />
   </ItemGroup>
   <ItemGroup Condition=" '$(ProguardConfigFiles)' == '' ">
-    <_ProguardConfiguration Include="$(MSBuildThisFileDirectory)proguard-android.txt"          Condition=" ('$(AndroidR8ObfuscationMode)' == 'disabled' or '$(_AndroidUseTypeMapProguardConfiguration)' == 'true') and !('$(_AndroidUseTypeMapProguardConfiguration)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR') " />
-    <_ProguardConfiguration Include="$(MSBuildThisFileDirectory)proguard-android-optimize.txt" Condition=" ('$(AndroidR8ObfuscationMode)' != 'disabled' and '$(_AndroidUseTypeMapProguardConfiguration)' != 'true') or ('$(_AndroidUseTypeMapProguardConfiguration)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR') " />
+    <_ProguardConfiguration Include="$(MSBuildThisFileDirectory)proguard-android.txt"          Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' != 'true' and ('$(AndroidR8ObfuscationMode)' == 'disabled' or '$(_AndroidUseTypeMapProguardConfiguration)' == 'true') and !('$(_AndroidUseTypeMapProguardConfiguration)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR') " />
+    <_ProguardConfiguration Include="$(MSBuildThisFileDirectory)proguard-android-optimize.txt" Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' or ('$(AndroidR8ObfuscationMode)' != 'disabled' and '$(_AndroidUseTypeMapProguardConfiguration)' != 'true') or ('$(_AndroidUseTypeMapProguardConfiguration)' == 'true' and '$(_AndroidRuntime)' == 'CoreCLR') " />
   </ItemGroup>
   <ItemGroup>
     <_ProguardConfiguration Include="$([System.IO.Path]::Combine('$(IntermediateOutputPath)', 'proguard', 'proguard_xamarin.cfg'))"         Condition=" '$(AndroidLinkTool)' != '' " />
@@ -2971,9 +2971,8 @@ because xbuild doesn't support framework reference assemblies.
     <_AndroidR8RuntimeRemappingEnabled>false</_AndroidR8RuntimeRemappingEnabled>
     <_AndroidR8RuntimeRemappingEnabled
         Condition=" '$(AndroidApplication)' == 'true' and '$(AndroidR8ObfuscationMode)' == 'runtime-remapping' ">true</_AndroidR8RuntimeRemappingEnabled>
-    <!-- Runtime remapping lets R8 rename bound types too, so it uses a separate
-         retention policy instead of the retained-typemap rules. -->
-    <_AndroidEnableTypemapR8Trimming Condition=" '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">false</_AndroidEnableTypemapR8Trimming>
+    <!-- CoreCLR runtime remapping generates its member rules from linked assemblies. -->
+    <_AndroidEnableTypemapR8Trimming Condition=" '$(_AndroidRuntime)' == 'CoreCLR' and '$(_AndroidR8RuntimeRemappingEnabled)' == 'true' ">false</_AndroidEnableTypemapR8Trimming>
   </PropertyGroup>
 
   <Target Name="_ValidateAndroidR8RuntimeRemapping">

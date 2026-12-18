@@ -84,8 +84,12 @@ union of keys files and writes deterministic type-root rules to
 ```
 
 Each retained key emits both alternatives because the key format does not
-encode whether the Java type is a class or interface. The root generator
-never emits member rules or global R8 options.
+encode whether the Java type is a class or interface. Outside
+runtime-remapping mode, the root generator emits only type roots and no global
+R8 options. In runtime-remapping mode, it also keeps members of retained
+classes and interfaces while allowing R8 to rename them, and keeps public
+static interface fields needed by older bindings that look up inherited
+fields.
 
 On CoreCLR, the root generator also writes these rules for each key:
 
@@ -136,11 +140,13 @@ keeps `void set*(***)` on public View subclasses for property animations.
 Dynamic JNI or reflection access to types or members not represented
 by retained managed bindings still needs application/library ProGuard rules.
 
-NativeAOT continues to use `proguard_typemap.cfg`, which retains members of
-all surviving classes and interfaces, including third-party types, while
-allowing unused types to disappear. Both policies keep explicit runtime bootstrap roots
-rather than whole wrapper packages. User Java source retention and
-application/library ProGuard rules remain separate.
+Outside runtime-remapping mode, NativeAOT uses `proguard_typemap.cfg`, which
+retains members of all surviving classes and interfaces, including
+third-party types, while allowing unused types to disappear. Runtime-remapping
+instead uses generated rules for retained keys, keeping their classes and
+members while allowing R8 to rename them. Both policies keep explicit runtime
+bootstrap roots rather than whole wrapper packages. User Java source
+retention and application/library ProGuard rules remain separate.
 
 The temporary private override `_AndroidEnableTypemapR8Trimming` controls
 retained-key R8 rules. It replaces the old NativeAOT-specific trimming and
@@ -166,7 +172,10 @@ not disable optimization.
 
 NativeAOT's retained-key pipeline disables obfuscation with `-dontobfuscate`
 and `--no-minification`. Its type-only policy does not yet protect JNI
-descriptor types. It retains its non-optimizing defaults.
+descriptor types. It retains its non-optimizing defaults. With
+runtime-remapping, rules generated from retained keys keep their classes and
+members while allowing R8 to rename them; NativeAOT uses optimizing defaults
+in this mode.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 
@@ -204,7 +213,8 @@ only.
 # Runtime JNI remapping
 
 [`AndroidR8ObfuscationMode=runtime-remapping`](../docs-mobile/building-apps/build-properties.md#androidr8obfuscationmode)
-selects a separate pipeline instead of the retained-key policy above.
+selects JNI runtime remapping. NativeAOT uses the retained-key policy above;
+CoreCLR generates remapping member rules from linked assemblies.
 R8 runs after managed trimming (CoreCLR) or ILC (NativeAOT), while managed
 assemblies keep their original JNI names.
 

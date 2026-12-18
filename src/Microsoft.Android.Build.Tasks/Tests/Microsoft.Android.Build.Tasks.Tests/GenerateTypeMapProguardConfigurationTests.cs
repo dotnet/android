@@ -38,6 +38,25 @@ public class GenerateTypeMapProguardConfigurationTests : BaseTest
 	}
 
 	[TestMethod]
+	public void RuntimeRemappingKeepsMembersButAllowsRenaming ()
+	{
+		var path = Path.Combine (Root, "temp", TestName);
+		Directory.CreateDirectory (path);
+		var input = Path.Combine (path, "input.keys");
+		File.WriteAllText (input, "test/Live\n");
+		var task = CreateTask (input, Path.Combine (path, "classes.cfg"));
+		task.EnableRuntimeRemapping = true;
+
+		Assert.IsTrue (task.Execute ());
+		Assert.AreSequenceEqual (new [] {
+			"-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }",
+			"-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }",
+			"-keep,allowobfuscation class test.Live { *; }",
+			"-keep,allowobfuscation interface test.Live { *; }",
+		}, File.ReadAllLines (task.OutputFile));
+	}
+
+	[TestMethod]
 	[DataRow ("test/*", DisplayName = "RejectsInvalidRecord_Wildcard")]
 	[DataRow ("test/Foo { *; }", DisplayName = "RejectsInvalidRecord_ProguardBlock")]
 	[DataRow ("test/Foo[1]", DisplayName = "RejectsInvalidRecord_AliasSuffix")]
