@@ -38,6 +38,7 @@ namespace Xamarin.Android.Tasks
 
 			// Custom views found in each successfully parsed XML file
 			var processedFiles = new Dictionary<string, HashSet<string>> (ResourcePathComparer);
+			var currentFiles = new HashSet<string> (ResourcePathComparer);
 			// Look in the resource xml's for capitalized stuff and fix them
 			foreach (var dir in ResourceDirectories) {
 				var skipResourceProcessing = dir.GetMetadata (ResolveLibraryProjectImports.AndroidSkipResourceProcessing);
@@ -47,18 +48,18 @@ namespace Xamarin.Android.Tasks
 					continue;
 				}
 
-				FixupResources (dir, processedFiles);
+				FixupResources (dir, processedFiles, currentFiles);
 			}
 
 			if (customViewMap != null) {
-				UpdateCustomViewMap (customViewMap, processedFiles);
+				UpdateCustomViewMap (customViewMap, processedFiles, currentFiles);
 				Xamarin.Android.Tasks.MonoAndroidHelper.SaveCustomViewMapFile (BuildEngine4, CustomViewMapFile, customViewMap);
 			}
 
 			return !Log.HasLoggedErrors;
 		}
 
-		void FixupResources (ITaskItem item, Dictionary<string, HashSet<string>> processedFiles)
+		void FixupResources (ITaskItem item, Dictionary<string, HashSet<string>> processedFiles, HashSet<string> currentFiles)
 		{
 			var resdir = item.ItemSpec;
 			// Find all the xml and axml files
@@ -73,6 +74,7 @@ namespace Xamarin.Android.Tasks
 				    continue;
 				xmls.Add (file);
 			}
+			currentFiles.UnionWith (xmls);
 
 			var lastUpdate = DateTime.MinValue;
 			if (!AndroidConversionFlagFile.IsNullOrEmpty () && File.Exists (AndroidConversionFlagFile)) {
@@ -131,12 +133,11 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
-		// Replaces the entries of each processed file, and removes the entries of deleted files.
-		static void UpdateCustomViewMap (Dictionary<string, HashSet<string>> map, Dictionary<string, HashSet<string>> processedFiles)
+		// Replaces the entries of processed files and removes entries outside the current resource inputs.
+		static void UpdateCustomViewMap (Dictionary<string, HashSet<string>> map, Dictionary<string, HashSet<string>> processedFiles, HashSet<string> currentFiles)
 		{
-			var fileExists = new Dictionary<string, bool> (ResourcePathComparer);
 			foreach (var entry in map.ToArray ()) {
-				entry.Value.RemoveWhere (path => processedFiles.ContainsKey (path) || !FileExists (path));
+				entry.Value.RemoveWhere (path => processedFiles.ContainsKey (path) || !currentFiles.Contains (path));
 				if (entry.Value.Count == 0)
 					map.Remove (entry.Key);
 			}
@@ -147,13 +148,6 @@ namespace Xamarin.Android.Tasks
 						map.Add (name, files = []);
 					files.Add (processed.Key);
 				}
-			}
-
-			bool FileExists (string path)
-			{
-				if (!fileExists.TryGetValue (path, out bool exists))
-					fileExists.Add (path, exists = File.Exists (path));
-				return exists;
 			}
 		}
 	}

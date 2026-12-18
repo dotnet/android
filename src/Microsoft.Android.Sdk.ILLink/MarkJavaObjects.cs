@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Mono.Cecil;
 using Mono.Linker;
@@ -29,11 +28,11 @@ namespace MonoDroid.Tuner {
 				if (context.TryGetCustomData ("AndroidCustomViewProbeAssemblies", out string probeAssemblies)) {
 					if (!context.TryGetCustomData ("AndroidCustomViewProbeAssemblyLengths", out string probeLengths))
 						throw new InvalidOperationException ("Missing custom view probe assembly path lengths.");
-					foreach (var probePath in GetPaths (probeAssemblies, probeLengths))
+					foreach (var probePath in MonoAndroidHelper.GetLengthPrefixedPaths (probeAssemblies, probeLengths))
 						AddSearchDirectory (System.IO.Path.GetDirectoryName (probePath));
 				}
 
-				foreach (var path in GetPaths (assemblies, assemblyLengths)) {
+				foreach (var path in MonoAndroidHelper.GetLengthPrefixedPaths (assemblies, assemblyLengths)) {
 					// Resolving an assembly through ILLink can keep it in partial trim mode.
 					using var candidate = AssemblyDefinition.ReadAssembly (path, new ReaderParameters {
 						AssemblyResolver = resolver,
@@ -42,7 +41,7 @@ namespace MonoDroid.Tuner {
 						continue;
 
 					foreach (var candidateType in GetTypes (candidate.MainModule.Types)) {
-						if (!IsNamedInCustomViewMap (candidateType, customViewMap))
+						if (!IsNamedInCustomViewMap (candidateType, candidate.Name.Name, customViewMap))
 							continue;
 
 						if (context.Resolve (candidate.Name)?.MainModule.GetType (candidateType.FullName) is TypeDefinition view &&
@@ -62,29 +61,6 @@ namespace MonoDroid.Tuner {
 			markContext.RegisterMarkTypeAction (type => ProcessType (type));
 		}
 
-		static IEnumerable<string> GetPaths (string paths, string lengths)
-		{
-			if (lengths.Length == 0) {
-				if (paths.Length != 0)
-					throw new FormatException ("Custom view assembly paths have no lengths.");
-				yield break;
-			}
-
-			var offset = 0;
-			var sizes = lengths.Split ('|');
-			for (var i = 0; i < sizes.Length; i++) {
-				if (i > 0 && (offset == paths.Length || paths [offset++] != '|'))
-					throw new FormatException ("Invalid custom view assembly path separator.");
-				if (!int.TryParse (sizes [i], NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
-					length == 0 || length > paths.Length - offset)
-					throw new FormatException ("Invalid custom view assembly path length.");
-				yield return paths.Substring (offset, length);
-				offset += length;
-			}
-			if (offset != paths.Length)
-				throw new FormatException ("Custom view assembly paths and lengths do not match.");
-		}
-
 		static IEnumerable<TypeDefinition> GetTypes (IEnumerable<TypeDefinition> types)
 		{
 			foreach (var type in types) {
@@ -94,10 +70,20 @@ namespace MonoDroid.Tuner {
 			}
 		}
 
-		static bool IsNamedInCustomViewMap (TypeDefinition type, Dictionary<string, HashSet<string>> customViewMap)
+		bool IsNamedInCustomViewMap (TypeDefinition type, string assemblyName, Dictionary<string, HashSet<string>> customViewMap)
 		{
-			foreach (var name in GetLayoutNames (type)) {
-				if (customViewMap.ContainsKey (name))
+			var layoutNames = new HashSet<string> (GetLayoutNames (type), StringComparer.Ordinal);
+			foreach (var customViewName in customViewMap.Keys) {
+				var separator = customViewName.IndexOf (',');
+				var managedTypeName = separator < 0 ? customViewName : customViewName.Substring (0, separator).Trim ();
+				if (separator >= 0) {
+					var assemblyStart = separator + 1;
+					var assemblyEnd = customViewName.IndexOf (',', assemblyStart);
+					var customViewAssembly = customViewName.Substring (assemblyStart, assemblyEnd < 0 ? customViewName.Length - assemblyStart : assemblyEnd - assemblyStart).Trim ();
+					if (!String.Equals (customViewAssembly, assemblyName, StringComparison.OrdinalIgnoreCase))
+						continue;
+				}
+				if (layoutNames.Contains (managedTypeName))
 					return true;
 			}
 
@@ -107,7 +93,7 @@ namespace MonoDroid.Tuner {
 		// Names that layout XML can use for `type`. Keep in sync with ACWMapEntry.Create () and
 		// JavaNativeTypeManager.ToCompatJniName (). This does not resolve other assemblies, so it
 		// omits the generated crc64 package name.
-		static IEnumerable<string> GetLayoutNames (TypeDefinition type)
+		IEnumerable<string> GetLayoutNames (TypeDefinition type)
 		{
 			yield return type.FullName.Replace ('/', '.');
 			// Assembly-qualified <fragment/> names use the Reflection nested-type separator.
@@ -138,7 +124,7 @@ namespace MonoDroid.Tuner {
 			yield return ns.Length == 0 ? nestedSuffix : ns + "." + nestedSuffix;
 		}
 
-		static bool TryGetJavaName (TypeDefinition type, out string javaName, out bool generatesJavaPeer)
+		bool TryGetJavaName (TypeDefinition type, out string javaName, out bool generatesJavaPeer)
 		{
 			javaName = null;
 			generatesJavaPeer = true;
@@ -165,7 +151,11 @@ namespace MonoDroid.Tuner {
 						generatesJavaPeer = true;
 						break;
 					default:
-						continue;
+						if (!attribute.AttributeType.Implements ("Java.Interop.IJniNameProviderAttribute", cache))
+							continue;
+						javaName = GetNamedArgument (attribute, "Name") as string ?? GetFirstStringArgument (attribute);
+						generatesJavaPeer = true;
+						break;
 				}
 
 				if (!string.IsNullOrEmpty (javaName))

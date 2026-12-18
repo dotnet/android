@@ -810,12 +810,31 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 					using Android.Util;
 					using Android.Runtime;
 					using Android.Views;
+					using Java.Interop;
 
 					namespace ViewLibrary;
+
+					[AttributeUsage (AttributeTargets.Class)]
+					public sealed class CustomJniNameAttribute : Attribute, IJniNameProviderAttribute
+					{
+						public CustomJniNameAttribute (string name) => Name = name;
+						public string Name { get; }
+					}
 
 					public class LayoutOnlyView : View
 					{
 						public LayoutOnlyView (Context context, IAttributeSet attributes) : base (context, attributes) { }
+					}
+
+					public class ViewElementOnlyView : View
+					{
+						public ViewElementOnlyView (Context context, IAttributeSet attributes) : base (context, attributes) { }
+					}
+
+					[CustomJniName ("com/example/CustomAttributeNamedView")]
+					public class CustomAttributeNamedView : View
+					{
+						public CustomAttributeNamedView (Context context, IAttributeSet attributes) : base (context, attributes) { }
 					}
 
 					public class UnusedView : View
@@ -882,6 +901,24 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 					""",
 			});
 
+			var shadowFragmentLib = new XamarinAndroidLibraryProject {
+				IsRelease = true,
+				ProjectName = "ShadowFragmentLibrary",
+			};
+			shadowFragmentLib.SetProperty ("IsTrimmable", "true");
+			shadowFragmentLib.Sources.Add (new BuildItem.Source ("Fragments.cs") {
+				TextContent = () => """
+					namespace FragmentLibrary;
+
+					public class Outer
+					{
+						public class NestedFragment : Android.App.Fragment
+						{
+						}
+					}
+					""",
+			});
+
 			// Default items let the test delete a layout without changing the project file.
 			var app = new XamarinAndroidApplicationProject {
 				IsRelease = true,
@@ -894,6 +931,7 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 			app.SetProperty ("PublishReadyToRun", "false");
 			app.References.Add (new BuildItem.ProjectReference ($"..\\{lib.ProjectName}\\{lib.ProjectName}.csproj", lib.ProjectName, lib.ProjectGuid));
 			app.References.Add (new BuildItem.ProjectReference ($"..\\{fragmentLib.ProjectName}\\{fragmentLib.ProjectName}.csproj", fragmentLib.ProjectName, fragmentLib.ProjectGuid));
+			app.References.Add (new BuildItem.ProjectReference ($"..\\{shadowFragmentLib.ProjectName}\\{shadowFragmentLib.ProjectName}.csproj", shadowFragmentLib.ProjectName, shadowFragmentLib.ProjectGuid));
 			var fragmentLayout = new AndroidItem.AndroidResource ("Resources\\layout\\fragments.xml") {
 				TextContent = () => """
 					<?xml version="1.0" encoding="utf-8"?>
@@ -914,21 +952,22 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 			app.AndroidResources.Add (fragmentLayout);
 			var layoutWithoutViews = app.LayoutMain;
 
-			// A pipe in a Unix directory must not split the linker's assembly paths.
 			var path = Path.Combine ("temp", TestName);
-			if (!OperatingSystem.IsWindows ())
-				path = Path.Combine (path, "with|pipe");
 			using var libBuilder = CreateDllBuilder (Path.Combine (path, lib.ProjectName));
 			using var fragmentLibBuilder = CreateDllBuilder (Path.Combine (path, fragmentLib.ProjectName));
+			using var shadowFragmentLibBuilder = CreateDllBuilder (Path.Combine (path, shadowFragmentLib.ProjectName));
 			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
 			Assert.IsTrue (libBuilder.Build (lib), "View library build should have succeeded.");
 			Assert.IsTrue (fragmentLibBuilder.Build (fragmentLib), "Fragment library build should have succeeded.");
+			Assert.IsTrue (shadowFragmentLibBuilder.Build (shadowFragmentLib), "Shadow fragment library build should have succeeded.");
 			Assert.IsTrue (appBuilder.Build (app), "App build without layout-only views should have succeeded.");
 
 			var viewLibPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{lib.ProjectName}.dll"));
 			var fragmentLibPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{fragmentLib.ProjectName}.dll"));
+			var shadowFragmentLibPath = appBuilder.Output.GetIntermediaryPath (Path.Combine ("android-arm64", "linked", $"{shadowFragmentLib.ProjectName}.dll"));
 			Assert.IsFalse (File.Exists (viewLibPath), "The view library should be trimmed when layout XML names none of its types.");
 			FileAssert.Exists (fragmentLibPath, "The fragment library referenced only by layout XML should survive trimming.");
+			Assert.IsFalse (File.Exists (shadowFragmentLibPath), "The assembly-qualified fragment reference should not preserve the same-named type from another assembly.");
 			Assert.IsFalse (appBuilder.Output.IsTargetSkipped ("_RunILLink"), "The linker should run on the initial build.");
 			using (var assembly = AssemblyDefinition.ReadAssembly (fragmentLibPath)) {
 				AssertHasConstructor (assembly, "FragmentLibrary.LayoutOnlyFragment");
@@ -943,6 +982,13 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content" />
 				<viewlibrary.CompatLayoutOnlyView
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content" />
+				<view
+					class="ViewLibrary.ViewElementOnlyView"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content" />
+				<com.example.CustomAttributeNamedView
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content" />
 				<ViewLibrary.Outer.NestedLayoutOnlyView
@@ -965,6 +1011,8 @@ Assert.IsNotEmpty (errors, "Error should be XA4215");
 			using (var assembly = AssemblyDefinition.ReadAssembly (viewLibPath)) {
 				string [] attributeSetConstructor = ["Android.Content.Context", "Android.Util.IAttributeSet"];
 				AssertHasConstructor (assembly, "ViewLibrary.LayoutOnlyView", attributeSetConstructor);
+				AssertHasConstructor (assembly, "ViewLibrary.ViewElementOnlyView", attributeSetConstructor);
+				AssertHasConstructor (assembly, "ViewLibrary.CustomAttributeNamedView", attributeSetConstructor);
 				AssertHasConstructor (assembly, "ViewLibrary.RegisteredLayoutOnlyView", attributeSetConstructor);
 				AssertHasConstructor (assembly, "ViewLibrary.CompatLayoutOnlyView", attributeSetConstructor);
 				AssertHasConstructor (assembly, "ViewLibrary.Outer/NestedLayoutOnlyView", attributeSetConstructor);

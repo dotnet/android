@@ -179,15 +179,16 @@ namespace Monodroid {
 				return;
 
 			if (attr.Name == "class" || attr.Name == android + "name") {
-				var n = attr.Value;
-				if (n == null)
-					return;
-				if (n.Contains (',')) {
+				var name = attr.Value;
+				if (name.Contains (',')) {
 					// attr.Value could be an assembly-qualified name that isn't in acw-map.txt;
 					// see e5b1c92c, https://github.com/dotnet/android/issues/1296#issuecomment-365091948
-					n = attr.Value.Substring (0, attr.Value.IndexOf (','));
+					var separator = name.IndexOf (',');
+					var typeName = name.Substring (0, separator).Trim ();
+					var assemblyName = name.Substring (separator + 1).Split (',') [0].Trim ();
+					name = $"{typeName}, {assemblyName}";
 				}
-				registerCustomView?.Invoke (n);
+				registerCustomView?.Invoke (name);
 			}
 		}
 
@@ -210,7 +211,8 @@ namespace Monodroid {
 			 * try to convert those like for TryFixCustomView
 			 */
 			if (attr.Name != (res_auto + "layout_behavior")                              // For custom CoordinatorLayout behavior
-			    && (attr.Parent.Name != "transition" || attr.Name.LocalName != "class")) // For custom transitions
+			    && (attr.Parent.Name != "transition" || attr.Name.LocalName != "class")   // For custom transitions
+			    && (attr.Parent.Name != "view" || attr.Name != "class"))                  // For the class attribute of a <view> element
 				return;
 
 			registerCustomView?.Invoke (attr.Value);

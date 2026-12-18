@@ -42,7 +42,10 @@ namespace Xamarin.Android.Tasks {
 				var value = kvp.Value;
 				if (key == value)
 					continue;
-				if (customViewMap.TryGetValue (key, out HashSet<string> resourceFiles)) {
+				var resourceFiles = customViewMap
+					.Where (entry => GetManagedTypeName (entry.Key) == key)
+					.SelectMany (entry => entry.Value);
+				if (resourceFiles.Any ()) {
 					foreach (var file in resourceFiles) {
 						if (processed.Contains (file))
 							continue;
@@ -108,13 +111,20 @@ namespace Xamarin.Android.Tasks {
 		static readonly XNamespace res_auto = "http://schemas.android.com/apk/res-auto";
 		static readonly XNamespace android = "http://schemas.android.com/apk/res/android";
 
+		static string GetManagedTypeName (string name)
+		{
+			var separator = name.IndexOf (',');
+			return separator < 0 ? name : name.Substring (0, separator).Trim ();
+		}
+
 		bool TryFixCustomClassAttribute (XAttribute attr, Dictionary<string, string> acwMap)
 		{
 			/* Some attributes reference a Java class name.
 			 * try to convert those like for TryFixCustomView
 			 */
 			if (attr.Name != (res_auto + "layout_behavior") &&                            // For custom CoordinatorLayout behavior
-			    		(attr.Parent.Name != "transition" || attr.Name.LocalName != "class")) // For custom transitions
+					(attr.Parent.Name != "transition" || attr.Name.LocalName != "class") && // For custom transitions
+					(attr.Parent.Name != "view" || attr.Name != "class")) // For the class attribute of a <view> element
 				return false;
 
 			if (!acwMap.TryGetValue (attr.Value, out string mappedValue))
