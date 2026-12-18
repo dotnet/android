@@ -42,7 +42,10 @@ namespace generator.SourceWriters
 		static bool Implements (GenBase type, string javaType, CodeGenerationOptions opt)
 		{
 			for (GenBase current = type; current != null; current = current.GetBaseGen (opt))
-				if (current.JavaName == javaType || current.GetEmittedBaseInterfaces (opt).Any (i => i.JavaName == javaType))
+				if (current.JavaName == javaType ||
+						(current is InterfaceGen iface
+							? iface.GetPublicAncestorInterfaces (opt).Any (i => i.JavaName == javaType)
+							: current.GetEmittedBaseInterfaces (opt).Any (i => i.JavaName == javaType)))
 					return true;
 			return false;
 		}

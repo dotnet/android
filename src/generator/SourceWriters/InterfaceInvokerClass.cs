@@ -61,63 +61,30 @@ namespace generator.SourceWriters
 			AddMethodInvokers (iface, iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod), members, skipInvokers, opt);
 			AddCharSequenceEnumerators (iface);
 
-			var genericInterfacesBehindHiddenTypes = GetGenericInterfacesBehindHiddenTypes (iface);
 			foreach (var i in iface.GetAllDerivedInterfaces ()) {
-				if (genericInterfacesBehindHiddenTypes.Contains (i.FullName))
+				if (i.RawVisibility != "public" || !IsManagedBaseInterface (iface, i, opt))
 					continue;
 
 				AddPropertyInvokers (iface, i, i.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod), members, propertyInvokers, explicitPropertyInvokers, setterCallbackSignatures, opt);
 				var inheritedMethods = i.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !(i.FullName.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && m.Name.EndsWith ("Formatted", StringComparison.Ordinal))).ToList ();
 				AddMethodInvokers (iface, inheritedMethods.Where (m => !iface.IsCovariantMethod (m)), members, skipInvokers, opt);
-				if (i.RawVisibility == "public") {
-					foreach (var method in inheritedMethods.Where (iface.IsCovariantMethod)) {
-						if (skipInvokers.Contains (method.GetSkipInvokerSignature ()))
-							continue;
+				foreach (var method in inheritedMethods.Where (iface.IsCovariantMethod)) {
+					if (skipInvokers.Contains (method.GetSkipInvokerSignature ()))
+						continue;
 
-						var implementation = iface.Methods.FirstOrDefault (m => m.Name == method.Name && ParameterList.Equals (m.Parameters, method.Parameters));
-						if (implementation is null || opt.GetTypeReferenceName (implementation.RetVal) == opt.GetTypeReferenceName (method.RetVal))
-							continue;
+					var implementation = iface.Methods.FirstOrDefault (m => m.Name == method.Name && ParameterList.Equals (m.Parameters, method.Parameters));
+					if (implementation is null || opt.GetTypeReferenceName (implementation.RetVal) == opt.GetTypeReferenceName (method.RetVal))
+						continue;
 
-						Methods.Add (new InterfaceInvokerMethod (iface, method, opt, opt.GetOutputName (i.FullName)));
-					}
+					Methods.Add (new InterfaceInvokerMethod (iface, method, opt, opt.GetOutputName (i.FullName)));
 				}
 
 				AddCharSequenceEnumerators (i);
 			}
 		}
 
-		static HashSet<string> GetGenericInterfacesBehindHiddenTypes (InterfaceGen iface)
-		{
-			var hiddenPaths = new HashSet<string> (StringComparer.Ordinal);
-			var visiblePaths = new HashSet<string> (StringComparer.Ordinal);
-			var visited = new HashSet<(string Name, bool HiddenPath)> ();
-			var queue = new Queue<(InterfaceGen Interface, bool HiddenPath)> ();
-			queue.Enqueue ((iface, false));
-
-			while (queue.Count > 0) {
-				var (current, hiddenPath) = queue.Dequeue ();
-				foreach (var symbol in current.Interfaces) {
-					var parent = (symbol is GenericSymbol generic ? generic.Gen : symbol) as InterfaceGen;
-					if (parent is null)
-						continue;
-
-					var parentHiddenPath = hiddenPath || current.RawVisibility != "public";
-					if (!visited.Add ((parent.FullName, parentHiddenPath)))
-						continue;
-					if (parent.IsGeneric && (parent is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments)) {
-						if (parentHiddenPath)
-							hiddenPaths.Add (parent.FullName);
-						else
-							visiblePaths.Add (parent.FullName);
-					}
-
-					queue.Enqueue ((parent, parentHiddenPath));
-				}
-			}
-
-			hiddenPaths.ExceptWith (visiblePaths);
-			return hiddenPaths;
-		}
+		static bool IsManagedBaseInterface (InterfaceGen iface, InterfaceGen candidate, CodeGenerationOptions opt) =>
+			iface.GetPublicAncestorInterfaces (opt).Any (i => i.FullName == candidate.FullName);
 
 		void AddCharSequenceEnumerators (InterfaceGen iface)
 		{
@@ -145,8 +112,14 @@ namespace generator.SourceWriters
 				if (!propertyInvokers.TryGetValue (prop.Name, out var existing))
 					continue;
 
-				if (opt.GetTypeReferenceName (existing.Property) != opt.GetTypeReferenceName (prop)) {
-					if (propertyIface.RawVisibility == "public") {
+				var hasDifferentGetter = existing.Property.Getter.JavaName != prop.Getter.JavaName ||
+					existing.Property.Getter.JniSignature != prop.Getter.JniSignature;
+				var hasDifferentSetter = existing.Property.Setter != null && prop.Setter != null &&
+					(existing.Property.Setter.JavaName != prop.Setter.JavaName ||
+					existing.Property.Setter.JniSignature != prop.Setter.JniSignature);
+				if (opt.GetTypeReferenceName (existing.Property) != opt.GetTypeReferenceName (prop) ||
+						hasDifferentGetter || hasDifferentSetter) {
+					if (propertyIface.RawVisibility == "public" && IsManagedBaseInterface (iface, propertyIface, opt)) {
 						var explicitName = $"{opt.GetOutputName (propertyIface.FullName)}.{prop.AdjustedName}";
 						if (explicitPropertyInvokers.Add (explicitName))
 							Properties.Add (CreateProperty (prop, opt.GetOutputName (propertyIface.FullName)));

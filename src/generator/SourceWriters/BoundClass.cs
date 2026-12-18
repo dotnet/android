@@ -114,7 +114,7 @@ namespace generator.SourceWriters
 			AddExplicitGenericInterfaceMembers (klass, opt);
 			KotlinDefaultArguments.AddMethods (this, klass, opt, context);
 			DeconstructMethod.Add (this, klass, opt);
-			AddCharSequenceEnumerator (klass);
+			AddCharSequenceEnumerator (klass, opt);
 			KotlinCompanionMembers.AddMembers (this, klass, opt, context);
 			KotlinOperators.Add (this, klass, opt);
 
@@ -206,26 +206,9 @@ namespace generator.SourceWriters
 			KotlinDefaultArguments.AddConstructors (this, klass, opt, context);
 		}
 
-		void AddCharSequenceEnumerator (ClassGen klass)
+		void AddCharSequenceEnumerator (ClassGen klass, CodeGenerationOptions opt)
 		{
-			var visited = new HashSet<string> (StringComparer.Ordinal);
-
-			bool ImplementsCharSequence (ISymbol symbol)
-			{
-				if (symbol.FullName == "Java.Lang.ICharSequence")
-					return true;
-
-				var gen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as GenBase;
-				if (gen is null || !visited.Add (gen.FullName))
-					return false;
-
-				return gen.Interfaces.Any (ImplementsCharSequence);
-			}
-
-			if (klass.Interfaces.Any (symbol => {
-					var gen = (symbol is GenericSymbol generic ? generic.Gen : symbol) as GenBase;
-					return (gen is null || gen.RawVisibility == "public") && ImplementsCharSequence (symbol);
-				})) {
+			if (GetExposedInterfaces (klass, opt).Any (iface => iface.FullName == "Java.Lang.ICharSequence")) {
 				Methods.Add (new CharSequenceEnumeratorMethod ());
 				var genericEnum = new CharSequenceGenericEnumeratorMethod {
 					IsShadow = klass.RequiresNewForMethod ("GetEnumerator", [], opt),
@@ -440,7 +423,7 @@ namespace generator.SourceWriters
 		void AddCovariantInterfaceProperties (ClassGen klass, CodeGenerationOptions opt)
 		{
 			var added = new HashSet<string> (StringComparer.Ordinal);
-			foreach (var iface in GetExposedInterfaces (klass, opt).Where (i => !i.IsGeneric)) {
+			foreach (var iface in GetExposedInterfaces (klass, opt)) {
 				foreach (var property in iface.Properties.Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod && !p.IsGeneric)) {
 					Property implementation = null;
 					Method implementationGetter = null;
@@ -488,19 +471,24 @@ namespace generator.SourceWriters
 				if (iface is null || iface.RawVisibility != "public" || iface.IsConstSugar (opt))
 					continue;
 
-				foreach (var candidate in new [] { iface }.Concat (iface.GetAllDerivedInterfaces ())) {
-					if (candidate.RawVisibility == "public" && !candidate.IsConstSugar (opt) && added.Add (candidate.FullName))
+				foreach (var candidate in new [] { iface }.Concat (GetManagedBaseInterfaces (iface, opt))) {
+					if (candidate.RawVisibility == "public" && !candidate.IsConstSugar (opt) &&
+							(!candidate.IsGeneric || candidate is IRequireGenericMarshal marshal && !marshal.MayHaveManagedGenericArguments) &&
+							added.Add (candidate.FullName))
 						yield return candidate;
 				}
 			}
 		}
+
+		static IEnumerable<InterfaceGen> GetManagedBaseInterfaces (InterfaceGen iface, CodeGenerationOptions opt)
+			=> iface.GetPublicAncestorInterfaces (opt);
 
 		void AddCovariantInterfaceMethods (ClassGen klass, CodeGenerationOptions opt)
 		{
 			if (klass.IsAbstract)
 				return;
 
-			foreach (var iface in GetExposedInterfaces (klass, opt).Where (i => !i.IsGeneric)) {
+			foreach (var iface in GetExposedInterfaces (klass, opt)) {
 				foreach (var method in iface.Methods.Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod && !m.IsGeneric && !m.RetVal.IsGeneric)) {
 					var implementation = FindCovariantMethodImplementation (klass, method, opt);
 					if (implementation == null || implementation.RetVal.FullName == method.RetVal.FullName ||
@@ -534,7 +522,8 @@ namespace generator.SourceWriters
 
 		static bool IsJavaCovariantReturn (Method method, Method baseMethod, CodeGenerationOptions opt)
 		{
-			return IsJavaAssignable (method.RetVal.Symbol, baseMethod.RetVal.Symbol, opt);
+			return method.RetVal.JavaName != baseMethod.RetVal.JavaName &&
+				IsJavaAssignable (method.RetVal.Symbol, baseMethod.RetVal.Symbol, opt);
 		}
 
 		static bool IsJavaAssignable (ISymbol source, ISymbol target, CodeGenerationOptions opt)

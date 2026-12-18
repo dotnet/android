@@ -271,21 +271,29 @@ namespace MonoDroid.Generation
 			base.ResetValidation ();
 		}
 
-		// BoundInterface promotes public ancestors of non-public base interfaces.
-		internal new IEnumerable<InterfaceGen> GetEmittedBaseInterfaces (CodeGenerationOptions opt)
+		// Java interfaces can inherit public interfaces through non-public intermediates.
+		internal IEnumerable<InterfaceGen> GetPublicAncestorInterfaces (CodeGenerationOptions opt)
 		{
-			var visited = new HashSet<string> (StringComparer.Ordinal);
-			var queue = new Queue<InterfaceGen> ();
-			queue.Enqueue (this);
+			var visited = new HashSet<(string Name, bool HiddenPath)> ();
+			var yielded = new HashSet<string> (StringComparer.Ordinal);
+			var queue = new Queue<(InterfaceGen Interface, bool HiddenPath)> ();
+			queue.Enqueue ((this, false));
 			while (queue.Count > 0) {
-				var cur = queue.Dequeue ();
+				var (cur, hiddenPath) = queue.Dequeue ();
 				foreach (var isym in cur.Interfaces) {
 					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
-					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || !visited.Add (igen.FullName))
+					if (igen is null || (opt != null && igen.IsConstSugar (opt)) ||
+							(hiddenPath && igen.IsGeneric && (igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments)) ||
+							!visited.Add ((igen.FullName, hiddenPath)))
 						continue;
-					if (igen.RawVisibility == "public")
-						yield return igen;
-					queue.Enqueue (igen);
+
+					if (igen.RawVisibility == "public") {
+						if (yielded.Add (igen.FullName))
+							yield return igen;
+						queue.Enqueue ((igen, false));
+					} else {
+						queue.Enqueue ((igen, true));
+					}
 				}
 			}
 		}
@@ -295,7 +303,7 @@ namespace MonoDroid.Generation
 			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes))
 				return true;
 
-			foreach (var baseIface in GetEmittedBaseInterfaces (opt)) {
+			foreach (var baseIface in GetPublicAncestorInterfaces (opt)) {
 				if (baseIface.HasEmittedMember (memberName, paramTypes, opt, includePrivate: false))
 					return true;
 			}

@@ -13,6 +13,7 @@ namespace generator.SourceWriters
 	internal sealed class KotlinSuspendInterfaceClass : ClassWriter
 	{
 		readonly bool suppress_obsolete_warning;
+		List<string>? disabled_warnings;
 
 		static readonly HashSet<string> java_keywords = new (StringComparer.Ordinal) {
 			"_",
@@ -33,9 +34,9 @@ namespace generator.SourceWriters
 			"while",
 		};
 
-		// BoundInterface exposes public ancestors of non-public Java interfaces as C# base interfaces.
+		// Include public Java ancestors even when a non-public interface sits between them.
 		static IEnumerable<InterfaceGen> Interfaces (InterfaceGen iface, CodeGenerationOptions opt) =>
-			new [] { iface }.Concat (iface.GetEmittedBaseInterfaces (opt))
+			new [] { iface }.Concat (iface.GetPublicAncestorInterfaces (opt))
 				.OrderByDescending (i => i.GetAllDerivedInterfaces ().Count ());
 
 		static bool IsValidJavaMethodName (string name) =>
@@ -45,6 +46,12 @@ namespace generator.SourceWriters
 
 		static string Signature (Method method, CodeGenerationOptions opt) =>
 			method.AdjustedName + "(" + string.Join (",", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false)) + ")";
+
+		static string JavaMethodSignature (Method method)
+		{
+			var end = method.JniSignature.IndexOf (')');
+			return method.JavaName + method.JniSignature.Substring (0, end + 1);
+		}
 
 		// The callback copies array arguments back to Java when the method returns, before the Task runs.
 		static bool CanAdaptDeclaration (Method method, InterfaceGen owner, CodeGenerationOptions opt) =>
@@ -90,15 +97,42 @@ namespace generator.SourceWriters
 				c.Companion.Methods.Any (m => ClassGen.IsKotlinCompanionForwardable (m) && (m.AdjustedName == name || m.Name == name)));
 		}
 
-		static bool HasGeneratedSiblingTypeNameCollision (InterfaceGen iface, string name, CodeGenerationOptions opt)
+		static GenBase? GetGeneratedContainingType (GenBase type)
 		{
-			var javaName = string.IsNullOrEmpty (iface.PackageName) ? "I" + name : iface.PackageName + ".I" + name;
-			if (opt.SymbolTable.Lookup (javaName) is not InterfaceGen sibling || sibling.FullName == iface.FullName ||
-					sibling.NoAlternatives || !(sibling.Fields.Any () || sibling.Methods.Any (m => m.IsStatic)))
-				return false;
+			var container = type;
+			while (container.DeclaringType is InterfaceGen && container.Unnest)
+				container = container.DeclaringType;
+			return container.DeclaringType;
+		}
 
-			var alternativeName = sibling.HasManagedName ? sibling.Name.Substring (1) + "Consts" : sibling.Name.Substring (1);
-			return alternativeName == name;
+		static IEnumerable<GenBase> GetNestedTypes (GenBase type)
+		{
+			foreach (var nested in type.NestedTypes) {
+				yield return nested;
+				foreach (var descendant in GetNestedTypes (nested))
+					yield return descendant;
+			}
+		}
+
+		static string GetAlternativeTypeName (InterfaceGen iface) =>
+			iface.HasManagedName ? iface.Name.Substring (1) + "Consts" : iface.Name.Substring (1);
+
+		static bool HasGeneratedSiblingTypeNameCollision (InterfaceGen iface, string name, GenBase? containingType, GenBase scopeRoot, CodeGenerationOptions opt)
+		{
+			bool HasAlternativeName (InterfaceGen sibling) =>
+				sibling.FullName != iface.FullName &&
+				sibling.PackageName == iface.PackageName &&
+				!sibling.NoAlternatives &&
+				(sibling.Fields.Any () || sibling.Methods.Any (m => m.IsStatic)) &&
+				GetAlternativeTypeName (sibling) == name &&
+				GetGeneratedContainingType (sibling)?.FullName == containingType?.FullName;
+
+			var javaName = string.IsNullOrEmpty (iface.PackageName) ? "I" + name : iface.PackageName + ".I" + name;
+			if (opt.SymbolTable.Lookup (javaName) is InterfaceGen packageSibling && HasAlternativeName (packageSibling))
+				return true;
+
+			var root = containingType ?? scopeRoot;
+			return GetNestedTypes (root).OfType<InterfaceGen> ().Any (HasAlternativeName);
 		}
 
 		public static bool ShouldGenerate (InterfaceGen iface, CodeGenerationOptions opt)
@@ -106,12 +140,14 @@ namespace generator.SourceWriters
 			if (iface.IsGeneric || iface.IsSealed || opt.SymbolTable.Lookup (iface.FullName + "Async") != null)
 				return false;
 			var asyncName = iface.Name + "Async";
-			if (HasGeneratedSiblingTypeNameCollision (iface, asyncName, opt))
-				return false;
 			GenBase container = iface;
-			while (container.DeclaringType is InterfaceGen parentIface && container.Unnest)
-				container = parentIface;
+			while (container.DeclaringType is InterfaceGen && container.Unnest)
+				container = container.DeclaringType;
 			var containingType = container.DeclaringType;
+			if (container != iface && container.Name == asyncName)
+				return false;
+			if (HasGeneratedSiblingTypeNameCollision (iface, asyncName, containingType, container, opt))
+				return false;
 			if (containingType != null && HasContainingTypeNameCollision (containingType, asyncName, opt))
 				return false;
 			// The class's Java peer is in another package, so it can only implement a public interface.
@@ -133,11 +169,13 @@ namespace generator.SourceWriters
 				return false;
 			var methods = interfaces.SelectMany (i => i.Methods).Where (m => !m.IsStatic && !m.IsInterfaceDefaultMethod).ToList ();
 			var properties = interfaces.SelectMany (i => i.Properties).Where (p => !p.Getter.IsStatic && !p.Getter.IsInterfaceDefaultMethod).ToList ();
+			var javaMethods = methods.Concat (properties.SelectMany (p => p.Setter == null ? new [] { p.Getter } : new [] { p.Getter, p.Setter }));
 			var methodSignatures = methods.ToLookup (m => Signature (m, opt));
 			// Leave unusual interface conflicts to the existing interface API rather than adding an invalid class.
 			if (methods.Any (m => !string.IsNullOrEmpty (m.ExplicitInterface) || m.AdjustedName == iface.Name + "Async") ||
 					properties.Any (p => !string.IsNullOrEmpty (p.ExplicitInterface) || p.AdjustedName == iface.Name + "Async" || methods.Any (m => m.AdjustedName == p.AdjustedName)) ||
 					properties.GroupBy (p => p.AdjustedName).Any (g => g.Select (p => p.Type).Distinct ().Count () > 1) ||
+					javaMethods.GroupBy (JavaMethodSignature).Any (g => g.Select (m => m.JniSignature).Distinct (StringComparer.Ordinal).Count () > 1) ||
 					methodSignatures.Any (g => g.Select (m => (m.RetVal.FullName, m.KotlinSuspendReturnType)).Distinct ().Count () > 1))
 				return false;
 			if (opt.SupportDefaultInterfaceMethods) {
@@ -161,7 +199,13 @@ namespace generator.SourceWriters
 			IsAbstract = true;
 			IsPartial = true;
 			Inherits = "global::Java.Lang.Object";
+			var emittedInterfaces = new HashSet<string> (iface.GetEmittedBaseInterfaces (opt).Select (i => i.FullName), StringComparer.Ordinal) {
+				iface.FullName,
+			};
 			Implements.Add (opt.GetOutputName (iface.FullName));
+			foreach (var inheritedInterface in iface.GetPublicAncestorInterfaces (opt))
+				if (emittedInterfaces.Add (inheritedInterface.FullName))
+					Implements.Add (opt.GetOutputName (inheritedInterface.FullName));
 			SourceWriterExtensions.AddObsolete (Attributes, iface.DeprecatedComment, opt, iface.IsDeprecated, deprecatedSince: iface.DeprecatedSince);
 			SourceWriterExtensions.AddExperimental (Attributes, iface);
 			suppress_obsolete_warning = Interfaces (iface, opt).Any (i => SourceWriterExtensions.IsTypeObsolete (i, opt) ||
@@ -213,6 +257,9 @@ namespace generator.SourceWriters
 					} else {
 						declaration.IsOverride = GenBase.CanOverrideJavaObjectMethod (declaration.Name, method, opt);
 						declaration.IsShadow = !declaration.IsOverride && GenBase.RequiresNewForJavaObjectMethod (declaration.Name, method, opt);
+						if (declaration.IsOverride && declaration.Attributes.OfType<ObsoleteAttr> ().Any () &&
+								!SourceWriterExtensions.WillBaseMethodEmitObsolete (iface, method, opt))
+							SourceWriterExtensions.AddDisabledWarning (ref disabled_warnings, "0809");
 						var baseMethod = GenBase.FindOverriddenJavaObjectMethod (declaration.Name, method, opt);
 						if (declaration.IsOverride && opt.SupportNullableReferenceTypes && baseMethod != null && baseMethod.RetVal.NotNull && !method.RetVal.NotNull)
 							declaration.ReturnType = new TypeReferenceWriter (opt.GetOutputName (method.RetVal.FullName));
@@ -262,7 +309,8 @@ namespace generator.SourceWriters
 
 		public override void Write (CodeWriter writer)
 		{
-			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () => base.Write (writer));
+			SourceWriterExtensions.WriteWithWarningsDisabled (writer, suppress_obsolete_warning, "0618", () =>
+				SourceWriterExtensions.WriteWithWarningsDisabled (writer, disabled_warnings, () => base.Write (writer)));
 		}
 	}
 }

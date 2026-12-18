@@ -188,7 +188,8 @@ namespace generator.SourceWriters
 				if (igen is null || igen.IsConstSugar (opt))
 					return;
 
-				if (inheritedThroughHiddenInterface && igen.IsGeneric && (igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
+				if (inheritedThroughHiddenInterface && igen.IsGeneric &&
+						(igen is not IRequireGenericMarshal marshal || marshal.MayHaveManagedGenericArguments))
 					return;
 
 				var typeName = GetManagedTypeName (symbol, mappings);
