@@ -14,10 +14,39 @@ that Java binding dependencies are satisfied.
   <UsingTask TaskName="Microsoft.Android.Tasks.JavaDependencyVerification" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" TaskFactory="TaskHostFactory" Condition=" '$(MSBuildRuntimeType)' == 'Full' " />
   <UsingTask TaskName="Microsoft.Android.Tasks.JavaDependencyVerification" AssemblyFile="$(_MicrosoftAndroidBuildTasksAssembly)" Runtime="NET" Condition=" '$(MSBuildRuntimeType)' == 'Core' " />
 
+  <Target Name="_AndroidGetJavaArtifacts"
+      Returns="@(_AndroidJavaArtifact);@(_AndroidMavenJavaArtifact)">
+    <!-- Read Maven coordinates without restoring or building the referenced project. -->
+    <ItemGroup>
+      <_AndroidJavaArtifact Include="@(AndroidLibrary)"
+          Condition=" '%(AndroidLibrary.JavaArtifact)' != '' And ('%(AndroidLibrary.Pack)' != 'false' Or '%(AndroidLibrary.Extension)' != '.jar') " />
+      <_AndroidMavenJavaArtifact Include="@(AndroidMavenLibrary)"
+          Condition=" '%(AndroidMavenLibrary.Version)' != '' And '%(AndroidMavenLibrary.Pack)' != 'false' "
+          JavaArtifact="%(AndroidMavenLibrary.Identity):%(AndroidMavenLibrary.Version)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidResolveJavaProjectReferences"
+      Condition=" '@(ProjectReference->WithoutMetadataValue('ReferenceOutputAssembly', 'false')->WithMetadataValue('JavaArtifact', '')->Count())' != '0' And '@(AndroidLibrary->HasMetadata('Manifest')->Count())' != '0' "
+      DependsOnTargets="PrepareProjectReferences">
+    <ItemGroup>
+      <_AndroidJavaProjectReference Include="@(_MSBuildProjectReferenceExistent)"
+          Condition=" '%(_MSBuildProjectReferenceExistent.JavaArtifact)' == '' And '%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false' " />
+    </ItemGroup>
+    <MSBuild Projects="@(_AndroidJavaProjectReference)"
+        Targets="_AndroidGetJavaArtifacts"
+        BuildInParallel="$(BuildInParallel)"
+        Properties="%(_AndroidJavaProjectReference.SetConfiguration);%(_AndroidJavaProjectReference.SetPlatform);%(_AndroidJavaProjectReference.SetTargetFramework)"
+        RemoveProperties="%(_AndroidJavaProjectReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+        SkipNonexistentTargets="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_AndroidProjectReferenceJavaArtifact" />
+    </MSBuild>
+  </Target>
+
   <Target Name="_VerifyJavaDependencies"
       Condition=" '@(AndroidLibrary->Count())' != '0' "
       BeforeTargets="_CategorizeAndroidLibraries"
-      DependsOnTargets="_MavenRestore">
+      DependsOnTargets="_MavenRestore;_AndroidResolveJavaProjectReferences">
 
     <!-- Find the microsoft-package.json file for NuGet package hints. -->
     <GetMicrosoftNuGetPackagesMap MavenCacheDirectory="$(MavenCacheDirectory)">
@@ -31,6 +60,7 @@ that Java binding dependencies are satisfied.
         AdditionalManifests="@(AndroidAdditionalJavaManifest)"
         PackageReferences="@(PackageReference)"
         ProjectReferences="@(ProjectReference)"
+        ProjectReferenceArtifacts="@(_AndroidProjectReferenceJavaArtifact)"
         IgnoredDependencies="@(AndroidIgnoredJavaDependency)"
         MicrosoftPackagesFile="$(_ResolvedPackageMap)"
         ProjectAssetsLockFile="$(ProjectAssetsFile)"

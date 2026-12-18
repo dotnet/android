@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Xml;
@@ -17,7 +18,7 @@ namespace Xamarin.Android.Build.Tests;
 
 [TestClass]
 [DoNotParallelize]
-public class JavaDependencyVerificationTests
+public class JavaDependencyVerificationTests : BaseTest
 {
 	[TestMethod]
 	public void NoManifestsSpecified ()
@@ -302,6 +303,89 @@ public class JavaDependencyVerificationTests
 
 		Assert.IsTrue (result);
 		Assert.AreEqual (0, engine.Errors.Count);
+	}
+
+	[TestMethod]
+	[DataRow ("", ".jar", "", "", null, null)]
+	[DataRow ("""BuildReference="false" """, ".jar", "", "", null, null)]
+	[DataRow ("""JavaArtifact="example:helper:1.0,example:maven-helper:1.0" """, ".jar", "", "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("""ReferenceOutputAssembly="false" """, ".jar", "", "", "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".jar", """Pack="false" """, "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("", ".jar", "", """Pack="false" """, "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".aar", """Pack="false" """, "", null, null)]
+	public void VerifyJavaDependenciesFromProjectReference (string referenceMetadata, string libraryExtension, string libraryMetadata, string mavenMetadata, string? expectedError, string? expectedDependency)
+	{
+		var directory = Path.Combine (Root, "temp", TestName);
+		Directory.CreateDirectory (directory);
+		File.WriteAllText (Path.Combine (directory, "consumer.pom"), new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "helper", "[2.0]")
+			.WithDependency ("example", "maven-helper", "[1.0]").Build ());
+
+		var targets = Path.Combine (NativeAotBootstrapTestTools.FindRepositoryRoot (), "src", "Xamarin.Android.Build.Tasks",
+			"MSBuild", "Xamarin", "Android", "Xamarin.Android.Bindings.JavaDependencyVerification.targets");
+		var taskAssembly = typeof (JavaDependencyVerificationTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute> ()
+			.Single (attribute => attribute.Key == "AndroidTaskAssembly").Value;
+		var consumer = Path.Combine (directory, "Consumer.csproj");
+		var include_local_android_library = referenceMetadata.Contains ("JavaArtifact=", StringComparison.Ordinal) ? "false" : "true";
+		File.WriteAllText (consumer, $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFramework>net11.0</TargetFramework>
+			    <SkipResolvePackageAssets>true</SkipResolvePackageAssets>
+			  </PropertyGroup>
+			  <ItemGroup>
+			    <AndroidLibrary Include="consumer.jar" Manifest="consumer.pom" />
+			    <AndroidLibrary Include="helper.jar" JavaArtifact="example:helper:1.0" Condition="{include_local_android_library}" />
+			    <ProjectReference Include="Binding.csproj" {referenceMetadata} />
+			    <ProjectReference Include="Managed.csproj" />
+			  </ItemGroup>
+			  <Import Project="$(JavaDependencyVerificationTargets)" />
+			  <UsingTask TaskName="GetMicrosoftNuGetPackagesMap" TaskFactory="RoslynCodeTaskFactory"
+			      AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
+			    <ParameterGroup>
+			      <MavenCacheDirectory ParameterType="System.String" />
+			      <ResolvedPackageMap ParameterType="System.String" Output="true" />
+			    </ParameterGroup>
+			    <Task><Code Type="Fragment" Language="cs">ResolvedPackageMap = "";</Code></Task>
+			  </UsingTask>
+			  <Target Name="_MavenRestore" />
+			  <Target Name="_CategorizeAndroidLibraries" />
+			</Project>
+			""");
+		File.WriteAllText (Path.Combine (directory, "Binding.csproj"), $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+			  </PropertyGroup>
+			  <ItemGroup Condition=" '$(TargetFramework)' == 'net11.0' ">
+			    <AndroidLibrary Include="helper{libraryExtension}" JavaArtifact="example:helper:2.0" {libraryMetadata} />
+			    <AndroidMavenLibrary Include="example:maven-helper" Version="1.0" {mavenMetadata} />
+			  </ItemGroup>
+			  <Import Project="$(JavaDependencyVerificationTargets)" />
+			  <Target Name="FailIfBuilt" BeforeTargets="Build">
+			    <Error Text="Java dependency verification should not build the referenced project." />
+			  </Target>
+			</Project>
+			""");
+		File.WriteAllText (Path.Combine (directory, "Managed.csproj"), """
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFramework>net11.0</TargetFramework>
+			  </PropertyGroup>
+			</Project>
+			""");
+
+		var dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
+		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", consumer, "-t:_CategorizeAndroidLibraries", "-m:2", "-nr:false",
+			"-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
+			"-p:_MicrosoftAndroidBuildTasksAssembly=" + taskAssembly, "-p:JavaDependencyVerificationTargets=" + targets);
+		var output = result.Output + result.Error;
+		if (expectedError is null) {
+			Assert.AreEqual (0, result.ExitCode, output);
+		} else {
+			Assert.AreEqual (1, result.ExitCode, output);
+			Assert.Contains ($"error {expectedError}: Java dependency '{expectedDependency}' is not satisfied.", output);
+		}
 	}
 
 	[TestMethod]
