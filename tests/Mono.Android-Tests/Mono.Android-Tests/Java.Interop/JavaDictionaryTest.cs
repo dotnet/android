@@ -12,6 +12,42 @@ namespace Java.InteropTests
 	[TestCategory ("JavaDictionary")]
 	public class JavaDictionaryTest
 	{
+#nullable enable
+		[TestMethod]
+		[DataRow ("a", "value")]
+		[DataRow ("a", null)]
+		[DataRow (null, "value")]
+		[DataRow (null, null)]
+		public void IndexerReturnsStoredValue (string? key, string? value)
+		{
+			using var dictionary = new JavaDictionary<string?, string?> ();
+			dictionary.Add (key, value);
+
+			Assert.AreEqual (value, dictionary [key]);
+		}
+
+		[TestMethod]
+		[DataRow ("absent")]
+		[DataRow ((string?) null)]
+		public void IndexerThrowsForMissingKey (string? key)
+		{
+			using var dictionary = new JavaDictionary<string?, string?> ();
+			dictionary.Add ("present", null);
+
+			Assert.ThrowsExactly<KeyNotFoundException> (() => dictionary [key]);
+		}
+
+		[TestMethod]
+		public void IndexerSupportsValueTypeKeys ()
+		{
+			using var dictionary = new JavaDictionary<int, string> ();
+			dictionary.Add (42, "value");
+
+			Assert.AreEqual ("value", dictionary [42]);
+			Assert.ThrowsExactly<KeyNotFoundException> (() => dictionary [43]);
+		}
+#nullable restore
+
 		[TestMethod]
 		[DataRow ("a", "value", "other")]
 		[DataRow ("a", "value", null)]
