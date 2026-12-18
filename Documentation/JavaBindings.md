@@ -171,9 +171,9 @@ and `double?`. For `Optional<T>`, the element comes from the Java generic
 signature. For example, `Optional<String>` returns `string?`, and
 `Optional<MyType>` returns `MyType?`. A raw optional, an unbounded or
 lower-bounded wildcard, or an erased type parameter uses `Java.Lang.Object?`.
-Collections whose elements require a stream or XML reader adapter also fall
-back to `Java.Lang.Object?`. A direct `Optional<InputStream>` still returns
-`Stream?`.
+Arrays of interface types and collections whose elements require a stream or
+XML reader adapter also fall back to `Java.Lang.Object?`. A direct
+`Optional<InputStream>` still returns `Stream?`.
 Reference-type `?` annotations are emitted when nullable reference types are
 enabled.
 
@@ -183,8 +183,9 @@ require at least Android API 24 and keep any higher API-level requirement,
 removal, or deprecation of the original method. Public interfaces get
 extension methods for instance methods. If the element type is not publicly
 accessible, the wrapper returns `Java.Lang.Object?`. Properties are unchanged.
-An override uses the inherited wrapper, and no wrapper is added when its
-name conflicts with an existing member.
+An override uses the inherited wrapper. A wrapper is not added if it would
+hide an existing member or require an extension class whose name is already
+in use.
 
 For `name()` above, the generated method with nullable reference types enabled
 is:

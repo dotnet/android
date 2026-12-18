@@ -12,6 +12,24 @@ namespace Xamarin.Android.Build.Tests
 		[TestMethod]
 		public void JavaOptionalNullableMethods ()
 		{
+			var reference = new XamarinAndroidBindingProject {
+				ProjectName = "OptionalReference",
+				OtherBuildItems = {
+					new AndroidItem.AndroidJavaSource ("Outer.java") {
+						Encoding = Encoding.ASCII,
+						TextContent = () => """
+							package com.example;
+							public class Outer {
+								protected static class Hidden {
+									public static class Value { }
+								}
+								public static class Visible { }
+							}
+							""",
+						Metadata = { { "Bind", "True" } },
+					},
+				},
+			};
 			var project = new XamarinAndroidBindingProject {
 				OtherBuildItems = {
 					new AndroidItem.AndroidJavaSource ("Values.java") {
@@ -31,6 +49,8 @@ namespace Xamarin.Android.Build.Tests
 								public Optional<String> name() { return Optional.of("name"); }
 								public Optional<Values> peer() { return Optional.of(this); }
 								public Optional<Marker> marker() { return Optional.empty(); }
+								public Optional<Outer.Hidden.Value> hiddenValue() { return Optional.empty(); }
+								public Optional<Outer.Visible> visibleValue() { return Optional.empty(); }
 								public Optional<OldValue> oldValue() { return Optional.empty(); }
 								public Optional<Secret[]> secrets() { return Optional.empty(); }
 								public Optional<List<Secret>> secretList() { return Optional.empty(); }
@@ -67,12 +87,18 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			project.SetProperty ("WarningsAsErrors", "0618");
-			using var builder = CreateDllBuilder ();
+			project.AddReference (reference);
+			var path = Path.Combine ("temp", TestName);
+			using var referenceBuilder = CreateDllBuilder (Path.Combine (path, reference.ProjectName));
+			using var builder = CreateDllBuilder (Path.Combine (path, project.ProjectName));
+			Assert.IsTrue (referenceBuilder.Build (reference), "Reference binding should build.");
 			Assert.IsTrue (builder.Build (project), "Binding build should succeed.");
 			var code = File.ReadAllText (builder.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Com.Example.Values.cs")));
 			Assert.Contains ("string NameOrNull ()", code);
 			Assert.Contains ("global::Com.Example.Values PeerOrNull ()", code);
 			Assert.Contains ("global::Com.Example.Values.IMarker MarkerOrNull ()", code);
+			Assert.Contains ("global::Java.Lang.Object HiddenValueOrNull ()", code);
+			Assert.Contains ("global::Com.Example.Outer.Visible VisibleValueOrNull ()", code);
 			Assert.Contains ("global::Com.Example.Values.OldValue InvokeOldValueOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object SecretsOrNull ()", code);
 			Assert.Contains ("global::Java.Lang.Object SecretListOrNull ()", code);

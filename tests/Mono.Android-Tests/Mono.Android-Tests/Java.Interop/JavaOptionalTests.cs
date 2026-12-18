@@ -27,6 +27,15 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
+		public void CharSequenceArrayCanContainAStringArray ()
+		{
+			using var value = new OptionalValues ();
+			using var array = value.TextArrayOrNull ();
+			Assert.IsNotNull (array);
+			Assert.AreEqual ("[Ljava.lang.String;", array.Class?.Name);
+		}
+
+		[TestMethod]
 		public void PlatformMethodWithoutValue ()
 		{
 			if (!OperatingSystem.IsAndroidVersionAtLeast (34)) {

@@ -272,6 +272,12 @@ namespace MonoDroid.Generation {
 			return all_symbols_cache;
 		}
 
+		internal bool ContainsManagedType (string fullName)
+		{
+			lock (cache_population_lock)
+				return GetManagedSymbols ().ContainsKey (fullName);
+		}
+
 		internal string ReserveGeneratedTypeName (GenBase owner, string baseName)
 		{
 			lock (cache_population_lock) {

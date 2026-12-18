@@ -86,7 +86,7 @@ namespace generatortests
 			Assert.DoesNotContain ("int? ConflictOrNull", output);
 			Assert.DoesNotContain ("FieldOrNull ()", output);
 			Assert.Contains ("Example.IMarker? MarkerOrNull ()", output);
-			Assert.Contains ("Example.IMarker[]? MarkersOrNull ()", output);
+			Assert.Contains ("Java.Lang.Object? MarkersOrNull ()", output);
 			Assert.Contains ("Java.Lang.Object? SecretsOrNull ()", output);
 			Assert.Contains ("Java.Lang.Object? GenericOrNull ()", output);
 			Assert.Contains ("Java.Lang.Object? WildcardOrNull ()", output);
@@ -172,6 +172,66 @@ namespace generatortests
 				""").Output;
 
 			Assert.DoesNotContain ("CountOrNull ()", output);
+		}
+
+		[TestMethod]
+		public void DoesNotHideInheritedMembers ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<class name='Parent' extends='java.lang.Object' visibility='public'>
+						<method name='countOrNull' return='int' visibility='public' />
+					</class>
+					<class name='Child' extends='example.Parent' visibility='public'>
+						<method name='count' return='java.util.OptionalInt' visibility='public' />
+						<method name='count' return='java.util.OptionalInt' visibility='public'>
+							<parameter name='index' type='int' />
+						</method>
+					</class>
+				</package></api>
+				""").Output;
+
+			Assert.DoesNotContain ("int? CountOrNull ()", output);
+			Assert.Contains ("int? CountOrNull (int index)", output);
+		}
+
+		[TestMethod]
+		public void DoesNotEmitExtensionContainerOverExistingType ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<interface name='Source' visibility='public'>
+						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
+					</interface>
+					<class name='ISourceExtensions' extends='java.lang.Object' visibility='public' />
+				</package></api>
+				""").Output;
+
+			Assert.Contains ("partial class ISourceExtensions : Java.Lang.Object", output);
+			Assert.DoesNotContain ("static partial class ISourceExtensions", output);
+		}
+
+		[TestMethod]
+		public void RestrictedExtensionsHaveOneObsoleteAttribute ()
+		{
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
+				<api>{Dependencies}
+				<package name='example'>
+					<interface name='Source' visibility='public' annotated-visibility='LIBRARY'>
+						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' annotated-visibility='LIBRARY_GROUP' />
+						<method name='tryFind' return='java.util.OptionalInt' visibility='public' abstract='true' />
+					</interface>
+				</package></api>
+				""", addReferences: options => options.UseRestrictToAttributes = true).Output;
+
+			var start = output.IndexOf ("static partial class ISourceExtensions", System.StringComparison.Ordinal);
+			var end = output.IndexOf ("\n}", start, System.StringComparison.Ordinal);
+			var extensions = output [start..end];
+			Assert.Contains ("int? FindOrNull (this Example.ISource self)", extensions);
+			Assert.Contains ("int? TryFindOrNull (this Example.ISource self)", extensions);
+			Assert.HasCount (3, extensions.Split ("DiagnosticId = \"XAOBS001\""));
 		}
 
 		[TestMethod]

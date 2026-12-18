@@ -11,6 +11,10 @@ public final class OptionalValues {
         return present ? Optional.of("name") : Optional.empty();
     }
 
+    public Optional<CharSequence[]> textArray() {
+        return Optional.of(new String[] { "name" });
+    }
+
     public Optional<OptionalValues> peer(boolean present) {
         return present ? Optional.of(this) : Optional.empty();
     }

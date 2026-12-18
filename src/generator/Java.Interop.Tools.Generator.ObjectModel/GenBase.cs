@@ -35,6 +35,7 @@ namespace MonoDroid.Generation
 		public List<GenBase> NestedTypes { get; private set; } = new List<GenBase> ();
 		public List<Property> Properties { get; } = new List<Property> ();
 		internal GenBase DeclaringType { get; private set; }
+		internal bool HasNonPublicDeclaringType { get; set; }
 		public string DefaultValue { get; set; }
 		public bool HasVirtualMethods { get; set; }
 

@@ -26,6 +26,7 @@ namespace generator.SourceWriters
 			!HasGeneratedAbstractInterfaceMember (type, method.AdjustedName + "OrNull") &&
 			!HasKotlinCompanionMember (type, method.AdjustedName + "OrNull", opt) &&
 			!HasNestedInterfaceGeneratedType (type, method.AdjustedName + "OrNull", opt) &&
+			!type.RequiresNewForMethod (method.AdjustedName + "OrNull", GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false), opt) &&
 			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
 
 		static bool IsOptionalType (string? javaName) =>
@@ -103,16 +104,20 @@ namespace generator.SourceWriters
 				((nested.HasManagedName ? nested.Name.Substring (1) + "Consts" : nested.Name.Substring (1)) == name ||
 					(!nested.HasManagedName && !opt.SupportInterfaceConstants && nested.Name.Substring (1) + "Consts" == name)));
 
-		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null) =>
-			JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
-			iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, InterfaceExtensionsClass.GetName (iface, declaringTypeName)));
+		public static bool HasExtensions (InterfaceGen iface, CodeGenerationOptions opt, string? declaringTypeName = null)
+		{
+			var name = InterfaceExtensionsClass.GetName (iface, declaringTypeName);
+			var fullName = string.IsNullOrEmpty (iface.Namespace) ? name : $"{iface.Namespace}.{name}";
+			return JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
+				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, name)) &&
+				!opt.SymbolTable.ContainsManagedType (fullName);
+		}
 
-		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool? isShadow = null, string? callTarget = null)
+		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool isShadow = false, string? callTarget = null)
 		{
 			Name = method.AdjustedName + "OrNull";
 			IsStatic = method.IsStatic || selfType != null;
-			if (selfType == null)
-				IsShadow = isShadow ?? owner.RequiresNewForMethod (Name, GenBase.GetParameterTypes (method.Parameters, opt, stringOverload: false), opt);
+			IsShadow = isShadow;
 			SetVisibility (method.Visibility);
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method.ApiAvailableSince < 24 ? new AndroidSdkVersion (24) : method.ApiAvailableSince, opt);
@@ -122,13 +127,12 @@ namespace generator.SourceWriters
 				SourceWriterExtensions.AddExperimental (Attributes, method);
 			else
 				SourceWriterExtensions.AddExperimental (Attributes, owner, method);
-			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
-			if (selfType != null)
-				SourceWriterExtensions.AddRestrictToWarning (Attributes, owner.AnnotatedVisibility, false, opt);
+			var restriction = selfType != null && string.IsNullOrEmpty (method.AnnotatedVisibility)
+				? owner.AnnotatedVisibility : method.AnnotatedVisibility;
+			SourceWriterExtensions.AddRestrictToWarning (Attributes, restriction, false, opt);
 			suppress_obsolete_warning = !SourceWriterExtensions.IsTypeObsolete (owner, opt) &&
 				(SourceWriterExtensions.ReferencesObsoleteType (method, opt) ||
-					(opt.UseRestrictToAttributes && (!string.IsNullOrEmpty (method.AnnotatedVisibility) ||
-						(selfType != null && !string.IsNullOrEmpty (owner.AnnotatedVisibility)))));
+					(opt.UseRestrictToAttributes && !string.IsNullOrEmpty (restriction)));
 
 			var names = KotlinSuspendMethodWrapper.GetNameAllocator (method.Parameters, opt);
 			var self = names ("self");
@@ -183,6 +187,7 @@ namespace generator.SourceWriters
 		}
 
 		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection = false) => element switch {
+			GenBase { HasNonPublicDeclaringType: true } => false,
 			InterfaceGen iface => iface.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (iface) && !iface.IsConstSugar (opt),
 			ClassGen { IsKotlinInlineClass: true } => false,
 			GenBase gen => gen.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (gen),
@@ -197,6 +202,8 @@ namespace generator.SourceWriters
 
 		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection) =>
 			!IsAdapterBacked (element) && element switch {
+				// For example, the array converter returns string[] for a String[] even with an interface element type.
+				CharSequenceSymbol or InterfaceGen or GenericSymbol { Gen: InterfaceGen } => false,
 				SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
 				_ => CanMarshalElement (element, opt, insideCollection),
 			};
