@@ -32,10 +32,13 @@ namespace Android.ContentTests
 			// Java converts between boxes and parses strings.
 			Assert.AreEqual (-300L, values.GetAsLong ("short"));
 			Assert.AreEqual (42, values.GetAsInteger ("text"));
+			Assert.IsTrue (values.GetAsBoolean ("short"));
 
 			// Java returns null for a missing key; reading it has always thrown ObjectDisposedException.
 			var ex = Assert.ThrowsExactly<ObjectDisposedException> (() => values.GetAsInteger ("missing"));
 			Assert.AreEqual ("Java.Lang.Integer", ex.ObjectName);
+			// Java returns null for values it cannot convert.
+			Assert.ThrowsExactly<ObjectDisposedException> (() => values.GetAsInteger ("bool"));
 		}
 	}
 }

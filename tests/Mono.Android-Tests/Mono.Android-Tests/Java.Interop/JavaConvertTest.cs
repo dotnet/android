@@ -224,6 +224,53 @@ namespace Java.InteropTests
 		[TestMethod]
 		public void TypedPrimitiveBecomesJavaBox_NullInt32 () => AssertJavaBox<int?> (null, null);
 
+		[TestMethod]
+		public void CachedPrimitiveBoxesShareJavaIdentity ()
+		{
+			AssertCachedJavaBox (true);
+			AssertCachedJavaBox ((byte) 255);
+			AssertCachedJavaBox ((sbyte) -2);
+			AssertCachedJavaBox ('c');
+			AssertCachedJavaBox ((short) -3);
+			AssertCachedJavaBox (42);
+			AssertCachedJavaBox (42L);
+			AssertCachedJavaBox<int?> (42);
+			AssertCachedJavaBox<object> (42);
+		}
+
+		[TestMethod]
+		public void UntypedReadOfCachedBoxWithLivePeerReturnsPrimitive ()
+		{
+			// valueOf () returns the cached box, which this peer keeps surfaced while the value round-trips.
+			using var peer = Java.Lang.Integer.ValueOf (42);
+			using var list = new Android.Runtime.JavaList ();
+			// The object overload; Add (42) binds to Add (Java.Lang.Object), which creates its own box.
+			list.Add ((object) 42);
+			Assert.AreEqual ((object) 42, list [0]);
+
+			unsafe {
+				Assert.AreEqual ((object) 42, JavaConvert.FromJniHandle<object> (peer.Handle, JniHandleOwnership.DoNotTransfer));
+				Assert.AreEqual ((object) 42, JavaConvert.FromJniHandle (peer.Handle, JniHandleOwnership.DoNotTransfer));
+			}
+			GC.KeepAlive (peer);
+		}
+
+		static void AssertCachedJavaBox<T> (T value)
+		{
+			var array = new JniObjectReference (JNIEnv.NewObjectArray (value, value), JniObjectReferenceType.Local);
+			JniObjectReference first = default;
+			JniObjectReference second = default;
+			try {
+				first = JniEnvironment.Arrays.GetObjectArrayElement (array, 0);
+				second = JniEnvironment.Arrays.GetObjectArrayElement (array, 1);
+				Assert.IsTrue (JniEnvironment.Types.IsSameObject (first, second), typeof (T).Name);
+			} finally {
+				JniObjectReference.Dispose (ref second);
+				JniObjectReference.Dispose (ref first);
+				JniObjectReference.Dispose (ref array);
+			}
+		}
+
 		static void AssertJavaBox<
 				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
 				T

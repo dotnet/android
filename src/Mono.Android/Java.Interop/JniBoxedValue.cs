@@ -14,12 +14,12 @@ namespace Java.Interop {
 		static JniType? longType;
 		static JniType? floatType;
 		static JniType? doubleType;
-		static JniMethodInfo? newBoolean;
-		static JniMethodInfo? newCharacter;
-		static JniMethodInfo? newByte;
-		static JniMethodInfo? newShort;
-		static JniMethodInfo? newInteger;
-		static JniMethodInfo? newLong;
+		static JniMethodInfo? boxBoolean;
+		static JniMethodInfo? boxCharacter;
+		static JniMethodInfo? boxByte;
+		static JniMethodInfo? boxShort;
+		static JniMethodInfo? boxInteger;
+		static JniMethodInfo? boxLong;
 		static JniMethodInfo? newFloat;
 		static JniMethodInfo? newDouble;
 		static JniMethodInfo? booleanValue;
@@ -165,11 +165,12 @@ namespace Java.Interop {
 		}
 
 		/// <summary>
-		/// Creates a new <c>java.lang</c> box for the primitive <typeparamref name="T"/>, as the
-		/// <c>Java.Lang.Integer (int)</c> and similar constructors do, without a managed peer: <see cref="bool"/> as a
+		/// Creates a local reference to a <c>java.lang</c> box for the primitive <typeparamref name="T"/>,
+		/// without a managed peer: <see cref="bool"/> as a
 		/// <c>java.lang.Boolean</c>, <see cref="char"/> as a <c>java.lang.Character</c>, <see cref="byte"/> and
 		/// <see cref="sbyte"/> as a <c>java.lang.Byte</c>, and so on. <c>Nullable&lt;T&gt;</c> of these primitives boxes
-		/// the underlying value, and null produces an invalid reference.
+		/// the underlying value, and null produces an invalid reference. Integral and Boolean values use Java's
+		/// <c>valueOf</c> caches, so equal values may share a Java object.
 		/// </summary>
 		/// <returns>
 		/// <see langword="false"/> if <typeparamref name="T"/> is not one of these primitives. Otherwise
@@ -179,32 +180,32 @@ namespace Java.Interop {
 		{
 			// As in TryGetValue, the JIT keeps only the branch for T, and `value is TValue` does not box.
 			if (typeof (T) == typeof (bool) && value is bool z) {
-				reference = NewBox (ref booleanType, "java/lang/Boolean", ref newBoolean, "(Z)V", new JniArgumentValue (z));
+				reference = ValueOf (ref booleanType, "java/lang/Boolean", ref boxBoolean, "(Z)Ljava/lang/Boolean;", new JniArgumentValue (z));
 				return true;
 			}
 			if (typeof (T) == typeof (char) && value is char c) {
-				reference = NewBox (ref characterType, "java/lang/Character", ref newCharacter, "(C)V", new JniArgumentValue (c));
+				reference = ValueOf (ref characterType, "java/lang/Character", ref boxCharacter, "(C)Ljava/lang/Character;", new JniArgumentValue (c));
 				return true;
 			}
 			if (typeof (T) == typeof (sbyte) && value is sbyte b) {
-				reference = NewBox (ref byteType, "java/lang/Byte", ref newByte, "(B)V", new JniArgumentValue (b));
+				reference = ValueOf (ref byteType, "java/lang/Byte", ref boxByte, "(B)Ljava/lang/Byte;", new JniArgumentValue (b));
 				return true;
 			}
 			// Java has no unsigned byte, so byte is reinterpreted as Java's signed byte.
 			if (typeof (T) == typeof (byte) && value is byte ub) {
-				reference = NewBox (ref byteType, "java/lang/Byte", ref newByte, "(B)V", new JniArgumentValue (unchecked ((sbyte) ub)));
+				reference = ValueOf (ref byteType, "java/lang/Byte", ref boxByte, "(B)Ljava/lang/Byte;", new JniArgumentValue (unchecked ((sbyte) ub)));
 				return true;
 			}
 			if (typeof (T) == typeof (short) && value is short s) {
-				reference = NewBox (ref shortType, "java/lang/Short", ref newShort, "(S)V", new JniArgumentValue (s));
+				reference = ValueOf (ref shortType, "java/lang/Short", ref boxShort, "(S)Ljava/lang/Short;", new JniArgumentValue (s));
 				return true;
 			}
 			if (typeof (T) == typeof (int) && value is int i) {
-				reference = NewBox (ref integerType, "java/lang/Integer", ref newInteger, "(I)V", new JniArgumentValue (i));
+				reference = ValueOf (ref integerType, "java/lang/Integer", ref boxInteger, "(I)Ljava/lang/Integer;", new JniArgumentValue (i));
 				return true;
 			}
 			if (typeof (T) == typeof (long) && value is long j) {
-				reference = NewBox (ref longType, "java/lang/Long", ref newLong, "(J)V", new JniArgumentValue (j));
+				reference = ValueOf (ref longType, "java/lang/Long", ref boxLong, "(J)Ljava/lang/Long;", new JniArgumentValue (j));
 				return true;
 			}
 			if (typeof (T) == typeof (float) && value is float f) {
@@ -257,6 +258,16 @@ namespace Java.Interop {
 				// SAFETY: constructor is the one-argument constructor of javaType matching argument, which
 				// stays on this stack frame for the synchronous call.
 				return javaType.NewObject (constructor, &argument);
+			}
+		}
+
+		static JniObjectReference ValueOf (ref JniType? type, string className, ref JniMethodInfo? method, string signature, JniArgumentValue argument)
+		{
+			var javaType = JniType.GetCachedJniType (ref type, className);
+			javaType.GetCachedStaticMethod (ref method, "valueOf", signature);
+			unsafe {
+				// SAFETY: method is the static valueOf method of javaType matching argument, which remains live for the call.
+				return JniEnvironment.StaticMethods.CallStaticObjectMethod (javaType.PeerReference, method, &argument);
 			}
 		}
 
