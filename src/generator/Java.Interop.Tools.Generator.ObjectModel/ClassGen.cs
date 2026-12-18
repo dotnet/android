@@ -566,26 +566,8 @@ namespace MonoDroid.Generation
 				}
 			}
 
-			var connectorMethods = Methods.Concat (Properties.Where (p => p.Setter != null).Select (p => p.Setter));
-			foreach (var m in connectorMethods) {
-				if (!m.IsListenerConnector || m.EventName == "" || m.ListenerType == null || !m.ListenerType.IsValid)
-					continue;
-				var baseEventName = m.CalculateEventName (ContainsName);
-				if (string.IsNullOrEmpty (baseEventName))
-					continue;
-				var ltype = m.ListenerType;
-				foreach (var lm in ltype.Methods) {
-					if (lm.EventName == "")
-						continue;
-					var nameSpec = ltype.Methods.Count > 1 ? lm.EventName ?? lm.AdjustedName : "";
-					var nameUnique = string.IsNullOrEmpty (nameSpec) ? baseEventName : nameSpec;
-					if (nameUnique.StartsWith ("On", StringComparison.Ordinal))
-						nameUnique = nameUnique.Substring (2);
-					if (ContainsName (nameUnique))
-						nameUnique += "Event";
-					accessible.AddNonMethod (nameUnique);
-				}
-			}
+			foreach (var (name, _) in GetListenerMemberNames ())
+				accessible.AddNonMethod (name);
 
 			if (Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence"))
 				accessible.AddMethod ("GetEnumerator", []);

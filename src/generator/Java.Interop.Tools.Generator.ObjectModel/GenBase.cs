@@ -291,6 +291,32 @@ namespace MonoDroid.Generation
 			return Methods.Any (m => m.Name == name);
 		}
 
+#nullable enable
+		internal IEnumerable<(string Name, Method ListenerMethod)> GetListenerMemberNames ()
+		{
+			var connectors = Methods.Concat (Properties.Select (p => p.Setter).OfType<Method> ());
+			foreach (var connector in connectors) {
+				if (!connector.IsListenerConnector || connector.EventName == "" || connector.ListenerType is not { IsValid: true } listener)
+					continue;
+				var eventName = connector.CalculateEventName (ContainsName);
+				if (string.IsNullOrEmpty (eventName))
+					continue;
+
+				foreach (var method in listener.Methods) {
+					if (method.EventName == "")
+						continue;
+					var nameSpec = listener.Methods.Count > 1 ? method.EventName ?? method.AdjustedName : "";
+					var name = string.IsNullOrEmpty (nameSpec) ? eventName : nameSpec;
+					if (name.StartsWith ("On", StringComparison.Ordinal))
+						name = name.Substring (2);
+					if (ContainsName (name))
+						name += "Event";
+					yield return (name, method);
+				}
+			}
+		}
+#nullable restore
+
 		public bool ContainsProperty (string name, bool check_ifaces) => ContainsProperty (name, check_ifaces, true);
 
 		public bool ContainsProperty (string name, bool check_ifaces, bool check_base_ifaces) =>
@@ -1387,8 +1413,24 @@ namespace MonoDroid.Generation
 
 		private protected abstract void PopulateEmittedMembers (EmittedMemberTable accessible, EmittedMemberTable privateOnly, CodeGenerationOptions opt);
 
+#nullable enable
+		Dictionary<string, List<(int Min, int Max)>>? referenced_method_arities;
+
+		internal void AddReferencedMethodArity (string name, int min, int max)
+		{
+			referenced_method_arities ??= new (StringComparer.Ordinal);
+			if (!referenced_method_arities.TryGetValue (name, out var arities))
+				referenced_method_arities.Add (name, arities = []);
+			arities.Add ((min, max));
+		}
+#nullable restore
+
 		internal bool HasEmittedMember (string name, string [] paramTypes, CodeGenerationOptions opt, bool includePrivate, (int Min, int Max)? argumentCounts = null)
 		{
+			if (argumentCounts is { } counts && referenced_method_arities?.TryGetValue (name, out var arities) == true &&
+					arities.Any (arity => counts.Min <= arity.Max && counts.Max >= arity.Min))
+				return true;
+
 			bool supportDim = opt?.SupportDefaultInterfaceMethods ?? false;
 			bool supportConsts = opt?.SupportInterfaceConstants ?? false;
 			if (!emitted_members_cache.valid || emitted_members_cache.options != opt || emitted_members_cache.supportDim != supportDim || emitted_members_cache.supportConsts != supportConsts) {

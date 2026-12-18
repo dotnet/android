@@ -12,58 +12,29 @@ namespace generator.SourceWriters
 	{
 		bool suppress_obsolete_warning;
 
-		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, string? emittedTypeName = null) =>
-			method.IsValid && !method.IsOverride && !method.IsPropertyAccessor &&
-			method.RetVal is { Symbol.JavaName: var returnType } && IsOptionalType (returnType) &&
-			// Wrappers such as `Optional.OfOrNull (value)` are not useful.
-			!IsOptionalType (type.JavaName) &&
-			string.IsNullOrEmpty (method.ExplicitInterface) &&
-			(opt.SupportDefaultInterfaceMethods || !method.IsInterfaceDefaultMethod) &&
-			method.AdjustedName + "OrNull" != (emittedTypeName ?? type.Name) &&
-			!type.ContainsName (method.AdjustedName + "OrNull") &&
-			!type.Fields.Any (field => field.Name == method.AdjustedName + "OrNull") &&
-			!HasGeneratedListenerMember (type, method.AdjustedName + "OrNull") &&
-			!HasGeneratedAbstractInterfaceMember (type, method.AdjustedName + "OrNull") &&
-			!HasKotlinCompanionMember (type, method.AdjustedName + "OrNull", opt) &&
-			!HasNestedInterfaceGeneratedType (type, method.AdjustedName + "OrNull", opt) &&
-			!type.HasOverlappingInheritedMember (method.AdjustedName + "OrNull", method.Parameters, opt) &&
-			method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
+		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt, string? emittedTypeName = null)
+		{
+			if (!method.IsValid || method.IsOverride || method.IsPropertyAccessor ||
+					method.RetVal is not { Symbol.JavaName: var returnType } || !IsOptionalType (returnType) ||
+					// Wrappers such as `Optional.OfOrNull (value)` are not useful.
+					IsOptionalType (type.JavaName) || !string.IsNullOrEmpty (method.ExplicitInterface) ||
+					(!opt.SupportDefaultInterfaceMethods && method.IsInterfaceDefaultMethod))
+				return false;
+
+			var name = method.AdjustedName + "OrNull";
+			return name != (emittedTypeName ?? type.Name) && !type.ContainsName (name) &&
+				!type.Fields.Any (field => field.Name == name) &&
+				!type.GetListenerMemberNames ().Any (member => member.Name == name ||
+					!member.ListenerMethod.RetVal.IsVoid && !member.ListenerMethod.IsEventHandlerWithHandledProperty && "Impl" + member.Name == name) &&
+				!HasGeneratedAbstractInterfaceMember (type, name) &&
+				!HasKotlinCompanionMember (type, name, opt) &&
+				!HasNestedInterfaceGeneratedType (type, name, opt) &&
+				!type.HasOverlappingInheritedMember (name, method.Parameters, opt) &&
+				method.RetVal.FullName == opt.SymbolTable.Lookup (method.RetVal.JavaName)?.FullName;
+		}
 
 		static bool IsOptionalType (string? javaName) =>
 			javaName is "java.util.Optional" or "java.util.OptionalInt" or "java.util.OptionalLong" or "java.util.OptionalDouble";
-
-		static bool HasGeneratedListenerMember (GenBase type, string name)
-		{
-			var connectors = type.Methods.Concat (type.Properties.Where (p => p.Setter != null).Select (p => p.Setter).OfType<Method> ());
-			foreach (var connector in connectors) {
-				if (!connector.IsListenerConnector || connector.EventName == "")
-					continue;
-				var listener = connector.ListenerType;
-				if (listener is not { IsValid: true })
-					continue;
-
-				var eventName = connector.CalculateEventName (type.ContainsName);
-				if (string.IsNullOrEmpty (eventName))
-					continue;
-
-				foreach (var method in listener.Methods) {
-					if (method.EventName == "")
-						continue;
-
-					var nameSpec = listener.Methods.Count > 1 ? method.EventName ?? method.AdjustedName : "";
-					var memberName = string.IsNullOrEmpty (nameSpec) ? eventName : nameSpec;
-					if (memberName.StartsWith ("On", StringComparison.Ordinal))
-						memberName = memberName.Substring (2);
-					if (type.ContainsName (memberName))
-						memberName += "Event";
-					if (memberName == name ||
-						!method.RetVal.IsVoid && !method.IsEventHandlerWithHandledProperty && "Impl" + memberName == name)
-						return true;
-				}
-			}
-
-			return false;
-		}
 
 		static bool HasGeneratedAbstractInterfaceMember (GenBase type, string name) =>
 			type is ClassGen { IsAbstract: true } klass &&
@@ -109,16 +80,21 @@ namespace generator.SourceWriters
 			var name = InterfaceExtensionsClass.GetName (iface, declaringTypeName);
 			var prefix = string.IsNullOrEmpty (iface.Namespace) ? "" : iface.Namespace + ".";
 			var companionInterface = prefix + "I" + name;
-			var kotlinFacadeOwner = prefix + declaringTypeName + iface.Name;
 			return JavaFutureMethodWrapper.IsPubliclyVisible (iface) &&
 				iface.Methods.Any (m => !m.IsStatic && ShouldGenerate (m, iface, opt, name)) &&
 				!opt.SymbolTable.ContainsManagedType (prefix + name) &&
 				// The legacy companion drops the leading 'I' from the interface's managed name.
 				!(opt.SymbolTable.Lookup (companionInterface) is InterfaceGen { HasManagedName: false, IsGeneratable: true } companion &&
 					companion.FullName == companionInterface && InterfaceMemberAlternativeClass.ShouldGenerate (companion)) &&
-				// Do not take the Kotlin facade's name, even if its writer has not run yet.
-				!(opt.SymbolTable.Lookup (kotlinFacadeOwner) is ClassGen { IsGeneratable: true } owner &&
-					owner.FullName == kotlinFacadeOwner && !owner.AssemblyQualifiedName.Contains ('/') && KotlinExtensionsClass.ShouldGenerate (owner));
+				!HasKotlinExtensionFacade (iface, declaringTypeName, opt);
+		}
+
+		internal static bool HasKotlinExtensionFacade (InterfaceGen iface, string? declaringTypeName, CodeGenerationOptions opt)
+		{
+			var prefix = string.IsNullOrEmpty (iface.Namespace) ? "" : iface.Namespace + ".";
+			var ownerName = prefix + declaringTypeName + iface.Name;
+			return opt.SymbolTable.Lookup (ownerName) is ClassGen { IsGeneratable: true } owner &&
+				owner.FullName == ownerName && !owner.AssemblyQualifiedName.Contains ('/') && KotlinExtensionsClass.ShouldGenerate (owner);
 		}
 
 		public JavaOptionalMethodWrapper (Method method, GenBase owner, CodeGenerationOptions opt, string? selfType = null, bool isShadow = false, string? callTarget = null)
@@ -194,32 +170,20 @@ namespace generator.SourceWriters
 			Body.Add ("}");
 		}
 
-		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection = false) => element switch {
+		static bool CanMarshalElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection = false, bool arrayElement = false) => element switch {
 			GenBase { HasNonPublicDeclaringType: true } => false,
-			InterfaceGen iface => iface.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (iface) && !iface.IsConstSugar (opt),
+			// The array converter can return string[] for a String[] with an interface element type.
+			InterfaceGen iface => !arrayElement && iface.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (iface) && !iface.IsConstSugar (opt),
 			ClassGen { IsKotlinInlineClass: true } => false,
 			GenBase gen => gen.IsValid && JavaFutureMethodWrapper.IsPubliclyVisible (gen),
-			GenericSymbol generic => CanMarshalElement (generic.Gen, opt, insideCollection) && generic.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection)),
-			ArraySymbol array => CanMarshalArrayElement (array.ElementSymbol, opt, insideCollection),
-			CollectionSymbol collection => collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection: true)),
-			StringSymbol or CharSequenceSymbol => true,
-			// Collection wrappers use JavaConvert for their elements, not the symbol's adapter.
-			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol => !insideCollection,
-			_ => false,
-		};
-
-		static bool CanMarshalArrayElement (ISymbol element, CodeGenerationOptions opt, bool insideCollection) =>
-			!IsAdapterBacked (element) && element switch {
-				// For example, the array converter returns string[] for a String[] even with an interface element type.
-				CharSequenceSymbol or InterfaceGen or GenericSymbol { Gen: InterfaceGen } => false,
-				SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => true,
-				_ => CanMarshalElement (element, opt, insideCollection),
-			};
-
-		static bool IsAdapterBacked (ISymbol element) => element switch {
-			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol or CollectionSymbol => true,
-			GenericSymbol generic => IsAdapterBacked (generic.Gen),
-			ArraySymbol array => IsAdapterBacked (array.ElementSymbol),
+			GenericSymbol generic => CanMarshalElement (generic.Gen, opt, insideCollection, arrayElement) && generic.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection)),
+			ArraySymbol array => CanMarshalElement (array.ElementSymbol, opt, insideCollection, arrayElement: true),
+			CollectionSymbol collection => !arrayElement && (collection.TypeParams == null || collection.TypeParams.All (p => CanMarshalElement (p, opt, insideCollection: true))),
+			StringSymbol => true,
+			CharSequenceSymbol => !arrayElement,
+			// Arrays and collections do not use the symbol's adapter for their elements.
+			StreamSymbol or XmlPullParserSymbol or XmlResourceParserSymbol => !insideCollection && !arrayElement,
+			SimpleSymbol { FullName: "bool" or "byte" or "char" or "double" or "float" or "int" or "long" or "short" or "sbyte" or "uint" or "ushort" or "ulong" } => arrayElement,
 			_ => false,
 		};
 

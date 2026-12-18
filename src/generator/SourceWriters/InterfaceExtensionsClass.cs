@@ -44,7 +44,8 @@ namespace generator.SourceWriters
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && AsyncEnumerableMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, self_type, ownerType: iface));
-				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name))
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name) &&
+						!JavaOptionalMethodWrapper.HasKotlinExtensionFacade (iface, declaringTypeName, opt))
 					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, self_type));
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))

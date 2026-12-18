@@ -1,6 +1,8 @@
 #nullable enable
 
+using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MonoDroid.Generation;
 
 namespace generatortests
 {
@@ -23,9 +25,7 @@ namespace generatortests
 		[TestMethod]
 		public void GeneratesNullableOptionalMethods ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Values' extends='java.lang.Object' visibility='public' final='true'>
 						<method name='name' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' static='false' final='true'>
 							<parameter name='__optional' type='int' />
@@ -67,8 +67,7 @@ namespace generatortests
 						<method name='find' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' abstract='true' />
 						<method name='preview' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' abstract='true' />
 					</interface>
-				</package></api>
-				""", nullableReferenceTypes: true).Output;
+				""", nullableReferenceTypes: true);
 
 			Assert.Contains ("public string? NameOrNull (int __optional)", output);
 			Assert.Contains ("var ___optional = this.Name (__optional);", output);
@@ -100,17 +99,13 @@ namespace generatortests
 			Assert.Contains ("Java.Lang.Object? ParsersOrNull ()", output);
 			Assert.Contains ("System.Collections.Generic.IList<string>? NamesOrNull ()", output);
 			var experimentalMarker = "Experimental (\"PreviewFeature\")";
-			var firstExperimentalMarker = output.IndexOf (experimentalMarker, System.StringComparison.Ordinal);
-			Assert.IsTrue (firstExperimentalMarker >= 0);
-			Assert.IsTrue (output.IndexOf (experimentalMarker, firstExperimentalMarker + experimentalMarker.Length, System.StringComparison.Ordinal) >= 0);
+			Assert.IsGreaterThanOrEqualTo (3, output.Split (experimentalMarker).Length);
 		}
 
 		[TestMethod]
 		public void RenamesParametersThatShadowMarshalingTypes ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Values' extends='java.lang.Object' visibility='public'>
 						<method name='name' return='java.util.Optional&lt;java.lang.String&gt;' visibility='public' static='true'>
 							<parameter name='JNIEnv' type='int' />
@@ -119,8 +114,7 @@ namespace generatortests
 							<parameter name='JNIEnv' type='int' />
 						</method>
 					</class>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.Contains ("string NameOrNull (int _JNIEnv)", output);
 			Assert.Contains ("Values.Name (_JNIEnv)", output);
@@ -158,9 +152,7 @@ namespace generatortests
 		[TestMethod]
 		public void SkipsNamesOfInheritedInterfaceFields ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<interface name='Parent' visibility='public'>
 						<field name='COUNT_OR_NULL' type='int' value='1' visibility='public' static='true' final='true' />
 					</interface>
@@ -168,8 +160,7 @@ namespace generatortests
 						<implements name='example.Parent' name-generic-aware='example.Parent' />
 						<method name='count' return='java.util.OptionalInt' visibility='public' static='true' />
 					</interface>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.DoesNotContain ("CountOrNull ()", output);
 		}
@@ -177,9 +168,7 @@ namespace generatortests
 		[TestMethod]
 		public void DoesNotHideInheritedMembers ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Parent' extends='java.lang.Object' visibility='public'>
 						<method name='countOrNull' return='int' visibility='public'>
 							<parameter name='index' type='int' />
@@ -198,8 +187,7 @@ namespace generatortests
 						</method>
 						<method name='find' return='java.util.OptionalInt' visibility='public' />
 					</class>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.DoesNotContain ("int? CountOrNull (long index)", output);
 			Assert.DoesNotContain ("int? CountOrNull (int index)", output);
@@ -210,9 +198,7 @@ namespace generatortests
 		[TestMethod]
 		public void DoesNotHideInheritedKotlinDefaultOverloads ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Parent' extends='java.lang.Object' visibility='public'>
 						<method name='countOrNull' return='int' visibility='public' kotlin-default-parameters='0'
 								kotlin-default-jni-signature='(Lexample/Parent;IILjava/lang/Object;)I'>
@@ -226,8 +212,7 @@ namespace generatortests
 							<parameter name='end' type='int' />
 						</method>
 					</class>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.Contains ("int CountOrNull ()", output);
 			Assert.DoesNotContain ("int? CountOrNull ()", output);
@@ -239,57 +224,53 @@ namespace generatortests
 		[DataRow ("<interface name='IISourceExtensions' visibility='public'><method name='create' return='int' visibility='public' static='true' /></interface>", "abstract class ISourceExtensions")]
 		public void DoesNotEmitExtensionContainerOverExistingType (string otherType, string declaration)
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ($"""
 					<interface name='Source' visibility='public'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
 					</interface>
 					{otherType}
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.Contains (declaration + " : Java.Lang.Object", output);
 			Assert.DoesNotContain ("static partial class ISourceExtensions", output);
 		}
 
 		[TestMethod]
-		public void DoesNotEmitOptionalExtensionOverKotlinExtensionFacade ()
+		[DataRow ("", false)]
+		[DataRow ("<method name='read' return='java.lang.CharSequence' visibility='public' abstract='true' />", true)]
+		public void DoesNotEmitOptionalExtensionOverKotlinExtensionFacade (string otherMethod, bool hasStringOverload)
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ($"""
 					<class name='Outer' extends='java.lang.Object' visibility='public' />
 					<interface name='Outer.SourceKt' visibility='public' static='true'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
+						{otherMethod}
 					</interface>
 					<class name='OuterISourceKt' extends='java.lang.Object' visibility='public'>
 						<method name='findOrNull' return='int' visibility='public' static='true' kotlin-extension='true'>
 							<parameter name='receiver' type='example.Outer.SourceKt' />
 						</method>
 					</class>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.Contains ("static int FindOrNull (this Example.Outer.ISourceKt receiver)", output);
 			Assert.DoesNotContain ("int? FindOrNull (this Example.Outer.ISourceKt self)", output);
+			if (hasStringOverload)
+				Assert.Contains ("static string Read (this Example.Outer.ISourceKt self)", output);
 		}
 
 		[TestMethod]
 		public void RestrictedExtensionsHaveOneObsoleteAttribute ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<interface name='Source' visibility='public' annotated-visibility='LIBRARY'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' annotated-visibility='LIBRARY_GROUP' />
 						<method name='tryFind' return='java.util.OptionalInt' visibility='public' abstract='true' />
 					</interface>
-				</package></api>
-				""", addReferences: options => options.UseRestrictToAttributes = true).Output;
+				""", configure: options => options.UseRestrictToAttributes = true);
 
-			var start = output.IndexOf ("static partial class ISourceExtensions", System.StringComparison.Ordinal);
-			var end = output.IndexOf ("\n}", start, System.StringComparison.Ordinal);
+			var start = output.IndexOf ("static partial class ISourceExtensions", StringComparison.Ordinal);
+			var end = output.IndexOf ("\n}", start, StringComparison.Ordinal);
 			var extensions = output [start..end];
 			Assert.Contains ("int? FindOrNull (this Example.ISource self)", extensions);
 			Assert.Contains ("int? TryFindOrNull (this Example.ISource self)", extensions);
@@ -297,64 +278,38 @@ namespace generatortests
 		}
 
 		[TestMethod]
-		public void SkipsNamesOfGeneratedEvents ()
+		[DataRow ("void", "count", "CountOrNull", "EventHandler CountOrNull")]
+		[DataRow ("int", "count", "CountOrNull", " CountOrNull {")]
+		[DataRow ("int", "implCount", "ImplCountOrNull", " ImplCountOrNull {")]
+		public void SkipsNamesOfGeneratedListenerMembers (string listenerReturn, string methodName, string wrapperName, string listenerMember)
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ($"""
 					<class name='Values' extends='java.lang.Object' visibility='public'>
-						<method name='count' return='java.util.OptionalInt' visibility='public' />
+						<method name='{methodName}' return='java.util.OptionalInt' visibility='public' />
 						<method name='setOnCountOrNullListener' return='void' visibility='public'>
 							<parameter name='listener' type='example.OnCountOrNullListener' />
 						</method>
 					</class>
 					<interface name='OnCountOrNullListener' visibility='public'>
-						<method name='onChanged' return='void' visibility='public' eventName='Changed' />
+						<method name='onChanged' return='{listenerReturn}' visibility='public' eventName='Changed' />
 					</interface>
-				</package></api>
-				""").Output;
+				""");
 
-			Assert.DoesNotContain ("CountOrNull ()", output);
-			Assert.Contains ("EventHandler CountOrNull", output);
-		}
-
-		[TestMethod]
-		public void SkipsNamesOfGeneratedDelegateProperties ()
-		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
-					<class name='Values' extends='java.lang.Object' visibility='public'>
-						<method name='count' return='java.util.OptionalInt' visibility='public' />
-						<method name='setOnCountOrNullListener' return='void' visibility='public'>
-							<parameter name='listener' type='example.OnCountOrNullListener' />
-						</method>
-					</class>
-					<interface name='OnCountOrNullListener' visibility='public'>
-						<method name='onChanged' return='int' visibility='public' eventName='Changed' />
-					</interface>
-				</package></api>
-				""").Output;
-
-			Assert.DoesNotContain ("CountOrNull ()", output);
-			Assert.Contains (" CountOrNull {", output);
+			Assert.DoesNotContain ($"{wrapperName} ()", output);
+			Assert.Contains (listenerMember, output);
 		}
 
 		[TestMethod]
 		public void SkipsNamesOfNestedInterfaceCompanions ()
 		{
-			var generated = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Values' extends='java.lang.Object' visibility='public'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' />
 					</class>
 					<interface name='Values.FindOrNull' visibility='public' static='true'>
 						<method name='create' return='example.Values.FindOrNull' visibility='public' static='true' />
 					</interface>
-				</package></api>
 				""");
-			var output = generated.Output;
 
 			Assert.DoesNotContain ("public int? FindOrNull ()", output);
 			Assert.Contains ("public abstract class FindOrNull", output);
@@ -363,9 +318,7 @@ namespace generatortests
 		[TestMethod]
 		public void SkipsNamesOfSynthesizedAbstractInterfaceMethods ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<interface name='Values' visibility='public'>
 						<method name='count' return='java.util.OptionalInt' visibility='public' abstract='true' />
 						<method name='countOrNull' return='int' visibility='public' abstract='true' />
@@ -375,8 +328,7 @@ namespace generatortests
 					<class name='AbstractValues' extends='java.lang.Object' visibility='public' abstract='true'>
 						<implements name='example.Values' name-generic-aware='example.Values' />
 					</class>
-				</package></api>
-				""").Output;
+				""");
 
 			Assert.DoesNotContain ("public abstract int? CountOrNull ()", output);
 			Assert.Contains ("public abstract int CountOrNull ()", output);
@@ -385,73 +337,28 @@ namespace generatortests
 		}
 
 		[TestMethod]
-		public void SkipsNamesOfKotlinCompanionMethods ()
+		[DataRow ("countOrNull", "CountOrNull ()")]
+		[DataRow ("getCountOrNull", "CountOrNull {")]
+		public void SkipsNamesOfKotlinCompanionMembers (string methodName, string forwardedMember)
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ($"""
 					<class name='Values' extends='java.lang.Object' visibility='public'>
 						<field name='Companion' type='example.Values.Companion' visibility='public' static='true' final='true' />
 						<method name='count' return='java.util.OptionalInt' visibility='public' />
 					</class>
 					<class name='Values.Companion' extends='java.lang.Object' visibility='public' kotlin-companion='true'>
-						<method name='countOrNull' return='int' visibility='public' />
+							<method name='{methodName}' return='int' visibility='public' />
 					</class>
-				</package></api>
-				""").Output;
+					""");
 
 			Assert.DoesNotContain ("public int? CountOrNull ()", output);
-			Assert.Contains ("public static int CountOrNull ()", output);
-		}
-
-		[TestMethod]
-		public void SkipsNamesOfKotlinCompanionProperties ()
-		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
-					<class name='Values' extends='java.lang.Object' visibility='public'>
-						<field name='Companion' type='example.Values.Companion' visibility='public' static='true' final='true' />
-						<method name='count' return='java.util.OptionalInt' visibility='public' />
-					</class>
-					<class name='Values.Companion' extends='java.lang.Object' visibility='public' kotlin-companion='true'>
-						<method name='getCountOrNull' return='int' visibility='public' />
-					</class>
-				</package></api>
-				""").Output;
-
-			Assert.DoesNotContain ("public int? CountOrNull ()", output);
-			Assert.Contains ("public static int CountOrNull {", output);
-		}
-
-		[TestMethod]
-		public void SkipsNamesOfListenerImplementorProperties ()
-		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
-					<class name='Values' extends='java.lang.Object' visibility='public'>
-						<method name='implCount' return='java.util.OptionalInt' visibility='public' />
-						<method name='setOnCountOrNullListener' return='void' visibility='public'>
-							<parameter name='listener' type='example.OnCountOrNullListener' />
-						</method>
-					</class>
-					<interface name='OnCountOrNullListener' visibility='public'>
-						<method name='onChanged' return='int' visibility='public' eventName='Changed' />
-					</interface>
-				</package></api>
-				""").Output;
-
-			Assert.DoesNotContain ("public int? ImplCountOrNull ()", output);
-			Assert.Contains (" ImplCountOrNull {", output);
+				Assert.Contains ($"public static int {forwardedMember}", output);
 		}
 
 		[TestMethod]
 		public void DoesNotExposeInaccessibleTypes ()
 		{
-			var output = KotlinInlineClassEndToEndTests.GenerateCSharp ($"""
-				<api>{Dependencies}
-				<package name='example'>
+			var output = Generate ("""
 					<class name='Outer' extends='java.lang.Object' visibility='public'>
 						<method name='value' return='java.util.Optional&lt;example.Outer.Hidden.Value&gt;' visibility='public' />
 						<method name='marker' return='java.util.Optional&lt;example.Outer.Hidden.Marker&gt;' visibility='public' />
@@ -462,13 +369,16 @@ namespace generatortests
 					<interface name='Source' visibility='internal'>
 						<method name='find' return='java.util.OptionalInt' visibility='public' abstract='true' />
 					</interface>
-				</package></api>
-				""", nullableReferenceTypes: true).Output;
+				""", nullableReferenceTypes: true);
 
 			Assert.Contains ("Java.Util.OptionalInt? Find ()", output);
 			Assert.DoesNotContain ("FindOrNull", output);
 			Assert.Contains ("Java.Lang.Object? ValueOrNull ()", output);
 			Assert.Contains ("Java.Lang.Object? MarkerOrNull ()", output);
 		}
+
+		static string Generate (string types, bool nullableReferenceTypes = false, Action<CodeGenerationOptions>? configure = null) =>
+			KotlinInlineClassEndToEndTests.GenerateCSharp ($"<api>{Dependencies}<package name='example'>{types}</package></api>",
+				nullableReferenceTypes: nullableReferenceTypes, addReferences: configure).Output;
 	}
 }

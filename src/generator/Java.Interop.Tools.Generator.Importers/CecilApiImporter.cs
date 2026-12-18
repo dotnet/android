@@ -53,7 +53,7 @@ namespace MonoDroid.Generation
 				var implements_charsequence = t.Interfaces.Any (it => it.InterfaceType.FullName == "Java.Lang.CharSequence");
 
 				foreach (var m in t.Methods) {
-					if (m.IsPrivate || m.IsAssembly || GetRegisterAttribute (m.CustomAttributes, opt) == null)
+					if (!IsRegisteredMethod (klass, m, opt))
 						continue;
 					if (implements_charsequence && t.Methods.Any (mm => mm.Name == m.Name + "Formatted"))
 						continue;
@@ -187,7 +187,7 @@ namespace MonoDroid.Generation
 
 			Action populate = () => {
 				foreach (var m in t.Methods) {
-					if (m.IsPrivate || m.IsAssembly || GetRegisterAttribute (m.CustomAttributes, opt) == null)
+					if (!IsRegisteredMethod (iface, m, opt))
 						continue;
 
 					iface.AddMethod (CreateMethod (iface, m, opt));
@@ -204,6 +204,27 @@ namespace MonoDroid.Generation
 
 			return iface;
 		}
+
+#nullable enable
+		static bool IsRegisteredMethod (GenBase type, MethodDefinition method, CodeGenerationOptions opt)
+		{
+			if (method.IsPrivate || method.IsAssembly)
+				return false;
+			if (GetRegisterAttribute (method.CustomAttributes, opt) != null)
+				return true;
+
+			// Kotlin default overloads and other managed companions do not have a Java registration.
+			if (!method.IsSpecialName && (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly)) {
+				var count = method.Parameters.Count;
+				var variadic = count > 0 && method.Parameters [count - 1].CustomAttributes.Any (a => a.AttributeType.FullName == "System.ParamArrayAttribute");
+				var min = variadic ? count - 1 : count;
+				while (min > 0 && method.Parameters [min - 1].IsOptional)
+					min--;
+				type.AddReferencedMethodArity (method.Name, min, variadic ? int.MaxValue : count);
+			}
+			return false;
+		}
+#nullable restore
 
 		// The same check as class-parse: no Java base interfaces, and one abstract Java method
 		// that is not a `java.lang.Object` method or a C# property.
