@@ -10,12 +10,15 @@ public class ContentValuesBenchmarks
 {
 	const string Key = "42";
 	const int Value = 42;
+	// Outside the Integer.valueOf () cache, so Java boxes it in a new Integer.
+	const int BigValue = 100_000;
 
-	readonly ContentValues ints = new (), longs = new (), floats = new (), doubles = new (), bools = new ();
+	readonly ContentValues bigInts = new (), ints = new (), longs = new (), floats = new (), doubles = new (), bools = new ();
 
 	public ContentValuesBenchmarks ()
 	{
 		PutInteger ();
+		PutBigInteger ();
 		PutLong ();
 		PutFloat ();
 		PutDouble ();
@@ -26,7 +29,7 @@ public class ContentValuesBenchmarks
 	public void Setup ()
 	{
 		if (GetAsInteger () != Value || GetAsLong () != Value || GetAsFloat () != Value ||
-				GetAsDouble () != Value || !GetAsBoolean ())
+				GetAsDouble () != Value || !GetAsBoolean () || GetAsBigInteger () != BigValue)
 			throw new InvalidOperationException ("Unexpected ContentValues result.");
 
 		// A missing key returns null from Java; keep the exception that reading it has always thrown.
@@ -46,6 +49,7 @@ public class ContentValuesBenchmarks
 		floats.Dispose ();
 		longs.Dispose ();
 		ints.Dispose ();
+		bigInts.Dispose ();
 	}
 
 	[Benchmark]
@@ -65,6 +69,12 @@ public class ContentValuesBenchmarks
 
 	[Benchmark]
 	public int GetAsInteger () => ints.GetAsInteger (Key);
+
+	[Benchmark]
+	public void PutBigInteger () => bigInts.Put (Key, BigValue);
+
+	[Benchmark]
+	public int GetAsBigInteger () => bigInts.GetAsInteger (Key);
 
 	[Benchmark]
 	public long GetAsLong () => longs.GetAsLong (Key);
