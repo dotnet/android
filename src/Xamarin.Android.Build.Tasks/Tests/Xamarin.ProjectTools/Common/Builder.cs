@@ -254,7 +254,9 @@ namespace Xamarin.ProjectTools
 			var start = DateTime.UtcNow;
 			var args  = new StringBuilder ();
 			var psi   = new ProcessStartInfo (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "dotnet"));
-			var responseFile = Path.Combine (XABuildPaths.TestOutputDirectory, Path.GetDirectoryName (projectOrSolution), "project.rsp");
+			var responseFileDirectory = Path.Combine (XABuildPaths.TestOutputDirectory, Path.GetDirectoryName (projectOrSolution), "obj");
+			Directory.CreateDirectory (responseFileDirectory);
+			var responseFile = Path.Combine (responseFileDirectory, "project.rsp");
 			args.Append ("build ");
 
 			if (TestEnvironment.UseLocalBuildOutput) {
