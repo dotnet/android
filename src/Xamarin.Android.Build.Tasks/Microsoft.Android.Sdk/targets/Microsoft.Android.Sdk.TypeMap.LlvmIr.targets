@@ -200,6 +200,29 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="_AndroidAddCustomViewAssembliesToLinker"
+      BeforeTargets="PrepareForILLink"
+      Condition=" Exists('$(_OuterCustomViewMapFile)') ">
+    <ItemGroup>
+      <_AndroidCustomViewAssembly Include="@(ManagedAssemblyToLink)"
+          Condition=" !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.NETCore.App.Runtime.', StringComparison.OrdinalIgnoreCase)) and
+              !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.Android.Runtime.', StringComparison.OrdinalIgnoreCase)) " />
+      <_AndroidCustomViewProbeAssembly Include="@(ReferencePath);@(ManagedAssemblyToLink)" />
+      <_TrimmerCustomData Include="AndroidCustomViewAssemblies" Value="@(_AndroidCustomViewAssembly->'%(FullPath)', '|')" />
+      <_TrimmerCustomData Include="AndroidCustomViewAssemblyLengths" Value="@(_AndroidCustomViewAssembly->'%(FullPath)'->get_Length(), '|')" />
+      <_TrimmerCustomData Include="AndroidCustomViewProbeAssemblies" Value="@(_AndroidCustomViewProbeAssembly->'%(FullPath)', '|')" />
+      <_TrimmerCustomData Include="AndroidCustomViewProbeAssemblyLengths" Value="@(_AndroidCustomViewProbeAssembly->'%(FullPath)'->get_Length(), '|')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AndroidInvalidateLinkerCacheForCustomViews"
+      BeforeTargets="_RunILLink"
+      Condition=" Exists('$(_OuterCustomViewMapFile)') "
+      Inputs="$(_OuterCustomViewMapFile)"
+      Outputs="$(_LinkSemaphore)">
+    <Delete Files="$(_LinkSemaphore)" />
+  </Target>
+
   <!--
     Android apps set OutputType=Library (no managed Main()), so the upstream
     _PrepareTrimConfiguration target does not root the entry assembly (see

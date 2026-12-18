@@ -14,14 +14,204 @@ namespace MonoDroid.Tuner {
 	{
 		Dictionary<ModuleDefinition, Dictionary<string, TypeDefinition>> module_types = new Dictionary<ModuleDefinition, Dictionary<string, TypeDefinition>> ();
 
+		sealed class CustomViewNames
+		{
+			readonly HashSet<string> names = new HashSet<string> (StringComparer.Ordinal);
+			readonly Dictionary<string, HashSet<string>> assembliesByType = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+
+			public CustomViewNames (IEnumerable<string> customViewNames)
+			{
+				foreach (var customViewName in customViewNames) {
+					var separator = customViewName.IndexOf (',');
+					if (separator < 0) {
+						names.Add (customViewName);
+						continue;
+					}
+
+					var managedTypeName = customViewName.Substring (0, separator).Trim ();
+					var assemblyStart = separator + 1;
+					var assemblyEnd = customViewName.IndexOf (',', assemblyStart);
+					var assemblyName = customViewName.Substring (assemblyStart, assemblyEnd < 0 ? customViewName.Length - assemblyStart : assemblyEnd - assemblyStart).Trim ();
+					if (assemblyName.Length == 0) {
+						names.Add (managedTypeName);
+						continue;
+					}
+					if (!assembliesByType.TryGetValue (managedTypeName, out var assemblies)) {
+						assemblies = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+						assembliesByType.Add (managedTypeName, assemblies);
+					}
+					assemblies.Add (assemblyName);
+				}
+			}
+
+			public bool Contains (string name, string assemblyName) =>
+				names.Contains (name) ||
+				assembliesByType.TryGetValue (name, out var assemblies) && assemblies.Contains (assemblyName);
+		}
+
 		public override void Initialize (LinkContext context, MarkContext markContext)
 		{
 			base.Initialize (context, markContext);
 			context.TryGetCustomData ("AndroidCustomViewMapFile", out string androidCustomViewMapFile);
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (androidCustomViewMapFile);
+			var customViewNames = new CustomViewNames (customViewMap.Keys);
+
+			if (customViewMap.Count > 0 && context.TryGetCustomData ("AndroidCustomViewAssemblies", out string assemblies)) {
+				if (!context.TryGetCustomData ("AndroidCustomViewAssemblyLengths", out string assemblyLengths))
+					throw new InvalidOperationException ("Missing custom view assembly path lengths.");
+				using var resolver = new DefaultAssemblyResolver ();
+				var searchDirectories = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+				if (context.TryGetCustomData ("AndroidCustomViewProbeAssemblies", out string probeAssemblies)) {
+					if (!context.TryGetCustomData ("AndroidCustomViewProbeAssemblyLengths", out string probeLengths))
+						throw new InvalidOperationException ("Missing custom view probe assembly path lengths.");
+					foreach (var probePath in MonoAndroidHelper.GetLengthPrefixedPaths (probeAssemblies, probeLengths))
+						AddSearchDirectory (System.IO.Path.GetDirectoryName (probePath));
+				}
+
+				foreach (var path in MonoAndroidHelper.GetLengthPrefixedPaths (assemblies, assemblyLengths)) {
+					// Resolving an assembly through ILLink can keep it in partial trim mode.
+					using var candidate = AssemblyDefinition.ReadAssembly (path, new ReaderParameters {
+						AssemblyResolver = resolver,
+					});
+					if (MonoAndroidHelper.IsFrameworkAssembly (candidate))
+						continue;
+
+					foreach (var candidateType in GetTypes (candidate.MainModule.Types)) {
+						if (!IsNamedInCustomViewMap (candidateType, candidate.Name.Name, customViewNames))
+							continue;
+
+						if (context.Resolve (candidate.Name)?.MainModule.GetType (candidateType.FullName) is TypeDefinition view &&
+							view.ImplementsIJavaObject (cache))
+							Annotations.Mark (view);
+					}
+				}
+
+				void AddSearchDirectory (string directory)
+				{
+					if (directory != null && searchDirectories.Add (directory))
+						resolver.AddSearchDirectory (directory);
+				}
+			}
 
 			markContext.RegisterMarkAssemblyAction (assembly => ProcessAssembly (assembly, customViewMap));
 			markContext.RegisterMarkTypeAction (type => ProcessType (type));
+		}
+
+		static IEnumerable<TypeDefinition> GetTypes (IEnumerable<TypeDefinition> types)
+		{
+			foreach (var type in types) {
+				yield return type;
+				foreach (var nestedType in GetTypes (type.NestedTypes))
+					yield return nestedType;
+			}
+		}
+
+		bool IsNamedInCustomViewMap (TypeDefinition type, string assemblyName, CustomViewNames customViewNames)
+		{
+			foreach (var layoutName in GetLayoutNames (type)) {
+				if (customViewNames.Contains (layoutName, assemblyName))
+					return true;
+			}
+
+			return false;
+		}
+
+		// Names that layout XML can use for `type`. Keep in sync with ACWMapEntry.Create () and
+		// JavaNativeTypeManager.ToCompatJniName (). This does not resolve other assemblies, so it
+		// omits the generated crc64 package name.
+		IEnumerable<string> GetLayoutNames (TypeDefinition type)
+		{
+			yield return type.FullName.Replace ('/', '.');
+			// Assembly-qualified <fragment/> names use the Reflection nested-type separator.
+			if (type.IsNested)
+				yield return type.FullName.Replace ('/', '+');
+
+			var nestedNames = new List<string> ();
+			string javaName = null;
+			var outerType = type;
+			for (var t = type; t != null; t = t.DeclaringType) {
+				outerType = t;
+				if (TryGetJavaName (t, out javaName, out bool generatesJavaPeer)) {
+					// Java provides this type, so an XML-only use does not need the managed peer.
+					if (t == type && !generatesJavaPeer)
+						yield break;
+					break;
+				}
+				nestedNames.Insert (0, t.Name.Replace ('`', '_'));
+			}
+
+			var nestedSuffix = string.Join ("_", nestedNames);
+			if (javaName != null) {
+				yield return (nestedSuffix.Length == 0 ? javaName : javaName + "_" + nestedSuffix).Replace ('/', '.');
+				yield break;
+			}
+
+			var ns = outerType.Namespace.ToLowerInvariant ();
+			yield return ns.Length == 0 ? nestedSuffix : ns + "." + nestedSuffix;
+		}
+
+		bool TryGetJavaName (TypeDefinition type, out string javaName, out bool generatesJavaPeer)
+		{
+			javaName = null;
+			generatesJavaPeer = true;
+			if (!type.HasCustomAttributes)
+				return false;
+
+			foreach (var attribute in type.CustomAttributes) {
+				switch (attribute.AttributeType.FullName) {
+					case "Android.Runtime.RegisterAttribute":
+						javaName = GetNamedArgument (attribute, "Name") as string ?? GetFirstStringArgument (attribute);
+						generatesJavaPeer = GetNamedArgument (attribute, "DoNotGenerateAcw") is not true;
+						break;
+					case "Java.Interop.JniTypeSignatureAttribute":
+						javaName = GetFirstStringArgument (attribute);
+						generatesJavaPeer = GetNamedArgument (attribute, "GenerateJavaPeer") is not false;
+						break;
+					case "Android.App.ActivityAttribute":
+					case "Android.App.ApplicationAttribute":
+					case "Android.App.InstrumentationAttribute":
+					case "Android.App.ServiceAttribute":
+					case "Android.Content.BroadcastReceiverAttribute":
+					case "Android.Content.ContentProviderAttribute":
+						javaName = GetNamedArgument (attribute, "Name") as string;
+						generatesJavaPeer = true;
+						break;
+					default:
+						if (!IsJniNameProvider (attribute))
+							continue;
+						javaName = GetNamedArgument (attribute, "Name") as string ?? GetFirstStringArgument (attribute);
+						generatesJavaPeer = true;
+						break;
+				}
+
+				if (!string.IsNullOrEmpty (javaName))
+					return true;
+			}
+
+			javaName = null;
+			generatesJavaPeer = true;
+			return false;
+		}
+
+		bool IsJniNameProvider (CustomAttribute attribute)
+		{
+			try {
+				return attribute.AttributeType.Implements ("Java.Interop.IJniNameProviderAttribute", cache);
+			} catch (AssemblyResolutionException) {
+				return false;
+			}
+		}
+
+		static string GetFirstStringArgument (CustomAttribute attribute) =>
+			attribute.ConstructorArguments.Count > 0 ? attribute.ConstructorArguments [0].Value as string : null;
+
+		static object GetNamedArgument (CustomAttribute attribute, string name)
+		{
+			foreach (var property in attribute.Properties) {
+				if (property.Name == name)
+					return property.Argument.Value;
+			}
+			return null;
 		}
 
 		bool IsActiveFor (AssemblyDefinition assembly)
@@ -43,15 +233,8 @@ namespace MonoDroid.Tuner {
 				if (!type.ImplementsIJavaObject (cache))
 					continue;
 
-				// Custom views in Android .xml files
-				if (customViewMap.ContainsKey (type.FullName)) {
-					Annotations.Mark (type);
-					PreserveJavaObjectImplementation (type);
-					continue;
-				}
-
-				// Types with Java.Interop.IJniNameProviderAttribute attributes
-				if (ShouldPreserveBasedOnAttributes (type)) {
+				// Custom views named in XML and types with IJniNameProviderAttribute attributes
+				if (customViewMap.ContainsKey (type.FullName) || ShouldPreserveBasedOnAttributes (type)) {
 					Annotations.Mark (type);
 					PreserveJavaObjectImplementation (type);
 					continue;
@@ -69,7 +252,7 @@ namespace MonoDroid.Tuner {
 				if (attr.AttributeType.FullName == "Android.Runtime.RegisterAttribute") {
 					continue;
 				}
-				if (attr.AttributeType.Implements ("Java.Interop.IJniNameProviderAttribute", cache)) {
+				if (IsJniNameProvider (attr)) {
 					return true;
 				}
 			}

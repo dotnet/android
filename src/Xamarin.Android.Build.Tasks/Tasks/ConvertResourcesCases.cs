@@ -27,6 +27,7 @@ namespace Xamarin.Android.Tasks
 
 		Dictionary<string,string>? _resource_name_case_map;
 		Dictionary<string, HashSet<string>>? customViewMap;
+		static StringComparer ResourcePathComparer => Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
 		Dictionary<string, string> resource_name_case_map => _resource_name_case_map ??= MonoAndroidHelper.LoadResourceCaseMap (BuildEngine4, ProjectSpecificTaskObjectKey);
 
@@ -35,6 +36,9 @@ namespace Xamarin.Android.Tasks
 			if (!CustomViewMapFile.IsNullOrEmpty ())
 				customViewMap = Xamarin.Android.Tasks.MonoAndroidHelper.LoadCustomViewMapFile (BuildEngine4, CustomViewMapFile);
 
+			// Custom views found in each successfully parsed XML file
+			var processedFiles = new Dictionary<string, HashSet<string>> (ResourcePathComparer);
+			var currentFiles = new HashSet<string> (ResourcePathComparer);
 			// Look in the resource xml's for capitalized stuff and fix them
 			foreach (var dir in ResourceDirectories) {
 				var skipResourceProcessing = dir.GetMetadata (ResolveLibraryProjectImports.AndroidSkipResourceProcessing);
@@ -44,16 +48,18 @@ namespace Xamarin.Android.Tasks
 					continue;
 				}
 
-				FixupResources (dir);
+				FixupResources (dir, processedFiles, currentFiles);
 			}
 
-			if (customViewMap != null)
+			if (customViewMap != null) {
+				UpdateCustomViewMap (customViewMap, processedFiles, currentFiles);
 				Xamarin.Android.Tasks.MonoAndroidHelper.SaveCustomViewMapFile (BuildEngine4, CustomViewMapFile, customViewMap);
+			}
 
 			return !Log.HasLoggedErrors;
 		}
 
-		void FixupResources (ITaskItem item)
+		void FixupResources (ITaskItem item, Dictionary<string, HashSet<string>> processedFiles, HashSet<string> currentFiles)
 		{
 			var resdir = item.ItemSpec;
 			// Find all the xml and axml files
@@ -68,6 +74,7 @@ namespace Xamarin.Android.Tasks
 				    continue;
 				xmls.Add (file);
 			}
+			currentFiles.UnionWith (xmls);
 
 			var lastUpdate = DateTime.MinValue;
 			if (!AndroidConversionFlagFile.IsNullOrEmpty () && File.Exists (AndroidConversionFlagFile)) {
@@ -90,7 +97,9 @@ namespace Xamarin.Android.Tasks
 				}
 				Log.LogDebugMessage ("  Processing: {0}   {1} > {2}", file, srcmodifiedDate, lastUpdate);
 				Files.SetWriteable (file);
-				bool success = AndroidResource.UpdateXmlResource (resdir, file,
+				var customViews = new HashSet<string> ();
+				bool documentLoaded = false;
+				bool changed = AndroidResource.UpdateXmlResource (resdir, file,
 					resourcedirectories, (level, message) => {
 						switch (level) {
 						case TraceLevel.Error:
@@ -103,16 +112,11 @@ namespace Xamarin.Android.Tasks
 							Log.LogDebugMessage (message);
 							break;
 						}
-					}, registerCustomView : (e, filename) => {
-					if (customViewMap == null)
-						return;
-					HashSet<string> set;
-					if (!customViewMap.TryGetValue (e, out set))
-						customViewMap.Add (e, set = new HashSet<string> ());
-					set.Add (filename);
-				});
-				if (!success) {
-					//If we failed to write the file, a warning is logged, we should skip to the next file
+					}, registerCustomView : (name, _) => customViews.Add (name), documentLoaded : () => documentLoaded = true);
+				if (documentLoaded)
+					processedFiles [file] = customViews;
+				if (!changed) {
+					// Skip BOM cleanup for unchanged files and for files that failed to load
 					continue;
 				}
 
@@ -122,6 +126,24 @@ namespace Xamarin.Android.Tasks
 				// with "<?"). Since there is no way to plug into the file saving mechanism in X.S
 				// we strip those here and point the designer to use resources from obj/
 				Files.CleanBOM (file);
+			}
+		}
+
+		// Replaces the entries of processed files and removes entries outside the current resource inputs.
+		static void UpdateCustomViewMap (Dictionary<string, HashSet<string>> map, Dictionary<string, HashSet<string>> processedFiles, HashSet<string> currentFiles)
+		{
+			foreach (var entry in map.ToArray ()) {
+				entry.Value.RemoveWhere (path => processedFiles.ContainsKey (path) || !currentFiles.Contains (path));
+				if (entry.Value.Count == 0)
+					map.Remove (entry.Key);
+			}
+
+			foreach (var processed in processedFiles) {
+				foreach (var name in processed.Value) {
+					if (!map.TryGetValue (name, out var files))
+						map.Add (name, files = []);
+					files.Add (processed.Key);
+				}
 			}
 		}
 	}

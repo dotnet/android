@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using NUnit.Framework;
@@ -19,6 +20,52 @@ namespace Xamarin.Android.Build.Tests
 			} catch (Exception ex) {
 				TestContext.WriteLine ($"Error deleting '{path}': {ex}");
 			}
+		}
+
+		[Test]
+		public void GetLengthPrefixedPathsPreservesPipeAndOtherSpecialCharacters ()
+		{
+			string [] expected = ["first.dll", "folder|with%7Cpipe;and spaces/second.dll", "last.dll"];
+			var paths = String.Join ("|", expected);
+			var lengths = String.Join ("|", expected.Select (path => path.Length));
+
+			CollectionAssert.AreEqual (expected, MonoAndroidHelper.GetLengthPrefixedPaths (paths, lengths));
+		}
+
+		[Test]
+		public void CustomViewMapDropsFilesOutsideCurrentResourceInputs ()
+		{
+			var path = Path.Combine (Root, "temp", TestName);
+			var resPath = Path.Combine (path, "res");
+			var layoutDirectory = Path.Combine (resPath, "layout");
+			Directory.CreateDirectory (layoutDirectory);
+			var layoutFile = Path.Combine (layoutDirectory, "main.xml");
+			File.WriteAllText (layoutFile, """
+				<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android">
+					<Example.CustomView android:layout_width="match_parent" />
+				</LinearLayout>
+				""");
+
+			var mapFile = Path.Combine (path, "classmap.txt");
+			var engine = new MockBuildEngine (TestContext.Out, []);
+			var task = new ConvertResourcesCases {
+				BuildEngine = engine,
+				CustomViewMapFile = mapFile,
+				ResourceDirectories = [new TaskItem (resPath)],
+			};
+			Assert.IsTrue (task.Execute (), "Initial resource conversion should succeed.");
+			Assert.IsTrue (File.Exists (layoutFile), "The extracted AAR layout should remain on disk.");
+			CollectionAssert.Contains (File.ReadAllLines (mapFile), $"Example.CustomView;{layoutFile}");
+
+			task = new ConvertResourcesCases {
+				BuildEngine = engine,
+				CustomViewMapFile = mapFile,
+				ResourceDirectories = [],
+			};
+			Assert.IsTrue (task.Execute (), "Resource conversion after removing the resource input should succeed.");
+			Assert.IsTrue (File.Exists (layoutFile), "The extracted AAR layout should still remain on disk.");
+			Assert.IsEmpty (File.ReadAllLines (mapFile), "The removed resource input should no longer root its custom view.");
+			DeleteDirectory (path);
 		}
 
 		[Test]
