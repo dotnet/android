@@ -1,4 +1,539 @@
 #nullable enable
+Android.Animation.ValueAnimator.TraceName.get -> string!
+Android.Animation.ValueAnimator.TraceName.set -> void
+Android.App.Admin.IResolvedDeviceWidePolicyCallback
+Android.App.Admin.IResolvedDeviceWidePolicyCallback.OnValueChanged(Android.App.Admin.PolicyIdentifier! id, Java.Lang.Object? oldValue, Java.Lang.Object? newValue) -> void
+Android.App.Admin.IResolvedPerUserPolicyCallback
+Android.App.Admin.IResolvedPerUserPolicyCallback.OnValueChanged(Android.App.Admin.PolicyIdentifier! id, Android.OS.UserHandle! user, Java.Lang.Object? oldValue, Java.Lang.Object? newValue) -> void
+Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier
+Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier.ForPackage(Android.App.Admin.PackageIdentifier! packageIdentifier) -> Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier!
+Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier.PackageIdentifier.get -> Android.App.Admin.PackageIdentifier?
+Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier.WithoutPackage() -> Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier!
+Android.App.Admin.PolicyIdentifier.SimplePolicyIdentifier
+Android.App.AppSearch.SearchSpec.Builder.SetEmbeddingQueryProbeCount(int embeddingQueryProbeCount) -> Android.App.AppSearch.SearchSpec.Builder!
+Android.App.AppSearch.SearchSpec.EmbeddingQueryProbeCount.get -> int
+Android.App.MemoryBudgetManager.IOnOverBudgetListener.OnOverBudget(Android.App.MemoryBudgetManager.OverBudgetEvent! e) -> void
+Android.App.MemoryBudgetManager.OverBudgetEvent
+Android.App.MemoryBudgetManager.OverBudgetEvent.AnonUsageBytes.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.BudgetBytes.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.DurationMillis.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.FileUsageBytes.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.OverBudgetCountDelta.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.PressureLevel.get -> int
+Android.App.MemoryBudgetManager.OverBudgetEvent.ReclaimedBytesDelta.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.RefaultedAnonBytesDelta.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.RefaultedFileBytesDelta.get -> long
+Android.App.MemoryBudgetManager.OverBudgetEvent.TotalUsageBytes.get -> long
+Android.Content.PM.InstallSourceInfo.OriginalInstallerPackageName.get -> string?
+Android.Content.PM.MemoryBudgetInfo.MaxDeviceRamMb.get -> long
+Android.Locations.GnssMeasurement.HasSatellitePvt.get -> bool
+Android.Locations.GnssMeasurement.SatellitePvt.get -> Android.Locations.SatellitePvt?
+Android.Locations.SatellitePvt
+Android.Locations.SatellitePvt.Builder
+Android.Locations.SatellitePvt.Builder.Build() -> Android.Locations.SatellitePvt!
+Android.Locations.SatellitePvt.Builder.Builder() -> void
+Android.Locations.SatellitePvt.Builder.SetClockInfo(Android.Locations.SatellitePvt.ClockInfo? clockInfo) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetEphemerisSource(int ephemerisSource) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetIonoDelayMeters(double ionoDelayMeters) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetIssueOfDataClock(int issueOfDataClock) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetIssueOfDataEphemeris(int issueOfDataEphemeris) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetPositionEcef(Android.Locations.SatellitePvt.PositionEcef? positionEcef) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetTimeOfClockSeconds(long timeOfClockSeconds) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetTimeOfEphemerisSeconds(long timeOfEphemerisSeconds) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetTropoDelayMeters(double tropoDelayMeters) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.Builder.SetVelocityEcef(Android.Locations.SatellitePvt.VelocityEcef? velocityEcef) -> Android.Locations.SatellitePvt.Builder!
+Android.Locations.SatellitePvt.ClockInfo
+Android.Locations.SatellitePvt.ClockInfo.ClockDriftMetersPerSecond.get -> double
+Android.Locations.SatellitePvt.ClockInfo.ClockInfo(double hardwareCodeBiasMeters, double timeCorrectionMeters, double clockDriftMetersPerSecond) -> void
+Android.Locations.SatellitePvt.ClockInfo.DescribeContents() -> int
+Android.Locations.SatellitePvt.ClockInfo.HardwareCodeBiasMeters.get -> double
+Android.Locations.SatellitePvt.ClockInfo.InterfaceConsts
+Android.Locations.SatellitePvt.ClockInfo.TimeCorrectionMeters.get -> double
+Android.Locations.SatellitePvt.ClockInfo.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Locations.SatellitePvt.DescribeContents() -> int
+Android.Locations.SatellitePvt.EphemerisSource.get -> int
+Android.Locations.SatellitePvt.GetClockInfo() -> Android.Locations.SatellitePvt.ClockInfo?
+Android.Locations.SatellitePvt.GetPositionEcef() -> Android.Locations.SatellitePvt.PositionEcef?
+Android.Locations.SatellitePvt.GetVelocityEcef() -> Android.Locations.SatellitePvt.VelocityEcef?
+Android.Locations.SatellitePvt.HasIono.get -> bool
+Android.Locations.SatellitePvt.HasIssueOfDataClock.get -> bool
+Android.Locations.SatellitePvt.HasIssueOfDataEphemeris.get -> bool
+Android.Locations.SatellitePvt.HasPositionVelocityClockInfo.get -> bool
+Android.Locations.SatellitePvt.HasTimeOfClockSeconds.get -> bool
+Android.Locations.SatellitePvt.HasTimeOfEphemerisSeconds.get -> bool
+Android.Locations.SatellitePvt.HasTropo.get -> bool
+Android.Locations.SatellitePvt.InterfaceConsts
+Android.Locations.SatellitePvt.IonoDelayMeters.get -> double
+Android.Locations.SatellitePvt.IssueOfDataClock.get -> int
+Android.Locations.SatellitePvt.IssueOfDataEphemeris.get -> int
+Android.Locations.SatellitePvt.PositionEcef
+Android.Locations.SatellitePvt.PositionEcef.DescribeContents() -> int
+Android.Locations.SatellitePvt.PositionEcef.InterfaceConsts
+Android.Locations.SatellitePvt.PositionEcef.PositionEcef(double xMeters, double yMeters, double zMeters, double ureMeters) -> void
+Android.Locations.SatellitePvt.PositionEcef.UreMeters.get -> double
+Android.Locations.SatellitePvt.PositionEcef.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Locations.SatellitePvt.PositionEcef.XMeters.get -> double
+Android.Locations.SatellitePvt.PositionEcef.YMeters.get -> double
+Android.Locations.SatellitePvt.PositionEcef.ZMeters.get -> double
+Android.Locations.SatellitePvt.TimeOfClockSeconds.get -> long
+Android.Locations.SatellitePvt.TimeOfEphemerisSeconds.get -> long
+Android.Locations.SatellitePvt.TropoDelayMeters.get -> double
+Android.Locations.SatellitePvt.VelocityEcef
+Android.Locations.SatellitePvt.VelocityEcef.DescribeContents() -> int
+Android.Locations.SatellitePvt.VelocityEcef.InterfaceConsts
+Android.Locations.SatellitePvt.VelocityEcef.UreRateMetersPerSecond.get -> double
+Android.Locations.SatellitePvt.VelocityEcef.VelocityEcef(double xMetersPerSecond, double yMetersPerSecond, double zMetersPerSecond, double ureRateMetersPerSecond) -> void
+Android.Locations.SatellitePvt.VelocityEcef.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Locations.SatellitePvt.VelocityEcef.XMetersPerSecond.get -> double
+Android.Locations.SatellitePvt.VelocityEcef.YMetersPerSecond.get -> double
+Android.Locations.SatellitePvt.VelocityEcef.ZMetersPerSecond.get -> double
+Android.Locations.SatellitePvt.WriteToParcel(Android.OS.Parcel! parcel, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Media.MediaRoute2Info.Builder.SetDeviceManufacturer(string? deviceManufacturer) -> Android.Media.MediaRoute2Info.Builder!
+Android.Media.MediaRoute2Info.Builder.SetDeviceModel(string? deviceModel) -> Android.Media.MediaRoute2Info.Builder!
+Android.Media.MediaRoute2Info.DeviceManufacturer.get -> string?
+Android.Media.MediaRoute2Info.DeviceModel.get -> string?
+Android.Media.Projection.MediaProjectionManager.StartScreenRecorder(Android.Media.Projection.ScreenRecordingConfig! config) -> void
+Android.Media.Projection.ScreenRecordingConfig
+Android.Media.Projection.ScreenRecordingConfig.Builder
+Android.Media.Projection.ScreenRecordingConfig.Builder.Build() -> Android.Media.Projection.ScreenRecordingConfig!
+Android.Media.Projection.ScreenRecordingConfig.Builder.Builder() -> void
+Android.Media.Projection.ScreenRecordingConfig.Builder.SetCompletionIntent(Android.App.PendingIntent! intent) -> Android.Media.Projection.ScreenRecordingConfig.Builder!
+Android.Media.Projection.ScreenRecordingConfig.Builder.SetCustomSaveLocationUri(Android.Net.Uri! uri) -> Android.Media.Projection.ScreenRecordingConfig.Builder!
+Android.Media.Projection.ScreenRecordingConfig.CompletionIntent.get -> Android.App.PendingIntent?
+Android.Media.Projection.ScreenRecordingConfig.CustomSaveLocationUri.get -> Android.Net.Uri?
+Android.Media.Projection.ScreenRecordingConfig.DescribeContents() -> int
+Android.Media.Projection.ScreenRecordingConfig.InterfaceConsts
+Android.Media.Projection.ScreenRecordingConfig.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Net.Wifi.P2p.WifiP2pConfig.Builder.SetPsk(byte[]! psk) -> Android.Net.Wifi.P2p.WifiP2pConfig.Builder!
+Android.Nfc.NfcAdapter.AidsForPaymentPermission.get -> System.Collections.Generic.IList<string!>!
+Android.Nfc.Tag.GetTechExtras(string! tech) -> Android.OS.Bundle!
+Android.OS.MemorySnapshot
+Android.OS.MemorySnapshot.AnonRssBytes.get -> long
+Android.OS.MemorySnapshot.FileRssBytes.get -> long
+Android.OS.MemorySnapshot.PackageMemoryUsageBytes.get -> long
+Android.OS.MemorySnapshot.ProcessMemoryUsageBytes.get -> long
+Android.OS.MemorySnapshot.RssBytes.get -> long
+Android.OS.MemorySnapshot.RssHwmBytes.get -> long
+Android.OS.MemorySnapshot.ShmemRssBytes.get -> long
+Android.OS.MemorySnapshot.SwapBytes.get -> long
+Android.OS.MemorySnapshot.VssBytes.get -> long
+Android.Ranging.Ble.BleSpecificData.HasRawConfidence.get -> bool
+Android.Ranging.Ble.BleSpecificData.RawConfidence.get -> double
+Android.Ranging.DlTdoaMeasurement.AnchorLocation.FloorElevation.get -> Android.Ranging.DlTdoaMeasurement.FloorElevation?
+Android.Ranging.DlTdoaMeasurement.FloorElevation
+Android.Ranging.DlTdoaMeasurement.FloorElevation.DescribeContents() -> int
+Android.Ranging.DlTdoaMeasurement.FloorElevation.FloorNumber.get -> int
+Android.Ranging.DlTdoaMeasurement.FloorElevation.HeightAboveFloorCm.get -> int
+Android.Ranging.DlTdoaMeasurement.FloorElevation.InterfaceConsts
+Android.Ranging.DlTdoaMeasurement.FloorElevation.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Ranging.DlTdoaMeasurement.RelativeLocation.HasZ() -> bool
+Android.Ranging.DlTdoaMeasurement.Wgs84Location.HasAltitude.get -> bool
+Android.Ranging.Location.LocationRangingParams
+Android.Ranging.Location.LocationRangingParams.Builder
+Android.Ranging.Location.LocationRangingParams.Builder.Build() -> Android.Ranging.Location.LocationRangingParams!
+Android.Ranging.Location.LocationRangingParams.Builder.Builder(Android.Ranging.Oob.ITransportHandle! transportHandle) -> void
+Android.Ranging.Location.LocationRangingParams.Builder.SetLocationQuality(int locationQuality) -> Android.Ranging.Location.LocationRangingParams.Builder!
+Android.Ranging.Location.LocationRangingParams.Builder.SetUpdateInterval(Java.Time.Duration! updateInterval) -> Android.Ranging.Location.LocationRangingParams.Builder!
+Android.Ranging.Location.LocationRangingParams.DescribeContents() -> int
+Android.Ranging.Location.LocationRangingParams.InterfaceConsts
+Android.Ranging.Location.LocationRangingParams.LocationQuality.get -> int
+Android.Ranging.Location.LocationRangingParams.TransportHandle.get -> Android.Ranging.Oob.ITransportHandle!
+Android.Ranging.Location.LocationRangingParams.UpdateInterval.get -> Java.Time.Duration!
+Android.Ranging.Location.LocationRangingParams.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Ranging.RangingCapabilities.RttStationRangingCapabilities.get -> Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities?
+Android.Ranging.RangingSession.ICallback.OnDlTdoaRangingRoundIndexesUpdated(byte[]! rangingRoundIndexes) -> void
+Android.Ranging.RangingSession.UpdateDlTdoaRangingRounds(byte[]! rangingRoundIndexes) -> void
+Android.Ranging.RangingSession.UpdateDlTdoaRangingRoundsFiraPacket(System.Collections.Generic.IList<byte[]!>! firaOobDtPackets) -> void
+Android.Ranging.Raw.RawRangingDevice.Builder.SetLocationRangingParams(Android.Ranging.Location.LocationRangingParams! params) -> Android.Ranging.Raw.RawRangingDevice.Builder!
+Android.Ranging.Raw.RawRangingDevice.Builder.SetUwb4abRangingParams(Android.Ranging.Uwb.Uwb4abRangingParams! params) -> Android.Ranging.Raw.RawRangingDevice.Builder!
+Android.Ranging.Raw.RawRangingDevice.LocationRangingParams.get -> Android.Ranging.Location.LocationRangingParams?
+Android.Ranging.Raw.RawRangingDevice.Uwb4abRangingParams.get -> Android.Ranging.Uwb.Uwb4abRangingParams?
+Android.Ranging.Uwb.Uwb4abRangingParams
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.Build() -> Android.Ranging.Uwb.Uwb4abRangingParams!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.Builder() -> void
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetComplexChannel(Android.Ranging.Uwb.UwbComplexChannel! complexChannel) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetConfigId(int configId) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetDeviceIrk(byte[]! deviceIrk) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetNbChannel(int nbChannel) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetPeerIrk(byte[]! peerIrk) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetPeerRpaPrand(byte[]! peerRpaPrand) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetPhyParameterSet(int phyParameterSet) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetRangingMode(int rangingMode) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetRangingUpdateRate(int rate) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetSessionId(int sessionId) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetSessionKeyInfo(byte[]! sessionKeyInfo) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetSlotDurationMillis(int durationMs) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetSubSessionId(int subSessionId) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.Builder.SetSubSessionKeyInfo(byte[]! subSessionKeyInfo) -> Android.Ranging.Uwb.Uwb4abRangingParams.Builder!
+Android.Ranging.Uwb.Uwb4abRangingParams.ComplexChannel.get -> Android.Ranging.Uwb.UwbComplexChannel!
+Android.Ranging.Uwb.Uwb4abRangingParams.ConfigId.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.DescribeContents() -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.GetDeviceIrk() -> byte[]?
+Android.Ranging.Uwb.Uwb4abRangingParams.GetPeerIrk() -> byte[]?
+Android.Ranging.Uwb.Uwb4abRangingParams.GetPeerRpaPrand() -> byte[]?
+Android.Ranging.Uwb.Uwb4abRangingParams.GetSessionKeyInfo() -> byte[]?
+Android.Ranging.Uwb.Uwb4abRangingParams.GetSubSessionKeyInfo() -> byte[]?
+Android.Ranging.Uwb.Uwb4abRangingParams.InterfaceConsts
+Android.Ranging.Uwb.Uwb4abRangingParams.NbChannel.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.PhyParameterSet.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.RangingMode.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.RangingUpdateRate.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.SessionId.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.SlotDurationMillis.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.SubSessionId.get -> int
+Android.Ranging.Uwb.Uwb4abRangingParams.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Ranging.Uwb.UwbRangingCapabilities.IsDlTdoaRangingIndexesUpdateSupported.get -> bool
+Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities
+Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.DescribeContents() -> int
+Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.InterfaceConsts
+Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Views.Accessibility.AccessibilityEvent.AddContentChangeType(int changeType) -> void
+Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypesSet.get -> System.Collections.Generic.ICollection<Java.Lang.Integer!>!
+Android.Views.Accessibility.AccessibilityEvent.HasContentChangeType(int changeType) -> bool
+Android.Views.Accessibility.AccessibilityEvent.RemoveContentChangeType(int changeType) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.Build() -> Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction!
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.Builder(Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction! other) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.Builder(int actionId) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.SetLabel(Java.Lang.ICharSequence? label) -> Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.SetLabel(string? label) -> Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.SetShortcutDescription(Java.Lang.ICharSequence? shortcutDescription) -> Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.SetShortcutDescription(string? shortcutDescription) -> Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.ShortcutDescription.get -> string?
+Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.ShortcutDescriptionFormatted.get -> Java.Lang.ICharSequence?
+Android.Views.Accessibility.AccessibilityNodeInfo.ExtraRenderingInfo.Builder.ClearSoftLineBreaks() -> Android.Views.Accessibility.AccessibilityNodeInfo.ExtraRenderingInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.ExtraRenderingInfo.Builder.SetSoftLineBreaks(params int[]? softLineBreaks) -> Android.Views.Accessibility.AccessibilityNodeInfo.ExtraRenderingInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.ExtraRenderingInfo.GetSoftLineBreaks() -> int[]?
+Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo
+Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.DescribeContents() -> int
+Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.InterfaceConsts
+Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationInfo(string! tag) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.Build() -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.Builder(Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo! other) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.Builder(int type, float min, float max, float current) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetCurrentText(Java.Lang.ICharSequence? currentText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetCurrentText(string? currentText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetMaxText(Java.Lang.ICharSequence? maxText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetMaxText(string? maxText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetMinText(Java.Lang.ICharSequence? minText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.SetMinText(string? minText) -> Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.CurrentText.get -> string?
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.CurrentTextFormatted.get -> Java.Lang.ICharSequence?
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.MaxText.get -> string?
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.MaxTextFormatted.get -> Java.Lang.ICharSequence?
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.MinText.get -> string?
+Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.MinTextFormatted.get -> Java.Lang.ICharSequence?
+Android.Views.Accessibility.AccessibilityNodeInfo.RoleDescription.get -> string?
+Android.Views.Accessibility.AccessibilityNodeInfo.RoleDescription.set -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.AddNode(Android.Views.Accessibility.AccessibilityNodeInfo! node) -> Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.AddNode(Android.Views.View! root, int virtualDescendantId) -> Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.AddNode(Android.Views.View! view) -> Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder!
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.Build() -> Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo!
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.Builder() -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.Builder(Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo! info) -> void
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.DescribeContents() -> int
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.GetNode(int index) -> Android.Views.Accessibility.AccessibilityNodeInfo?
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.IndexOfNode(Android.Views.Accessibility.AccessibilityNodeInfo! node) -> int
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.InterfaceConsts
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.NodeCount.get -> int
+Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.WriteToParcel(Android.OS.Parcel! dest, Android.OS.ParcelableWriteFlags flags) -> void
+Android.Views.Display.HdrSdrRatioInfo
+Android.Views.Display.HdrSdrRatioInfo.Ratio.get -> float
+Android.Views.Display.HdrSdrRatioInfo.Reason.get -> int
+Android.Views.IKinematicScrollerSystem
+Android.Views.IKinematicScrollerSystem.AccumulateVelocityOrRestart(float extraVelocity, float startPosition, long startTimeNanos) -> void
+Android.Views.IKinematicScrollerSystem.AdvanceToNanos(long timeNanos) -> void
+Android.Views.IKinematicScrollerSystem.ClearTargetPosition() -> void
+Android.Views.IKinematicScrollerSystem.Config
+Android.Views.IKinematicScrollerSystem.Config.Config(float fastLaminarDecelerationFactor, float slowLaminarDecelerationFactor, float fastFlingVelocityThreshold, float slowFlingVelocityThreshold, float finalApproachDeceleration, float velocityDecelerationThreshold, float microFlingVelocityThreshold, float velocityAccumulationThreshold, float maximumAccumulatedVelocity, long velocityAccumulationTimeMillis, float targetScrollCruiseVelocity, float targetScrollApproachAcceleration, float targetScrollDecelerationDistance, float targetScrollMinCruiseDistance, float targetScrollMaxCruiseDistance) -> void
+Android.Views.IKinematicScrollerSystem.Config.FastFlingVelocityThreshold.get -> float
+Android.Views.IKinematicScrollerSystem.Config.FastLaminarDecelerationFactor.get -> float
+Android.Views.IKinematicScrollerSystem.Config.FinalApproachDeceleration.get -> float
+Android.Views.IKinematicScrollerSystem.Config.MaximumAccumulatedVelocity.get -> float
+Android.Views.IKinematicScrollerSystem.Config.MicroFlingVelocityThreshold.get -> float
+Android.Views.IKinematicScrollerSystem.Config.SlowFlingVelocityThreshold.get -> float
+Android.Views.IKinematicScrollerSystem.Config.SlowLaminarDecelerationFactor.get -> float
+Android.Views.IKinematicScrollerSystem.Config.TargetScrollApproachAcceleration.get -> float
+Android.Views.IKinematicScrollerSystem.Config.TargetScrollCruiseVelocity.get -> float
+Android.Views.IKinematicScrollerSystem.Config.TargetScrollDecelerationDistance.get -> float
+Android.Views.IKinematicScrollerSystem.Config.TargetScrollMaxCruiseDistance.get -> float
+Android.Views.IKinematicScrollerSystem.Config.TargetScrollMinCruiseDistance.get -> float
+Android.Views.IKinematicScrollerSystem.Config.VelocityAccumulationThreshold.get -> float
+Android.Views.IKinematicScrollerSystem.Config.VelocityAccumulationTimeMillis.get -> long
+Android.Views.IKinematicScrollerSystem.Config.VelocityDecelerationThreshold.get -> float
+Android.Views.IKinematicScrollerSystem.CopyFrom(Android.Views.IKinematicScrollerSystem! other) -> void
+Android.Views.IKinematicScrollerSystem.CreateDefaultScroller(Android.Content.Context! context) -> Android.Views.IKinematicScrollerSystem!
+Android.Views.IKinematicScrollerSystem.CreateDefaultScroller(Android.Views.IKinematicScrollerSystem.Config! config) -> Android.Views.IKinematicScrollerSystem!
+Android.Views.IKinematicScrollerSystem.CurrentPosition.get -> float
+Android.Views.IKinematicScrollerSystem.CurrentTimeNanos.get -> long
+Android.Views.IKinematicScrollerSystem.CurrentVelocity.get -> float
+Android.Views.IKinematicScrollerSystem.DragMultiplier.get -> float
+Android.Views.IKinematicScrollerSystem.DragMultiplier.set -> void
+Android.Views.IKinematicScrollerSystem.EstimateStablePosition() -> float
+Android.Views.IKinematicScrollerSystem.EstimateStableTimeNanos() -> long
+Android.Views.IKinematicScrollerSystem.IsAccumulatingVelocity.get -> bool
+Android.Views.IKinematicScrollerSystem.Reset() -> void
+Android.Views.IKinematicScrollerSystem.ScrollState.get -> int
+Android.Views.IKinematicScrollerSystem.SetInitialState(float initialPosition, float initialVelocity, long initialTimeNanos) -> void
+Android.Views.IKinematicScrollerSystem.SetTargetPosition(float targetPosition, bool allowTeleport) -> void
+const Android.App.AppSearch.AppSearchSchema.EmbeddingPropertyConfig.IndexingTypeApproximateNearestNeighbor = 2 -> int
+const Android.App.MemoryBudgetManager.PressureCritical = 3 -> int
+const Android.App.MemoryBudgetManager.PressureHigh = 2 -> int
+const Android.App.MemoryBudgetManager.PressureLow = 0 -> int
+const Android.App.MemoryBudgetManager.PressureModerate = 1 -> int
+const Android.Content.Intent.ActionHomeTimeZoneOffsetChanged = "android.intent.action.HOME_TIME_ZONE_OFFSET_CHANGED" -> string!
+const Android.Content.PM.PackageManager.FeaturePointer = "android.hardware.pointer" -> string!
+const Android.Content.PM.PackageManager.FeatureUsbDevice = "android.hardware.usb.device" -> string!
+const Android.Content.PM.PackageManager.PropertyShowActivityOnLoginScreen = "android.app.PROPERTY_SHOW_ACTIVITY_ON_LOGIN_SCREEN" -> string!
+const Android.Hardware.Display.DisplayManager.EventTypeDisplayHdrSdrRatio = 128 -> long
+const Android.Locations.SatellitePvt.ClockInfo.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Locations.SatellitePvt.ClockInfo.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Locations.SatellitePvt.EphemerisSourceDemodulated = 0 -> int
+const Android.Locations.SatellitePvt.EphemerisSourceOther = 3 -> int
+const Android.Locations.SatellitePvt.EphemerisSourceServerLongTerm = 2 -> int
+const Android.Locations.SatellitePvt.EphemerisSourceServerNormal = 1 -> int
+const Android.Locations.SatellitePvt.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Locations.SatellitePvt.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Locations.SatellitePvt.PositionEcef.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Locations.SatellitePvt.PositionEcef.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Locations.SatellitePvt.VelocityEcef.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Locations.SatellitePvt.VelocityEcef.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Manifest.Permission.ManageDevicePolicyLockScreenMessage = "android.permission.MANAGE_DEVICE_POLICY_LOCK_SCREEN_MESSAGE" -> string!
+const Android.Manifest.Permission.ManageDevicePolicyModesSync = "android.permission.MANAGE_DEVICE_POLICY_MODES_SYNC" -> string!
+const Android.Manifest.Permission.NfcPaymentAidCe = "android.permission.NFC_PAYMENT_AID_CE" -> string!
+const Android.Manifest.Permission.NfcPaymentAidReader = "android.permission.NFC_PAYMENT_AID_READER" -> string!
+const Android.Manifest.Permission.StartActivitiesOnLoginScreen = "android.permission.START_ACTIVITIES_ON_LOGIN_SCREEN" -> string!
+const Android.Media.MediaFormat.KeyHorizontalFlip = "horizontal-flip" -> string!
+const Android.Media.Projection.ScreenRecordingConfig.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Media.Projection.ScreenRecordingConfig.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Nfc.NfcAdapter.FlagResetDefaultTech = 536870912 -> int
+const Android.Nfc.Tech.IsoDep.ExtraHiLayerResp = "hiresp" -> string!
+const Android.Nfc.Tech.IsoDep.ExtraHistBytes = "histbytes" -> string!
+const Android.Nfc.Tech.MifareUltralight.ExtraIsUlC = "isulc" -> string!
+const Android.Nfc.Tech.Ndef.ExtraNdefCardstate = "ndefcardstate" -> string!
+const Android.Nfc.Tech.Ndef.ExtraNdefMaxlength = "ndefmaxlength" -> string!
+const Android.Nfc.Tech.Ndef.ExtraNdefMsg = "ndefmsg" -> string!
+const Android.Nfc.Tech.Ndef.ExtraNdefType = "ndeftype" -> string!
+const Android.Nfc.Tech.NfcA.ExtraAtqa = "atqa" -> string!
+const Android.Nfc.Tech.NfcA.ExtraSak = "sak" -> string!
+const Android.Nfc.Tech.NfcB.ExtraAppdata = "appdata" -> string!
+const Android.Nfc.Tech.NfcB.ExtraProtinfo = "protinfo" -> string!
+const Android.Nfc.Tech.NfcBarcode.ExtraBarcodeType = "barcodetype" -> string!
+const Android.Nfc.Tech.NfcF.ExtraPmm = "pmm" -> string!
+const Android.Nfc.Tech.NfcF.ExtraSc = "systemcode" -> string!
+const Android.Nfc.Tech.NfcV.ExtraDsfid = "dsfid" -> string!
+const Android.Nfc.Tech.NfcV.ExtraRespFlags = "respflags" -> string!
+const Android.OS.SystemClock.ProcessFreezeUnsupported = -1 -> long
+const Android.OS.VibrationAttributes.FlagEnableFrameworkDucking = 32 -> int
+const Android.Provider.BlockedNumberContract.BlockedNumbers.ColumnMatchType = "match_type" -> string!
+const Android.Provider.BlockedNumberContract.BlockedNumbers.MatchTypeExact = 0 -> int
+const Android.Provider.BlockedNumberContract.BlockedNumbers.MatchTypePrefix = 1 -> int
+const Android.Ranging.DlTdoaMeasurement.AnchorLocation.CoordinateRelativeWithFloorElevation = 7 -> int
+const Android.Ranging.DlTdoaMeasurement.AnchorLocation.CoordinateWgs84WithFloorElevation = 6 -> int
+const Android.Ranging.DlTdoaMeasurement.FloorElevation.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Ranging.DlTdoaMeasurement.FloorElevation.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Ranging.Location.LocationRangingParams.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Ranging.Location.LocationRangingParams.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Ranging.Location.LocationRangingParams.LocationQualityBalanced = 2 -> int
+const Android.Ranging.Location.LocationRangingParams.LocationQualityHighAccuracy = 1 -> int
+const Android.Ranging.Location.LocationRangingParams.LocationQualityLowPower = 3 -> int
+const Android.Ranging.RangingManager.Location = 6 -> int
+const Android.Ranging.RangingManager.Uwb4abNbMms = 7 -> int
+const Android.Ranging.Uwb.Uwb4abRangingParams.ConfigProvisionedUnicast4abNbMms = 8 -> int
+const Android.Ranging.Uwb.Uwb4abRangingParams.ConfigUnicast4abNbMms = 7 -> int
+const Android.Ranging.Uwb.Uwb4abRangingParams.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Ranging.Uwb.Uwb4abRangingParams.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeContentLoading = 1074266112 -> int
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeCurrentIndicated = 1074397184 -> int
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeFieldRequired = 1073872896 -> int
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeReadOnly = 1073741824 -> int
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeSelectable = 1074135040 -> int
+const Android.Views.Accessibility.AccessibilityEvent.ContentChangeTypeSelected = 1074003968 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeDate = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeLocation = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeScreen = 3 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeStep = 4 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeTime = 5 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationTypeUndefined = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.ExtraDataVisualLineInfoKey = "android.view.accessibility.extra.DATA_VISUAL_LINE_INFO_KEY" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagAutocompleteTypeInline = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagAutocompleteTypeList = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagAutocompleteTypeNone = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagContentInvalidTypeGrammar = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagContentInvalidTypeSpelling = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.FlagContentInvalidTypeUndefined = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionAtomicFalse = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionAtomicTrue = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionAtomicUndefined = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionModeAssertive = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionModeDefault = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionModeOff = 3 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionModePolite = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagAnnotation = "annotation" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagAnnotationXml = "annotation-xml" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagError = "merror" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagPhantom = "mphantom" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagSemantics = "semantics" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.MathInfo.MathTagSpace = "mspace" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.OrientationHorizontal = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.OrientationUndefined = 0 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.OrientationVertical = 2 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagAbstract = "doc-abstract" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagAcknowledgments = "doc-acknowledgments" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagAfterword = "doc-afterword" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagAppendix = "doc-appendix" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagBackLink = "doc-backlink" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagBibliography = "doc-bibliography" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagBibliographyReference = "doc-biblioref" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagChapter = "doc-chapter" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagColophon = "doc-colophon" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagConclusion = "doc-conclusion" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagCover = "doc-cover" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagCredit = "doc-credit" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagCredits = "doc-credits" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagDedication = "doc-dedication" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagEndnotes = "doc-endnotes" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagEpigraph = "doc-epigraph" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagEpilogue = "doc-epilogue" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagErrata = "doc-errata" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagExample = "doc-example" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagFootnote = "doc-footnote" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagForeword = "doc-foreword" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagGlossary = "doc-glossary" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagGlossaryReference = "doc-glossref" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagIndex = "doc-index" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagIntroduction = "doc-introduction" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagNoteReference = "doc-noteref" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagNotice = "doc-notice" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPageBreak = "doc-pagebreak" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPageFooter = "doc-pagefooter" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPageHeader = "doc-pageheader" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPageList = "doc-pagelist" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPart = "doc-part" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPreface = "doc-preface" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPrologue = "doc-prologue" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagPullQuote = "doc-pullquote" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagQuestionsAndAnswers = "doc-qna" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagSubtitle = "doc-subtitle" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagTableOfContents = "doc-toc" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.PublicationTagTip = "doc-tip" -> string!
+const Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.InterfaceConsts.ContentsFileDescriptor = 1 -> int
+const Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.InterfaceConsts.ParcelableWriteReturnValue = Android.OS.ParcelableWriteFlags.ReturnValue -> Android.OS.ParcelableWriteFlags
+const Android.Views.Display.HdrSdrRatioInfo.ReasonInsufficientLayerSize = 3 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonNoHdrLayer = 2 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonNone = 0 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonPluginOverride = 7 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonPowerSave = 5 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonThermal = 4 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonUnsupported = 1 -> int
+const Android.Views.Display.HdrSdrRatioInfo.ReasonUserDisabled = 6 -> int
+const Android.Views.IKinematicScrollerSystem.ScrollStateFling = 1 -> int
+const Android.Views.IKinematicScrollerSystem.ScrollStateIdle = 0 -> int
+const Android.Views.IKinematicScrollerSystem.ScrollStateTargetPosition = 2 -> int
+const Android.Views.MotionEvent.AxisTwist = 54 -> int
+override Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.App.Admin.PolicyIdentifier.SimplePolicyIdentifier.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.App.MemoryBudgetManager.OverBudgetEvent.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Locations.SatellitePvt.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Locations.SatellitePvt.ClockInfo.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Locations.SatellitePvt.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Locations.SatellitePvt.PositionEcef.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Locations.SatellitePvt.VelocityEcef.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Media.Projection.ScreenRecordingConfig.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Media.Projection.ScreenRecordingConfig.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.OS.MemorySnapshot.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.DlTdoaMeasurement.FloorElevation.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.Location.LocationRangingParams.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.Location.LocationRangingParams.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.Uwb.Uwb4abRangingParams.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.Uwb.Uwb4abRangingParams.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Accessibility.AccessibilityNodeInfo.AccessibilityAction.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Accessibility.AccessibilityNodeInfo.RangeInfo.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Builder.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.Display.HdrSdrRatioInfo.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+override Android.Views.IKinematicScrollerSystem.Config.JniPeerMembers.get -> Java.Interop.JniPeerMembers!
+static Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier.CreateForTesting(string! id) -> Android.App.Admin.PolicyIdentifier.PackagePolicyIdentifier!
+static Android.App.Admin.PolicyIdentifier.SimplePolicyIdentifier.CreateForTesting(string! id) -> Android.App.Admin.PolicyIdentifier.SimplePolicyIdentifier!
+static Android.Database.Sqlite.SQLiteDatabase.FindEditTable(string? tables) -> string!
+static Android.Locations.SatellitePvt.ClockInfo.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Locations.SatellitePvt.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Locations.SatellitePvt.PositionEcef.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Locations.SatellitePvt.VelocityEcef.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Media.Projection.ScreenRecordingConfig.Creator.get -> Android.OS.IParcelableCreator!
+static Android.OS.MemorySnapshot.Capture() -> Android.OS.MemorySnapshot?
+static Android.OS.MemorySnapshot.Capture(int pid) -> Android.OS.MemorySnapshot?
+static Android.OS.SystemClock.ProcessFrozenMillis() -> long
+static Android.OS.SystemClock.ProcessFrozenNanos() -> long
+static Android.OS.SystemClock.UnfrozenUptimeMillis() -> long
+static Android.OS.SystemClock.UnfrozenUptimeNanos() -> long
+static Android.Ranging.DlTdoaMeasurement.FloorElevation.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Ranging.Location.LocationRangingParams.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Ranging.Uwb.DlTdoaRangingParams.CreateFromFiraConfigPackets(System.Collections.Generic.IList<byte[]!>! configPackets) -> Android.Ranging.Uwb.DlTdoaRangingParams!
+static Android.Ranging.Uwb.DlTdoaRangingParams.GetDlTdoaRangingRoundsFiraPacket(System.Collections.Generic.IList<byte[]!>! firaOobDtPackets, int sessionId) -> byte[]!
+static Android.Ranging.Uwb.Uwb4abRangingParams.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Ranging.Wifi.Rtt.RttStationRangingCapabilities.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Resource.Attribute.MaxDeviceRamMb.get -> int
+static Android.Views.Accessibility.AccessibilityNodeInfo.PublicationInfo.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo.Creator.get -> Android.OS.IParcelableCreator!
+static Android.Views.Animations.AnimationUtils.AnimationTimeNanos.get -> long
+virtual Android.App.Admin.DevicePolicyManager.AddResolvedDeviceWidePolicyCallback(Android.App.Admin.PolicyIdentifier! id, Java.Util.Concurrent.IExecutor! executor, Android.App.Admin.IResolvedDeviceWidePolicyCallback! callback) -> void
+virtual Android.App.Admin.DevicePolicyManager.AddResolvedPerUserPolicyCallback(Android.App.Admin.PolicyIdentifier! id, Java.Util.Concurrent.IExecutor! executor, Android.App.Admin.IResolvedPerUserPolicyCallback! callback) -> void
+virtual Android.App.Admin.DevicePolicyManager.RemoveResolvedDeviceWidePolicyCallback(Android.App.Admin.PolicyIdentifier! id, Android.App.Admin.IResolvedDeviceWidePolicyCallback! callback) -> void
+virtual Android.App.Admin.DevicePolicyManager.RemoveResolvedPerUserPolicyCallback(Android.App.Admin.PolicyIdentifier! id, Android.App.Admin.IResolvedPerUserPolicyCallback! callback) -> void
+virtual Android.Content.ClipDescription.HasContentUri.get -> bool
+virtual Android.Database.Sqlite.SQLiteDatabase.RawQueryWithFactory(Android.Database.Sqlite.SQLiteDatabase.ICursorFactory? cursorFactory, string! sql, string![]? selectionArgs, string? editTable, Android.OS.CancellationSignal? cancellationSignal) -> Android.Database.ICursor!
+virtual Android.Database.Sqlite.SQLiteDatabase.RawQueryWithFactory(Android.Database.Sqlite.SQLiteDatabase.ICursorFactory? cursorFactory, string! sql, string![]? selectionArgs, string? editTable) -> Android.Database.ICursor!
+virtual Android.Net.Wifi.P2p.WifiP2pConfig.GetPsk() -> byte[]?
+virtual Android.Net.Wifi.P2p.WifiP2pGroup.GetPsk() -> byte[]?
+virtual Android.Net.Wifi.P2p.WifiP2pManager.IsPskSupported.get -> bool
+virtual Android.Telecom.InCallService.OnSilenceRinger(int keyCode) -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.AutocompleteTypes.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.AutocompleteTypes.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ContentInvalidTypes.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ContentInvalidTypes.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ContentLoading.get -> bool
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ContentLoading.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicated.get -> bool
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicated.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationType.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.CurrentIndicationType.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.GetVisualLineInfo() -> Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo?
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.HierarchicalLevel.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.HierarchicalLevel.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionAtomicity.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.LiveRegionAtomicity.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.Orientation.get -> int
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.Orientation.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ReadOnly.get -> bool
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.ReadOnly.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.RoleDescriptionFormatted.get -> Java.Lang.ICharSequence?
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.RoleDescriptionFormatted.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.Selectable.get -> bool
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.Selectable.set -> void
+virtual Android.Views.Accessibility.AccessibilityNodeInfo.SetVisualLineInfo(Android.Views.Accessibility.AccessibilityNodeInfo.VisualLineInfo? info) -> void
+virtual Android.Views.Choreographer.FrameData.AnimationTimeNanos.get -> long
+virtual Android.Views.Display.GetHdrSdrRatioInfo() -> Android.Views.Display.HdrSdrRatioInfo!
+virtual Android.Views.View.DispatchScrollToTop(int x) -> bool
+virtual Android.Views.View.OnScrollToTop(int x) -> bool
+virtual Android.Views.View.SetOptionalFitsSystemWindows() -> void
+virtual Android.Views.ViewConfiguration.FlingAccumulationTimeoutMillis.get -> long
+virtual Android.Views.ViewConfiguration.KinematicScrollerConfig.get -> Android.Views.IKinematicScrollerSystem.Config!
+virtual Android.Widget.AbsListView.ScrollToTopEnabled.get -> bool
+virtual Android.Widget.AbsListView.ScrollToTopEnabled.set -> void
+virtual Android.Widget.ScrollView.ScrollToTopEnabled.get -> bool
+virtual Android.Widget.ScrollView.ScrollToTopEnabled.set -> void
 virtual Android.Content.PM.PackageManager.QueryIntentActivityOptions(Android.Content.ComponentName? caller, System.Collections.Generic.IList<Android.Content.Intent!>? specifics, Android.Content.Intent! intent, Android.Content.PM.PackageManager.ResolveInfoFlags! flags) -> System.Collections.Generic.IList<Android.Content.PM.ResolveInfo!>!
 *REMOVED*abstract Android.Media.MediaSession2Service.OnGetSession(Android.Media.MediaSession2.ControllerInfo! controllerInfo) -> Android.Media.MediaSession2?
 *REMOVED*abstract Android.Media.MediaSession2Service.OnUpdateNotification(Android.Media.MediaSession2! session) -> Android.Media.MediaSession2Service.MediaNotification?
@@ -61,7 +596,6 @@ static Android.Systems.OsConstants.PosixFadvSequential.get -> int
 static Android.Systems.OsConstants.PosixFadvWillneed.get -> int
 static Java.Lang.Character.ToChars(int codePoint) -> char[]!
 virtual Android.App.AppSearch.PackageIdentifier.MultiSignerSha256Certificates.get -> System.Collections.Generic.IList<byte[]!>!
-virtual Android.Hardware.Camera2.CaptureResult.Close() -> void
 virtual Android.Locations.GnssNavigationMessage.Callback.OnStatusChanged(int status) -> void
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.ExcludeUsages.get -> Android.Media.AudioUsageKind
 *REMOVED*Android.Media.AudioPlaybackCaptureConfiguration.MatchingUsages.get -> Android.Media.AudioUsageKind
@@ -8259,3 +8793,6 @@ static Java.Util.Logging.Level.Severe.get -> Java.Util.Logging.Level!
 static Java.Util.Logging.Level.Warning.get -> Java.Util.Logging.Level!
 *REMOVED*static Org.Json.JSONObject.Null.get -> Java.Lang.Object?
 static Org.Json.JSONObject.Null.get -> Java.Lang.Object!
+*REMOVED*static Android.Database.Sqlite.SQLiteDatabase.FindEditTable(string? tables) -> string?
+*REMOVED*virtual Android.Database.Sqlite.SQLiteDatabase.RawQueryWithFactory(Android.Database.Sqlite.SQLiteDatabase.ICursorFactory? cursorFactory, string! sql, string![]? selectionArgs, string! editTable, Android.OS.CancellationSignal? cancellationSignal) -> Android.Database.ICursor!
+*REMOVED*virtual Android.Database.Sqlite.SQLiteDatabase.RawQueryWithFactory(Android.Database.Sqlite.SQLiteDatabase.ICursorFactory? cursorFactory, string! sql, string![]? selectionArgs, string! editTable) -> Android.Database.ICursor!

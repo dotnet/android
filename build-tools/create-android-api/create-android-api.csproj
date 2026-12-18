@@ -137,8 +137,9 @@
     <PropertyGroup>
       <ApiMerge>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api-merge.dll</ApiMerge>
       <_ConfigurationFile>$(MSBuildThisFileDirectory)..\api-merge\merge-configuration.xml</_ConfigurationFile>
-      <_ConfigurationInputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api\</_ConfigurationInputBaseDirectory>
-      <_ConfigurationOutputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api\</_ConfigurationOutputBaseDirectory>
+      <!-- No trailing separator: on Windows, `\"` escapes the closing quote of the Exec argument. -->
+      <_ConfigurationInputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api</_ConfigurationInputBaseDirectory>
+      <_ConfigurationOutputBaseDirectory>$(MSBuildThisFileDirectory)..\..\bin\Build$(Configuration)\api</_ConfigurationOutputBaseDirectory>
     </PropertyGroup>
 
     <ItemGroup>
@@ -151,7 +152,7 @@
         Command="&quot;$(DotNetPreviewTool)&quot; &quot;$(ApiMerge)&quot; @(_ApiMergeArg->'&quot;%(Identity)&quot;', ' ')" />
     
     <ItemGroup>
-      <_GeneratedApiDescriptionFiles Include="$(_ConfigurationOutputBaseDirectory)*.xml" />
+      <_GeneratedApiDescriptionFiles Include="$(_ConfigurationOutputBaseDirectory)\*.xml" />
     </ItemGroup>
     
     <Copy SourceFiles="@(_GeneratedApiDescriptionFiles)" DestinationFolder="..\..\src\Mono.Android\Profiles\" />
