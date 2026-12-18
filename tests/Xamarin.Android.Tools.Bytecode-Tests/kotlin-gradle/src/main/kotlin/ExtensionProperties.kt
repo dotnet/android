@@ -39,6 +39,8 @@ val PropertyTarget?.nameOrEmpty: String
     get() = ""
 val PropertyShape.area: Int
     get() = 0
+val PropertyShape.handle: String
+    get() = ""
 val PropertyShape.isReady: Boolean
     get() = true
 val PropertyTarget.isReady: Boolean

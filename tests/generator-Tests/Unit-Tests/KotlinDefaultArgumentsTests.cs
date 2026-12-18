@@ -73,6 +73,7 @@ namespace generatortests
 
 			Assert.Contains ("public global::System.Threading.Tasks.Task<int> LoadAsync (", output);
 			Assert.Contains ("public string Greet ()", output);
+			Assert.Contains ("public string LoadAsync (string key)", output);
 		}
 	}
 }

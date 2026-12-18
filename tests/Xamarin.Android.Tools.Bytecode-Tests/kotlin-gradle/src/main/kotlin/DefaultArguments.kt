@@ -44,4 +44,5 @@ open class DefaultArgumentsSuspendBase {
 
 class DefaultArgumentsSuspendChild : DefaultArgumentsSuspendBase() {
     fun greet(name: String = ""): String = name
+    fun loadAsync(key: String): String = key
 }

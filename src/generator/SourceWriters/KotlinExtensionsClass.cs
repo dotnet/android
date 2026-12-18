@@ -173,7 +173,7 @@ namespace generator.SourceWriters
 			if (projectedType != null && HasPublicMember (projectedType, name))
 				return true;
 			var symbol = receiver.Symbol is GenericSymbol generic ? generic.Gen : receiver.Symbol;
-			if (symbol is ClassGen classGen && classGen.RequiresNewForMemberName (name, opt))
+			if (symbol is GenBase receiverType && receiverType.RequiresNewForMemberName (name, opt))
 				return true;
 			for (var gen = symbol as GenBase; gen != null; gen = gen.BaseGen)
 				if (gen.HasEmittedMember (name, null, opt, includePrivate: false) ||
