@@ -65,11 +65,7 @@ class AndroidTestAdapter(
 	/// <summary>
 	/// Translates the MTP execution filter into the single 'am instrument -e'
 	/// argument that carries it to the on-device instrumentation, or null when
-	/// the request is unfiltered. Argument values are base64-encoded so arbitrary
-	/// uids and filter expressions survive the adb command line: the uid list is
-	/// a comma-separated list of individually encoded uids, the tree filter is
-	/// encoded whole. Unsupported filter types are rejected instead of silently
-	/// running every test.
+	/// the request is unfiltered.
 	/// </summary>
 	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
 	{

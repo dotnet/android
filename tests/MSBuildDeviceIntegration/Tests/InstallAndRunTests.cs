@@ -3613,6 +3613,8 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 		[DataRow ("test", MSTestPackageChannel.Stable)]
 		[DataRow ("test", MSTestPackageChannel.Nightly)]
 		[DataRow ("list", MSTestPackageChannel.Stable)]
+		[DataRow ("listFiltered", MSTestPackageChannel.Stable)]
+		[DataRow ("testFiltered", MSTestPackageChannel.Stable)]
 		public void DotNetNewAndroidTest (string mode, MSTestPackageChannel msTestPackageChannel)
 		{
 			var templateName = $"DotNetNewAndroidTest_{mode}_{msTestPackageChannel}";
@@ -3646,11 +3648,36 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 
 			// Run based on mode
 			var runParameters = buildParameters.Select (p => $"/p:{p}").ToList ();
-			if (mode == "test")
+			if (mode is "test" or "testFiltered")
 				runParameters.Add ("--report-trx");
-			else if (mode == "list")
+			else if (mode is "list" or "listFiltered")
 				runParameters.Add ("--list-tests");
 			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
+			if (mode == "listFiltered")
+				runParameters.AddRange (["--", "--treenode-filter", "/*/*/*/TestMethod1"]);
+
+			// `--filter-uid` needs the TestNodeUid of the target test, which for
+			// MSTest is its GUID. Run the whole template once to read it from the
+			// TRX, then re-run with the filter so only TestMethod1 executes.
+			var baselineTrxFiles = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+			if (mode == "testFiltered") {
+				var baselineOutput = new StringBuilder ();
+				using var baselineProcess = dotnet.StartTest (parameters: runParameters.ToArray ());
+				Assert.IsTrue (baselineProcess.WaitForExitAndOutput (baselineOutput, TimeSpan.FromMinutes (5)),
+					"The baseline `dotnet test` did not complete in time.");
+				Assert.AreNotEqual (0, baselineProcess.ExitCode, "The baseline `dotnet test` should fail when one of the template tests fails.");
+
+				string baselineLogPath = Path.Combine (projectDirectory, "dotnet-testFiltered-baseline.log");
+				File.WriteAllText (baselineLogPath, baselineOutput.ToString ());
+				TestContext.AddResultFile (baselineLogPath);
+
+				foreach (var trxPath in Directory.GetFiles (projectDirectory, "*.trx", SearchOption.AllDirectories))
+					baselineTrxFiles.Add (trxPath);
+
+				var filteredUid = GetTrxTestId (projectDirectory, "TestMethod1");
+				Assert.IsNotNull (filteredUid, "The baseline TRX should contain a test id for TestMethod1.");
+				runParameters.AddRange (["--", "--filter-uid", filteredUid]);
+			}
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
@@ -3680,6 +3707,29 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			} else if (mode == "list") {
 				Assert.AreEqual (0, process.ExitCode, $"`dotnet test --list-tests` should succeed. See {logPath} for details.");
 				Assert.Contains ("Discovered 3 tests", outputText, $"Output should list 3 tests. See {logPath} for details.");
+			} else if (mode == "listFiltered") {
+				Assert.AreEqual (0, process.ExitCode, $"`dotnet test --list-tests --treenode-filter` should succeed. See {logPath} for details.");
+				Assert.Contains ("Discovered 1 test", outputText, $"Output should list 1 test. See {logPath} for details.");
+				Assert.Contains ("TestMethod1", outputText, $"Output should contain the matching test. See {logPath} for details.");
+				Assert.DoesNotContain ("TestMethod2", outputText, $"Filtered discovery should not list unmatched tests. See {logPath} for details.");
+				Assert.DoesNotContain ("TestMethod3", outputText, $"Filtered discovery should not list unmatched tests. See {logPath} for details.");
+			} else if (mode == "testFiltered") {
+				// The UID filter selects only the passing test, so the run exits 0.
+				Assert.AreEqual (0, process.ExitCode, $"`dotnet test --filter-uid` should succeed when only the passing test runs. See {logPath} for details.");
+				Assert.Contains ("succeeded: 1", outputText, $"Output should report 1 passed test. See {logPath} for details.");
+
+				var filteredTrxFiles = Directory.GetFiles (projectDirectory, "*.trx", SearchOption.AllDirectories)
+					.Where (f => !baselineTrxFiles.Contains (f))
+					.ToArray ();
+				Assert.IsTrue (filteredTrxFiles.Length > 0, $"Expected a .trx file for the filtered run in {projectDirectory}. See {logPath} for details.");
+				TestContext.AddResultFile (filteredTrxFiles [0]);
+
+				var filteredDoc = XDocument.Load (filteredTrxFiles [0]);
+				var filteredNs = filteredDoc.Root?.Name.Namespace ?? XNamespace.None;
+				var filteredResults = filteredDoc.Root?.Element (filteredNs + "Results")?.Elements (filteredNs + "UnitTestResult").ToList ();
+				Assert.IsNotNull (filteredResults, $"TRX file should contain a Results element. File: {filteredTrxFiles [0]}");
+				Assert.AreEqual (1, filteredResults.Count, $"The filtered run should report exactly 1 result. File: {filteredTrxFiles [0]}");
+				Assert.Contains ("TestMethod1", filteredResults [0].Attribute ("testName")?.Value ?? "", $"The filtered run should only execute TestMethod1. File: {filteredTrxFiles [0]}");
 			} else {
 				// dotnet test reports results via MTP protocol
 				// Verify non-zero exit code (there is a failing test) and stable summary counts
@@ -4118,6 +4168,22 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			Assert.IsTrue (completed, $"`dotnet run` did not complete in time. See {logPath}.");
 			Assert.AreEqual (0, process.ExitCode, $"`dotnet run` should succeed. See {logPath}.");
 			Assert.Contains ("| Sum", output.ToString (), $"The benchmark summary should reach stdout. See {logPath}.");
+		}
+
+		// Reads the test id of the named test from the TRX files produced in the
+		// project directory. For MSTest the id is the test's GUID, which is also
+		// the MTP TestNodeUid accepted by `--filter-uid`.
+		static string? GetTrxTestId (string projectDirectory, string testName)
+		{
+			foreach (var trxPath in Directory.GetFiles (projectDirectory, "*.trx", SearchOption.AllDirectories)) {
+				var doc = XDocument.Load (trxPath);
+				var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
+				var match = doc.Root?.Element (ns + "Results")?.Elements (ns + "UnitTestResult")
+					.FirstOrDefault (r => (r.Attribute ("testName")?.Value ?? "").Contains (testName));
+				if (match?.Attribute ("testId")?.Value is { Length: > 0 } id)
+					return id;
+			}
+			return null;
 		}
 
 		static int ParseInstrumentationResult (string output, string key)
