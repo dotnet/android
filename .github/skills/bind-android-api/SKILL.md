@@ -176,12 +176,49 @@ $t = [regex]::Replace($t, 'merge\.SourceFile="[^"]*?bin[\\/]Build\w+[\\/]api[\\/
 (Select-String -Path $f -Pattern 'merge\.SourceFile="(?!\.\.\\\.\.\\bin\\BuildDebug\\api\\)').Count
 ```
 
+Keep the UTF-8 BOM that the generator writes. All other profiles have it. The Beta 1
+`api-38.0.xml` did not have it, so the first line of the diff can change.
+
 **Compare the availability with the previous profile.** Existing members must usually keep
 their `merge.SourceFile` level. A new `removed-since` means that the member is not in the new
-`android.jar`; confirm this in the new SDK before you accept it. In #14107, a profile
-that was generated before a platform-pin change moved some APIs to an earlier level and
-marked ICU fields `removed-since="29"` incorrectly. Generate the profile again after each change to
-`AndroidPlatformPackages.props`, also when the change comes from a merge of `main`.
+`android.jar`; confirm this in the new SDK and in Google's API diff before you accept it.
+Generate the profile again after each change to `AndroidPlatformPackages.props`, also when
+the change comes from a merge of `main`.
+
+Do not assume `deprecated-since` is stale just because a later profile has
+`deprecated="not deprecated"`. Check `map.csv` and the generated C# attributes:
+for enumified fields with the `remove` action, dropping `deprecated-since` changes
+`ObsoletedOSPlatform` into `[Obsolete(..., error: true)]`. API-38.0 Beta 2 retains
+`deprecated-since="35"` on the two `ComponentCallbacks2` trim-memory constants to avoid
+turning their platform warning into a compile error.
+
+**Fix the API-28 fields after each generation.** The pinned `android-28` platform has six
+fields that API 29 does not have, so the merged profile marks them `merge.SourceFile="…api-28.xml.in"`
+`removed-since="29"`. A new generation does not correct them; #14107 (`9eeccc2a01`) and
+API-38.0 Beta 2 fixed them by hand:
+
+| Field | Fix |
+|---|---|
+| `Layout.Alignment.ALIGN_LEFT`, `Layout.Alignment.ALIGN_RIGHT`, `TextUtils.TruncateAt.END_SMALL`, `DateFormat.BooleanAttribute.PARSE_PARTIAL_MATCH` | Delete the `<field>` line |
+| `RelativeDateTimeFormatter.AbsoluteUnit.QUARTER`, `RelativeDateTimeFormatter.RelativeUnit.QUARTERS` | Replace the line with the line from the previous profile (`api-31`, `api-37.0`, without `removed-since`) |
+
+Remove only the API-28 entries. Other legitimate `removed-since="29"` entries can remain,
+and another API level can contain a field with the same name. Check that the four removed
+fields no longer have an entry sourced from `api-28.xml.in` and marked `removed-since="29"`;
+check that `QUARTER` and `QUARTERS` retain their earlier source levels.
+
+Keep removed package and type entries in the profile so their bindings remain available
+for earlier Android versions. `api-merge` marks removed members, but does not mark removed
+types. Compare Google's class diff with the profile and add `removed-since="<level>"` to
+each removed class, interface, enum, or annotation. Mark nested type nodes individually;
+removal metadata on an enclosing type does not apply to them. Do not mark package nodes or
+types that remain in the new SDK.
+
+For Beta 2, Google's class diff lists 150 removed types. Mark the types removed from the
+eight removed `android.adservices.*` packages and the 13 removed types in
+`android.adservices.common`. `AdServicesVersion`, `AdServicesPermissions`, and
+`AdServicesOutcomeReceiver` remain and must not be marked. `api-merge` marks the five
+removed `AdServicesPermissions` fields.
 
 ## 4. Build the binding and fix the errors
 
@@ -212,19 +249,34 @@ these fixes:
   return null.
 - New packages: make sure that the namespaces are PascalCase (see HowToAddNewApiLevel.md).
 
+API-38.0 Beta 2 needed this fix:
+
+- `CS0102` (`…Implementor already contains a definition for 'OnXxxHandler'`): a new default
+  listener method can collide with an existing method's generated handler field. Setting
+  `eventName` to empty suppresses only that method's event-handler plumbing; it does not
+  remove the interface method overload. For `MemoryBudgetManager.OnOverBudgetListener`,
+  keep `OnOverBudget(OverBudgetEvent)` bound and suppress its event handler. The registration
+  methods take `Looper` before the listener, so the manager has no generated event to rename.
+  If a listener connector does generate an event and the new callback should have one, give
+  the callback a distinct `managedName` to avoid a handler-field collision, set `eventName`
+  only if the generated event needs a specific name, and verify the generated C#.
+
 Then update `src/Mono.Android/PublicAPI/API-<level>/PublicAPI.Unshipped.txt`:
 
-- `RS0016` (the API is not in the baseline): add the signature in the analyzer's format.
-  The analyzer code fix can write the lines for you:
-  `./dotnet-local.sh format analyzers src/Mono.Android/Mono.Android.csproj --diagnostics RS0016`.
-  `dotnet format` does not accept `-p:`, so put the level properties from the build command
-  and `<RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>` in
-  `Configuration.Override.props` (`Configuration.props` imports it). If that file already
-  exists, keep its other content and restore it after. This code-fix procedure is not
-  verified; if it does not add the lines, add them from the error messages.
+- `RS0016` (the API is not in the baseline): the text in `Symbol '<text>' is not part of the
+  declared public API` is the baseline line. Each error appears two times in the build
+  output, so remove duplicates. Insert the lines after `#nullable enable`:
+  ```bash
+  ./dotnet-local.sh build src/Mono.Android/Mono.Android.csproj <level properties> -p:RunAnalyzersDuringBuild=true > build.log
+  grep -o "error RS0016: Symbol '.*' is not part of the declared public API" build.log \
+    | sed -E "s/^error RS0016: Symbol '(.*)' is not part of the declared public API$/\1/" | sort -u > new-api.txt
+  ```
+  Do not use the analyzer code fix (`dotnet format analyzers … --diagnostics RS0016`). For
+  API-38.0 Beta 2, it added 44 of 535 lines and changed generated files in `obj/…/mcw`.
 - `RS0017` (the baseline has an API that the build does not have): if the signature is in
-  `PublicAPI.Shipped.txt`, add `*REMOVED*` followed by the exact text from the error. The code
-  fix does not do this. If the signature is only in `Unshipped`, delete or replace the line.
+  `PublicAPI.Shipped.txt`, add `*REMOVED*` followed by the exact text from the error. If the
+  signature is only in `Unshipped` (for example, an API from an earlier beta that Google
+  removed), delete the line.
   Before you add `*REMOVED*`, find out why the API changed. An unexpected removal can show a
   profile or metadata problem (see step 3).
 - Build again until there are no errors. Make sure that `Csc` ran; touch the `Unshipped` file
@@ -235,9 +287,11 @@ If ApiCompat reports breaks, fix them with metadata, or record the accepted brea
 
 ## 5. Later beta of an existing preview level
 
-1. Change `Include` and `Hash` of the level's existing `_PlatformPackage` (step 1 gives the values).
-2. Do step 3 again: install, generate both profiles, replace the paths, and compare the
-   availability. `GenerateApiDescription` writes only the `<Outputs>` levels of
+1. Change `Include` and `Hash` of the level's existing `_PlatformPackage` (step 1 gives the
+   values). Copy the revision from the manifest; it can change (Beta 2 is
+   `platform-38.0-beta2_r02`).
+2. Do step 3 again: install, generate both profiles, replace the paths, fix the API-28
+   fields, and compare the availability with the previous beta's profile. `GenerateApiDescription` writes only the `<Outputs>` levels of
    `merge-configuration.xml`, and copies every `bin/Build*/api/*.xml` file to `Profiles/`.
    If a newer preview level is the only output, add an `<Outputs>` entry for this level (in
    ascending `LastLevel` order), and replace the local paths in both profiles.
