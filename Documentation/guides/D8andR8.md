@@ -142,20 +142,17 @@ allowing unused types to disappear. Both policies keep explicit runtime bootstra
 rather than whole wrapper packages. User Java source retention and
 application/library ProGuard rules remain separate.
 
-The temporary private override `_AndroidEnableTypemapR8Trimming` controls this
-pipeline. It replaces the old NativeAOT-specific trimming and ProGuard switches.
-Leave it unset for automatic CoreCLR behavior, set it to `true` to enable
-the pipeline in eligible managed-trimmed CoreCLR/NativeAOT R8 builds, or set it
-to `false` to use legacy ACW retention without running the new tasks. Disabling
-it avoids NativeAOT object inspection. The switch does not enable R8 or managed
-trimming in otherwise ineligible builds.
+The temporary private override `_AndroidEnableTypemapR8Trimming` controls
+retained-key R8 rules. It replaces the old NativeAOT-specific trimming and
+ProGuard switches. Leave it unset for automatic CoreCLR behavior; for
+NativeAOT it defaults to `true` in eligible managed-trimmed R8 builds. Set it
+to `false` to use legacy ACW retention without running the new tasks. The
+switch does not enable R8 or managed trimming in otherwise ineligible builds.
 
-NativeAOT object inspection currently requires explicit `true` and uses
-`llvm-readobj` and adjacent `llvm-objdump` from the resolved Android NDK.
-NativeAOT also requires that NDK for its normal application link;
-`GetAndroidDependencies` includes it independently of this opt-in.
-Leaving the override unset or `false` skips typemap object inspection and
-keeps all ACW classes, but does not remove the NativeAOT NDK requirement.
+NativeAOT object inspection uses `llvm-readobj` and adjacent `llvm-objdump`
+from the resolved Android NDK. NativeAOT already requires this NDK for its
+normal application link; `GetAndroidDependencies` includes it independently
+of this pipeline.
 
 CoreCLR respects `AndroidR8ObfuscationMode`. With the default `private-members`,
 R8 can rename Java types and members outside the retained JNI rules. The
@@ -167,17 +164,17 @@ produce rules for the real Java interface.
 `proguard-android-optimize.txt` in both modes, so disabling obfuscation does
 not disable optimization.
 
-The opt-in NativeAOT retained-key pipeline still disables obfuscation with
-`-dontobfuscate` and `--no-minification`. Its type-only policy does not yet
-protect JNI descriptor types. It retains its non-optimizing defaults.
+NativeAOT's retained-key pipeline disables obfuscation with `-dontobfuscate`
+and `--no-minification`. Its type-only policy does not yet protect JNI
+descriptor types. It retains its non-optimizing defaults.
 Nonshrinking/multidex-only builds and the existing complete
 `ProguardConfigFiles` override do not use this retained-key pipeline.
 
-Both extraction and rule generation use their real files as incremental
-outputs. A content-sensitive input manifest also tracks source-list and
-runtime/trim-policy changes, so removing a RID or switching modes cannot
-reuse stale type roots. The outputs are registered in `FileWrites` and
-regenerated if deleted.
+Key extraction uses a stamp as its incremental output. NativeAOT preserves
+the key file's timestamp when its contents do not change. A content-sensitive input
+manifest also tracks source-list and runtime/trim-policy changes, so removing
+a RID or switching modes cannot reuse stale type roots. The outputs are
+registered in `FileWrites` and regenerated if deleted.
 
 When managed trimming is disabled (`PublishTrimmed=false`), R8 still needs
 keep rules for Java classes and members accessed from managed bindings.

@@ -40,6 +40,21 @@ public class ExtractTypeMapKeysFromNativeAotObjectTests : BaseTest
 	}
 
 	[TestMethod]
+	public void UnchangedKeysPreserveOutputTimestamp ()
+	{
+		var fixture = CreateFixture ();
+		fixture.AssertSuccess ();
+		var (task, errors) = fixture.CreateTask ();
+		var old = new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+		File.SetLastWriteTimeUtc (fixture.OutputFile, old);
+		old = File.GetLastWriteTimeUtc (fixture.OutputFile);
+
+		Assert.IsTrue (task.Execute ());
+		Assert.IsEmpty (errors);
+		Assert.AreEqual (old, File.GetLastWriteTimeUtc (fixture.OutputFile));
+	}
+
+	[TestMethod]
 	public void ConcurrentLlvmToolsUseProjectEnvironments ()
 	{
 		if (OperatingSystem.IsWindows ()) {
