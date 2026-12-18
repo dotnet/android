@@ -273,7 +273,7 @@ public sealed record MarshalMethodInfo
 
 	/// <summary>
 	/// Java exception types emitted in the generated Java declaration.
-	/// For synthesized constructors, these come from the selected base constructor.
+	/// For constructors, this includes the exceptions declared by the base constructor that the generated super (...) call invokes.
 	/// </summary>
 	public IReadOnlyList<string>? ThrownNames { get; init; }
 

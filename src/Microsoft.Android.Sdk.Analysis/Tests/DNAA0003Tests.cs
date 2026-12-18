@@ -290,6 +290,19 @@ public class DNAA0003Tests
 				public BadExportedNonIdentityZeroBaseFragment(int unused) : base{|#21:()|} {}
 			}
 
+			class ExportedSeedBaseFragment : Fragment
+			{
+				[Export(SuperArgumentsString = "p0")]
+				public ExportedSeedBaseFragment(int layoutId, bool flag) : base(layoutId) {}
+			}
+
+			class ExportedSeedMiddleFragment : ExportedSeedBaseFragment
+			{
+				public ExportedSeedMiddleFragment(int layoutId, bool flag) : base(42, false) {}
+			}
+
+			class BadExportedSeedLeafFragment() : ExportedSeedMiddleFragment{|#22:(AppResource.Layout.my_fragment, true)|} {}
+
 			class GoodExportedParameterlessFragment : Fragment
 			{
 				[Export]
@@ -418,6 +431,7 @@ public class DNAA0003Tests
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (19).WithArguments ("BadIdentityInvokedLambdaView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (20).WithArguments ("BadIdentityObjectCreationLambdaView"),
 				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (21).WithArguments ("BadExportedNonIdentityZeroBaseFragment"),
+				DiagnosticResult.CompilerWarning ("DNAA0003").WithLocation (22).WithArguments ("BadExportedSeedLeafFragment"),
 			},
 		};
 		test.TestState.AdditionalReferences.Add (MetadataReference.CreateFromStream (peStream));

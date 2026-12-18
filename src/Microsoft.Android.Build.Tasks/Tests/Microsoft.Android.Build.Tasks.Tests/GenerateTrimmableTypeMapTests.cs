@@ -1132,6 +1132,10 @@ namespace Xamarin.Android.Build.Tests {
 				Assert.Contains ("public ThrowsSeedDerivedFragment (long p0)\n\t\tthrows java.io.IOException", jcwSources ["ThrowsSeedDerivedFragment.java"].Replace ("\r\n", "\n"));
 				Assert.Contains ("public ThrowsIdentityMiddle ()\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper (1);", jcwSources ["ThrowsIdentityMiddle.java"].Replace ("\r\n", "\n"));
 				Assert.Contains ("public ThrowsIdentityLeaf ()\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper ();", jcwSources ["ThrowsIdentityLeaf.java"].Replace ("\r\n", "\n"));
+				Assert.Contains ("public ThrowsIdentityGreatLeaf ()\n\t\tthrows java.io.IOException\n\t{\n\t\tsuper ();", jcwSources ["ThrowsIdentityGreatLeaf.java"].Replace ("\r\n", "\n"));
+				foreach (var parameters in new [] { "", "java.lang.String p0", "boolean p0", "int p0" }) {
+					Assert.Contains ($"public ThrowsInheritedSeedLeaf ({parameters})\n\t\tthrows java.io.IOException\n\t{{\n\t\tsuper ();", jcwSources ["ThrowsInheritedSeedLeaf.java"].Replace ("\r\n", "\n"));
+				}
 
 				// Rewriting only PeerLib with DoNotGenerateAcw=true must invalidate UserApp in JavaPeerScanCache via TryResolveType.
 				WritePeerLibFixture (frameworkPath, peerLibPath, peerLibIsMcw: true);
@@ -1413,10 +1417,10 @@ namespace Xamarin.Android.Build.Tests {
 			var uGetMyFragment = uMod.ImportReference (getMyFragment);
 			var uGetMyStyle = uMod.ImportReference (getMyStyle);
 
-			Mono.Cecil.TypeDefinition AddPeerType (string name)
+			Mono.Cecil.TypeDefinition AddPeerType (string name, Mono.Cecil.TypeReference? baseType = null)
 			{
 				var td = new Mono.Cecil.TypeDefinition ("Example", name,
-					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, uFrag);
+					Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Class, baseType ?? uFrag);
 				var ca = new Mono.Cecil.CustomAttribute (uRegCtor1);
 				ca.ConstructorArguments.Add (new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, $"com/example/{name}"));
 				td.CustomAttributes.Add (ca);
@@ -1553,6 +1557,36 @@ namespace Xamarin.Android.Build.Tests {
 			throwsIdentityLeafCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
 			throwsIdentityLeaf.Methods.Add (throwsIdentityLeafCtor);
 			uMod.Types.Add (throwsIdentityLeaf);
+
+			Mono.Cecil.MethodDefinition AddCtorCallingBase (Mono.Cecil.TypeDefinition owner, Mono.Cecil.MethodAttributes attributes, Mono.Cecil.MethodReference baseCtor, params Mono.Cecil.TypeReference [] parameterTypes)
+			{
+				var ctor = new Mono.Cecil.MethodDefinition (".ctor", attributes, uMod.TypeSystem.Void);
+				foreach (var parameterType in parameterTypes) {
+					ctor.Parameters.Add (new Mono.Cecil.ParameterDefinition (parameterType));
+				}
+				ctor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));
+				ctor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Call, baseCtor));
+				ctor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ret));
+				owner.Methods.Add (ctor);
+				return ctor;
+			}
+
+			// Identity forwarding one level below ThrowsIdentityLeaf keeps the inherited throws clause.
+			AddCtorCallingBase (AddPeerType ("ThrowsIdentityGreatLeaf", throwsIdentityLeaf), CtorAttrs, throwsIdentityLeafCtor);
+
+			// This leaf has no identity constructor. Its inherited ()V wrapper, a synthesized constructor, a super ()
+			// fallback (internal constructors are not synthesized) and an [Export] constructor all call the throwing ThrowsIdentityMiddle ().
+			const Mono.Cecil.MethodAttributes InternalCtorAttrs =
+				Mono.Cecil.MethodAttributes.Assembly | Mono.Cecil.MethodAttributes.HideBySig |
+				Mono.Cecil.MethodAttributes.SpecialName | Mono.Cecil.MethodAttributes.RTSpecialName;
+			var throwsInheritedSeedLeaf = AddPeerType ("ThrowsInheritedSeedLeaf", throwsIdentityMiddle);
+			AddCtorCallingBase (throwsInheritedSeedLeaf, CtorAttrs, throwsIdentityMiddleCtor, uMod.TypeSystem.String);
+			AddCtorCallingBase (throwsInheritedSeedLeaf, InternalCtorAttrs, throwsIdentityMiddleCtor, uMod.TypeSystem.Boolean);
+			var throwsExportLeafCtor = AddCtorCallingBase (throwsInheritedSeedLeaf, CtorAttrs, throwsIdentityMiddleCtor, uMod.TypeSystem.Int32);
+			var throwsExportLeafAttr = new Mono.Cecil.CustomAttribute (uExportCtor0);
+			throwsExportLeafAttr.Properties.Add (new Mono.Cecil.CustomAttributeNamedArgument ("SuperArgumentsString",
+				new Mono.Cecil.CustomAttributeArgument (uMod.TypeSystem.String, "")));
+			throwsExportLeafCtor.CustomAttributes.Add (throwsExportLeafAttr);
 
 			var libFragCtor = new Mono.Cecil.MethodDefinition (".ctor", CtorAttrs, uMod.TypeSystem.Void);
 			libFragCtor.Body.Instructions.Add (Mono.Cecil.Cil.Instruction.Create (Mono.Cecil.Cil.OpCodes.Ldarg_0));

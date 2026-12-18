@@ -30,7 +30,7 @@ public sealed partial class JavaPeerScanner
 		TypeDefinitionHandle DeclaringType);
 	readonly record struct CachedTypeConstructorAnalysis (
 		Dictionary<MethodDefinitionHandle, (string OwnJniSignature, string SuperArgumentsString, IReadOnlyList<string>? ThrownNames)> Synthesized,
-		Dictionary<string, IReadOnlyList<string>?> SeedThrownNames,
+		Dictionary<string, IReadOnlyList<string>?> ConstructorThrownNames,
 		HashSet<string> DirectlyUsedBaseSignatures,
 		bool HasUnresolvedBaseCall,
 		HashSet<MethodDefinitionHandle> FaithfulConstructors,
@@ -44,7 +44,7 @@ public sealed partial class JavaPeerScanner
 		List<BaseCtorInfo> baseRegisteredCtors,
 		out HashSet<string> directlyUsedBaseSignatures,
 		out bool hasUnresolvedBaseCall,
-		out Dictionary<string, IReadOnlyList<string>?> seedThrownNames)
+		out Dictionary<string, IReadOnlyList<string>?> constructorThrownNames)
 	{
 		bool hitActiveCycle = false;
 		var analysis = GetOrAnalyzeTypeConstructors (
@@ -56,7 +56,7 @@ public sealed partial class JavaPeerScanner
 			ref hitActiveCycle);
 		directlyUsedBaseSignatures = analysis.DirectlyUsedBaseSignatures;
 		hasUnresolvedBaseCall = analysis.HasUnresolvedBaseCall;
-		seedThrownNames = analysis.SeedThrownNames;
+		constructorThrownNames = analysis.ConstructorThrownNames;
 		return analysis.Synthesized;
 	}
 
@@ -136,8 +136,12 @@ public sealed partial class JavaPeerScanner
 			}
 		}
 		bool hasParameterlessBaseCtor = availableBaseSignatures.Contains ("()V");
+		var baseConstructorThrownNames = baseDoNotGenerateAcw
+			? null
+			: GetOrAnalyzeTypeConstructors (baseTypeDef, baseIndex, precomputedBaseCtors: null, visitedTypes, visitedMethods, ref hitActiveCycle).ConstructorThrownNames;
 		var explicitRegisteredSignatures = new HashSet<string> (StringComparer.Ordinal);
-		var seedIdentityCandidates = new List<(MethodDefinitionHandle Handle, string SeedSignature, IReadOnlyList<string>? ThrownNames)> ();
+		var registeredConstructors = new List<(string Signature, ExportInfo? ExportInfo)> ();
+		var seedIdentityCandidates = new List<(MethodDefinitionHandle Handle, string SeedSignature)> ();
 
 		var scratchArgs = new List<RawArg> (4);
 		foreach (var methodHandle in typeDef.GetMethods ()) {
@@ -166,6 +170,9 @@ public sealed partial class JavaPeerScanner
 
 			string? ownedSeedSig = null;
 			if (hasRegistration) {
+				if (registerInfo?.Signature is string registeredSig) {
+					registeredConstructors.Add ((registeredSig, exportInfo));
+				}
 				if (exportInfo is null && registerInfo?.Signature is string explicitSig) {
 					explicitRegisteredSignatures.Add (explicitSig);
 					directlyUsedBaseSignatures.Add (explicitSig);
@@ -260,7 +267,7 @@ public sealed partial class JavaPeerScanner
 			if (coveringSeedSig is not null && !string.Equals (coveringSeedSig, inferredOwnSig, StringComparison.Ordinal)) {
 				if (matchedBaseCtor.EmittedJniSignature == coveringSeedSig &&
 				    IsIdentityParamArgs (capturedArgs, JniSignatureHelper.ParseParameters (coveringSeedSig).Count)) {
-					seedIdentityCandidates.Add ((methodHandle, coveringSeedSig, matchedBaseCtor.ThrownNames));
+					seedIdentityCandidates.Add ((methodHandle, coveringSeedSig));
 				}
 				continue;
 			}
@@ -272,7 +279,7 @@ public sealed partial class JavaPeerScanner
 			var ownJniParams = JniSignatureHelper.ParseParameters (ownJniSignature);
 			if (availableBaseSignatures.Contains (ownJniSignature) && matchedBaseCtor.EmittedJniSignature == ownJniSignature) {
 				if (IsIdentityParamArgs (capturedArgs, ownJniParams.Count)) {
-					seedIdentityCandidates.Add ((methodHandle, ownJniSignature, matchedBaseCtor.ThrownNames));
+					seedIdentityCandidates.Add ((methodHandle, ownJniSignature));
 				}
 				continue;
 			}
@@ -302,7 +309,6 @@ public sealed partial class JavaPeerScanner
 		}
 
 		var rewrittenSeedSignatures = new HashSet<string> (StringComparer.Ordinal);
-		var seedThrownNames = new Dictionary<string, IReadOnlyList<string>?> (StringComparer.Ordinal);
 		foreach (var kvp in results) {
 			string sig = kvp.Value.OwnJniSignature;
 			bool isPreExisting = availableBaseSignatures.Contains (sig) || explicitRegisteredSignatures.Contains (sig);
@@ -316,16 +322,47 @@ public sealed partial class JavaPeerScanner
 			}
 		}
 
-		foreach (var (candidateHandle, seedSig, thrownNames) in seedIdentityCandidates) {
+		foreach (var (candidateHandle, seedSig) in seedIdentityCandidates) {
 			if (!rewrittenSeedSignatures.Contains (seedSig) && !explicitRegisteredSignatures.Contains (seedSig)) {
 				faithfulConstructors.Add (candidateHandle);
-				seedThrownNames [seedSig] = MergeThrownNames (
-					seedThrownNames.TryGetValue (seedSig, out var existingThrownNames) ? existingThrownNames : null,
-					thrownNames);
 			}
 		}
 
-		return new CachedTypeConstructorAnalysis (results, seedThrownNames, directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
+		// Map each Java constructor of this type to its throws clause: the checked exceptions of the
+		// base Java constructor that its super (...) call invokes. Subclasses use this map for their own calls.
+		var constructorThrownNames = new Dictionary<string, IReadOnlyList<string>?> (StringComparer.Ordinal);
+		foreach (var sig in availableBaseSignatures) {
+			constructorThrownNames [sig] = GetBaseThrownNames (sig);
+		}
+		foreach (var (handle, sig) in emittedSignatures) {
+			if (!results.TryGetValue (handle, out var synthesized)) {
+				// An inferred constructor without synthesized arguments calls super ().
+				constructorThrownNames.TryAdd (sig, GetBaseThrownNames ("()V"));
+			} else if (rewrittenSeedSignatures.Contains (sig) || !constructorThrownNames.ContainsKey (sig)) {
+				constructorThrownNames [sig] = synthesized.ThrownNames;
+			}
+		}
+		foreach (var (sig, exportInfo) in registeredConstructors) {
+			string? superArgs = exportInfo?.SuperArgumentsString;
+			constructorThrownNames [sig] = superArgs is { Length: > 0 }
+				? exportInfo?.ThrownNames
+				: MergeThrownNames (exportInfo?.ThrownNames, GetBaseThrownNames (superArgs is null ? sig : "()V"));
+		}
+
+		return new CachedTypeConstructorAnalysis (results, constructorThrownNames, directlyUsedBaseSignatures, hasUnresolvedBaseCall, faithfulConstructors, emittedSignatures);
+
+		IReadOnlyList<string>? GetBaseThrownNames (string signature)
+		{
+			if (baseConstructorThrownNames is not null && baseConstructorThrownNames.TryGetValue (signature, out var thrownNames)) {
+				return thrownNames;
+			}
+			foreach (var baseCtor in baseRegisteredCtors) {
+				if (baseCtor.RegisterInfo.Signature == signature) {
+					return baseCtor.ThrownNames;
+				}
+			}
+			return null;
+		}
 	}
 
 	static IReadOnlyList<string>? MergeThrownNames (IReadOnlyList<string>? first, IReadOnlyList<string>? second)
@@ -1057,19 +1094,16 @@ public sealed partial class JavaPeerScanner
 				visitedTypes,
 				visitedMethods,
 				ref hitActiveCycle);
-			var thrownNames = baseExpInfo?.ThrownNames;
-			if (baseAnalysis.Synthesized.TryGetValue (baseMethodHandle, out var synthesized)) {
-				thrownNames ??= synthesized.ThrownNames;
-			}
 			bool hasEmittedSig = baseAnalysis.EmittedSignatures.TryGetValue (baseMethodHandle, out var emittedSig);
+			string emittedJniSignature = hasEmittedSig && emittedSig is not null ? emittedSig : "()V";
 			bool canSynthesize = isAccessibleBaseCtor &&
 				hasEmittedSig &&
 				baseAnalysis.FaithfulConstructors.Contains (baseMethodHandle);
 			matched = new MatchedBaseConstructor (
-				hasEmittedSig && emittedSig is not null ? emittedSig : "()V",
+				emittedJniSignature,
 				reachedBoundSig,
 				substitutedParams,
-				thrownNames,
+				baseAnalysis.ConstructorThrownNames.TryGetValue (emittedJniSignature, out var thrownNames) ? thrownNames : baseExpInfo?.ThrownNames,
 				canSynthesize);
 			return true;
 		}
@@ -1495,30 +1529,13 @@ public sealed partial class JavaPeerScanner
 	static void UpdateSeedConstructorSuperArguments (
 		List<MarshalMethodInfo> methods,
 		string jniSignature,
-		string superArgumentsString,
-		IReadOnlyList<string>? thrownNames)
+		string superArgumentsString)
 	{
 		for (int i = 0; i < methods.Count; i++) {
 			var existing = methods [i];
 			if (existing.IsConstructor && !existing.IsExport && existing.SuperArgumentsString is null && existing.JniSignature == jniSignature) {
-				methods [i] = existing with {
-					SuperArgumentsString = superArgumentsString,
-					ThrownNames = thrownNames,
-				};
+				methods [i] = existing with { SuperArgumentsString = superArgumentsString };
 				return;
-			}
-		}
-	}
-
-	static void UpdateSeedConstructorThrownNames (
-		List<MarshalMethodInfo> methods,
-		string jniSignature,
-		IReadOnlyList<string>? thrownNames)
-	{
-		for (int i = 0; i < methods.Count; i++) {
-			var existing = methods [i];
-			if (existing.IsConstructor && !existing.IsExport && existing.JniSignature == jniSignature) {
-				methods [i] = existing with { ThrownNames = thrownNames };
 			}
 		}
 	}

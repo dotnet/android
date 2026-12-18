@@ -684,7 +684,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		seedJniSignature = null;
 		for (var current = typeSymbol.BaseType; current is not null; current = current.BaseType) {
 			foreach (var baseCtor in current.InstanceConstructors) {
-				if (TryGetRegisteredConstructorSignature (baseCtor, out var sig) && ParametersMatch (baseCtor, ctorSymbol)) {
+				if (IsSeedConstructor (baseCtor, out var sig) && ParametersMatch (baseCtor, ctorSymbol)) {
 					seedJniSignature = sig;
 					return true;
 				}
@@ -695,6 +695,11 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 		}
 		return false;
 	}
+
+	// Like the scanner, treat [Export] constructors as inherited Java constructors too. Their JNI
+	// signature comes from their own managed parameter types, so the signature stays null.
+	static bool IsSeedConstructor (IMethodSymbol ctor, out string? signature) =>
+		TryGetRegisteredConstructorSignature (ctor, out signature) || HasExportAttribute (ctor);
 
 	static bool TryGetRegisteredConstructorSignature (IMethodSymbol ctor, out string? signature)
 	{
@@ -816,7 +821,7 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 	{
 		for (var current = typeSymbol.BaseType; current is not null; current = current.BaseType) {
 			foreach (var baseCtor in current.InstanceConstructors) {
-				if (baseCtor.Parameters.Length == 0 && HasRegisterOrJniConstructorAttribute (baseCtor)) {
+				if (baseCtor.Parameters.Length == 0 && IsSeedConstructor (baseCtor, out _)) {
 					return true;
 				}
 			}
@@ -890,10 +895,18 @@ public sealed class BaseConstructorArgumentsAnalyzer : DiagnosticAnalyzer
 	static bool HasExportedConstructor (INamedTypeSymbol classSymbol)
 	{
 		foreach (var ctor in classSymbol.InstanceConstructors) {
-			foreach (var attr in ctor.GetAttributes ()) {
-				if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
-					return true;
-				}
+			if (HasExportAttribute (ctor)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static bool HasExportAttribute (IMethodSymbol ctor)
+	{
+		foreach (var attr in ctor.GetAttributes ()) {
+			if (IsExactType (attr.AttributeClass, "Java.Interop", "ExportAttribute")) {
+				return true;
 			}
 		}
 		return false;

@@ -1712,7 +1712,6 @@ public sealed partial class JavaPeerScanner : IDisposable
 					ManagedMethodName = ".ctor",
 					NativeCallbackName = "n_ctor",
 					IsConstructor = true,
-					ThrownNames = baseCtor.ThrownNames,
 					Annotations = annotationParser.Parse (baseCtor.Method.GetCustomAttributes (), baseCtor.Index),
 				});
 				alreadyRegisteredSignatures.Add (signature);
@@ -1728,10 +1727,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 			baseRegisteredCtors,
 			out var directlyUsedBaseSignatures,
 			out bool hasUnresolvedBaseCall,
-			out var seedThrownNames);
-		foreach (var (signature, thrownNames) in seedThrownNames) {
-			UpdateSeedConstructorThrownNames (methods, signature, thrownNames);
-		}
+			out var constructorThrownNames);
 
 		// Check each ctor on this type for additional constructors not yet covered
 		constructors: foreach (var methodHandle in typeDef.GetMethods ()) {
@@ -1753,7 +1749,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 					if (hasSynthesized &&
 					    !hasUnresolvedBaseCall &&
 					    !directlyUsedBaseSignatures.Contains (synthesized.OwnJniSignature)) {
-						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString, synthesized.ThrownNames);
+						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString);
 					}
 					continue constructors;
 				}
@@ -1773,7 +1769,7 @@ public sealed partial class JavaPeerScanner : IDisposable
 				if (hasSynthesized &&
 				    !hasUnresolvedBaseCall &&
 				    !directlyUsedBaseSignatures.Contains (jniSignature)) {
-					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString, synthesized.ThrownNames);
+					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString);
 				}
 				continue;
 			}
@@ -1786,9 +1782,14 @@ public sealed partial class JavaPeerScanner : IDisposable
 				NativeCallbackName = "n_ctor",
 				IsConstructor = true,
 				SuperArgumentsString = hasSynthesized ? synthesized.SuperArgumentsString : "",
-				ThrownNames = hasSynthesized ? synthesized.ThrownNames : null,
 			});
 			alreadyRegisteredSignatures.Add (jniSignature);
+		}
+
+		for (int i = 0; i < methods.Count; i++) {
+			if (methods [i].IsConstructor && constructorThrownNames.TryGetValue (methods [i].JniSignature, out var thrownNames)) {
+				methods [i] = methods [i] with { ThrownNames = thrownNames };
+			}
 		}
 	}
 
