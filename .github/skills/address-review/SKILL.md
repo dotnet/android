@@ -2,15 +2,15 @@
 name: address-review
 description: >-
   Handle dotnet/android PR reviews end to end: assess relevance and tests, fix,
-  reply, resolve, and check CI. Use for review comments.
+  reply, resolve, and check CI. Use for inline review comments and review bodies.
 ---
 
 # Address review comments
 
-Handle every unresolved thread in one pass. Do not stop to ask "is it relevant?" or "do we need a test?" for each thread: decide, and show the reason in the final table. Ask only when a fix needs a design decision from the user.
+Handle every unresolved thread and unanswered item in a review body. Decide if each item is relevant and needs a test. Give the reasons in the final table. Ask only when a fix needs a design decision from the user.
 
 ```
-- [ ] 1. List unresolved threads
+- [ ] 1. List unresolved threads and read review bodies
 - [ ] 2. Decide: relevant? test needed?
 - [ ] 3. Fix and validate
 - [ ] 4. Commit and push
@@ -19,7 +19,7 @@ Handle every unresolved thread in one pass. Do not stop to ask "is it relevant?"
 - [ ] 7. Report
 ```
 
-## 1. List unresolved threads
+## 1. List unresolved threads and read review bodies
 
 Set `PR` to a number to select a PR; if it is unset, `gh pr view` selects the PR for the current branch. `--paginate` gets all pages; it needs the `$endCursor` variable and `pageInfo`:
 
@@ -52,16 +52,25 @@ query($id:ID!,$endCursor:String){node(id:$id){...on PullRequestReviewThread{
 
 Read the full thread and the current code at `path`; an outdated thread can still apply.
 
+Read review bodies even if there are no unresolved threads:
+
+```bash
+gh api --paginate "repos/dotnet/android/pulls/$PR/reviews?per_page=100" \
+  --jq '.[] | select(.state == "CHANGES_REQUESTED" or .state == "COMMENTED") | select((.body // "") | test("\\S")) | {id, html_url, author: .user.login, submitted_at, commit_id, body}'
+```
+
+Record each review ID and body so you can compare them before the final report. Keep the review URL for each item that needs a decision. Do not skip an unanswered item only because the reviewer reviewed an older commit. If the review body repeats an inline comment, handle it in the thread and do not post a second reply.
+
 ## 2. Decide
 
-For each thread, write one line for each question:
+For each thread or item in a review body, write one line for each question:
 
 - **Relevant?** Yes if the comment finds a real bug, breaks a rule in `.github/copilot-instructions.md` or `.github/skills/code-review/references/`, or is a clear improvement in scope. No if it is wrong, already fixed, out of scope, or conflicts with an earlier decision by the user. Verify the claim in the code; do not trust a reviewer or bot without a check.
 - **Test needed?** Apply "Adding tests" in `.github/copilot-instructions.md` and `.github/skills/code-review/references/testing-rules.md`: check existing coverage, then add or extend a focused test only for changed behavior or a reproduced bug that is not covered. Preserve the required on-device Debug and Release test for changes that alter generated binding code. A reviewer or bot request alone is not enough; explain the coverage gap, or why no test is needed, in the reply.
 
 ## 3. Fix and validate
 
-Before editing, inspect `git status --short`. Leave unrelated user changes untouched. If a file you need to change already has user changes, or unrelated changes are already staged, stop and ask before proceeding. Fix all relevant threads. Run the smallest sufficient validation (`tests` skill) once for all fixes. Record each command and its result.
+Before editing, inspect `git status --short`. Leave unrelated user changes untouched. If a file you need to change already has user changes, or unrelated changes are already staged, stop and ask before proceeding. Fix all relevant items. Run the smallest sufficient validation (`tests` skill) once for all fixes. Record each command and its result.
 
 ### If you need to sync the PR base
 
@@ -119,7 +128,7 @@ For code fixes, do not reply before the push succeeds; the reply must name a com
 
 ## 5. Reply and resolve
 
-Reply in the thread, not as a top-level PR comment. Resolve only after the reply succeeds:
+For inline comments, reply in the thread, not as a top-level PR comment. Resolve only after the reply succeeds:
 
 ```bash
 PR=${PR:-$(gh pr view --json number --jq .number)}
@@ -134,6 +143,8 @@ mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}
 
 Run the combined reply-and-resolve command only for threads that should be resolved. For a human thread that should stay open, run only the reply command. Use `author.__typename` to distinguish bots from people.
 
+For review bodies, post one top-level PR comment per review with `gh pr comment "$PR" --repo dotnet/android --body "$BODY"`. Include the exact review URL in the comment, and give the result for each item you handled outside an inline thread. Before replying, read the PR's issue comments with `gh api --paginate "repos/dotnet/android/issues/$PR/comments?per_page=100" --jq '.[].body'` and look for that exact URL. Do not post a duplicate reply if one already addresses the current body. If the body changed after an earlier reply, address only the new or changed items. Use the same fix or reason as above, but do not try to resolve or dismiss the review.
+
 Keep replies short and plain. No thanks, no restating the comment.
 
 ## 6. Check CI
@@ -142,12 +153,15 @@ Use the `ci-status` skill on the build for the pushed SHA, not an older build. C
 
 ## 7. Report
 
-End with one table: one row for each thread and one row for each related CI lane.
+Before you report, run the review-body query in step 1 again. Compare each review ID and body with the values recorded in step 1. Check for new or changed feedback, even if the PR head did not change, and apply steps 2–6 to each new or changed unanswered item. Do not wait for another review.
+
+End with one table: one row for each thread, each item handled from a review body, and each related CI lane.
 
 | Item | Relevant? | Test? | Action | Result |
 |---|---|---|---|---|
 | [thread](url) `path:line` | Yes: <reason> | No: <reason> | Fixed in `abc1234` | ✅ Resolved |
 | [thread](url) `path:line` | No: <reason> | — | Replied | ⏸️ Open (human) |
+| [review](url): <item> | Yes: <reason> | No: <reason> | Fixed in `abc1234` | Replied on PR |
 | `Windows > Tests > MSBuild` (all jobs) | — | — | — | ✅ Passed / ❌ <classification> / 🟡 Running |
 
 After the table, list the validation commands and results, and any decision the user must make.
