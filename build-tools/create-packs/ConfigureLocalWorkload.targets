@@ -72,7 +72,7 @@
       <_WorkloadPlanPackageInventory Include="@(_WorkloadPlanPackage->'%(FullPath)')" />
     </ItemGroup>
     <PropertyGroup>
-      <_WorkloadPlanPackageInventoryFile>$(BootstrapOutputDirectory)workload-dependencies\packages.txt</_WorkloadPlanPackageInventoryFile>
+      <_WorkloadPlanPackageInventoryFile>$(_WorkloadPackagesProject).packages.txt</_WorkloadPlanPackageInventoryFile>
     </PropertyGroup>
     <MakeDir Directories="$(BootstrapOutputDirectory)workload-dependencies" />
     <WriteLinesToFile

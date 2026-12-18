@@ -52,7 +52,6 @@
         File="$(_BuildClassOutputsFile)"
         Lines="@(_BuildClassGeneratedOutput->'%(FullPath)')"
         Overwrite="true"
-        WriteOnlyWhenDifferent="true"
     />
   </Target>
 
