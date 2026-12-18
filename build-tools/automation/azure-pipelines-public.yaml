@@ -201,6 +201,10 @@ stages:
       # The build runs a .NET TaskHost test that requires MSBuild 18.7 or later.
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
+    variables:
+      # Use explicit CodeQL steps so extraction ends before warning-sensitive smoke tests.
+      Codeql.SkipTaskAutoInjection: true
+      Codeql.Enabled: true
     steps:
     - checkout: self
       submodules: recursive
@@ -209,6 +213,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml
       parameters:
         buildResultArtifactName: Build Results - Windows
+        runCodeQL: true
         use1ESTemplate: false
 
 # Linux Build Stage
@@ -280,6 +285,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -315,6 +322,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -384,6 +393,8 @@ stages:
       os: macOS
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -431,6 +442,8 @@ stages:
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
