@@ -1296,8 +1296,9 @@ fields through a child interface; other Java names can change. With `disabled`,
 all Java names are preserved. Both modes use the optimizing Android defaults
 on this path. NativeAOT uses retained typemap rules by default. It disables
 renaming and uses the non-optimizing defaults.
-The `runtime-remapping` mode uses a separate retention policy that also
-allows bound Java names to change.
+The `runtime-remapping` mode allows bound Java names to change. NativeAOT
+keeps classes and members from retained typemap keys but allows R8 to rename
+them.
 
 ## AndroidR8ShrinkResources
 

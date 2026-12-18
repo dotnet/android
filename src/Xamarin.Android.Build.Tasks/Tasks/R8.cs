@@ -219,7 +219,7 @@ namespace Xamarin.Android.Tasks
 						WriteObfuscationRules (xamcfg, obfuscationMode, peerTypes);
 						xamcfg.WriteLine ();
 						xamcfg.Flush ();
-						if (UseTypeMapProguardConfiguration) {
+						if (UseTypeMapProguardConfiguration && !runtimeRemapping) {
 							using var stream = GetEmbeddedResourceStream (UseScopedTypeMapMembers ? "proguard_typemap_coreclr.cfg" : "proguard_typemap.cfg");
 							stream.CopyTo (xamcfg.BaseStream);
 						} else {

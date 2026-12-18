@@ -27,6 +27,7 @@ public class TypeMapProguardTargetsTests : BaseTest
 	[DataRow ("CoreCLR", "false", "private-members", "proguard-android-optimize.txt")]
 	[DataRow ("NativeAOT", "true", "disabled", "proguard-android.txt")]
 	[DataRow ("NativeAOT", "true", "private-members", "proguard-android.txt")]
+	[DataRow ("NativeAOT", "true", "runtime-remapping", "proguard-android-optimize.txt", DisplayName = "NativeAOTRuntimeRemapping")]
 	[DataRow ("MonoVM", "false", "disabled", "proguard-android.txt")]
 	public void PlatformConfigurationSeparatesCoreClrOptimizationFromObfuscation (string runtime, string typemap, string obfuscation, string expected)
 	{
@@ -41,6 +42,7 @@ public class TypeMapProguardTargetsTests : BaseTest
 				new XElement ("_AndroidRuntime", runtime),
 				new XElement ("_AndroidUseTypeMapProguardConfiguration", typemap),
 				new XElement ("AndroidR8ObfuscationMode", obfuscation),
+				new XElement ("_AndroidR8RuntimeRemappingEnabled", obfuscation == "runtime-remapping" ? "true" : "false"),
 				new XElement ("AndroidLinkTool", "r8"),
 				new XElement ("IntermediateOutputPath", "obj" + Path.DirectorySeparatorChar),
 				new XElement ("_ProguardProjectConfiguration", Path.Combine ("obj", "proguard", "proguard_project_references.cfg"))),

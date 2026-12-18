@@ -110,7 +110,8 @@ public abstract class TrimmingTestBase : DeviceTest
 
 	/// <summary>Builds the case without unexpected warnings, then installs and runs it successfully.</summary>
 	/// <param name="casePath">The case file relative to the test project, e.g. <c>Cases/GenericPeerArrayElement.cs</c>.</param>
-	protected TrimmedApp BuildAndRun (string casePath, TrimmingConfiguration configuration, string []? expectedWarnings = null)
+	protected TrimmedApp BuildAndRun (string casePath, TrimmingConfiguration configuration, string []? expectedWarnings = null,
+		string? androidR8ObfuscationMode = null, string? androidLinkTool = null, string? applicationIdSuffix = null)
 	{
 		var caseFile = Path.GetFileName (casePath);
 		var directory = Path.Combine (Root, "temp", TestName);
@@ -118,12 +119,12 @@ public abstract class TrimmingTestBase : DeviceTest
 		TestOutputDirectories [TestId] = directory;
 		var source = CopyCase (casePath, directory);
 		// Each configuration gets its own package, so concurrent tests can install and run their apps side by side.
-		var packageName = $"{GetApplicationId (source)}.{configuration.ToString ().ToLowerInvariant ()}";
+		var packageName = $"{GetApplicationId (source)}.{configuration.ToString ().ToLowerInvariant ()}{applicationIdSuffix}";
 		var runtimeIdentifier = MonoAndroidHelper.AbiToRid (DeviceAbi);
 		var artifacts = Path.Combine (directory, "artifacts");
 
 		// App-only properties become directives: global properties would also apply to the referenced expectations project.
-		SetProperties (source, new Dictionary<string, string> {
+		var properties = new Dictionary<string, string> {
 			["TargetFramework"] = $"{XABuildConfig.LatestDotNetTargetFramework}-android",
 			["ApplicationId"] = packageName,
 			// File-based apps default to PublishAot=true, so always set it explicitly.
@@ -137,7 +138,16 @@ public abstract class TrimmingTestBase : DeviceTest
 			["TrimmerSingleWarn"] = "false",
 			// An APK can be installed with `adb install` outside the build, which keeps the build off the device.
 			["AndroidPackageFormat"] = "apk",
-		});
+		};
+		if (!string.IsNullOrEmpty (androidR8ObfuscationMode)) {
+			properties ["AndroidR8ObfuscationMode"] = androidR8ObfuscationMode;
+		}
+		if (!string.IsNullOrEmpty (androidLinkTool)) {
+			properties ["AndroidLinkTool"] = androidLinkTool;
+			properties ["AndroidEnableFastDeployment"] = "false";
+		}
+
+		SetProperties (source, properties);
 
 		var dotnet = new DotNetCLI (source) { ProjectDirectory = directory };
 		bool built = dotnet.Build ("SignAndroidPackage", runtimeIdentifier,

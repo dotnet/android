@@ -157,6 +157,7 @@
     <GenerateTypeMapProguardConfiguration
         TypeMapKeyFiles="@(_AndroidTypeMapKeyFile)"
         OutputFile="$(_ProguardProjectConfiguration)"
+        EnableRuntimeRemapping="$(_AndroidR8RuntimeRemappingEnabled)"
         KeepInterfaceImplementations="$(_AndroidUseScopedTypeMapMembers)" />
     <ItemGroup>
       <FileWrites Include="$(_ProguardProjectConfiguration)" />

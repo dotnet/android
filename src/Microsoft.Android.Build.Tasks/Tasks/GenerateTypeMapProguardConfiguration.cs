@@ -21,6 +21,7 @@ public class GenerateTypeMapProguardConfiguration : MultithreadedAndroidTask
 	public string OutputFile { get; set; } = "";
 
 	public bool KeepInterfaceImplementations { get; set; }
+	public bool EnableRuntimeRemapping { get; set; }
 
 	public override bool RunTask ()
 	{
@@ -83,10 +84,20 @@ public class GenerateTypeMapProguardConfiguration : MultithreadedAndroidTask
 
 	protected virtual void WriteHeader (TextWriter writer)
 	{
+		if (EnableRuntimeRemapping) {
+			writer.WriteLine ("-keepclasseswithmembers,allowobfuscation interface * { public static <fields>; }");
+			writer.WriteLine ("-keepclassmembers,includedescriptorclasses interface * { public static <fields>; }");
+		}
 	}
 
 	protected virtual void WriteClassRule (TextWriter writer, string name)
 	{
+		if (EnableRuntimeRemapping) {
+			writer.WriteLine ($"-keep,allowobfuscation class {name} {{ *; }}");
+			writer.WriteLine ($"-keep,allowobfuscation interface {name} {{ *; }}");
+			return;
+		}
+
 		writer.WriteLine ($"-keep class {name}");
 		writer.WriteLine ($"-keep interface {name}");
 		if (KeepInterfaceImplementations) {
