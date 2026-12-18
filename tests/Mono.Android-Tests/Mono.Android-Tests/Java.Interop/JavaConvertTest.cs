@@ -238,6 +238,22 @@ namespace Java.InteropTests
 			AssertCachedJavaBox<object> (42);
 		}
 
+		[TestMethod]
+		public void UntypedReadOfCachedBoxWithLivePeerReturnsPrimitive ()
+		{
+			// valueOf () returns the cached box, which this peer keeps surfaced while the value round-trips.
+			using var peer = Java.Lang.Integer.ValueOf (42);
+			using var list = new Android.Runtime.JavaList ();
+			list.Add (42);
+			Assert.AreEqual ((object) 42, list [0]);
+
+			unsafe {
+				Assert.AreEqual ((object) 42, JavaConvert.FromJniHandle<object> (peer.Handle, JniHandleOwnership.DoNotTransfer));
+				Assert.AreEqual ((object) 42, JavaConvert.FromJniHandle (peer.Handle, JniHandleOwnership.DoNotTransfer));
+			}
+			GC.KeepAlive (peer);
+		}
+
 		static void AssertCachedJavaBox<T> (T value)
 		{
 			var array = new JniObjectReference (JNIEnv.NewObjectArray (value, value), JniObjectReferenceType.Local);

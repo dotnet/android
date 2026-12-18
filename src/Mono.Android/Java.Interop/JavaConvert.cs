@@ -421,7 +421,7 @@ namespace Java.Interop {
 			}
 
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
-			if (interned != null) {
+			if (interned != null && !(typeof (T) == typeof (object) && IsJavaLangBox (interned))) {
 				T? r = FromJavaObject<T>(interned, out set);
 				if (set) {
 					unsafe {
@@ -490,7 +490,7 @@ namespace Java.Interop {
 			}
 
 			var interned = (IJavaObject?) Java.Lang.Object.PeekObject (handle);
-			if (interned != null) {
+			if (interned != null && !(targetType == null && IsJavaLangBox (interned))) {
 				var unwrapped = FromJavaObject (interned, targetType);
 				if (unwrapped != null) {
 					unsafe {
@@ -519,6 +519,12 @@ namespace Java.Interop {
 			// .NET type conversion?
 			return Convert.ChangeType (v, targetType!, CultureInfo.InvariantCulture);
 		}
+
+		// Untyped reads convert java.lang boxes to primitives whether or not the box has a peer. valueOf () shares
+		// cached boxes, so a peer surfaced elsewhere must not change what a round-tripped value reads back as.
+		static bool IsJavaLangBox (IJavaObject value) =>
+			value is Java.Lang.Boolean or Java.Lang.Byte or Java.Lang.Character or Java.Lang.Short
+				or Java.Lang.Integer or Java.Lang.Long or Java.Lang.Float or Java.Lang.Double;
 
 		static Dictionary<string, Type> TypeMappings = new Dictionary<string, Type> (9, StringComparer.Ordinal) {
 			{ "java/lang/Boolean",    typeof (bool) },
