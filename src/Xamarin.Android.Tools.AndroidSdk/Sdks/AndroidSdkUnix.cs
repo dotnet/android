@@ -75,8 +75,8 @@ namespace Xamarin.Android.Tools
 		protected override IEnumerable<string> GetAllAvailableAndroidSdks ()
 		{
 			var preferedSdkPath = PreferedAndroidSdkPath;
-			if (!string.IsNullOrEmpty (preferedSdkPath))
-				yield return preferedSdkPath!;
+			if (preferedSdkPath is { Length: > 0 })
+				yield return preferedSdkPath;
 
 			foreach (string dir in GetSdkFromEnvironmentVariables ()) {
 				yield return dir;
