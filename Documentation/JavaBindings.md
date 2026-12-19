@@ -125,4 +125,94 @@ To keep the old `X()` methods, remove the `record-components` attribute in
 To bind an `<AndroidJavaSource/>` record with `Bind="true"`, set
 `$(JavacSourceVersion)` and `$(JavacTargetVersion)` to `17` or later.
 
+## Optional return values
+
+A method that returns [`java.util.Optional<T>`][optional] gets an additional
+`*OrNull` method. The original method still returns `Java.Util.Optional`.
+The additional method returns the mapped element type, or `null` when the
+optional is empty. A Java method that returns `null` instead of an optional
+also produces `null`.
+
+<table>
+<thead><tr><th>Java</th><th>C#</th></tr></thead>
+<tbody><tr>
+<td>
+
+```java
+public Optional<String> name() {
+    return Optional.of("name");
+}
+
+public OptionalInt count() {
+    return OptionalInt.empty();
+}
+
+Optional<String> name = values.name();
+String text = name.isPresent() ? name.get() : null;
+```
+
+</td>
+<td>
+
+```csharp
+string? text = values.NameOrNull ();
+int? count = values.CountOrNull ();
+
+// The original API is still available.
+Java.Util.Optional name = values.Name ();
+```
+
+</td>
+</tr></tbody>
+</table>
+
+`OptionalInt`, `OptionalLong`, and `OptionalDouble` return `int?`, `long?`,
+and `double?`. For `Optional<T>`, the element comes from the Java generic
+signature. For example, `Optional<String>` returns `string?`, and
+`Optional<MyType>` returns `MyType?`. A raw optional, an unbounded or
+lower-bounded wildcard, or an erased type parameter uses `Java.Lang.Object?`.
+Arrays of interface types and collections whose elements require a stream or
+XML reader adapter also fall back to `Java.Lang.Object?`. A direct
+`Optional<InputStream>` still returns `Stream?`.
+Reference-type `?` annotations are emitted when nullable reference types are
+enabled.
+
+These members are generated for library bindings and the Android platform
+bindings, except for methods of the Optional types themselves. The new members
+require at least Android API 24 and keep any higher API-level requirement,
+removal, or deprecation of the original method. Public interfaces get
+extension methods for instance methods. If the element type is not publicly
+accessible, the wrapper returns `Java.Lang.Object?`. Properties are unchanged.
+An override uses the inherited wrapper. A wrapper is not added if it could
+redirect a call to an inherited method with the same name and an overlapping
+argument count, including overloads from Kotlin default arguments. A wrapper is
+also omitted if it would hide another existing member or need an extension
+class whose name is used by a bound or generated type.
+
+For `name()` above, the generated method with nullable reference types enabled
+is:
+
+```csharp
+public string? NameOrNull ()
+{
+	var __optional = this.Name ();
+	if (__optional == null || !__optional.IsPresent)
+		return null;
+	var __value = global::__JavaOptional.GetValue (__optional);
+	try {
+		return JNIEnv.GetString (__value.Handle, JniHandleOwnership.DoNotTransfer);
+	} finally {
+		global::Java.Interop.JniObjectReference.Dispose (ref __value);
+	}
+}
+```
+
+The generated internal `__JavaOptional` helper invokes
+`get.()Ljava/lang/Object;` through `JniPeerMembers` and keeps the optional
+alive through that call. The wrapper converts and releases the returned JNI
+local reference. It does not dispose the optional or the returned managed
+object. Primitive optionals use their bound `AsInt`, `AsLong`, or `AsDouble`
+property after checking `IsPresent`; they do not need the helper.
+
 [records]: https://docs.oracle.com/en/java/javase/17/language/records.html
+[optional]: https://developer.android.com/reference/java/util/Optional

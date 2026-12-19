@@ -10,9 +10,11 @@ namespace generator.SourceWriters
 {
 	public class InterfaceExtensionsClass : ClassWriter
 	{
+		internal static string GetName (InterfaceGen iface, string declaringTypeName) => $"{declaringTypeName}{iface.Name}Extensions";
+
 		public InterfaceExtensionsClass (InterfaceGen iface, string declaringTypeName, CodeGenerationOptions opt)
 		{
-			Name = $"{declaringTypeName}{iface.Name}Extensions";
+			Name = GetName (iface, declaringTypeName);
 
 			IsPublic = true;
 			IsStatic = true;
@@ -42,6 +44,9 @@ namespace generator.SourceWriters
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && AsyncEnumerableMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, self_type, ownerType: iface));
+				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt, Name) &&
+						!JavaOptionalMethodWrapper.HasKotlinExtensionFacade (iface, declaringTypeName, opt))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt, self_type));
 
 				if (JavaFutureMethodWrapper.IsPubliclyVisible (iface) && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new JavaFutureMethodWrapper (method, opt, self_type, ownerType: iface));

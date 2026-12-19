@@ -81,7 +81,8 @@ namespace generator.SourceWriters
 				return;
 
 			if (!iface.AssemblyQualifiedName.Contains ('/')) {
-				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) || AsyncEnumerableMethodWrapper.HasExtensions (iface, opt) || JavaFutureMethodWrapper.HasExtensions (iface, opt))
+				if (iface.Methods.Any (m => m.CanHaveStringOverload) || iface.Methods.Any (m => m.Asyncify || (!m.IsStatic && (KotlinSuspendMethodWrapper.ShouldGenerate (m, iface, opt) || KotlinFunctionOverload.HasOverloads (m, iface, opt)))) ||
+					AsyncEnumerableMethodWrapper.HasExtensions (iface, opt) || JavaFutureMethodWrapper.HasExtensions (iface, opt) || JavaOptionalMethodWrapper.HasExtensions (iface, opt))
 					post_sibling_types.Add (new InterfaceExtensionsClass (iface, null, opt));
 			}
 
@@ -103,14 +104,8 @@ namespace generator.SourceWriters
 
 		void AddAlternativesClass (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context)
 		{
-			if (iface.NoAlternatives)
-				return;
-
-			var staticMethods = iface.Methods.Where (m => m.IsStatic);
-
-			if (iface.Fields.Any () || staticMethods.Any ()) {
+			if (InterfaceMemberAlternativeClass.ShouldGenerate (iface))
 				pre_sibling_types.Add (new InterfaceMemberAlternativeClass (iface, opt, context));
-			}
 		}
 
 		void AddInterfaceEventHandler (InterfaceGen iface, CodeGenerationOptions opt, CodeGeneratorContext context)
@@ -257,6 +252,8 @@ namespace generator.SourceWriters
 
 				if (method.IsStatic && AsyncEnumerableMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new AsyncEnumerableMethodWrapper (method, opt, ownerType: iface));
+				if (method.IsStatic && JavaOptionalMethodWrapper.ShouldGenerate (method, iface, opt))
+					Methods.Add (new JavaOptionalMethodWrapper (method, iface, opt));
 
 				if (method.IsStatic && JavaFutureMethodWrapper.ShouldGenerate (method, iface, opt))
 					Methods.Add (new JavaFutureMethodWrapper (method, opt, ownerType: iface));

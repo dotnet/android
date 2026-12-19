@@ -472,19 +472,19 @@ namespace MonoDroid.Generation
 				.Any (i => i.Fields.Any (f => !i.ContainsName (f.Name) && !seen.Contains (f.Name)));
 		}
 
-		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
+		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt, (int Min, int Max)? argumentCounts)
 		{
-			if (SystemObjectMembers.Matches (memberName, paramTypes))
+			if (SystemObjectMembers.Matches (memberName, paramTypes, argumentCounts))
 				return true;
 
-			if (InheritsObject && JavaObjectHandwrittenMembers.Matches (memberName, paramTypes))
+			if (InheritsObject && JavaObjectHandwrittenMembers.Matches (memberName, paramTypes, argumentCounts))
 				return true;
 
-			if (IsThrowable () && ThrowableMembers.Matches (memberName, paramTypes))
+			if (IsThrowable () && ThrowableMembers.Matches (memberName, paramTypes, argumentCounts))
 				return true;
 
 			for (var anc = GetBaseGen (opt); anc != null; anc = anc.GetBaseGen (opt)) {
-				if (anc.HasEmittedMember (memberName, paramTypes, opt, includePrivate: anc.IsEnclosingTypeOf (this)))
+				if (anc.HasEmittedMember (memberName, paramTypes, opt, anc.IsEnclosingTypeOf (this), argumentCounts))
 					return true;
 			}
 
@@ -566,26 +566,8 @@ namespace MonoDroid.Generation
 				}
 			}
 
-			var connectorMethods = Methods.Concat (Properties.Where (p => p.Setter != null).Select (p => p.Setter));
-			foreach (var m in connectorMethods) {
-				if (!m.IsListenerConnector || m.EventName == "" || m.ListenerType == null || !m.ListenerType.IsValid)
-					continue;
-				var baseEventName = m.CalculateEventName (ContainsName);
-				if (string.IsNullOrEmpty (baseEventName))
-					continue;
-				var ltype = m.ListenerType;
-				foreach (var lm in ltype.Methods) {
-					if (lm.EventName == "")
-						continue;
-					var nameSpec = ltype.Methods.Count > 1 ? lm.EventName ?? lm.AdjustedName : "";
-					var nameUnique = string.IsNullOrEmpty (nameSpec) ? baseEventName : nameSpec;
-					if (nameUnique.StartsWith ("On", StringComparison.Ordinal))
-						nameUnique = nameUnique.Substring (2);
-					if (ContainsName (nameUnique))
-						nameUnique += "Event";
-					accessible.AddNonMethod (nameUnique);
-				}
-			}
+			foreach (var (name, _) in GetListenerMemberNames ())
+				accessible.AddNonMethod (name);
 
 			if (Interfaces.Any (p => p.FullName == "Java.Lang.ICharSequence"))
 				accessible.AddMethod ("GetEnumerator", []);
@@ -597,21 +579,24 @@ namespace MonoDroid.Generation
 				foreach (var p in companion.Properties.Where (IsKotlinCompanionForwardable))
 					accessible.AddNonMethod (p.AdjustedName);
 				foreach (var m in companion.Methods.Where (IsKotlinCompanionForwardable))
-					accessible.AddMethod (m.AdjustedName, GetParameterTypes (m.Parameters, opt, stringOverload: false));
+					accessible.AddMethod (m.AdjustedName, GetParameterTypes (m.Parameters, opt, stringOverload: false), m.Parameters.IsVariadic);
 			}
 
 			void AddEmittedMethod (Method m, bool isAbstractDecl, EmittedMemberTable target)
 			{
 				var paramTypes = GetParameterTypes (m.Parameters, opt, stringOverload: false);
-				target.AddMethod (m.AdjustedName, paramTypes);
+				var isVariadic = m.Parameters.IsVariadic;
+				target.AddMethod (m.AdjustedName, paramTypes, isVariadic);
 				if (MethodEmitsStringOverload (m, isAbstractDecl))
-					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
+					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true), isVariadic);
 				if (m.Asyncify)
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
 				if (generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (m, this, opt))
 					target.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
 					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
+				if (generator.SourceWriters.JavaOptionalMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (m.AdjustedName + "OrNull", paramTypes, isVariadic);
 			}
 
 			void AddPropertyWrappers (Property property)
@@ -642,6 +627,9 @@ namespace MonoDroid.Generation
 				if (target != null)
 					AddEmittedMethod (m, isAbstractDecl: true, target);
 			}
+
+			foreach (var (method, _, count) in generator.SourceWriters.KotlinDefaultArguments.GetMethodOverloads (this, opt))
+				Target (method.Visibility)?.AddMethod (method.AdjustedName, GetParameterTypes (method.Parameters, opt, stringOverload: false) [..count]);
 		}
 
 		public string PeerConstructorPartialMethod { get; set; }

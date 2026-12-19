@@ -6916,3 +6916,4 @@ override Android.Runtime.OutputStreamInvoker.Write(System.ReadOnlySpan<byte> buf
 *REMOVED*override Android.Views.SurfaceControlViewHost.LayoutParams.ThresholdType.get -> System.Type!
 *REMOVED*override Java.Lang.IllegalCallerException.ThresholdClass.get -> nint
 *REMOVED*override Java.Lang.IllegalCallerException.ThresholdType.get -> System.Type!
+Java.Util.ServiceLoader.FindFirstOrNull() -> Java.Lang.Object?
