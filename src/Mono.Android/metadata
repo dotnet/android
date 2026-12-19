@@ -1975,6 +1975,11 @@
   <!-- Adding new DIM to interface changes existing EventArgs name, revert to old name. -->
   <attr api-since="36" path="/api/package[@name='android.net.wifi.p2p']/interface[@name='WifiP2pManager.ServiceResponseListener']/method[@name='onServiceAvailable' and count(parameter)=3 and parameter[1][@type='int'] and parameter[2][@type='byte[]'] and parameter[3][@type='android.net.wifi.p2p.WifiP2pDevice']]" name="argsType">ServiceResponseEventArgs</attr>
 
+  <!-- Keep OnOverBudget(OverBudgetEvent) bound, but suppress its event handler.
+       Registration takes Looper before the listener, so no manager event is generated.
+       Otherwise both overloads emit OnOverBudgetHandler (CS0102). -->
+  <attr api-since="38.0" path="/api/package[@name='android.app']/interface[@name='MemoryBudgetManager.OnOverBudgetListener']/method[@name='onOverBudget' and count(parameter)=1 and parameter[1][@type='android.app.MemoryBudgetManager.OverBudgetEvent']]" name="eventName"></attr>
+
   <!-- Enumify new overloads without affecting existing methods. -->
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2.params']/class[@name='OutputConfiguration']/method[@name='setMirrorMode' and count(parameter)=2 and parameter[1][@type='android.view.Surface'] and parameter[2][@type='int']]/parameter[2]" name="enumType">Android.Hardware.Camera2.Params.MirrorMode</attr>
   <attr api-since="36" path="/api/package[@name='android.hardware.camera2']/class[@name='MultiResolutionImageReader']/constructor[@name='MultiResolutionImageReader' and count(parameter)=4 and parameter[1][@type='java.util.Collection&lt;android.hardware.camera2.params.MultiResolutionStreamInfo&gt;'] and parameter[2][@type='int'] and parameter[3][@type='int'] and parameter[4][@type='long']]/parameter[2]" name="enumType">Android.Graphics.ImageFormatType</attr>
