@@ -30,6 +30,17 @@ static class InstrumentationProtocol
 	// 'am instrument -e list-tests true' requests test discovery only.
 	public const string ArgListTests = "list-tests";
 
+	// 'am instrument -e <key> <value>' arguments the host passes to forward the
+	// test filter through the adb shell. Encode each UID separately before
+	// joining with commas; encode the MSTest expression as one value.
+	public const string ArgFilterUidsB64 = "filter-uids-b64";
+	public const string ArgFilterTestCaseB64 = "filter-test-case-b64";
+
+	// A list-only instrumentation launch checks filter support without running tests.
+	public const string ArgFilterProtocolProbe = "filter-protocol-probe";
+	public const string KeyFilterProtocolVersion = "filter-protocol-version";
+	public const string FilterProtocolVersion = "1";
+
 	// "event" values.
 	public const string EventStart = "start";
 	public const string EventFinish = "finish";

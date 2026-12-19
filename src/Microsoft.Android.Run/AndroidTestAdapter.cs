@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Channels;
@@ -28,7 +29,9 @@ class AndroidTestAdapter(
 	string? adbTarget,
 	string package,
 	string instrumentation,
-	bool verbose) : ITestFramework, IDataProducer
+	bool verbose,
+	string? commandLineTestCaseFilter = null,
+	string[]? commandLineFilterUids = null) : ITestFramework, IDataProducer
 {
 	public string Uid => "android-test-adapter";
 	public string DisplayName => "Android Instrumentation Test Adapter";
@@ -49,10 +52,10 @@ class AndroidTestAdapter(
 	{
 		switch (context.Request) {
 		case RunTestExecutionRequest runRequest:
-			await RunAndReportAsync (context, runRequest.Session.SessionUid);
+			await RunAndReportAsync (context, runRequest.Session.SessionUid, GetFilterArgument (runRequest.Filter));
 			break;
 		case DiscoverTestExecutionRequest discoverRequest:
-			await DiscoverAndReportAsync (context, discoverRequest.Session.SessionUid);
+			await DiscoverAndReportAsync (context, discoverRequest.Session.SessionUid, GetFilterArgument (discoverRequest.Filter));
 			break;
 		default:
 			break;
@@ -61,7 +64,37 @@ class AndroidTestAdapter(
 		context.Complete ();
 	}
 
-	async Task RunAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid)
+	(string Key, string Value)? GetFilterArgument (ITestExecutionFilter filter)
+	{
+		if (filter is NopFilter) {
+			// In dotnet test server mode the host request does not carry the
+			// command-line filter, so fall back to the one parsed from mtpArgs.
+			if (commandLineTestCaseFilter is not null)
+				return (InstrumentationProtocol.ArgFilterTestCaseB64, EncodeFilterValue (commandLineTestCaseFilter));
+			if (commandLineFilterUids is { Length: > 0 })
+				return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (commandLineFilterUids));
+			return null;
+		}
+
+		if (filter is TestNodeUidListFilter uidFilter) {
+			if (uidFilter.TestNodeUids.Length == 0)
+				throw new NotSupportedException ("A test UID filter must contain at least one UID.");
+			return (InstrumentationProtocol.ArgFilterUidsB64, EncodeUids (uidFilter.TestNodeUids.Select (uid => uid.Value)));
+		}
+
+		throw new NotSupportedException ($"Test filter type '{filter.GetType ().Name}' is not supported by the Android test adapter; refusing to run every test.");
+	}
+
+	static string EncodeFilterValue (string value)
+		=> Convert.ToBase64String (Encoding.UTF8.GetBytes (value));
+
+	static string EncodeUids (IEnumerable<string> uids)
+		=> string.Join (",", uids.Select (EncodeFilterValue));
+
+	static string BuildFilterArgs ((string Key, string Value)? filterArgument)
+		=> filterArgument is { } filter ? $" -e {filter.Key} {filter.Value}" : "";
+
+	async Task RunAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid, (string Key, string Value)? filterArgument)
 	{
 		// Shared state for the streamed run: the set of tests we've streamed a
 		// final outcome for (a non-empty set means streaming was authoritative, so
@@ -72,7 +105,7 @@ class AndroidTestAdapter(
 
 		bool finished = false;
 		try {
-			var bundleResults = await RunInstrumentationOnDeviceAsync (context, sessionUid, state, context.CancellationToken);
+			var bundleResults = await RunInstrumentationOnDeviceAsync (context, sessionUid, state, context.CancellationToken, filterArgument);
 
 			if (verbose) {
 				Console.WriteLine ($"[AndroidTestAdapter] Instrumentation results: passed={bundleResults.Passed}, failed={bundleResults.Failed}, skipped={bundleResults.Skipped}, streamed={state.ReportedFinal.Count}");
@@ -99,9 +132,11 @@ class AndroidTestAdapter(
 	/// <summary>
 	/// Runs the instrumentation with 'list-tests' and publishes the tests it discovers.
 	/// </summary>
-	async Task DiscoverAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid)
+	async Task DiscoverAndReportAsync (ExecuteRequestContext context, SessionUid sessionUid, (string Key, string Value)? filterArgument)
 	{
-		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, $"shell am instrument -w -r -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}");
+		await EnsureFilterSupportAsync (filterArgument, context.CancellationToken);
+
+		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}");
 		if (verbose)
 			Console.WriteLine ($"Running: adb {psi.Arguments}");
 
@@ -139,11 +174,13 @@ class AndroidTestAdapter(
 	/// the streamed 'am instrument -w -r' output, and returns the parsed final
 	/// results bundle (summary counts, resultsPath, error, crash state).
 	/// </summary>
-	async Task<InstrumentationBundleResult> RunInstrumentationOnDeviceAsync (ExecuteRequestContext context, SessionUid sessionUid, StreamingState state, CancellationToken cancellationToken)
+	async Task<InstrumentationBundleResult> RunInstrumentationOnDeviceAsync (ExecuteRequestContext context, SessionUid sessionUid, StreamingState state, CancellationToken cancellationToken, (string Key, string Value)? filterArgument)
 	{
+		await EnsureFilterSupportAsync (filterArgument, cancellationToken);
+
 		// '-r' prints raw INSTRUMENTATION_STATUS results (so we can stream them);
 		// '-w' waits for the run to complete.
-		var cmdArgs = $"shell am instrument -w -r {package}/{instrumentation}";
+		var cmdArgs = $"shell am instrument -w -r{BuildFilterArgs (filterArgument)} {package}/{instrumentation}";
 		var psi = AdbHelper.CreateStartInfo (adbPath, adbTarget, cmdArgs);
 
 		if (verbose)
@@ -215,6 +252,25 @@ class AndroidTestAdapter(
 			result.Error = ExtractCrashMessage (output) ?? (exitCode != 0 ? $"Instrumentation exited with code {exitCode}." : "Instrumentation ended without a final result bundle.");
 
 		return result;
+	}
+
+	async Task EnsureFilterSupportAsync ((string Key, string Value)? filterArgument, CancellationToken cancellationToken)
+	{
+		if (filterArgument is null)
+			return;
+
+		var (exitCode, output, error) = await AdbHelper.RunAsync (
+			adbPath,
+			adbTarget,
+			$"shell am instrument -w -r -e {InstrumentationProtocol.ArgFilterProtocolProbe} true -e {InstrumentationProtocol.ArgListTests} true {package}/{instrumentation}",
+			cancellationToken,
+			verbose);
+		var result = ParseInstrumentationBundle (output, error);
+		if (exitCode != 0 || result.InstrumentationCode != -1)
+			throw new InvalidOperationException ($"Could not check whether the installed Android test instrumentation supports filtering: {result.Error ?? error}");
+
+		if (result.FilterProtocolVersion != InstrumentationProtocol.FilterProtocolVersion)
+			throw new NotSupportedException ("The installed Android test instrumentation does not support filtered tests. Update the project's TestInstrumentation.cs from the current androidtest template, then redeploy the project. Unfiltered runs are not affected.");
 	}
 
 	/// <summary>
@@ -505,6 +561,8 @@ class AndroidTestAdapter(
 			result.ResultsPath = resultsPath;
 		if (bundleValues.TryGetValue (InstrumentationProtocol.KeyError, out var bundleError))
 			result.Error = bundleError;
+		if (bundleValues.TryGetValue (InstrumentationProtocol.KeyFilterProtocolVersion, out var filterProtocolVersion))
+			result.FilterProtocolVersion = filterProtocolVersion;
 
 		// Surface adb stderr if no results were parsed
 		if (!string.IsNullOrWhiteSpace (error) && result.ResultsPath == null && result.Error == null)
@@ -585,6 +643,7 @@ class InstrumentationBundleResult
 	public int Skipped { get; set; }
 	public string? ResultsPath { get; set; }
 	public string? Error { get; set; }
+	public string? FilterProtocolVersion { get; set; }
 	public int? InstrumentationCode { get; set; }
 	public bool Crashed { get; set; }
 }

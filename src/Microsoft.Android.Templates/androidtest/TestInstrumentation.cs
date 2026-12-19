@@ -2,6 +2,7 @@ using Android.Runtime;
 using Microsoft.Testing.Extensions;
 using Microsoft.Testing.Platform.Builder;
 using Microsoft.Testing.Platform.ServerMode.Client;
+using System.Text;
 
 [assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
 
@@ -11,6 +12,9 @@ namespace AndroidTest1;
 public class TestInstrumentation : Instrumentation
 {
     bool _listTests;
+    bool _filterProtocolProbe;
+    string? _encodedFilterUids;
+    string? _encodedTestCaseFilter;
     int _passed, _failed, _skipped;
 
     protected TestInstrumentation(IntPtr handle, JniHandleOwnership ownership)
@@ -21,6 +25,9 @@ public class TestInstrumentation : Instrumentation
         base.OnCreate(arguments);
         // Set by 'dotnet test --list-tests'
         _listTests = arguments?.GetString("list-tests") == "true";
+        _filterProtocolProbe = arguments?.GetString("filter-protocol-probe") == "true";
+        _encodedFilterUids = arguments?.GetString("filter-uids-b64");
+        _encodedTestCaseFilter = arguments?.GetString("filter-test-case-b64");
         Start();
     }
 
@@ -31,13 +38,24 @@ public class TestInstrumentation : Instrumentation
         var bundle = new Bundle();
         try
         {
+            if (_filterProtocolProbe)
+            {
+                bundle.PutString("filter-protocol-version", "1");
+                Finish(Result.Ok, bundle);
+                return;
+            }
+
             var writeablePath = Application.Context.GetExternalFilesDir(null)?.AbsolutePath ?? Path.GetTempPath();
             var resultsPath = Path.Combine(writeablePath, "TestResults");
+            var filterUids = _encodedFilterUids?.Split(',').Select(DecodeFilterValue).ToArray();
             using var client = await MtpServerClient.LaunchInProcessAsync(async (serverArgs, cancellationToken) =>
             {
-                var builder = await TestApplication.CreateBuilderAsync(_listTests
+                string[] args = _listTests
                     ? [.. serverArgs, "--results-directory", resultsPath]
-                    : [.. serverArgs, "--results-directory", resultsPath, "--report-trx"]);
+                    : [.. serverArgs, "--results-directory", resultsPath, "--report-trx"];
+                if (_encodedTestCaseFilter is { } filter)
+                    args = [.. args, "--filter", DecodeFilterValue(filter)];
+                var builder = await TestApplication.CreateBuilderAsync(args);
                 builder.AddMSTest(() => [GetType().Assembly]);
                 builder.AddTrxReportProvider();
                 using ITestApplication app = await builder.BuildAsync();
@@ -52,11 +70,18 @@ public class TestInstrumentation : Instrumentation
             await client.InitializeAsync();
             if (_listTests)
             {
-                await client.DiscoverTestsAsync();
+                if (filterUids is not null)
+                {
+                    await client.DiscoverTestsAsync(filterUids);
+                }
+                else
+                {
+                    await client.DiscoverTestsAsync();
+                }
             }
             else
             {
-                var result = await client.RunTestsAsync();
+                var result = filterUids is not null ? await client.RunTestsAsync(filterUids) : await client.RunTestsAsync();
                 bundle.PutInt("passed", _passed);
                 bundle.PutInt("failed", _failed);
                 bundle.PutInt("skipped", _skipped);
@@ -111,4 +136,7 @@ public class TestInstrumentation : Instrumentation
             b.PutString("stack-b64", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(stack)));
         SendStatus(0, b);
     }
+
+    static string DecodeFilterValue(string encoded)
+        => Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
 }
