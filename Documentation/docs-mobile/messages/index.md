@@ -211,7 +211,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA4225: Widget '{widget}' in layout '{layout}' has multiple instances with different types. The property type will be set to: {type}
 + XA4226: Resource item '{file}' does not have the required metadata item '{metadataName}'.
 + [XA4227](xa4227.md): No longer emitted by current SDKs.
-+ XA4228: Unable to find specified //activity-alias/@android:targetActivity: '{targetActivity}'
++ [XA4228](xa4228.md): Unable to find specified //activity-alias/@android:targetActivity: '{targetActivity}'
 + [XA4229](xa4229.md): Unrecognized \`TransformFile\` root element: {element}.
 + XA4230: Error parsing XML: {exception}
 + [XA4231](xa4231.md): No longer emitted by current SDKs.
