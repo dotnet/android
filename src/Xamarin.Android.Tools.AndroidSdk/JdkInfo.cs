@@ -517,8 +517,7 @@ namespace Xamarin.Android.Tools
 		{
 			return GetPathEnvironmentJdkPaths (logger, environmentVariables, workingDirectory)
 				.Select (p => TryGetJdkInfo (p, logger, "$PATH", environmentVariables, workingDirectory))
-				.Where (jdk => jdk != null)
-				.Select (jdk => jdk!);
+				.OfType<JdkInfo> ();
 		}
 
 		static IEnumerable<string> GetPathEnvironmentJdkPaths (Action<TraceLevel, string> logger, IDictionary<string, string>? environmentVariables, string? workingDirectory)
