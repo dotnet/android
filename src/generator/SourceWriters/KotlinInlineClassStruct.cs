@@ -120,6 +120,39 @@ namespace generator.SourceWriters
 				(m.GenericArguments == null || m.GenericArguments.Count == 0) &&
 				m.KotlinSuspendReturnType == null && !reserved.Contains (m.AdjustedName))
 				.OrderBy (m => m.IsVoid).ToList ();
+			var propertyNames = new HashSet<string> (StringComparer.Ordinal);
+			var propertyAccessors = new HashSet<Method> ();
+			foreach (var method in members.Where (m => !m.IsKotlinDeprecatedAlias)) {
+				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
+					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
+				var getter = !method.IsKotlinDeprecatedAlias && method.Parameters.Count == 1 && !method.IsVoid &&
+					((method.Name.Length > 3 && method.Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (method.Name [3])) || isStyleGetter);
+				if (!getter)
+					continue;
+				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
+					isStyleGetter ? method.Name.Substring (2) : method.Name;
+				var setter = accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => !m.IsKotlinDeprecatedAlias && m.Name == "Set" + accessorPropertyName &&
+					m.IsVoid && m.Parameters.Count == 2 &&
+					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
+					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
+				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
+				if (propertyName.Length > 0 && !reserved.Contains (propertyName) &&
+				    !members.Any (m => m != method && !m.IsKotlinDeprecatedAlias && m.AdjustedName == propertyName) &&
+				    propertyNames.Add (propertyName)) {
+					propertyAccessors.Add (method);
+					if (setter != null)
+						propertyAccessors.Add (setter);
+				}
+			}
+			members.RemoveAll (m => m.IsKotlinDeprecatedAlias && propertyNames.Contains (m.AdjustedName) &&
+				(m.Parameters.Count == 1 || propertyNames.Contains ("Invoke" + m.AdjustedName)));
+			var renamedAliases = new HashSet<Method> (members.Where (m => m.IsKotlinDeprecatedAlias && propertyNames.Contains (m.AdjustedName)));
+			var aliases = members.Where (m => m.IsKotlinDeprecatedAlias).ToList ();
+			foreach (var alias in aliases) {
+				if (members.Any (m => m != alias && !m.IsKotlinDeprecatedAlias && !propertyAccessors.Contains (m) && HasSameManagedSignature (m, alias, opt, renamedAliases)) ||
+					members.TakeWhile (m => m != alias).Any (m => m.IsKotlinDeprecatedAlias && HasSameManagedSignature (m, alias, opt, renamedAliases)))
+					members.Remove (alias);
+			}
 			var properties = new HashSet<string> (StringComparer.Ordinal);
 			var setters = new HashSet<Method> ();
 
@@ -127,51 +160,74 @@ namespace generator.SourceWriters
 				var method = members [i];
 				if (setters.Contains (method))
 					continue;
-				var bound = CreateDeclaredMember (writer, method, i);
-				// The first JVM parameter is `this`, not a C# property index.
-				var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
-					char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
-				var getter = method.Parameters.Count == 1 && !method.IsVoid &&
-					((method.Name.Length > 3 && method.Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (method.Name [3])) ||
-					 (isStyleGetter && method.Parameters.Count == 1));
-				var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
-					isStyleGetter ? method.Name.Substring (2) : method.Name;
-				var setter = getter && accessorPropertyName.Length > 0 ? members.FirstOrDefault (m => m.Name == "Set" + accessorPropertyName &&
-					m.IsVoid && m.Parameters.Count == 2 &&
-					opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
-					(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)) : null;
-				var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
-				if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
-				    !members.Any (m => m != method && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
-					var property = new PropertyWriter {
-						Name = propertyName,
-						PropertyType = bound.ReturnType,
-						IsPublic = true,
-						HasGet = true,
-					};
-					property.GetterComments.AddRange (bound.Comments);
-					property.GetterAttributes.AddRange (bound.Attributes);
-					property.GetBody.AddRange (bound.Body);
-					if (setter != null) {
-						var parameterName = setter.Parameters [1].Name;
-						BoundMethod boundSetter;
-						try {
-							setter.Parameters [1].Name = "value";
-							boundSetter = CreateDeclaredMember (writer, setter, members.IndexOf (setter));
-						} finally {
-							setter.Parameters [1].Name = parameterName;
+				var originalName = method.Name;
+				if (renamedAliases.Contains (method))
+					method.Name = "Invoke" + method.Name;
+				try {
+					var bound = CreateDeclaredMember (writer, method, i);
+					// The first JVM parameter is `this`, not a C# property index.
+					var isStyleGetter = method.Name.Length > 2 && method.Name.StartsWith ("Is", StringComparison.Ordinal) &&
+						char.IsUpper (method.Name [2]) && method.RetVal.FullName == "bool";
+					var getter = !method.IsKotlinDeprecatedAlias && method.Parameters.Count == 1 && !method.IsVoid &&
+						((method.Name.Length > 3 && method.Name.StartsWith ("Get", StringComparison.Ordinal) && char.IsUpper (method.Name [3])) ||
+						 (isStyleGetter && method.Parameters.Count == 1));
+					var accessorPropertyName = method.Name.StartsWith ("Get", StringComparison.Ordinal) ? method.Name.Substring (3) :
+						isStyleGetter ? method.Name.Substring (2) : method.Name;
+					var setterCandidates = getter && accessorPropertyName.Length > 0 ? members.Where (m => !m.IsKotlinDeprecatedAlias && m.Name == "Set" + accessorPropertyName &&
+						m.IsVoid && m.Parameters.Count == 2 &&
+						opt.GetTypeReferenceName (m.Parameters [1]) == opt.GetTypeReferenceName (method.RetVal) &&
+						(m.PropertyNameOverride == null || m.PropertyNameOverride == method.PropertyNameOverride)).ToList () : [];
+					var setter = setterCandidates.FirstOrDefault ();
+					var propertyName = method.PropertyNameOverride ?? (isStyleGetter && setter != null ? accessorPropertyName : method.Name.StartsWith ("Get", StringComparison.Ordinal) ? accessorPropertyName : method.Name);
+					if (getter && propertyName.Length > 0 && !reserved.Contains (propertyName) &&
+						!members.Any (m => m != method && !m.IsKotlinDeprecatedAlias && m.AdjustedName == propertyName) && properties.Add (propertyName)) {
+						var property = new PropertyWriter {
+							Name = propertyName,
+							PropertyType = bound.ReturnType,
+							IsPublic = true,
+							HasGet = true,
+						};
+						property.GetterComments.AddRange (bound.Comments);
+						property.GetterAttributes.AddRange (bound.Attributes);
+						property.GetBody.AddRange (bound.Body);
+						if (setter != null) {
+							var parameterName = setter.Parameters [1].Name;
+							BoundMethod boundSetter;
+							try {
+								setter.Parameters [1].Name = "value";
+								boundSetter = CreateDeclaredMember (writer, setter, members.IndexOf (setter));
+							} finally {
+								setter.Parameters [1].Name = parameterName;
+							}
+							property.HasSet = true;
+							property.SetterAttributes.AddRange (boundSetter.Attributes);
+							property.SetBody.AddRange (boundSetter.Body);
+							setters.Add (setter);
 						}
-						property.HasSet = true;
-						property.SetterAttributes.AddRange (boundSetter.Attributes);
-						property.SetBody.AddRange (boundSetter.Body);
-						setters.Add (setter);
+						SourceWriterExtensions.WriteWithWarningsDisabled (writer,
+							SourceWriterExtensions.ReferencesObsoleteType (method, opt), "0618", () => property.Write (writer));
+					} else {
+						bound.Write (writer);
 					}
-					SourceWriterExtensions.WriteWithWarningsDisabled (writer,
-						SourceWriterExtensions.ReferencesObsoleteType (method, opt), "0618", () => property.Write (writer));
-				} else {
-					bound.Write (writer);
+				} finally {
+					method.Name = originalName;
 				}
 			}
+		}
+
+		static bool HasSameManagedSignature (Method method, Method other, CodeGenerationOptions opt, HashSet<Method> renamedAliases) =>
+			GetManagedName (method, renamedAliases) == GetManagedName (other, renamedAliases) &&
+			GetManagedParameterTypes (method, opt).SequenceEqual (GetManagedParameterTypes (other, opt));
+
+		static string GetManagedName (Method method, HashSet<Method> renamedAliases) =>
+			renamedAliases.Contains (method) ? "Invoke" + method.AdjustedName : method.AdjustedName;
+
+		static string [] GetManagedParameterTypes (Method method, CodeGenerationOptions opt)
+		{
+			var parameters = new ParameterList ();
+			foreach (var parameter in method.Parameters.Skip (1))
+				parameters.Add (parameter);
+			return GenBase.GetParameterTypes (parameters, opt, stringOverload: false);
 		}
 
 		BoundMethod CreateDeclaredMember (CodeWriter writer, Method method, int index)

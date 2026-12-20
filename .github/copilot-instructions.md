@@ -14,16 +14,19 @@
 **Build System:** MSBuild + .NET Arcade SDK + CMake (native)
 
 ## Essential Commands
-- **Install SDK:** `bash eng/install-dotnet.sh` (Windows: `pwsh -NoProfile -File eng/install-dotnet.ps1 -Configuration Debug`)
-- **Build the local SDK:** `dotnet build Microsoft.Android.slnx`; see the `local-build` skill
-- **Package:** `dotnet pack Microsoft.Android.slnx --no-build -c Debug`
-- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd` (prefers `bin/Release` when present)
+- **Install SDK:** `dotnetup sdk install` (reads the exact pin in `global.json`)
+- **Build:** `dotnetup dotnet build Microsoft.Android.slnx`
+- **Package:** `dotnetup dotnet pack Microsoft.Android.slnx` (defaults to Release; use `--no-build -c Debug` to package an existing Debug build)
+- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd`
 - **Run tests:** see the `tests` skill for standalone, full-build, and device commands.
 
-Prepend the private SDK directory to `PATH` before building so nested CLI commands
-use the same SDK (`export PATH="$PWD/bin/Debug/dotnet:$PATH"` on macOS/Linux).
-
 Shared Android tooling targets `netstandard2.0` and/or modern .NET; check APIs against all target frameworks. Prefer `ANDROID_HOME` for new SDK environment handling; retain `ANDROID_SDK_ROOT` only for compatibility.
+
+Use `dotnetup dotnet` for repository commands; only dotnetup needs to be on `PATH`.
+`dotnet-local` adds worktree-local workload paths. It defaults to Debug; set
+`CONFIGURATION=Release` for Release workloads (`-c` is only forwarded).
+Never install development workloads into the shared SDK with `dotnet workload install`.
+See [`eng/README.md`](../eng/README.md#sdk-selection-and-ci) for SDK pin updates and CI setup.
 
 ## NuGet feeds
 
@@ -94,7 +97,7 @@ Follow [Unsafe code best practices](https://learn.microsoft.com/dotnet/standard/
 - Prefer `unsafe (expression)` for single value-producing operations, including getters, ref returns and `using` acquisition. Keep managed comparisons/hash/formatting outside; retain blocks for pinning, void calls and multiple statements.
 - Under the new rules, caller-unsafe members still need body contexts. Keep `// SAFETY:` proofs adjacent; use multiline `/// <safety>` for caller obligations.
 - Respect producer/consumer language modes, including generated code. Inline expressions need pinned-compiler preview; never enable preview just for syntax. Preserve behavior and lifetimes.
-- **JNI peer lifetimes (`GC.KeepAlive`):** Copying `.Handle`/`.PeerReference` or using `JValue`/`JniArgumentValue` does not root the peer, and on CoreCLR/NativeAOT `JavaMarshalGCBridge` deletes/replaces grefs of managed-unreachable peers even if Java still references them. Prefer `JniPeerMembers` wrappers, which retain `this` and preserve virtual dispatch; otherwise keep every borrowed owner alive past JNI/P/Invoke calls. See the [JNI Peer Lifetimes checklist](skills/code-review/references/interop-rules.md#jni-peer-lifetimes-gckeepalive-review-checklist).
+- **JNI peer lifetimes (`GC.KeepAlive`):** Copying `.Handle`/`.PeerReference` or using `JValue`/`JniArgumentValue` does not root the peer, and on CoreCLR/NativeAOT `JavaMarshalGCBridge` deletes/replaces grefs of managed-unreachable peers even if Java still references them. Prefer `JniPeerMembers` wrappers, which retain `this` and preserve virtual dispatch; otherwise keep every borrowed owner alive past JNI/P/Invoke calls with straight-line `GC.KeepAlive` (do not add a keepalive-only `try`/`finally` block; put `GC.KeepAlive` in `finally` only when `finally` already performs real cleanup). See the [JNI Peer Lifetimes checklist](skills/code-review/references/interop-rules.md#jni-peer-lifetimes-gckeepalive-review-checklist).
 
 ## Nullable Reference Types
 
@@ -122,7 +125,7 @@ C# code uses tabs (not spaces) and Mono style (`.editorconfig`):
 
 ### Validate locally before pushing
 
-Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`bash eng/install-dotnet.sh`, then `dotnet build Microsoft.Android.slnx`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
+Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`dotnetup sdk install`, then `dotnetup dotnet build Microsoft.Android.slnx`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
 
 ### Adding tests
 
@@ -176,3 +179,5 @@ When diagnosing runtime, build, or test failures, follow these practices. They e
 - A shell tool can report success while its command exits nonzero; check the exit code.
 - If a command or dependency is missing, probe once and change strategy; do not retry it.
 - In delegated prompts, quote the user's requirements and exclusions word for word and pass on known failing-test names; don't add build-admission or disk-space rules. Before publishing a child's work, compare its diff with those exclusions and with sibling PRs.
+- If you delegate opening a PR, require the child to follow the [`finish` skill](skills/finish/SKILL.md), including the rubber-duck review, and report validation results and review outcome before publishing. The coordinator checks that report and compares the diff with the exclusions and sibling PRs before authorizing publication, then checks the final result before marking the work complete.
+- For a dependent stack layer, agree on the parent layer's interface and start implementation on a provisional base. If blocked on the parent, end the turn and wait for the sibling's message; do not poll from the shell or use a sleep loop. When the sibling reports the parent's finalized branch tip is ready, rebase onto it before final validation and running the `finish` workflow. Set the PR base to the parent branch, and follow the `finish` and `gh-stack` guidance to squash bottom-up and publish only when the full stack is ready.

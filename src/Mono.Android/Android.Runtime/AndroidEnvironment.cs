@@ -107,9 +107,15 @@ namespace Android.Runtime {
 		{
 			var raisers          = UnhandledExceptionRaiser;
 			if (raisers != null) {
-				var info    = new RaiseThrowableEventArgs (e);
 				foreach (EventHandler<RaiseThrowableEventArgs> handler in raisers.GetInvocationList ()) {
-					handler (null, info);
+					// A subscriber that throws cannot mark the exception handled.
+					var info    = new RaiseThrowableEventArgs (e);
+					try {
+						handler (null, info);
+					} catch (Exception handlerError) {
+						Logger.Log (LogLevel.Error, "DOTNET", $"UnhandledExceptionRaiser subscriber threw: {handlerError}");
+						continue;
+					}
 					if (info.Handled)
 						return true;
 				}

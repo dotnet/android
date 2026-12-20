@@ -113,7 +113,7 @@ stages:
               # Do not skip arbitrary Markdown: analyzer release notes and package READMEs are build inputs.
               case "$path" in
                 Documentation/*.md|Documentation/*.txt|Documentation/*.png|Documentation/*.jpg|Documentation/*.jpeg|Documentation/*.gif|Documentation/*.svg|Documentation/*.pdf|Documentation/*/TOC.yml|Documentation/*/index.yml|Documentation/Java.Interop/LICENSE) ;;
-                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md) ;;
+                .github/skills/*|.github/agents/*.md|.github/instructions/*.md|.github/copilot-instructions.md|.agents/skills.json|.gemini/settings.json) ;;
                 # GitHub Actions workflow files and their action lock are not Azure DevOps build inputs.
                 .github/aw/actions-lock.json|.github/workflows/*) ;;
                 README.md|SECURITY.md|CODE-OF-CONDUCT.md|AGENTS.md) ;;
@@ -201,6 +201,10 @@ stages:
       # The build runs a .NET TaskHost test that requires MSBuild 18.7 or later.
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
+    variables:
+      # Use explicit CodeQL steps so extraction ends before warning-sensitive smoke tests.
+      Codeql.SkipTaskAutoInjection: true
+      Codeql.Enabled: true
     steps:
     - checkout: self
       submodules: recursive
@@ -209,6 +213,7 @@ stages:
     - template: /build-tools/automation/yaml-templates/build-windows-steps.yaml
       parameters:
         buildResultArtifactName: Build Results - Windows
+        runCodeQL: true
         use1ESTemplate: false
 
 # Linux Build Stage
@@ -280,6 +285,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -315,6 +322,8 @@ stages:
     timeoutInMinutes: 180
     workspace:
       clean: all
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -347,6 +356,8 @@ stages:
 
     - task: ShellScript@2
       displayName: Test dotnet-local.sh
+      env:
+        CONFIGURATION: $(XA.Build.Configuration)
       inputs:
         scriptPath: dotnet-local.sh
         args: >-
@@ -382,6 +393,8 @@ stages:
       os: macOS
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -429,6 +442,8 @@ stages:
       - ImageOverride -equals $(WindowsPoolImageNetCorePublic)
     timeoutInMinutes: 240
     cancelTimeoutInMinutes: 5
+    variables:
+      Codeql.SkipTaskAutoInjection: true
     steps:
     - script: netsh int ipv4 set global sourceroutingbehavior=drop
 
@@ -493,6 +508,8 @@ stages:
     cancelTimeoutInMinutes: 5
     workspace:
       clean: all
+    variables:
+      MSBuildDeviceTestFilter: $(ExcludedNightlyTestCategories)
     steps:
     - template: /build-tools/automation/yaml-templates/setup-test-environment-public.yaml
       parameters:
@@ -500,6 +517,17 @@ stages:
         useAgentJdkPath: true
         installApkDiff: false
         use1ESTemplate: false
+
+    # GradleLibrary and KotlinSuspendTests run the Gradle wrapper, which downloads
+    # the Gradle distribution and Maven dependencies on first use. Their
+    # dependencies are not in the shared cache, and only some test slices run
+    # them, so each slice uses its own dependency cache.
+    - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
+      parameters:
+        xaSourcePath: $(System.DefaultWorkingDirectory)
+        dependencyCacheScope: msbuild-device-tests-$(System.JobPositionInPhase)-of-$(System.TotalJobsInPhase)
+        dependencyCacheKeyFiles: $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/**/*.cs | $(System.DefaultWorkingDirectory)/tests/MSBuildDeviceIntegration/MSBuildDeviceIntegration.csproj | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Android.Build.Tests/Utilities/*.cs | $(System.DefaultWorkingDirectory)/src/Xamarin.Android.Build.Tasks/Tests/Xamarin.ProjectTools/Android/AndroidGradle*.cs | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/run-mstest-tests.yaml | $(System.DefaultWorkingDirectory)/build-tools/automation/yaml-templates/variables.yaml | $(System.DefaultWorkingDirectory)/build-tools/scripts/MSTestReferences.projitems | $(System.DefaultWorkingDirectory)/eng/Versions.props | $(System.DefaultWorkingDirectory)/Configuration.props
+        dependencyCacheFilter: $(MSBuildDeviceTestFilter)
 
     - task: DownloadPipelineArtifact@2
       inputs:
@@ -519,10 +547,9 @@ stages:
     - template: /build-tools/automation/yaml-templates/run-mstest-tests.yaml
       parameters:
         testAssembly: $(System.DefaultWorkingDirectory)/bin/Test$(XA.Build.Configuration)/MSBuildDeviceIntegration/$(DotNetStableTargetFramework)/MSBuildDeviceIntegration.dll
-        testFilter: $(ExcludedNightlyTestCategories)
+        testFilter: $(MSBuildDeviceTestFilter)
         testRunTitle: MSBuildDeviceIntegration On Device - macOS
         sliceTests: true
-        retryFailedTests: 1
 
     - template: /build-tools/automation/yaml-templates/upload-results.yaml
       parameters:
@@ -658,7 +685,7 @@ stages:
     # dotnet-public-maven Maven feed every build. The dnceng-public Maven
     # feed periodically rate-limits ('exceeding usage of resource Concurrency
     # in namespace IPAddress', HTTP 500), which deterministically fails
-    # MAUI's ./build.ps1 --target=dotnet-pack.
+    # MAUI's ./build.ps1 --target=dotnet-pack-maui.
     # Adapted from upstream dotnet/maui, which adopted the pattern from us:
     # https://github.com/dotnet/maui/blob/net11.0/eng/pipelines/common/cache-gradle.yml
     - template: /build-tools/automation/yaml-templates/cache-gradle.yaml
@@ -669,7 +696,7 @@ stages:
       parameters:
         xaSourcePath: $(Build.SourcesDirectory)/android
         androidSdkPlatforms: $(DefaultTestSdkPlatforms)
-        dotnetVersion: $(DotNetSdkVersion)
+        dotnetRuntimeVersion: $(DotNetRuntimeVersion)
         jdkMajorVersion: $(DefaultJavaSdkMajorVersion)
         useAgentJdkPath: true
         use1ESTemplate: false
@@ -696,11 +723,11 @@ stages:
         -androidVersion $(ANDROID_PACK_VERSION)
       displayName: Update MAUI's Android dependency
 
-    - task: DotNetCoreCLI@2
+    - pwsh: >-
+        dotnetup dotnet build Microsoft.Android.slnx
+        -t:UpdateMauiWorkloadsProj -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/update-maui-workloadsproj.binlog
       displayName: Update Android SDK band in Workloads.csproj
-      inputs:
-        projects: $(Build.SourcesDirectory)/android/Microsoft.Android.slnx
-        arguments: -t:UpdateMauiWorkloadsProj -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/update-maui-workloadsproj.binlog
+      workingDirectory: $(Build.SourcesDirectory)/android
 
     - pwsh: ./build.ps1 --target=dotnet --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
       displayName: Install .NET
@@ -743,19 +770,19 @@ stages:
       # API levels. Whichever path it picked, MAUI's build needs the same
       # ANDROID_HOME / ANDROID_SDK_ROOT so it sees API 37, etc.
 
-    - pwsh: ./build.ps1 --target=dotnet-pack --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
+    - pwsh: ./build.ps1 --target=dotnet-pack-maui --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
       displayName: Pack .NET Maui
       workingDirectory: $(Build.SourcesDirectory)/maui
       env:
         _SkipUpdateBuildNumber: 'true'
         NoWarn: CS0618
 
-    - task: DotNetCoreCLI@2
+    - pwsh: >-
+        dotnetup dotnet build Microsoft.Android.slnx
+        -t:InstallMaui -p:MauiUseLocalPacks=true -p:MauiWorkloadToInstall=maui -p:MauiManifestDiagnosticsPath=$(Build.StagingDirectory)/logs/maui-manifest -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/install-maui.binlog
       displayName: Install MAUI workload packs
       retryCountOnTaskFailure: 3
-      inputs:
-        projects: $(Build.SourcesDirectory)/android/Microsoft.Android.slnx
-        arguments: -t:InstallMaui -p:MauiUseLocalPacks=true -p:MauiWorkloadToInstall=maui -p:MauiManifestDiagnosticsPath=$(Build.StagingDirectory)/logs/maui-manifest -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/install-maui.binlog
+      workingDirectory: $(Build.SourcesDirectory)/android
 
     - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
       parameters:
@@ -763,6 +790,7 @@ stages:
         arguments: maui -o $(Build.StagingDirectory)/MauiTestProj --no-restore
         xaSourcePath: $(Build.SourcesDirectory)/android
         displayName: Create MAUI template
+        useLocalWorkload: true
         continueOnError: false
 
     - template: /build-tools/automation/yaml-templates/set-maui-target-framework-android.yaml
@@ -779,6 +807,7 @@ stages:
           -bl:$(Build.StagingDirectory)/logs/MauiTestProj-Debug.binlog
         xaSourcePath: $(Build.SourcesDirectory)/android
         displayName: Build MAUI template - Debug
+        useLocalWorkload: true
 
     - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml
       parameters:
@@ -790,6 +819,7 @@ stages:
           -bl:$(Build.StagingDirectory)/logs/MauiTestProj-Release.binlog
         xaSourcePath: $(Build.SourcesDirectory)/android
         displayName: Build MAUI template - Release
+        useLocalWorkload: true
 
     - task: CopyFiles@2
       displayName: copy build logs

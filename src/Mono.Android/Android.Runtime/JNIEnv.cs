@@ -113,11 +113,12 @@ namespace Android.Runtime {
 				if (!JNIEnvInit.PropagateExceptions)
 					return;
 
-				var javaException = JavaObject.GetObject<Java.Lang.Throwable> (env, javaExceptionPtr, JniHandleOwnership.DoNotTransfer)!;
-
-				Debugger.BreakForUserUnhandledException (javaException);
-
 				try {
+					var javaException = JavaObject.GetObject<Java.Lang.Throwable> (env, javaExceptionPtr, JniHandleOwnership.DoNotTransfer)
+						?? throw new InvalidOperationException ("The uncaught Java exception has no managed peer.");
+
+					Debugger.BreakForUserUnhandledException (javaException);
+
 					var jltp = javaException as JavaProxyThrowable;
 					Exception? innerException = jltp?.InnerException;
 
@@ -126,7 +127,10 @@ namespace Android.Runtime {
 
 					ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent (innerException ?? javaException);
 				} catch (Exception e) {
-					Logger.Log (LogLevel.Error, "DOTNET", "Exception thrown while raising AppDomain.UnhandledException event: " + e.ToString ());
+					// A pending Java exception would stop the Java uncaught-exception handler from running.
+					if (JniEnvironment.Exceptions.ExceptionCheck ())
+						JniEnvironment.Exceptions.ExceptionClear ();
+					Logger.Log (LogLevel.Error, "DOTNET", "Exception thrown while reporting an uncaught Java exception: " + e.ToString ());
 				}
 			}
 		}
@@ -1486,11 +1490,8 @@ namespace Android.Runtime {
 
 			for (int i = 0; i < src.Length; i++) {
 				IJavaObject o = src [i];
-				try {
-					JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
-				} finally {
-					GC.KeepAlive (o);
-				}
+				JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
+				GC.KeepAlive (o);
 			}
 		}
 

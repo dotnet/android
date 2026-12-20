@@ -19,6 +19,7 @@ namespace Xamarin.Android.Tools.Tests;
 public class StreamingTests
 {
 	string directory = "";
+	DirectoryInfo? pipeDirectory;
 	TextWriter previousError = Console.Error;
 	StringWriter error = new ();
 
@@ -37,6 +38,7 @@ public class StreamingTests
 	{
 		Console.SetError (previousError);
 		error.Dispose ();
+		pipeDirectory?.Delete (recursive: true);
 		Directory.Delete (directory, recursive: true);
 	}
 
@@ -269,7 +271,9 @@ public class StreamingTests
 			</TestRun>
 			""", failPull: failPull, omitPullOutput: omitPullOutput);
 		Assert.AreNotEqual (0, exitCode, output);
-		var localTrxPath = File.ReadAllText (Path.Combine (directory, "pulled-path"));
+		var pulledPath = Path.Combine (directory, "pulled-path");
+		Assert.IsTrue (File.Exists (pulledPath), output);
+		var localTrxPath = File.ReadAllText (pulledPath);
 		Assert.IsFalse (File.Exists (localTrxPath));
 		if (failPull || omitPullOutput) {
 			Assert.Contains ("Failed to pull TRX file", output);
@@ -307,6 +311,12 @@ public class StreamingTests
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 		};
+		if (OperatingSystem.IsMacOS ()) {
+			// Keep the test socket under macOS's path limit even when TMPDIR is long.
+			pipeDirectory ??= Directory.CreateDirectory ($"/tmp/xa-{Guid.NewGuid ():N}",
+				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			psi.Environment ["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipeDirectory.FullName;
+		}
 		if (deviceTrx != null) {
 			psi.Environment ["TMPDIR"] = directory;
 			psi.Environment ["PULLED_TRX_PATH"] = Path.Combine (directory, "pulled-path");

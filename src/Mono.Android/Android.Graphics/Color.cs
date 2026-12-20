@@ -253,16 +253,31 @@ namespace Android.Graphics
 			ColorObject.ColorToHSV (color, hsv);
 		}
 
+		/// <summary>Creates an opaque color from hue, saturation, and value components.</summary>
+		/// <param name="hsv">An array containing hue in degrees (0 inclusive to 360 exclusive), saturation (0 to 1), and value (0 to 1), in that order.</param>
+		/// <returns>The converted color with an alpha component of 255.</returns>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#HSVToColor(float[])">Android HSVToColor documentation</seealso>
 		public static Color HSVToColor (float[] hsv)
 		{
 			return new Color (ColorObject.HSVToColor (hsv));
 		}
 
+		/// <summary>Creates a color from an alpha component and hue, saturation, and value components.</summary>
+		/// <param name="alpha">The opacity, from 0 (fully transparent) to 255 (fully opaque).</param>
+		/// <param name="hsv">An array containing hue in degrees (0 inclusive to 360 exclusive), saturation (0 to 1), and value (0 to 1), in that order.</param>
+		/// <returns>The converted color with the specified alpha component.</returns>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#HSVToColor(int,%20float[])">Android HSVToColor documentation</seealso>
 		public static Color HSVToColor (int alpha, float[] hsv)
 		{
 			return new Color (ColorObject.HSVToColor (alpha, hsv));
 		}
 
+		/// <summary>Converts red, green, and blue components to hue, saturation, and value components.</summary>
+		/// <param name="red">The red component, from 0 to 255 inclusive.</param>
+		/// <param name="green">The green component, from 0 to 255 inclusive.</param>
+		/// <param name="blue">The blue component, from 0 to 255 inclusive.</param>
+		/// <param name="hsv">An array of at least three elements that receives hue in degrees (0 inclusive to 360 exclusive), saturation (0 to 1), and value (0 to 1), in that order.</param>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#RGBToHSV(int,%20int,%20int,%20float[])">Android RGBToHSV documentation</seealso>
 		public static void RGBToHSV (int red, int green, int blue, float[] hsv)
 		{
 			ColorObject.RGBToHSV (red, green, blue, hsv);

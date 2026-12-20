@@ -742,6 +742,15 @@ namespace Xamarin.Android.Tasks.Properties {
                 return ResourceManager.GetString("XA1051", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No Android application packages were found in &apos;{0}&apos;. Build the project with the same configuration, target framework, and output directory before running &apos;dotnet publish --no-build&apos;..
+        /// </summary>
+        public static string XA1053 {
+            get {
+                return ResourceManager.GetString("XA1053", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Use of AppDomain.CreateDomain() detected in assembly: {0}. .NET 6 and higher will only support a single AppDomain, so this API will no longer be available in .NET for Android once .NET 6 is released..
@@ -1760,6 +1769,51 @@ namespace Xamarin.Android.Tasks.Properties {
         public static string XAGRDL1001 {
             get {
                 return ResourceManager.GetString("XAGRDL1001", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle did not produce valid dependency results in &apos;{0}&apos;..
+        /// </summary>
+        public static string XAGRDL1002 {
+            get {
+                return ResourceManager.GetString("XAGRDL1002", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle resolved Java dependency &apos;{0}&apos; version &apos;{1}&apos;, but &apos;{3}&apos; already provides version &apos;{2}&apos;..
+        /// </summary>
+        public static string XAGRDL1003 {
+            get {
+                return ResourceManager.GetString("XAGRDL1003", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle API dependency &apos;{0}&apos; is already bound by &apos;{1}&apos; (version &apos;{2}&apos;)..
+        /// </summary>
+        public static string XAGRDL1004 {
+            get {
+                return ResourceManager.GetString("XAGRDL1004", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gradle dependency resolution is supported only when building Android applications. Disable &apos;_AndroidGradleResolveDependencies&apos; for this library project..
+        /// </summary>
+        public static string XAGRDL1005 {
+            get {
+                return ResourceManager.GetString("XAGRDL1005", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Android library &apos;{0}&apos; provides Java artifact &apos;{1}&apos;, which &apos;{2}&apos; already binds, and Gradle API dependency &apos;{3}&apos;, which needs a binding. Use a separate AndroidLibrary item for each artifact..
+        /// </summary>
+        public static string XAGRDL1007 {
+            get {
+                return ResourceManager.GetString("XAGRDL1007", resourceCulture);
             }
         }
         

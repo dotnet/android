@@ -952,19 +952,39 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 		{
 			const string initialMessage = "DOTNET_WATCH_INITIAL_12345";
 			const string hotReloadMessage = "DOTNET_WATCH_HOT_RELOAD_APPLIED";
+			const string startupHookFailureMessage = "DOTNET_WATCH_STARTUP_HOOK_FAILED";
 
-			var proj = new XamarinAndroidApplicationProject ();
+			var proj = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime, "watchstartuphooks")) {
+				AssemblyName = "WatchStartupHooks",
+				EmbedAssembliesIntoApk = false,
+			};
 			proj.SetRuntime (runtime);
 
-			// Enable hot reload log messages from the delta client
 			proj.OtherBuildItems.Add (new BuildItem ("AndroidEnvironment", "env.txt") {
-				TextContent = () => "HOTRELOAD_DELTA_CLIENT_LOG_MESSAGES=[HotReload]",
+				TextContent = () => $"""
+					HOTRELOAD_DELTA_CLIENT_LOG_MESSAGES=[HotReload]
+					DOTNET_STARTUP_HOOKS={proj.AssemblyName}
+					""",
+			});
+			proj.Sources.Add (new BuildItem.Source ("StartupHook.cs") {
+				TextContent = () => """
+					internal static class StartupHook
+					{
+						internal static bool Initialized { get; private set; }
+						public static void Initialize () => Initialized = true;
+					}
+					""",
 			});
 
-			// Call a helper method from OnCreate that will appear in logcat
 			proj.MainActivity = proj.DefaultMainActivity.Replace (
 				"//${AFTER_ONCREATE}",
-				"UnderTest.AppHelper.PrintMessage ();");
+				"""
+				UnderTest.AppHelper.PrintMessage ();
+				if (!global::StartupHook.Initialized) {
+					System.Console.WriteLine ("DOTNET_WATCH_STARTUP_HOOK_FAILED");
+					throw new System.InvalidOperationException ("The startup hook from AndroidEnvironment did not run.");
+				}
+				""");
 
 			// Add a vanilla C# helper class (no Java interop) that we'll hot-reload,
 			// and a MetadataUpdateHandler that logs when hot reload is applied.
@@ -985,12 +1005,17 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 			var output = new StringBuilder ();
 			using var readerCts = new CancellationTokenSource ();
 			var initialMessageEvent = new ManualResetEventSlim ();
+			var startupHookFailureEvent = new ManualResetEventSlim ();
 			var hotReloadAppliedEvent = new ManualResetEventSlim ();
 
 			var reader = Task.Run (async () => {
 				await foreach (var line in process.ReadAllLinesAsync (readerCts.Token)) {
 					output.AppendLine (line.StandardError ? $"STDERR: {line.Content}" : line.Content);
 					if (!line.StandardError && line.Content.Contains (initialMessage)) {
+						initialMessageEvent.Set ();
+					}
+					if (line.Content.Contains (startupHookFailureMessage)) {
+						startupHookFailureEvent.Set ();
 						initialMessageEvent.Set ();
 					}
 					if (line.Content.Contains (hotReloadMessage)) {
@@ -1005,6 +1030,7 @@ static int InvokeIntMethod (Java.Lang.Object instance, string methodName)
 				// Wait for the initial message to appear (app launched and running)
 				Assert.IsTrue (initialMessageEvent.Wait (TimeSpan.FromMinutes (5)),
 					$"Initial message '{initialMessage}' was not found in output. See {logPath} for details.");
+				Assert.IsFalse (startupHookFailureEvent.IsSet, $"The startup hook from AndroidEnvironment did not run. See {logPath} for details.");
 
 				builder.BuiltBefore = true; // dotnet watch will build, not builder.Build()
 				// Watch may not be ready when the app launches. Retry the edit until it observes one.
@@ -3613,6 +3639,8 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 		[DataRow ("test", MSTestPackageChannel.Stable)]
 		[DataRow ("test", MSTestPackageChannel.Nightly)]
 		[DataRow ("list", MSTestPackageChannel.Stable)]
+		[DataRow ("listFiltered", MSTestPackageChannel.Stable)]
+		[DataRow ("listFilteredLegacy", MSTestPackageChannel.Stable)]
 		public void DotNetNewAndroidTest (string mode, MSTestPackageChannel msTestPackageChannel)
 		{
 			var templateName = $"DotNetNewAndroidTest_{mode}_{msTestPackageChannel}";
@@ -3640,6 +3668,18 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				buildParameters.Add ("RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/test-tools/nuget/v3/index.json");
 			}
 
+			if (mode == "listFilteredLegacy") {
+				var instrumentationPath = Path.Combine (projectDirectory, "TestInstrumentation.cs");
+				var instrumentation = File.ReadAllText (instrumentationPath);
+				int probeStart = instrumentation.IndexOf ("            if (_filterProtocolProbe)", StringComparison.Ordinal);
+				int probeEnd = probeStart < 0 ? -1 : instrumentation.IndexOf ("            var writeablePath", probeStart, StringComparison.Ordinal);
+				Assert.IsTrue (probeStart >= 0 && probeEnd > probeStart, "The generated instrumentation should contain the filter protocol probe.");
+				instrumentation = instrumentation.Remove (probeStart, probeEnd - probeStart)
+					.Replace ("    bool _filterProtocolProbe;", "", StringComparison.Ordinal)
+					.Replace ("        _filterProtocolProbe = arguments?.GetString(\"filter-protocol-probe\") == \"true\";", "", StringComparison.Ordinal);
+				File.WriteAllText (instrumentationPath, instrumentation);
+			}
+
 			// Build and assert 0 warnings
 			Assert.IsTrue (dotnet.Build (parameters: buildParameters.ToArray ()), "`dotnet build` should succeed");
 			dotnet.AssertHasNoWarnings ();
@@ -3648,9 +3688,11 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			var runParameters = buildParameters.Select (p => $"/p:{p}").ToList ();
 			if (mode == "test")
 				runParameters.Add ("--report-trx");
-			else if (mode == "list")
+			else if (mode is "list" or "listFiltered" or "listFilteredLegacy")
 				runParameters.Add ("--list-tests");
 			runParameters.Add ($"/p:Device={GetAttachedDeviceSerial ()}");
+			if (mode is "listFiltered" or "listFilteredLegacy")
+				runParameters.AddRange (["--", "--filter", "\"FullyQualifiedName~TestMethod1 | FullyQualifiedName~TestMethod2\""]);
 
 			using var process = mode == "run"
 				? dotnet.StartRun (waitForExit: true, parameters: runParameters.ToArray ())
@@ -3680,6 +3722,16 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 			} else if (mode == "list") {
 				Assert.AreEqual (0, process.ExitCode, $"`dotnet test --list-tests` should succeed. See {logPath} for details.");
 				Assert.Contains ("Discovered 3 tests", outputText, $"Output should list 3 tests. See {logPath} for details.");
+			} else if (mode == "listFiltered") {
+				Assert.AreEqual (0, process.ExitCode, $"Filtered discovery should succeed. See {logPath} for details.");
+				Assert.Contains ("Discovered 2 tests", outputText, $"Output should list 2 tests. See {logPath} for details.");
+				Assert.Contains ("TestMethod1", outputText, $"Output should contain the matching test. See {logPath} for details.");
+				Assert.Contains ("TestMethod2", outputText, $"Output should contain the second matching test. See {logPath} for details.");
+				Assert.DoesNotContain ("TestMethod3", outputText, $"Filtered discovery should not list unmatched tests. See {logPath} for details.");
+			} else if (mode == "listFilteredLegacy") {
+				Assert.AreNotEqual (0, process.ExitCode, $"Filtered discovery should reject instrumentation without filter support. See {logPath} for details.");
+				Assert.Contains ("does not support filtered tests", outputText, $"Output should explain how to update old instrumentation. See {logPath} for details.");
+				Assert.DoesNotContain ("Discovered 3 tests", outputText, $"Legacy instrumentation must not run unfiltered discovery. See {logPath} for details.");
 			} else {
 				// dotnet test reports results via MTP protocol
 				// Verify non-zero exit code (there is a failing test) and stable summary counts
@@ -3698,6 +3750,44 @@ Android.Util.Log.Info ("GradleLibrary", "{{successMarker}} " + GradleLibrary.Gre
 				var trxNs = trxDoc.Root?.Name.Namespace ?? XNamespace.None;
 				var resultSummary = trxDoc.Root?.Element (trxNs + "ResultSummary");
 				Assert.IsNotNull (resultSummary, $"TRX file should contain a ResultSummary element. File: {trxFiles [0]}");
+
+				if (msTestPackageChannel == MSTestPackageChannel.Stable) {
+					// MSTest uses the same GUID for the TRX testId and MTP test UID.
+					var uids = trxDoc.Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult")
+						.Where (r => (string?) r.Attribute ("testName") is "TestMethod1" or "TestMethod3")
+						.Select (r => r.Attribute ("testId")?.Value)
+						.ToArray ();
+					Assert.IsNotNull (uids, "The baseline TRX should contain test ids for TestMethod1 and TestMethod3.");
+					Assert.AreEqual (2, uids.Length);
+
+					using var filteredProcess = dotnet.StartTest (parameters: [.. runParameters, "--", "--filter-uid", .. uids, "--report-trx-filename", "filtered.trx"]);
+					var filteredOutput = new StringBuilder ();
+					Assert.IsTrue (filteredProcess.WaitForExitAndOutput (filteredOutput, TimeSpan.FromMinutes (5)), $"The filtered test run timed out: {filteredOutput}");
+					Assert.AreEqual (0, filteredProcess.ExitCode, filteredOutput.ToString ());
+
+					var filteredTrx = Directory.GetFiles (projectDirectory, "filtered.trx", SearchOption.AllDirectories).Single ();
+					TestContext.AddResultFile (filteredTrx);
+					var filteredResults = XDocument.Load (filteredTrx).Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult").ToArray ();
+					Assert.IsNotNull (filteredResults, $"Filtered TRX should contain results. File: {filteredTrx}");
+					Assert.AreEqual (2, filteredResults.Length, $"Both selected tests should be reported. File: {filteredTrx}");
+					var filteredNames = filteredResults.Select (r => (string?) r.Attribute ("testName")).ToArray ();
+					Assert.IsTrue (filteredNames.Contains ("TestMethod1") && filteredNames.Contains ("TestMethod3"), $"Only selected tests should run. See {filteredTrx}.");
+
+					var testMethod1Uid = trxDoc.Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult")
+						.Single (r => (string?) r.Attribute ("testName") == "TestMethod1").Attribute ("testId")?.Value;
+					Assert.IsNotNull (testMethod1Uid, "The baseline TRX should contain a test id for TestMethod1.");
+					using var colonFilterProcess = dotnet.StartTest (parameters: [.. runParameters, "--", $"--filter-uid:{testMethod1Uid}", "--report-trx-filename", "filtered-colon.trx"]);
+					var colonFilterOutput = new StringBuilder ();
+					Assert.IsTrue (colonFilterProcess.WaitForExitAndOutput (colonFilterOutput, TimeSpan.FromMinutes (5)), $"The colon-form filtered test run timed out: {colonFilterOutput}");
+					Assert.AreEqual (0, colonFilterProcess.ExitCode, colonFilterOutput.ToString ());
+
+					var colonFilteredTrx = Directory.GetFiles (projectDirectory, "filtered-colon.trx", SearchOption.AllDirectories).Single ();
+					TestContext.AddResultFile (colonFilteredTrx);
+					var colonFilteredResults = XDocument.Load (colonFilteredTrx).Root?.Element (trxNs + "Results")?.Elements (trxNs + "UnitTestResult").ToArray ();
+					Assert.IsNotNull (colonFilteredResults, $"Colon-form filtered TRX should contain results. File: {colonFilteredTrx}");
+					Assert.AreEqual (1, colonFilteredResults.Length, $"The colon-form UID filter should select one test. File: {colonFilteredTrx}");
+					Assert.AreEqual ("TestMethod1", (string?) colonFilteredResults [0].Attribute ("testName"), $"The colon-form UID filter should select TestMethod1. See {colonFilteredTrx}.");
+				}
 			}
 		}
 

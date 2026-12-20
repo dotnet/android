@@ -25,7 +25,7 @@ namespace MonoDroid.Generation {
 		public string JavaDir { get; }
 		public ConcurrentBag<string> GeneratedFiles { get; } = new ConcurrentBag<string> ();
 		public ConcurrentBag<string> Enums { get; } = new ConcurrentBag<string> ();
-		// [Experimental] diagnostic IDs used in this binding; the generated code itself must not report them.
+		// [Experimental] diagnostic IDs from this binding and its references. Suppress them only in generated code.
 		public SortedSet<string> ExperimentalIds { get; } = new SortedSet<string> (StringComparer.Ordinal);
 
 		public StreamWriter OpenStream (string name) 

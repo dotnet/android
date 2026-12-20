@@ -693,6 +693,74 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		[DataRow (false, false, false)]
+		[DataRow (true, false, false)]
+		[DataRow (false, true, false)]
+		[DataRow (false, false, true)]
+		public void MultiTargetedReferenceWithArtifactsOutput (bool globalRuntimeIdentifier, bool globalSelfContained, bool publish)
+		{
+			var path = Path.Combine ("temp", TestName);
+			var tfm = XABuildConfig.LatestDotNetTargetFramework;
+			var library = new DotNetStandard {
+				ProjectName = "Library",
+				Sdk = "Microsoft.NET.Sdk",
+				TargetFrameworks = $"{tfm};{tfm}-android",
+				PackageReferences = { KnownPackages.MicrosoftAndroid },
+				Sources = {
+					new BuildItem.Source ("Greeting.cs") { TextContent = () => """public static class Greeting { public static string Text => "Hello"; }""" },
+				},
+			};
+			var app = new DotNetStandard {
+				ProjectName = "App",
+				Sdk = "Microsoft.NET.Sdk",
+				TargetFramework = $"{tfm}-android",
+				PackageReferences = { KnownPackages.MicrosoftAndroid },
+				References = {
+					new BuildItem ("ProjectReference", @"..\Library\Library.csproj") {
+						Metadata = { { "SetTargetFramework", "TargetFramework=$(TargetFramework)" } },
+					},
+				},
+				Sources = {
+					new BuildItem.Source ("MainActivity.cs") {
+						TextContent = () => """
+							[Android.App.Activity (MainLauncher = true)]
+							public class MainActivity : Android.App.Activity
+							{
+								public string Message => Greeting.Text;
+							}
+							""",
+					}
+				},
+			};
+			app.SetProperty ("AndroidApplication", "true");
+			app.SetProperty ("RuntimeIdentifiers", "android-arm64;android-x64");
+			app.SetProperty ("EmbedAssembliesIntoApk", "true");
+			app.SetProperty (KnownProperties.SupportedOSPlatformVersion, "24.0");
+			var artifactsPath = Path.Combine (Root, path, "artifacts");
+			var buildParameters = new List<string> { "UseArtifactsOutput=true", $"ArtifactsPath=\"{artifactsPath}\"" };
+			if (globalRuntimeIdentifier) {
+				buildParameters.Add ("RuntimeIdentifier=android-arm64");
+			}
+			if (globalSelfContained) {
+				buildParameters.Add ("SelfContained=false");
+			}
+			if (publish) {
+				buildParameters.Add ("PublishRuntimeIdentifier=android-arm64");
+				buildParameters.Add ("PublishSelfContained=false");
+			}
+
+			using var libBuilder = CreateDllBuilder (Path.Combine (path, library.ProjectName));
+			using var appBuilder = CreateDllBuilder (Path.Combine (path, app.ProjectName));
+			libBuilder.Save (library);
+			appBuilder.Save (app);
+
+			app.CopyNuGetConfig (path);
+			var dotnet = new DotNetCLI (Path.Combine (Root, path, "App", "App.csproj"));
+			Assert.IsTrue (publish ? dotnet.Publish (parameters: buildParameters.ToArray ()) : dotnet.Build (parameters: buildParameters.ToArray ()),
+				$"`dotnet {(publish ? "publish" : "build")}` failed. See {dotnet.BuildLogFile}.");
+		}
+
+		[TestMethod]
 		[DataRow (AndroidRuntime.CoreCLR)]
 		[DataRow (AndroidRuntime.NativeAOT)]
 		public void DuplicateJCWNames (AndroidRuntime runtime)

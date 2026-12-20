@@ -22,6 +22,7 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // Mono.Android.NET-Tests gets ListenableFuture from the Xamarin.Google.Guava.ListenableFuture NuGet package.
     compileOnly("com.google.guava:listenablefuture:1.0")
+    compileOnly("org.reactivestreams:reactive-streams:1.0.4")
     // `androidx.annotation.RequiresOptIn` has CLASS retention, so it is not needed at run time.
     compileOnly("androidx.annotation:annotation-experimental:1.5.1")
     // `@NonNull` on Java parameters; the annotations are not needed at run time.

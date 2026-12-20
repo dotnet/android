@@ -325,7 +325,7 @@ namespace Xamarin.Android.Tools
 						curKey      = e.Data.Substring (NewValuePrefix.Length, delim - NewValuePrefix.Length);
 						var value   = e.Data.Substring (delim + NameValueDelim.Length);
 						List<string>? values;
-						if (!props.TryGetValue (curKey!, out values))
+						if (!props.TryGetValue (curKey, out values))
 							props.Add (curKey, values = new List<string> ());
 						values.Add (value);
 					}
@@ -517,8 +517,7 @@ namespace Xamarin.Android.Tools
 		{
 			return GetPathEnvironmentJdkPaths (logger, environmentVariables, workingDirectory)
 				.Select (p => TryGetJdkInfo (p, logger, "$PATH", environmentVariables, workingDirectory))
-				.Where (jdk => jdk != null)
-				.Select (jdk => jdk!);
+				.OfType<JdkInfo> ();
 		}
 
 		static IEnumerable<string> GetPathEnvironmentJdkPaths (Action<TraceLevel, string> logger, IDictionary<string, string>? environmentVariables, string? workingDirectory)

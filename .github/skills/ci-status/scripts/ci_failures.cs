@@ -21,7 +21,30 @@ using System.Text.RegularExpressions;
 const string ORG = "https://dev.azure.com/dnceng-public";
 const string PROJECT = "public";
 const string RES = "499b84ac-1321-427f-aa17-267ca6975798";
+const int MaxErrorLength = 2000;
+const int MaxStackLines = 10;
+const int MaxEvidenceLength = 500;
+const int MaxDownloadErrorLines = 10;
+const int UnknownAttempt = 0;
+const string CrashPattern = @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete";
+const string TimeoutPattern = @"ran longer than the maximum time of \d+ minutes";
+const string DownloadUrl = @"https?://(?:(?:services|downloads|plugins)\.gradle\.org\b|[^\s'""<>]+/(?:distributions/gradle-[^/\s'""<>]+\.zip\b|maven(?:2|/v1)\b))";
+const string DownloadTransportError = @"\b(?:no route to host|unknownhostexception|could not resolve host|no such host is known|remote name could not be resolved|nodename nor servname provided, or not known|name resolution|connection (?:refused|reset|timed out)|(?:connect|read) timed out|sockettimeoutexception|httpclient\.timeout|(?:operation has been|operation) timed out|failed:[ \t]*timeout|(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:429|5\d\d))\b";
+const string GenericTransportErrorPattern = @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)";
+const string MavenDownloadError = @"\bcannot download (?:maven artifact|pom file for maven artifact)\b";
+const string GradleWrapperDownload = @"\bdownloading(?: from)?\s+https?://(?:services|downloads)\.gradle\.org/distributions/gradle-[^/\s'""<>]+\.zip\b";
+const string ExceptionChainLine = @"^(?:exception in thread\b|caused by:|[\w.$]*(?:exception|error)\b|at\s+\S+|\.\.\.\s+\d+\s+more\b)";
+const string CodedIndependentErrorPattern = @"\berror (?:cs\d+|msb\d+|nu(?!1301\b)\d+|xa(?!423[67]\b)\d+|apt\d+|xagcpu\d+)";
+const string IndependentErrorPattern = CodedIndependentErrorPattern + @"|\berror\s*:|assert\.|expected:";
+const string GradleExecFailurePattern = @"\berror msb3073\b.*\bgradlew(?:\.(?:bat|cmd|sh))?\b.*\bexited with code\s+[\x27\x22]?\d+";
+const string TransportExecFailurePattern = @"\berror msb3073\b.*\b(?:curl|git(?:\.exe)?)\b.*\bexited with code\s+[\x27\x22]?\d+";
+const string KnownInfrastructureErrorPattern = @"\b(?:nu1301|atcpu|azure artifacts|azure devops|pkgs\.dev\.azure\.com|dev\.azure\.com)\b";
+const string AzureCacheLockPattern = @"\bmsal_token_cache\.(?:bin|json)\.lockfile\b";
+const string AzureCacheError = "Azure CLI could not access its MSAL token cache lock. Stop other Azure CLI commands using this profile and rerun the analyzer serially. If the error persists, check the profile's permissions.";
 var AzCli = OperatingSystem.IsWindows () ? "az.cmd" : "az";
+var gradleDownloadFailure = new Classification ("transient-infrastructure", 0.90, "Gradle could not fetch its distribution or a Maven dependency because of a transport or server failure.");
+var significantLogPattern = new Regex (@"(?i)##\[error\]|\berror\b|exception|failed|atcpu|http\s+4\d\d|http\s+5\d\d|status code.+(?:4\d\d|5\d\d)|rate limit|no space|stopped hearing|device offline|timed out|timeout|" +
+	CrashPattern + "|" + GenericTransportErrorPattern);
 
 string? buildId = null;
 string? pr = null;
@@ -29,6 +52,7 @@ string repo = "dotnet/android";
 string format = "markdown";
 var fetchErrors = new List<string> ();
 bool prDiffAvailable = false;
+var taskLogs = new Dictionary<string, (bool available, string text)> (StringComparer.Ordinal);
 
 for (int i = 0; i < args.Length; i++) {
 	switch (args [i]) {
@@ -123,57 +147,151 @@ void AnalyzeTimelineFailures ()
 			var stage = StageFor (record, records);
 			if (stage is null)
 				continue;
-			// This task only propagates continueOnError failures; keep the underlying test roots.
-			if (type == "Task" && Str (record ["name"]) == "fail if any issues occurred" &&
-					failures.Any (failure =>
+			var isGate = type == "Task" && Str (record ["name"]) == "fail if any issues occurred";
+			var gatedRoots = isGate ? TasksWithIssues (record, records, stage, timeline.IsCurrent) : [];
+			if (isGate && gatedRoots.Count == 0 && JobFor (record, records) is JsonNode gateJob) {
+				var jobName = Str (gateJob ["name"]);
+				// Without a job name on the test run, only a single-job stage is unambiguous.
+				var singleJob = !records.Any (r => r is not null && r != gateJob &&
+					Str (r ["type"]) == "Job" && StageFor (r, records) == stage);
+				if (failures.Any (failure =>
 						(failure.Test is not null || failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal)) &&
 						failure.Stage.RefName.Length > 0 && failure.Stage.RefName == Str (stage ["refName"]) &&
 						failure.Stage.Attempt == Math.Max (1, ToInt (stage ["attempt"])) &&
-						failure.Stage.IsCurrent == timeline.IsCurrent))
-				continue;
-
-			var messages = IssueMessages (record);
-			if (type == "Task" && NeedsTaskLog (messages)) {
-				var logText = TaskLog (record);
-				foreach (var line in SignificantLogLines (logText))
-					messages.Add (line);
-			}
-			messages = DistinctMeaningful (messages);
-			var job = JobFor (record, records);
-			if (messages.Count == 0) {
-				if (type == "Task" && job is not null && IssueMessages (job).Count > 0)
+						failure.Stage.IsCurrent == timeline.IsCurrent &&
+						(failure.Job.Length == 0 ? singleJob : failure.Job == jobName)))
 					continue;
-				if (type == "Job" && HasFailedTaskDescendant (record, records))
-					continue;
-				messages.Add ("No timeline issue or readable task log identified the root cause.");
 			}
-			var classification = ClassifyRoot (messages, prFiles);
-			var taskName = type == "Task" ? Str (record ["name"]) : "";
-			var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
-			var fingerprint = RootFingerprint (messages, taskName, jobName);
-			var terms = SearchTerms (messages, taskName, jobName);
-			var retryable = IsRetryable (classification.Category, classification.Confidence);
-			var evidence = CompactEvidence (messages, classification);
-
-			failures.Add (new Failure {
-				Fingerprint = fingerprint,
-				Stage = ToStageInfo (stage, timeline.IsCurrent),
-				Job = jobName,
-				Task = taskName,
-				Classification = classification.Category,
-				Confidence = classification.Confidence,
-				Gating = IsGatingStage (stage),
-				Evidence = evidence,
-				IssueSearchTerms = terms,
-				Retry = new RetryRecommendation {
-					Recommended = retryable,
-					Safe = retryable,
-					Reason = classification.Reason,
-				},
-			});
+			// If tests do not explain this job's gate, report the tasks that ended with errors.
+			foreach (var root in gatedRoots.Count > 0 ? gatedRoots : [record])
+				AddTimelineFailure (root, type, stage, records, timeline.IsCurrent, gatedRoots.Count > 0);
 		}
 	}
 }
+
+void AddTimelineFailure (JsonNode record, string type, JsonNode stage, JsonArray records, bool isCurrent, bool surfacedByGate)
+{
+	var timelineMessages = IssueMessages (record);
+	var messages = timelineMessages.ToList ();
+	var download = messages.Select (FindGradleDownloadFailure).FirstOrDefault (failure => failure is not null);
+	string fullTaskLog = "";
+	bool downloadLogUnavailable = false;
+	if (type == "Task" && (NeedsTaskLog (messages) || download is not null)) {
+		var (available, logText) = TaskLog (record);
+		if (available) {
+			fullTaskLog = logText;
+			download ??= FindGradleDownloadFailure (logText);
+			messages.AddRange (SignificantLogLines (logText));
+		} else if (download is not null)
+			downloadLogUnavailable = true;
+	}
+	messages = DistinctMeaningful (messages);
+	var job = JobFor (record, records);
+	if (messages.Count == 0) {
+		if (!surfacedByGate && type == "Task" && job is not null && IssueMessages (job).Count > 0)
+			return;
+		if (type == "Job" && HasFailedTaskDescendant (record, records))
+			return;
+		messages.Add ("No timeline issue or readable task log identified the root cause.");
+	}
+	var classification = downloadLogUnavailable
+		? new Classification ("unknown", 0.45, "The task log was unavailable, so the download may not explain every task error.")
+		: ClassifyRoot (messages, timelineMessages, prFiles, download is not null, fullTaskLog);
+	var taskName = type == "Task" ? Str (record ["name"]) : "";
+	var jobName = job is null ? (type == "Job" ? Str (record ["name"]) : "") : Str (job ["name"]);
+	var fingerprint = RootFingerprint (messages, taskName, jobName);
+	var terms = SearchTerms (messages, taskName, jobName);
+	var retryable = IsRetryable (classification.Category, classification.Confidence);
+	var evidence = classification == gradleDownloadFailure && download is { } failure
+		? DownloadEvidence (failure)
+		: CompactEvidence (messages, classification);
+	if (surfacedByGate)
+		evidence.Insert (0, $"This task ended with issues ({Str (record ["result"])}); 'fail if any issues occurred' failed the job.");
+
+	failures.Add (new Failure {
+		Fingerprint = fingerprint,
+		Stage = ToStageInfo (stage, isCurrent),
+		Job = jobName,
+		Task = taskName,
+		Classification = classification.Category,
+		Confidence = classification.Confidence,
+		Gating = IsGatingStage (stage),
+		Evidence = evidence,
+		IssueSearchTerms = terms,
+		Retry = new RetryRecommendation {
+			Recommended = retryable,
+			Safe = retryable,
+			Reason = classification.Reason,
+		},
+	});
+}
+
+List<JsonNode> TasksWithIssues (JsonNode gate, JsonArray records, JsonNode stage, bool isCurrent)
+{
+	var parentId = Str (gate ["parentId"]);
+	return records
+		.Where (r => r is not null && r != gate && parentId.Length > 0 && Str (r ["parentId"]) == parentId &&
+			Str (r ["type"]) == "Task" && Str (r ["result"]) == "succeededWithIssues" &&
+			(ToInt (r ["errorCount"]) > 0 || (r ["issues"] as JsonArray ?? []).Any (issue => Str (issue? ["type"]) == "error")) &&
+			!IsExplainedTestRunnerExit (r, stage, records, isCurrent))
+		.Cast<JsonNode> ()
+		.OrderBy (r => ToInt (r ["order"]))
+		.ToList ();
+}
+
+bool IsExplainedTestRunnerExit (JsonNode task, JsonNode stage, JsonArray records, bool isCurrent)
+{
+	var issueMessages = IssueMessages (task);
+	if (issueMessages.Count == 0 || !issueMessages.Any (IsTestRunExitMessage) ||
+		issueMessages.Any (message => !IsGenericRunnerMessage (message)))
+		return false;
+
+	var (logAvailable, logText) = TaskLog (task);
+	if (!logAvailable)
+		return false;
+	if (FindGradleDownloadFailure (logText) is not null ||
+			HasAdditionalTaskLogFailure (logText))
+		return false;
+
+	var stageRef = Str (stage ["refName"]);
+	var stageAttempt = Math.Max (1, ToInt (stage ["attempt"]));
+	var taskName = Str (task ["name"]);
+	if (!taskName.StartsWith ("run ", StringComparison.OrdinalIgnoreCase))
+		return false;
+	var testRunTitle = taskName ["run ".Length..].Trim ();
+	var job = JobFor (task, records);
+	var jobName = Str (job? ["name"]);
+	var jobId = Str (job? ["id"]);
+	var singleJob = !records.Any (record => record is not null &&
+		Str (record ["type"]) == "Job" && StageFor (record, records) == stage &&
+		Str (record ["id"]) != jobId);
+	return failures.Any (failure =>
+		failure.Fingerprint.StartsWith ("incomplete-run|", StringComparison.Ordinal) &&
+		failure.Evidence.Any (evidence => IsMatchingTestRun (evidence, testRunTitle)) &&
+		stageRef.Length > 0 && failure.Stage.RefName == stageRef &&
+		failure.Stage.Attempt == stageAttempt && failure.Stage.IsCurrent == isCurrent &&
+		(failure.Job.Length > 0 && jobName.Length > 0
+			? failure.Job == jobName
+			: singleJob));
+}
+
+bool IsMatchingTestRun (string evidence, string testRunTitle)
+	=> Regex.IsMatch (evidence,
+		$@"did not complete in {Regex.Escape (testRunTitle)}(?:-\d+)?(?: \(Auto-Retry\))?;",
+		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+bool IsTestRunExitMessage (string message)
+	=> Regex.IsMatch (StripLogTimestamp (message), @"(?i)^\s*(?:##\[error\]\s*)?test run failed with exit code -?\d+\.?\s*$");
+
+bool IsGenericRunnerMessage (string message)
+{
+	var normalized = StripLogTimestamp (message);
+	return IsTestRunExitMessage (normalized) ||
+		Regex.IsMatch (normalized, @"(?i)^\s*(?:##\[error\]\s*)?(?:powershell|bash|process|command).*(?:exited|failed)\b.*$");
+}
+
+string StripLogTimestamp (string message)
+	=> Regex.Replace (message, @"^\d{4}-\d{2}-\d{2}T\S+\s+", "");
 
 void AnalyzeFailedTests ()
 {
@@ -194,19 +312,20 @@ void AnalyzeFailedTests ()
 			continue;
 		var storage = Str (failed ["automatedTestStorage"]);
 		var result = failed;
-		if (Str (failed ["errorMessage"]).Length == 0) {
-			var details = ResultsForRun (ToInt (failed ["runId"]))
-				.FirstOrDefault (row => row is not null &&
-					ToInt (failed ["id"]) > 0 &&
-					ToInt (row ["id"]) == ToInt (failed ["id"]) &&
-					Str (row ["automatedTestName"]) == name &&
-					Str (row ["automatedTestStorage"]) == storage);
-			if (details is not null) {
-				result = details.DeepClone ();
-				result ["runId"] = ToInt (failed ["runId"]);
-			}
+		// ResultsByBuild omits errorMessage/stackTrace and strips test parameters, for example
+		// "Foo.Bar " instead of "Foo.Bar (NativeAOT)". Result IDs are unique within a run.
+		var details = ResultsForRun (ToInt (failed ["runId"]))
+			.FirstOrDefault (row => row is not null &&
+				ToInt (failed ["id"]) > 0 &&
+				ToInt (row ["id"]) == ToInt (failed ["id"]) &&
+				Str (row ["automatedTestStorage"]) == storage);
+		if (details is not null) {
+			result = details.DeepClone ();
+			result ["runId"] = ToInt (failed ["runId"]);
+			name = Str (result ["automatedTestName"]);
 		}
-		var identity = (name, storage, NormalizeVolatile (FirstLine (Str (result ["errorMessage"]))));
+		name = name.TrimEnd ();
+		var identity = (name, storage, TestErrorSignature (result));
 		if (!failedByIdentity.TryGetValue (identity, out var list))
 			failedByIdentity [identity] = list = [];
 		list.Add (result);
@@ -226,19 +345,23 @@ void AnalyzeFailedTests ()
 			.Where (r => r is not null && (family.Length == 0 || BaseOf (Str (r ["name"])) == family))
 			.Cast<JsonNode> ()
 			.ToList ();
-		var configRows = new Dictionary<string, List<(string completed, string outcome, bool autoRetry, int order)>> (StringComparer.Ordinal);
-		var error = FirstLine (Str (rows [0] ["errorMessage"]));
-		var stack = string.Join ("\n", Lines (Str (rows [0] ["stackTrace"])).Take (6));
+		var configRows = new Dictionary<string, List<(string completed, string outcome, bool autoRetry, int attempt, int order)>> (StringComparer.Ordinal);
+		var rawError = Str (rows [0] ["errorMessage"]);
+		var rawStack = Str (rows [0] ["stackTrace"]);
+		var errorDetails = rawError + "\n" + rawStack;
+		var fullError = Trunc (rawError.Replace ("\r", "").Trim (), MaxErrorLength);
+		var error = FirstLine (fullError);
+		var stack = string.Join ("\n", Lines (rawStack).Take (MaxStackLines));
 		int observationOrder = 0;
 
 		foreach (var run in candidates) {
 			var runId = ToInt (run ["id"]);
 			var results = ResultsForRun (runId);
 			var matches = results
-				.Where (row => row is not null && Str (row ["automatedTestName"]) == testName &&
+				.Where (row => row is not null && Str (row ["automatedTestName"]).TrimEnd () == testName &&
 					Str (row ["automatedTestStorage"]) == storage &&
 					(Str (row ["outcome"]) != "Failed" ||
-						NormalizeVolatile (FirstLine (Str (row ["errorMessage"]))) == errorSignature))
+						TestErrorSignature (row) == errorSignature))
 				.Cast<JsonNode> ()
 				.OrderBy (row => Str (row ["completedDate"]), StringComparer.Ordinal)
 				.ToList ();
@@ -252,33 +375,51 @@ void AnalyzeFailedTests ()
 			var configName = Regex.Replace (displayName, @" \(Auto-Retry\)$", "");
 			if (!configRows.TryGetValue (configName, out var observations))
 				configRows [configName] = observations = [];
+			var attempt = StageForRun (run)?.Attempt ?? UnknownAttempt;
 			foreach (var row in matches) {
 				var outcome = Str (row ["outcome"]);
 				if (outcome.Length > 0)
-					observations.Add ((Str (row ["completedDate"]), outcome, autoRetry, observationOrder++));
+					observations.Add ((Str (row ["completedDate"]), outcome, autoRetry, attempt, observationOrder++));
 			}
 		}
 
 		var configs = configRows
 			.OrderBy (pair => pair.Key, StringComparer.Ordinal)
-			.Select (pair => new TestConfiguration {
-				Name = pair.Key,
-				Outcomes = pair.Value.OrderBy (value => value.completed, StringComparer.Ordinal).ThenBy (value => value.order).Select (value => value.outcome).ToList (),
+			.Select (pair => {
+				var ordered = pair.Value.OrderBy (value => value.completed, StringComparer.Ordinal).ThenBy (value => value.order).ToList ();
+				return new TestConfiguration {
+					Name = pair.Key,
+					Outcomes = ordered.Select (value => value.outcome).ToList (),
+					Attempts = ordered.Select (value => value.attempt).ToList (),
+				};
 			})
 			.ToList ();
 		var failedConfigs = configs.Count (c => c.Outcomes.Contains ("Failed", StringComparer.Ordinal));
 		var passedConfigs = configs.Count (c => c.Outcomes.Count > 0 && c.Outcomes.All (o => o == "Passed"));
 		var retryPassed = configs.Any (c => FailedBeforePassed (c.Outcomes));
+		var passedAndFailedAcrossAttempts = configs.Any (PassedAndFailedAcrossAttempts);
+		var hasRetryEvidence = retryPassed || passedAndFailedAcrossAttempts;
 		var failedAfterAutoRetry = configRows.Values.SelectMany (values => values).Any (value => value.autoRetry && value.outcome == "Failed");
+		var failedAfterStageRetry = configs.Any (c => c.Outcomes
+			.Select ((outcome, i) => (outcome, attempt: c.Attempts [i]))
+			.Where (value => value.outcome == "Failed" && value.attempt != UnknownAttempt)
+			.Select (value => value.attempt)
+			.Distinct ()
+			.Count () > 1);
 		var xref = FindXref (testName, prFiles);
+		var download = FindGradleDownloadFailure (errorDetails);
 		var classification = storage.Length == 0 || errorSignature.Length == 0
 			? new Classification ("unknown", 0.45, "The test assembly or root error is unavailable; retry evidence cannot be matched reliably.")
-			: ClassifyTest (failedConfigs, passedConfigs, retryPassed, failedAfterAutoRetry, xref.Count > 0, prDiffAvailable);
+			: ClassifyTest (failedConfigs, passedConfigs, hasRetryEvidence, failedAfterAutoRetry || failedAfterStageRetry, xref.Count > 0, prDiffAvailable, download is not null);
 		var evidence = new List<string> ();
 		if (retryPassed)
 			evidence.Add ("The same test changed from Failed to Passed on retry.");
+		if (passedAndFailedAcrossAttempts)
+			evidence.Add ("The same test passed in one stage attempt and failed in another on the same build.");
 		if (failedAfterAutoRetry)
 			evidence.Add ("The test failed in the pipeline's Auto-Retry run, so the built-in retry did not clear it.");
+		if (failedAfterStageRetry)
+			evidence.Add ("The test failed again in a later stage attempt, so the stage retry did not clear it.");
 		if (failedConfigs > 0)
 			evidence.Add ($"Failed in {failedConfigs} configuration(s).");
 		if (passedConfigs > 0)
@@ -286,9 +427,13 @@ void AnalyzeFailedTests ()
 		if (xref.Count > 0)
 			evidence.Add ($"PR file overlap: {string.Join (", ", xref.Take (5))}");
 		if (!prDiffAvailable)
-			evidence.Add ("PR diff was unavailable; classification fails closed.");
-		if (error.Length > 0)
-			evidence.Add (error);
+			evidence.Add ("PR diff was unavailable.");
+		if (download is { } failure)
+			evidence.AddRange (DownloadEvidence (failure));
+		if (fullError.Length > 0)
+			evidence.Add (Trunc (Regex.Replace (fullError, @"\s+", " "), MaxEvidenceLength));
+		else
+			evidence.Add ($"Azure returned no error message for result {ToInt (rows [0] ["id"])} in test run {ToInt (rows [0] ["runId"])}; inspect the run before classifying.");
 
 		var retryable = IsRetryable (classification.Category, classification.Confidence);
 		var failedStages = rows.Select (row => {
@@ -298,7 +443,7 @@ void AnalyzeFailedTests ()
 		foreach (var group in failedStages) {
 			var (run, stage) = group.First ();
 			failures.Add (new Failure {
-				Fingerprint = TestFingerprint (testName, storage, error),
+				Fingerprint = TestFingerprint (testName, storage, errorSignature),
 				Stage = stage,
 				Job = StageJobForRun (run),
 				Classification = classification.Category,
@@ -314,7 +459,7 @@ void AnalyzeFailedTests ()
 				Test = new TestFailure {
 					Name = testName,
 					Assembly = storage,
-					Error = error,
+					Error = fullError,
 					Stack = stack,
 					Configurations = configs,
 					ChangedFiles = xref,
@@ -415,12 +560,14 @@ JsonArray ResultsForRun (int runId)
 	return runResults.GetOrAdd (runId, id => AzPagedArray ($"{ORG}/{PROJECT}/_apis/test/Runs/{id}/results?api-version=7.1"));
 }
 
-string TaskLog (JsonNode record)
+(bool available, string text) TaskLog (JsonNode record)
 {
 	var logId = IntString (record ["log"]? ["id"]) ?? StrN (record ["log"]? ["id"]);
 	if (string.IsNullOrEmpty (logId))
-		return "";
-	return AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+		return (false, "");
+	if (!taskLogs.TryGetValue (logId, out var result))
+		taskLogs [logId] = result = AzText ($"{ORG}/{PROJECT}/_apis/build/builds/{buildId}/logs/{logId}?api-version=7.1");
+	return result;
 }
 
 JsonNode? StageFor (JsonNode record, JsonArray records)
@@ -496,15 +643,58 @@ StageInfo? StageForRun (JsonNode? run)
 		phaseName = Str (run ["phase"]);
 	if (phaseName.Length == 0)
 		return null;
+	// Runs from a retried job keep the same name and phase in every attempt. Use the job
+	// time window to find the attempt that produced this run.
+	var jobName = Str (run ["pipelineReference"]? ["jobReference"]? ["jobName"]);
+	var started = DateTimeOffset.TryParse (Str (run ["startedDate"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) ? value : (DateTimeOffset?) null;
+	var missingJobTiming = jobName.Length == 0 || started is null;
+	var phaseStages = new List<StageInfo> ();
+	var matchingWindows = new List<StageInfo> ();
+	StageInfo? fallback = null;
 	foreach (var timeline in timelines) {
 		var phase = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Phase" && Str (r ["refName"]) == phaseName);
 		if (phase is null)
 			continue;
 		var stage = StageFor (phase, timeline.Records);
-		if (stage is not null)
-			return ToStageInfo (stage, timeline.IsCurrent);
+		if (stage is null)
+			continue;
+		var stageInfo = ToStageInfo (stage, timeline.IsCurrent);
+		if (missingJobTiming) {
+			phaseStages.Add (stageInfo);
+			// Phase records can include jobs carried forward from an earlier attempt.
+			if (started is DateTimeOffset time && RunsWithin (time, stage))
+				matchingWindows.Add (stageInfo);
+			continue;
+		}
+		var job = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Job" &&
+			Str (r ["refName"]) == jobName && Str (r ["parentId"]) == Str (phase ["id"]));
+		if (job is null || started is not DateTimeOffset jobStart || !RunsWithin (jobStart, job))
+			continue;
+		var jobAttempt = Math.Max (1, ToInt (job ["attempt"]));
+		if (jobAttempt == stageInfo.Attempt)
+			return stageInfo;
+		stageInfo.Attempt = jobAttempt;
+		stageInfo.IsCurrent = false;
+		fallback ??= stageInfo;
 	}
-	return null;
+	if (missingJobTiming) {
+		if (matchingWindows.Count == 1)
+			return matchingWindows [0];
+		if (phaseStages.Count == 1 && phaseStages [0].Attempt == 1)
+			return phaseStages [0];
+	}
+	return fallback;
+}
+
+bool RunsWithin (DateTimeOffset time, JsonNode record)
+{
+	if (!DateTimeOffset.TryParse (Str (record ["startTime"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start))
+		return false;
+	if (time < start)
+		return false;
+	var finish = Str (record ["finishTime"]);
+	return finish.Length == 0 ||
+		(DateTimeOffset.TryParse (finish, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end) && time <= end);
 }
 
 string StageJobForRun (JsonNode? run)
@@ -514,10 +704,14 @@ string StageJobForRun (JsonNode? run)
 	var phaseName = Str (run ["pipelineReference"]? ["phaseReference"]? ["phaseName"]);
 	if (phaseName.Length == 0)
 		phaseName = Str (run ["phase"]);
+	var jobName = Str (run ["pipelineReference"]? ["jobReference"]? ["jobName"]);
 	foreach (var timeline in timelines) {
 		var phase = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Phase" && Str (r ["refName"]) == phaseName);
-		if (phase is not null)
-			return Str (phase ["name"]);
+		if (phase is null)
+			continue;
+		var job = timeline.Records.FirstOrDefault (r => r is not null && Str (r ["type"]) == "Job" &&
+			Str (r ["refName"]) == jobName && Str (r ["parentId"]) == Str (phase ["id"]));
+		return job is null ? "" : Str (job ["name"]);
 	}
 	return "";
 }
@@ -536,16 +730,30 @@ StageInfo UnknownStage ()
 	=> new StageInfo {
 		Name = "Unknown stage",
 		RefName = "",
+		Attempt = UnknownAttempt,
 	};
 
-Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
+Classification ClassifyRoot (List<string> messages, List<string> timelineMessages, List<string> changedFiles, bool gradleDownloadFailed, string fullTaskLog)
 {
 	var text = string.Join ("\n", messages);
-	var lower = text.ToLowerInvariant ();
+	var classificationText = fullTaskLog.Length == 0 ? text : $"{text}\n{fullTaskLog}";
+	var lower = classificationText.ToLowerInvariant ();
+	var hasGenericTransportError = Regex.IsMatch (lower, GenericTransportErrorPattern, RegexOptions.IgnoreCase);
+	IEnumerable<string> classificationMessages = fullTaskLog.Length == 0 ? messages : messages.Append (fullTaskLog);
+	var hasIndependentError = HasIndependentError (classificationMessages, hasGenericTransportError);
 
-	if (Regex.IsMatch (lower, @"ran longer than the maximum time of \d+ minutes"))
+	if (hasIndependentError && (gradleDownloadFailed || hasGenericTransportError)) {
+		var failureKind = gradleDownloadFailed ? "download" : "transport";
+		return new Classification ("unknown", 0.45, $"A separate deterministic error appears alongside a {failureKind} failure, so an automatic retry could mask it.");
+	}
+	if ((gradleDownloadFailed || hasGenericTransportError) && HasUncorroboratedMavenFailure (timelineMessages, fullTaskLog))
+		return new Classification ("unknown", 0.45, "A separate Maven artifact failure has no corroborating transport error, so an automatic retry could mask it.");
+	var crashOrIncompleteRun = Regex.IsMatch (lower, CrashPattern);
+	if (crashOrIncompleteRun && TouchesRuntime (changedFiles))
+		return new Classification ("likely-pr-regression", 0.70, "The evidence identifies a crash or incomplete test run, and the PR changes runtime/native code. Inspect logcat before retrying.");
+	if (Regex.IsMatch (lower, TimeoutPattern))
 		return new Classification ("timeout-or-crash", 0.99, "Azure terminated the job at its configured maximum duration.");
-	if (Regex.IsMatch (lower, @"sigsegv|sigabrt|tombstone|jni detected error|zero tests ran|did not complete"))
+	if (crashOrIncompleteRun)
 		return new Classification ("timeout-or-crash", 0.94, "The evidence identifies a crash or incomplete test run.");
 	if (lower.Contains ("atcpu") && Regex.IsMatch (lower, @"500|internal server error|rate limit"))
 		return new Classification ("transient-infrastructure", 0.99, "Azure Artifacts rejected the request because of service-side ATCPU/rate limiting.");
@@ -555,36 +763,209 @@ Classification ClassifyRoot (List<string> messages, List<string> changedFiles)
 		return new Classification ("transient-infrastructure", 0.96, "The hosted agent exhausted local disk space.");
 	if (Regex.IsMatch (lower, @"device offline|adb.+broken pipe|can't find service: package|cannot connect to daemon"))
 		return new Classification ("transient-infrastructure", 0.90, "The emulator/ADB transport failed without product assertion evidence.");
-	if (Regex.IsMatch (lower, @"no route to host|name resolution|could not resolve host|connection refused|http (429|5\d\d)|status code.+(429|5\d\d)"))
-		return new Classification ("transient-infrastructure", 0.90, "An external service or network path returned a transient transport/server failure.");
+	if (gradleDownloadFailed)
+		return gradleDownloadFailure;
+	if (hasGenericTransportError)
+		return new Classification ("transient-infrastructure", 0.90, "A task command could not reach an external service or network endpoint.");
 	if (lower.Contains ("nu1301") && Regex.IsMatch (lower, @"service index|timed out|timeout|429|5\d\d"))
 		return new Classification ("transient-infrastructure", 0.88, "NuGet failed while reaching the package service rather than resolving deterministic package inputs.");
 
-	var changedPath = ExtractChangedPath (text, changedFiles);
+	var changedPath = ExtractChangedPath (classificationText, changedFiles);
 	if (changedPath.Length > 0 && Regex.IsMatch (lower, @"error (cs|xa|apt)\d+|failed\s*:|assert\.|expected:"))
 		return new Classification ("likely-pr-regression", 0.86, $"The deterministic error names changed file/component {changedPath}.");
 
 	return new Classification ("unknown", 0.45, "The available task/job message is generic or lacks corroborating root-cause evidence.");
 }
 
-Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterAutoRetry, bool changedFileOverlap, bool diffAvailable)
+bool HasIndependentError (IEnumerable<string> messages, bool hasGenericTransportError)
 {
+	foreach (var line in messages.SelectMany (message => message.Split ('\n'))) {
+		if (Regex.IsMatch (line, CodedIndependentErrorPattern, RegexOptions.IgnoreCase)) {
+			if (Regex.IsMatch (line, GradleExecFailurePattern, RegexOptions.IgnoreCase) ||
+					(hasGenericTransportError && Regex.IsMatch (line, TransportExecFailurePattern, RegexOptions.IgnoreCase)))
+				continue;
+			return true;
+		}
+		if (Regex.IsMatch (line, @"assert\.|expected:", RegexOptions.IgnoreCase))
+			return true;
+		if (Regex.IsMatch (line, @"\berror\s*:", RegexOptions.IgnoreCase) &&
+				!Regex.IsMatch (line, GenericTransportErrorPattern, RegexOptions.IgnoreCase))
+			return true;
+	}
+	return false;
+}
+
+bool HasUncorroboratedMavenFailure (List<string> timelineMessages, string fullTaskLog)
+{
+	if (fullTaskLog.Length == 0)
+		return HasUncorroboratedMavenFailureInText (string.Join ("\n", timelineMessages));
+	var taskLogHeaders = MavenFailureHeaders (fullTaskLog);
+	return HasUncorroboratedMavenFailureInText (fullTaskLog) ||
+		HasUncorroboratedMavenFailureInText (string.Join ("\n", timelineMessages), taskLogHeaders);
+}
+
+bool HasUncorroboratedMavenFailureInText (string text, ISet<string>? corroboratedHeaders = null)
+{
+	bool blockOpen = false;
+	bool blockHasTransport = false;
+	bool blockHasNonTransientStatus = false;
+	int requestLines = 0;
+	string blockHeader = "";
+	bool IsUncorroboratedBlock ()
+		=> blockOpen && (!blockHasTransport || blockHasNonTransientStatus) &&
+			!(requestLines == 0 && corroboratedHeaders?.Contains (blockHeader) == true);
+
+	foreach (var rawLine in text.Split ('\n')) {
+		var line = Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").TrimEnd ();
+		var content = line.TrimStart ();
+		if (Regex.IsMatch (content, MavenDownloadError, RegexOptions.IgnoreCase)) {
+			if (IsUncorroboratedBlock ())
+				return true;
+			blockOpen = true;
+			blockHasTransport = false;
+			blockHasNonTransientStatus = false;
+			requestLines = 0;
+			blockHeader = MavenFailureHeader (content);
+			continue;
+		}
+		if (!blockOpen)
+			continue;
+		if (content.StartsWith ("- ", StringComparison.Ordinal)) {
+			if (requestLines >= MaxDownloadErrorLines)
+				return true;
+			requestLines++;
+			if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+				blockHasTransport = true;
+			if (Regex.IsMatch (content, @"(?:http(?: error)?|status code(?: does not indicate success)?|response code)[: ]+(?:401|403|404)\b", RegexOptions.IgnoreCase))
+				blockHasNonTransientStatus = true;
+			continue;
+		}
+		if (IsUncorroboratedBlock ())
+			return true;
+		blockOpen = false;
+	}
+	return IsUncorroboratedBlock ();
+}
+
+HashSet<string> MavenFailureHeaders (string text)
+	=> Lines (text)
+		.Select (rawLine => Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").Trim ())
+		.Where (line => Regex.IsMatch (line, MavenDownloadError, RegexOptions.IgnoreCase))
+		.Select (MavenFailureHeader)
+		.ToHashSet (StringComparer.OrdinalIgnoreCase);
+
+string MavenFailureHeader (string line)
+{
+	var match = Regex.Match (line, MavenDownloadError, RegexOptions.IgnoreCase);
+	return match.Success ? line [match.Index..].Trim () : "";
+}
+
+(string request, string transport)? FindGradleDownloadFailure (string text)
+{
+	string? request = null;
+	int requestIndent = 0;
+	int requestLines = 0;
+	bool mavenBlock = false;
+	bool wrapperDownload = false;
+	foreach (var rawLine in text.Split ('\n')) {
+		var line = Regex.Replace (rawLine, @"^\d{4}-\d{2}-\d{2}T\S+ ", "").TrimEnd ();
+		var content = line.TrimStart ();
+		var indent = line.Length - content.Length;
+
+		if (mavenBlock) {
+			if (request is string mavenRequest &&
+					content.StartsWith ("- ", StringComparison.Ordinal) &&
+					requestLines < MaxDownloadErrorLines) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (mavenRequest, content);
+				continue;
+			}
+			request = null;
+			mavenBlock = false;
+			requestLines = 0;
+		}
+
+		if (wrapperDownload && request is string wrapperRequest) {
+			if (requestLines < MaxDownloadErrorLines &&
+					Regex.IsMatch (content, ExceptionChainLine, RegexOptions.IgnoreCase)) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (wrapperRequest, content);
+				continue;
+			}
+			request = null;
+			wrapperDownload = false;
+			requestLines = 0;
+		} else if (request is string gradleRequest) {
+			if (indent > requestIndent &&
+					requestLines < MaxDownloadErrorLines &&
+					content.StartsWith ('>')) {
+				requestLines++;
+				if (Regex.IsMatch (content, DownloadTransportError, RegexOptions.IgnoreCase))
+					return (gradleRequest, content);
+				continue;
+			}
+			request = null;
+			requestLines = 0;
+		}
+
+		if (Regex.IsMatch (content, MavenDownloadError, RegexOptions.IgnoreCase)) {
+			request = content;
+			requestIndent = indent;
+			requestLines = 0;
+			mavenBlock = true;
+			continue;
+		}
+
+		var url = Regex.Match (content, DownloadUrl, RegexOptions.IgnoreCase);
+		if (url.Success && Regex.IsMatch (content [..url.Index], @"\b(?:could not (?:get(?: resource)?|head|download)|downloading(?: from)?)\b", RegexOptions.IgnoreCase)) {
+			if (Regex.IsMatch (content [(url.Index + url.Length)..], DownloadTransportError, RegexOptions.IgnoreCase))
+				return (content, content);
+			if (Regex.IsMatch (content [..url.Index], @"^\s*>\s*could not\b", RegexOptions.IgnoreCase)) {
+				request = content;
+				requestIndent = indent;
+			} else if (Regex.IsMatch (content, GradleWrapperDownload, RegexOptions.IgnoreCase)) {
+				request = content;
+				wrapperDownload = true;
+			}
+		}
+	}
+	return null;
+}
+
+string TestErrorSignature (JsonNode result)
+{
+	var error = Str (result ["errorMessage"]);
+	var signature = NormalizeVolatile (FirstLine (error));
+	return FindGradleDownloadFailure (error + "\n" + Str (result ["stackTrace"])) is { } failure
+		? $"{signature} [Gradle download transport failure: {NormalizeVolatile (failure.transport)}]"
+		: signature;
+}
+
+List<string> DownloadEvidence ((string request, string transport) failure)
+	=> failure.request == failure.transport
+		? [Trunc (failure.request, MaxEvidenceLength)]
+		: [Trunc (failure.request, MaxEvidenceLength), Trunc (failure.transport, MaxEvidenceLength)];
+
+Classification ClassifyTest (int failedConfigs, int passedConfigs, bool retryPassed, bool failedAfterRetry, bool changedFileOverlap, bool diffAvailable, bool gradleDownloadFailed)
+{
+	if (failedAfterRetry && changedFileOverlap)
+		return new Classification ("likely-pr-regression", 0.88, "The test failed again after a retry and overlaps the PR diff.");
+	if (failedAfterRetry)
+		return new Classification ("unknown", 0.55, "The test failed again after a retry; retrying again is not yet justified.");
 	if (retryPassed)
 		return new Classification ("known-flaky-test", 0.95, "The exact test failed and then passed on retry without a code change.");
-	if (failedAfterAutoRetry && changedFileOverlap)
-		return new Classification ("likely-pr-regression", 0.88, "The test failed again in the pipeline Auto-Retry run and overlaps the PR diff.");
-	if (failedAfterAutoRetry)
-		return new Classification ("unknown", 0.55, "The test failed again in the pipeline Auto-Retry run; retrying again is not yet justified.");
+	if (gradleDownloadFailed)
+		return gradleDownloadFailure;
 	if (failedConfigs >= 2 && passedConfigs == 0 && changedFileOverlap)
 		return new Classification ("likely-pr-regression", 0.90, "The test fails across multiple configurations and the PR changes the implicated component.");
 	if (!diffAvailable)
 		return new Classification ("unknown", 0.45, "The PR diff was unavailable, so absence of overlap cannot be used as flake evidence.");
-	if (failedConfigs >= 1 && passedConfigs >= 1 && !changedFileOverlap)
+	if (failedConfigs >= 1 && passedConfigs >= 1)
 		return new Classification ("unknown", 0.55,
 			"Sibling configurations pass, but a configuration-specific regression is still possible; require an exact tracker or retry/history evidence.");
-	if (failedConfigs >= 1 && changedFileOverlap)
-		return new Classification ("likely-pr-regression", 0.68, "The failing test overlaps the PR diff, but broader reproduction evidence is still missing.");
-	return new Classification ("unknown", 0.45, "The isolated test assertion has no retry, history, or direct PR-causality evidence.");
+	return new Classification ("unknown", 0.45, "An isolated failure or test-file overlap does not establish a regression.");
 }
 
 RetryPlan BuildRetryPlan (List<Failure> allFailures)
@@ -650,6 +1031,8 @@ RetryPlan BuildRetryPlan (List<Failure> allFailures)
 
 Failure MergeFailures (List<Failure> group)
 {
+	// Report the most recent attempt as the primary stage; Attempts keeps the history.
+	group = group.OrderByDescending (f => f.Stage.IsCurrent).ThenByDescending (f => f.Stage.Attempt).ToList ();
 	var first = group [0];
 	first.Evidence = group.SelectMany (f => f.Evidence).Distinct (StringComparer.Ordinal).Take (10).ToList ();
 	first.IssueSearchTerms = group.SelectMany (f => f.IssueSearchTerms).Where (s => s.Length > 0).Distinct (StringComparer.Ordinal).Take (8).ToList ();
@@ -691,8 +1074,8 @@ void PrintMarkdown (AnalysisReport result)
 	Console.WriteLine ("|---|---|---|---:|---|");
 	foreach (var failure in result.Failures) {
 		var label = failure.Test is null ? (failure.Task.Length > 0 ? failure.Task : failure.Job) : failure.Test.Name;
-		var current = failure.Stage.IsCurrent ? "current" : "previous";
-		var attempts = failure.Attempts.Count > 0 ? string.Join (",", failure.Attempts) : failure.Stage.Attempt.ToString (CultureInfo.InvariantCulture);
+		var current = failure.Stage.Attempt == UnknownAttempt ? "unattributed" : failure.Stage.IsCurrent ? "current" : "previous";
+		var attempts = failure.Attempts.Count > 0 ? string.Join (",", failure.Attempts.Select (FormatAttempt)) : FormatAttempt (failure.Stage.Attempt);
 		var retry = result.RetryPlan.StageRefNames.Contains (failure.Stage.RefName, StringComparer.Ordinal) ? "targeted" : "not selected";
 		Console.WriteLine ($"| {Md (failure.Stage.Name)} / {attempts} ({current}) | `{Md (label)}` | `{failure.Classification}` | {Confidence (failure.Confidence)} | {retry} |");
 	}
@@ -741,28 +1124,56 @@ void PrintCategory (string title, IEnumerable<Failure> values)
 			Console.WriteLine ($"- {evidence}");
 		if (failure.Test is not null && failure.Test.Configurations.Count > 0) {
 			foreach (var config in failure.Test.Configurations)
-				Console.WriteLine ($"- `{config.Name}`: {string.Join (" -> ", config.Outcomes)}");
+				Console.WriteLine ($"- `{config.Name}`: {FormatOutcomes (config)}");
 		}
 		if (failure.IssueSearchTerms.Count > 0)
 			Console.WriteLine ($"- issue search: {string.Join (", ", failure.IssueSearchTerms.Select (t => $"`{t}`"))}");
+		if (failure.Test is not null && (failure.Test.Error.Length > 0 || failure.Test.Stack.Length > 0)) {
+			Console.WriteLine ();
+			Console.WriteLine ("```text");
+			if (failure.Test.Error.Length > 0)
+				Console.WriteLine (failure.Test.Error.Replace ("```", "'''"));
+			if (failure.Test.Stack.Length > 0)
+				Console.WriteLine (failure.Test.Stack.Replace ("```", "'''"));
+			Console.WriteLine ("```");
+		}
 		Console.WriteLine ();
 	}
 }
+
+string FormatOutcomes (TestConfiguration config)
+{
+	if (config.Attempts.All (attempt => attempt == 1))
+		return string.Join (" -> ", config.Outcomes);
+	return string.Join (" -> ", config.Outcomes.Select ((outcome, i) => $"{outcome} (attempt {FormatAttempt (config.Attempts [i])})"));
+}
+
+string FormatAttempt (int attempt)
+	=> attempt == UnknownAttempt ? "unknown" : attempt.ToString (CultureInfo.InvariantCulture);
 
 List<string> SignificantLogLines (string log)
 {
 	if (log.Length == 0)
 		return [];
-	var pattern = new Regex (@"(?i)(##\[error\]|\berror\b|exception|failed|atcpu|http\s+(429|5\d\d)|rate limit|no space|stopped hearing|device offline|sigsegv|sigabrt|zero tests|timed out|timeout)");
 	return Lines (log)
-		.Where (line => pattern.IsMatch (line))
-		.Where (line => !Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase))
+		.Where (IsSignificantLogLine)
 		.Select (line => Trunc (line.Trim (), 500))
 		.Where (line => line.Length > 0)
 		.Distinct (StringComparer.Ordinal)
 		.Take (20)
 		.ToList ();
 }
+
+bool HasAdditionalTaskLogFailure (string log)
+	=> Lines (log).Any (line => IsSignificantLogLine (line) && !IsGenericRunnerMessage (line));
+
+bool IsSignificantLogLine (string line)
+	=> significantLogPattern.IsMatch (line) &&
+		!Regex.IsMatch (line, @"^\s*\d+\s+Error\(s\)\s*$", RegexOptions.IgnoreCase) &&
+		(!Regex.IsMatch (line, DownloadTransportError, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (line, IndependentErrorPattern, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (line, KnownInfrastructureErrorPattern, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (line, GenericTransportErrorPattern, RegexOptions.IgnoreCase));
 
 List<string> IssueMessages (JsonNode record)
 {
@@ -791,10 +1202,14 @@ bool NeedsTaskLog (List<string> messages)
 {
 	if (messages.Count == 0)
 		return true;
+	if (messages.Any (message =>
+			Regex.IsMatch (message, GradleExecFailurePattern, RegexOptions.IgnoreCase) ||
+			Regex.IsMatch (message, TransportExecFailurePattern, RegexOptions.IgnoreCase)))
+		return true;
 	var text = string.Join ("\n", messages).ToLowerInvariant ();
 	if (Regex.IsMatch (text, @"atcpu|stopped hearing from agent|maximum time of|no space left|enospc|device offline|no route to host|status code.+(429|5\d\d)|error (cs|xa|apt|nu|xagcpu)\d+"))
 		return false;
-	return messages.All (message => Regex.IsMatch (message, @"(?i)^(powershell|bash|process|command).*(exited|failed)|^the operation was canceled"));
+	return messages.All (message => Regex.IsMatch (message, @"(?i)^(powershell|bash|process|command).*(exited|failed)|^the operation was canceled|^test run failed with exit code -?\d+\.?$"));
 }
 
 List<string> CompactEvidence (List<string> messages, Classification classification)
@@ -806,8 +1221,13 @@ List<string> CompactEvidence (List<string> messages, Classification classificati
 	}
 	if (text.Contains ("stopped hearing from agent", StringComparison.OrdinalIgnoreCase))
 		return [Trunc (messages.First (message => message.Contains ("stopped hearing from agent", StringComparison.OrdinalIgnoreCase)), 500)];
+	if (classification.Category == "timeout-or-crash" || classification.Category == "likely-pr-regression") {
+		var crash = messages.FirstOrDefault (message => Regex.IsMatch (message, CrashPattern, RegexOptions.IgnoreCase));
+		if (crash is not null)
+			return [Trunc (FirstLine (crash), 500)];
+	}
 	if (classification.Category == "timeout-or-crash")
-		return [Trunc (messages [0], 500)];
+		return [Trunc (FirstRootLine (messages), 500)];
 	return messages.Select (message => Trunc (FirstLine (message), 500)).Distinct (StringComparer.Ordinal).Take (4).ToList ();
 }
 
@@ -855,7 +1275,7 @@ List<string> SearchTerms (List<string> messages, string task, string job)
 
 List<string> FindXref (string testName, List<string> files)
 {
-	var parts = testName.Split ('.');
+	var parts = UnparameterizedTestName (testName).Split ('.');
 	var className = parts.Length >= 2 ? parts [^2] : "";
 	var method = parts.Length >= 1 ? parts [^1] : "";
 	var result = new SortedSet<string> (StringComparer.Ordinal);
@@ -906,6 +1326,18 @@ bool FailedBeforePassed (List<string> outcomes)
 	return outcomes.FindIndex (failed + 1, outcome => outcome == "Passed") >= 0;
 }
 
+bool PassedAndFailedAcrossAttempts (TestConfiguration config)
+{
+	var passedAttempts = config.Outcomes
+		.Select ((outcome, i) => (outcome, attempt: config.Attempts [i]))
+		.Where (value => value.outcome == "Passed" && value.attempt != UnknownAttempt)
+		.Select (value => value.attempt)
+		.ToHashSet ();
+	return config.Outcomes
+		.Select ((outcome, i) => (outcome, attempt: config.Attempts [i]))
+		.Any (value => value.outcome == "Failed" && value.attempt != UnknownAttempt && passedAttempts.Any (attempt => attempt != value.attempt));
+}
+
 bool IsFailed (JsonNode record)
 {
 	var result = Str (record ["result"]);
@@ -936,7 +1368,7 @@ string FirstRootLine (List<string> messages)
 {
 	foreach (var message in messages)
 		foreach (var line in Lines (message))
-			if (!Regex.IsMatch (line, @"(?i)^(##\[error\]\s*)?(powershell|bash|process).*(exited|failed)"))
+			if (!Regex.IsMatch (line, @"(?i)^(##\[error\]\s*)?((powershell|bash|process).*(exited|failed)|test run failed with exit code -?\d+\.?$)"))
 				return line;
 	return messages.Count > 0 ? FirstLine (messages [0]) : "unknown";
 }
@@ -956,8 +1388,14 @@ string FirstErrorToken (string error)
 
 string ShortTestName (string testName)
 {
-	var parts = testName.Split ('.');
+	var parts = UnparameterizedTestName (testName).Split ('.');
 	return parts.Length >= 2 ? $"{parts [^2]}.{parts [^1]}" : testName;
+}
+
+string UnparameterizedTestName (string testName)
+{
+	var parameterStart = testName.IndexOf ('(');
+	return parameterStart < 0 ? testName : testName [..parameterStart].TrimEnd ();
 }
 
 string NormalizeVolatile (string value)
@@ -997,7 +1435,7 @@ string [] Lines (string value)
 
 JsonNode? AzJson (string url)
 {
-	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, stdout, stderr) = AzGet (url);
 	if (code != 0) {
 		Console.Error.WriteLine ($"az error {url}\n{Trunc (stderr, 500)}");
 		fetchErrors.Add ($"Azure request failed: {url}");
@@ -1029,21 +1467,75 @@ JsonArray AzPagedArray (string baseUrl)
 	return result;
 }
 
-string AzText (string url)
+(bool available, string text) AzText (string url)
 {
-	var (code, stdout, stderr) = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "-o", "json");
+	var (code, text, stderr) = AzGet (url);
 	if (code != 0) {
 		Console.Error.WriteLine ($"az log error {url}\n{Trunc (stderr, 300)}");
-		return "";
+		fetchErrors.Add ($"Azure task log could not be loaded: {url}");
+		return (false, "");
 	}
-	if (stdout.Length >= 2 && stdout [0] == '"' && stdout [^1] == '"') {
+	if (text.Length >= 2 && text [0] == '"' && text [^1] == '"') {
 		try {
-			return JsonNode.Parse (stdout)?.GetValue<string> () ?? "";
+			return (true, JsonNode.Parse (text)?.GetValue<string> () ?? "");
 		} catch (JsonException) {
-			return stdout;
+			return (true, text);
 		}
 	}
-	return stdout;
+	return (true, text);
+}
+
+(int code, string stdout, string stderr) AzGet (string url)
+{
+	string path;
+	try {
+		path = Path.GetTempFileName ();
+	} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		var error = $"Could not create temporary Azure response file: {e.Message}";
+		fetchErrors.Add (error);
+		return (-1, "", error);
+	}
+
+	try {
+		(int code, string stdout, string stderr) Get ()
+		{
+			var result = Run (AzCli, "rest", "--method", "get", "--resource", RES, "--url", url, "--output-file", path);
+			if (result.code == 0) {
+				try {
+					return (0, File.ReadAllText (path, Encoding.UTF8), result.stderr);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					var error = $"Could not read Azure response file: {e.Message}";
+					fetchErrors.Add (error);
+					return (-1, "", error);
+				}
+			}
+			return result;
+		}
+
+		var result = Get ();
+		foreach (var delay in new [] { 250, 500 }) {
+			if (!FailedOnCacheLock (result))
+				return result;
+			Thread.Sleep (delay);
+			result = Get ();
+		}
+		if (FailedOnCacheLock (result) && !fetchErrors.Contains (AzureCacheError)) {
+			Console.Error.WriteLine (AzureCacheError);
+			fetchErrors.Add (AzureCacheError);
+		}
+		return result;
+	} finally {
+		try {
+			File.Delete (path);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			var error = $"Could not delete temporary Azure response file '{path}': {e.Message}";
+			Console.Error.WriteLine (error);
+			fetchErrors.Add (error);
+		}
+	}
+
+	static bool FailedOnCacheLock ((int code, string stdout, string stderr) result)
+		=> result.code != 0 && Regex.IsMatch (result.stderr, AzureCacheLockPattern, RegexOptions.IgnoreCase);
 }
 
 static (int code, string stdout, string stderr) Run (string file, params string [] cliArgs)
@@ -1163,6 +1655,8 @@ sealed class TestConfiguration
 {
 	public string Name { get; set; } = "";
 	public List<string> Outcomes { get; set; } = [];
+	// Stage attempt for each entry in Outcomes.
+	public List<int> Attempts { get; set; } = [];
 }
 
 sealed class RetryPlan

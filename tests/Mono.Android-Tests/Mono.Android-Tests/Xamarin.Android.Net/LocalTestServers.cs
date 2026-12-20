@@ -284,6 +284,8 @@ namespace Xamarin.Android.NetTests {
 					return WriteStringAsync (stream, request.Target, "text/plain");
 				case "/head":
 					return HandleHead (stream, request);
+				case "/headers":
+					return WriteMultiValueHeadersAsync (stream);
 				case "/post":
 					return HandlePost (stream, request);
 				case "/redirect-to":
@@ -307,6 +309,22 @@ namespace Xamarin.Android.NetTests {
 			}
 
 			return WriteStringAsync (stream, "{\"ok\": true}", "application/json");
+		}
+
+		static async Task WriteMultiValueHeadersAsync (Stream stream)
+		{
+			// Repeated header lines reach getHeaderFields () as one key with several values.
+			byte[] response = Encoding.ASCII.GetBytes (
+				"HTTP/1.1 200 OK\r\n" +
+				"X-Multi: a\r\n" +
+				"Content-Language: en\r\n" +
+				"X-Multi: b\r\n" +
+				"X-Single: single\r\n" +
+				"Content-Language: de\r\n" +
+				"Content-Type: text/plain\r\n" +
+				"Content-Length: 0\r\n" +
+				"Connection: close\r\n\r\n");
+			await stream.WriteAsync (response, 0, response.Length).ConfigureAwait (false);
 		}
 
 		static int GetStatusCode (LocalHttpRequest request)

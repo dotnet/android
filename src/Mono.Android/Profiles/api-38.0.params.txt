@@ -269,10 +269,6 @@ package android.accounts
     #ctor(java.lang.String message, java.lang.Throwable cause)
     #ctor(java.lang.Throwable cause)
 
-package android.adservices
-;---------------------------------------
-  class AdServicesState
-
 package android.adservices.adid
 ;---------------------------------------
   class AdId
@@ -282,127 +278,6 @@ package android.adservices.adid
     get(android.content.Context context)
     getAdId(java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<android.adservices.adid.AdId, java.lang.Exception> callback)
     getAdId(java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.adid.AdId, java.lang.Exception> callback)
-
-package android.adservices.adselection
-;---------------------------------------
-  class AdSelectionConfig
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AdSelectionConfig.Builder
-    setAdSelectionSignals(android.adservices.common.AdSelectionSignals adSelectionSignals)
-    setCustomAudienceBuyers(java.util.List<android.adservices.common.AdTechIdentifier> customAudienceBuyers)
-    setDecisionLogicUri(android.net.Uri decisionLogicUri)
-    setPerBuyerSignals(java.util.Map<android.adservices.common.AdTechIdentifier, android.adservices.common.AdSelectionSignals> perBuyerSignals)
-    setPerBuyerSignedContextualAds(java.util.Map<android.adservices.common.AdTechIdentifier, android.adservices.adselection.SignedContextualAds> buyerSignedContextualAds)
-    setSeller(android.adservices.common.AdTechIdentifier seller)
-    setSellerSignals(android.adservices.common.AdSelectionSignals sellerSignals)
-    setTrustedScoringSignalsUri(android.net.Uri trustedScoringSignalsUri)
-  class AdSelectionFromOutcomesConfig
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AdSelectionFromOutcomesConfig.Builder
-    setAdSelectionIds(java.util.List<java.lang.Long> adSelectionIds)
-    setSelectionLogicUri(android.net.Uri selectionLogicUri)
-    setSelectionSignals(android.adservices.common.AdSelectionSignals selectionSignals)
-    setSeller(android.adservices.common.AdTechIdentifier seller)
-  class AdSelectionManager
-    get(android.content.Context context)
-    getAdSelectionData(android.adservices.adselection.GetAdSelectionDataRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.adselection.GetAdSelectionDataOutcome, java.lang.Exception> receiver)
-    persistAdSelectionResult(android.adservices.adselection.PersistAdSelectionResultRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.adselection.AdSelectionOutcome, java.lang.Exception> receiver)
-    reportEvent(android.adservices.adselection.ReportEventRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    reportImpression(android.adservices.adselection.ReportImpressionRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    selectAds(android.adservices.adselection.AdSelectionConfig adSelectionConfig, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.adselection.AdSelectionOutcome, java.lang.Exception> receiver)
-    selectAds(android.adservices.adselection.AdSelectionFromOutcomesConfig adSelectionFromOutcomesConfig, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.adselection.AdSelectionOutcome, java.lang.Exception> receiver)
-    setAppInstallAdvertisers(android.adservices.adselection.SetAppInstallAdvertisersRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    updateAdCounterHistogram(android.adservices.adselection.UpdateAdCounterHistogramRequest updateAdCounterHistogramRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> outcomeReceiver)
-  class AdSelectionOutcome
-    equals(java.lang.Object o)
-  class AdSelectionOutcome.Builder
-    setAdSelectionId(long adSelectionId)
-    setComponentAdUris(java.util.List<android.net.Uri> componentAdUris)
-    setRenderUri(android.net.Uri renderUri)
-  class AdWithBid
-    #ctor(android.adservices.common.AdData adData, double bid)
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AddAdSelectionFromOutcomesOverrideRequest
-    #ctor(android.adservices.adselection.AdSelectionFromOutcomesConfig adSelectionFromOutcomesConfig, java.lang.String outcomeSelectionLogicJs, android.adservices.common.AdSelectionSignals outcomeSelectionTrustedSignals)
-  class AddAdSelectionOverrideRequest
-    #ctor(android.adservices.adselection.AdSelectionConfig adSelectionConfig, java.lang.String decisionLogicJs, android.adservices.common.AdSelectionSignals trustedScoringSignals)
-    #ctor(android.adservices.adselection.AdSelectionConfig adSelectionConfig, java.lang.String decisionLogicJs, android.adservices.common.AdSelectionSignals trustedScoringSignals, android.adservices.adselection.PerBuyerDecisionLogic perBuyerDecisionLogic)
-  class DecisionLogic
-    #ctor(java.lang.String buyerDecisionLogic)
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class GetAdSelectionDataOutcome
-  class GetAdSelectionDataRequest
-  class GetAdSelectionDataRequest.Builder
-    setCoordinatorOriginUri(android.net.Uri coordinatorOriginUri)
-    setSeller(android.adservices.common.AdTechIdentifier seller)
-    setSellerConfiguration(android.adservices.adselection.SellerConfiguration sellerConfiguration)
-  class PerBuyerConfiguration
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class PerBuyerConfiguration.Builder
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setTargetInputSizeBytes(int targetInputSizeB)
-  class PerBuyerDecisionLogic
-    #ctor(java.util.Map<android.adservices.common.AdTechIdentifier, android.adservices.adselection.DecisionLogic> perBuyerLogicMap)
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class PersistAdSelectionResultRequest
-  class PersistAdSelectionResultRequest.Builder
-    setAdSelectionDataId(long adSelectionDataId)
-    setAdSelectionId(long adSelectionId)
-    setAdSelectionResult(byte[] adSelectionResult)
-    setSeller(android.adservices.common.AdTechIdentifier seller)
-  class RemoveAdSelectionFromOutcomesOverrideRequest
-    #ctor(android.adservices.adselection.AdSelectionFromOutcomesConfig config)
-  class RemoveAdSelectionOverrideRequest
-    #ctor(android.adservices.adselection.AdSelectionConfig adSelectionConfig)
-  class ReportEventRequest
-  class ReportEventRequest.Builder
-    #ctor(long adSelectionId, java.lang.String eventKey, java.lang.String eventData, int reportingDestinations)
-    setAdSelectionId(long adSelectionId)
-    setData(java.lang.String eventData)
-    setInputEvent(android.view.InputEvent inputEvent)
-    setKey(java.lang.String eventKey)
-    setReportingDestinations(int reportingDestinations)
-  class ReportImpressionRequest
-    #ctor(long adSelectionId)
-    #ctor(long adSelectionId, android.adservices.adselection.AdSelectionConfig adSelectionConfig)
-  class SellerConfiguration
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class SellerConfiguration.Builder
-    setMaximumPayloadSizeBytes(int maximumPayloadSizeBytes)
-    setPerBuyerConfigurations(java.util.Set<android.adservices.adselection.PerBuyerConfiguration> perBuyerConfigurations)
-  class SetAppInstallAdvertisersRequest
-  class SetAppInstallAdvertisersRequest.Builder
-    setAdvertisers(java.util.Set<android.adservices.common.AdTechIdentifier> advertisers)
-  class SignedContextualAds
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class SignedContextualAds.Builder
-    #ctor(android.adservices.adselection.SignedContextualAds signedContextualAds)
-    setAdsWithBid(java.util.List<android.adservices.adselection.AdWithBid> adsWithBid)
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setDecisionLogicUri(android.net.Uri decisionLogicUri)
-    setSignature(byte[] signature)
-  class TestAdSelectionManager
-    overrideAdSelectionConfigRemoteInfo(android.adservices.adselection.AddAdSelectionOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    overrideAdSelectionFromOutcomesConfigRemoteInfo(android.adservices.adselection.AddAdSelectionFromOutcomesOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    removeAdSelectionConfigRemoteInfoOverride(android.adservices.adselection.RemoveAdSelectionOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    removeAdSelectionFromOutcomesConfigRemoteInfoOverride(android.adservices.adselection.RemoveAdSelectionFromOutcomesOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    resetAllAdSelectionConfigRemoteOverrides(java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    resetAllAdSelectionFromOutcomesConfigRemoteOverrides(java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-  class UpdateAdCounterHistogramRequest
-    equals(java.lang.Object o)
-  class UpdateAdCounterHistogramRequest.Builder
-    #ctor(long adSelectionId, int adEventType, android.adservices.common.AdTechIdentifier callerAdTech)
-    setAdEventType(int adEventType)
-    setAdSelectionId(long adSelectionId)
-    setCallerAdTech(android.adservices.common.AdTechIdentifier callerAdTech)
 
 package android.adservices.appsetid
 ;---------------------------------------
@@ -415,238 +290,10 @@ package android.adservices.appsetid
 
 package android.adservices.common
 ;---------------------------------------
-  class AdData
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AdData.Builder
-    setAdCounterKeys(java.util.Set<java.lang.Integer> adCounterKeys)
-    setAdFilters(android.adservices.common.AdFilters adFilters)
-    setAdRenderId(java.lang.String adRenderId)
-    setMetadata(java.lang.String metadata)
-    setRenderUri(android.net.Uri renderUri)
-  class AdFilters
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AdFilters.Builder
-    setAppInstallFilters(android.adservices.common.AppInstallFilters appInstallFilters)
-    setFrequencyCapFilters(android.adservices.common.FrequencyCapFilters frequencyCapFilters)
-  class AdSelectionSignals
-    equals(java.lang.Object o)
-    fromString(java.lang.String source)
-    writeToParcel(android.os.Parcel dest, int flags)
   interface AdServicesOutcomeReceiver<R,E>
     onError(E error)
     onResult(R result)
   class AdServicesPermissions
-  class AdTechIdentifier
-    equals(java.lang.Object o)
-    fromString(java.lang.String source)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AppInstallFilters
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class AppInstallFilters.Builder
-    setPackageNames(java.util.Set<java.lang.String> packageNames)
-  class ComponentAdData
-    #ctor(android.net.Uri renderUri, java.lang.String adRenderId)
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class FrequencyCapFilters
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class FrequencyCapFilters.Builder
-    setKeyedFrequencyCapsForClickEvents(java.util.List<android.adservices.common.KeyedFrequencyCap> keyedFrequencyCapsForClickEvents)
-    setKeyedFrequencyCapsForImpressionEvents(java.util.List<android.adservices.common.KeyedFrequencyCap> keyedFrequencyCapsForImpressionEvents)
-    setKeyedFrequencyCapsForViewEvents(java.util.List<android.adservices.common.KeyedFrequencyCap> keyedFrequencyCapsForViewEvents)
-    setKeyedFrequencyCapsForWinEvents(java.util.List<android.adservices.common.KeyedFrequencyCap> keyedFrequencyCapsForWinEvents)
-  class KeyedFrequencyCap
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class KeyedFrequencyCap.Builder
-    #ctor(int adCounterKey, int maxCount, java.time.Duration interval)
-    setAdCounterKey(int adCounterKey)
-    setInterval(java.time.Duration interval)
-    setMaxCount(int maxCount)
-
-package android.adservices.customaudience
-;---------------------------------------
-  class AddCustomAudienceOverrideRequest
-    #ctor(android.adservices.common.AdTechIdentifier buyer, java.lang.String name, java.lang.String biddingLogicJs, android.adservices.common.AdSelectionSignals trustedBiddingSignals)
-  class AddCustomAudienceOverrideRequest.Builder
-    setBiddingLogicJs(java.lang.String biddingLogicJs)
-    setBiddingLogicJsVersion(long biddingLogicJsVersion)
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setName(java.lang.String name)
-    setTrustedBiddingSignals(android.adservices.common.AdSelectionSignals trustedBiddingSignals)
-  class CustomAudience
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class CustomAudience.Builder
-    setActivationTime(java.time.Instant activationTime)
-    setAds(java.util.List<android.adservices.common.AdData> ads)
-    setAuctionServerRequestFlags(int auctionServerRequestFlags)
-    setBiddingLogicUri(android.net.Uri biddingLogicUri)
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setComponentAds(java.util.List<android.adservices.common.ComponentAdData> componentAds)
-    setDailyUpdateUri(android.net.Uri dailyUpdateUri)
-    setExpirationTime(java.time.Instant expirationTime)
-    setName(java.lang.String name)
-    setPriority(double priority)
-    setTrustedBiddingData(android.adservices.customaudience.TrustedBiddingData trustedBiddingData)
-    setUserBiddingSignals(android.adservices.common.AdSelectionSignals userBiddingSignals)
-  class CustomAudienceManager
-    fetchAndJoinCustomAudience(android.adservices.customaudience.FetchAndJoinCustomAudienceRequest fetchAndJoinCustomAudienceRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    get(android.content.Context context)
-    joinCustomAudience(android.adservices.customaudience.JoinCustomAudienceRequest joinCustomAudienceRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    leaveCustomAudience(android.adservices.customaudience.LeaveCustomAudienceRequest leaveCustomAudienceRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    scheduleCustomAudienceUpdate(android.adservices.customaudience.ScheduleCustomAudienceUpdateRequest request, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-  class FetchAndJoinCustomAudienceRequest
-    equals(java.lang.Object o)
-  class FetchAndJoinCustomAudienceRequest.Builder
-    #ctor(android.net.Uri fetchUri)
-    setActivationTime(java.time.Instant activationTime)
-    setExpirationTime(java.time.Instant expirationTime)
-    setFetchUri(android.net.Uri fetchUri)
-    setName(java.lang.String name)
-    setUserBiddingSignals(android.adservices.common.AdSelectionSignals userBiddingSignals)
-  class JoinCustomAudienceRequest
-    equals(java.lang.Object o)
-  class JoinCustomAudienceRequest.Builder
-    setCustomAudience(android.adservices.customaudience.CustomAudience customAudience)
-  class LeaveCustomAudienceRequest
-    equals(java.lang.Object o)
-  class LeaveCustomAudienceRequest.Builder
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setName(java.lang.String name)
-  class PartialCustomAudience
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class PartialCustomAudience.Builder
-    #ctor(java.lang.String name)
-    setActivationTime(java.time.Instant activationTime)
-    setExpirationTime(java.time.Instant expirationTime)
-    setUserBiddingSignals(android.adservices.common.AdSelectionSignals userBiddingSignals)
-  class RemoveCustomAudienceOverrideRequest
-    #ctor(android.adservices.common.AdTechIdentifier buyer, java.lang.String name)
-  class RemoveCustomAudienceOverrideRequest.Builder
-    setBuyer(android.adservices.common.AdTechIdentifier buyer)
-    setName(java.lang.String name)
-  class ScheduleCustomAudienceUpdateRequest
-    equals(java.lang.Object o)
-  class ScheduleCustomAudienceUpdateRequest.Builder
-    #ctor(android.net.Uri updateUri, java.time.Duration minDelay)
-    #ctor(android.net.Uri updateUri, java.time.Duration minDelay, java.util.List<android.adservices.customaudience.PartialCustomAudience> partialCustomAudienceList)
-    setMinDelay(java.time.Duration minDelay)
-    setPartialCustomAudienceList(java.util.List<android.adservices.customaudience.PartialCustomAudience> partialCustomAudienceList)
-    setShouldReplacePendingUpdates(boolean shouldReplacePendingUpdates)
-    setUpdateUri(android.net.Uri updateUri)
-  class TestCustomAudienceManager
-    overrideCustomAudienceRemoteInfo(android.adservices.customaudience.AddCustomAudienceOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    removeCustomAudienceRemoteInfoOverride(android.adservices.customaudience.RemoveCustomAudienceOverrideRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-    resetAllCustomAudienceOverrides(java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-  class TrustedBiddingData
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel dest, int flags)
-  class TrustedBiddingData.Builder
-    setTrustedBiddingKeys(java.util.List<java.lang.String> trustedBiddingKeys)
-    setTrustedBiddingUri(android.net.Uri trustedBiddingUri)
-
-package android.adservices.exceptions
-;---------------------------------------
-  class AdServicesException
-    #ctor(java.lang.String message)
-    #ctor(java.lang.String message, java.lang.Throwable e)
-
-package android.adservices.measurement
-;---------------------------------------
-  class DeletionRequest
-  class DeletionRequest.Builder
-    setDeletionMode(int deletionMode)
-    setDomainUris(java.util.List<android.net.Uri> domainUris)
-    setEnd(java.time.Instant end)
-    setMatchBehavior(int matchBehavior)
-    setOriginUris(java.util.List<android.net.Uri> originUris)
-    setStart(java.time.Instant start)
-  class MeasurementManager
-    deleteRegistrations(android.adservices.measurement.DeletionRequest deletionRequest, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    deleteRegistrations(android.adservices.measurement.DeletionRequest deletionRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    get(android.content.Context context)
-    getMeasurementApiStatus(java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Integer, java.lang.Exception> callback)
-    getMeasurementApiStatus(java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Integer, java.lang.Exception> callback)
-    registerSource(android.adservices.measurement.SourceRegistrationRequest request, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerSource(android.adservices.measurement.SourceRegistrationRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerSource(android.net.Uri attributionSource, android.view.InputEvent inputEvent, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerSource(android.net.Uri attributionSource, android.view.InputEvent inputEvent, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerTrigger(android.net.Uri trigger, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerTrigger(android.net.Uri trigger, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerWebSource(android.adservices.measurement.WebSourceRegistrationRequest request, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerWebSource(android.adservices.measurement.WebSourceRegistrationRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerWebTrigger(android.adservices.measurement.WebTriggerRegistrationRequest request, java.util.concurrent.Executor executor, android.adservices.common.AdServicesOutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-    registerWebTrigger(android.adservices.measurement.WebTriggerRegistrationRequest request, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> callback)
-  class SourceRegistrationRequest
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel out, int flags)
-  class SourceRegistrationRequest.Builder
-    #ctor(java.util.List<android.net.Uri> registrationUris)
-    setInputEvent(android.view.InputEvent inputEvent)
-  class WebSourceParams
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel out, int flags)
-  class WebSourceParams.Builder
-    #ctor(android.net.Uri registrationUri)
-    setDebugKeyAllowed(boolean debugKeyAllowed)
-  class WebSourceRegistrationRequest
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel out, int flags)
-  class WebSourceRegistrationRequest.Builder
-    #ctor(java.util.List<android.adservices.measurement.WebSourceParams> webSourceParams, android.net.Uri topOriginUri)
-    setAppDestination(android.net.Uri appDestination)
-    setInputEvent(android.view.InputEvent inputEvent)
-    setVerifiedDestination(android.net.Uri verifiedDestination)
-    setWebDestination(android.net.Uri webDestination)
-  class WebTriggerParams
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel out, int flags)
-  class WebTriggerParams.Builder
-    #ctor(android.net.Uri registrationUri)
-    setDebugKeyAllowed(boolean debugKeyAllowed)
-  class WebTriggerRegistrationRequest
-    equals(java.lang.Object o)
-    writeToParcel(android.os.Parcel out, int flags)
-  class WebTriggerRegistrationRequest.Builder
-    #ctor(java.util.List<android.adservices.measurement.WebTriggerParams> webTriggerParams, android.net.Uri destination)
-
-package android.adservices.signals
-;---------------------------------------
-  class ProtectedSignalsManager
-    get(android.content.Context context)
-    updateSignals(android.adservices.signals.UpdateSignalsRequest updateSignalsRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Object, java.lang.Exception> receiver)
-  class UpdateSignalsRequest
-    equals(java.lang.Object o)
-  class UpdateSignalsRequest.Builder
-    #ctor(android.net.Uri updateUri)
-    setUpdateUri(android.net.Uri updateUri)
-
-package android.adservices.topics
-;---------------------------------------
-  class EncryptedTopic
-    #ctor(byte[] encryptedTopic, java.lang.String keyIdentifier, byte[] encapsulatedKey)
-    equals(java.lang.Object object)
-  class GetTopicsRequest
-  class GetTopicsRequest.Builder
-    setAdsSdkName(java.lang.String adsSdkName)
-    setShouldRecordObservation(boolean recordObservation)
-  class GetTopicsResponse
-    equals(java.lang.Object o)
-  class GetTopicsResponse.Builder
-    #ctor(java.util.List<android.adservices.topics.Topic> topics)
-    #ctor(java.util.List<android.adservices.topics.Topic> topics, java.util.List<android.adservices.topics.EncryptedTopic> encryptedTopics)
-  class Topic
-    #ctor(long mTaxonomyVersion, long mModelVersion, int mTopicId)
-    equals(java.lang.Object object)
-  class TopicsManager
-    get(android.content.Context context)
-    getTopics(android.adservices.topics.GetTopicsRequest getTopicsRequest, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<android.adservices.topics.GetTopicsResponse, java.lang.Exception> callback)
 
 package android.animation
 ;---------------------------------------
@@ -848,6 +495,7 @@ package android.animation
     setRepeatCount(int value)
     setRepeatMode(int value)
     setStartDelay(long startDelay)
+    setTraceName(java.lang.String name)
     setValues(android.animation.PropertyValuesHolder... values)
     unregisterDurationScaleChangeListener(android.animation.ValueAnimator.DurationScaleChangeListener listener)
   interface ValueAnimator.AnimatorUpdateListener
@@ -2016,6 +1664,9 @@ package android.app
     unregisterProcessOverBudgetListener(android.app.MemoryBudgetManager.OnOverBudgetListener listener)
   interface MemoryBudgetManager.OnOverBudgetListener
     onOverBudget(long budgetBytes)
+    onOverBudget(android.app.MemoryBudgetManager.OverBudgetEvent event)
+  class MemoryBudgetManager.OverBudgetEvent
+    equals(java.lang.Object o)
   class MissingForegroundServiceTypeException
     #ctor(java.lang.String message)
     writeToParcel(android.os.Parcel dest, int flags)
@@ -2752,6 +2403,8 @@ package android.app.admin
     addCrossProfileWidgetProvider(android.content.ComponentName admin, java.lang.String packageName)
     addOverrideApn(android.content.ComponentName admin, android.telephony.data.ApnSetting apnSetting)
     addPersistentPreferredActivity(android.content.ComponentName admin, android.content.IntentFilter filter, android.content.ComponentName activity)
+    <T> addResolvedDeviceWidePolicyCallback(android.app.admin.PolicyIdentifier<T> id, java.util.concurrent.Executor executor, android.app.admin.ResolvedDeviceWidePolicyCallback<T> callback)
+    <T> addResolvedPerUserPolicyCallback(android.app.admin.PolicyIdentifier<T> id, java.util.concurrent.Executor executor, android.app.admin.ResolvedPerUserPolicyCallback<T> callback)
     addUserRestriction(android.content.ComponentName admin, java.lang.String key)
     addUserRestrictionGlobally(java.lang.String key)
     bindDeviceAdminServiceAsUser(android.content.ComponentName admin, android.content.Intent serviceIntent, android.content.ServiceConnection conn, int flags, android.os.UserHandle targetUser)
@@ -2886,6 +2539,8 @@ package android.app.admin
     removeKeyPair(android.content.ComponentName admin, java.lang.String alias)
     removeKeyPair(java.lang.String alias, int scope)
     removeOverrideApn(android.content.ComponentName admin, int apnId)
+    <T> removeResolvedDeviceWidePolicyCallback(android.app.admin.PolicyIdentifier<T> id, android.app.admin.ResolvedDeviceWidePolicyCallback<T> callback)
+    <T> removeResolvedPerUserPolicyCallback(android.app.admin.PolicyIdentifier<T> id, android.app.admin.ResolvedPerUserPolicyCallback<T> callback)
     removeUser(android.content.ComponentName admin, android.os.UserHandle userHandle)
     requestBugreport(android.content.ComponentName admin)
     resetPassword(java.lang.String password, int flags)
@@ -3052,6 +2707,13 @@ package android.app.admin
     writeToParcel(android.os.Parcel dest, int flags)
   class PolicyIdentifier<T>
     <U> createForTesting(java.lang.String id)
+  class PolicyIdentifier.PackagePolicyIdentifier<T>
+    <U> createForTesting(java.lang.String id)
+    equals(java.lang.Object o)
+    forPackage(android.app.admin.PackageIdentifier packageIdentifier)
+  class PolicyIdentifier.SimplePolicyIdentifier<T>
+    <U> createForTesting(java.lang.String id)
+    equals(java.lang.Object o)
   class PolicyUpdateReceiver
     onPolicyChanged(android.content.Context context, java.lang.String policyIdentifier, android.os.Bundle additionalPolicyParams, android.app.admin.TargetUser targetUser, android.app.admin.PolicyUpdateResult policyUpdateResult)
     onPolicySetResult(android.content.Context context, java.lang.String policyIdentifier, android.os.Bundle additionalPolicyParams, android.app.admin.TargetUser targetUser, android.app.admin.PolicyUpdateResult policyUpdateResult)
@@ -3068,6 +2730,10 @@ package android.app.admin
     setIncludedUids(int[] uids)
     setNetworkId(int preferenceId)
     setShouldBlockNonMatchingNetworks(boolean blockNonMatchingNetworks)
+  interface ResolvedDeviceWidePolicyCallback<T>
+    onValueChanged(android.app.admin.PolicyIdentifier<T> id, T oldValue, T newValue)
+  interface ResolvedPerUserPolicyCallback<T>
+    onValueChanged(android.app.admin.PolicyIdentifier<T> id, android.os.UserHandle user, T oldValue, T newValue)
   class SecurityLog
   class SecurityLog.SecurityEvent
     equals(java.lang.Object o)
@@ -3500,6 +3166,7 @@ package android.app.appsearch
     addSearchStringParameters(java.lang.String... searchStringParameters)
     addSearchStringParameters(java.util.List<java.lang.String> searchStringParameters)
     setDefaultEmbeddingSearchMetricType(int defaultEmbeddingSearchMetricType)
+    setEmbeddingQueryProbeCount(int embeddingQueryProbeCount)
     setJoinSpec(android.app.appsearch.JoinSpec joinSpec)
     setListFilterHasPropertyFunctionEnabled(boolean enabled)
     setListFilterMatchScoreExpressionFunctionEnabled(boolean enabled)
@@ -12774,6 +12441,28 @@ package android.location
     setQuality(int quality)
   interface OnNmeaMessageListener
     onNmeaMessage(java.lang.String message, long timestamp)
+  class SatellitePvt
+    writeToParcel(android.os.Parcel parcel, int flags)
+  class SatellitePvt.Builder
+    setClockInfo(android.location.SatellitePvt.ClockInfo clockInfo)
+    setEphemerisSource(int ephemerisSource)
+    setIonoDelayMeters(double ionoDelayMeters)
+    setIssueOfDataClock(int issueOfDataClock)
+    setIssueOfDataEphemeris(int issueOfDataEphemeris)
+    setPositionEcef(android.location.SatellitePvt.PositionEcef positionEcef)
+    setTimeOfClockSeconds(long timeOfClockSeconds)
+    setTimeOfEphemerisSeconds(long timeOfEphemerisSeconds)
+    setTropoDelayMeters(double tropoDelayMeters)
+    setVelocityEcef(android.location.SatellitePvt.VelocityEcef velocityEcef)
+  class SatellitePvt.ClockInfo
+    #ctor(double hardwareCodeBiasMeters, double timeCorrectionMeters, double clockDriftMetersPerSecond)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class SatellitePvt.PositionEcef
+    #ctor(double xMeters, double yMeters, double zMeters, double ureMeters)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class SatellitePvt.VelocityEcef
+    #ctor(double xMetersPerSecond, double yMetersPerSecond, double zMetersPerSecond, double ureRateMetersPerSecond)
+    writeToParcel(android.os.Parcel dest, int flags)
   class SettingInjectorService
     #ctor(java.lang.String name)
     onBind(android.content.Intent intent)
@@ -13773,6 +13462,8 @@ package android.media
     setConnectionState(int connectionState)
     setDeduplicationIds(java.util.Set<java.lang.String> id)
     setDescription(java.lang.CharSequence description)
+    setDeviceManufacturer(java.lang.String deviceManufacturer)
+    setDeviceModel(java.lang.String deviceModel)
     setExtras(android.os.Bundle extras)
     setIconUri(android.net.Uri iconUri)
     setRequiredPermissions(java.util.List<java.util.Set<java.lang.String>> requiresOneOf)
@@ -14693,6 +14384,13 @@ package android.media.projection
   class MediaProjectionManager
     createScreenCaptureIntent(android.media.projection.MediaProjectionConfig config)
     getMediaProjection(int resultCode, android.content.Intent resultData)
+    startScreenRecorder(android.media.projection.ScreenRecordingConfig config)
+  class ScreenRecordingConfig
+    equals(java.lang.Object o)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class ScreenRecordingConfig.Builder
+    setCompletionIntent(android.app.PendingIntent intent)
+    setCustomSaveLocationUri(android.net.Uri uri)
 
 package android.media.quality
 ;---------------------------------------
@@ -17020,6 +16718,7 @@ package android.net.wifi.p2p
     setPairingDiscoveryChannelFrequencyMhz(int frequencyMhz)
     setPassphrase(java.lang.String passphrase)
     setPccModeConnectionType(int connectionType)
+    setPsk(byte[] psk)
   class WifiP2pConnectionInfo
     equals(java.lang.Object o)
     writeToParcel(android.os.Parcel parcel, int flags)
@@ -17343,6 +17042,7 @@ package android.nfc
   class NfcEvent
   class NfcManager
   class Tag
+    getTechExtras(java.lang.String tech)
     writeToParcel(android.os.Parcel dest, int flags)
   class TagLostException
     #ctor(java.lang.String message)
@@ -18801,6 +18501,8 @@ package android.os
     allowPurging(boolean allowPurging)
     readBytes(byte[] buffer, int srcOffset, int destOffset, int count)
     writeBytes(byte[] buffer, int srcOffset, int destOffset, int count)
+  class MemorySnapshot
+    capture(int pid)
   class Message
     copyFrom(android.os.Message o)
     obtain(android.os.Handler h)
@@ -20510,6 +20212,9 @@ package android.ranging
   class DlTdoaMeasurement.AnchorLocation
     equals(java.lang.Object o)
     writeToParcel(android.os.Parcel dest, int flags)
+  class DlTdoaMeasurement.FloorElevation
+    equals(java.lang.Object o)
+    writeToParcel(android.os.Parcel dest, int flags)
   class DlTdoaMeasurement.RelativeLocation
     equals(java.lang.Object o)
     writeToParcel(android.os.Parcel dest, int flags)
@@ -20557,8 +20262,11 @@ package android.ranging
     reconfigureRangingInterval(int intervalSkipCount)
     removeDeviceFromRangingSession(android.ranging.RangingDevice rangingDevice)
     start(android.ranging.RangingPreference rangingPreference)
+    updateDlTdoaRangingRounds(byte[] rangingRoundIndexes)
+    updateDlTdoaRangingRoundsFiraPacket(java.util.List<byte[]> firaOobDtPackets)
   interface RangingSession.Callback
     onClosed(int reason)
+    onDlTdoaRangingRoundIndexesUpdated(byte[] rangingRoundIndexes)
     onDlTdoaResults(android.ranging.RangingDevice peer, android.ranging.DlTdoaMeasurement measurement)
     onMotionReceived(android.ranging.RangingDevice peer, android.ranging.MotionState motion)
     onOpenFailed(int reason)
@@ -20610,6 +20318,16 @@ package android.ranging.ble.rssi
     #ctor(java.lang.String peerBluetoothAddress)
     setRangingUpdateRate(int updateRate)
 
+package android.ranging.location
+;---------------------------------------
+  class LocationRangingParams
+    equals(java.lang.Object o)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class LocationRangingParams.Builder
+    #ctor(android.ranging.oob.TransportHandle transportHandle)
+    setLocationQuality(int locationQuality)
+    setUpdateInterval(java.time.Duration updateInterval)
+
 package android.ranging.oob
 ;---------------------------------------
   class DeviceHandle
@@ -20654,9 +20372,11 @@ package android.ranging.raw
     setBleRssiRangingParams(android.ranging.ble.rssi.BleRssiRangingParams params)
     setCsRangingParams(android.ranging.ble.cs.BleCsRangingParams params)
     setDlTdoaRangingParams(android.ranging.uwb.DlTdoaRangingParams params)
+    setLocationRangingParams(android.ranging.location.LocationRangingParams params)
     setRangingDevice(android.ranging.RangingDevice rangingDevice)
     setRttRangingParams(android.ranging.wifi.rtt.RttRangingParams params)
     setRttStationRangingParams(android.ranging.wifi.rtt.RttStationRangingParams params)
+    setUwb4abRangingParams(android.ranging.uwb.Uwb4abRangingParams params)
     setUwbRangingParams(android.ranging.uwb.UwbRangingParams params)
     setWifiPdRangingParams(android.ranging.wifi.pd.WifiPdRangingParams params)
   class RawResponderRangingConfig
@@ -20668,7 +20388,9 @@ package android.ranging.uwb
 ;---------------------------------------
   class DlTdoaRangingParams
     createFromFiraConfigPacket(byte[] config, byte[] rangingRoundIndexes)
+    createFromFiraConfigPackets(java.util.List<byte[]> configPackets)
     equals(java.lang.Object o)
+    getDlTdoaRangingRoundsFiraPacket(java.util.List<byte[]> firaOobDtPackets, int sessionId)
     writeToParcel(android.os.Parcel dest, int flags)
   class DlTdoaRangingParams.Builder
     #ctor(int sessionId)
@@ -20680,6 +20402,24 @@ package android.ranging.uwb
     setSessionKeyInfo(byte[] sessionKeyInfo)
     setSlotDuration(int slotDuration)
     setSlotsPerRangingRound(int slotsPerRangingRound)
+  class Uwb4abRangingParams
+    equals(java.lang.Object o)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class Uwb4abRangingParams.Builder
+    setComplexChannel(android.ranging.uwb.UwbComplexChannel complexChannel)
+    setConfigId(int configId)
+    setDeviceIrk(byte[] deviceIrk)
+    setNbChannel(int nbChannel)
+    setPeerIrk(byte[] peerIrk)
+    setPeerRpaPrand(byte[] peerRpaPrand)
+    setPhyParameterSet(int phyParameterSet)
+    setRangingMode(int rangingMode)
+    setRangingUpdateRate(int rate)
+    setSessionId(int sessionId)
+    setSessionKeyInfo(byte[] sessionKeyInfo)
+    setSlotDurationMillis(int durationMs)
+    setSubSessionId(int subSessionId)
+    setSubSessionKeyInfo(byte[] subSessionKeyInfo)
   class UwbAddress
     equals(java.lang.Object obj)
     fromBytes(byte[] address)
@@ -20739,6 +20479,9 @@ package android.ranging.wifi.rtt
     setMatchFilter(byte[] matchFilter)
     setPeriodicRangingHwFeatureEnabled(boolean periodicRangingHwFeatureEnabled)
     setRangingUpdateRate(int updateRate)
+  class RttStationRangingCapabilities
+    equals(java.lang.Object o)
+    writeToParcel(android.os.Parcel dest, int flags)
   class RttStationRangingParams
     equals(java.lang.Object o)
     writeToParcel(android.os.Parcel dest, int flags)
@@ -23098,6 +22841,7 @@ package android.telecom
     onCanAddCallChanged(boolean canAddCall)
     onConnectionEvent(android.telecom.Call call, java.lang.String event, android.os.Bundle extras)
     onMuteStateChanged(boolean isMuted)
+    onSilenceRinger(int keyCode)
     onUnbind(android.content.Intent intent)
     requestBluetoothAudio(android.bluetooth.BluetoothDevice bluetoothDevice)
     requestCallEndpointChange(android.telecom.CallEndpoint endpoint, java.util.concurrent.Executor executor, android.os.OutcomeReceiver<java.lang.Void, android.telecom.CallEndpointException> callback)
@@ -25832,6 +25576,8 @@ package android.view
   class Display.HdrCapabilities
     equals(java.lang.Object other)
     writeToParcel(android.os.Parcel dest, int flags)
+  class Display.HdrSdrRatioInfo
+    equals(java.lang.Object o)
   class Display.Mode
     equals(java.lang.Object other)
     writeToParcel(android.os.Parcel out, int parcelableFlags)
@@ -26007,6 +25753,17 @@ package android.view
     #ctor(java.lang.CharSequence label, char baseCharacter, int modifiers)
     #ctor(java.lang.CharSequence label, int keycode, int modifiers)
     writeToParcel(android.os.Parcel dest, int flags)
+  interface KinematicScrollerSystem
+    accumulateVelocityOrRestart(float extraVelocity, float startPosition, long startTimeNanos)
+    advanceToNanos(long timeNanos)
+    copyFrom(android.view.KinematicScrollerSystem other)
+    createDefaultScroller(android.content.Context context)
+    createDefaultScroller(android.view.KinematicScrollerSystem.Config config)
+    setDragMultiplier(float multiplier)
+    setInitialState(float initialPosition, float initialVelocity, long initialTimeNanos)
+    setTargetPosition(float targetPosition, boolean allowTeleport)
+  class KinematicScrollerSystem.Config
+    #ctor(float fastLaminarDecelerationFactor, float slowLaminarDecelerationFactor, float fastFlingVelocityThreshold, float slowFlingVelocityThreshold, float finalApproachDeceleration, float velocityDecelerationThreshold, float microFlingVelocityThreshold, float velocityAccumulationThreshold, float maximumAccumulatedVelocity, long velocityAccumulationTimeMillis, float targetScrollCruiseVelocity, float targetScrollApproachAcceleration, float targetScrollDecelerationDistance, float targetScrollMinCruiseDistance, float targetScrollMaxCruiseDistance)
   class LayoutInflater
     #ctor(android.content.Context context)
     #ctor(android.view.LayoutInflater original, android.content.Context newContext)
@@ -26486,6 +26243,7 @@ package android.view
     dispatchRestoreInstanceState(android.util.SparseArray<android.os.Parcelable> container)
     dispatchSaveInstanceState(android.util.SparseArray<android.os.Parcelable> container)
     dispatchScrollCaptureSearch(android.graphics.Rect localVisibleRect, android.graphics.Point windowOffset, java.util.function.Consumer<android.view.ScrollCaptureTarget> targets)
+    dispatchScrollToTop(int x)
     dispatchSetActivated(boolean activated)
     dispatchSetPressed(boolean pressed)
     dispatchSetSelected(boolean selected)
@@ -26582,6 +26340,7 @@ package android.view
     onScreenStateChanged(int screenState)
     onScrollCaptureSearch(android.graphics.Rect localVisibleRect, android.graphics.Point windowOffset, java.util.function.Consumer<android.view.ScrollCaptureTarget> targets)
     onScrollChanged(int l, int t, int oldl, int oldt)
+    onScrollToTop(int x)
     onSetAlpha(int alpha)
     onSizeChanged(int w, int h, int oldw, int oldh)
     onTouchEvent(android.view.MotionEvent event)
@@ -26957,6 +26716,7 @@ package android.view
     dispatchRestoreInstanceState(android.util.SparseArray<android.os.Parcelable> container)
     dispatchSaveInstanceState(android.util.SparseArray<android.os.Parcelable> container)
     dispatchScrollCaptureSearch(android.graphics.Rect localVisibleRect, android.graphics.Point windowOffset, java.util.function.Consumer<android.view.ScrollCaptureTarget> targets)
+    dispatchScrollToTop(int x)
     dispatchSetActivated(boolean activated)
     dispatchSetPressed(boolean pressed)
     dispatchSetSelected(boolean selected)
@@ -27529,12 +27289,15 @@ package android.view.accessibility
   class AccessibilityEvent
     #ctor(int eventType)
     #ctor(android.view.accessibility.AccessibilityEvent event)
+    addContentChangeType(int changeType)
     appendRecord(android.view.accessibility.AccessibilityRecord record)
     eventTypeToString(int eventType)
     getRecord(int index)
+    hasContentChangeType(int changeType)
     initFromParcel(android.os.Parcel parcel)
     obtain(int eventType)
     obtain(android.view.accessibility.AccessibilityEvent event)
+    removeContentChangeType(int changeType)
     setAccessibilityDataSensitive(boolean accessibilityDataSensitive)
     setAction(int action)
     setContentChangeTypes(int changeTypes)
@@ -27612,6 +27375,7 @@ package android.view.accessibility
     removeLabeledBy(android.view.View root, int virtualDescendantId)
     setAccessibilityDataSensitive(boolean accessibilityDataSensitive)
     setAccessibilityFocused(boolean focused)
+    setAutocompleteTypes(int autocompleteTypes)
     setAvailableExtraData(java.util.List<java.lang.String> extraDataKeys)
     setBoundsInParent(android.graphics.Rect bounds)
     setBoundsInScreen(android.graphics.Rect bounds)
@@ -27627,7 +27391,11 @@ package android.view.accessibility
     setContainerTitle(java.lang.CharSequence containerTitle)
     setContentDescription(java.lang.CharSequence contentDescription)
     setContentInvalid(boolean contentInvalid)
+    setContentInvalidTypes(int contentInvalidTypes)
+    setContentLoading(boolean contentLoading)
     setContextClickable(boolean contextClickable)
+    setCurrentIndicated(boolean isCurrentIndicated)
+    setCurrentIndicationType(int currentIndicationType)
     setDismissable(boolean dismissable)
     setDrawingOrder(int drawingOrderInParent)
     setEditable(boolean editable)
@@ -27640,6 +27408,7 @@ package android.view.accessibility
     setFocused(boolean focused)
     setGranularScrollingSupported(boolean granularScrollingSupported)
     setHeading(boolean isHeading)
+    setHierarchicalLevel(int level)
     setHintText(java.lang.CharSequence hintText)
     setImportantForAccessibility(boolean important)
     setInputType(int inputType)
@@ -27648,11 +27417,13 @@ package android.view.accessibility
     setLabeledBy(android.view.View label)
     setLabeledBy(android.view.View root, int virtualDescendantId)
     setLiveRegion(int mode)
+    setLiveRegionAtomicity(int atomicity)
     setLongClickable(boolean longClickable)
     setMaxTextLength(int max)
     setMinDurationBetweenContentChanges(java.time.Duration duration)
     setMovementGranularities(int granularities)
     setMultiLine(boolean multiLine)
+    setOrientation(int orientation)
     setPackageName(java.lang.CharSequence packageName)
     setPaneTitle(java.lang.CharSequence paneTitle)
     setParent(android.view.View parent)
@@ -27660,9 +27431,12 @@ package android.view.accessibility
     setPassword(boolean password)
     setQueryFromAppProcessEnabled(android.view.View view, boolean enabled)
     setRangeInfo(android.view.accessibility.AccessibilityNodeInfo.RangeInfo rangeInfo)
+    setReadOnly(boolean readOnly)
     setRequestInitialAccessibilityFocus(boolean requestInitialAccessibilityFocus)
+    setRoleDescription(java.lang.CharSequence roleDescription)
     setScreenReaderFocusable(boolean screenReaderFocusable)
     setScrollable(boolean scrollable)
+    setSelectable(boolean selectable)
     setSelected(boolean selected)
     setSelection(android.view.accessibility.AccessibilityNodeInfo.Selection selection)
     setShowingHintText(boolean showingHintText)
@@ -27684,11 +27458,17 @@ package android.view.accessibility
     setUniqueId(java.lang.String uniqueId)
     setViewIdResourceName(java.lang.String viewIdResName)
     setVisibleToUser(boolean visibleToUser)
+    setVisualLineInfo(android.view.accessibility.AccessibilityNodeInfo.VisualLineInfo info)
     writeToParcel(android.os.Parcel parcel, int flags)
   class AccessibilityNodeInfo.AccessibilityAction
     #ctor(int actionId, java.lang.CharSequence label)
     equals(java.lang.Object other)
     writeToParcel(android.os.Parcel out, int flags)
+  class AccessibilityNodeInfo.AccessibilityAction.Builder
+    #ctor(int actionId)
+    #ctor(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction other)
+    setLabel(java.lang.CharSequence label)
+    setShortcutDescription(java.lang.CharSequence shortcutDescription)
   class AccessibilityNodeInfo.CollectionInfo
     #ctor(int rowCount, int columnCount, boolean hierarchical)
     #ctor(int rowCount, int columnCount, boolean hierarchical, int selectionMode)
@@ -27725,6 +27505,7 @@ package android.view.accessibility
     setHintTextColor(int color)
     setLayoutSize(int width, int height)
     setLinkTextColor(int color)
+    setSoftLineBreaks(int... softLineBreaks)
     setTextColor(int color)
     setTextSizeInPx(float textSizeInPx)
     setTextSizeUnit(int textSizeUnit)
@@ -27734,9 +27515,18 @@ package android.view.accessibility
     putAttribute(java.lang.String attributeKey, java.lang.String value)
     removeAttribute(java.lang.String attributeKey)
     writeToParcel(android.os.Parcel dest, int flags)
+  class AccessibilityNodeInfo.PublicationInfo
+    #ctor(java.lang.String tag)
+    writeToParcel(android.os.Parcel dest, int flags)
   class AccessibilityNodeInfo.RangeInfo
     #ctor(int type, float min, float max, float current)
     obtain(int type, float min, float max, float current)
+  class AccessibilityNodeInfo.RangeInfo.Builder
+    #ctor(int type, float min, float max, float current)
+    #ctor(android.view.accessibility.AccessibilityNodeInfo.RangeInfo other)
+    setCurrentText(java.lang.CharSequence currentText)
+    setMaxText(java.lang.CharSequence maxText)
+    setMinText(java.lang.CharSequence minText)
   class AccessibilityNodeInfo.Selection
     #ctor(android.view.accessibility.AccessibilityNodeInfo.SelectionPosition start, android.view.accessibility.AccessibilityNodeInfo.SelectionPosition end)
     equals(java.lang.Object obj)
@@ -27762,6 +27552,16 @@ package android.view.accessibility
     getRegionAt(int index)
     getTargetForRegion(android.graphics.Region region)
     writeToParcel(android.os.Parcel dest, int flags)
+  class AccessibilityNodeInfo.VisualLineInfo
+    equals(java.lang.Object obj)
+    getNode(int index)
+    indexOfNode(android.view.accessibility.AccessibilityNodeInfo node)
+    writeToParcel(android.os.Parcel dest, int flags)
+  class AccessibilityNodeInfo.VisualLineInfo.Builder
+    #ctor(android.view.accessibility.AccessibilityNodeInfo.VisualLineInfo info)
+    addNode(android.view.View view)
+    addNode(android.view.View root, int virtualDescendantId)
+    addNode(android.view.accessibility.AccessibilityNodeInfo node)
   class AccessibilityNodeProvider
     addExtraDataToAccessibilityNodeInfo(int virtualViewId, android.view.accessibility.AccessibilityNodeInfo info, java.lang.String extraDataKey, android.os.Bundle arguments)
     createAccessibilityNodeInfo(int virtualViewId)
@@ -29238,6 +29038,7 @@ package android.widget
     onResolvePointerIcon(android.view.MotionEvent event, int pointerIndex)
     onRestoreInstanceState(android.os.Parcelable state)
     onRtlPropertiesChanged(int layoutDirection)
+    onScrollToTop(int x)
     onSizeChanged(int w, int h, int oldw, int oldh)
     onStartNestedScroll(android.view.View child, android.view.View target, int nestedScrollAxes)
     onTextChanged(java.lang.CharSequence s, int start, int before, int count)
@@ -29268,6 +29069,7 @@ package android.widget
     setRemoteViewsAdapter(android.content.Intent intent)
     setScrollBarStyle(int style)
     setScrollIndicators(android.view.View up, android.view.View down)
+    setScrollToTopEnabled(boolean enabled)
     setScrollingCacheEnabled(boolean enabled)
     setSelectedChildViewEnabled(boolean selectedChildViewEnabled)
     setSelectionFromTop(int position, int y)
@@ -29560,7 +29362,6 @@ package android.widget
     #ctor(android.content.Context context, android.util.AttributeSet attrs)
     #ctor(android.content.Context context, android.util.AttributeSet attrs, int defStyleAttr)
     #ctor(android.content.Context context, android.util.AttributeSet attrs, int defStyleAttr, int defStyleRes)
-    onResolvePointerIcon(android.view.MotionEvent event, int pointerIndex)
   class CalendarView
     #ctor(android.content.Context context)
     #ctor(android.content.Context context, android.util.AttributeSet attrs)
@@ -29997,7 +29798,6 @@ package android.widget
     #ctor(android.content.Context context, android.util.AttributeSet attrs)
     #ctor(android.content.Context context, android.util.AttributeSet attrs, int defStyleAttr)
     #ctor(android.content.Context context, android.util.AttributeSet attrs, int defStyleAttr, int defStyleRes)
-    onResolvePointerIcon(android.view.MotionEvent event, int pointerIndex)
     onSetAlpha(int alpha)
   class ImageSwitcher
     #ctor(android.content.Context context)
@@ -30595,6 +30395,7 @@ package android.widget
     onOverScrolled(int scrollX, int scrollY, boolean clampedX, boolean clampedY)
     onRequestFocusInDescendants(int direction, android.graphics.Rect previouslyFocusedRect)
     onRestoreInstanceState(android.os.Parcelable state)
+    onScrollToTop(int x)
     onSizeChanged(int w, int h, int oldw, int oldh)
     onStartNestedScroll(android.view.View child, android.view.View target, int nestedScrollAxes)
     onStopNestedScroll(android.view.View target)
@@ -30608,6 +30409,7 @@ package android.widget
     setBottomEdgeEffectColor(int color)
     setEdgeEffectColor(int color)
     setFillViewport(boolean fillViewport)
+    setScrollToTopEnabled(boolean enabled)
     setSmoothScrollingEnabled(boolean smoothScrollingEnabled)
     setTopEdgeEffectColor(int color)
     smoothScrollBy(int dx, int dy)
@@ -30767,7 +30569,6 @@ package android.widget
     onClick(android.content.DialogInterface dialog, int which)
     onLayout(boolean changed, int l, int t, int r, int b)
     onMeasure(int widthMeasureSpec, int heightMeasureSpec)
-    onResolvePointerIcon(android.view.MotionEvent event, int pointerIndex)
     onRestoreInstanceState(android.os.Parcelable state)
     onTouchEvent(android.view.MotionEvent event)
     setAdapter(android.widget.SpinnerAdapter adapter)

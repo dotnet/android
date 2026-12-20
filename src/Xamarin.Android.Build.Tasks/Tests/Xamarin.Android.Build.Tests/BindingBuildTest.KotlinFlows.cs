@@ -28,7 +28,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
 
 			var code = File.ReadAllText (b.Output.GetIntermediaryPath (Path.Combine ("generated", "src", "Androidx.Datastore.Core.IDataStore.cs")));
-			Assert.Contains ("public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)", code);
+			Assert.Contains ("public static global::System.Collections.Generic.IAsyncEnumerable<global::Java.Lang.Object> DataAsAsyncEnumerable (this global::Androidx.Datastore.Core.IDataStore self, global::System.Threading.CancellationToken cancellationToken = default)", code);
 		}
 	}
 }

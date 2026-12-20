@@ -48,10 +48,15 @@ namespace generator.SourceWriters
 
 			string arrayConvertMethod = opt.GetStringArrayToCharSequenceArrayMethodName ();
 
+			// Class members can call Java directly; interface members must dispatch through the interface.
+			var isClassMember = declaringType is ClassGen;
+
 			HasGet = true;
 
 			if (is_array)
 				GetBody.Add ($"return {arrayConvertMethod} ({property.AdjustedName});");
+			else if (isClassMember && SourceWriterExtensions.CanWriteDirectStringOverloadBody (property.Getter))
+				SourceWriterExtensions.AddDirectStringOverloadBody (GetBody, property.Getter, opt);
 			else
 				GetBody.Add ($"return {property.AdjustedName}?.ToString ();");
 
@@ -65,7 +70,9 @@ namespace generator.SourceWriters
 				SetBody.Add ($"{property.AdjustedName} = jlsa;");
 				SetBody.Add ($"foreach (var jls in jlsa) if (jls != null) jls.Dispose ();");
 			} else {
-				if (isOriginalVirtual) {
+				if (isClassMember && SourceWriterExtensions.CanWriteDirectStringOverloadBody (property.Setter)) {
+					SourceWriterExtensions.AddDirectStringOverloadBody (SetBody, property.Setter, opt, valueName: "value");
+				} else if (isOriginalVirtual) {
 					SetBody.Add ($"global::Java.Lang.String{opt.NullableOperator} jls;");
 					SetBody.Add ("unsafe {");
 					SetBody.Add ("\t// SAFETY: The constructor copies a managed string into a new Java peer; no raw reference is supplied.");

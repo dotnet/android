@@ -59,6 +59,7 @@ namespace Xamarin.ProjectTools
 			if (TestEnvironment.UseLocalBuildOutput) {
 				p.StartInfo.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_MANIFEST_ROOTS", TestEnvironment.WorkloadManifestOverridePath);
 				p.StartInfo.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_PACK_ROOTS", TestEnvironment.WorkloadPackOverridePath);
+				p.StartInfo.SetEnvironmentVariable ("_WorkloadLibraryPacksFolder", TestEnvironment.LibraryPacksDirectory);
 			}
 			if (Directory.Exists (AndroidSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("AndroidSdkDirectory", AndroidSdkPath.TrimEnd ('\\'));

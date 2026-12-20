@@ -4818,6 +4818,8 @@ Android.App.ApplicationAttribute.DirectBootAware.get -> bool
 Android.App.ApplicationAttribute.DirectBootAware.set -> void
 Android.App.ApplicationAttribute.Enabled.get -> bool
 Android.App.ApplicationAttribute.Enabled.set -> void
+Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.get -> bool
+Android.App.ApplicationAttribute.EnableOnBackInvokedCallback.set -> void
 Android.App.ApplicationAttribute.ExtractNativeLibs.get -> bool
 Android.App.ApplicationAttribute.ExtractNativeLibs.set -> void
 Android.App.ApplicationAttribute.FullBackupContent.get -> bool
@@ -45919,6 +45921,7 @@ Java.Beans.PropertyChangeSupport
 Java.Beans.PropertyChangeSupport.PropertyChangeSupport(Java.Lang.Object? sourceBean) -> void
 Java.Beans.PropertyChangeSupport.PropertyChangeSupport(nint javaReference, Android.Runtime.JniHandleOwnership transfer) -> void
 Java.Interop.AndroidEventHelper
+Java.Interop.BaseExportAttribute
 Java.Interop.DoNotPackageAttribute
 Java.Interop.DoNotPackageAttribute.DoNotPackageAttribute(string! jarFile) -> void
 Java.Interop.DoNotPackageAttribute.JarFile.get -> string!
@@ -57773,6 +57776,7 @@ Org.XmlPull.V1.XmlPullParserNode.ProcessingInstruction = 8 -> Org.XmlPull.V1.Xml
 Org.XmlPull.V1.XmlPullParserNode.StartDocument = 0 -> Org.XmlPull.V1.XmlPullParserNode
 Org.XmlPull.V1.XmlPullParserNode.StartTag = 2 -> Org.XmlPull.V1.XmlPullParserNode
 Org.XmlPull.V1.XmlPullParserNode.Text = 4 -> Org.XmlPull.V1.XmlPullParserNode
+static Android.Runtime.JNIEnv.BridgeProcessingGeneration.get -> int
 System.Drawing.PointConverter
 System.Drawing.PointConverter.PointConverter() -> void
 System.Drawing.RectangleConverter

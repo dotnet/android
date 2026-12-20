@@ -17,14 +17,12 @@
     <EnableDefaultAndroidAssetItems>false</EnableDefaultAndroidAssetItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
-    <WarningsAsErrors>IL2037</WarningsAsErrors>
-    <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
-         MSTest's generated test registry calls those [RequiresUnreferencedCode]/[RequiresDynamicCode] test methods directly, so the analyzers report IL2026 and IL3050 there too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL3050</WarningsNotAsErrors>
-    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
-    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
     <EventSourceSupport>true</EventSourceSupport>
+    <!-- Preserve EventSource coverage in the NativeAOT test app, which uses a native library to host the runtime. -->
+    <_SuppressNativeLibEventSourceWarning Condition=" '$(PublishAot)' == 'true' ">true</_SuppressNativeLibEventSourceWarning>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
@@ -61,7 +59,7 @@
     <!-- Trimmer switches required for tests -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(TrimMode)' == 'full'">true</JsonSerializerIsReflectionEnabledByDefault>
     <_DefaultValueAttributeSupport Condition="'$(TrimMode)' == 'full'">true</_DefaultValueAttributeSupport>
-    <StartupHookSupport>true</StartupHookSupport>
+    <StartupHookSupport Condition=" '$(PublishAot)' != 'true' ">true</StartupHookSupport>
   </PropertyGroup>
 
   <ItemGroup>
@@ -77,14 +75,18 @@
     <ProjectReference Include="..\..\StartupHook\StartupHook.csproj" />
     <ProjectReference Include="..\Java.Interop-Tests\Java.Interop-Tests.NET.csproj" Aliases="JavaInteropTests" />
     <ProjectReference Include="..\Mono.Android-Test.Library\Mono.Android-Test.Library.NET.csproj" />
+    <!-- Binds kotlin.sequences.Sequence with this repository's generator; see the project file. -->
+    <ProjectReference Include="..\KotlinSequenceBinding\KotlinSequenceBinding.csproj" />
     <!-- The callback format is assembly-wide; keep UCO fixtures separate from the legacy bindings above. -->
     <ProjectReference Include="..\TrimmableTypeMapCallbacks\TrimmableTypeMapCallbacks.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <TrimmerRootAssembly Include="Mono.Android-Test.Library.NET" RootMode="All" />
+    <TrimmerRootAssembly Include="KotlinSequenceBinding" RootMode="All" />
     <TrimmerRootAssembly Include="StartupHook" RootMode="All" Condition=" '$(StartupHookSupport)' == 'true' " />
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
+    <_ILLinkSuppressions Include="$(MSBuildThisFileDirectory)ILLink.LinkAttributes.xml" />
     <_AndroidRemapMembers Include="Remaps.xml" />
     <_AndroidRemapMembers Include="IsAssignableFromRemaps.xml" Condition=" '$(_AndroidIsAssignableFromCheck)' == 'false' " />
     <ProguardConfiguration Include="proguard.cfg" />
@@ -92,6 +94,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Android.App\AppSearchAccountTests.cs" />
     <Compile Include="Android.App\ApplicationTest.cs" />
     <Compile Include="Android.App\NotificationTests.cs" />
     <Compile Include="Android.App\TrimmableTypeMapManifestTests.cs" />
@@ -128,6 +131,7 @@
     <Compile Include="Java.Interop\JavaDictionaryTest.cs" />
     <Compile Include="Java.Interop\JavaFunctionalInterfaceTests.cs" />
     <Compile Include="Java.Interop\JavaFutureTests.cs" />
+    <Compile Include="Java.Interop\ReactiveStreamsTests.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
     <Compile Include="Java.Interop\JavaRecordTests.cs" />
@@ -147,6 +151,7 @@
     <Compile Include="Java.Interop\TrimmableTypeMapTestHelpers.cs" />
     <Compile Include="Java.Interop\TrimmableTypeMapTypeManagerTests.cs" />
     <Compile Include="Java.Interop\VirtualCallbackConstructorTests.cs" />
+    <Compile Include="Java.Lang\IterableTest.cs" />
     <Compile Include="Java.Lang\ObjectArrayMarshaling.cs" />
     <Compile Include="Java.Lang\ObjectTest.cs" />
     <Compile Include="Java.Net\InetAddressTest.cs" />

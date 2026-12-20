@@ -372,27 +372,20 @@ namespace Java.Interop
 
 		public void CopyToJava ()
 		{
-			try {
-				Synchronize (JniReleaseArrayElementsMode.Commit);
-			} finally {
-				GC.KeepAlive (owner);
-			}
+			Synchronize (JniReleaseArrayElementsMode.Commit);
+			GC.KeepAlive (owner);
 		}
 
 		public void Release (JniReleaseArrayElementsMode releaseMode)
 		{
 			ObjectDisposedException.ThrowIf (IsDisposed, this);
-			var owner = this.owner;
-			try {
-				Synchronize (releaseMode);
-				unsafe {
-					// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
-					elements = null;
-				}
-				this.owner = null;
-			} finally {
-				GC.KeepAlive (owner);
+			Synchronize (releaseMode);
+			GC.KeepAlive (owner);
+			unsafe {
+				// SAFETY: Synchronize succeeded; clearing the sentinel does not access the buffer.
+				elements = null;
 			}
+			owner = null;
 		}
 
 		public void Dispose ()

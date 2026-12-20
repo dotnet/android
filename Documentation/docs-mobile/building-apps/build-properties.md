@@ -491,7 +491,8 @@ legacy resource designer references, and inserting `GC.KeepAlive()` calls into
 older Xamarin.Android binding assemblies. For trimmed CoreCLR builds, this
 property repairs missing abstract methods and legacy resource designer references
 in project-local assembly copies before trimming, so the trimmer can preserve
-their dependencies.
+their dependencies. The fixup does not add a stub for `IEnumerable.GetEnumerator`
+when Java `Iterable` or Kotlin `Sequence` supplies the default implementation.
 Other shared post-trimming steps, including `GC.KeepAlive()` insertion, are
 controlled separately.
 
@@ -1510,6 +1511,9 @@ architectures:
   <RuntimeIdentifiers>android-arm;android-arm64;android-x64</RuntimeIdentifiers>
 </PropertyGroup>
 ```
+
+In .NET 12 and later, `dotnet publish -r android-arm64` packages only
+`android-arm64`, even when the project file lists multiple `RuntimeIdentifiers`.
 
 ## AndroidTlsProvider
 

@@ -53,7 +53,7 @@ public class JavaSourceUtilsOptionsTest {
 			contents.println("# xml javadoc output?");
 			contents.println("-D");
 			contents.println("javadoc.xml");
-			contents.println("# comment; FILEs…");
+			contents.println("# comment; FILEs...");
 			contents.println(responseFilePath);
 		}
 

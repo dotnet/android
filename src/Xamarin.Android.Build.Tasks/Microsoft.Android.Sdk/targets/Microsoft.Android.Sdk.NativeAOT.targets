@@ -227,8 +227,8 @@ This file contains the NativeAOT-specific MSBuild logic for .NET for Android.
            and typemap generation. -->
       <_IlcManagedInputAssemblies Remove="@(_IlcManagedInputAssemblies)" />
 
-      <!-- Satellite assemblies -->
-      <IlcSatelliteAssembly Include="$(_OuterIntermediateSatelliteAssembliesWithTargetPath)" />
+      <!-- App and reference satellites are resolved in the outer build. -->
+      <IlcSatelliteAssembly Include="$(_OuterIntermediateSatelliteAssembliesWithTargetPath);$(_OuterReferenceSatellitePaths)" />
 
       <_NdkLibs Include="@(NativeCopyLocalItems->WithMetadataValue('Filename', 'libnaot-android.release-static-release'))" />
 

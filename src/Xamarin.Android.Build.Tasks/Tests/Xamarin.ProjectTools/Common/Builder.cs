@@ -254,12 +254,15 @@ namespace Xamarin.ProjectTools
 			var start = DateTime.UtcNow;
 			var args  = new StringBuilder ();
 			var psi   = new ProcessStartInfo (Path.Combine (TestEnvironment.DotNetPreviewDirectory, "dotnet"));
-			var responseFile = Path.Combine (XABuildPaths.TestOutputDirectory, Path.GetDirectoryName (projectOrSolution), "project.rsp");
+			var responseFileDirectory = Path.Combine (XABuildPaths.TestOutputDirectory, Path.GetDirectoryName (projectOrSolution), "obj");
+			Directory.CreateDirectory (responseFileDirectory);
+			var responseFile = Path.Combine (responseFileDirectory, "project.rsp");
 			args.Append ("build ");
 
 			if (TestEnvironment.UseLocalBuildOutput) {
 				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_MANIFEST_ROOTS", TestEnvironment.WorkloadManifestOverridePath);
 				psi.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_PACK_ROOTS", TestEnvironment.WorkloadPackOverridePath);
+				psi.SetEnvironmentVariable ("_WorkloadLibraryPacksFolder", TestEnvironment.LibraryPacksDirectory);
 			}
 
 			args.AppendFormat (CultureInfo.InvariantCulture, "{0} /t:{1} {2}",

@@ -50,21 +50,14 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeVoidStaticRedirect (m, self, parameters)) {
-							return;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeVoidStaticRedirect (m, self, parameters)) {
 						JniEnvironment.InstanceMethods.CallVoidMethod (self.PeerReference, m, parameters);
-						return;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
 			}
 
 			/// <safety>
@@ -78,35 +71,26 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeVoidStaticRedirect (m, self, parameters)) {
-								return;
-							}
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeVoidStaticRedirect (m, self, parameters)) {
 							JniEnvironment.InstanceMethods.CallVoidMethod (self.PeerReference, m, parameters);
-							return;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeVoidStaticRedirect (n, self, parameters)) {
-								return;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeVoidStaticRedirect (n, self, parameters)) {
 							JniEnvironment.InstanceMethods.CallNonvirtualVoidMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
 			}
 
 			/// <safety>
@@ -121,19 +105,13 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeVoidStaticRedirect (m, self, parameters)) {
-							return;
-						}
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeVoidStaticRedirect (m, self, parameters)) {
 						JniEnvironment.InstanceMethods.CallNonvirtualVoidMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
 			}
 
 #pragma warning disable CA1801
@@ -177,21 +155,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeBooleanStaticRedirect (m, self, parameters, out bool r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				bool r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeBooleanStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallBooleanMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -205,35 +178,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeBooleanStaticRedirect (m, self, parameters, out bool r)) {
-								return r;
-							}
+				bool r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeBooleanStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallBooleanMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeBooleanStaticRedirect (n, self, parameters, out bool r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeBooleanStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualBooleanMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -248,19 +214,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeBooleanStaticRedirect (m, self, parameters, out bool r)) {
-							return r;
-						}
+				bool r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeBooleanStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualBooleanMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -304,21 +266,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeSByteStaticRedirect (m, self, parameters, out sbyte r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				sbyte r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeSByteStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallByteMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -332,35 +289,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeSByteStaticRedirect (m, self, parameters, out sbyte r)) {
-								return r;
-							}
+				sbyte r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeSByteStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallByteMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeSByteStaticRedirect (n, self, parameters, out sbyte r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeSByteStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualByteMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -375,19 +325,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeSByteStaticRedirect (m, self, parameters, out sbyte r)) {
-							return r;
-						}
+				sbyte r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeSByteStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualByteMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -431,21 +377,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeCharStaticRedirect (m, self, parameters, out char r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				char r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeCharStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallCharMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -459,35 +400,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeCharStaticRedirect (m, self, parameters, out char r)) {
-								return r;
-							}
+				char r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeCharStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallCharMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeCharStaticRedirect (n, self, parameters, out char r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeCharStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualCharMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -502,19 +436,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeCharStaticRedirect (m, self, parameters, out char r)) {
-							return r;
-						}
+				char r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeCharStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualCharMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -558,21 +488,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeInt16StaticRedirect (m, self, parameters, out short r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				short r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt16StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallShortMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -586,35 +511,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeInt16StaticRedirect (m, self, parameters, out short r)) {
-								return r;
-							}
+				short r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeInt16StaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallShortMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeInt16StaticRedirect (n, self, parameters, out short r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeInt16StaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualShortMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -629,19 +547,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeInt16StaticRedirect (m, self, parameters, out short r)) {
-							return r;
-						}
+				short r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt16StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualShortMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -685,21 +599,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeInt32StaticRedirect (m, self, parameters, out int r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				int r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt32StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallIntMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -713,35 +622,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeInt32StaticRedirect (m, self, parameters, out int r)) {
-								return r;
-							}
+				int r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeInt32StaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallIntMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeInt32StaticRedirect (n, self, parameters, out int r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeInt32StaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualIntMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -756,19 +658,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeInt32StaticRedirect (m, self, parameters, out int r)) {
-							return r;
-						}
+				int r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt32StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualIntMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -812,21 +710,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeInt64StaticRedirect (m, self, parameters, out long r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				long r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt64StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallLongMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -840,35 +733,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeInt64StaticRedirect (m, self, parameters, out long r)) {
-								return r;
-							}
+				long r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeInt64StaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallLongMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeInt64StaticRedirect (n, self, parameters, out long r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeInt64StaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualLongMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -883,19 +769,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeInt64StaticRedirect (m, self, parameters, out long r)) {
-							return r;
-						}
+				long r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeInt64StaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualLongMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -939,21 +821,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeSingleStaticRedirect (m, self, parameters, out float r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				float r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeSingleStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallFloatMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -967,35 +844,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeSingleStaticRedirect (m, self, parameters, out float r)) {
-								return r;
-							}
+				float r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeSingleStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallFloatMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeSingleStaticRedirect (n, self, parameters, out float r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeSingleStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualFloatMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -1010,19 +880,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeSingleStaticRedirect (m, self, parameters, out float r)) {
-							return r;
-						}
+				float r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeSingleStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualFloatMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -1066,21 +932,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeDoubleStaticRedirect (m, self, parameters, out double r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				double r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeDoubleStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallDoubleMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -1094,35 +955,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeDoubleStaticRedirect (m, self, parameters, out double r)) {
-								return r;
-							}
+				double r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeDoubleStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallDoubleMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeDoubleStaticRedirect (n, self, parameters, out double r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeDoubleStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualDoubleMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -1137,19 +991,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeDoubleStaticRedirect (m, self, parameters, out double r)) {
-							return r;
-						}
+				double r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeDoubleStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualDoubleMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 #pragma warning disable CA1801
@@ -1193,21 +1043,16 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var m   = GetMethodInfo (encodedMember);
-					unsafe {
-						// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-						if (TryInvokeObjectStaticRedirect (m, self, parameters, out JniObjectReference r)) {
-							return r;
-						}
-
+				var m   = GetMethodInfo (encodedMember);
+				JniObjectReference r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeObjectStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallObjectMethod (self.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -1221,35 +1066,28 @@ namespace Java.Interop {
 			{
 				JniPeerMembers.AssertSelf (self);
 
-				try {
-					var declaringType   = DeclaringType;
-					if (Members.UsesVirtualDispatch (self, declaringType)) {
-						var m   = GetMethodInfo (encodedMember);
-						unsafe {
-							// SAFETY: Caller-owned arguments match m; finally keeps self alive.
-							if (TryInvokeObjectStaticRedirect (m, self, parameters, out JniObjectReference r)) {
-								return r;
-							}
+				JniObjectReference r;
+				var declaringType   = DeclaringType;
+				if (Members.UsesVirtualDispatch (self, declaringType)) {
+					var m   = GetMethodInfo (encodedMember);
+					unsafe {
+						// SAFETY: Caller-owned arguments match m; GC.KeepAlive retains self across JNI.
+						if (m.StaticRedirect == null || !TryInvokeObjectStaticRedirect (m, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallObjectMethod (self.PeerReference, m, parameters);
-							return r;
 						}
 					}
+				} else {
 					var j = Members.GetPeerMembers (self);
 					var n = j.InstanceMethods.GetMethodInfo (encodedMember);
-					do {
-						unsafe {
-							// SAFETY: n targets j's declaring type with the same live argument buffer.
-							if (TryInvokeObjectStaticRedirect (n, self, parameters, out JniObjectReference r)) {
-								return r;
-							}
+					unsafe {
+						// SAFETY: n targets j's declaring type with the same live argument buffer; GC.KeepAlive retains self across JNI.
+						if (n.StaticRedirect == null || !TryInvokeObjectStaticRedirect (n, self, parameters, out r)) {
 							r = JniEnvironment.InstanceMethods.CallNonvirtualObjectMethod (self.PeerReference, j.JniPeerType.PeerReference, n, parameters);
-							return r;
 						}
-					} while (false);
+					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 
 			/// <safety>
@@ -1264,19 +1102,15 @@ namespace Java.Interop {
 				JniPeerMembers.AssertSelf (self);
 
 				var m   = GetMethodInfo (encodedMember);
-				try {
-					unsafe {
-						// SAFETY: Caller-owned arguments match m and JniPeerType; finally retains self.
-						if (TryInvokeObjectStaticRedirect (m, self, parameters, out JniObjectReference r)) {
-							return r;
-						}
+				JniObjectReference r;
+				unsafe {
+					// SAFETY: Caller-owned arguments match m and JniPeerType; GC.KeepAlive retains self across JNI.
+					if (m.StaticRedirect == null || !TryInvokeObjectStaticRedirect (m, self, parameters, out r)) {
 						r = JniEnvironment.InstanceMethods.CallNonvirtualObjectMethod (self.PeerReference, JniPeerType.PeerReference, m, parameters);
-						return r;
 					}
 				}
-				finally {
-					GC.KeepAlive (self);
-				}
+				GC.KeepAlive (self);
+				return r;
 			}
 		}
 	}
