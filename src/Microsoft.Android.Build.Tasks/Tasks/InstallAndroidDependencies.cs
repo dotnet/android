@@ -39,7 +39,6 @@ namespace Xamarin.Installer.Build.Tasks
 		[Required]
 		public ITaskItem [] JavaDependencies { get; set; }
 
-		[Required]
 		public string AndroidSdkPath { get; set; }
 
 		public string JavaSdkPath { get; set; }
