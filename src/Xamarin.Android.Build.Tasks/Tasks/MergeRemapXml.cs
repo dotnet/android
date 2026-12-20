@@ -14,7 +14,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class MergeRemapXml : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class MergeRemapXml : MultithreadedAndroidTask
 	{
 		public  override    string      TaskPrefix      => "MRX";
 
@@ -25,14 +26,15 @@ namespace Xamarin.Android.Tasks
 
 		public override bool RunTask ()
 		{
-			Directory.CreateDirectory (Path.GetDirectoryName (OutputFile.ItemSpec));
+			var outputFile = TaskEnvironment.GetAbsolutePath (OutputFile.ItemSpec);
+			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (Path.GetDirectoryName (outputFile.Value)));
 
 			var settings = new XmlWriterSettings () {
 				Encoding            = new UTF8Encoding (false),
 				Indent              = true,
 				OmitXmlDeclaration  = true,
 			};
-			using var output    = new StreamWriter (OutputFile.ItemSpec, append: false, encoding: settings.Encoding);
+			using var output    = new StreamWriter (outputFile, append: false, encoding: settings.Encoding);
 			using (var writer   = XmlWriter.Create (output, settings)) {
 				writer.WriteStartElement ("replacements");
 				var seen    = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
@@ -52,7 +54,8 @@ namespace Xamarin.Android.Tasks
 
 		void MergeInputFile (XmlWriter writer, string file)
 		{
-			if (!File.Exists (file)) {
+			var path = TaskEnvironment.GetAbsolutePath (file);
+			if (!File.Exists (path)) {
 				Log.LogCodedWarning ("XA4316", Properties.Resources.XA4316, file);
 				return;
 			}
@@ -61,7 +64,7 @@ namespace Xamarin.Android.Tasks
 			};
 			var buffer = MemoryStreamPool.Shared.Rent ();
 			try {
-				using (var input = File.OpenRead (file)) {
+				using (var input = File.OpenRead (path)) {
 					input.CopyTo (buffer);
 				}
 				buffer.Position = 0;
