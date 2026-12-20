@@ -898,12 +898,19 @@ namespace Android.Runtime {
 		{
 			if (!arrayClassesByElementType.TryGetValue (elementType, out IntPtr grefClass)) {
 				unsafe {
-					// SAFETY: FindArrayClassByElementType returns an owned local that stays live while it is promoted;
-					// only a global that loses the race is deleted, never the cached one.
+					// SAFETY: FindArrayClassByElementType returns an owned local that stays live while it is promoted and
+					// is disposed in finally; the new global is deleted if it is not cached, never the cached one.
 					JniObjectReference localClass = FindArrayClassByElementType (elementType);
-					IntPtr newClass = NewGlobalRef (localClass.Handle);
-					JniObjectReference.Dispose (ref localClass);
-					grefClass = arrayClassesByElementType.GetOrAdd (elementType, newClass);
+					IntPtr newClass = IntPtr.Zero;
+					try {
+						newClass = NewGlobalRef (localClass.Handle);
+						grefClass = arrayClassesByElementType.GetOrAdd (elementType, newClass);
+					} catch {
+						DeleteGlobalRef (newClass);
+						throw;
+					} finally {
+						JniObjectReference.Dispose (ref localClass);
+					}
 					if (grefClass != newClass)
 						DeleteGlobalRef (newClass);
 				}
@@ -2175,7 +2182,14 @@ namespace Android.Runtime {
 						return NewGlobalRef (Java.Lang.Class.Object);
 
 					IntPtr elementClass = FindClass (elementType);
-					if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (elementClass)) == "mono/android/runtime/JavaObject") {
+					bool isJavaObject;
+					try {
+						isJavaObject = JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (elementClass)) == "mono/android/runtime/JavaObject";
+					} catch {
+						DeleteGlobalRef (elementClass);
+						throw;
+					}
+					if (isJavaObject) {
 						DeleteGlobalRef (elementClass);
 						return NewGlobalRef (Java.Lang.Class.Object);
 					}
