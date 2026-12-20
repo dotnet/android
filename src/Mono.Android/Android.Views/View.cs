@@ -38,6 +38,12 @@ namespace Android.Views {
 			return view;
 		}
 
+		/// <summary>
+		/// Queues an action to run on the user interface thread.
+		/// </summary>
+		/// <param name="action">The action to execute.</param>
+		/// <returns><see langword="true"/> if the action was added to the message queue; otherwise, <see langword="false"/>.</returns>
+		/// <seealso href="https://developer.android.com/reference/android/view/View#post(java.lang.Runnable)">Android documentation for <c>android.view.View.post</c></seealso>
 		public bool Post (Action action)
 		{
 			return Post (Java.Lang.Thread.RunnableImplementor.GetOrCreate (this, action));
