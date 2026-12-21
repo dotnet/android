@@ -1,3 +1,5 @@
+#nullable enable
+
 using System.Globalization;
 using System;
 using System.Xml;
@@ -43,18 +45,18 @@ namespace MonoDroid.Generation {
 			get { return false; }
 		}
 
-		public string ElementType {
+		public string? ElementType {
 			get { return null; }
 		}
 
 		public string ReturnCast => string.Empty;
 
-		public string GetObjectHandleProperty (CodeGenerationOptions opt, string variable)
+		public string? GetObjectHandleProperty (CodeGenerationOptions opt, string variable)
 		{
 			return null;
 		}
 
-		public string GetGenericType (Dictionary<string, string> mappings)
+		public string? GetGenericType (Dictionary<string, string> mappings)
 		{
 			return null;
 		}
@@ -64,7 +66,7 @@ namespace MonoDroid.Generation {
 			return String.Format (CultureInfo.InvariantCulture, "({0}) {1}", opt.GetOutputName (type), varname);
 		}
 
-		public string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)
+		public string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string>? mappings = null)
 		{
 			return "(int) " + varname;
 		}
