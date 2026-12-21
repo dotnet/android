@@ -427,8 +427,7 @@ namespace Xamarin.Android.Tools
 			return GetLibexecJdkPaths (logger, environmentVariables, workingDirectory)
 				.Distinct ()
 				.Select (p => TryGetJdkInfo (p, logger, "`/usr/libexec/java_home -X`", environmentVariables, workingDirectory))
-				.Where (jdk => jdk != null)
-				.Select (jdk => jdk!)
+				.OfType<JdkInfo> ()
 				.OrderByDescending (jdk => jdk, JdkInfoVersionComparer.Default);
 		}
 
@@ -479,8 +478,7 @@ namespace Xamarin.Android.Tools
 			return GetJavaAlternativesJdkPaths (environmentVariables, workingDirectory)
 				.Distinct ()
 				.Select (p => TryGetJdkInfo (p, logger, "`/usr/sbin/update-java-alternatives -l`", environmentVariables, workingDirectory))
-				.Where (jdk => jdk != null)
-				.Select (jdk => jdk!);
+				.OfType<JdkInfo> ();
 		}
 
 		static IEnumerable<string> GetJavaAlternativesJdkPaths (IDictionary<string, string>? environmentVariables, string? workingDirectory)
