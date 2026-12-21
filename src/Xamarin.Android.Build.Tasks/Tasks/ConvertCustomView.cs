@@ -36,13 +36,20 @@ namespace Xamarin.Android.Tasks {
 			var acw_map = MonoAndroidHelper.LoadMapFile (BuildEngine4, Path.GetFullPath (AcwMapFile), StringComparer.Ordinal);
 			var customViewMap = MonoAndroidHelper.LoadCustomViewMapFile (BuildEngine4, CustomViewMapFile);
 			var processed = new HashSet<string> ();
+			var resourceFilesByType = new Dictionary<string, HashSet<string>> (StringComparer.Ordinal);
+			foreach (var entry in customViewMap) {
+				var managedTypeName = GetManagedTypeName (entry.Key);
+				if (!resourceFilesByType.TryGetValue (managedTypeName, out var resourceFiles))
+					resourceFilesByType.Add (managedTypeName, resourceFiles = new HashSet<string> ());
+				resourceFiles.UnionWith (entry.Value);
+			}
 
 			foreach (var kvp in acw_map) {
 				var key = kvp.Key;
 				var value = kvp.Value;
 				if (key == value)
 					continue;
-				if (customViewMap.TryGetValue (key, out HashSet<string> resourceFiles)) {
+				if (resourceFilesByType.TryGetValue (key, out var resourceFiles)) {
 					foreach (var file in resourceFiles) {
 						if (processed.Contains (file))
 							continue;
@@ -108,13 +115,20 @@ namespace Xamarin.Android.Tasks {
 		static readonly XNamespace res_auto = "http://schemas.android.com/apk/res-auto";
 		static readonly XNamespace android = "http://schemas.android.com/apk/res/android";
 
+		static string GetManagedTypeName (string name)
+		{
+			var separator = name.IndexOf (',');
+			return separator < 0 ? name : name.Substring (0, separator).Trim ();
+		}
+
 		bool TryFixCustomClassAttribute (XAttribute attr, Dictionary<string, string> acwMap)
 		{
 			/* Some attributes reference a Java class name.
 			 * try to convert those like for TryFixCustomView
 			 */
 			if (attr.Name != (res_auto + "layout_behavior") &&                            // For custom CoordinatorLayout behavior
-			    		(attr.Parent.Name != "transition" || attr.Name.LocalName != "class")) // For custom transitions
+					(attr.Parent.Name != "transition" || attr.Name.LocalName != "class") && // For custom transitions
+					(attr.Parent.Name != "view" || attr.Name != "class")) // For the class attribute of a <view> element
 				return false;
 
 			if (!acwMap.TryGetValue (attr.Value, out string mappedValue))

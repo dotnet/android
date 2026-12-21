@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.IO;
 using Mono.Cecil;
@@ -9,6 +10,29 @@ namespace Xamarin.Android.Tasks
 {
 	public partial class MonoAndroidHelper
 	{
+		internal static IEnumerable<string> GetLengthPrefixedPaths (string paths, string lengths)
+		{
+			if (lengths.Length == 0) {
+				if (paths.Length != 0)
+					throw new FormatException ("Custom view assembly paths have no lengths.");
+				yield break;
+			}
+
+			var offset = 0;
+			var sizes = lengths.Split ('|');
+			for (var i = 0; i < sizes.Length; i++) {
+				if (i > 0 && (offset == paths.Length || paths [offset++] != '|'))
+					throw new FormatException ("Invalid custom view assembly path separator.");
+				if (!int.TryParse (sizes [i], NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
+					length == 0 || length > paths.Length - offset)
+					throw new FormatException ("Invalid custom view assembly path length.");
+				yield return paths.Substring (offset, length);
+				offset += length;
+			}
+			if (offset != paths.Length)
+				throw new FormatException ("Custom view assembly paths and lengths do not match.");
+		}
+
 		static readonly HashSet<string> KnownAssemblyNames = new (StringComparer.OrdinalIgnoreCase) {
 			"Mono.Android",
 			"Mono.Android.Export",

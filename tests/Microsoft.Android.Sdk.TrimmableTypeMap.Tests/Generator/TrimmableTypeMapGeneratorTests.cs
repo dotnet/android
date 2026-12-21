@@ -1488,6 +1488,28 @@ public class TrimmableTypeMapGeneratorTests : FixtureTestBase
 	}
 
 	[Fact]
+	public void RootCustomViewTypes_AssemblyQualifiedNameRootsOnlyMatchingAssembly ()
+	{
+		var peers = new List<JavaPeerInfo> {
+			new JavaPeerInfo {
+				JavaName = "crc64123456789abc/Fragment", CompatJniName = "my.app.Outer+Fragment",
+				ManagedTypeName = "MyApp.Outer+Fragment", ManagedTypeNamespace = "MyApp", ManagedTypeShortName = "Fragment",
+				AssemblyName = "ReferencedLibrary",
+			},
+			new JavaPeerInfo {
+				JavaName = "crc64987654321abc/Fragment", CompatJniName = "my.app.Outer+Fragment",
+				ManagedTypeName = "MyApp.Outer+Fragment", ManagedTypeNamespace = "MyApp", ManagedTypeShortName = "Fragment",
+				AssemblyName = "UnusedLibrary",
+			},
+		};
+
+		TrimmableTypeMapGenerator.RootCustomViewTypes (peers, ["MyApp.Outer+Fragment, ReferencedLibrary, Version=1.0.0.0"]);
+
+		Assert.True (peers [0].IsUnconditional);
+		Assert.False (peers [1].IsUnconditional);
+	}
+
+	[Fact]
 	public void RootManifestReferencedTypes_RootsApplicationAndInstrumentationTypes ()
 	{
 		var peers = new List<JavaPeerInfo> {
