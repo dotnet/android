@@ -41,7 +41,7 @@ Never access nuget.org locally, including HTTP tools or package sources. Use the
 - **Check for existing work first:** search PRs and branches (`gh pr list --repo dotnet/android --state all --search "<keywords>"`, `git log origin/main --grep "<keywords>"`) and prior sessions; extend rather than redo, including before fanning out.
 - **Reuse before inventing:** look for an existing MSBuild, SDK, `global.json`, or Arcade mechanism, in-repo helper, or CI template first. Write new repo tooling in MSBuild or as C# file-based apps (like `ci_failures.cs`), not Python or `curl`.
 - **Keep it simple:** smallest change; prefer deleting over layering; simplifications end with less code; no fallbacks, options, or abstractions without a caller. Leave unrelated cleanups for separate PRs, and keep the user's earlier decisions. Before pushing or reporting done, reread the full diff and drop every hunk the task doesn't need. For backports, follow the `backport` skill.
-- **Fix warnings, don't silence them:** never add global `NoWarn` or disable `TreatWarningsAsErrors`; an unavoidable suppression goes inline with a reason.
+- **Fix causes, not symptoms:** explain why the bad state arises before fixing it; don't special-case the failing version or value, or add checks that only detect it. Never add global `NoWarn` or disable `TreatWarningsAsErrors`; an unavoidable suppression goes inline with a reason.
 - **Look up dependencies, don't guess URLs:** for .NET source matching our pins, search the VMR at the `Sha` in `eng/Version.Details.xml` (`gh search code --repo dotnet/dotnet "<symbol>"`, `gh api "repos/dotnet/dotnet/contents/<path>?ref=<sha>"`); for package versions, `dotnet package search <id> --exact-match --prerelease --source <feed from NuGet.config>`; for MS Learn, `microsoft_docs_search`.
 - **Ask before adding** workflows, scripts, `.editorconfig`/`Directory.*` files, tests for build scripts, or build-time-generated files.
 - **Measure performance claims** before and after with the same configuration (`perf-measurement` skill); drop changes without a measured win.
@@ -143,32 +143,22 @@ Do not add tests just because code changed. Check existing coverage first; add o
 
 ## CI / Build Investigation
 
-**dotnet/android PR validation runs on the public Azure DevOps `dotnet-android` pipeline on `dnceng-public`, not GitHub Actions.** When a user asks about CI status, CI failures, why a PR is blocked, or build errors:
-
-1. **ALWAYS invoke the `ci-status` skill first.** The pipeline surfaces as ~39 `dotnet-android (...)` GitHub checks, but the skill adds build progress, ETA, per-stage failures, and failed-test names that `gh pr checks` alone doesn't give you.
-2. The skill auto-detects the current PR from the git branch when no PR number is given.
-3. For deep .binlog analysis, use the `azdo-build-investigator` skill.
-4. Only after the skill confirms no Azure DevOps failures should you report CI as passing.
+PR validation runs on the public Azure DevOps `dotnet-android` pipeline on `dnceng-public`, not GitHub Actions. For CI status, failures, or a blocked PR, invoke the `ci-status` skill first (`azdo-build-investigator` for binlogs), and report CI as passing only after it confirms no Azure DevOps failures.
 
 ## Investigation & Debugging Practices
 
-When diagnosing runtime, build, or test failures, follow these practices. They exist because the .NET ↔ JNI ↔ C++ ↔ generated-native stack is loosely coupled and static reasoning alone is unreliable.
+The .NET ↔ JNI ↔ C++ ↔ generated-native stack is loosely coupled, so static reasoning alone is unreliable.
 
 - **Reproduce CI failures locally — do not iterate through CI.** Use the `tests` skill for the same commands CI runs (including `Mono.Android.NET-Tests` on device).
-
 - **Diagnose stale outputs before cleanup.** Inspect the binlog and resolved SDK paths; clean only affected outputs you own. See the `local-build` skill.
-
 - **Verify uncertain runtime paths** with existing logs or targeted instrumentation; rebuild only when needed.
-
 - **Decompile the produced `.dll` before blaming runtime.** Use `ilspycmd` or `ildasm` to inspect the actual generated IL/metadata. A missing attribute or misnamed type in generator output cascades into opaque runtime failures.
-
-- **Silent `am instrument`:** Check `adb logcat -d | grep -E 'FATAL|tombstone|signal'` for a native crash before assuming a hang.
-
-- **Confirm the runtime that ran.** `PublishAot=true` in Debug still uses CoreCLR unless `Optimize=true` or publishing; check `_AndroidRuntime` before claiming NativeAOT coverage.
+- For device crashes, silent instrumentation, and NativeAOT coverage, see the `android-devices` skill.
 
 ## Evidence Before Claims
 
 - Mark each non-trivial claim as **verified** (cite the command, test, or link) or as a **hypothesis**.
+- Before reporting a difference from legacy or expected behavior as a regression or bug, read the PRs that introduced it; list intentional design choices separately.
 - "No behavior change", "safe", "stuck", and "cannot pass" need a concrete check, such as a test, a minimal repro, or current state. If you cannot check, say so.
 - A clean diff, a quiet session, or an idle notification does not prove a stall; check recent activity and child sessions first. Ignore repeated idle notifications that contain nothing new.
 - Reproduce the behavior before criticizing code or a test. Verify results where the user will see them (installed app, not build output) against every stated requirement.
