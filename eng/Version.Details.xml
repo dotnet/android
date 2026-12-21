@@ -1,20 +1,20 @@
 <Dependencies>
   <ProductDependencies>
-    <Dependency Name="Microsoft.NET.Sdk" Version="11.0.102-servicing.26579.107">
+    <Dependency Name="Microsoft.NET.Sdk" Version="11.0.102-servicing.26617.114">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.ILLink" Version="11.0.2-servicing.26579.107">
+    <Dependency Name="Microsoft.NET.ILLink" Version="11.0.2-servicing.26617.114">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NETCore.App.Ref" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Cecil" Version="0.11.5-preview.26579.107">
+    <Dependency Name="Microsoft.DotNet.Cecil" Version="0.11.5-preview.26617.114">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest-11.0.100-preview.4" Version="11.0.100-preview.4.26215.121">
       <Uri>https://github.com/dotnet/dotnet</Uri>
@@ -40,25 +40,25 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26579.107">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26617.114">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="11.0.0-beta.26579.107">
+    <Dependency Name="Microsoft.DotNet.Build.Tasks.Feed" Version="11.0.0-beta.26617.114">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
     <Dependency Name="Microsoft.TemplateEngine.Authoring.Tasks" Version="11.0.102">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
     <Dependency Name="MSTest" Version="4.5.0-preview.26463.10">
       <Uri>https://github.com/microsoft/testfx</Uri>
       <Sha>4ab333fbf5fd008da87adb04bd7eca95b5637eff</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26579.107" SkipProperty="True">
+    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26617.114" SkipProperty="True">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+      <Sha>2eb1c268cab078f40f41c0a6a50a5c200966dda5</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
