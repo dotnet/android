@@ -24,7 +24,7 @@ B="$(dotnetup dotnet msbuild src/Xamarin.Android.Build.Tasks/Tests/Xamarin.Andro
 "$B/android" emulator remove <avd>
 ```
 
-1. Reuse an idle online device, or start an existing suitable AVD.
+1. Use a device you started or were assigned, or start an existing suitable AVD. Don't borrow another session's device, even when it looks idle.
 2. Otherwise, create an AVD with a unique name. (`android emulator create` can't choose the API level, ABI, or name.) Use x86_64 images on Intel hosts.
 
    ```bash
@@ -54,7 +54,8 @@ With more than one device attached, always target one:
 
 | Command | Target with |
 |---|---|
-| App build/install/run, on-device `dotnet test` | `-p:Device=<serial>`, on both `build -t:Install` and `dotnet test --no-build` |
+| App build/install, on-device `dotnet test` | `-p:Device=<serial>`, on both `build -t:Install` and `dotnet test --no-build` |
+| `dotnet run` (e.g. `tests/Android.Benchmarks`) | `--device <serial>`; `-p:Device` alone was not honored |
 | `MSBuildDeviceIntegration.dll` | `ADB_TARGET='-s <serial>'` |
 | Raw `adb` | `adb -s <serial>` or `ANDROID_SERIAL=<serial>` |
 
