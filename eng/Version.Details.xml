@@ -44,17 +44,17 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>3a82b491c58a94aa5d40387b47f3256d24f0f79d</Sha>
     </Dependency>
-    <Dependency Name="MSTest" Version="5.0.0-preview.26613.2">
+    <Dependency Name="MSTest" Version="5.0.0-preview.26620.4">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>da606c0cdbfe51d5ddadfd37e15d89355e1f0e72</Sha>
+      <Sha>9c0171ce9be57e9d6523042c68b885bab730d752</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Testing.Extensions.TrxReport" Version="3.0.0-preview.26613.2">
+    <Dependency Name="Microsoft.Testing.Extensions.TrxReport" Version="3.0.0-preview.26620.4">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>da606c0cdbfe51d5ddadfd37e15d89355e1f0e72</Sha>
+      <Sha>9c0171ce9be57e9d6523042c68b885bab730d752</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Testing.Extensions.Retry" Version="3.0.0-preview.26613.2">
+    <Dependency Name="Microsoft.Testing.Extensions.Retry" Version="3.0.0-preview.26620.4">
       <Uri>https://github.com/microsoft/testfx</Uri>
-      <Sha>da606c0cdbfe51d5ddadfd37e15d89355e1f0e72</Sha>
+      <Sha>9c0171ce9be57e9d6523042c68b885bab730d752</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="12.0.0-beta.26618.118">
       <Uri>https://github.com/dotnet/dotnet</Uri>
