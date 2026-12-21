@@ -26,6 +26,11 @@ namespace Android.Graphics
 			color = FromRgb ((int)r, (int)g, (int)b);
 		}
 
+		/// <summary>Creates an opaque color from red, green, and blue components.</summary>
+		/// <param name="r">The red component, from 0 to 255 inclusive.</param>
+		/// <param name="g">The green component, from 0 to 255 inclusive.</param>
+		/// <param name="b">The blue component, from 0 to 255 inclusive.</param>
+		/// <exception cref="ArgumentException">A component is less than 0 or greater than 255.</exception>
 		public Color (int r, int g, int b)
 		{
 			color = FromRgb (r, g, b);
