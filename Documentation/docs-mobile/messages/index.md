@@ -213,7 +213,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA4227](xa4227.md): No longer emitted by current SDKs.
 + [XA4228](xa4228.md): Unable to find specified //activity-alias/@android:targetActivity: '{targetActivity}'
 + [XA4229](xa4229.md): Unrecognized \`TransformFile\` root element: {element}.
-+ XA4230: Error parsing XML: {exception}
++ [XA4230](xa4230.md): Error parsing XML: {exception}
 + [XA4231](xa4231.md): No longer emitted by current SDKs.
 + [XA4232](xa4232.md): The Android code generation target '{0}' is no longer supported. The 'AndroidCodegenTarget' property only supports 'XAJavaInterop1'.
 + [XA4234](xa4234.md): '<{item}>' item '{itemspec}' is missing required attribute '{name}'.
