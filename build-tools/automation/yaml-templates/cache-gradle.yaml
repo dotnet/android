@@ -28,8 +28,8 @@
 #
 # The scoped key hashes the filter and the files into one segment. When the
 # key had a separate segment for the filter and for each file pattern (15
-# segments), every save logged "Failed to cache item.", and every slice
-# restored an old, empty entry.
+# segments), every save logged "Failed to cache item.". No slice got an exact
+# hit: each one missed, or restored an older entry with no dependencies.
 #
 # See: https://learn.microsoft.com/azure/devops/pipelines/release/caching
 
