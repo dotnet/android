@@ -26,6 +26,11 @@
 # The shared key, which mac_build saves first, also cannot receive those
 # dependencies.
 #
+# The scoped key hashes the filter and the files into one segment. When the
+# key had a separate segment for the filter and for each file pattern (15
+# segments), every save logged "Failed to cache item.", and every slice
+# restored an old, empty entry.
+#
 # See: https://learn.microsoft.com/azure/devops/pipelines/release/caching
 
 parameters:
@@ -47,6 +52,42 @@ steps:
   workingDirectory: ${{ parameters.xaSourcePath }}
   displayName: prepare isolated Gradle state
 
+- ${{ if ne(parameters.dependencyCacheScope, '') }}:
+  - pwsh: |
+      $root = (Resolve-Path -LiteralPath $env:XA_SOURCE_PATH).Path
+      $files = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+      foreach ($pattern in $env:GRADLE_CACHE_KEY_FILES -split '\|') {
+        $pattern = $pattern.Trim()
+        if (-not $pattern) { continue }
+        if ($pattern -match '^(.+?)[\\/]\*\*[\\/]([^\\/]+)$') {
+          $matched = @(Get-ChildItem -LiteralPath $Matches[1] -File -Filter $Matches[2] -Recurse)
+        } else {
+          $matched = @(Get-ChildItem -LiteralPath (Split-Path -Parent $pattern) -File -Filter (Split-Path -Leaf $pattern))
+        }
+        if ($matched.Count -eq 0) {
+          throw "No files match '$pattern'."
+        }
+        foreach ($file in $matched) {
+          [void] $files.Add([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/'))
+        }
+      }
+      $inputs = [Text.StringBuilder]::new()
+      [void] $inputs.AppendLine("filter $env:GRADLE_CACHE_FILTER")
+      foreach ($file in $files) {
+        $fileHash = (Get-FileHash -LiteralPath (Join-Path $root $file) -Algorithm SHA256).Hash
+        [void] $inputs.AppendLine("$fileHash $file")
+      }
+      Write-Host $inputs.ToString()
+      $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($inputs.ToString()))
+      $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+      Write-Host "Gradle dependency cache inputs hash: $hash"
+      Write-Host "##vso[task.setvariable variable=GradleDependencyCacheInputsHash]$hash"
+    env:
+      XA_SOURCE_PATH: ${{ parameters.xaSourcePath }}
+      GRADLE_CACHE_KEY_FILES: ${{ parameters.xaSourcePath }}/build-tools/gradle/gradle/wrapper/gradle-wrapper.properties | ${{ parameters.dependencyCacheKeyFiles }}
+      GRADLE_CACHE_FILTER: ${{ parameters.dependencyCacheFilter }}
+    displayName: hash Gradle dependency cache inputs
+
 - task: Cache@2
   displayName: cache Gradle dependencies
   inputs:
@@ -57,9 +98,9 @@ steps:
     ${{ else }}:
       # A different first segment keeps the shared restoreKeys from matching
       # this cache.
-      key: '"gradle-scoped" | "v2" | "$(Agent.OS)" | "${{ parameters.dependencyCacheScope }}" | "${{ parameters.dependencyCacheFilter }}" | ${{ parameters.xaSourcePath }}/build-tools/gradle/gradle/wrapper/gradle-wrapper.properties | ${{ parameters.dependencyCacheKeyFiles }}'
+      key: '"gradle-scoped" | "v3" | "$(Agent.OS)" | "${{ parameters.dependencyCacheScope }}" | "$(GradleDependencyCacheInputsHash)"'
       restoreKeys: |
-        "gradle-scoped" | "v2" | "$(Agent.OS)" | "${{ parameters.dependencyCacheScope }}"
+        "gradle-scoped" | "v3" | "$(Agent.OS)" | "${{ parameters.dependencyCacheScope }}"
     path: $(GRADLE_USER_HOME)/caches/modules-2
 
 - task: Cache@2
