@@ -86,6 +86,7 @@ if (gradle.parent == null) netAndroidProperties["netAndroidDependencyManifest"]?
 	}
 
 	val androidProjects = mutableMapOf<Project, List<Dependency>>()
+	val applicationProjects = mutableSetOf<Project>()
 	gradle.beforeProject {
 		val target = this
 		if (target !in scopeProjects) return@beforeProject
@@ -93,12 +94,15 @@ if (gradle.parent == null) netAndroidProperties["netAndroidDependencyManifest"]?
 			.filter { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-stdlib" }
 		var declaredStdlib = emptyList<Dependency>()
 		afterEvaluate { declaredStdlib = stdlibApi() }
-		fun trackAndroid() {
+		fun trackAndroid(application: Boolean = false) {
 			// AGP adds kotlin-stdlib to api in its afterEvaluate; export it at runtime, but do not bind it.
-			afterEvaluate { androidProjects[target] = stdlibApi().filter { d -> declaredStdlib.none { it === d } } }
+			afterEvaluate {
+				androidProjects[target] = stdlibApi().filter { d -> declaredStdlib.none { it === d } }
+				if (application) applicationProjects.add(target)
+			}
 		}
 		plugins.withId("com.android.library") { trackAndroid() }
-		plugins.withId("com.android.application") { trackAndroid() }
+		plugins.withId("com.android.application") { trackAndroid(application = true) }
 	}
 
 	gradle.projectsEvaluated {
@@ -124,28 +128,33 @@ if (gradle.parent == null) netAndroidProperties["netAndroidDependencyManifest"]?
 		val manifest = rootProject.file(manifestPath)
 		val export = target.tasks.register("netAndroidBuild") {
 			dependsOn(assemble)
-			val manifests = selected.map { runtime ->
-				val apiConfig = target.configurations.findByName("${runtime.name.removeSuffix("RuntimeClasspath")}ApiElements")
-				val apiModules = apiConfig?.allDependencies.orEmpty()
-					.filterIsInstance<ExternalModuleDependency>()
-					.filter {
-						val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
-						category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM &&
-							implicitStdlib.none { implicit -> implicit === it }
-					}.map { "${it.group}:${it.name}" }.toSet()
-				val artifacts = runtime.incoming.artifactView {
-					componentFilter { it is ModuleComponentIdentifier }
-				}.artifacts
-				inputs.files(artifacts.artifactFiles)
-				artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
-					NetAndroidDependencies.manifest(resolved, root, apiModules)
+			val content = if (target in applicationProjects) {
+				// Application outputs are APKs; their runtime dependencies are already packaged.
+				target.providers.provider { JsonOutput.toJson(mapOf("schemaVersion" to 1, "includeProjectOutputs" to true, "outputs" to emptyList<Any>())) }
+			} else {
+				val manifests = selected.map { runtime ->
+					val apiConfig = target.configurations.findByName("${runtime.name.removeSuffix("RuntimeClasspath")}ApiElements")
+					val apiModules = apiConfig?.allDependencies.orEmpty()
+						.filterIsInstance<ExternalModuleDependency>()
+						.filter {
+							val category = it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
+							category != Category.REGULAR_PLATFORM && category != Category.ENFORCED_PLATFORM &&
+								implicitStdlib.none { implicit -> implicit === it }
+						}.map { "${it.group}:${it.name}" }.toSet()
+					val artifacts = runtime.incoming.artifactView {
+						componentFilter { it is ModuleComponentIdentifier }
+					}.artifacts
+					inputs.files(artifacts.artifactFiles)
+					artifacts.resolvedArtifacts.zip(runtime.incoming.resolutionResult.rootComponent) { resolved, root ->
+						NetAndroidDependencies.manifest(resolved, root, apiModules)
+					}
 				}
-			}
-			// .NET consumes one payload. Combining different classpaths would mix variant-specific artifacts.
-			val content = manifests.reduce { first, next ->
-				first.zip(next) { left, right ->
-					require(left == right) { "'$requested' selects variants with different dependencies. Select a single Android variant." }
-					left
+				// .NET consumes one payload. Combining different classpaths would mix variant-specific artifacts.
+				manifests.reduce { first, next ->
+					first.zip(next) { left, right ->
+						require(left == right) { "'$requested' selects variants with different dependencies. Select a single Android variant." }
+						left
+					}
 				}
 			}
 			inputs.property("dependencyManifest", content)

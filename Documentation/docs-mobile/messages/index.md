@@ -49,7 +49,8 @@ ms.date: 04/11/2024
 + [XAGRDL1002](xagrdl1002.md): Gradle didn't produce valid dependency results.
 + [XAGRDL1003](xagrdl1003.md): Gradle selected a Java version incompatible with an existing library or binding.
 + [XAGRDL1004](xagrdl1004.md): An existing binding already provides a Gradle API dependency.
-+ [XAGRDL1005](xagrdl1005.md): Gradle dependency resolution is not supported in library projects.
++ [XAGRDL1005](xagrdl1005.md): Gradle dependency resolution is not supported in Android library projects.
++ [XAGRDL1006](xagrdl1006.md): A Gradle payload has conflicting binding owners.
 + [XAGRDL1007](xagrdl1007.md): One Android library provides both bound and unbound Gradle API artifacts.
 
 ## XA0xxx: Environment issue or missing tooling

@@ -134,6 +134,8 @@
         href: messages/xagrdl1004.md
       - name: XAGRDL1005
         href: messages/xagrdl1005.md
+      - name: XAGRDL1006
+        href: messages/xagrdl1006.md
       - name: XAGRDL1007
         href: messages/xagrdl1007.md
     - name: "XA0xxx: Environment issue or missing tooling"
