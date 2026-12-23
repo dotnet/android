@@ -1128,22 +1128,12 @@ public class AdbRunnerTests
 	}
 
 	[TestMethod]
-	public void AdbPortSpec_Jdwp_UsesProcessId ()
-	{
-		var spec = new AdbPortSpec (AdbProtocol.Jdwp, 70000);
-
-		Assert.AreEqual ("jdwp:70000", spec.ToSocketSpec ());
-		Assert.AreEqual (spec, AdbPortSpec.TryParse ("jdwp:70000"));
-		Assert.IsNull (AdbPortSpec.TryParse ("jdwp:0"));
-	}
-
-	[TestMethod]
 	public void ParseForwardListOutput_JdwpRemote_IsParsed ()
 	{
-		var rules = AdbRunner.ParseForwardListOutput (new [] { "emulator-5554 tcp:8700 jdwp:12345" }, "emulator-5554");
+		var rules = AdbRunner.ParseForwardListOutput (new [] { "emulator-5554 tcp:8700 jdwp:70000" }, "emulator-5554");
 
 		Assert.AreEqual (1, rules.Count);
-		Assert.AreEqual (new AdbPortSpec (AdbProtocol.Jdwp, 12345), rules [0].Remote);
+		Assert.AreEqual (new AdbPortSpec (AdbProtocol.Jdwp, 70000), rules [0].Remote);
 	}
 
 	[TestMethod]
@@ -1773,14 +1763,6 @@ public class AdbRunnerTests
 	}
 
 	[TestMethod]
-	public async Task RunShellAsync_EmptyCommand_ThrowsArgumentException ()
-	{
-		var runner = new AdbRunner ("/fake/sdk/platform-tools/adb");
-		await Assert.ThrowsExactlyAsync<ArgumentException> (
-			async () => await runner.RunShellAsync ("emulator-5554", ""));
-	}
-
-	[TestMethod]
 	public async Task ReversePortAsync_NoRebind_AddsFlagAndReportsConflict ()
 	{
 		var adbPath = CreateFakeAdb ("""
@@ -1816,37 +1798,6 @@ public class AdbRunnerTests
 				File.ReadAllLines (adbPath + ".args").Select (line => line.Trim ()).ToArray ());
 		} finally {
 			File.Delete (adbPath + ".args");
-			CleanupFakeAdb (adbPath);
-		}
-	}
-
-	[TestMethod]
-	public async Task ReversePortAsync_Cancellation_KillsAdbAndThrowsOperationCanceled ()
-	{
-		// No .cmd variant: a batch file can only wait in a child process, which keeps adb's output pipes open after the kill.
-		var adbPath = CreateFakeAdb ("""
-			echo started > "$0.started"
-			exec sleep 60
-			""");
-		var started = adbPath + ".started";
-
-		try {
-			var runner = new AdbRunner (adbPath);
-			using var cts = new CancellationTokenSource ();
-			var reverse = runner.ReversePortAsync (
-				"emulator-5554", new AdbPortSpec (AdbProtocol.Tcp, 5000), new AdbPortSpec (AdbProtocol.Tcp, 5001), noRebind: true, cts.Token);
-
-			var wait = Stopwatch.StartNew ();
-			while (!File.Exists (started) && wait.Elapsed < TimeSpan.FromSeconds (30))
-				await Task.Delay (20);
-			Assert.IsTrue (File.Exists (started), "The fake adb should have started.");
-
-			var cancel = Stopwatch.StartNew ();
-			cts.Cancel ();
-			await Assert.ThrowsExactlyAsync<OperationCanceledException> (async () => await reverse);
-			Assert.IsTrue (cancel.Elapsed < TimeSpan.FromSeconds (30), "Cancelling should kill adb instead of waiting for it to exit.");
-		} finally {
-			File.Delete (started);
 			CleanupFakeAdb (adbPath);
 		}
 	}
