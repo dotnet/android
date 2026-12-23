@@ -12,13 +12,15 @@ namespace generator.SourceWriters
 	{
 		readonly Method method;
 		readonly CodeGenerationOptions opt;
+		readonly bool invokeJavaMethod;
 
-		public MethodExplicitInterfaceImplementation (GenBase iface, Method method, CodeGenerationOptions opt)
+		public MethodExplicitInterfaceImplementation (GenBase iface, Method method, CodeGenerationOptions opt, bool invokeJavaMethod = false)
 		{
 			this.method = method;
 			this.opt = opt;
+			this.invokeJavaMethod = invokeJavaMethod;
 
-			Name = method.Name;
+			Name = method.AdjustedName;
 
 			ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 			ExplicitInterfaceImplementation = opt.GetOutputName (iface.FullName);
@@ -27,10 +29,18 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
 
 			this.AddMethodParameters (method.Parameters, opt);
+
+			if (invokeJavaMethod)
+				SourceWriterExtensions.AddMethodBody (Body, method, opt);
 		}
 
 		protected override void WriteBody (CodeWriter writer)
 		{
+			if (invokeJavaMethod) {
+				base.WriteBody (writer);
+				return;
+			}
+
 			writer.WriteLine ($"return {Name} ({method.Parameters.GetCall (opt)})");
 		}
 	}

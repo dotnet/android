@@ -19,7 +19,7 @@ namespace generator.SourceWriters
 
 		static string GetSuspendLambdaSupport (CodeGenerationOptions opt)
 		{
-			if (!opt.UsesKotlinSuspendLambdas)
+			if (!opt.UsesKotlinSuspendLambdas && !opt.UsesKotlinSuspendInterfaces)
 				return "";
 
 			var continuation = GetTypeName (opt, "kotlin.coroutines.Continuation");

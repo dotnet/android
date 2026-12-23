@@ -18,6 +18,7 @@ namespace generator.SourceWriters
 		readonly CodeGenerationOptions opt;
 		readonly string target_name;
 		readonly string declaring_type;
+		readonly string dispatch_interface;
 
 		readonly FieldWriter delegate_field;
 		readonly MethodWriter delegate_getter;
@@ -31,10 +32,11 @@ namespace generator.SourceWriters
 		// 	var __this = global::Java.Lang.Object.GetObject<Android.Icu.Math.BigDecimal> (jnienv, native__this, JniHandleOwnership.DoNotTransfer);
 		// 	return __this.ByteValueExact ();
 		// }
-		public MethodCallback (GenBase type, Method method, CodeGenerationOptions options, string propertyName, bool isFormatted, string declaringType = null)
+		public MethodCallback (GenBase type, Method method, CodeGenerationOptions options, string propertyName, bool isFormatted, string declaringType = null, string dispatchInterface = null)
 		{
 			this.type = type;
 			this.method = method;
+			dispatch_interface = dispatchInterface;
 
 			property_name = propertyName;
 			is_formatted = isFormatted;
@@ -229,17 +231,18 @@ namespace generator.SourceWriters
 				}));
 			}
 
+			var managedTarget = string.IsNullOrEmpty (dispatch_interface) ? "__this" : $"(({dispatch_interface}) __this)";
 			if (string.IsNullOrEmpty (property_name)) {
-				var call = "__this." + method.Name + (is_formatted ? "Formatted" : string.Empty) + " (" + arguments + ")";
+				var call = managedTarget + "." + method.Name + (is_formatted ? "Formatted" : string.Empty) + " (" + arguments + ")";
 				if (method.IsVoid)
 					writer.WriteLine (call + ";");
 				else
 					writer.WriteLine ("{0} {1};", useRetTemporary ? method.RetVal.NativeType + " __ret =" : "return", ToReturn (call));
 			} else {
 				if (method.IsVoid)
-					writer.WriteLine ("__this.{0} = {1};", property_name, arguments);
+					writer.WriteLine ("{0}.{1} = {2};", managedTarget, property_name, arguments);
 				else
-					writer.WriteLine ("{0} {1};", useRetTemporary ? method.RetVal.NativeType + " __ret =" : "return", ToReturn ("__this." + property_name));
+					writer.WriteLine ("{0} {1};", useRetTemporary ? method.RetVal.NativeType + " __ret =" : "return", ToReturn (managedTarget + "." + property_name));
 			}
 
 			if (typed_shape == null) {

@@ -136,8 +136,8 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 		public static void Load (this JavaInterface iface, XmlReader reader)
 		{
 			reader.MoveToContent ();
-			// `functional-interface` is not written back, so Mono.Android gets no delegate overloads.
-			iface.LoadTypeAttributes (reader, "functional-interface");
+			// Class-parse metadata is not written back to the API XML.
+			iface.LoadTypeAttributes (reader, "functional-interface", "sealed");
 			if (reader.IsEmptyElement)
 				reader.Read ();
 			else {

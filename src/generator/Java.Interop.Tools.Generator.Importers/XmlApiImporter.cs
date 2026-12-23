@@ -369,6 +369,7 @@ namespace MonoDroid.Generation
 				ArgsType = elem.XGetAttribute ("argsType"),
 				// Metadata can add a base interface; the adapter implements only the one method.
 				IsFunctionalInterface = elem.XGetAttribute ("functional-interface") == "true" && !elem.Elements ("implements").Any (),
+				IsSealed = elem.XGetAttribute ("sealed") == "true",
 				HasManagedName = elem.Attribute ("managedName") != null,
 				NoAlternatives = elem.XGetAttribute ("no-alternatives") == "true",
 				// Only use an explicitly set XML attribute
@@ -386,6 +387,8 @@ namespace MonoDroid.Generation
 						string iname = child.XGetAttribute ("name-generic-aware");
 						iname = iname.Length > 0 ? iname : child.XGetAttribute ("name");
 						iface.AddImplementedInterface (iname);
+						if (iname.Contains ('<'))
+							iface.JavaGenericInterfaces.Add (iname);
 						break;
 					case "method":
 						if (child.XGetAttribute ("visibility") != "kotlin-internal")
