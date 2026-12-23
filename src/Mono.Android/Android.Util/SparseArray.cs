@@ -18,10 +18,13 @@ namespace Android.Util
 		// Returns a typed, GC-tracked byref to the managed static field; readonly prevents replacing its reference.
 		static safe extern ref readonly JniPeerMembers GetPeerMembers (SparseArray? _);
 
+		/// <summary>Initializes a new, empty sparse array with the default initial capacity.</summary>
 		public SparseArray ()
 		{
 		}
 		
+		/// <summary>Initializes a new, empty sparse array with the specified initial capacity.</summary>
+		/// <param name="capacity">The initial number of key-value pairs the sparse array can hold without growing.</param>
 		public SparseArray (int capacity)
 			: base (capacity)
 		{
