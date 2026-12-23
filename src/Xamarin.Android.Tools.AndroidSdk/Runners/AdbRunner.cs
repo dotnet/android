@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,6 +78,12 @@ public class AdbRunner
 	ProcessStartInfo CreateAdbProcessStartInfo (params string[] args)
 	{
 		var psi = ProcessUtils.CreateProcessStartInfo (adbPath, args);
+		// Devices send UTF-8, but on Windows redirected output is decoded with the console code page unless told otherwise,
+		// and Process only accepts an encoding for a redirected stream.
+		psi.RedirectStandardOutput = true;
+		psi.RedirectStandardError = true;
+		psi.StandardOutputEncoding = Encoding.UTF8;
+		psi.StandardErrorEncoding = Encoding.UTF8;
 		if (processEnvironment != null) {
 			psi.WorkingDirectory = workingDirectory;
 			psi.EnvironmentVariables.Clear ();
@@ -111,7 +117,7 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("devices", "-l");
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
 
-		ProcessUtils.ThrowIfFailed (exitCode, "adb devices -l", stderr, stdout);
+		ThrowIfFailed (exitCode, "adb devices -l", stderr, stdout);
 
 		var devices = ParseAdbDevicesOutput (stdout.ToString ().Split ('\n'));
 
@@ -197,7 +203,7 @@ public class AdbRunner
 
 		try {
 			var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cts.Token, environmentVariables).ConfigureAwait (false);
-			ProcessUtils.ThrowIfFailed (exitCode, "adb wait-for-device", stderr, stdout);
+			ThrowIfFailed (exitCode, "adb wait-for-device", stderr, stdout);
 		} catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
 			throw new TimeoutException ($"Timed out waiting for device after {effectiveTimeout.TotalSeconds}s.");
 		}
@@ -270,7 +276,7 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "emu", "kill");
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} emu kill", stderr);
+		ThrowIfFailed (exitCode, $"adb -s {serial} emu kill", stderr);
 	}
 
 	/// <summary>
@@ -362,8 +368,58 @@ public class AdbRunner
 		using var stderr = new StringWriter ();
 		var psi = CreateAdbProcessStartInfo (allArgs);
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} shell {command}", stderr, stdout);
+		ThrowIfFailed (exitCode, $"adb -s {serial} shell {command}", stderr, stdout);
 		return stdout.ToString ().Trim ();
+	}
+
+	/// <summary>
+	/// Runs a shell command on a device via <c>adb -s &lt;serial&gt; shell &lt;command&gt;</c> and returns its
+	/// exit code and output. Unlike <see cref="ExecuteShellCommandAsync"/>, a non-zero exit code is a result, not an error.
+	/// </summary>
+	/// <param name="serial">Device serial number.</param>
+	/// <param name="command">
+	/// The command line for the device shell. It is passed to adb as a single argument, so the device shell
+	/// parses it: quotes, pipes and <c>;</c> are active. Quote any untrusted input.
+	/// </param>
+	/// <param name="onOutputLine">
+	/// Optional callback invoked with each line the command writes to standard output, without its line ending, as it arrives.
+	/// It can run on any thread, one line at a time, and never after the returned task completes.
+	/// Lines that arrive after cancellation is requested are dropped. Standard error is only reported in the result.
+	/// </param>
+	/// <param name="cancellationToken">Cancels the command by killing the adb process.</param>
+	/// <returns>
+	/// The exit code and the complete standard output and error text, exactly as adb printed them. Line endings depend on
+	/// the host and the device: <c>\n</c>, <c>\r\n</c>, or <c>\r\r\n</c> on Windows for a device older than Android 7. Split on
+	/// <c>\n</c> and trim a trailing <c>\r</c>, or use <paramref name="onOutputLine"/>. When adb cannot reach the device
+	/// (offline, unauthorized, not found), the result has exit code 1 and the reason in
+	/// <see cref="AdbShellResult.StdErr"/> rather than an exception.
+	/// </returns>
+	/// <remarks>
+	/// There is no timeout; pass a <paramref name="cancellationToken"/> that cancels after the deadline you need.
+	/// Failing to start adb still throws <see cref="System.ComponentModel.Win32Exception"/>.
+	/// </remarks>
+	public virtual async Task<AdbShellResult> RunShellAsync (string serial, string command, Action<string>? onOutputLine = null, CancellationToken cancellationToken = default)
+	{
+		if (string.IsNullOrWhiteSpace (serial))
+			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
+		if (string.IsNullOrEmpty (command))
+			throw new ArgumentException ("Command must not be empty.", nameof (command));
+
+		using var stdout = new StringWriter ();
+		using var stderr = new StringWriter ();
+		var lines = onOutputLine is null ? null : new LineWriter (onOutputLine, stdout, cancellationToken);
+		var psi = CreateAdbProcessStartInfo ("-s", serial, "shell", command);
+		var exitCode = await ProcessUtils.StartProcess (psi, lines ?? (TextWriter) stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
+		lines?.Complete ();
+		// Complete () drops the last line if cancellation was requested after adb exited.
+		cancellationToken.ThrowIfCancellationRequested ();
+		return new AdbShellResult (exitCode, stdout.ToString (), stderr.ToString ());
+	}
+
+	static void ThrowIfFailed (int exitCode, string command, StringWriter stderr, StringWriter? stdout = null)
+	{
+		if (exitCode != 0)
+			throw new AdbCommandException (command, exitCode, stdout?.ToString () ?? "", stderr.ToString ());
 	}
 
 	async Task<AdbCommandResult> RunCommandAsync (string [] args, CancellationToken cancellationToken)
@@ -412,14 +468,30 @@ public class AdbRunner
 		return null;
 	}
 
+#pragma warning disable RS0026, RS0027 // The overload without noRebind keeps existing callers compiling.
 	/// <summary>
 	/// Sets up reverse port forwarding via 'adb -s &lt;serial&gt; reverse &lt;remote&gt; &lt;local&gt;'.
+	/// An existing rule for <paramref name="remote"/> is replaced.
 	/// </summary>
 	/// <param name="serial">Device serial number.</param>
 	/// <param name="remote">Remote (device-side) port spec.</param>
 	/// <param name="local">Local (host-side) port spec.</param>
 	/// <param name="cancellationToken">Cancellation token.</param>
-	public virtual async Task ReversePortAsync (string serial, AdbPortSpec remote, AdbPortSpec local, CancellationToken cancellationToken = default)
+	public virtual Task ReversePortAsync (string serial, AdbPortSpec remote, AdbPortSpec local, CancellationToken cancellationToken = default)
+		=> ReversePortAsync (serial, remote, local, noRebind: false, cancellationToken);
+
+	/// <summary>
+	/// Sets up reverse port forwarding via 'adb -s &lt;serial&gt; reverse [--no-rebind] &lt;remote&gt; &lt;local&gt;'.
+	/// </summary>
+	/// <param name="serial">Device serial number.</param>
+	/// <param name="remote">Remote (device-side) port spec.</param>
+	/// <param name="local">Local (host-side) port spec.</param>
+	/// <param name="noRebind">
+	/// <c>true</c> to fail with an <see cref="AdbCommandException"/> when a rule for <paramref name="remote"/> already
+	/// exists, instead of replacing it.
+	/// </param>
+	/// <param name="cancellationToken">Cancellation token.</param>
+	public virtual async Task ReversePortAsync (string serial, AdbPortSpec remote, AdbPortSpec local, bool noRebind, CancellationToken cancellationToken = default)
 	{
 		if (string.IsNullOrWhiteSpace (serial))
 			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
@@ -432,11 +504,18 @@ public class AdbRunner
 		if (local.Port <= 0 || local.Port > 65535)
 			throw new ArgumentOutOfRangeException (nameof (local), local.Port, "Port must be between 1 and 65535.");
 
-		var psi = CreateAdbProcessStartInfo ("-s", serial, "reverse", remote.ToSocketSpec (), local.ToSocketSpec ());
+		var args = new List<string> { "-s", serial, "reverse" };
+		if (noRebind)
+			args.Add ("--no-rebind");
+		args.Add (remote.ToSocketSpec ());
+		args.Add (local.ToSocketSpec ());
+
+		var psi = CreateAdbProcessStartInfo (args.ToArray ());
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} reverse {remote} {local}", stderr);
+		ThrowIfFailed (exitCode, "adb " + string.Join (" ", args), stderr);
 	}
+#pragma warning restore RS0026, RS0027
 
 	/// <summary>
 	/// Removes a specific reverse port forwarding rule via
@@ -457,7 +536,7 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "reverse", "--remove", remote.ToSocketSpec ());
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} reverse --remove {remote}", stderr);
+		ThrowIfFailed (exitCode, $"adb -s {serial} reverse --remove {remote}", stderr);
 	}
 
 	/// <summary>
@@ -472,7 +551,7 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "reverse", "--remove-all");
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} reverse --remove-all", stderr);
+		ThrowIfFailed (exitCode, $"adb -s {serial} reverse --remove-all", stderr);
 	}
 
 	/// <summary>
@@ -488,7 +567,7 @@ public class AdbRunner
 		using var stderr = new StringWriter ();
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "reverse", "--list");
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} reverse --list", stderr, stdout);
+		ThrowIfFailed (exitCode, $"adb -s {serial} reverse --list", stderr, stdout);
 
 		return ParseReverseListOutput (stdout.ToString ().Split ('\n'));
 	}
@@ -542,14 +621,18 @@ public class AdbRunner
 			throw new ArgumentNullException (nameof (remote));
 		if (local.Port <= 0 || local.Port > 65535)
 			throw new ArgumentOutOfRangeException (nameof (local), local.Port, "Port must be between 1 and 65535.");
-		if (remote.Port <= 0 || remote.Port > 65535)
+		if (remote.Protocol == AdbProtocol.Jdwp) {
+			if (remote.Port <= 0)
+				throw new ArgumentOutOfRangeException (nameof (remote), remote.Port, "Process ID must be positive.");
+		} else if (remote.Port <= 0 || remote.Port > 65535) {
 			throw new ArgumentOutOfRangeException (nameof (remote), remote.Port, "Port must be between 1 and 65535.");
+		}
 
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "forward", local.ToSocketSpec (), remote.ToSocketSpec ());
 		using var stdout = new StringWriter ();
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} forward {local} {remote}", stderr, stdout);
+		ThrowIfFailed (exitCode, $"adb -s {serial} forward {local} {remote}", stderr, stdout);
 	}
 
 	/// <summary>
@@ -572,11 +655,11 @@ public class AdbRunner
 		using var stdout = new StringWriter ();
 		using var stderr = new StringWriter ();
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb -s {serial} forward --remove {local}", stderr, stdout);
+		ThrowIfFailed (exitCode, $"adb -s {serial} forward --remove {local}", stderr, stdout);
 	}
 
 	/// <summary>
-	/// Removes all forward port forwarding rules for the specified device.
+	/// Removes all forward port forwarding rules for the specified device, including JDWP rules.
 	/// </summary>
 	/// <remarks>
 	/// The underlying <c>adb forward --remove-all</c> command (and its wire-protocol
@@ -604,6 +687,7 @@ public class AdbRunner
 	/// 'adb forward --list'.
 	/// The underlying command always lists rules across all devices, so the
 	/// result is filtered to entries matching <paramref name="serial"/>.
+	/// The result includes JDWP rules, whose <see cref="AdbPortRule.Remote"/> port is a process ID.
 	/// </summary>
 	public virtual async Task<IReadOnlyList<AdbPortRule>> ListForwardPortsAsync (string serial, CancellationToken cancellationToken = default)
 	{
@@ -614,7 +698,7 @@ public class AdbRunner
 		using var stderr = new StringWriter ();
 		var psi = CreateAdbProcessStartInfo ("forward", "--list");
 		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
-		ProcessUtils.ThrowIfFailed (exitCode, $"adb forward --list", stderr, stdout);
+		ThrowIfFailed (exitCode, $"adb forward --list", stderr, stdout);
 
 		return ParseForwardListOutput (stdout.ToString ().Split ('\n'), serial);
 	}

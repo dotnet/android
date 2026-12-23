@@ -289,6 +289,11 @@ namespace Xamarin.Android.Tools
 			if (exitCode == 0)
 				return;
 
+			throw new InvalidOperationException (FormatFailureMessage (exitCode, command, stderr, stdout));
+		}
+
+		internal static string FormatFailureMessage (int exitCode, string command, string? stderr, string? stdout)
+		{
 			var message = $"'{command}' failed with exit code {exitCode}.";
 
 			if (stderr is { Length: > 0 })
@@ -296,7 +301,7 @@ namespace Xamarin.Android.Tools
 			if (stdout is { Length: > 0 })
 				message += $" stdout:{Environment.NewLine}{stdout.Trim ()}";
 
-			throw new InvalidOperationException (message);
+			return message;
 		}
 
 		/// <summary>
