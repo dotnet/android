@@ -280,6 +280,38 @@ public class AdbRunner
 	}
 
 	/// <summary>
+	/// Starts the adb server via <c>adb start-server</c> if it is not running, and returns when the adb client exits.
+	/// </summary>
+	/// <remarks>
+	/// The server outlives the client and keeps open every handle the client inherited. On Windows, <c>Process.Start</c>
+	/// lets the client inherit all of this process's inheritable handles, so there the client runs hidden, with no
+	/// redirected streams and no inherited handles. A failure is then reported without the output of adb.
+	/// </remarks>
+	/// <param name="cancellationToken">Kills the adb client. A server it has already started keeps running.</param>
+	/// <exception cref="AdbCommandException">adb exited with a non-zero exit code.</exception>
+	public virtual async Task StartServerAsync (CancellationToken cancellationToken = default)
+	{
+		var psi = CreateAdbProcessStartInfo ("start-server");
+		using var stderr = new StringWriter ();
+		var exitCode = OS.IsWindows
+			? await IsolatedProcess.RunAsync (psi, environmentVariables, cancellationToken).ConfigureAwait (false)
+			: await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
+		ThrowIfFailed (exitCode, "adb start-server", stderr);
+	}
+
+	/// <summary>
+	/// Stops the adb server via <c>adb kill-server</c>. Succeeds when no server is running.
+	/// </summary>
+	/// <exception cref="AdbCommandException">adb exited with a non-zero exit code.</exception>
+	public virtual async Task KillServerAsync (CancellationToken cancellationToken = default)
+	{
+		var psi = CreateAdbProcessStartInfo ("kill-server");
+		using var stderr = new StringWriter ();
+		var exitCode = await ProcessUtils.StartProcess (psi, null, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
+		ThrowIfFailed (exitCode, "adb kill-server", stderr);
+	}
+
+	/// <summary>
 	/// Gets a system property from a device via 'adb -s &lt;serial&gt; shell getprop &lt;property&gt;'.
 	/// Returns the property value (first non-empty line of stdout), or <c>null</c> on failure.
 	/// </summary>
