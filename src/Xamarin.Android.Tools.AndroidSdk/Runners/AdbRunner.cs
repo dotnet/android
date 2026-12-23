@@ -33,6 +33,12 @@ public class AdbRunner
 		RegexOptions.Compiled | RegexOptions.IgnoreCase);
 	static readonly Regex ApiRegex = new Regex (@"\bApi\b", RegexOptions.Compiled);
 
+	// A getprop entry is "[name]: [value]". The value ends at the "]" that is followed by the next entry or the end
+	// of the output, so it can span several lines. Line endings are turned into "\n" before matching.
+	static readonly Regex GetpropEntryRegex = new Regex (
+		@"^\[(?<name>[^\]\n]+)\]: \[(?<value>.*?)\](?=\n\[[^\]\n]+\]: \[|\s*\z)",
+		RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
 	/// <summary>
 	/// Creates a new AdbRunner with the full path to the adb executable.
 	/// </summary>
@@ -147,8 +153,14 @@ public class AdbRunner
 	/// empty output on emulator 36.4.10+ (observed with adb v36), so <c>getprop</c> is the
 	/// preferred method.
 	/// </summary>
-	internal async Task<string?> GetEmulatorAvdNameAsync (string serial, CancellationToken cancellationToken = default)
+	/// <param name="serial">Serial of a running emulator, e.g. <c>emulator-5554</c>.</param>
+	/// <param name="cancellationToken">Cancellation token.</param>
+	/// <returns>The AVD name, or <c>null</c> when neither method returned one.</returns>
+	public virtual async Task<string?> GetEmulatorAvdNameAsync (string serial, CancellationToken cancellationToken = default)
 	{
+		if (string.IsNullOrWhiteSpace (serial))
+			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
+
 		// Try 1: Shell property (reliable on modern emulators, always set by the emulator kernel)
 		try {
 			var avdName = await GetShellPropertyAsync (serial, "ro.boot.qemu.avd_name", cancellationToken).ConfigureAwait (false);
@@ -299,6 +311,33 @@ public class AdbRunner
 	}
 
 	/// <summary>
+	/// Reads all system properties of a device via <c>adb -s &lt;serial&gt; shell getprop</c>.
+	/// </summary>
+	/// <param name="serial">Device serial number.</param>
+	/// <param name="cancellationToken">Cancellation token.</param>
+	/// <returns>
+	/// The property names and their values, with <c>\n</c> line endings in multi-line values. Properties without a value
+	/// are included with an empty string.
+	/// </returns>
+	/// <remarks>
+	/// getprop does not escape its values, so a multi-line value that itself looks like a property list, such as
+	/// <c>a]\n[b]: [c</c>, is read as several properties.
+	/// </remarks>
+	/// <exception cref="AdbCommandException">adb failed, for example because the device is offline.</exception>
+	public virtual async Task<IReadOnlyDictionary<string, string>> GetPropertiesAsync (string serial, CancellationToken cancellationToken = default)
+	{
+		if (string.IsNullOrWhiteSpace (serial))
+			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
+
+		using var stdout = new StringWriter ();
+		using var stderr = new StringWriter ();
+		var psi = CreateAdbProcessStartInfo ("-s", serial, "shell", "getprop");
+		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
+		ThrowIfFailed (exitCode, $"adb -s {serial} shell getprop", stderr, stdout);
+		return ParseGetpropOutput (stdout.ToString ());
+	}
+
+	/// <summary>
 	/// Runs a shell command on a device via 'adb -s &lt;serial&gt; shell &lt;command&gt;'.
 	/// Returns the full stdout output trimmed, or <c>null</c> on failure.
 	/// </summary>
@@ -416,6 +455,35 @@ public class AdbRunner
 		return new AdbShellResult (exitCode, stdout.ToString (), stderr.ToString ());
 	}
 
+	/// <summary>
+	/// Copies a local file to a device via <c>adb -s &lt;serial&gt; push &lt;localPath&gt; &lt;remotePath&gt;</c>.
+	/// </summary>
+	/// <param name="serial">Device serial number.</param>
+	/// <param name="localPath">The file on the host. A relative path is resolved against the current directory of the calling process.</param>
+	/// <param name="remotePath">The destination path on the device.</param>
+	/// <param name="cancellationToken">Cancels the transfer by killing the adb process.</param>
+	/// <remarks>
+	/// The call reports no progress and waits for adb to finish, so it is meant for small files.
+	/// </remarks>
+	/// <exception cref="AdbCommandException">adb failed, for example because the file is missing or the destination is not writable.</exception>
+	public virtual async Task PushAsync (string serial, string localPath, string remotePath, CancellationToken cancellationToken = default)
+	{
+		if (string.IsNullOrWhiteSpace (serial))
+			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
+		if (string.IsNullOrWhiteSpace (localPath))
+			throw new ArgumentException ("Local path must not be empty.", nameof (localPath));
+		if (string.IsNullOrWhiteSpace (remotePath))
+			throw new ArgumentException ("Remote path must not be empty.", nameof (remotePath));
+
+		// adb runs in the temp directory, so a relative path would not find the caller's file.
+		localPath = Path.GetFullPath (localPath);
+		var psi = CreateAdbProcessStartInfo ("-s", serial, "push", localPath, remotePath);
+		using var stdout = new StringWriter ();
+		using var stderr = new StringWriter ();
+		var exitCode = await ProcessUtils.StartProcess (psi, stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
+		ThrowIfFailed (exitCode, $"adb -s {serial} push {localPath} {remotePath}", stderr, stdout);
+	}
+
 	static void ThrowIfFailed (int exitCode, string command, StringWriter stderr, StringWriter? stdout = null)
 	{
 		if (exitCode != 0)
@@ -466,6 +534,15 @@ public class AdbRunner
 				return trimmed;
 		}
 		return null;
+	}
+
+	internal static IReadOnlyDictionary<string, string> ParseGetpropOutput (string output)
+	{
+		var properties = new Dictionary<string, string> ();
+		// adb on Windows ends lines with "\r\n", or "\r\r\n" for a device without shell protocol v2.
+		foreach (Match entry in GetpropEntryRegex.Matches (output.Replace ("\r\r\n", "\n").Replace ("\r\n", "\n")))
+			properties [entry.Groups ["name"].Value] = entry.Groups ["value"].Value;
+		return properties;
 	}
 
 #pragma warning disable RS0026, RS0027 // The overload without noRebind keeps existing callers compiling.
