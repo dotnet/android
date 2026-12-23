@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -19,12 +18,24 @@ namespace Microsoft.Android.Runtime;
 static class JavaMarshalRegisteredPeers
 {
 	static readonly Dictionary<int, RegisteredPeerBucket> RegisteredInstances = new ();
-	static readonly ConcurrentQueue<IntPtr> CollectedContexts = new ();
+	static readonly Queue<IntPtr> CollectedContexts = new ();
+	// Never hold this lock while removing or freeing peers: neither peer lookup nor release
+	// may block the bridge thread from publishing collected contexts.
+	static readonly Lock s_collectedContextsLock = new ();
 	static readonly Lock s_instancesLock = new ();
 
 	internal static void QueueCollectedContext (IntPtr context)
 	{
-		CollectedContexts.Enqueue (context);
+		lock (s_collectedContextsLock) {
+			CollectedContexts.Enqueue (context);
+		}
+	}
+
+	static bool TryDequeueCollectedContext (out IntPtr context)
+	{
+		lock (s_collectedContextsLock) {
+			return CollectedContexts.TryDequeue (out context);
+		}
 	}
 
 	public static void CollectPeers ()
@@ -32,7 +43,7 @@ static class JavaMarshalRegisteredPeers
 		unsafe {
 			// SAFETY: the bridge enqueues registered contexts after collection; each dequeued allocation
 			// stays live through bucket removal and is freed only afterward, outside bridge processing.
-			while (CollectedContexts.TryDequeue (out IntPtr contextPtr)) {
+			while (TryDequeueCollectedContext (out IntPtr contextPtr)) {
 				Debug.Assert (contextPtr != IntPtr.Zero, "CollectedContexts should not contain null pointers.");
 				HandleContext* context = (HandleContext*)contextPtr;
 
