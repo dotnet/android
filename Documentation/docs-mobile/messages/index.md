@@ -137,7 +137,7 @@ or 'Help->Report a Problem' in Visual Studio for Mac.
 + [XA1010](xa1010.md): Invalid \`$(AndroidManifestPlaceholders)\` value for Android manifest placeholders. Please use \`key1=value1;key2=value2\` format. The specified value was: `{placeholders}`
 + [XA1011](xa1011.md): Using ProGuard with the D8 DEX compiler is no longer supported. Please set the code shrinker to 'r8' in the Visual Studio project property pages or edit the project file in a text editor and set the 'AndroidLinkTool' MSBuild property to 'r8'.
 + [XA1012](xa1012.md): Included layout root element override ID '{id}' is not valid.
-+ XA1013: Failed to parse ID of node '{name}' in the layout file '{file}'.
++ [XA1013](xa1013.md): Failed to parse ID of node '{name}' in the layout file '{file}'.
 + [XA1014](xa1014.md): JAR library references with identical file names but different contents were found: {libraries}. Please remove any conflicting libraries from EmbeddedJar, InputJar and AndroidJavaLibrary.
 + XA1015: No longer emitted by current SDKs.
 + XA1016: No longer emitted by current SDKs.
