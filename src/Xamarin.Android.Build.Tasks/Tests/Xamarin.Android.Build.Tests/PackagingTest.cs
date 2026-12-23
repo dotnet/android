@@ -380,7 +380,7 @@ namespace Xamarin.Android.Build.Tests
 					using var document = JsonDocument.Parse (stream);
 					var options = document.RootElement.GetProperty ("options");
 					Assert.AreEqual (
-						runtime == AndroidRuntime.CoreCLR || obfuscationMode != "disabled",
+						runtime == AndroidRuntime.CoreCLR || obfuscationMode == "runtime-remapping",
 						options.GetProperty ("isOptimizationsEnabled").GetBoolean ());
 					Assert.IsTrue (document.RootElement.GetProperty ("resourceOptimization").GetProperty ("isOptimizedShrinkingEnabled").GetBoolean ());
 				}
