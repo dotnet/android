@@ -67,22 +67,22 @@ variables:
   value: 'true'
 - name: NuGetAudit
   value: 'false'
-# Override pool images for internal (non-"-open") dnceng agents.
-# Confirm these pool/image names exist in the dnceng/internal project.
+# Keep NetCore1ESPool-Internal for non-Linux jobs; Linux uses the 24.04 image
+# in MAUI-DNCENG.
 # Match the public pipeline's Mac image (Apple Silicon). Using the x64
 # "macOS-15" image here breaks NativeAOT JNI samples: .NET builds an
 # osx-arm64 .dylib but the image's default JDK is x64, so java's dlopen()
 # fails with UnsatisfiedLinkError (architecture mismatch).
 - name: HostedMacImage
   value: macOS-15-arm64
-- name: LinuxPoolImage
-  value: ubuntu-22.04
 - name: NetCoreInternalPoolName
   value: NetCore1ESPool-Internal
+- name: LinuxPoolNameNetCoreInternal
+  value: MAUI-DNCENG
 - name: WindowsPoolImageNetCoreInternal
   value: windows.vs2026.amd64
 - name: LinuxPoolImageNetCoreInternal
-  value: build.ubuntu.2204.amd64
+  value: 1ESPT-Ubuntu24.04
 # Skip tests when explicitly requested; otherwise run full test matrix.
 - name: SkipTestStages
   value: false
@@ -193,7 +193,7 @@ extends:
       - job: linux_build_create_sdk_pack
         displayName: Linux > Build
         pool:
-          name: $(NetCoreInternalPoolName)
+          name: $(LinuxPoolNameNetCoreInternal)
           image: $(LinuxPoolImageNetCoreInternal)
           os: linux
         timeoutInMinutes: 240
@@ -242,7 +242,7 @@ extends:
       - job: linux_tests_smoke_1
         displayName: Linux > Tests > MSBuild 1
         pool:
-          name: $(NetCoreInternalPoolName)
+          name: $(LinuxPoolNameNetCoreInternal)
           image: $(LinuxPoolImageNetCoreInternal)
           os: linux
         timeoutInMinutes: 180
@@ -278,7 +278,7 @@ extends:
       - job: linux_tests_smoke_2
         displayName: Linux > Tests > MSBuild 2
         pool:
-          name: $(NetCoreInternalPoolName)
+          name: $(LinuxPoolNameNetCoreInternal)
           image: $(LinuxPoolImageNetCoreInternal)
           os: linux
         timeoutInMinutes: 180
@@ -1031,6 +1031,6 @@ extends:
       parameters:
         use1ESTemplate: true
         pool:
-          name: $(NetCoreInternalPoolName)
+          name: $(LinuxPoolNameNetCoreInternal)
           image: $(LinuxPoolImageNetCoreInternal)
           os: linux
