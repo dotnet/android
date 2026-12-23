@@ -1101,6 +1101,25 @@ public class AdbRunnerTests
 	}
 
 	[TestMethod]
+	public void AdbPortSpec_Jdwp_UsesProcessId ()
+	{
+		var spec = new AdbPortSpec (AdbProtocol.Jdwp, 70000);
+
+		Assert.AreEqual ("jdwp:70000", spec.ToSocketSpec ());
+		Assert.AreEqual (spec, AdbPortSpec.TryParse ("jdwp:70000"));
+		Assert.IsNull (AdbPortSpec.TryParse ("jdwp:0"));
+	}
+
+	[TestMethod]
+	public void ParseForwardListOutput_JdwpRemote_IsParsed ()
+	{
+		var rules = AdbRunner.ParseForwardListOutput (new [] { "emulator-5554 tcp:8700 jdwp:12345" }, "emulator-5554");
+
+		Assert.AreEqual (1, rules.Count);
+		Assert.AreEqual (new AdbPortSpec (AdbProtocol.Jdwp, 12345), rules [0].Remote);
+	}
+
+	[TestMethod]
 	public async Task ReversePortAsync_EmptySerial_ThrowsArgumentException ()
 	{
 		var runner = new AdbRunner ("/fake/sdk/platform-tools/adb");
@@ -1574,12 +1593,14 @@ public class AdbRunnerTests
 	{
 		var adbPath = CreateFakeAdb ("""
 			if [[ "$1" == "-s" && "$2" == "emulator-5554" && "$3" == "shell" && "$4" == "pm" && "$5" == "list" && "$6" == "packages" ]]; then
+			    echo "partial output"
 			    echo "Package manager unavailable" >&2
 			    exit 42
 			fi
 			exit 1
 			""", """
 			if "%1"=="-s" if "%2"=="emulator-5554" if "%3"=="shell" if "%4"=="pm" if "%5"=="list" if "%6"=="packages" (
+			    echo partial output
 			    echo Package manager unavailable 1>&2
 			    exit /b 42
 			)
@@ -1588,11 +1609,16 @@ public class AdbRunnerTests
 
 		try {
 			var runner = new AdbRunner (adbPath);
-			var error = await Assert.ThrowsExactlyAsync<InvalidOperationException> (
+			var error = await Assert.ThrowsExactlyAsync<AdbCommandException> (
 				async () => await runner.ExecuteShellCommandAsync ("emulator-5554", "pm", new [] { "list", "packages" }));
 
-			Assert.Contains ("exit code 42", error?.Message);
-			Assert.Contains ("Package manager unavailable", error?.Message);
+			Assert.AreEqual ("adb -s emulator-5554 shell pm", error.Command);
+			Assert.AreEqual (42, error.ExitCode);
+			Assert.AreEqual ("partial output", error.StdOut.Trim ());
+			Assert.AreEqual ("Package manager unavailable", error.StdErr.Trim ());
+			Assert.AreEqual (
+				$"'adb -s emulator-5554 shell pm' failed with exit code 42. stderr:{Environment.NewLine}Package manager unavailable stdout:{Environment.NewLine}partial output",
+				error.Message);
 		} finally {
 			CleanupFakeAdb (adbPath);
 		}
@@ -1679,6 +1705,144 @@ public class AdbRunnerTests
 			Assert.IsTrue (File.Exists (markerPath), "Shell commands should run in the system temp directory.");
 		} finally {
 			File.Delete (markerPath);
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task RunShellAsync_NonZeroExit_ReturnsResultAndStreamsStdout ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			if [[ "$#" -eq 4 && "$1" == "-s" && "$2" == "emulator-5554" && "$3" == "shell" && "$4" == "echo hello world" ]]; then
+			    echo "first"
+			    echo "second"
+			    echo "oops" >&2
+			    exit 7
+			fi
+			exit 1
+			""", """
+			if "%~1"=="-s" if "%~2"=="emulator-5554" if "%~3"=="shell" if "%~4"=="echo hello world" if "%~5"=="" (
+			    echo first
+			    echo second
+			    echo oops>&2
+			    exit /b 7
+			)
+			exit /b 1
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+			var lines = new List<string> ();
+
+			var result = await runner.RunShellAsync ("emulator-5554", "echo hello world", lines.Add);
+
+			Assert.AreEqual (7, result.ExitCode);
+			Assert.AreEqual ($"first{Environment.NewLine}second{Environment.NewLine}", result.StdOut);
+			Assert.AreEqual ("oops", result.StdErr.Trim ());
+			Assert.AreSequenceEqual (new [] { "first", "second" }, lines);
+		} finally {
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task RunShellAsync_EmptyCommand_ThrowsArgumentException ()
+	{
+		var runner = new AdbRunner ("/fake/sdk/platform-tools/adb");
+		await Assert.ThrowsExactlyAsync<ArgumentException> (
+			async () => await runner.RunShellAsync ("emulator-5554", ""));
+	}
+
+	[TestMethod]
+	public async Task ReversePortAsync_NoRebind_AddsFlagAndReportsConflict ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "$@" >> "$0.args"
+			if [[ "$4" == "--no-rebind" ]]; then
+			    echo "adb: error: cannot rebind existing socket" >&2
+			    exit 1
+			fi
+			exit 0
+			""", """
+			echo %* >> "%~f0.args"
+			if "%~4"=="--no-rebind" (
+			    echo adb: error: cannot rebind existing socket 1>&2
+			    exit /b 1
+			)
+			exit /b 0
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+			var remote = new AdbPortSpec (AdbProtocol.Tcp, 5000);
+			var local = new AdbPortSpec (AdbProtocol.Tcp, 5001);
+
+			await runner.ReversePortAsync ("emulator-5554", remote, local);
+			var error = await Assert.ThrowsExactlyAsync<AdbCommandException> (
+				async () => await runner.ReversePortAsync ("emulator-5554", remote, local, noRebind: true));
+
+			Assert.AreEqual ("adb -s emulator-5554 reverse --no-rebind tcp:5000 tcp:5001", error.Command);
+			Assert.AreEqual (1, error.ExitCode);
+			Assert.Contains ("cannot rebind existing socket", error.StdErr);
+			Assert.AreSequenceEqual (
+				new [] { "-s emulator-5554 reverse tcp:5000 tcp:5001", "-s emulator-5554 reverse --no-rebind tcp:5000 tcp:5001" },
+				File.ReadAllLines (adbPath + ".args").Select (line => line.Trim ()).ToArray ());
+		} finally {
+			File.Delete (adbPath + ".args");
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task ReversePortAsync_Cancellation_KillsAdbAndThrowsOperationCanceled ()
+	{
+		// No .cmd variant: a batch file can only wait in a child process, which keeps adb's output pipes open after the kill.
+		var adbPath = CreateFakeAdb ("""
+			echo started > "$0.started"
+			exec sleep 60
+			""");
+		var started = adbPath + ".started";
+
+		try {
+			var runner = new AdbRunner (adbPath);
+			using var cts = new CancellationTokenSource ();
+			var reverse = runner.ReversePortAsync (
+				"emulator-5554", new AdbPortSpec (AdbProtocol.Tcp, 5000), new AdbPortSpec (AdbProtocol.Tcp, 5001), noRebind: true, cts.Token);
+
+			var wait = Stopwatch.StartNew ();
+			while (!File.Exists (started) && wait.Elapsed < TimeSpan.FromSeconds (30))
+				await Task.Delay (20);
+			Assert.IsTrue (File.Exists (started), "The fake adb should have started.");
+
+			var cancel = Stopwatch.StartNew ();
+			cts.Cancel ();
+			await Assert.ThrowsExactlyAsync<OperationCanceledException> (async () => await reverse);
+			Assert.IsTrue (cancel.Elapsed < TimeSpan.FromSeconds (30), "Cancelling should kill adb instead of waiting for it to exit.");
+		} finally {
+			File.Delete (started);
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task ForwardPortAsync_JdwpRemote_AllowsProcessIdAbove65535 ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "$@" > "$0.args"
+			exit 0
+			""", """
+			echo %* > "%~f0.args"
+			exit /b 0
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+
+			await runner.ForwardPortAsync ("emulator-5554", new AdbPortSpec (AdbProtocol.Tcp, 8700), new AdbPortSpec (AdbProtocol.Jdwp, 70000));
+
+			Assert.AreEqual ("-s emulator-5554 forward tcp:8700 jdwp:70000", File.ReadAllText (adbPath + ".args").Trim ());
+		} finally {
+			File.Delete (adbPath + ".args");
 			CleanupFakeAdb (adbPath);
 		}
 	}

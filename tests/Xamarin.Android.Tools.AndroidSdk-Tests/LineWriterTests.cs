@@ -1,0 +1,28 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Xamarin.Android.Tools.Tests;
+
+[TestClass]
+public class LineWriterTests
+{
+	[TestMethod]
+	public void ReportsLinesAcrossWritesAndCopiesTextUnchanged ()
+	{
+		var lines = new List<string> ();
+		using var copy = new StringWriter ();
+		var writer = new LineWriter (lines.Add, copy);
+
+		writer.Write ("one\r\ntw");
+		writer.Write ("o\n\nlast");
+		Assert.AreSequenceEqual (new [] { "one", "two", "" }, lines);
+
+		writer.Complete ();
+		Assert.AreSequenceEqual (new [] { "one", "two", "", "last" }, lines);
+		Assert.AreEqual ("one\r\ntwo\n\nlast", copy.ToString ());
+	}
+}
