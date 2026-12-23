@@ -1797,4 +1797,75 @@ public class AdbRunnerTests
 			CleanupFakeAdb (adbPath);
 		}
 	}
+
+	[TestMethod]
+	public async Task StartServerAsync_KillServerAsync_RunCommandsWithEnvironment ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "$@ $ADB_TEST_PORT" >> "$0.args"
+			exit 0
+			""", """
+			echo %* %ADB_TEST_PORT% >> "%~f0.args"
+			exit /b 0
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath, new Dictionary<string, string> { ["ADB_TEST_PORT"] = "5599" });
+
+			await runner.StartServerAsync ();
+			await runner.KillServerAsync ();
+
+			Assert.AreSequenceEqual (
+				new [] { "start-server 5599", "kill-server 5599" },
+				File.ReadAllLines (adbPath + ".args").Select (line => line.Trim ()).ToArray ());
+		} finally {
+			File.Delete (adbPath + ".args");
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task StartServerAsync_NonZeroExit_ThrowsAdbCommandException ()
+	{
+		var adbPath = CreateFakeAdb ("exit 3", "exit /b 3");
+
+		try {
+			var error = await Assert.ThrowsExactlyAsync<AdbCommandException> (async () => await new AdbRunner (adbPath).StartServerAsync ());
+
+			Assert.AreEqual ("adb start-server", error.Command);
+			Assert.AreEqual (3, error.ExitCode);
+		} finally {
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task StartServerAsync_Cancellation_KillsAdbAndThrowsOperationCanceled ()
+	{
+		// "pause" waits for a key without starting a child process that would outlive the kill.
+		var adbPath = CreateFakeAdb ("""
+			echo started > "$0.started"
+			exec sleep 60
+			""", """
+			echo started > "%~f0.started"
+			pause >nul
+			""");
+		var started = adbPath + ".started";
+
+		try {
+			using var cts = new CancellationTokenSource ();
+			var start = new AdbRunner (adbPath).StartServerAsync (cts.Token);
+
+			var wait = Stopwatch.StartNew ();
+			while (!File.Exists (started) && wait.Elapsed < TimeSpan.FromSeconds (30))
+				await Task.Delay (20);
+			Assert.IsTrue (File.Exists (started), "The fake adb should have started.");
+
+			cts.Cancel ();
+			await Assert.ThrowsExactlyAsync<OperationCanceledException> (async () => await start);
+		} finally {
+			File.Delete (started);
+			CleanupFakeAdb (adbPath);
+		}
+	}
 }

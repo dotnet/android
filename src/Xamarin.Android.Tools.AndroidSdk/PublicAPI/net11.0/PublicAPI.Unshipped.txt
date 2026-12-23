@@ -251,6 +251,8 @@ static Xamarin.Android.Tools.AdbShellResult.operator !=(Xamarin.Android.Tools.Ad
 static Xamarin.Android.Tools.AdbShellResult.operator ==(Xamarin.Android.Tools.AdbShellResult? left, Xamarin.Android.Tools.AdbShellResult? right) -> bool
 virtual Xamarin.Android.Tools.AdbRunner.ReversePortAsync(string! serial, Xamarin.Android.Tools.AdbPortSpec! remote, Xamarin.Android.Tools.AdbPortSpec! local, bool noRebind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 virtual Xamarin.Android.Tools.AdbRunner.RunShellAsync(string! serial, string! command, System.Action<string!>? onOutputLine = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Xamarin.Android.Tools.AdbShellResult!>!
+virtual Xamarin.Android.Tools.AdbRunner.KillServerAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+virtual Xamarin.Android.Tools.AdbRunner.StartServerAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 virtual Xamarin.Android.Tools.AdbShellResult.<Clone>$() -> Xamarin.Android.Tools.AdbShellResult!
 virtual Xamarin.Android.Tools.AdbShellResult.EqualityContract.get -> System.Type!
 virtual Xamarin.Android.Tools.AdbShellResult.Equals(Xamarin.Android.Tools.AdbShellResult? other) -> bool
