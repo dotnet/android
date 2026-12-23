@@ -306,8 +306,8 @@ namespace Xamarin.Android.Tools
 		public bool ValidateAndroidNdkLocation (string locator, [NotNullWhen (true)] string? loc)
 		{
 			loc = ResolvePath (loc);
-			bool result = !string.IsNullOrEmpty (loc) &&
-				ProcessUtils.FindExecutablesInDirectory (loc!, NdkStack, EnvironmentVariables).Any ();
+			bool result = loc is { Length: > 0 } &&
+				ProcessUtils.FindExecutablesInDirectory (loc, NdkStack, EnvironmentVariables).Any ();
 			Logger (TraceLevel.Verbose, $"{nameof (ValidateAndroidNdkLocation)}: for locator={locator}, path=`{loc}`, result={result}");
 			return result;
 		}
