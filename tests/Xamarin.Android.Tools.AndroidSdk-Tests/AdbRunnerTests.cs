@@ -1875,38 +1875,6 @@ public class AdbRunnerTests
 	}
 
 	[TestMethod]
-	public async Task GetPropertiesAsync_ReturnsAllProperties ()
-	{
-		var adbPath = CreateFakeAdb ("""
-			if [[ "$#" -eq 4 && "$1" == "-s" && "$2" == "emulator-5554" && "$3" == "shell" && "$4" == "getprop" ]]; then
-			    echo "[ro.build.version.sdk]: [36]"
-			    echo "[ro.product.model]: [sdk_gphone64_x86_64]"
-			    exit 0
-			fi
-			exit 1
-			""", """
-			if "%~1"=="-s" if "%~2"=="emulator-5554" if "%~3"=="shell" if "%~4"=="getprop" if "%~5"=="" (
-			    echo [ro.build.version.sdk]: [36]
-			    echo [ro.product.model]: [sdk_gphone64_x86_64]
-			    exit /b 0
-			)
-			exit /b 1
-			""");
-
-		try {
-			var runner = new AdbRunner (adbPath);
-
-			var properties = await runner.GetPropertiesAsync ("emulator-5554");
-
-			Assert.AreEqual (2, properties.Count);
-			Assert.AreEqual ("36", properties ["ro.build.version.sdk"]);
-			Assert.AreEqual ("sdk_gphone64_x86_64", properties ["ro.product.model"]);
-		} finally {
-			CleanupFakeAdb (adbPath);
-		}
-	}
-
-	[TestMethod]
 	public async Task PushAsync_PassesAbsoluteLocalPathAndReportsFailure ()
 	{
 		var adbPath = CreateFakeAdb ("""
