@@ -18,7 +18,10 @@ public sealed class AdbCommandException : InvalidOperationException
 	/// <summary>
 	/// Creates an exception describing a failed adb command.
 	/// </summary>
-	/// <param name="command">The adb command line, e.g. <c>adb -s emulator-5554 reverse tcp:5000 tcp:5000</c>.</param>
+	/// <param name="command">
+	/// The adb command as the message names it, e.g. <c>adb -s emulator-5554 reverse tcp:5000 tcp:5000</c>. Some commands
+	/// are named without all of their arguments.
+	/// </param>
 	/// <param name="exitCode">The non-zero exit code of the adb process.</param>
 	/// <param name="stdOut">The text adb wrote to standard output, if it was captured.</param>
 	/// <param name="stdErr">The text adb wrote to standard error, if it was captured.</param>
@@ -31,7 +34,7 @@ public sealed class AdbCommandException : InvalidOperationException
 		StdErr = stdErr;
 	}
 
-	/// <summary>The adb command line that failed.</summary>
+	/// <summary>The adb command that failed, as the message names it. It can leave out some arguments.</summary>
 	public string Command { get; }
 
 	/// <summary>The non-zero exit code of the adb process.</summary>
