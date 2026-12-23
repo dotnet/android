@@ -816,6 +816,8 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "shell", command);
 		var exitCode = await ProcessUtils.StartProcess (psi, lines, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
 		lines.Complete ();
+		// Complete () drops the last entry if cancellation was requested after adb exited.
+		cancellationToken.ThrowIfCancellationRequested ();
 		ThrowIfFailed (exitCode, $"adb -s {serial} shell {command}", stderr);
 	}
 
