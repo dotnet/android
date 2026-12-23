@@ -278,8 +278,7 @@ public sealed record MarshalMethodInfo
 	public IReadOnlyList<string>? ThrownNames { get; init; }
 
 	/// <summary>
-	/// For [Export] methods: super constructor arguments string.
-	/// Null for [Register] methods.
+	/// Super-constructor arguments for [Export] or synthesized constructors.
 	/// </summary>
 	public string? SuperArgumentsString { get; init; }
 
@@ -378,8 +377,7 @@ public sealed record JavaConstructorInfo
 	public required int ConstructorIndex { get; init; }
 
 	/// <summary>
-	/// For [Export] constructors: super constructor arguments string.
-	/// Null for [Register] constructors.
+	/// Super-constructor arguments for [Export] or synthesized constructors.
 	/// </summary>
 	public string? SuperArgumentsString { get; init; }
 

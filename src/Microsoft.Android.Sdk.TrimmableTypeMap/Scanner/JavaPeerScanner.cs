@@ -17,7 +17,7 @@ namespace Microsoft.Android.Sdk.TrimmableTypeMap;
 ///   Phase 1: Build per-assembly indices (fast, O(1) lookups)
 ///   Phase 2: Analyze types using cached indices
 /// </summary>
-public sealed class JavaPeerScanner : IDisposable
+public sealed partial class JavaPeerScanner : IDisposable
 {
 	enum HashedPackageNamingPolicy {
 		Crc64,
@@ -1720,6 +1720,8 @@ public sealed class JavaPeerScanner : IDisposable
 			}
 		}
 
+		var synthesizedSuperArgs = AnalyzeConstructorSuperArguments (typeDef, index, out var reachedSignatures, out bool hasUnresolvedBaseCall);
+
 		// Check each ctor on this type for additional constructors not yet covered
 		constructors: foreach (var methodHandle in typeDef.GetMethods ()) {
 			var methodDef = index.Reader.GetMethodDefinition (methodHandle);
@@ -1732,9 +1734,18 @@ public sealed class JavaPeerScanner : IDisposable
 				continue;
 			}
 
+			// A bound base constructor creates the Java object with the JCW constructor that has its
+			// signature. Change the super (...) arguments of a seed constructor only when no managed
+			// constructor reaches a bound base constructor with the signature of the seed.
+			bool hasSynthesized = synthesizedSuperArgs.TryGetValue (methodHandle, out var synthesized);
+			bool canRewriteSeed = hasSynthesized && !hasUnresolvedBaseCall && !reachedSignatures.Contains (synthesized.OwnJniSignature);
+
 			// Check if this ctor's params are already covered by a base registered ctor
 			foreach (var baseCtor in baseRegisteredCtors) {
 				if (HaveIdenticalParameterTypes (methodDef, index, baseCtor.Method, baseCtor.Index, baseCtor.DeclaringType)) {
+					if (canRewriteSeed && baseCtor.RegisterInfo.Signature == synthesized.OwnJniSignature) {
+						UpdateSeedConstructorSuperArguments (methods, synthesized.OwnJniSignature, synthesized.SuperArgumentsString);
+					}
 					continue constructors;
 				}
 			}
@@ -1742,23 +1753,32 @@ public sealed class JavaPeerScanner : IDisposable
 			// Fallback: if any base registered ctor is parameterless, accept this ctor
 			// and compute its JNI signature from the managed parameter types.
 			// The generated Java ctor calls super() (the parameterless base ctor),
+			// or the synthesized super (...) arguments of the C# base call,
 			// then delegates to nctor_N(...) which handles the args on the managed side.
-			if (hasParameterlessBaseCtor) {
-				var sig = methodDef.DecodeSignature (index.TypeRefSignatureProvider, index);
-				var jniSignature = BuildJniCtorSignature (sig);
-				if (jniSignature is not null && !alreadyRegisteredSignatures.Contains (jniSignature)) {
-					methods.Add (new MarshalMethodInfo {
-						JniName = ".ctor",
-						JniSignature = jniSignature,
-						Connector = "",
-						ManagedMethodName = ".ctor",
-						NativeCallbackName = "n_ctor",
-						IsConstructor = true,
-						SuperArgumentsString = "",
-					});
-					alreadyRegisteredSignatures.Add (jniSignature);
-				}
+			if (!hasSynthesized && !hasParameterlessBaseCtor) {
+				continue;
 			}
+			var sig = methodDef.DecodeSignature (index.TypeRefSignatureProvider, index);
+			var jniSignature = BuildJniCtorSignature (sig);
+			if (jniSignature is null) {
+				continue;
+			}
+			if (alreadyRegisteredSignatures.Contains (jniSignature)) {
+				if (canRewriteSeed) {
+					UpdateSeedConstructorSuperArguments (methods, jniSignature, synthesized.SuperArgumentsString);
+				}
+				continue;
+			}
+			methods.Add (new MarshalMethodInfo {
+				JniName = ".ctor",
+				JniSignature = jniSignature,
+				Connector = "",
+				ManagedMethodName = ".ctor",
+				NativeCallbackName = "n_ctor",
+				IsConstructor = true,
+				SuperArgumentsString = hasSynthesized ? synthesized.SuperArgumentsString : "",
+			});
+			alreadyRegisteredSignatures.Add (jniSignature);
 		}
 	}
 
@@ -3591,7 +3611,7 @@ public sealed class JavaPeerScanner : IDisposable
 			}
 		}
 
-		foreach (var constructor in marshalMethods.Where (m => m.IsConstructor && m.SuperArgumentsString is not null)) {
+		foreach (var constructor in marshalMethods.Where (m => m.IsConstructor && m.IsExport && m.SuperArgumentsString is not null)) {
 			if (!HasValidSuperArgumentReferences (constructor.SuperArgumentsString ?? "", JniSignatureHelper.ParseParameters (constructor.JniSignature).Count)) {
 				diagnostics.Add (new ConstructorDiagnosticInfo {
 					Kind = ConstructorDiagnosticKind.InvalidSuperArgumentsString,
