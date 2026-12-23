@@ -32,10 +32,11 @@ public class AdbRunner
 		@"^([^\s]+)\s+(device|offline|unauthorized|authorizing|no permissions|recovery|sideload|bootloader|connecting|host)\s*(.*)$",
 		RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-	// "<MM-dd HH:mm:ss.fff> <pid> <tid> <priority> <tag>: <message>". logcat pads the tag to 8 characters, and a tag can
-	// contain a colon (for example "Foo[1:2]"), so the tag ends at the first colon followed by a space or the end of the line.
+	// "<MM-dd HH:mm:ss.fff> <pid> <tid> <priority> <tag>: <message>". logcat pads the tag to at least 8 characters, and a
+	// tag can contain ": " (for example "A: B"), so the tag ends at the first colon after those 8 characters that is
+	// followed by a space or the end of the line.
 	static readonly Regex LogcatLineRegex = new Regex (
-		@"^(?<date>[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3})\s+(?<pid>[0-9]{1,9})\s+(?<tid>[0-9]{1,9}) (?<priority>[VDIWEF]) (?<tag>.*?)\s*:(?: (?<message>.*))?$",
+		@"^(?<date>[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3})\s+(?<pid>[0-9]{1,9})\s+(?<tid>[0-9]{1,9}) (?<priority>[VDIWEF]) (?<tag>.{8,}?):(?: (?<message>.*))?$",
 		RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
 	// The device clock can run ahead of the host's by the difference between their time zones, which is at most 26 hours.
@@ -769,7 +770,10 @@ public class AdbRunner
 	/// </param>
 	/// <param name="cancellationToken">Stops the stream by killing the adb process.</param>
 	/// <returns>A task that completes when logcat ends, and throws <see cref="OperationCanceledException"/> when cancelled.</returns>
-	/// <exception cref="AdbCommandException">logcat failed, for example because the device is offline or disconnected.</exception>
+	/// <exception cref="AdbCommandException">
+	/// logcat failed, for example because the device is offline or disconnected. Devices older than Android 7 do not report
+	/// the exit code of logcat, so an invalid filter spec gives no entries there instead.
+	/// </exception>
 	public virtual Task StreamLogcatAsync (string serial, AdbLogcatOptions? options, Action<AdbLogEntry> onEntry, CancellationToken cancellationToken = default)
 		=> RunLogcatAsync (serial, options, dump: false, onEntry, cancellationToken);
 
@@ -779,7 +783,10 @@ public class AdbRunner
 	/// <param name="serial">Device serial number.</param>
 	/// <param name="options">Optional filters and the number of most recent log entries to read, which are counted before the filters are applied.</param>
 	/// <param name="cancellationToken">Cancels the command by killing the adb process.</param>
-	/// <exception cref="AdbCommandException">logcat failed, for example because the device is offline.</exception>
+	/// <exception cref="AdbCommandException">
+	/// logcat failed, for example because the device is offline. Devices older than Android 7 do not report the exit code
+	/// of logcat, so an invalid filter spec gives no entries there instead.
+	/// </exception>
 	public virtual async Task<IReadOnlyList<AdbLogEntry>> GetLogcatAsync (string serial, AdbLogcatOptions? options = null, CancellationToken cancellationToken = default)
 	{
 		var entries = new List<AdbLogEntry> ();
@@ -843,7 +850,7 @@ public class AdbRunner
 			int.Parse (match.Groups ["pid"].Value, CultureInfo.InvariantCulture),
 			int.Parse (match.Groups ["tid"].Value, CultureInfo.InvariantCulture),
 			priority,
-			match.Groups ["tag"].Value,
+			match.Groups ["tag"].Value.TrimEnd (),
 			match.Groups ["message"].Value,
 			line);
 	}

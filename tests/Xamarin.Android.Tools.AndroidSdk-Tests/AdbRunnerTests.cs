@@ -1285,8 +1285,6 @@ public class AdbRunnerTests
 			async () => await runner.ListForwardPortsAsync (""));
 	}
 
-	// These tests use a fake 'adb' script to control process output.
-
 	[TestMethod]
 	public void ParseLogcatLine_ReadsThreadtimeEntries ()
 	{
@@ -1308,27 +1306,33 @@ public class AdbRunnerTests
 		Assert.AreEqual ("WifiClientModeImpl[49173:wlan0]", colonInTag.Tag);
 		Assert.AreEqual (" screen=on", colonInTag.Message);
 
+		var colonSpaceInTag = Parse ("12-23 15:09:17.428  5517  5517 I A: B    : hello");
+		Assert.AreEqual ("A: B", colonSpaceInTag.Tag);
+		Assert.AreEqual ("hello", colonSpaceInTag.Message);
+
 		Assert.AreEqual ("", Parse ("12-23 15:09:17.428  5517  5517 I Empty   : ").Message);
 		Assert.AreEqual ("", Parse ("12-23 15:09:17.428  5517  5517 I Empty   :").Message);
 
 		Assert.AreSequenceEqual (
 			new [] { AdbLogPriority.Verbose, AdbLogPriority.Debug, AdbLogPriority.Info, AdbLogPriority.Warning, AdbLogPriority.Error, AdbLogPriority.Fatal },
-			"VDIWEF".Select (priority => Parse ($"01-02 03:04:05.006  1  2 {priority} T: m").Priority).ToArray ());
+			"VDIWEF".Select (priority => Parse ($"01-02 03:04:05.006  1  2 {priority} T       : m").Priority).ToArray ());
 
 		Assert.IsNull (Parse ("--------- beginning of main"));
 		Assert.IsNull (Parse ("12-23 15:09:17.428  5517  5517 X MyTag   : unknown priority"));
 		Assert.IsNull (Parse (""));
 
-		var invalidDate = Parse ("99-99 99:99:99.999  1  2 I T: m");
+		var invalidDate = Parse ("99-99 99:99:99.999  1  2 I T       : m");
 		Assert.IsNotNull (invalidDate);
 		Assert.IsNull (invalidDate.Date);
 
 		// The log has no year: an entry from before New Year belongs to the last one, a device in a time zone ahead of the host
 		// can already be in the next one, and 02-29 only exists in a leap year.
-		Assert.AreEqual (new DateTime (2026, 12, 31, 23, 50, 0), AdbRunner.ParseLogcatLine ("12-31 23:50:00.000  1  2 I T: m", new DateTime (2027, 1, 1, 0, 30, 0)).Date);
-		Assert.AreEqual (new DateTime (2027, 1, 1, 0, 10, 0), AdbRunner.ParseLogcatLine ("01-01 00:10:00.000  1  2 I T: m", new DateTime (2026, 12, 31, 23, 0, 0)).Date);
-		Assert.AreEqual (new DateTime (2028, 2, 29, 23, 0, 0), AdbRunner.ParseLogcatLine ("02-29 23:00:00.000  1  2 I T: m", new DateTime (2028, 3, 1, 12, 0, 0)).Date);
+		Assert.AreEqual (new DateTime (2026, 12, 31, 23, 50, 0), AdbRunner.ParseLogcatLine ("12-31 23:50:00.000  1  2 I T       : m", new DateTime (2027, 1, 1, 0, 30, 0)).Date);
+		Assert.AreEqual (new DateTime (2027, 1, 1, 0, 10, 0), AdbRunner.ParseLogcatLine ("01-01 00:10:00.000  1  2 I T       : m", new DateTime (2026, 12, 31, 23, 0, 0)).Date);
+		Assert.AreEqual (new DateTime (2028, 2, 29, 23, 0, 0), AdbRunner.ParseLogcatLine ("02-29 23:00:00.000  1  2 I T       : m", new DateTime (2028, 3, 1, 12, 0, 0)).Date);
 	}
+
+	// These tests use a fake 'adb' script to control process output.
 
 	static string CreateFakeAdb (string scriptBody, string windowsScriptBody = null)
 	{
