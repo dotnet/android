@@ -34,7 +34,7 @@ public class AdbRunner
 	static readonly Regex ApiRegex = new Regex (@"\bApi\b", RegexOptions.Compiled);
 
 	// A getprop entry is "[name]: [value]". The value ends at the "]" that is followed by the next entry or the end
-	// of the output, so it can span several lines. Carriage returns are removed before matching.
+	// of the output, so it can span several lines. Line endings are turned into "\n" before matching.
 	static readonly Regex GetpropEntryRegex = new Regex (
 		@"^\[(?<name>[^\]\n]+)\]: \[(?<value>.*?)\](?=\n\[[^\]\n]+\]: \[|\s*\z)",
 		RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant);
@@ -540,7 +540,7 @@ public class AdbRunner
 	{
 		var properties = new Dictionary<string, string> ();
 		// adb on Windows ends lines with "\r\n", or "\r\r\n" for a device without shell protocol v2.
-		foreach (Match entry in GetpropEntryRegex.Matches (output.Replace ("\r", "")))
+		foreach (Match entry in GetpropEntryRegex.Matches (output.Replace ("\r\r\n", "\n").Replace ("\r\n", "\n")))
 			properties [entry.Groups ["name"].Value] = entry.Groups ["value"].Value;
 		return properties;
 	}

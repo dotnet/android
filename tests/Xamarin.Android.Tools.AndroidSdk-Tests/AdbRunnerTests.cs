@@ -712,9 +712,10 @@ public class AdbRunnerTests
 		Assert.AreEqual ("first line\nsecond line", properties ["persist.multi"]);
 		Assert.AreEqual ("sdk_gphone64_x86_64", properties ["ro.product.model"]);
 
-		var windows = AdbRunner.ParseGetpropOutput ("[a]: [1]\r\n[b]: [x\r\r\ny]\r\r\n");
+		var windows = AdbRunner.ParseGetpropOutput ("[a]: [1]\r\n[b]: [x\r\r\ny]\r\r\n[c]: [x\ry]\r\n");
 		Assert.AreEqual ("1", windows ["a"]);
 		Assert.AreEqual ("x\ny", windows ["b"]);
+		Assert.AreEqual ("x\ry", windows ["c"]);
 	}
 
 	// Consumer: MAUI DevTools (via ListReversePortsAsync), vscode-maui ServiceHub replacement
