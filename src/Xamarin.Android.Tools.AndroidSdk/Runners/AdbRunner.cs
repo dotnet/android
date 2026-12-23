@@ -411,6 +411,8 @@ public class AdbRunner
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "shell", command);
 		var exitCode = await ProcessUtils.StartProcess (psi, lines ?? (TextWriter) stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
 		lines?.Complete ();
+		// Complete () drops the last line if cancellation was requested after adb exited.
+		cancellationToken.ThrowIfCancellationRequested ();
 		return new AdbShellResult (exitCode, stdout.ToString (), stderr.ToString ());
 	}
 
@@ -657,7 +659,7 @@ public class AdbRunner
 	}
 
 	/// <summary>
-	/// Removes all forward port forwarding rules for the specified device.
+	/// Removes all forward port forwarding rules for the specified device, including JDWP rules.
 	/// </summary>
 	/// <remarks>
 	/// The underlying <c>adb forward --remove-all</c> command (and its wire-protocol
@@ -685,6 +687,7 @@ public class AdbRunner
 	/// 'adb forward --list'.
 	/// The underlying command always lists rules across all devices, so the
 	/// result is filtered to entries matching <paramref name="serial"/>.
+	/// The result includes JDWP rules, whose <see cref="AdbPortRule.Remote"/> port is a process ID.
 	/// </summary>
 	public virtual async Task<IReadOnlyList<AdbPortRule>> ListForwardPortsAsync (string serial, CancellationToken cancellationToken = default)
 	{
