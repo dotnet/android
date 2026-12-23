@@ -13,7 +13,7 @@
   },
   "msbuild-sdks": {
     "Microsoft.Build.NoTargets": "3.7.134",
-    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26610.110",
-    "Microsoft.DotNet.Helix.Sdk": "12.0.0-beta.26610.110"
+    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26618.118",
+    "Microsoft.DotNet.Helix.Sdk": "12.0.0-beta.26618.118"
   }
 }
