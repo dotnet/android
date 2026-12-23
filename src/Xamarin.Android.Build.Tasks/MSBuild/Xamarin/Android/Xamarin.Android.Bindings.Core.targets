@@ -75,9 +75,21 @@ It is shared between "legacy" binding projects and .NET 5 projects.
     </PropertyGroup>
   </Target>
 
+  <Target Name="GenerateBindingsInputs">
+    <PropertyGroup>
+      <_GeneratorLangVersionFile>$(IntermediateOutputPath)generator-langversion.txt</_GeneratorLangVersionFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" Condition=" !Exists('$(IntermediateOutputPath)') " />
+    <WriteLinesToFile File="$(_GeneratorLangVersionFile)" Lines="$(LangVersion)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_GeneratorLangVersionFile)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="GenerateBindings"
       Condition=" '$(_AndroidGenerateManagedBindings)' == 'true' "
-      Inputs="$(ApiOutputFile);@(TransformFile);@(ReferencePath);@(ReferenceDependencyPaths);@(_AndroidMSBuildAllProjects)"
+      DependsOnTargets="GenerateBindingsInputs"
+      Inputs="$(ApiOutputFile);$(_GeneratorLangVersionFile);@(TransformFile);@(ReferencePath);@(ReferenceDependencyPaths);@(_AndroidMSBuildAllProjects)"
       Outputs="$(_GeneratorStampFile)">
 
     <PropertyGroup>
@@ -168,6 +180,9 @@ It is shared between "legacy" binding projects and .NET 5 projects.
   </Target>
 
   <Target Name="CleanBindingsOutput">
+    <PropertyGroup>
+      <_GeneratorLangVersionFile>$(IntermediateOutputPath)generator-langversion.txt</_GeneratorLangVersionFile>
+    </PropertyGroup>
     <Delete Files="$(ApiOutputFile)" />
     <Delete Files="$(ApiOutputFile).adjusted" />
     <Delete Files="$(ApiOutputFile).class-parse" />
@@ -175,6 +190,7 @@ It is shared between "legacy" binding projects and .NET 5 projects.
     <Delete Files="$(ApiOutputFile).adjusted.fixed" />
     <Delete Files="$(_GeneratorUcoCallbacksTrueStamp);$(_GeneratorUcoCallbacksFalseStamp)" />
     <Delete Files="$(_AndroidIntermediateDesignTimeStampDirectory)generator-uco-callbacks-true.stamp;$(_AndroidIntermediateDesignTimeStampDirectory)generator-uco-callbacks-false.stamp" />
+    <Delete Files="$(_GeneratorLangVersionFile)" />
     <Delete Files="@(IntermediateAssembly->'$(OutputPath)%(filename).xml')" />
     <Delete Files="@(IntermediateAssembly->'$(IntermediateOutputPath)%(filename).xml')" />
     <Delete Files="$(_AndroidIntermediateBindingClassesZip)" />
