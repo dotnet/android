@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Xamarin.Android.Tools.Tests;
@@ -24,5 +25,21 @@ public class LineWriterTests
 		writer.Complete ();
 		Assert.AreSequenceEqual (new [] { "one", "two", "", "last" }, lines);
 		Assert.AreEqual ("one\r\r\ntwo\r\n\nlast", copy.ToString ());
+	}
+
+	[TestMethod]
+	public void DropsLinesAfterCancellation ()
+	{
+		var lines = new List<string> ();
+		using var cts = new CancellationTokenSource ();
+		var writer = new LineWriter (line => {
+			lines.Add (line);
+			cts.Cancel ();
+		}, cancellationToken: cts.Token);
+
+		writer.Write ("one\ntwo\nthree");
+		writer.Complete ();
+
+		Assert.AreSequenceEqual (new [] { "one" }, lines);
 	}
 }

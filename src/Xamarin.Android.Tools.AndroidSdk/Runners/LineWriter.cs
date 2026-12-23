@@ -4,23 +4,27 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace Xamarin.Android.Tools;
 
 /// <summary>
 /// Splits the text written to it into lines and reports each completed line to a callback,
-/// optionally copying the text unchanged to another writer. Used to stream process output.
+/// optionally copying the text unchanged to another writer. Lines completed after cancellation
+/// is requested are not reported. Used to stream process output.
 /// </summary>
 internal sealed class LineWriter : TextWriter
 {
 	readonly Action<string> onLine;
 	readonly TextWriter? copy;
+	readonly CancellationToken cancellationToken;
 	readonly StringBuilder line = new StringBuilder ();
 
-	public LineWriter (Action<string> onLine, TextWriter? copy = null)
+	public LineWriter (Action<string> onLine, TextWriter? copy = null, CancellationToken cancellationToken = default)
 	{
 		this.onLine = onLine;
 		this.copy = copy;
+		this.cancellationToken = cancellationToken;
 	}
 
 	public override Encoding Encoding => Encoding.UTF8;
@@ -53,6 +57,7 @@ internal sealed class LineWriter : TextWriter
 			line.Length--;
 		var text = line.ToString ();
 		line.Clear ();
-		onLine (text);
+		if (!cancellationToken.IsCancellationRequested)
+			onLine (text);
 	}
 }

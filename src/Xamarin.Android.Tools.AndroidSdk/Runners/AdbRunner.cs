@@ -78,8 +78,8 @@ public class AdbRunner
 	ProcessStartInfo CreateAdbProcessStartInfo (params string[] args)
 	{
 		var psi = ProcessUtils.CreateProcessStartInfo (adbPath, args);
-		// Devices send UTF-8, but .NET Framework decodes redirected output with the console code page unless told otherwise,
-		// and it only accepts an encoding for a redirected stream.
+		// Devices send UTF-8, but on Windows redirected output is decoded with the console code page unless told otherwise,
+		// and Process only accepts an encoding for a redirected stream.
 		psi.RedirectStandardOutput = true;
 		psi.RedirectStandardError = true;
 		psi.StandardOutputEncoding = Encoding.UTF8;
@@ -384,12 +384,13 @@ public class AdbRunner
 	/// <param name="onOutputLine">
 	/// Optional callback invoked with each line the command writes to standard output, without its line ending, as it arrives.
 	/// It can run on any thread, one line at a time, and never after the returned task completes.
-	/// Standard error is only reported in the result.
+	/// Lines that arrive after cancellation is requested are dropped. Standard error is only reported in the result.
 	/// </param>
 	/// <param name="cancellationToken">Cancels the command by killing the adb process.</param>
 	/// <returns>
-	/// The exit code and the complete standard output and error text as adb printed them; on Windows, adb ends each
-	/// line with <c>\r\n</c>. When adb cannot reach the device
+	/// The exit code and the complete standard output and error text, exactly as adb printed them. Line endings depend on
+	/// the host and the device: <c>\n</c>, <c>\r\n</c>, or <c>\r\r\n</c> on Windows for a device older than Android 7. Split on
+	/// <c>\n</c> and trim a trailing <c>\r</c>, or use <paramref name="onOutputLine"/>. When adb cannot reach the device
 	/// (offline, unauthorized, not found), the result has exit code 1 and the reason in
 	/// <see cref="AdbShellResult.StdErr"/> rather than an exception.
 	/// </returns>
@@ -406,7 +407,7 @@ public class AdbRunner
 
 		using var stdout = new StringWriter ();
 		using var stderr = new StringWriter ();
-		var lines = onOutputLine is null ? null : new LineWriter (onOutputLine, stdout);
+		var lines = onOutputLine is null ? null : new LineWriter (onOutputLine, stdout, cancellationToken);
 		var psi = CreateAdbProcessStartInfo ("-s", serial, "shell", command);
 		var exitCode = await ProcessUtils.StartProcess (psi, lines ?? (TextWriter) stdout, stderr, cancellationToken, environmentVariables).ConfigureAwait (false);
 		lines?.Complete ();
