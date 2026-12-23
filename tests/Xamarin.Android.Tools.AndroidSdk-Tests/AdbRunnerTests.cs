@@ -26,7 +26,7 @@ namespace Xamarin.Android.Tools.Tests;
 ///   - WaitForDeviceAsync: used by MAUI DevTools Adb provider
 ///   - WaitForPackageManagerAsync: used by dotnet/android FastDeploy install recovery
 ///   - StopEmulatorAsync: used by MAUI DevTools Adb provider
-///   - GetEmulatorAvdNameAsync: internal, used by ListDevicesAsync only
+///   - GetEmulatorAvdNameAsync: used by ListDevicesAsync; public for callers that already know the serial
 /// </summary>
 [TestClass]
 public class AdbRunnerTests
@@ -688,6 +688,33 @@ public class AdbRunnerTests
 		// adb shell pm path android returns "package:/system/framework/framework-res.apk\n"
 		var output = "package:/system/framework/framework-res.apk\n";
 		Assert.AreEqual ("package:/system/framework/framework-res.apk", AdbRunner.FirstNonEmptyLine (output));
+	}
+
+	[TestMethod]
+	public void ParseGetpropOutput_ReadsEmptyBracketedAndMultiLineValues ()
+	{
+		var output = """
+			[ro.build.version.sdk]: [36]
+			[ro.empty]: []
+			[ro.bracket]: [a]b]
+			[persist.multi]: [first line
+			second line]
+			[ro.product.model]: [sdk_gphone64_x86_64]
+
+			""";
+
+		var properties = AdbRunner.ParseGetpropOutput (output.Replace ("\r\n", "\n"));
+
+		Assert.AreEqual (5, properties.Count);
+		Assert.AreEqual ("36", properties ["ro.build.version.sdk"]);
+		Assert.AreEqual ("", properties ["ro.empty"]);
+		Assert.AreEqual ("a]b", properties ["ro.bracket"]);
+		Assert.AreEqual ("first line\nsecond line", properties ["persist.multi"]);
+		Assert.AreEqual ("sdk_gphone64_x86_64", properties ["ro.product.model"]);
+
+		var windows = AdbRunner.ParseGetpropOutput ("[a]: [1]\r\n[b]: [x\r\r\ny]\r\r\n");
+		Assert.AreEqual ("1", windows ["a"]);
+		Assert.AreEqual ("x\ny", windows ["b"]);
 	}
 
 	// Consumer: MAUI DevTools (via ListReversePortsAsync), vscode-maui ServiceHub replacement
@@ -1841,6 +1868,75 @@ public class AdbRunnerTests
 			await runner.ForwardPortAsync ("emulator-5554", new AdbPortSpec (AdbProtocol.Tcp, 8700), new AdbPortSpec (AdbProtocol.Jdwp, 70000));
 
 			Assert.AreEqual ("-s emulator-5554 forward tcp:8700 jdwp:70000", File.ReadAllText (adbPath + ".args").Trim ());
+		} finally {
+			File.Delete (adbPath + ".args");
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task GetPropertiesAsync_ReturnsAllProperties ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			if [[ "$#" -eq 4 && "$1" == "-s" && "$2" == "emulator-5554" && "$3" == "shell" && "$4" == "getprop" ]]; then
+			    echo "[ro.build.version.sdk]: [36]"
+			    echo "[ro.product.model]: [sdk_gphone64_x86_64]"
+			    exit 0
+			fi
+			exit 1
+			""", """
+			if "%~1"=="-s" if "%~2"=="emulator-5554" if "%~3"=="shell" if "%~4"=="getprop" if "%~5"=="" (
+			    echo [ro.build.version.sdk]: [36]
+			    echo [ro.product.model]: [sdk_gphone64_x86_64]
+			    exit /b 0
+			)
+			exit /b 1
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+
+			var properties = await runner.GetPropertiesAsync ("emulator-5554");
+
+			Assert.AreEqual (2, properties.Count);
+			Assert.AreEqual ("36", properties ["ro.build.version.sdk"]);
+			Assert.AreEqual ("sdk_gphone64_x86_64", properties ["ro.product.model"]);
+		} finally {
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task PushAsync_PassesAbsoluteLocalPathAndReportsFailure ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "$@" >> "$0.args"
+			if [[ "$5" == "/denied" ]]; then
+			    echo "adb: error: failed to copy: remote couldn't create file: Permission denied" >&2
+			    exit 1
+			fi
+			exit 0
+			""", """
+			echo %* >> "%~f0.args"
+			if "%~5"=="/denied" (
+			    echo adb: error: failed to copy: remote couldn't create file: Permission denied 1>&2
+			    exit /b 1
+			)
+			exit /b 0
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+
+			await runner.PushAsync ("emulator-5554", "payload.txt", "/data/local/tmp/payload.txt");
+			var error = await Assert.ThrowsExactlyAsync<AdbCommandException> (
+				async () => await runner.PushAsync ("emulator-5554", "payload.txt", "/denied"));
+
+			var local = Path.GetFullPath ("payload.txt");
+			Assert.Contains ("Permission denied", error.StdErr);
+			Assert.AreSequenceEqual (
+				new [] { $"-s emulator-5554 push {local} /data/local/tmp/payload.txt", $"-s emulator-5554 push {local} /denied" },
+				File.ReadAllLines (adbPath + ".args").Select (line => line.Replace ("\"", "").Trim ()).ToArray ());
 		} finally {
 			File.Delete (adbPath + ".args");
 			CleanupFakeAdb (adbPath);
