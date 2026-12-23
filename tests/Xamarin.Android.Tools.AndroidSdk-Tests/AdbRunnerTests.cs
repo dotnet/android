@@ -1285,6 +1285,53 @@ public class AdbRunnerTests
 			async () => await runner.ListForwardPortsAsync (""));
 	}
 
+	[TestMethod]
+	public void ParseLogcatLine_ReadsThreadtimeEntries ()
+	{
+		var now = new DateTime (2026, 12, 23, 16, 0, 0);
+		AdbLogEntry Parse (string line) => AdbRunner.ParseLogcatLine (line, now);
+
+		var entry = Parse ("12-23 15:09:17.428  5517  5518 W MyTag   : hello: world");
+
+		Assert.IsNotNull (entry);
+		Assert.AreEqual (new DateTime (2026, 12, 23, 15, 9, 17, 428), entry.Date);
+		Assert.AreEqual (5517, entry.Pid);
+		Assert.AreEqual (5518, entry.Tid);
+		Assert.AreEqual (AdbLogPriority.Warning, entry.Priority);
+		Assert.AreEqual ("MyTag", entry.Tag);
+		Assert.AreEqual ("hello: world", entry.Message);
+		Assert.AreEqual ("12-23 15:09:17.428  5517  5518 W MyTag   : hello: world", entry.Raw);
+
+		var colonInTag = Parse ("12-23 15:09:16.293   712   855 D WifiClientModeImpl[49173:wlan0]:  screen=on");
+		Assert.AreEqual ("WifiClientModeImpl[49173:wlan0]", colonInTag.Tag);
+		Assert.AreEqual (" screen=on", colonInTag.Message);
+
+		var colonSpaceInTag = Parse ("12-23 15:09:17.428  5517  5517 I A: B    : hello");
+		Assert.AreEqual ("A: B", colonSpaceInTag.Tag);
+		Assert.AreEqual ("hello", colonSpaceInTag.Message);
+
+		Assert.AreEqual ("", Parse ("12-23 15:09:17.428  5517  5517 I Empty   : ").Message);
+		Assert.AreEqual ("", Parse ("12-23 15:09:17.428  5517  5517 I Empty   :").Message);
+
+		Assert.AreSequenceEqual (
+			new [] { AdbLogPriority.Verbose, AdbLogPriority.Debug, AdbLogPriority.Info, AdbLogPriority.Warning, AdbLogPriority.Error, AdbLogPriority.Fatal },
+			"VDIWEF".Select (priority => Parse ($"01-02 03:04:05.006  1  2 {priority} T       : m").Priority).ToArray ());
+
+		Assert.IsNull (Parse ("--------- beginning of main"));
+		Assert.IsNull (Parse ("12-23 15:09:17.428  5517  5517 X MyTag   : unknown priority"));
+		Assert.IsNull (Parse (""));
+
+		var invalidDate = Parse ("99-99 99:99:99.999  1  2 I T       : m");
+		Assert.IsNotNull (invalidDate);
+		Assert.IsNull (invalidDate.Date);
+
+		// The log has no year: an entry from before New Year belongs to the last one, a device in a time zone ahead of the host
+		// can already be in the next one, and 02-29 only exists in a leap year.
+		Assert.AreEqual (new DateTime (2026, 12, 31, 23, 50, 0), AdbRunner.ParseLogcatLine ("12-31 23:50:00.000  1  2 I T       : m", new DateTime (2027, 1, 1, 0, 30, 0)).Date);
+		Assert.AreEqual (new DateTime (2027, 1, 1, 0, 10, 0), AdbRunner.ParseLogcatLine ("01-01 00:10:00.000  1  2 I T       : m", new DateTime (2026, 12, 31, 23, 0, 0)).Date);
+		Assert.AreEqual (new DateTime (2028, 2, 29, 23, 0, 0), AdbRunner.ParseLogcatLine ("02-29 23:00:00.000  1  2 I T       : m", new DateTime (2028, 3, 1, 12, 0, 0)).Date);
+	}
+
 	// These tests use a fake 'adb' script to control process output.
 
 	static string CreateFakeAdb (string scriptBody, string windowsScriptBody = null)
@@ -1308,6 +1355,69 @@ public class AdbRunnerTests
 		if (dir is { Length: > 0 }) {
 			File.Delete (adbPath);
 			Directory.Delete (dir);
+		}
+	}
+
+	[TestMethod]
+	public async Task LogcatAsync_PassesOptionsAndReportsEntries ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "$@" >> "$0.args"
+			echo "--------- beginning of main"
+			echo "12-23 15:09:17.428  5517  5517 I MyTag   : first"
+			echo "not a log entry"
+			echo "12-23 15:09:18.000  5517  5517 E MyTag   : second"
+			""", """
+			echo %* >> "%~f0.args"
+			echo --------- beginning of main
+			echo 12-23 15:09:17.428  5517  5517 I MyTag   : first
+			echo not a log entry
+			echo 12-23 15:09:18.000  5517  5517 E MyTag   : second
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+			var streamed = new List<AdbLogEntry> ();
+
+			await runner.StreamLogcatAsync ("emulator-5554", new AdbLogcatOptions { TailLines = 5, FilterSpecs = ["MyTag:I", "*:S"] }, streamed.Add);
+			var dumped = await runner.GetLogcatAsync ("emulator-5554");
+
+			Assert.AreSequenceEqual (new [] { "first", "second" }, streamed.Select (entry => entry.Message).ToArray ());
+			Assert.AreSequenceEqual (streamed.ToArray (), dumped.ToArray ());
+			Assert.AreSequenceEqual (
+				new [] { "-s emulator-5554 shell logcat -v threadtime -T 5 -- 'MyTag:I' '*:S'", "-s emulator-5554 shell logcat -v threadtime -d" },
+				File.ReadAllLines (adbPath + ".args").Select (line => line.Replace ("\"", "").Trim ()).ToArray ());
+		} finally {
+			File.Delete (adbPath + ".args");
+			CleanupFakeAdb (adbPath);
+		}
+	}
+
+	[TestMethod]
+	public async Task StreamLogcatAsync_CallbackFailureStopsTheStream ()
+	{
+		var adbPath = CreateFakeAdb ("""
+			echo "12-23 15:09:17.428  5517  5517 I MyTag   : first"
+			echo "12-23 15:09:18.000  5517  5517 I MyTag   : second"
+			""", """
+			echo 12-23 15:09:17.428  5517  5517 I MyTag   : first
+			echo 12-23 15:09:18.000  5517  5517 I MyTag   : second
+			""");
+
+		try {
+			var runner = new AdbRunner (adbPath);
+			var entries = 0;
+
+			var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException> (
+				async () => await runner.StreamLogcatAsync ("emulator-5554", null, entry => {
+					entries++;
+					throw new InvalidOperationException ("stop");
+				}));
+
+			Assert.AreEqual ("stop", failure.Message);
+			Assert.AreEqual (1, entries);
+		} finally {
+			CleanupFakeAdb (adbPath);
 		}
 	}
 

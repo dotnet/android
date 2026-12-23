@@ -260,6 +260,58 @@ Xamarin.Android.Tools.AdbDeviceTracker.AdbDeviceTracker(int port = 5037, System.
 Xamarin.Android.Tools.AdbDeviceTracker.CurrentDevices.get -> System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AdbDeviceInfo!>!
 Xamarin.Android.Tools.AdbDeviceTracker.Dispose() -> void
 Xamarin.Android.Tools.AdbDeviceTracker.StartAsync(System.Action<System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AdbDeviceInfo!>!>! onDevicesChanged, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Xamarin.Android.Tools.AdbLogcatOptions
+Xamarin.Android.Tools.AdbLogcatOptions.AdbLogcatOptions() -> void
+Xamarin.Android.Tools.AdbLogcatOptions.AdbLogcatOptions(Xamarin.Android.Tools.AdbLogcatOptions! original) -> void
+Xamarin.Android.Tools.AdbLogcatOptions.FilterSpecs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Xamarin.Android.Tools.AdbLogcatOptions.FilterSpecs.init -> void
+Xamarin.Android.Tools.AdbLogcatOptions.TailLines.get -> int?
+Xamarin.Android.Tools.AdbLogcatOptions.TailLines.init -> void
+Xamarin.Android.Tools.AdbLogEntry
+Xamarin.Android.Tools.AdbLogEntry.AdbLogEntry(System.DateTime? Date, int Pid, int Tid, Xamarin.Android.Tools.AdbLogPriority Priority, string! Tag, string! Message, string! Raw) -> void
+Xamarin.Android.Tools.AdbLogEntry.AdbLogEntry(Xamarin.Android.Tools.AdbLogEntry! original) -> void
+Xamarin.Android.Tools.AdbLogEntry.Date.get -> System.DateTime?
+Xamarin.Android.Tools.AdbLogEntry.Date.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Deconstruct(out System.DateTime? Date, out int Pid, out int Tid, out Xamarin.Android.Tools.AdbLogPriority Priority, out string! Tag, out string! Message, out string! Raw) -> void
+Xamarin.Android.Tools.AdbLogEntry.Message.get -> string!
+Xamarin.Android.Tools.AdbLogEntry.Message.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Pid.get -> int
+Xamarin.Android.Tools.AdbLogEntry.Pid.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Priority.get -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogEntry.Priority.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Raw.get -> string!
+Xamarin.Android.Tools.AdbLogEntry.Raw.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Tag.get -> string!
+Xamarin.Android.Tools.AdbLogEntry.Tag.init -> void
+Xamarin.Android.Tools.AdbLogEntry.Tid.get -> int
+Xamarin.Android.Tools.AdbLogEntry.Tid.init -> void
+Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Debug = 1 -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Error = 4 -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Fatal = 5 -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Info = 2 -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Verbose = 0 -> Xamarin.Android.Tools.AdbLogPriority
+Xamarin.Android.Tools.AdbLogPriority.Warning = 3 -> Xamarin.Android.Tools.AdbLogPriority
+override Xamarin.Android.Tools.AdbLogcatOptions.Equals(object? obj) -> bool
+override Xamarin.Android.Tools.AdbLogcatOptions.GetHashCode() -> int
+override Xamarin.Android.Tools.AdbLogcatOptions.ToString() -> string!
+override Xamarin.Android.Tools.AdbLogEntry.Equals(object? obj) -> bool
+override Xamarin.Android.Tools.AdbLogEntry.GetHashCode() -> int
+override Xamarin.Android.Tools.AdbLogEntry.ToString() -> string!
+static Xamarin.Android.Tools.AdbLogcatOptions.operator !=(Xamarin.Android.Tools.AdbLogcatOptions? left, Xamarin.Android.Tools.AdbLogcatOptions? right) -> bool
+static Xamarin.Android.Tools.AdbLogcatOptions.operator ==(Xamarin.Android.Tools.AdbLogcatOptions? left, Xamarin.Android.Tools.AdbLogcatOptions? right) -> bool
+static Xamarin.Android.Tools.AdbLogEntry.operator !=(Xamarin.Android.Tools.AdbLogEntry? left, Xamarin.Android.Tools.AdbLogEntry? right) -> bool
+static Xamarin.Android.Tools.AdbLogEntry.operator ==(Xamarin.Android.Tools.AdbLogEntry? left, Xamarin.Android.Tools.AdbLogEntry? right) -> bool
+virtual Xamarin.Android.Tools.AdbLogcatOptions.<Clone>$() -> Xamarin.Android.Tools.AdbLogcatOptions!
+virtual Xamarin.Android.Tools.AdbLogcatOptions.EqualityContract.get -> System.Type!
+virtual Xamarin.Android.Tools.AdbLogcatOptions.Equals(Xamarin.Android.Tools.AdbLogcatOptions? other) -> bool
+virtual Xamarin.Android.Tools.AdbLogcatOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Xamarin.Android.Tools.AdbLogEntry.<Clone>$() -> Xamarin.Android.Tools.AdbLogEntry!
+virtual Xamarin.Android.Tools.AdbLogEntry.EqualityContract.get -> System.Type!
+virtual Xamarin.Android.Tools.AdbLogEntry.Equals(Xamarin.Android.Tools.AdbLogEntry? other) -> bool
+virtual Xamarin.Android.Tools.AdbLogEntry.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Xamarin.Android.Tools.AdbRunner.GetLogcatAsync(string! serial, Xamarin.Android.Tools.AdbLogcatOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AdbLogEntry!>!>!
+virtual Xamarin.Android.Tools.AdbRunner.StreamLogcatAsync(string! serial, Xamarin.Android.Tools.AdbLogcatOptions? options, System.Action<Xamarin.Android.Tools.AdbLogEntry!>! onEntry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Xamarin.Android.Tools.AvdManagerRunner.ListDeviceProfilesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AvdDeviceProfile!>!>!
 Xamarin.Android.Tools.AvdDeviceProfile
 Xamarin.Android.Tools.AvdDeviceProfile.AvdDeviceProfile(string! Id) -> void

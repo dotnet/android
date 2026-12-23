@@ -375,6 +375,6 @@ public class EmulatorRunner
 
 	/// Quotes a string for safe use in a POSIX shell command.
 	/// Wraps in single quotes and escapes embedded single quotes.
-	static string ShellQuote (string arg) => "'" + arg.Replace ("'", "'\\''") + "'";
+	internal static string ShellQuote (string arg) => "'" + arg.Replace ("'", "'\\''") + "'";
 }
 
