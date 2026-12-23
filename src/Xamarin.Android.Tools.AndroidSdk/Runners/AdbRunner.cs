@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,6 +78,12 @@ public class AdbRunner
 	ProcessStartInfo CreateAdbProcessStartInfo (params string[] args)
 	{
 		var psi = ProcessUtils.CreateProcessStartInfo (adbPath, args);
+		// Devices send UTF-8, but .NET Framework decodes redirected output with the console code page unless told otherwise,
+		// and it only accepts an encoding for a redirected stream.
+		psi.RedirectStandardOutput = true;
+		psi.RedirectStandardError = true;
+		psi.StandardOutputEncoding = Encoding.UTF8;
+		psi.StandardErrorEncoding = Encoding.UTF8;
 		if (processEnvironment != null) {
 			psi.WorkingDirectory = workingDirectory;
 			psi.EnvironmentVariables.Clear ();
@@ -376,13 +382,14 @@ public class AdbRunner
 	/// parses it: quotes, pipes and <c>;</c> are active. Quote any untrusted input.
 	/// </param>
 	/// <param name="onOutputLine">
-	/// Optional callback invoked with each line the command writes to standard output, as it arrives.
+	/// Optional callback invoked with each line the command writes to standard output, without its line ending, as it arrives.
 	/// It can run on any thread, one line at a time, and never after the returned task completes.
 	/// Standard error is only reported in the result.
 	/// </param>
 	/// <param name="cancellationToken">Cancels the command by killing the adb process.</param>
 	/// <returns>
-	/// The exit code and the complete standard output and error text. When adb cannot reach the device
+	/// The exit code and the complete standard output and error text as adb printed them; on Windows, adb ends each
+	/// line with <c>\r\n</c>. When adb cannot reach the device
 	/// (offline, unauthorized, not found), the result has exit code 1 and the reason in
 	/// <see cref="AdbShellResult.StdErr"/> rather than an exception.
 	/// </returns>

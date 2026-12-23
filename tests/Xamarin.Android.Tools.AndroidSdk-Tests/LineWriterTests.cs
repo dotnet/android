@@ -17,12 +17,12 @@ public class LineWriterTests
 		using var copy = new StringWriter ();
 		var writer = new LineWriter (lines.Add, copy);
 
-		writer.Write ("one\r\ntw");
-		writer.Write ("o\n\nlast");
+		writer.Write ("one\r\r\ntw");
+		writer.Write ("o\r\n\nlast");
 		Assert.AreSequenceEqual (new [] { "one", "two", "" }, lines);
 
 		writer.Complete ();
 		Assert.AreSequenceEqual (new [] { "one", "two", "", "last" }, lines);
-		Assert.AreEqual ("one\r\ntwo\n\nlast", copy.ToString ());
+		Assert.AreEqual ("one\r\r\ntwo\r\n\nlast", copy.ToString ());
 	}
 }

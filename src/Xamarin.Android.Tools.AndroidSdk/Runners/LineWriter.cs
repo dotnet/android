@@ -47,7 +47,9 @@ internal sealed class LineWriter : TextWriter
 
 	void EmitLine ()
 	{
-		if (line.Length > 0 && line [line.Length - 1] == '\r')
+		// adb on Windows turns each "\n" into "\r\n", so a device that already ends lines with "\r\n" (one without shell
+		// protocol v2) arrives as "\r\r\n".
+		while (line.Length > 0 && line [line.Length - 1] == '\r')
 			line.Length--;
 		var text = line.ToString ();
 		line.Clear ();
