@@ -47,6 +47,7 @@ updates:
   - package-ecosystem: "gradle"
     directories:
       - "/tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle"
+      - "/src/kotlin-metadata-extractor"
       - "/src/bundletool"
       - "/src/r8"
       - "/src/proguard-android"
