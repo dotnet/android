@@ -158,6 +158,9 @@ public class AdbRunner
 	/// <returns>The AVD name, or <c>null</c> when neither method returned one.</returns>
 	public virtual async Task<string?> GetEmulatorAvdNameAsync (string serial, CancellationToken cancellationToken = default)
 	{
+		if (string.IsNullOrWhiteSpace (serial))
+			throw new ArgumentException ("Serial must not be empty.", nameof (serial));
+
 		// Try 1: Shell property (reliable on modern emulators, always set by the emulator kernel)
 		try {
 			var avdName = await GetShellPropertyAsync (serial, "ro.boot.qemu.avd_name", cancellationToken).ConfigureAwait (false);
