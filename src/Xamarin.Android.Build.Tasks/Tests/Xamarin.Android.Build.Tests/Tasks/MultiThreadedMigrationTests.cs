@@ -19,6 +19,32 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow ("Resource.cs", "partial class Resource")]
+		[DataRow ("generated/Resource.fs", "type public Resource")]
+		public void GenerateResourceDesignerIntermediateClassUsesProjectDirectory (string outputFile, string declaration)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			Directory.CreateDirectory (directory);
+			try {
+				var task = new GenerateResourceDesignerIntermediateClass {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					Namespace = "Example",
+					OutputFile = new TaskItem (outputFile),
+				};
+				Assert.IsTrue (task.Execute ());
+				var output = Path.Combine (directory, outputFile);
+				Assert.Contains (declaration, File.ReadAllText (output));
+				File.SetLastWriteTimeUtc (output, new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+				var timestamp = File.GetLastWriteTimeUtc (output);
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (output));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("")]
 		[DataRow ("generated")]
 		public void GenerateProguardConfigurationUsesProjectDirectory (string outputDirectory)
