@@ -10,7 +10,8 @@ using MonoDroid.Tuner;
 
 namespace Xamarin.Android.Tasks
 {
-	public class GenerateResourceDesignerIntermediateClass : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class GenerateResourceDesignerIntermediateClass : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "GRDIC";
 
@@ -71,7 +72,7 @@ type %MODIFIER% Resource = %BASECLASS%
 					.Replace ("%MODIFIER%", Modifier.ToLower ());
 			}
 
-			Files.CopyIfStringChanged (template, TaskEnvironment.Fallback.GetAbsolutePath (OutputFile.ItemSpec));
+			Files.CopyIfStringChanged (template, TaskEnvironment.GetAbsolutePath (OutputFile.ItemSpec));
 			return !Log.HasLoggedErrors;
 		}
 	}
