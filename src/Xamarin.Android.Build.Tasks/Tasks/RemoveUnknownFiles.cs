@@ -10,7 +10,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class RemoveUnknownFiles : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class RemoveUnknownFiles : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "RUF";
 
@@ -40,16 +41,16 @@ namespace Xamarin.Android.Tasks
 			// Do a case insensitive compare on windows, because the file
 			// system is case insensitive [Bug #645833]
 			if (IsWindows)
-				knownFiles = new HashSet<string> (Files.Select (f => f.GetMetadata ("FullPath")), StringComparer.InvariantCultureIgnoreCase);
+				knownFiles = new HashSet<string> (Files.Select (f => TaskEnvironment.GetAbsolutePath (f.ItemSpec).GetCanonicalForm ().Value), StringComparer.InvariantCultureIgnoreCase);
 			else
-				knownFiles = new HashSet<string> (Files.Select (f => f.GetMetadata ("FullPath")));
+				knownFiles = new HashSet<string> (Files.Select (f => TaskEnvironment.GetAbsolutePath (f.ItemSpec).GetCanonicalForm ().Value));
 
 			var root = "res";
 			if (FileType == "AndroidAsset")
 				root = "assets";
 
 			foreach (var directory in Directories) {
-				var absDir = Path.GetFullPath (directory);
+				var absDir = TaskEnvironment.GetAbsolutePath (directory).GetCanonicalForm ();
 				if (!System.IO.Directory.Exists (absDir)) {
 					Log.LogDebugMessage ("Skipping Directory {0}. It does not exists yet.", directory);
 					continue;
@@ -58,10 +59,10 @@ namespace Xamarin.Android.Tasks
 				foreach (string f in files) {
 					if (!knownFiles.Contains (f)) {
 						Log.LogDebugMessage ("Deleting File {0}", f);
-						var item = new TaskItem (f.Replace (absDir, root + Path.DirectorySeparatorChar));
+						var item = new TaskItem (f.Replace (absDir.Value, root + Path.DirectorySeparatorChar));
 						removedFiles.Add (item);
-						Microsoft.Android.Build.Tasks.Files.SetWriteable (TaskEnvironment.Fallback.GetAbsolutePath (f));
-						File.Delete (f);
+						Microsoft.Android.Build.Tasks.Files.SetWriteable (new AbsolutePath (f));
+						File.Delete (new AbsolutePath (f));
 					}
 				}
 				
@@ -70,11 +71,11 @@ namespace Xamarin.Android.Tasks
 					var dirs = System.IO.Directory.GetDirectories (absDir, "*", SearchOption.AllDirectories);
 
 					foreach (string d in dirs.OrderByDescending (s => s.Length)) {
-						if (!knownDirs.Contains (d) && IsDirectoryEmpty (d)) {
+						if (!knownDirs.Contains (d) && IsDirectoryEmpty (new AbsolutePath (d))) {
 							Log.LogDebugMessage ("Deleting Directory {0}", d);
 							removedDirectories.Add (new TaskItem(d));
-							Microsoft.Android.Build.Tasks.Files.SetDirectoryWriteable (TaskEnvironment.Fallback.GetAbsolutePath (d));
-							System.IO.Directory.Delete (d);
+							Microsoft.Android.Build.Tasks.Files.SetDirectoryWriteable (new AbsolutePath (d));
+							System.IO.Directory.Delete (new AbsolutePath (d));
 						}
 					}
 				}
@@ -93,7 +94,7 @@ namespace Xamarin.Android.Tasks
 		// /test is not in known directories, so we are trying to delete it,
 		// even though we need it because of its subdirectories
 		// [Bug #654535]
-		private bool IsDirectoryEmpty (string dir)
+		private bool IsDirectoryEmpty (AbsolutePath dir)
 		{
 			if (System.IO.Directory.GetFiles (dir).Length != 0)
 				return false;
