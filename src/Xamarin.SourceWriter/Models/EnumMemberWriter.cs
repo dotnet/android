@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 
@@ -5,10 +6,10 @@ namespace Xamarin.SourceWriter
 {
 	public class EnumMemberWriter : ISourceWriter
 	{
-		public string Name { get; set; }
+		public string? Name { get; set; }
 		public List<string> Comments { get; } = new List<string> ();
 		public List<AttributeWriter> Attributes { get; } = new List<AttributeWriter> ();
-		public string Value { get; set; }
+		public string? Value { get; set; }
 		public int Priority { get; set; }
 
 		public virtual void Write (CodeWriter writer)
