@@ -19,6 +19,47 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow ("AndroidResource", true)]
+		[DataRow ("AndroidResource", false)]
+		[DataRow ("AndroidAsset", true)]
+		public void RemoveUnknownFilesUsesProjectDirectory (string fileType, bool removeDirectories)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			var knownFile = Path.Combine ("intermediate", "keep", "nested", "known.txt");
+			var unknownFile = Path.Combine ("intermediate", "remove", "unknown.txt");
+			Directory.CreateDirectory (Path.Combine (directory, "intermediate", "keep", "nested"));
+			Directory.CreateDirectory (Path.Combine (directory, "intermediate", "remove"));
+			try {
+				File.WriteAllText (Path.Combine (directory, knownFile), "known");
+				File.WriteAllText (Path.Combine (directory, unknownFile), "unknown");
+				File.SetAttributes (Path.Combine (directory, unknownFile), FileAttributes.ReadOnly);
+				var task = new RemoveUnknownFiles {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					Files = [new TaskItem (Path.Combine ("intermediate", "keep", "..", "keep", "nested", "known.txt"))],
+					Directories = ["intermediate", "missing"],
+					FileType = fileType,
+					RemoveDirectories = removeDirectories,
+				};
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual ("known", File.ReadAllText (Path.Combine (directory, knownFile)));
+				Assert.IsFalse (File.Exists (Path.Combine (directory, unknownFile)));
+				Assert.IsTrue (Directory.Exists (Path.Combine (directory, "intermediate", "keep", "nested")));
+				Assert.AreEqual (!removeDirectories, Directory.Exists (Path.Combine (directory, "intermediate", "remove")));
+				var removedFiles = task.RemovedFiles ?? throw new InvalidOperationException ("Missing removed files.");
+				Assert.AreEqual (1, removedFiles.Length);
+				var root = fileType == "AndroidAsset" ? "assets" : "res";
+				Assert.AreEqual (unknownFile.Replace ("intermediate", root + Path.DirectorySeparatorChar), removedFiles [0].ItemSpec);
+				var removedDirectories = task.RemovedDirectories ?? throw new InvalidOperationException ("Missing removed directories.");
+				Assert.AreEqual (removeDirectories ? 1 : 0, removedDirectories.Length);
+				if (removeDirectories)
+					Assert.AreEqual (Path.Combine (directory, "intermediate", "remove"), removedDirectories [0].ItemSpec);
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("")]
 		[DataRow ("generated")]
 		public void GenerateProguardConfigurationUsesProjectDirectory (string outputDirectory)
