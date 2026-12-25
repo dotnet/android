@@ -208,7 +208,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA4222](xa4222.md): No widgets found for layout ({layoutFiles}).
 + XA4223: Malformed full class name '{name}'. Missing namespace.
 + XA4224: Malformed full class name '{name}'. Missing class name.
-+ XA4225: Widget '{widget}' in layout '{layout}' has multiple instances with different types. The property type will be set to: {type}
++ [XA4225](xa4225.md): Widget '{widget}' in layout '{layout}' has multiple instances with different types. The property type will be set to: {type}
 + XA4226: Resource item '{file}' does not have the required metadata item '{metadataName}'.
 + [XA4227](xa4227.md): No longer emitted by current SDKs.
 + [XA4228](xa4228.md): Unable to find specified //activity-alias/@android:targetActivity: '{targetActivity}'
