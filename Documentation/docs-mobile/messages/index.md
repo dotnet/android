@@ -206,7 +206,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + XA4220: Partial class item '{file}' does not have an associated binding for layout '{layout}'.
 + XA4221: No layout binding source files were generated.
 + [XA4222](xa4222.md): No widgets found for layout ({layoutFiles}).
-+ XA4223: Malformed full class name '{name}'. Missing namespace.
++ [XA4223](xa4223.md): Malformed full class name '{name}'. Missing namespace.
 + XA4224: Malformed full class name '{name}'. Missing class name.
 + XA4225: Widget '{widget}' in layout '{layout}' has multiple instances with different types. The property type will be set to: {type}
 + XA4226: Resource item '{file}' does not have the required metadata item '{metadataName}'.
