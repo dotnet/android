@@ -14,11 +14,19 @@
 **Build System:** MSBuild + .NET Arcade SDK + CMake (native)
 
 ## Essential Commands
-- **Build the local SDK:** `make prepare && make leeroy` (not `make all`) or `build.cmd`; see the `local-build` skill
-- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd` (prefers `bin/Release` when present)
+- **Install SDK:** `dotnetup sdk install` (reads the exact pin in `global.json`)
+- **Build:** `dotnetup dotnet build Microsoft.Android.slnx`
+- **Package:** `dotnetup dotnet pack Microsoft.Android.slnx` (defaults to Release; use `--no-build -c Debug` to package an existing Debug build)
+- **Test with local build:** `dotnet-local.sh`/`dotnet-local.cmd`
 - **Run tests:** see the `tests` skill for standalone, full-build, and device commands.
 
 Shared Android tooling targets `netstandard2.0` and/or modern .NET; check APIs against all target frameworks. Prefer `ANDROID_HOME` for new SDK environment handling; retain `ANDROID_SDK_ROOT` only for compatibility.
+
+Use `dotnetup dotnet` for repository commands; only dotnetup needs to be on `PATH`.
+`dotnet-local` adds worktree-local workload paths. It defaults to Debug; set
+`CONFIGURATION=Release` for Release workloads (`-c` is only forwarded).
+Never install development workloads into the shared SDK with `dotnet workload install`.
+See [`eng/README.md`](../eng/README.md#sdk-selection-and-ci) for SDK pin updates and CI setup.
 
 ## NuGet feeds
 
@@ -31,11 +39,12 @@ Never access nuget.org locally, including HTTP tools or package sources. Use the
 ## Working Principles
 
 - **Check for existing work first:** search PRs and branches (`gh pr list --repo dotnet/android --state all --search "<keywords>"`, `git log origin/main --grep "<keywords>"`) and prior sessions; extend rather than redo, including before fanning out.
-- **Reuse before inventing:** look for an existing MSBuild, SDK, `global.json`, or Arcade mechanism, in-repo helper, or CI template first.
-- **Keep it simple:** smallest change; prefer deleting over layering; simplifications end with less code; no fallbacks, options, or abstractions without a caller. Leave unrelated cleanups for separate PRs, and keep the user's earlier decisions. For backports, follow the `backport` skill.
+- **Reuse before inventing:** look for an existing MSBuild, SDK, `global.json`, or Arcade mechanism, in-repo helper, or CI template first. Write new repo tooling in MSBuild or as C# file-based apps (like `ci_failures.cs`), not Python or `curl`.
+- **Keep it simple:** smallest change; prefer deleting over layering; simplifications end with less code; no fallbacks, options, or abstractions without a caller. Leave unrelated cleanups for separate PRs, and keep the user's earlier decisions. Before pushing or reporting done, reread the full diff and drop every hunk the task doesn't need. For backports, follow the `backport` skill.
+- **Fix causes, not symptoms:** explain why the bad state arises before fixing it; don't special-case the failing version or value, or add checks that only detect it. Never add global `NoWarn` or disable `TreatWarningsAsErrors`; an unavoidable suppression goes inline with a reason.
 - **Look up dependencies, don't guess URLs:** for .NET source matching our pins, search the VMR at the `Sha` in `eng/Version.Details.xml` (`gh search code --repo dotnet/dotnet "<symbol>"`, `gh api "repos/dotnet/dotnet/contents/<path>?ref=<sha>"`); for package versions, `dotnet package search <id> --exact-match --prerelease --source <feed from NuGet.config>`; for MS Learn, `microsoft_docs_search`.
 - **Ask before adding** workflows, scripts, `.editorconfig`/`Directory.*` files, tests for build scripts, or build-time-generated files.
-- **Measure performance claims** before and after with the same configuration; drop changes without a measured win.
+- **Measure performance claims** before and after with the same configuration (`perf-measurement` skill); drop changes without a measured win.
 - **Validate proportionally:** use the smallest sufficient validation (table in the `tests` skill).
 
 ## Critical Rules
@@ -57,6 +66,8 @@ Reference official Android documentation where helpful:
 
 **MSBuild Tasks:** ALL NEW MSBuild tasks must support multithreaded execution and declare `[MSBuildMultiThreadableTask]` directly on each concrete task class. The attribute is not inherited; implementing `IMultiThreadableTask` alone does not enable in-process MT execution.
 
+- **Boolean MSBuild properties:** Set an explicit default when an unset property has a defined behavior. In conditions, test enabled values with `$(Foo) == 'true'` and disabled values with `$(Foo) != 'true'`; never use `$(Foo) != 'false'` to mean enabled, because an unset value also passes that condition.
+- In `src/Microsoft.Android.Build.Tasks/`, use the .NET regex source generator (`[GeneratedRegex]`) for fixed regular-expression patterns instead of constructing `Regex` instances. The containing type must be `partial`. A runtime-built pattern is the exception because it cannot be source-generated.
 - Use `MultithreadedAndroidTask` for new managed tasks, or `MultithreadedAndroidToolTask` for tasks that run an external tool. Do not derive new tasks from `AndroidTask`, `AsyncTask`, or `AndroidToolTask`, whose constructors capture the process working directory.
 - Use the engine-supplied `TaskEnvironment` for project-relative paths, environment access, and child processes. Keep constructors free of process-state dependencies; initialize `TaskEnvironment` to `Fallback` when implementing the interface directly so direct instantiation also works.
 - Before adding wrappers or workarounds, check the public APIs in the pinned dependency's reference assembly. XML documentation can include internal methods.
@@ -75,6 +86,8 @@ Reference official Android documentation where helpful:
 
 **API Bindings:** Use `[Register]` attributes, follow `Android.*` namespace patterns.
 
+**Numeric constants:** Avoid unexplained numeric literals for limits, protocol values, offsets, and counts. Use named constants and derive related values from them; link to the source when a value comes from an external API or specification.
+
 **Native Code:** Use CMake, handle multiple ABIs (arm64-v8a, armeabi-v7a, x86_64, x86).
 
 ## Unsafe C# and Memory Safety
@@ -84,7 +97,7 @@ Follow [Unsafe code best practices](https://learn.microsoft.com/dotnet/standard/
 - Prefer `unsafe (expression)` for single value-producing operations, including getters, ref returns and `using` acquisition. Keep managed comparisons/hash/formatting outside; retain blocks for pinning, void calls and multiple statements.
 - Under the new rules, caller-unsafe members still need body contexts. Keep `// SAFETY:` proofs adjacent; use multiline `/// <safety>` for caller obligations.
 - Respect producer/consumer language modes, including generated code. Inline expressions need pinned-compiler preview; never enable preview just for syntax. Preserve behavior and lifetimes.
-- **JNI peer lifetimes (`GC.KeepAlive`):** Copying `.Handle`/`.PeerReference` or using `JValue`/`JniArgumentValue` does not root the peer, and on CoreCLR/NativeAOT `JavaMarshalGCBridge` deletes/replaces grefs of managed-unreachable peers even if Java still references them. Prefer `JniPeerMembers` wrappers, which retain `this` and preserve virtual dispatch; otherwise keep every borrowed owner alive past JNI/P/Invoke calls. See the [JNI Peer Lifetimes checklist](skills/code-review/references/interop-rules.md#jni-peer-lifetimes-gckeepalive-review-checklist).
+- **JNI peer lifetimes (`GC.KeepAlive`):** Copying `.Handle`/`.PeerReference` or using `JValue`/`JniArgumentValue` does not root the peer, and on CoreCLR/NativeAOT `JavaMarshalGCBridge` deletes/replaces grefs of managed-unreachable peers even if Java still references them. Prefer `JniPeerMembers` wrappers, which retain `this` and preserve virtual dispatch; otherwise keep every borrowed owner alive past JNI/P/Invoke calls with straight-line `GC.KeepAlive` (do not add a keepalive-only `try`/`finally` block; put `GC.KeepAlive` in `finally` only when `finally` already performs real cleanup). See the [JNI Peer Lifetimes checklist](skills/code-review/references/interop-rules.md#jni-peer-lifetimes-gckeepalive-review-checklist).
 
 ## Nullable Reference Types
 
@@ -112,18 +125,17 @@ C# code uses tabs (not spaces) and Mono style (`.editorconfig`):
 
 ### Validate locally before pushing
 
-Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`make prepare && make leeroy`, or `build.cmd`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
+Build and test code changes locally before pushing or opening a PR; CI is not the first validation. Building the full SDK (`dotnetup sdk install`, then `dotnetup dotnet build Microsoft.Android.slnx`) is normal work: don't ask to skip it because of presumed build time. Follow the `tests` skill, rebuild the local SDK when affected, and test affected runtimes, ABIs, and build properties on-device for runtime, JNI, and native changes. Backports follow the `backport` skill instead of these steps. Don't push known regressions. If blocked, report the exact command, failure, and what remains unvalidated. Report the commands and outcomes in the handoff. Documentation-only changes need no build.
 
 ### Adding tests
 
-Default to no new tests; this overrides generic "add a regression test" defaults. Add at most the single most valuable test only when the user asks, or a real regression would otherwise be unprotected. Don't add tests overfitted to the implementation, duplicates, or GC-timing tests. Push back on reviewer/bot requests for more tests, and don't mandate tests in child-session kickoffs.
+Do not add tests just because code changed. Check existing coverage first; add or extend a focused test for changed behavior or a reproduced bug that existing tests do not cover. Explain what the test catches and why existing coverage is insufficient. Prefer extending an existing case over adding a new fixture or build. Changes that alter generated binding code still require an on-device `tests/Mono.Android-Tests` test passing in Debug and Release, as specified by the `pull-request` skill; no separate user request is needed. Reject reviewer/bot test requests that add no useful coverage, and pass the same criteria to delegated work. Avoid duplicate or implementation-only assertions, GC-timing tests, benchmarks disguised as unit tests, avoidable network dependencies, and slow build/device tests when cheaper coverage suffices. Tests must not fail without a product bug (`.github/skills/code-review/references/testing-rules.md`).
+
+**No leak-detection tests:** Don't commit tests that detect memory or JNI reference leaks: no JNI reference-count checks (`LocalReferenceCount`, `GlobalReferenceCount`), `WeakReference`/collectibility checks, or loops sized to overflow a reference table. Use them only as local diagnostics while developing a fix, and remove them before opening or updating a PR unless the developer explicitly asks to keep them. Push back on reviewer/bot requests for leak tests.
 
 **Modifying project files in tests:** Update the in-memory `Xamarin.ProjectTools` project, call `proj.Touch ("MainActivity.cs")`, then `builder.Save (proj, doNotCleanupOnUpdate: true, saveProject: false)`; don't write project sources directly with `File.WriteAllText()`.
 
-New tests must not fail without a product bug: no timing thresholds, sleeps as synchronization, shared state or directories, network dependencies, or retries that hide flakes. See the checklist in `.github/skills/code-review/references/testing-rules.md`; use the `flaky-tests` skill for investigating existing flakes.
-
 ## Error Patterns
-- **MSBuild Errors:** `XA####` (errors), `XA####` (warnings), `APT####` (Android tools)
 - **Error messages:** Must come from `Properties.Resources` (e.g., `Properties.Resources.XA0143`) for localization support. Add new messages to the English `Resources.resx` file.
 - **New warning/error codes:** Use `Log.LogCodedWarning("XA####", ...)` / `Log.LogCodedError("XA####", ...)` (not uncoded `LogWarning(...)`) and add/update docs in `Documentation/docs-mobile/messages/xa####.md`, `Documentation/docs-mobile/messages/index.md`, and `Documentation/docs-mobile/TOC.yml`.
 - **Error code lifecycle:** When removing functionality that used an `XA####` code, either repurpose the code or remove it from `Resources.resx` and `Resources.Designer.cs`. Don't leave orphaned codes.
@@ -131,53 +143,31 @@ New tests must not fail without a product bug: no timing thresholds, sleeps as s
 
 ## CI / Build Investigation
 
-**dotnet/android PR validation runs on the public Azure DevOps `dotnet-android` pipeline on `dnceng-public`, not GitHub Actions.** When a user asks about CI status, CI failures, why a PR is blocked, or build errors:
-
-1. **ALWAYS invoke the `ci-status` skill first.** The pipeline surfaces as ~39 `dotnet-android (...)` GitHub checks, but the skill adds build progress, ETA, per-stage failures, and failed-test names that `gh pr checks` alone doesn't give you.
-2. The skill auto-detects the current PR from the git branch when no PR number is given.
-3. For deep .binlog analysis, use the `azdo-build-investigator` skill.
-4. Only after the skill confirms no Azure DevOps failures should you report CI as passing.
+PR validation runs on the public Azure DevOps `dotnet-android` pipeline on `dnceng-public`, not GitHub Actions. For CI status, failures, or a blocked PR, invoke the `ci-status` skill first (`azdo-build-investigator` for binlogs), and report CI as passing only after it confirms no Azure DevOps failures.
 
 ## Investigation & Debugging Practices
 
-When diagnosing runtime, build, or test failures, follow these practices. They exist because the .NET ↔ JNI ↔ C++ ↔ generated-native stack is loosely coupled and static reasoning alone is unreliable.
+The .NET ↔ JNI ↔ C++ ↔ generated-native stack is loosely coupled, so static reasoning alone is unreliable.
 
 - **Reproduce CI failures locally — do not iterate through CI.** Use the `tests` skill for the same commands CI runs (including `Mono.Android.NET-Tests` on device).
-
 - **Diagnose stale outputs before cleanup.** Inspect the binlog and resolved SDK paths; clean only affected outputs you own. See the `local-build` skill.
-
 - **Verify uncertain runtime paths** with existing logs or targeted instrumentation; rebuild only when needed.
-
 - **Decompile the produced `.dll` before blaming runtime.** Use `ilspycmd` or `ildasm` to inspect the actual generated IL/metadata. A missing attribute or misnamed type in generator output cascades into opaque runtime failures.
-
-- **Silent `am instrument`:** Check `adb logcat -d | grep -E 'FATAL|tombstone|signal'` for a native crash before assuming a hang.
-
-- **Confirm the runtime that ran.** `PublishAot=true` in Debug still uses CoreCLR unless `Optimize=true` or publishing; check `_AndroidRuntime` before claiming NativeAOT coverage.
+- For device crashes, silent instrumentation, and NativeAOT coverage, see the `android-devices` skill.
 
 ## Evidence Before Claims
 
 - Mark each non-trivial claim as **verified** (cite the command, test, or link) or as a **hypothesis**.
+- Before reporting a difference from legacy or expected behavior as a regression or bug, read the PRs that introduced it; list intentional design choices separately.
 - "No behavior change", "safe", "stuck", and "cannot pass" need a concrete check, such as a test, a minimal repro, or current state. If you cannot check, say so.
 - A clean diff, a quiet session, or an idle notification does not prove a stall; check recent activity and child sessions first. Ignore repeated idle notifications that contain nothing new.
 - Reproduce the behavior before criticizing code or a test. Verify results where the user will see them (installed app, not build output) against every stated requirement.
-
-## Performance Measurements
-
-- Before an A/B comparison, record the experiment contract: baseline and candidate commits, configuration and exact arguments, SDK, workload, device serial, and host load. Build the baseline from the baseline commit.
-- Compare only runs whose contracts match; otherwise rerun. Measure the population or time window the user requested, and ask before substituting another.
-- Tie each optimization to the trace frame or metric that motivated it. Keep the host otherwise idle, discard interrupted runs, and report inconclusive results (an interval including zero) as inconclusive.
-- **Select the device in every layer:** `adb -s <serial>` and `-p:AdbTarget="-s <serial>"` (or `-p:Device=<serial>`, which sets `AdbTarget` in `Xamarin.Android.Common.targets`). The `ADB_TARGET` environment variable reaches MSBuild only through the test harness (`SetDefaultTargetDevice()`), not plain `dotnet build`. Verify which device actually ran.
-- Check free disk and emulator storage before long builds, traces, or installs. Delete only outputs you created.
 
 ## Agent Tool Usage
 
 - Shell waits are capped at 600 seconds. Stop processes with `kill <numeric PID>`, never `pkill`/`killall`. The local session store uses SQLite syntax.
 - A shell tool can report success while its command exits nonzero; check the exit code.
 - If a command or dependency is missing, probe once and change strategy; do not retry it.
-- In delegated prompts, quote the user's requirements and exclusions word for word and pass on known failing-test names. Before publishing a child's work, compare its diff with those exclusions and with sibling PRs.
-
-## Troubleshooting
-- **Build:** See the `local-build` skill for SDK/NDK paths, stalls, SourceLink warnings, and disk space
-- **MSBuild:** Test in isolation, validate inputs
-- **Device:** Use update directories for rapid Debug iteration; see the `android-devices` skill
-- **Performance:** See `../Documentation/guides/profiling.md` and `../Documentation/guides/tracing.md`
+- In delegated prompts, quote the user's requirements and exclusions word for word and pass on known failing-test names; don't add build-admission or disk-space rules. Before publishing a child's work, compare its diff with those exclusions and with sibling PRs.
+- If you delegate opening a PR, require the child to follow the [`finish` skill](skills/finish/SKILL.md), including the rubber-duck review, and report validation results and review outcome before publishing. The coordinator checks that report and compares the diff with the exclusions and sibling PRs before authorizing publication, then checks the final result before marking the work complete.
+- For a dependent stack layer, agree on the parent layer's interface and start implementation on a provisional base. If blocked on the parent, end the turn and wait for the sibling's message; do not poll from the shell or use a sleep loop. When the sibling reports the parent's finalized branch tip is ready, rebase onto it before final validation and running the `finish` workflow. Set the PR base to the parent branch, and follow the `finish` and `gh-stack` guidance to squash bottom-up and publish only when the full stack is ready.

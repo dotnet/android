@@ -128,7 +128,8 @@ namespace generator.SourceWriters
 			IsShadow = isShadow;
 			ReturnType = new TypeReferenceWriter (opt.GetTypeReferenceName (method.RetVal));
 
-			SourceWriterExtensions.AddObsolete (Attributes, method.Deprecated, opt, deprecatedSince: method.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 			if (method.IsReturnEnumified)
 				Attributes.Add (new GeneratedEnumAttr (true));
@@ -151,11 +152,12 @@ namespace generator.SourceWriters
 			PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property.Getter.RetVal));
 
 			if (property.IsWholePropertyDeprecated) {
-				SourceWriterExtensions.AddObsolete (Attributes, property.Getter.Deprecated, opt, deprecatedSince: property.Getter.DeprecatedSince);
+				SourceWriterExtensions.AddObsolete (Attributes, property.Getter, opt);
 			} else {
-				SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter.Deprecated, opt, deprecatedSince: property.Getter.DeprecatedSince);
-				SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter?.Deprecated, opt, deprecatedSince: property.Setter?.DeprecatedSince);
+				SourceWriterExtensions.AddObsolete (GetterAttributes, property.Getter, opt);
+				SourceWriterExtensions.AddObsolete (SetterAttributes, property.Setter, opt);
 			}
+			SourceWriterExtensions.AddExperimental (Attributes, property);
 			SourceWriterExtensions.AddRestrictToWarning (GetterAttributes, property.Getter.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddRestrictToWarning (SetterAttributes, property.Setter?.AnnotatedVisibility, false, opt);
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, property.Getter, opt);

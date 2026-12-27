@@ -615,18 +615,6 @@ public class AdbRunnerTests
 		Assert.AreEqual (AdbDeviceStatus.Unknown, devices [0].Status);
 	}
 
-	[TestMethod]
-	public void MapAdbStateToStatus_Recovery_ReturnsUnknown ()
-	{
-		Assert.AreEqual (AdbDeviceStatus.Unknown, AdbRunner.MapAdbStateToStatus ("recovery"));
-	}
-
-	[TestMethod]
-	public void MapAdbStateToStatus_Sideload_ReturnsUnknown ()
-	{
-		Assert.AreEqual (AdbDeviceStatus.Unknown, AdbRunner.MapAdbStateToStatus ("sideload"));
-	}
-
 	// Consumer: MAUI DevTools Adb provider (WaitForDeviceAsync)
 
 	[TestMethod]

@@ -10,7 +10,6 @@
 using System;
 using Android.App;
 using Android.Content;
-using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
 [assembly: KeptTypeInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesInvoker")]
@@ -29,33 +28,14 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Content.ISharedPreferencesOnSharedPreferenceChangeListenerInvoker")]
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Text.ITextWatcherInvoker")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			var preferences = context.GetSharedPreferences ("trimming-tests", FileCreationMode.Private)
-				?? throw new InvalidOperationException ("GetSharedPreferences returned null.");
-			var editor = preferences.Edit ()?.PutString ("key", "value") ?? throw new InvalidOperationException ("Edit returned null.");
-			if (!editor.Commit ()) {
-				throw new InvalidOperationException ("Commit failed.");
-			}
-			var value = preferences.GetString ("key", null);
-			if (value != "value") {
-				throw new InvalidOperationException ($"GetString returned '{value}'.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+var preferences = context.GetSharedPreferences ("trimming-tests", FileCreationMode.Private)
+	?? throw new InvalidOperationException ("GetSharedPreferences returned null.");
+var editor = preferences.Edit ()?.PutString ("key", "value") ?? throw new InvalidOperationException ("Edit returned null.");
+if (!editor.Commit ()) {
+	throw new InvalidOperationException ("Commit failed.");
+}
+var value = preferences.GetString ("key", null);
+if (value != "value") {
+	throw new InvalidOperationException ($"GetString returned '{value}'.");
 }

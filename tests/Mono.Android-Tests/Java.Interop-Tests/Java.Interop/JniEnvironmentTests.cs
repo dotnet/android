@@ -13,6 +13,20 @@ namespace Java.InteropTests
 	public class JniEnvironmentTests
 	{
 		[TestMethod]
+		[DataRow (false)]
+		[DataRow (true)]
+		[TestCategory ("ManagedConstruction")]
+		public void Exceptions_RejectInvalidReference (bool createException)
+		{
+			Assert.ThrowsExactly<ArgumentException> (() => {
+				if (createException)
+					JniEnvironment.Exceptions.ThrowNew (default, "test");
+				else
+					JniEnvironment.Exceptions.Throw (default (JniObjectReference));
+			});
+		}
+
+		[TestMethod]
 		[TestCategory ("JniLocalReferenceAccounting")]
 		[DataRow (false)]
 		[DataRow (true)]

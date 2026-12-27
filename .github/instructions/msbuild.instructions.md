@@ -9,6 +9,13 @@ Rules for authoring MSBuild targets, wherever they live — `.targets`, `.props`
 targets under `src/Xamarin.Android.Build.Tasks/Microsoft.Android.Sdk/targets/` and
 `src/Xamarin.Android.Build.Tasks/Xamarin.Android.Common.targets`, which ship to customers.
 
+## Regexes in modern MSBuild tasks
+
+For fixed regular-expression patterns in `src/Microsoft.Android.Build.Tasks/`, use the .NET regex
+source generator with `[GeneratedRegex]` instead of constructing `Regex` instances. Mark the
+containing type `partial` as required by the generator. Runtime-built patterns are the exception
+because they cannot be source-generated.
+
 ## Make file-producing targets incremental when appropriate
 
 When a target has complete, stable file inputs and outputs and can be skipped without losing
@@ -108,6 +115,22 @@ incremental builds" — that is unnecessary indirection.
 This is **not** true for a target skipped by `Condition="false"` — that skips the entire target
 body, item groups included.
 
+## Boolean properties in conditions
+
+Set an explicit default when an unset Boolean property has a defined behavior. Conditions that
+enable behavior must compare the property with `true`; conditions that disable behavior must
+compare it with `true` using `!=`. Do not use `$(Foo) != 'false'` to mean enabled: an unset value
+also passes that condition.
+
+```xml
+<PropertyGroup>
+  <AndroidFeatureEnabled Condition=" '$(AndroidFeatureEnabled)' == '' ">false</AndroidFeatureEnabled>
+</PropertyGroup>
+<Target Name="_AndroidFeature" Condition=" '$(AndroidFeatureEnabled)' == 'true' ">
+  <Message Text="Feature is enabled." />
+</Target>
+```
+
 ## Read late-set properties from a target `Condition`, never at evaluation time
 
 Properties set by NuGet `buildTransitive` `.targets` (from packages like `Microsoft.Maui.Controls`)
@@ -143,6 +166,13 @@ whole decision inline in the `Condition`, even when it needs nested parentheses.
 
 `'@(SomeItem)' == ''` batches the whole list into a string just to see whether it is empty. Use
 `'@(SomeItem->Count())' == '0'` instead.
+
+## Quoted paths in `<Exec>` arguments
+
+Keep directory-valued properties' trailing separators when other uses append files or patterns.
+When passing such a path as a quoted `<Exec>` argument, trim the separator at the use site with
+`$(_Directory.TrimEnd('\'))`. On Windows, a trailing `\` before the closing quote escapes that
+quote. Do not strip the separator from a shared property.
 
 ## Don't invent public properties
 

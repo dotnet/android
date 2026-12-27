@@ -184,7 +184,15 @@
 			<url host-os="windows" host-bits="0" size="6304111" checksum-type="sha1" checksum="2d7599f59b54f02c4ecd33d656091a3c1e55ad9c">https://dl.google.com/android/repository/platform-tools_r33.0.2-windows.zip</url>
 		</urls>
 	</platform-tools>
-	<cmdline-tools revision="21.0" path="cmdline-tools;21.0" filesystem-path="cmdline-tools/latest" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android SDK Command-line Tools (latest)" obsolete="False" preview="False" license="android-sdk-license" original-type="generic:genericDetailsType">
+	<cmdline-tools revision="24.0" path="cmdline-tools;24.0" filesystem-path="cmdline-tools/latest" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android SDK Command-line Tools (latest)" obsolete="False" preview="False" license="android-sdk-license" original-type="generic:genericDetailsType">
+		<urls>
+			<url host-os="linux" host-bits="0" size="172115615" checksum-type="sha1" checksum="004febf4fc1c08a429c3a8bb9811ce5b48c69652">https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip</url>
+			<url host-os="macosx" host-bits="0" host-arch="x64" size="149016571" checksum-type="sha1" checksum="cb496b3939f2e07eb999cf766d5201641c485d2f">https://dl.google.com/android/repository/commandlinetools-mac_x86_64-17093898_latest.zip</url>
+			<url host-os="macosx" host-bits="0" host-arch="aarch64" size="148818148" checksum-type="sha1" checksum="5b48dd166df0f8c1fd468a2420f1b763df069a9c">https://dl.google.com/android/repository/commandlinetools-mac_arm64-17093898_latest.zip</url>
+			<url host-os="windows" host-bits="0" size="148405829" checksum-type="sha1" checksum="967ec3b35648fec8bb5720e2745b04073767a1ce">https://dl.google.com/android/repository/commandlinetools-win-17093898_latest.zip</url>
+		</urls>
+	</cmdline-tools>
+	<cmdline-tools revision="21.0" path="cmdline-tools;21.0" filesystem-path="cmdline-tools/21.0" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android SDK Command-line Tools" obsolete="False" preview="False" license="android-sdk-license" original-type="generic:genericDetailsType">
 		<urls>
 			<url host-os="linux" host-bits="0" size="174244366" checksum-type="sha1" checksum="63523a02a975a81102238566f2a16c057d52301e">https://dl.google.com/android/repository/commandlinetools-linux-15641748_latest.zip</url>
 			<url host-os="macosx" host-bits="0" size="152127646" checksum-type="sha1" checksum="b62a5d8cf63ded173b47be867be4ee058ceda6df">https://dl.google.com/android/repository/commandlinetools-mac-15641748_latest.zip</url>
@@ -366,6 +374,14 @@
 			<url host-os="windows" host-bits="0" size="53783318" checksum-type="sha1" checksum="b42b77e02b82f242432cd7ffff5cbb92f6888ca7">https://dl.google.com/android/repository/efbaa277338195608aa4e3dbd43927e97f60218c.build-tools_r30.0.2-windows.zip</url>
 		</urls>
 	</build-tool>
+	<emulator revision="37.3.10" path="emulator" filesystem-path="emulator" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android Emulator" obsolete="False" preview="False" license="android-sdk-license" original-type="generic:genericDetailsType">
+		<urls>
+			<url host-os="linux" host-bits="0" host-arch="x64" size="350068887" checksum-type="sha1" checksum="5f7314368fc6c05c937f6991bb4106214dc389e7">https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip</url>
+			<url host-os="macosx" host-bits="0" host-arch="x64" size="487638528" checksum-type="sha1" checksum="8845fc2dd60325425e3013dd0ed2c50e0beb68c0">https://dl.google.com/android/repository/emulator-darwin_x64-16970787.zip</url>
+			<url host-os="macosx" host-bits="0" host-arch="aarch64" size="420629851" checksum-type="sha1" checksum="3ec739595d44092e835f006d806dd380bc8d6dd7">https://dl.google.com/android/repository/emulator-darwin_aarch64-16970787.zip</url>
+			<url host-os="windows" host-bits="0" host-arch="x64" size="456613348" checksum-type="sha1" checksum="7599293267e61ce67423f87848ff8219da09258b">https://dl.google.com/android/repository/emulator-windows_x64-16970787.zip</url>
+		</urls>
+	</emulator>
 	<emulator revision="37.1.11" path="emulator" filesystem-path="emulator" manifest-url="https://dl.google.com/android/repository/repository2-3.xml" description="Android Emulator" obsolete="False" preview="False" license="android-sdk-license" original-type="generic:genericDetailsType">
 		<urls>
 			<url host-os="linux" host-bits="0" host-arch="x64" size="334378080" checksum-type="sha1" checksum="1b1f78891abf8ec268264356e1365c25519e8379">https://dl.google.com/android/repository/emulator-linux_x64-15917651.zip</url>

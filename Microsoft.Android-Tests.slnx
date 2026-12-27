@@ -32,6 +32,9 @@
     <Project Path="tests/StartupHook/StartupHook.csproj" />
   </Folder>
   <Folder Name="/tests/Mono.Android-Tests/" />
+  <Folder Name="/tests/Mono.Android-Tests/KotlinSequenceBinding/">
+    <Project Path="tests/Mono.Android-Tests/KotlinSequenceBinding/KotlinSequenceBinding.csproj" />
+  </Folder>
   <Folder Name="/tests/Mono.Android-Tests/Java.Interop-Tests/">
     <Project Path="tests/Mono.Android-Tests/Java.Interop-Tests/Java.Interop-Tests.NET.csproj" />
   </Folder>

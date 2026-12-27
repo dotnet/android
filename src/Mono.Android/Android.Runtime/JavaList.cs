@@ -11,6 +11,7 @@ namespace Android.Runtime {
 	public partial class JavaList : Java.Lang.Object, System.Collections.IList {
 
 		internal static readonly JniPeerMembers list_members = new JniPeerMembers ("java/util/List", typeof (JavaList), isInterface: true);
+		internal static readonly JniPeerMembers iterator_members = new JniPeerMembers ("java/util/Iterator", typeof (JavaList), isInterface: true);
 
 		//
 		// Exception audit:
@@ -51,6 +52,24 @@ namespace Android.Runtime {
 			} catch (Java.Lang.IndexOutOfBoundsException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
 				throw new ArgumentOutOfRangeException (ex.Message, ex);
 			}
+		}
+
+		internal JniObjectReference GetArraySnapshot ()
+		{
+			// SAFETY: List.toArray() returns an owned local reference to an Object[].
+			return unsafe (list_members.InstanceMethods.InvokeAbstractObjectMethod ("toArray.()[Ljava/lang/Object;", this, null));
+		}
+
+		internal int GetCopyCount (Array array, int array_index, string arrayIndexName)
+		{
+			if (array == null)
+				throw new ArgumentNullException (nameof (array));
+			if (array_index < 0)
+				throw new ArgumentOutOfRangeException (arrayIndexName);
+			int count = Count;
+			if (array.Length - array_index < count)
+				throw new ArgumentException (nameof (array));
+			return count;
 		}
 
 		//
@@ -315,21 +334,27 @@ namespace Android.Runtime {
 
 		public void CopyTo (Array array, int array_index)
 		{
-			if (array == null)
-				throw new ArgumentNullException ("array");
-			if (array_index < 0)
-				throw new ArgumentOutOfRangeException ("array_index");
-			if (array.Length < array_index + Count)
-				throw new ArgumentException ("array");
+			int count = GetCopyCount (array, array_index, nameof (array_index));
+			if (count == 0)
+				return;
 
-			unsafe {
-				// SAFETY: java.util.List.get.(I)Ljava/lang/Object; matches this peer's JNI ABI. Result locals transfer to conversion.
-				var converter = new JavaConvert.ArrayElementConverter (array);
-				int c = Count;
-				for (int i = 0; i < c; i++) {
-					var obj = InternalGetReference (i);
-					array.SetValue (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef), array_index + i);
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - array_index < count)
+						throw new ArgumentException (nameof (array));
 				}
+
+				var converter = new JavaConvert.ArrayElementConverter (array);
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					// SAFETY: Both paths return an owned local, transferred to conversion.
+					var value = unsafe (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef));
+					array.SetValue (value, array_index + i);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
 			}
 		}
 
@@ -515,6 +540,7 @@ namespace Android.Runtime {
 					};
 					obj = list_members.InstanceMethods.InvokeAbstractObjectMethod (id, this, parameters);
 				}
+				GC.KeepAlive (item);
 			} catch (Java.Lang.UnsupportedOperationException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
 				throw new NotSupportedException (ex.Message, ex);
 			} catch (Java.Lang.ClassCastException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
@@ -525,8 +551,6 @@ namespace Android.Runtime {
 				throw new ArgumentException (ex.Message, ex);
 			} catch (Java.Lang.IndexOutOfBoundsException ex) when (JNIEnv.ShouldWrapJavaException (ex)) {
 				throw new ArgumentOutOfRangeException (ex.Message, ex);
-			} finally {
-				GC.KeepAlive (item);
 			}
 			return Java.Lang.Object.GetObject<Java.Lang.Object> (
 					obj.Handle,
@@ -605,7 +629,6 @@ namespace Android.Runtime {
 				return JNIEnv.ToLocalJniHandle (c);
 		}
 
-		#region ArrayList "implementation"
 		//
 		// They provide "implementation" of java.util.ArrayList methods.
 		// They could be "overriden" in derived classes if there is
@@ -774,24 +797,66 @@ namespace Android.Runtime {
 		
 		public virtual Java.Lang.Object [] ToArray (Java.Lang.Object [] array)
 		{
-			if (array.Length < Count)
-				array = new Java.Lang.Object [Count];
-			CopyTo (array, 0);
-			return array;
+			int arrayLength = array.Length;
+			if (Count == 0)
+				return array;
+
+			var snapshot = GetArraySnapshot ();
+			try {
+				int count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+				if (arrayLength < count)
+					array = new Java.Lang.Object [count];
+
+				var converter = new JavaConvert.ArrayElementConverter (array);
+				for (int i = 0; i < count; i++) {
+					var obj = JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i);
+					// SAFETY: the snapshot owns the array local; the converter takes ownership of each element local.
+					var value = unsafe (converter.FromJniHandle (obj.Handle, JniHandleOwnership.TransferLocalRef));
+					array.SetValue (value, i);
+				}
+				return array;
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 		
 		public virtual Java.Lang.Object [] ToArray ()
 		{
 			return ToArray (new Java.Lang.Object [0]);
 		}
-		#endregion
 	}
 
 	[Register ("java/util/ArrayList", DoNotGenerateAcw=true)]
 	public class JavaList<
 			[DynamicallyAccessedMembers (Constructors)]
 			T
-	> : JavaList, IList<T> {
+	> : JavaList, IList<T>, System.Collections.IList {
+
+		readonly Func<IntPtr, JniHandleOwnership, T>? fromJniHandle;
+		readonly Func<T, IntPtr>? toLocalJniHandle;
+
+		JavaList (IntPtr handle, JniHandleOwnership transfer, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			: this (handle, transfer)
+		{
+			this.fromJniHandle = fromJniHandle;
+			this.toLocalJniHandle = toLocalJniHandle;
+		}
+
+		JavaList (Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+			: this ()
+		{
+			this.fromJniHandle = fromJniHandle;
+			this.toLocalJniHandle = toLocalJniHandle;
+		}
+
+		// SAFETY: Each caller supplies an owned local, consumed even if conversion throws.
+		T? FromLocalJniHandle (IntPtr handle) => fromJniHandle != null
+			? fromJniHandle (handle, JniHandleOwnership.TransferLocalRef)
+			: unsafe (JavaConvert.FromJniHandle<T> (handle, JniHandleOwnership.TransferLocalRef));
+
+		IntPtr ToLocalJniHandle (T value) => toLocalJniHandle != null
+			? toLocalJniHandle (value)
+			: JavaConvert.ToLocalJniHandle (value);
 
 		//
 		// Exception audit:
@@ -859,11 +924,7 @@ namespace Android.Runtime {
 		internal T? InternalGet (int location)
 		{
 			var obj = InternalGetReference (location);
-			// SAFETY: List.get supplies this owned local reference to the synchronous typed conversion;
-			// transfer does not expose a raw input or change the existing conversion/failure cleanup.
-			return unsafe(JavaConvert.FromJniHandle<T> (
-					obj.Handle,
-					JniHandleOwnership.TransferLocalRef));
+			return FromLocalJniHandle (obj.Handle);
 		}
 
 		//
@@ -880,7 +941,7 @@ namespace Android.Runtime {
 		internal void InternalSet (int location, T value)
 		{
 			const string id = "set.(ILjava/lang/Object;)Ljava/lang/Object;";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+			IntPtr lref = ToLocalJniHandle (value);
 			try {
 				unsafe {
 					// SAFETY: set.(ILjava/lang/Object;)Ljava/lang/Object; matches this peer and its stack argument slots; invocation completes before they expire.
@@ -938,7 +999,7 @@ namespace Android.Runtime {
 		public void Add (T item)
 		{
 			const string id = "add.(Ljava/lang/Object;)Z";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: add.(Ljava/lang/Object;)Z matches this peer and its stack argument slots; invocation completes before they expire.
@@ -978,7 +1039,7 @@ namespace Android.Runtime {
 		public bool Contains (T item)
 		{
 			const string id = "contains.(Ljava/lang/Object;)Z";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: contains.(Ljava/lang/Object;)Z matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1002,15 +1063,27 @@ namespace Android.Runtime {
 
 		public void CopyTo (T[] array, int array_index)
 		{
-			if (array == null)
-				throw new ArgumentNullException ("array");
-			if (array_index < 0)
-				throw new ArgumentOutOfRangeException ("array_index");
-			if (array.Length < array_index + Count)
-				throw new ArgumentException ("array");
+			int count = GetCopyCount (array, array_index, nameof (array_index));
+			if (count == 0)
+				return;
 
-			for (int i = 0; i < Count; i++)
-				array [array_index + i] = this [i]!;
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - array_index < count)
+						throw new ArgumentException (nameof (array));
+				}
+
+				// Java lists can contain null elements even when T is a non-nullable reference type.
+				T?[] destination = array;
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					destination [array_index + i] = FromLocalJniHandle (obj.Handle);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator ()
@@ -1021,9 +1094,25 @@ namespace Android.Runtime {
 #pragma warning disable CS8613 // Java lists can contain null elements even when T is non-nullable.
 		public new IEnumerator<T?> GetEnumerator ()
 		{
+			if (fromJniHandle != null)
+				return GetConvertedEnumerator ();
 			return System.Linq.Extensions.ToEnumerator_Dispose<T> (Iterator ());
 		}
 #pragma warning restore CS8613
+
+		IEnumerator<T?> GetConvertedEnumerator ()
+		{
+			using var iterator = Iterator ();
+			while (iterator.HasNext)
+				yield return GetNext (iterator);
+		}
+
+		T? GetNext (Java.Util.IIterator iterator)
+		{
+			// SAFETY: Iterator.next returns an owned local, consumed by FromLocalJniHandle.
+			var obj = unsafe (iterator_members.InstanceMethods.InvokeAbstractObjectMethod ("next.()Ljava/lang/Object;", iterator, null));
+			return FromLocalJniHandle (obj.Handle);
+		}
 
 		//
 		// Exception audit:
@@ -1039,7 +1128,7 @@ namespace Android.Runtime {
 		public int IndexOf (T item)
 		{
 			const string id = "indexOf.(Ljava/lang/Object;)I";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: indexOf.(Ljava/lang/Object;)I matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1075,7 +1164,7 @@ namespace Android.Runtime {
 		public void Insert (int index, T item)
 		{
 			const string id = "add.(ILjava/lang/Object;)V";
-			IntPtr lref = JavaConvert.ToLocalJniHandle (item);
+			IntPtr lref = ToLocalJniHandle (item);
 			try {
 				unsafe {
 					// SAFETY: add.(ILjava/lang/Object;)V matches this peer and its stack argument slots; invocation completes before they expire.
@@ -1111,6 +1200,88 @@ namespace Android.Runtime {
 				return false;
 			RemoveAt (i);
 			return true;
+		}
+
+		T GetTypedItem (object? item)
+		{
+			if (item is T typedItem)
+				return typedItem;
+			if (item == null)
+				throw new ArgumentNullException (nameof (item));
+			throw new InvalidCastException ($"Value must be of type '{typeof (T)}'.");
+		}
+
+		object? System.Collections.IList.this [int index] {
+			get => fromJniHandle == null ? base [index] : this [index];
+			set {
+				if (fromJniHandle == null)
+					base [index] = value;
+				else
+					this [index] = GetTypedItem (value);
+			}
+		}
+
+#pragma warning disable CS8768 // Preserve the legacy null SyncRoot behavior.
+		object? System.Collections.ICollection.SyncRoot => null;
+#pragma warning restore CS8768
+
+		int System.Collections.IList.Add (object? item)
+		{
+			if (fromJniHandle == null)
+				return base.Add (item);
+			int index = Count;
+			Add (GetTypedItem (item));
+			return index;
+		}
+
+		bool System.Collections.IList.Contains (object? item)
+			=> fromJniHandle == null ? base.Contains (item) : item is T typedItem && Contains (typedItem);
+
+		int System.Collections.IList.IndexOf (object? item)
+			=> fromJniHandle == null ? ((JavaList) this).IndexOf (item) : item is T typedItem ? IndexOf (typedItem) : -1;
+
+		void System.Collections.IList.Insert (int index, object? item)
+		{
+			if (fromJniHandle == null)
+				base.Insert (index, item);
+			else
+				Insert (index, GetTypedItem (item));
+		}
+
+		void System.Collections.IList.Remove (object? item)
+		{
+			if (fromJniHandle == null)
+				base.Remove (item);
+			else if (item is T typedItem)
+				Remove (typedItem);
+		}
+
+		void System.Collections.ICollection.CopyTo (Array array, int index)
+		{
+			if (fromJniHandle == null) {
+				base.CopyTo (array, index);
+				return;
+			}
+
+			int count = GetCopyCount (array, index, nameof (index));
+			if (count == 0)
+				return;
+
+			var snapshot = count == 1 ? default : GetArraySnapshot ();
+			try {
+				if (snapshot.IsValid) {
+					count = JniEnvironment.Arrays.GetArrayLength (snapshot);
+					if (array.Length - index < count)
+						throw new ArgumentException (nameof (array));
+				}
+
+				for (int i = 0; i < count; i++) {
+					var obj = snapshot.IsValid ? JniEnvironment.Arrays.GetObjectArrayElement (snapshot, i) : InternalGetReference (i);
+					array.SetValue (FromLocalJniHandle (obj.Handle), index + i);
+				}
+			} finally {
+				JniObjectReference.Dispose (ref snapshot);
+			}
 		}
 		
 		/// <safety>
@@ -1148,6 +1319,60 @@ namespace Android.Runtime {
 
 			using (c = new JavaList<T>(items))
 				return JNIEnv.ToLocalJniHandle (c);
+		}
+
+		/// <summary>Wraps a Java list with custom item converters.</summary>
+		/// <param name="handle">A JNI reference to a Java list, or zero.</param>
+		/// <param name="transfer">The ownership of <paramref name="handle"/>.</param>
+		/// <param name="fromJniHandle">Converts an item and consumes its transferred reference, including on failure.</param>
+		/// <param name="toLocalJniHandle">Boxes an item and returns an owned JNI local reference.</param>
+		/// <safety>
+		/// The list and item references must match the converters' types and be usable on this thread.
+		/// Retain the list reference until this call returns; transfer must match the caller's ownership.
+		/// </safety>
+		public static IList<T>? FromJniHandle (IntPtr handle, JniHandleOwnership transfer, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+		{
+			if (fromJniHandle == null || toLocalJniHandle == null) {
+				unsafe {
+					// SAFETY: Release the transferred reference even when converter validation fails.
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				ArgumentNullException.ThrowIfNull (fromJniHandle);
+				ArgumentNullException.ThrowIfNull (toLocalJniHandle);
+			}
+			if (handle == IntPtr.Zero)
+				return null;
+
+			if (Java.Lang.Object.PeekObject (handle, typeof (IList<T>)) is JavaList<T> list &&
+					list.fromJniHandle == fromJniHandle && list.toLocalJniHandle == toLocalJniHandle) {
+				// SAFETY: The cached peer retains the list; consume the caller's transferred reference.
+				unsafe {
+					JNIEnv.DeleteRef (handle, transfer);
+				}
+				return list;
+			}
+			return new JavaList<T> (handle, transfer, fromJniHandle, toLocalJniHandle);
+		}
+
+		/// <summary>Creates a local Java list reference with custom item converters.</summary>
+		/// <param name="items">The list to pass to Java, or null.</param>
+		/// <param name="fromJniHandle">Converts an item and consumes its transferred reference, including on failure.</param>
+		/// <param name="toLocalJniHandle">Boxes an item and returns an owned JNI local reference.</param>
+		public static IntPtr ToLocalJniHandle (IList<T>? items, Func<IntPtr, JniHandleOwnership, T> fromJniHandle, Func<T, IntPtr> toLocalJniHandle)
+		{
+			ArgumentNullException.ThrowIfNull (fromJniHandle);
+			ArgumentNullException.ThrowIfNull (toLocalJniHandle);
+			if (items == null)
+				return IntPtr.Zero;
+			if (items is JavaList<T> list &&
+					list.fromJniHandle == fromJniHandle &&
+					list.toLocalJniHandle == toLocalJniHandle)
+				return JNIEnv.ToLocalJniHandle (list);
+
+			using var copy = new JavaList<T> (fromJniHandle, toLocalJniHandle);
+			foreach (var item in items)
+				copy.Add (item);
+			return JNIEnv.ToLocalJniHandle (copy);
 		}
 	}
 }

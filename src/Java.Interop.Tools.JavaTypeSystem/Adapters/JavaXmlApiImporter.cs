@@ -121,7 +121,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
-			CopyAttributes (element, model.PropertyBag, KotlinClassAttributes);
+			if (element.XGetAttribute ("record-components") is string components && components.HasValue ())
+				model.PropertyBag.Add ("record-components", components);
+			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
 				ParseTypeParameters (model.TypeParameters, tp);
@@ -161,6 +163,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				model.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				model.PropertyBag.Add ("deprecated-since", dep);
+			CopyKotlinAttributes (element, model.PropertyBag);
 
 			if (element.Element ("typeParameters") is XElement tp)
 				ParseTypeParameters (model.TypeParameters, tp);
@@ -216,7 +219,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				method.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				method.PropertyBag.Add ("deprecated-since", dep);
-			CopyAttributes (element, method.PropertyBag, KotlinMethodAttributes);
+			if (element.XGetAttribute ("managedName") is string managedName && managedName.HasValue ())
+				method.PropertyBag.Add ("managedName", managedName);
+			CopyKotlinAttributes (element, method.PropertyBag);
 
 			return method;
 		}
@@ -249,7 +254,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				method.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				method.PropertyBag.Add ("deprecated-since", dep);
-			CopyAttributes (element, method.PropertyBag, KotlinMethodAttributes);
+			if (element.XGetAttribute ("managedName") is string managedName && managedName.HasValue ())
+				method.PropertyBag.Add ("managedName", managedName);
+			CopyKotlinAttributes (element, method.PropertyBag);
 
 			return method;
 		}
@@ -277,6 +284,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				field.PropertyBag.Add ("merge.SourceFile", source);
 			if (element.XGetAttribute ("deprecated-since") is string dep && dep.HasValue ())
 				field.PropertyBag.Add ("deprecated-since", dep);
+			CopyKotlinAttributes (element, field.PropertyBag);
 
 			return field;
 		}
@@ -312,21 +320,19 @@ namespace Java.Interop.Tools.JavaTypeSystem
 				jniType: element.XGetAttribute ("jni-type"),
 				isNotNull: element.XGetAttributeAsBool ("not-null")
 			);
-			CopyAttributes (element, parameter.PropertyBag, KotlinParameterAttributes);
+			CopyKotlinAttributes (element, parameter.PropertyBag);
 
 			return parameter;
 		}
 
-		// class-parse attributes for Kotlin value classes, data classes and default arguments that the generator reads.
-		internal static readonly string [] KotlinClassAttributes = { "kotlin-inline-class", "kotlin-inline-class-underlying-jni-type", "kotlin-inline-class-has-init", "kotlin-companion", "kotlin-data-class-components" };
-		internal static readonly string [] KotlinMethodAttributes = { "managedName", "kotlin-inline-class-return-jni-type", "kotlin-default-jni-signature", "kotlin-default-parameters", "kotlin-suspend-return-type", "kotlin-extension", "kotlin-extension-receiver-type" };
-		internal static readonly string [] KotlinParameterAttributes = { "kotlin-inline-class-jni-type", "kotlin-function-type" };
+		// Keep every class-parse "kotlin-*" and "functional-interface" attribute so the generator can read it after adjustment.
+		internal static bool IsClassParseAttribute (string name) => name.StartsWith ("kotlin-", StringComparison.Ordinal) || name == "functional-interface";
 
-		static void CopyAttributes (XElement element, Dictionary<string, string> bag, string [] names)
+		static void CopyKotlinAttributes (XElement element, Dictionary<string, string> bag)
 		{
-			foreach (var name in names)
-				if (element.XGetAttribute (name) is string value && value.HasValue ())
-					bag [name] = value;
+			foreach (var attribute in element.Attributes ())
+				if (attribute.Name.Namespace == XNamespace.None && IsClassParseAttribute (attribute.Name.LocalName) && attribute.Value.HasValue ())
+					bag [attribute.Name.LocalName] = attribute.Value;
 		}
 
 		public static void ParseTypeParameters (JavaTypeParameters parameters, XElement element)

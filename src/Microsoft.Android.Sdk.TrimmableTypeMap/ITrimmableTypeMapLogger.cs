@@ -13,6 +13,7 @@ public interface ITrimmableTypeMapLogger
 	void LogRootingManifestReferencedTypeInfo (string javaTypeName, string managedTypeName);
 	void LogManifestReferencedTypeNotFoundWarning (string javaTypeName);
 	void LogInvalidManifestPlaceholderWarning (string placeholders);
+	void LogActivityAliasTargetNotFoundWarning (string targetActivity);
 	void LogUnresolvableJavaPeerSkippedWarning (
 		string managedTypeName,
 		string assemblyName,

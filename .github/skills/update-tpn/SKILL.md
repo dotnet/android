@@ -19,7 +19,7 @@ There is no code generation step — this skill replaces the old xaprepare TPN i
 The file uses the **MicrosoftOSS** header format:
 
 ```
-xamarin-android
+.NET for Android
 
 THIRD - PARTY SOFTWARE NOTICES AND INFORMATION
 Do Not Translate or Localize

@@ -207,12 +207,10 @@ namespace Java.Lang {
 		[EditorBrowsable (EditorBrowsableState.Never)]
 		public T[]? ToArray<T>()
 		{
-			try {
-				// SAFETY: this peer owns the JNI object reference; GetArray checks its compatible array kind before native access.
-				return unsafe(JNIEnv.GetArray<T> (Handle));
-			} finally {
-				GC.KeepAlive (this);
-			}
+			// SAFETY: this peer owns the JNI object reference; GetArray checks its compatible array kind before native access.
+			var result = unsafe (JNIEnv.GetArray<T> (Handle));
+			GC.KeepAlive (this);
+			return result;
 		}
 
 		public static Java.Lang.Object? FromArray<T>(T[] value)

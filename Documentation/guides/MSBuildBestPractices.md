@@ -242,6 +242,12 @@ as:
 </Target>
 ```
 
+For Boolean properties, set an explicit default when an unset value has
+a defined behavior. Conditions that enable behavior should compare the
+property with `true`; conditions that disable behavior should compare it
+with `true` using `!=`. Do not use `$(Foo) != 'false'` to mean enabled,
+because an unset property also passes that condition.
+
 If you want to skip the target if an item group is empty, you might be
 tempted to do:
 

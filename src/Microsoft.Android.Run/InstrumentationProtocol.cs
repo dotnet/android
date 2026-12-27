@@ -17,6 +17,8 @@ static class InstrumentationProtocol
 	public const string KeyOutcome = "outcome";
 	public const string KeyMessageBase64 = "message-b64";
 	public const string KeyStackBase64 = "stack-b64";
+	// Test duration in milliseconds, formatted with the invariant culture.
+	public const string KeyDurationMs = "duration-ms";
 
 	// Keys used in the final results bundle.
 	public const string KeyPassedCount = "passed";
@@ -27,6 +29,17 @@ static class InstrumentationProtocol
 
 	// 'am instrument -e list-tests true' requests test discovery only.
 	public const string ArgListTests = "list-tests";
+
+	// 'am instrument -e <key> <value>' arguments the host passes to forward the
+	// test filter through the adb shell. Encode each UID separately before
+	// joining with commas; encode the MSTest expression as one value.
+	public const string ArgFilterUidsB64 = "filter-uids-b64";
+	public const string ArgFilterTestCaseB64 = "filter-test-case-b64";
+
+	// A list-only instrumentation launch checks filter support without running tests.
+	public const string ArgFilterProtocolProbe = "filter-protocol-probe";
+	public const string KeyFilterProtocolVersion = "filter-protocol-version";
+	public const string FilterProtocolVersion = "1";
 
 	// "event" values.
 	public const string EventStart = "start";

@@ -19,7 +19,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			LoadManagedMappings (itemsToBeBound, types.Select (t => t.Wrap ()).ToArray ());
 		}
 
-		#region ManagedTypeFinder implementation
 
 		public abstract class Wrapper<T>
 		{
@@ -146,6 +145,5 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			return null;
 		}
 
-		#endregion
 	}
 }

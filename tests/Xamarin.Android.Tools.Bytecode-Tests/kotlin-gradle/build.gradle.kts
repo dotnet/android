@@ -2,7 +2,9 @@ plugins {
     kotlin("jvm") version "2.4.21"
 }
 
-layout.buildDirectory.set(file((findProperty("kotlinBuildDir") as String?) ?: "$rootDir/build"))
+dependencies {
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
 
 // Don't pin a jvmToolchain -- it would force Gradle to auto-provision a
 // matching JDK and fail in CI environments without download repositories
@@ -20,5 +22,5 @@ java {
 // to know the Gradle build directory layout.
 tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
-    destinationDirectory.set(file((findProperty("kotlinClassesDir") as String?) ?: "$rootDir/classes"))
+    destinationDirectory.set(layout.buildDirectory.dir("classes"))
 }

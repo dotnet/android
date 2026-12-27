@@ -23,6 +23,8 @@ namespace generator.SourceWriters
 				ReturnType.Name += "<" + opt.GetTypeReferenceName (method.RetVal) + ">";
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, method, opt);
+			SourceWriterExtensions.AddObsoleteIfError (Attributes, method, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, method);
 
 			Body.Add ($"return global::System.Threading.Tasks.Task.Run (() => self.{method.AdjustedName} ({method.Parameters.GetCall (opt)}));");
 

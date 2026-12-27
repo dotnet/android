@@ -35,6 +35,7 @@ namespace Xamarin.Android.Binder
 		public bool                 GlobalTypeNames {get; set;}
 		public bool                 OnlyBindPublicTypes {get; set;}
 		public string               ApiDescriptionFile {get; set;}
+		public string               CompatibilityApiFile {get; set;}
 		[Obsolete ("Use ApiVersionsXmlFiles")]
 		public string               ApiVersionsXmlFile {get; set;}
 		public Collection<string>   ApiVersionsXmlFiles {get; set;}
@@ -86,6 +87,9 @@ namespace Xamarin.Android.Binder
 					"XML {FILE} controlling the generated API.\n" +
 					"http://www.mono-project.com/GAPI#Altering_and_Extending_the_API_File",
 					v => opts.FixupFiles.Add (v) },
+				{ "compatibility-api=",
+					"For internal use. Preserve inherited contracts in the shipped API {FILE}.",
+					v => opts.CompatibilityApiFile = v },
 				{ "global",
 					"Prefix type names with `global::`.",
 					v => opts.GlobalTypeNames = v != null },

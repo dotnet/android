@@ -23,5 +23,15 @@ namespace Xamarin.Android.Tools.BytecodeTests
 			Assert.AreEqual ("suspend (kotlin/Long) -> kotlin/Boolean", GetFunctionType ("edit"));
 			Assert.IsNull (GetFunctionType ("optional"));
 		}
+
+		[TestMethod]
+		public void Fixup_SuspendLambdaTypes ()
+		{
+			var klass = LoadClassFile ("AsyncLambdas.class");
+			KotlinFixups.Fixup (new List<ClassFile> { klass });
+
+			Assert.AreEqual ("suspend (kotlin/Int) -> kotlin/String", klass.Methods.Single (m => m.Name == "map").GetParameters ().First ().KotlinFunctionType);
+			Assert.AreEqual ("suspend () -> kotlin/Unit", klass.Methods.Single (m => m.Name == "run").GetParameters ().First ().KotlinFunctionType);
+		}
 	}
 }

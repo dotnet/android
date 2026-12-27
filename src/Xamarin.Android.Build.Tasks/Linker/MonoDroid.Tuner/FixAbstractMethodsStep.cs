@@ -180,6 +180,7 @@ namespace MonoDroid.Tuner
 			return true;
 		}
 
+#nullable enable
 		bool FixAbstractMethods (TypeDefinition type)
 		{
 			if (!type.HasInterfaces)
@@ -190,6 +191,7 @@ namespace MonoDroid.Tuner
 			foreach (var baseType in type.GetBaseTypes (TypeCache))
 				typeMethods.AddRange (baseType.Methods);
 
+			HashSet<TypeDefinition>? interfaces = null;
 			foreach (var ifaceInfo in type.Interfaces) {
 				var iface    = ifaceInfo.InterfaceType;
 				var ifaceDef = TypeCache.Resolve (iface);
@@ -207,6 +209,9 @@ namespace MonoDroid.Tuner
 						}
 					}
 
+					if (HasDefaultImplementation (iMethod, interfaces ??= GetImplementedInterfaces (type)))
+						continue;
+
 					AddNewExceptionMethod (type, iMethod);
 					rv = true;
 				}
@@ -214,6 +219,48 @@ namespace MonoDroid.Tuner
 
 			return rv;
 		}
+
+		HashSet<TypeDefinition> GetImplementedInterfaces (TypeDefinition type)
+		{
+			var interfaces = new HashSet<TypeDefinition> ();
+			foreach (var current in type.GetTypeAndBaseTypes (TypeCache))
+				AddInterfaces (current);
+			return interfaces;
+
+			void AddInterfaces (TypeDefinition owner)
+			{
+				foreach (var item in owner.Interfaces) {
+					var iface = TypeCache.Resolve (item.InterfaceType);
+					if (iface != null && interfaces.Add (iface))
+						AddInterfaces (iface);
+				}
+			}
+		}
+
+		bool HasDefaultImplementation (MethodDefinition method, HashSet<TypeDefinition> interfaces)
+		{
+			var overrides = interfaces.SelectMany (iface => iface.Methods)
+				.Where (member => IsInOverrides (method, member))
+				.ToList ();
+
+			// Type definitions alone cannot distinguish competing closed generic interfaces.
+			if (overrides.Any (member => member.DeclaringType.HasGenericParameters))
+				return false;
+
+			// A reabstracted or ambiguous slot still needs a class implementation.
+			foreach (var candidate in overrides) {
+				if (candidate.IsAbstract)
+					continue;
+				if (overrides.Count == 1)
+					return true;
+
+				var baseInterfaces = GetImplementedInterfaces (candidate.DeclaringType);
+				if (overrides.All (other => other == candidate || baseInterfaces.Contains (other.DeclaringType)))
+					return true;
+			}
+			return false;
+		}
+#nullable disable
 
 		TypeReference TryImportType (TypeDefinition declaringType, TypeReference type)
 		{

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Java.Interop.Tools.Cecil;
 using Java.Interop.Tools.JavaTypeSystem.Models;
 using Mono.Cecil;
@@ -53,6 +54,13 @@ namespace Java.Interop.Tools.JavaTypeSystem
 			return model;
 		}
 
+		static readonly ConditionalWeakTable<Collection<TypeDefinition>, HashSet<string>> type_full_names = new ();
+
+		static HashSet<string> GetTypeFullNames (Collection<TypeDefinition> types)
+		{
+			return type_full_names.GetValue (types, t => new HashSet<string> (t.Select (x => x.FullName), StringComparer.Ordinal));
+		}
+
 		static bool ShouldImport (TypeDefinition td)
 		{
 			// We want to exclude "IBlahInvoker" and "IBlahImplementor" and "BlahConsts" types
@@ -62,7 +70,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 
 				var types = td.DeclaringType != null ? td.DeclaringType.Resolve ().NestedTypes : td.Module.Types;
 
-				if (types.Any (t => t.FullName == n))
+				if (GetTypeFullNames (types).Contains (n))
 					return false;
 			}
 
@@ -72,7 +80,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 
 				var types = td.DeclaringType != null ? td.DeclaringType.Resolve ().NestedTypes : td.Module.Types;
 
-				if (types.Any (t => t.FullName == n))
+				if (GetTypeFullNames (types).Contains (n))
 					return false;
 			}
 
@@ -82,7 +90,7 @@ namespace Java.Interop.Tools.JavaTypeSystem
 
 				var types = td.DeclaringType != null ? td.DeclaringType.Resolve ().NestedTypes : td.Module.Types;
 
-				if (types.Any (t => t.FullName == n))
+				if (GetTypeFullNames (types).Contains (n))
 					return false;
 			}
 

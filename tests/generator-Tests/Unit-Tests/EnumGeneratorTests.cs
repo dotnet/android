@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
 using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.Generator.Enumification;
 using MonoDroid.Generation;
@@ -105,6 +106,28 @@ namespace generatortests
 
 			// Ensure [Obsolete] is written
 			Assert.IsTrue (writer.ToString ().NormalizeLineEndings ().Contains ("[global::System.Obsolete(@\"deprecated\")]WithExcluded=1"), writer.ToString ());
+		}
+
+		[TestMethodAttribute]
+		public void ExperimentalAttributeSupport ()
+		{
+			// The opt-in markers are on the Java field and on its type (for example, from the package).
+			var api = XDocument.Parse (@"<api>
+			  <package name='android.app' jni-name='android/app'>
+			    <class abstract='false' deprecated='not deprecated' final='false' name='ActivityManager' static='false' visibility='public' jni-signature='Landroid/app/ActivityManager;' kotlin-opt-in='android.app.ExperimentalPackageApi'>
+			      <field deprecated='not deprecated' kotlin-opt-in='android.app.ExperimentalFieldApi' final='true' name='RECENT_IGNORE_UNAVAILABLE' jni-signature='I' static='true' type='int' value='1' visibility='public' />
+			    </class>
+			  </package>
+			</api>");
+
+			// A `keep` row: the enum metadata removes the field from api.xml before the generator reads it.
+			var mappings = new EnumMappings (string.Empty, string.Empty, "30", false);
+			var enums = mappings.ParseFieldMappings (new StringReader ("E,10,android/app/ActivityManager.RECENT_IGNORE_UNAVAILABLE,1,Android.App.RecentTaskFlags,WithExcluded,keep"), [], new AndroidSdkVersion (30), new List<KeyValuePair<string, string>> ());
+			mappings.ReadExperimental (enums, api);
+
+			generator.WriteEnumeration (options, enums.Single (), gens: null);
+
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental(\"ExperimentalFieldApi_AND_ExperimentalPackageApi\")]WithExcluded=1", writer.ToString ().NormalizeLineEndings ());
 		}
 
 		[TestMethodAttribute]

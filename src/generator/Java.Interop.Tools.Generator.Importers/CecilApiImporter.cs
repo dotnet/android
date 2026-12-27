@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Java.Interop.Tools.Cecil;
+using Java.Interop.Tools.Generator;
 using Java.Interop.Tools.TypeNameMappings;
 using Mono.Cecil;
 using Mono.Collections.Generic;
@@ -26,8 +28,14 @@ namespace MonoDroid.Generation
 				klass.IsShallow = false;
 				klass.BaseType = "Java.Lang.Object";
 				klass.IsKotlinInlineClass = true;
+				klass.KotlinInlineClassUnderlyingJniType = t.Fields.FirstOrDefault (f => f.Name == "__KotlinInlineClassUnderlyingJniType")?.Constant as string;
 				var value = t.Fields.FirstOrDefault (f => f.Name == "Value" && !f.IsStatic);
-				klass.KotlinInlineClassUnderlyingJniType = value == null ? null : (opt.SymbolTable.Lookup (value.FieldType.FullName, null) as SimpleSymbol)?.JniName;
+				if (value != null && string.IsNullOrEmpty (klass.KotlinInlineClassUnderlyingJniType)) {
+					klass.KotlinInlineClassUnderlyingJniType = opt.SymbolTable.Lookup (value.FieldType.FullName, null)?.JniName;
+					if (klass.KotlinInlineClassUnderlyingJniType == null && opt.TypeCache.Resolve (value.FieldType) is TypeDefinition backing &&
+					    GetRegisterAttribute (backing.CustomAttributes, opt)?.ConstructorArguments [0].Value is string jni)
+						klass.KotlinInlineClassUnderlyingJniType = $"L{jni};";
+				}
 				return klass;
 			}
 
@@ -35,7 +43,7 @@ namespace MonoDroid.Generation
 				var iface = ifaceImpl.InterfaceType;
 				var def = opt.TypeCache.Resolve (iface);
 
-				if (def != null && def.IsNotPublic)
+				if ((def != null && def.IsNotPublic) || IsEnumerableInterface (iface))
 					continue;
 
 				klass.AddImplementedInterface (iface.FullNameCorrected ());
@@ -174,7 +182,7 @@ namespace MonoDroid.Generation
 				IsShallow = opt.UseShallowReferencedTypes,
 			};
 
-			foreach (var ifaceImpl in t.Interfaces)
+			foreach (var ifaceImpl in t.Interfaces.Where (i => !IsEnumerableInterface (i.InterfaceType)))
 				iface.AddImplementedInterface (ifaceImpl.InterfaceType.FullNameCorrected ());
 
 			Action populate = () => {
@@ -192,15 +200,77 @@ namespace MonoDroid.Generation
 				populate ();
 
 			iface.MayHaveManagedGenericArguments = !iface.IsAcw;
+			iface.IsFunctionalInterface = IsFunctionalInterface (t, opt);
 
 			return iface;
 		}
 
+		// The same check as class-parse: no Java base interfaces, and one abstract Java method
+		// that is not a `java.lang.Object` method or a C# property.
+		static bool IsFunctionalInterface (TypeDefinition t, CodeGenerationOptions opt)
+		{
+			if (GetRegisterAttribute (t.CustomAttributes, opt) == null)
+				return false;
+			// The internal adapter in another assembly must be able to implement it.
+			for (var type = t; type != null; type = type.DeclaringType)
+				if (!type.IsPublic && !type.IsNestedPublic)
+					return false;
+			// Every bound interface implements these; `Java.Lang.Object` implements them too.
+			if (t.Interfaces.Any (i => i.InterfaceType.FullName is not ("Android.Runtime.IJavaObject" or "Java.Interop.IJavaPeerable" or "System.IDisposable") &&
+					(!IsEnumerableInterface (i.InterfaceType) || !HasDefaultEnumerableImplementation (t, i.InterfaceType))))
+				return false;
+			var methods = t.Methods.Where (m => m.IsAbstract && !m.IsStatic && GetJavaDefaultInterfaceMethodAttribute (m.CustomAttributes) == null)
+				.Select (m => (Method: m, Register: GetRegisterAttribute (m.CustomAttributes, opt)))
+				.ToList ();
+			// A hand-written abstract member has no [Register]; the adapter cannot implement it.
+			if (methods.Any (m => m.Register == null))
+				return false;
+			methods.RemoveAll (m => m.Register.ConstructorArguments.Count > 1 &&
+				((string) m.Register.ConstructorArguments [0].Value, (string) m.Register.ConstructorArguments [1].Value) is
+					("equals", "(Ljava/lang/Object;)Z") or ("hashCode", "()I") or ("toString", "()Ljava/lang/String;"));
+			return methods.Count == 1 && !methods [0].Method.IsGetter && !methods [0].Method.IsSetter;
+		}
+
+		static bool HasDefaultEnumerableImplementation (TypeDefinition type, TypeReference enumerable)
+		{
+			bool generic = enumerable is GenericInstanceType instance && instance.ElementType.FullName == "System.Collections.Generic.IEnumerable`1";
+			if (generic && !HasDefaultEnumerator (type, enumerable))
+				return false;
+			return HasDefaultEnumerator (type, type.Module.ImportReference (typeof (System.Collections.IEnumerable)));
+		}
+
+		static bool HasDefaultEnumerator (TypeDefinition type, TypeReference enumerable) =>
+			type.Methods.Any (method => !method.IsAbstract && method.HasOverrides &&
+				method.Overrides.Any (overridden => {
+					var declaringType = overridden.DeclaringType;
+					if (overridden.Name != "GetEnumerator" || declaringType.FullName != enumerable.FullName)
+						return false;
+					if (enumerable is not GenericInstanceType expected)
+						return true;
+					if (declaringType is not GenericInstanceType actual || expected.GenericArguments.Count != actual.GenericArguments.Count)
+						return false;
+					return expected.GenericArguments.Select (argument => argument.FullName)
+						.SequenceEqual (actual.GenericArguments.Select (argument => argument.FullName));
+				}));
+
+		// The `IEnumerable` interfaces that the generator adds to bound interfaces such as `Java.Lang.IIterable`.
+		// They are not Java interfaces, and their `GetEnumerator` members have default implementations.
+		static bool IsEnumerableInterface (TypeReference type) =>
+			type.FullName == "System.Collections.IEnumerable" ||
+			(type is GenericInstanceType generic && generic.ElementType.FullName == "System.Collections.Generic.IEnumerable`1");
+
 		public static Method CreateMethod (GenBase declaringType, MethodDefinition m, CodeGenerationOptions opt)
 		{
 			var reg_attr = GetRegisterAttribute (m.CustomAttributes, opt);
+			var availability = GetAndroidPlatformAvailability (m);
+			var jnisig = reg_attr != null
+				? (string) (reg_attr.ConstructorArguments.Count > 1 ? reg_attr.ConstructorArguments [1].Value : reg_attr.Properties.First (p => p.Name == "JniSignature").Argument.Value)
+				: null;
 
 			var method = new Method (declaringType) {
+				ApiAvailableSince = availability.ApiAvailableSince,
+				ApiRemovedSince = availability.ApiRemovedSince,
+				ApiJniSignature = jnisig,
 				AssemblyName = m.DeclaringType.Module.Assembly.FullName,
 				Deprecated = m.Deprecated (),
 				GenerateAsyncWrapper = false,
@@ -230,7 +300,6 @@ namespace MonoDroid.Generation
 
 			string valueClass = null;
 			if (reg_attr != null) {
-				var jnisig = (string) (reg_attr.ConstructorArguments.Count > 1 ? reg_attr.ConstructorArguments [1].Value : reg_attr.Properties.First (p => p.Name == "JniSignature").Argument.Value);
 				var rt = JavaNativeTypeManager.ReturnTypeFromSignature (jnisig);
 				if (rt?.Type != null)
 					method.Return = rt.Type;
@@ -238,8 +307,10 @@ namespace MonoDroid.Generation
 				if (valueClass != null) {
 					// A Kotlin value-class struct (`Foo` or `Foo?`) is bound from its JNI type, like class-parse output.
 					method.ManagedReturn = null;
-					if (rt.IsKeyword)
+					if (rt.Type != valueClass.Replace ('/', '.').Replace ('$', '.')) {
 						method.KotlinInlineClassReturnJniType = $"L{valueClass};";
+						method.KotlinInlineClassReturnNullable = m.ReturnType is GenericInstanceType nullable && nullable.ElementType.FullName == "System.Nullable`1";
+					}
 				}
 			}
 
@@ -281,6 +352,80 @@ namespace MonoDroid.Generation
 
 		static CustomAttribute GetJavaDefaultInterfaceMethodAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.FirstOrDefault (a => a.AttributeType.FullName == "Java.Interop.JavaInterfaceDefaultMethodAttribute");
+
+		static (AndroidSdkVersion ApiAvailableSince, AndroidSdkVersion ApiRemovedSince) GetAndroidPlatformAvailability (Collection<CustomAttribute> attributes, string memberName)
+		{
+			const string supportedAttribute = "System.Runtime.Versioning.SupportedOSPlatformAttribute";
+			const string unsupportedAttribute = "System.Runtime.Versioning.UnsupportedOSPlatformAttribute";
+			var supportedVersions = new List<AndroidSdkVersion> ();
+			var unsupportedVersions = new List<AndroidSdkVersion> ();
+
+			foreach (var attribute in attributes)
+				if (TryGetAndroidPlatformVersion (attribute, supportedAttribute, out var supportedVersion))
+					supportedVersions.Add (supportedVersion);
+				else if (TryGetAndroidPlatformVersion (attribute, unsupportedAttribute, out var unsupportedVersion))
+					unsupportedVersions.Add (unsupportedVersion);
+
+			var apiAvailableSince = supportedVersions.Count == 0 ? default : supportedVersions.Min ();
+			bool hasApiRemovedSince = unsupportedVersions.Count > 0;
+			var apiRemovedSince = hasApiRemovedSince ? unsupportedVersions.Min () : default;
+
+			if (hasApiRemovedSince && apiRemovedSince <= apiAvailableSince)
+				throw new NotSupportedException ($"The Android platform attributes on '{memberName}' describe no supported API range.");
+
+			if (hasApiRemovedSince && supportedVersions.Any (version => version > apiRemovedSince))
+				throw new NotSupportedException ($"The Android platform attributes on '{memberName}' describe disjoint supported ranges, which the generator cannot represent.");
+
+			return (apiAvailableSince, apiRemovedSince);
+		}
+
+		static (AndroidSdkVersion ApiAvailableSince, AndroidSdkVersion ApiRemovedSince) GetAndroidPlatformAvailability (MethodDefinition method)
+		{
+			var memberName = $"{method.DeclaringType.FullName}.{method.Name}";
+			var availability = GetAndroidPlatformAvailability (method.CustomAttributes, memberName);
+			var property = method.DeclaringType.Properties.FirstOrDefault (p => p.GetMethod == method || p.SetMethod == method);
+			if (property != null) {
+				var propertyAvailability = GetAndroidPlatformAvailability (property.CustomAttributes, $"{method.DeclaringType.FullName}.{property.Name}");
+				var apiAvailableSince = availability.ApiAvailableSince > propertyAvailability.ApiAvailableSince
+					? availability.ApiAvailableSince
+					: propertyAvailability.ApiAvailableSince;
+				var apiRemovedSince = availability.ApiRemovedSince.ApiLevel == 0
+					? propertyAvailability.ApiRemovedSince
+					: propertyAvailability.ApiRemovedSince.ApiLevel == 0 || availability.ApiRemovedSince < propertyAvailability.ApiRemovedSince
+						? availability.ApiRemovedSince
+						: propertyAvailability.ApiRemovedSince;
+
+				if (apiRemovedSince.ApiLevel != 0 && apiRemovedSince <= apiAvailableSince)
+					throw new NotSupportedException ($"The Android platform attributes on '{memberName}' and its property '{property.Name}' have no supported API range in common.");
+
+				availability = (apiAvailableSince, apiRemovedSince);
+			}
+
+			return availability;
+		}
+
+		static bool TryGetAndroidPlatformVersion (CustomAttribute attribute, string attributeName, out AndroidSdkVersion version)
+		{
+			version = default;
+			if (attribute.AttributeType.FullName != attributeName ||
+					attribute.ConstructorArguments.Count == 0 ||
+					attribute.ConstructorArguments [0].Value is not string name ||
+					!name.StartsWith ("android", StringComparison.OrdinalIgnoreCase))
+				return false;
+
+			var versionString = name.Substring ("android".Length);
+			if (versionString.Length == 0)
+				return true;
+
+			var versionParts = versionString.Split ('.');
+			if (versionParts.Length > 4 ||
+					versionParts.Any (part => part.Length == 0 || part.Any (c => c < '0' || c > '9')) ||
+					versionParts.Skip (2).Any (part => part.Any (c => c != '0')))
+				return false;
+
+			// AndroidSdkVersion only keeps the major and minor components.
+			return AndroidSdkVersion.TryParse (versionString, out version);
+		}
 
 		static bool HasAllowNullAttribute (Collection<CustomAttribute> attributes) =>
 			attributes.Any (a => a.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.AllowNullAttribute");

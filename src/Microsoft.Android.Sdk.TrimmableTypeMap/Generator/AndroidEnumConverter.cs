@@ -65,8 +65,10 @@ static class AndroidEnumConverter
 		if ((value & 0x2000) != 0) parts.Add ("layoutDirection");
 		if ((value & 0x4000) != 0) parts.Add ("colorMode");
 		if ((value & 0x8000) != 0) parts.Add ("grammaticalGender");
+		if ((value & 0x08000000) != 0) parts.Add ("resourcesUnused");
 		if ((value & 0x10000000) != 0) parts.Add ("fontWeightAdjustment");
 		if ((value & 0x40000000) != 0) parts.Add ("fontScale");
+		if ((value & unchecked ((int) 0x80000000)) != 0) parts.Add ("assetsPaths");
 		return parts.Count > 0 ? string.Join ("|", parts) : null;
 	}
 
@@ -147,20 +149,60 @@ static class AndroidEnumConverter
 		if ((value & 0x00000200) != 0) parts.Add ("remoteMessaging");
 		if ((value & 0x00000400) != 0) parts.Add ("systemExempted");
 		if ((value & 0x00000800) != 0) parts.Add ("shortService");
+		if ((value & 0x00002000) != 0) parts.Add ("mediaProcessing");
 		if ((value & 0x40000000) != 0) parts.Add ("specialUse");
 		return parts.Count > 0 ? string.Join ("|", parts) : null;
 	}
 
+	// Flag names and values from the framework's attrs_manifest.xml `protectionLevel` attribute
+	// (`aapt2 dump resources android.jar`). 0x10 is both "privileged" and its deprecated alias "system".
+	static readonly (int Flag, string Name) [] ProtectionFlags = [
+		(0x00000010, "privileged"),
+		(0x00000020, "development"),
+		(0x00000040, "appop"),
+		(0x00000080, "pre23"),
+		(0x00000100, "installer"),
+		(0x00000200, "verifier"),
+		(0x00000400, "preinstalled"),
+		(0x00000800, "setup"),
+		(0x00001000, "instant"),
+		(0x00002000, "runtime"),
+		(0x00004000, "oem"),
+		(0x00008000, "vendorPrivileged"),
+		(0x00010000, "textClassifier"),
+		(0x00080000, "configurator"),
+		(0x00100000, "incidentReportApprover"),
+		(0x00200000, "appPredictor"),
+		(0x00400000, "module"),
+		(0x00800000, "companion"),
+		(0x01000000, "retailDemo"),
+		(0x02000000, "recents"),
+		(0x04000000, "role"),
+		(0x08000000, "knownSigner"),
+	];
+
+	const int ProtectionMaskBase = 0x0f;
+
 	public static string? ProtectionToString (int value)
 	{
-		int baseValue = value & 0x0f;
-		return baseValue switch {
+		string? baseName = (value & ProtectionMaskBase) switch {
 			0 => "normal",
 			1 => "dangerous",
 			2 => "signature",
 			3 => "signatureOrSystem",
+			4 => "internal",
 			_ => null,
 		};
+		if (baseName is null) {
+			return null;
+		}
+		var parts = new List<string> { baseName };
+		foreach (var (flag, name) in ProtectionFlags) {
+			if ((value & flag) != 0) {
+				parts.Add (name);
+			}
+		}
+		return string.Join ("|", parts);
 	}
 
 	public static string? ActivityPersistableModeToString (int value) => value switch {

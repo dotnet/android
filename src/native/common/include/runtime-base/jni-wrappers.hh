@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <new>
+#include <string_view>
 
 #include <jni.h>
 
@@ -66,6 +67,20 @@ namespace xamarin::android
 
 			ensure_cstr ();
 			return cstr;
+		}
+
+		// The view is valid until this wrapper is reassigned or destroyed.
+		auto get_string_view () noexcept -> std::string_view
+		{
+			if (jstr == nullptr) {
+				return {};
+			}
+
+			const char *characters = get_cstr ();
+			abort_unless (characters != nullptr, "Failed to obtain JNI string characters");
+			jsize length = env->GetStringUTFLength (jstr);
+			abort_unless (length >= 0, "Failed to obtain JNI string length");
+			return { characters, static_cast<size_t>(length) };
 		}
 
 		jstring_wrapper& operator= (const jobject new_jo) noexcept

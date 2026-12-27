@@ -13,32 +13,12 @@ using System;
 using Android.App;
 using Android.Content;
 using Android.OS;
-using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
 [assembly: KeptTypeInAssembly ("Mono.Android", "Android.OS.PowerManager")]
 [assembly: KeptMemberInAssembly ("Mono.Android", "Android.OS.PowerManager",
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "get_IsInteractive()")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			var power = (PowerManager?) context.GetSystemService (Context.PowerService) ?? throw new InvalidOperationException ("No power service.");
-			_ = power.IsInteractive;
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
-}
+var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+var power = (PowerManager?) context.GetSystemService (Context.PowerService) ?? throw new InvalidOperationException ("No power service.");
+_ = power.IsInteractive;

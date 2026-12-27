@@ -1,7 +1,10 @@
+using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Java.Interop.Tools.Cecil;
 using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 
@@ -67,6 +70,41 @@ namespace Java.Interop.Tools.JavaCallableWrappersTests
 			var assembly = resolver.Load (assembly_path);
 			Assert.IsNotNull (assembly);
 			Assert.IsFalse (assembly.MainModule.HasSymbols);
+		}
+
+		[TestMethod]
+		[CombinatorialData]
+		public void LoadSymbols_EmbeddedPdb ([CombinatorialValues (true, false)] bool corrupt, [CombinatorialValues (true, false)] bool readWrite)
+		{
+			var dir = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			Directory.CreateDirectory (dir);
+			try {
+				var embedded_path = Path.Combine (dir, Path.GetFileName (assembly_path));
+				using (var source = AssemblyDefinition.ReadAssembly (assembly_path, new ReaderParameters { ReadSymbols = true })) {
+					source.Write (embedded_path, new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new EmbeddedPortablePdbWriterProvider () });
+				}
+				Assert.IsFalse (File.Exists (Path.ChangeExtension (embedded_path, ".pdb")));
+				if (corrupt) {
+					// Overwrite the compressed data after the "MPDB" signature and uncompressed size
+					int offset;
+					using (var embedded = ModuleDefinition.ReadModule (embedded_path)) {
+						offset = embedded.GetDebugHeader ().Entries.Single (e => e.Directory.Type == ImageDebugType.EmbeddedPortablePdb).Directory.PointerToRawData;
+					}
+					var bytes = File.ReadAllBytes (embedded_path);
+					bytes.AsSpan (offset + 8, 16).Fill (0xFF);
+					File.WriteAllBytes (embedded_path, bytes);
+				}
+
+				using var resolver = new DirectoryAssemblyResolver (Log, loadDebugSymbols: true, new ReaderParameters {
+					ReadWrite = readWrite
+				});
+
+				var assembly = resolver.Load (embedded_path);
+				Assert.IsNotNull (assembly);
+				Assert.AreEqual (!corrupt, assembly.MainModule.HasSymbols);
+			} finally {
+				Directory.Delete (dir, recursive: true);
+			}
 		}
 	}
 }

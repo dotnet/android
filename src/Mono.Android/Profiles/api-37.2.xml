@@ -34270,9 +34270,15 @@
       </constructor>
       <method abstract="false" deprecated="not deprecated" final="true" name="getStartAngle" jni-signature="()F" bridge="false" native="false" return="float" jni-return="F" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-26.xml.in" />
       <method abstract="false" deprecated="not deprecated" final="true" name="getSweepAngle" jni-signature="()F" bridge="false" native="false" return="float" jni-return="F" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-26.xml.in" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/graphics/drawable/shapes/ArcShape;" bridge="false" native="false" return="android.graphics.drawable.shapes.ArcShape" jni-return="Landroid/graphics/drawable/shapes/ArcShape;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-26.xml.in">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.graphics.drawable.shapes.RectShape" extends-generic-aware="android.graphics.drawable.shapes.RectShape" jni-extends="Landroid/graphics/drawable/shapes/RectShape;" final="false" name="OvalShape" static="false" visibility="public" jni-signature="Landroid/graphics/drawable/shapes/OvalShape;">
       <constructor deprecated="not deprecated" final="false" name="OvalShape" jni-signature="()V" bridge="false" static="false" type="android.graphics.drawable.shapes.OvalShape" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/graphics/drawable/shapes/OvalShape;" bridge="false" native="false" return="android.graphics.drawable.shapes.OvalShape" jni-return="Landroid/graphics/drawable/shapes/OvalShape;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-26.xml.in">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.graphics.drawable.shapes.Shape" extends-generic-aware="android.graphics.drawable.shapes.Shape" jni-extends="Landroid/graphics/drawable/shapes/Shape;" final="false" name="PathShape" static="false" visibility="public" jni-signature="Landroid/graphics/drawable/shapes/PathShape;">
       <constructor deprecated="not deprecated" final="false" name="PathShape" jni-signature="(Landroid/graphics/Path;FF)V" bridge="false" static="false" type="android.graphics.drawable.shapes.PathShape" synthetic="false" visibility="public">
@@ -34284,6 +34290,9 @@
         <parameter name="canvas" type="android.graphics.Canvas" jni-type="Landroid/graphics/Canvas;"></parameter>
         <parameter name="paint" type="android.graphics.Paint" jni-type="Landroid/graphics/Paint;"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/graphics/drawable/shapes/PathShape;" bridge="false" native="false" return="android.graphics.drawable.shapes.PathShape" jni-return="Landroid/graphics/drawable/shapes/PathShape;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.graphics.drawable.shapes.Shape" extends-generic-aware="android.graphics.drawable.shapes.Shape" jni-extends="Landroid/graphics/drawable/shapes/Shape;" final="false" name="RectShape" static="false" visibility="public" jni-signature="Landroid/graphics/drawable/shapes/RectShape;">
       <constructor deprecated="not deprecated" final="false" name="RectShape" jni-signature="()V" bridge="false" static="false" type="android.graphics.drawable.shapes.RectShape" synthetic="false" visibility="public" />
@@ -34292,6 +34301,9 @@
         <parameter name="paint" type="android.graphics.Paint" jni-type="Landroid/graphics/Paint;"></parameter>
       </method>
       <method abstract="false" deprecated="not deprecated" final="true" name="rect" jni-signature="()Landroid/graphics/RectF;" bridge="false" native="false" return="android.graphics.RectF" jni-return="Landroid/graphics/RectF;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/graphics/drawable/shapes/RectShape;" bridge="false" native="false" return="android.graphics.drawable.shapes.RectShape" jni-return="Landroid/graphics/drawable/shapes/RectShape;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.graphics.drawable.shapes.RectShape" extends-generic-aware="android.graphics.drawable.shapes.RectShape" jni-extends="Landroid/graphics/drawable/shapes/RectShape;" final="false" name="RoundRectShape" static="false" visibility="public" jni-signature="Landroid/graphics/drawable/shapes/RoundRectShape;">
       <constructor deprecated="not deprecated" final="false" name="RoundRectShape" jni-signature="([FLandroid/graphics/RectF;[F)V" bridge="false" static="false" type="android.graphics.drawable.shapes.RoundRectShape" synthetic="false" visibility="public">
@@ -34299,6 +34311,9 @@
         <parameter name="inset" type="android.graphics.RectF" jni-type="Landroid/graphics/RectF;"></parameter>
         <parameter name="innerRadii" type="float[]" jni-type="[F"></parameter>
       </constructor>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/graphics/drawable/shapes/RoundRectShape;" bridge="false" native="false" return="android.graphics.drawable.shapes.RoundRectShape" jni-return="Landroid/graphics/drawable/shapes/RoundRectShape;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="true" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="Shape" static="false" visibility="public" jni-signature="Landroid/graphics/drawable/shapes/Shape;">
       <implements name="java.lang.Cloneable" name-generic-aware="java.lang.Cloneable" jni-type="Ljava/lang/Cloneable;"></implements>
@@ -44143,6 +44158,11 @@
         <exception name="IllegalArgumentException" type="java.lang.IllegalArgumentException"></exception>
       </method>
       <field deprecated="deprecated" final="true" name="BITMAP_KEY_ARTWORK" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="100" visibility="public" volatile="false" deprecated-since="29"></field>
+      <method abstract="false" deprecated="deprecated" final="false" name="putObject" jni-signature="(ILjava/lang/Object;)Landroid/media/RemoteControlClient$MetadataEditor;" bridge="false" native="false" return="android.media.RemoteControlClient.MetadataEditor" jni-return="Landroid/media/RemoteControlClient$MetadataEditor;" static="false" synchronized="true" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in" deprecated-since="29">
+        <parameter name="key" type="int" jni-type="I"></parameter>
+        <parameter name="object" type="java.lang.Object" jni-type="Ljava/lang/Object;"></parameter>
+        <exception name="IllegalArgumentException" type="java.lang.IllegalArgumentException"></exception>
+      </method>
     </class>
     <interface abstract="true" deprecated="deprecated" final="false" name="RemoteControlClient.OnGetPlaybackPositionListener" static="true" visibility="public" jni-signature="Landroid/media/RemoteControlClient$OnGetPlaybackPositionListener;" merge.SourceFile="..\..\bin\BuildDebug\api\api-18.xml.in" deprecated-since="29">
       <method abstract="true" deprecated="deprecated" final="false" name="onGetPlaybackPosition" jni-signature="()J" bridge="false" native="false" return="long" jni-return="J" static="false" synchronized="false" synthetic="false" visibility="public" deprecated-since="29" />
@@ -79995,6 +80015,7 @@
       <method abstract="true" deprecated="not deprecated" final="false" name="updateMeasureState" jni-signature="(Landroid/text/TextPaint;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="textPaint" type="android.text.TextPaint" jni-type="Landroid/text/TextPaint;" not-null="true"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getUnderlying" jni-signature="()Landroid/text/style/MetricAffectingSpan;" bridge="false" native="false" return="android.text.style.MetricAffectingSpan" jni-return="Landroid/text/style/MetricAffectingSpan;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="NoWritingToolsSpan" static="false" visibility="public" jni-signature="Landroid/text/style/NoWritingToolsSpan;" merge.SourceFile="..\..\bin\BuildDebug\api\api-36.xml.in">
       <implements name="android.text.ParcelableSpan" name-generic-aware="android.text.ParcelableSpan" jni-type="Landroid/text/ParcelableSpan;"></implements>
@@ -89065,6 +89086,7 @@
       <field deprecated="deprecated" final="true" name="PERSISTENT_ANIMATION_CACHE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false" deprecated-since="28"></field>
       <field deprecated="deprecated" final="true" name="PERSISTENT_NO_CACHE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="0" visibility="public" volatile="false" deprecated-since="28"></field>
       <field deprecated="deprecated" final="true" name="PERSISTENT_SCROLLING_CACHE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="2" visibility="public" volatile="false" deprecated-since="28"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getOverlay" jni-signature="()Landroid/view/ViewGroupOverlay;" bridge="false" native="false" return="android.view.ViewGroupOverlay" jni-return="Landroid/view/ViewGroupOverlay;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-18.xml.in" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="ViewGroup.LayoutParams" static="true" visibility="public" jni-signature="Landroid/view/ViewGroup$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="ViewGroup.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.view.ViewGroup.LayoutParams" synthetic="false" visibility="public">
@@ -92624,6 +92646,9 @@
       <field deprecated="not deprecated" final="true" name="ZORDER_BOTTOM" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="-1" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="ZORDER_NORMAL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="0" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="ZORDER_TOP" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/view/animation/Animation;" bridge="false" native="false" return="android.view.animation.Animation" jni-return="Landroid/view/animation/Animation;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <interface abstract="true" deprecated="not deprecated" final="false" name="Animation.AnimationListener" static="true" visibility="public" jni-signature="Landroid/view/animation/Animation$AnimationListener;">
       <method abstract="true" deprecated="not deprecated" final="false" name="onAnimationEnd" jni-signature="(Landroid/view/animation/Animation;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
@@ -92653,6 +92678,9 @@
         <parameter name="a" type="android.view.animation.Animation" jni-type="Landroid/view/animation/Animation;"></parameter>
       </method>
       <method abstract="false" deprecated="not deprecated" final="false" name="getAnimations" jni-signature="()Ljava/util/List;" bridge="false" native="false" return="java.util.List&lt;android.view.animation.Animation&gt;" jni-return="Ljava/util/List&lt;Landroid/view/animation/Animation;&gt;;" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/view/animation/AnimationSet;" bridge="false" native="false" return="android.view.animation.AnimationSet" jni-return="Landroid/view/animation/AnimationSet;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <exception name="CloneNotSupportedException" type="java.lang.CloneNotSupportedException"></exception>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="AnimationUtils" static="false" visibility="public" jni-signature="Landroid/view/animation/AnimationUtils;">
       <constructor deprecated="not deprecated" final="false" name="AnimationUtils" jni-signature="()V" bridge="false" static="false" type="android.view.animation.AnimationUtils" synthetic="false" visibility="public" />
@@ -96624,6 +96652,9 @@
       <field deprecated="not deprecated" final="true" name="TRANSCRIPT_MODE_ALWAYS_SCROLL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="2" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="TRANSCRIPT_MODE_DISABLED" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="0" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="TRANSCRIPT_MODE_NORMAL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/AbsListView$LayoutParams;" bridge="false" native="false" return="android.widget.AbsListView.LayoutParams" jni-return="Landroid/widget/AbsListView$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.view.ViewGroup.LayoutParams" extends-generic-aware="android.view.ViewGroup.LayoutParams" jni-extends="Landroid/view/ViewGroup$LayoutParams;" final="false" name="AbsListView.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/AbsListView$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="AbsListView.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.AbsListView.LayoutParams" synthetic="false" visibility="public">
@@ -96856,6 +96887,13 @@
         <parameter name="resId" type="int" jni-type="I"></parameter>
       </method>
       <method abstract="false" deprecated="not deprecated" final="false" name="showOverflowMenu" jni-signature="()Z" bridge="false" native="false" return="boolean" jni-return="Z" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateDefaultLayoutParams" jni-signature="()Landroid/widget/ActionMenuView$LayoutParams;" bridge="false" native="false" return="android.widget.ActionMenuView.LayoutParams" jni-return="Landroid/widget/ActionMenuView$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/ActionMenuView$LayoutParams;" bridge="false" native="false" return="android.widget.ActionMenuView.LayoutParams" jni-return="Landroid/widget/ActionMenuView$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/view/ViewGroup$LayoutParams;)Landroid/widget/ActionMenuView$LayoutParams;" bridge="false" native="false" return="android.widget.ActionMenuView.LayoutParams" jni-return="Landroid/widget/ActionMenuView$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <parameter name="p" type="android.view.ViewGroup.LayoutParams" jni-type="Landroid/view/ViewGroup$LayoutParams;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.widget.LinearLayout.LayoutParams" extends-generic-aware="android.widget.LinearLayout.LayoutParams" jni-extends="Landroid/widget/LinearLayout$LayoutParams;" final="false" name="ActionMenuView.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/ActionMenuView$LayoutParams;" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
       <constructor deprecated="not deprecated" final="false" name="ActionMenuView.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.ActionMenuView.LayoutParams" synthetic="false" visibility="public">
@@ -98181,6 +98219,7 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setStyleShortcutsEnabled" jni-signature="(Z)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-34.xml.in">
         <parameter name="enabled" type="boolean" jni-type="Z"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getText" jni-signature="()Landroid/text/Editable;" bridge="false" native="false" return="android.text.Editable" jni-return="Landroid/text/Editable;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <interface abstract="true" deprecated="not deprecated" final="false" name="ExpandableListAdapter" static="false" visibility="public" jni-signature="Landroid/widget/ExpandableListAdapter;">
       <method abstract="true" deprecated="not deprecated" final="false" name="areAllItemsEnabled" jni-signature="()Z" bridge="false" native="false" return="boolean" jni-return="Z" static="false" synchronized="false" synthetic="false" visibility="public" />
@@ -98475,6 +98514,10 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setMeasureAllChildren" jni-signature="(Z)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="measureAll" type="boolean" jni-type="Z"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateDefaultLayoutParams" jni-signature="()Landroid/widget/FrameLayout$LayoutParams;" bridge="false" native="false" return="android.widget.FrameLayout.LayoutParams" jni-return="Landroid/widget/FrameLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/FrameLayout$LayoutParams;" bridge="false" native="false" return="android.widget.FrameLayout.LayoutParams" jni-return="Landroid/widget/FrameLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.view.ViewGroup.MarginLayoutParams" extends-generic-aware="android.view.ViewGroup.MarginLayoutParams" jni-extends="Landroid/view/ViewGroup$MarginLayoutParams;" final="false" name="FrameLayout.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/FrameLayout$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="FrameLayout.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.FrameLayout.LayoutParams" synthetic="false" visibility="public">
@@ -98679,6 +98722,13 @@
       <field deprecated="not deprecated" final="true" name="TOP" jni-signature="Landroid/widget/GridLayout$Alignment;" static="true" transient="false" type="android.widget.GridLayout.Alignment" type-generic-aware="android.widget.GridLayout.Alignment" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="UNDEFINED" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="-2147483648" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="VERTICAL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateDefaultLayoutParams" jni-signature="()Landroid/widget/GridLayout$LayoutParams;" bridge="false" native="false" return="android.widget.GridLayout.LayoutParams" jni-return="Landroid/widget/GridLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/GridLayout$LayoutParams;" bridge="false" native="false" return="android.widget.GridLayout.LayoutParams" jni-return="Landroid/widget/GridLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/view/ViewGroup$LayoutParams;)Landroid/widget/GridLayout$LayoutParams;" bridge="false" native="false" return="android.widget.GridLayout.LayoutParams" jni-return="Landroid/widget/GridLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <parameter name="lp" type="android.view.ViewGroup.LayoutParams" jni-type="Landroid/view/ViewGroup$LayoutParams;"></parameter>
+      </method>
     </class>
     <class abstract="true" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="GridLayout.Alignment" static="true" visibility="public" jni-signature="Landroid/widget/GridLayout$Alignment;" merge.SourceFile="..\..\bin\BuildDebug\api\api-15.xml.in" />
     <class abstract="false" deprecated="not deprecated" extends="android.view.ViewGroup.MarginLayoutParams" extends-generic-aware="android.view.ViewGroup.MarginLayoutParams" jni-extends="Landroid/view/ViewGroup$MarginLayoutParams;" final="false" name="GridLayout.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/GridLayout$LayoutParams;" merge.SourceFile="..\..\bin\BuildDebug\api\api-15.xml.in">
@@ -99135,6 +99185,13 @@
       <field deprecated="not deprecated" final="true" name="SHOW_DIVIDER_MIDDLE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="2" visibility="public" volatile="false" merge.SourceFile="..\..\bin\BuildDebug\api\api-15.xml.in"></field>
       <field deprecated="not deprecated" final="true" name="SHOW_DIVIDER_NONE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="0" visibility="public" volatile="false" merge.SourceFile="..\..\bin\BuildDebug\api\api-15.xml.in"></field>
       <field deprecated="not deprecated" final="true" name="VERTICAL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateDefaultLayoutParams" jni-signature="()Landroid/widget/LinearLayout$LayoutParams;" bridge="false" native="false" return="android.widget.LinearLayout.LayoutParams" jni-return="Landroid/widget/LinearLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/LinearLayout$LayoutParams;" bridge="false" native="false" return="android.widget.LinearLayout.LayoutParams" jni-return="Landroid/widget/LinearLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/view/ViewGroup$LayoutParams;)Landroid/widget/LinearLayout$LayoutParams;" bridge="false" native="false" return="android.widget.LinearLayout.LayoutParams" jni-return="Landroid/widget/LinearLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <parameter name="lp" type="android.view.ViewGroup.LayoutParams" jni-type="Landroid/view/ViewGroup$LayoutParams;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.view.ViewGroup.MarginLayoutParams" extends-generic-aware="android.view.ViewGroup.MarginLayoutParams" jni-extends="Landroid/view/ViewGroup$MarginLayoutParams;" final="false" name="LinearLayout.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/LinearLayout$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="LinearLayout.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.LinearLayout.LayoutParams" synthetic="false" visibility="public">
@@ -100269,6 +100326,9 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setOnCheckedChangeListener" jni-signature="(Landroid/widget/RadioGroup$OnCheckedChangeListener;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="listener" type="android.widget.RadioGroup.OnCheckedChangeListener" jni-type="Landroid/widget/RadioGroup$OnCheckedChangeListener;"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/RadioGroup$LayoutParams;" bridge="false" native="false" return="android.widget.RadioGroup.LayoutParams" jni-return="Landroid/widget/RadioGroup$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.widget.LinearLayout.LayoutParams" extends-generic-aware="android.widget.LinearLayout.LayoutParams" jni-extends="Landroid/widget/LinearLayout$LayoutParams;" final="false" name="RadioGroup.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/RadioGroup$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="RadioGroup.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.RadioGroup.LayoutParams" synthetic="false" visibility="public">
@@ -100407,6 +100467,9 @@
       <field deprecated="not deprecated" final="true" name="RIGHT_OF" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="START_OF" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="16" visibility="public" volatile="false" merge.SourceFile="..\..\bin\BuildDebug\api\api-17.xml.in"></field>
       <field deprecated="not deprecated" final="true" name="TRUE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="-1" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/RelativeLayout$LayoutParams;" bridge="false" native="false" return="android.widget.RelativeLayout.LayoutParams" jni-return="Landroid/widget/RelativeLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.view.ViewGroup.MarginLayoutParams" extends-generic-aware="android.view.ViewGroup.MarginLayoutParams" jni-extends="Landroid/view/ViewGroup$MarginLayoutParams;" final="false" name="RelativeLayout.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/RelativeLayout$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="RelativeLayout.LayoutParams" jni-signature="(Landroid/content/Context;Landroid/util/AttributeSet;)V" bridge="false" static="false" type="android.widget.RelativeLayout.LayoutParams" synthetic="false" visibility="public">
@@ -102040,6 +102103,9 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setStretchAllColumns" jni-signature="(Z)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="stretchAllColumns" type="boolean" jni-type="Z"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/TableLayout$LayoutParams;" bridge="false" native="false" return="android.widget.TableLayout.LayoutParams" jni-return="Landroid/widget/TableLayout$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.widget.LinearLayout.LayoutParams" extends-generic-aware="android.widget.LinearLayout.LayoutParams" jni-extends="Landroid/widget/LinearLayout$LayoutParams;" final="false" name="TableLayout.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/TableLayout$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="TableLayout.LayoutParams" jni-signature="()V" bridge="false" static="false" type="android.widget.TableLayout.LayoutParams" synthetic="false" visibility="public" />
@@ -102075,6 +102141,9 @@
         <parameter name="i" type="int" jni-type="I"></parameter>
       </method>
       <method abstract="false" deprecated="not deprecated" final="false" name="getVirtualChildCount" jni-signature="()I" bridge="false" native="false" return="int" jni-return="I" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/TableRow$LayoutParams;" bridge="false" native="false" return="android.widget.TableRow.LayoutParams" jni-return="Landroid/widget/TableRow$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.widget.LinearLayout.LayoutParams" extends-generic-aware="android.widget.LinearLayout.LayoutParams" jni-extends="Landroid/widget/LinearLayout$LayoutParams;" final="false" name="TableRow.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/TableRow$LayoutParams;">
       <constructor deprecated="not deprecated" final="false" name="TableRow.LayoutParams" jni-signature="()V" bridge="false" static="false" type="android.widget.TableRow.LayoutParams" synthetic="false" visibility="public" />
@@ -103195,6 +103264,13 @@
         <parameter name="color" type="int" jni-type="I"></parameter>
       </method>
       <method abstract="false" deprecated="not deprecated" final="false" name="showOverflowMenu" jni-signature="()Z" bridge="false" native="false" return="boolean" jni-return="Z" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateDefaultLayoutParams" jni-signature="()Landroid/widget/Toolbar$LayoutParams;" bridge="false" native="false" return="android.widget.Toolbar.LayoutParams" jni-return="Landroid/widget/Toolbar$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/util/AttributeSet;)Landroid/widget/Toolbar$LayoutParams;" bridge="false" native="false" return="android.widget.Toolbar.LayoutParams" jni-return="Landroid/widget/Toolbar$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="attrs" type="android.util.AttributeSet" jni-type="Landroid/util/AttributeSet;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="generateLayoutParams" jni-signature="(Landroid/view/ViewGroup$LayoutParams;)Landroid/widget/Toolbar$LayoutParams;" bridge="false" native="false" return="android.widget.Toolbar.LayoutParams" jni-return="Landroid/widget/Toolbar$LayoutParams;" static="false" synchronized="false" synthetic="false" visibility="protected">
+        <parameter name="p" type="android.view.ViewGroup.LayoutParams" jni-type="Landroid/view/ViewGroup$LayoutParams;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.app.ActionBar.LayoutParams" extends-generic-aware="android.app.ActionBar.LayoutParams" jni-extends="Landroid/app/ActionBar$LayoutParams;" final="false" name="Toolbar.LayoutParams" static="true" visibility="public" jni-signature="Landroid/widget/Toolbar$LayoutParams;" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
       <constructor deprecated="not deprecated" final="false" name="Toolbar.LayoutParams" jni-signature="(Landroid/app/ActionBar$LayoutParams;)V" bridge="false" static="false" type="android.widget.Toolbar.LayoutParams" synthetic="false" visibility="public">
@@ -104369,6 +104445,17 @@
       </method>
       <field deprecated="not deprecated" final="false" name="buf" jni-signature="[C" static="false" transient="false" type="char[]" type-generic-aware="char[]" visibility="protected" volatile="false"></field>
       <field deprecated="not deprecated" final="false" name="count" jni-signature="I" static="false" transient="false" type="int" type-generic-aware="int" visibility="protected" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(C)Ljava/io/CharArrayWriter;" bridge="false" native="false" return="java.io.CharArrayWriter" jni-return="Ljava/io/CharArrayWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="c" type="char" jni-type="C"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;)Ljava/io/CharArrayWriter;" bridge="false" native="false" return="java.io.CharArrayWriter" jni-return="Ljava/io/CharArrayWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;II)Ljava/io/CharArrayWriter;" bridge="false" native="false" return="java.io.CharArrayWriter" jni-return="Ljava/io/CharArrayWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+        <parameter name="start" type="int" jni-type="I"></parameter>
+        <parameter name="end" type="int" jni-type="I"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.io.IOException" extends-generic-aware="java.io.IOException" jni-extends="Ljava/io/IOException;" final="false" name="CharConversionException" static="false" visibility="public" jni-signature="Ljava/io/CharConversionException;">
       <constructor deprecated="not deprecated" final="false" name="CharConversionException" jni-signature="()V" bridge="false" static="false" type="java.io.CharConversionException" synthetic="false" visibility="public" />
@@ -106053,6 +106140,17 @@
         <parameter name="len" type="int" jni-type="I"></parameter>
       </method>
       <field deprecated="not deprecated" final="false" name="out" jni-signature="Ljava/io/Writer;" static="false" transient="false" type="java.io.Writer" type-generic-aware="java.io.Writer" visibility="protected" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(C)Ljava/io/PrintWriter;" bridge="false" native="false" return="java.io.PrintWriter" jni-return="Ljava/io/PrintWriter;" static="false" synchronized="false" synthetic="false" visibility="public" return-not-null="true">
+        <parameter name="c" type="char" jni-type="C"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;)Ljava/io/PrintWriter;" bridge="false" native="false" return="java.io.PrintWriter" jni-return="Ljava/io/PrintWriter;" static="false" synchronized="false" synthetic="false" visibility="public" return-not-null="true">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;II)Ljava/io/PrintWriter;" bridge="false" native="false" return="java.io.PrintWriter" jni-return="Ljava/io/PrintWriter;" static="false" synchronized="false" synthetic="false" visibility="public" return-not-null="true">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+        <parameter name="start" type="int" jni-type="I"></parameter>
+        <parameter name="end" type="int" jni-type="I"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.io.FilterInputStream" extends-generic-aware="java.io.FilterInputStream" jni-extends="Ljava/io/FilterInputStream;" final="false" name="PushbackInputStream" static="false" visibility="public" jni-signature="Ljava/io/PushbackInputStream;">
       <constructor deprecated="not deprecated" final="false" name="PushbackInputStream" jni-signature="(Ljava/io/InputStream;I)V" bridge="false" static="false" type="java.io.PushbackInputStream" synthetic="false" visibility="public">
@@ -106430,6 +106528,17 @@
         <parameter name="off" type="int" jni-type="I"></parameter>
         <parameter name="len" type="int" jni-type="I"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(C)Ljava/io/StringWriter;" bridge="false" native="false" return="java.io.StringWriter" jni-return="Ljava/io/StringWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="c" type="char" jni-type="C"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;)Ljava/io/StringWriter;" bridge="false" native="false" return="java.io.StringWriter" jni-return="Ljava/io/StringWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="append" jni-signature="(Ljava/lang/CharSequence;II)Ljava/io/StringWriter;" bridge="false" native="false" return="java.io.StringWriter" jni-return="Ljava/io/StringWriter;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="csq" type="java.lang.CharSequence" jni-type="Ljava/lang/CharSequence;"></parameter>
+        <parameter name="start" type="int" jni-type="I"></parameter>
+        <parameter name="end" type="int" jni-type="I"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.io.IOException" extends-generic-aware="java.io.IOException" jni-extends="Ljava/io/IOException;" final="false" name="SyncFailedException" static="false" visibility="public" jni-signature="Ljava/io/SyncFailedException;">
       <constructor deprecated="not deprecated" final="false" name="SyncFailedException" jni-signature="(Ljava/lang/String;)V" bridge="false" static="false" type="java.io.SyncFailedException" synthetic="false" visibility="public">
@@ -106444,6 +106553,7 @@
         <parameter name="message" type="java.lang.String" jni-type="Ljava/lang/String;"></parameter>
         <parameter name="cause" type="java.io.IOException" jni-type="Ljava/io/IOException;"></parameter>
       </constructor>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getCause" jni-signature="()Ljava/io/IOException;" bridge="false" native="false" return="java.io.IOException" jni-return="Ljava/io/IOException;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.io.IOException" extends-generic-aware="java.io.IOException" jni-extends="Ljava/io/IOException;" final="false" name="UnsupportedEncodingException" static="false" visibility="public" jni-signature="Ljava/io/UnsupportedEncodingException;">
       <constructor deprecated="not deprecated" final="false" name="UnsupportedEncodingException" jni-signature="()V" bridge="false" static="false" type="java.io.UnsupportedEncodingException" synthetic="false" visibility="public" />
@@ -119629,6 +119739,7 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setOptions" jni-signature="(Ljava/util/Set;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="options" type="java.util.Set&lt;java.security.cert.PKIXRevocationChecker.Option&gt;" jni-type="Ljava/util/Set&lt;Ljava/security/cert/PKIXRevocationChecker$Option;&gt;;"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Ljava/security/cert/PKIXRevocationChecker;" bridge="false" native="false" return="java.security.cert.PKIXRevocationChecker" jni-return="Ljava/security/cert/PKIXRevocationChecker;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Enum" extends-generic-aware="java.lang.Enum&lt;java.security.cert.PKIXRevocationChecker.Option&gt;" jni-extends="Ljava/lang/Enum;" final="true" name="PKIXRevocationChecker.Option" static="true" visibility="public" jni-signature="Ljava/security/cert/PKIXRevocationChecker$Option;" merge.SourceFile="..\..\bin\BuildDebug\api\api-24.xml.in">
       <method abstract="false" deprecated="not deprecated" final="false" name="valueOf" jni-signature="(Ljava/lang/String;)Ljava/security/cert/PKIXRevocationChecker$Option;" bridge="false" native="false" return="java.security.cert.PKIXRevocationChecker.Option" jni-return="Ljava/security/cert/PKIXRevocationChecker$Option;" static="true" synchronized="false" synthetic="false" visibility="public">
@@ -134032,6 +134143,7 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="tailMap" jni-signature="(Ljava/lang/Object;)Ljava/util/concurrent/ConcurrentNavigableMap;" bridge="false" native="false" return="java.util.concurrent.ConcurrentNavigableMap&lt;K, V&gt;" jni-return="Ljava/util/concurrent/ConcurrentNavigableMap&lt;TK;TV;&gt;;" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="fromKey" type="K" jni-type="TK;"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="keySet" jni-signature="()Ljava/util/NavigableSet;" bridge="false" native="false" return="java.util.NavigableSet&lt;K&gt;" jni-return="Ljava/util/NavigableSet&lt;TK;&gt;;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.util.AbstractSet" extends-generic-aware="java.util.AbstractSet&lt;E&gt;" jni-extends="Ljava/util/AbstractSet;" final="false" name="ConcurrentSkipListSet" static="false" visibility="public" jni-signature="Ljava/util/concurrent/ConcurrentSkipListSet;">
       <typeParameters>
@@ -134714,6 +134826,22 @@
         <parameter name="task" type="java.util.concurrent.ForkJoinTask&lt;T&gt;" jni-type="Ljava/util/concurrent/ForkJoinTask&lt;TT;&gt;;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="defaultForkJoinWorkerThreadFactory" jni-signature="Ljava/util/concurrent/ForkJoinPool$ForkJoinWorkerThreadFactory;" static="true" transient="false" type="java.util.concurrent.ForkJoinPool.ForkJoinWorkerThreadFactory" type-generic-aware="java.util.concurrent.ForkJoinPool.ForkJoinWorkerThreadFactory" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="submit" jni-signature="(Ljava/lang/Runnable;)Ljava/util/concurrent/ForkJoinTask;" bridge="false" native="false" return="java.util.concurrent.ForkJoinTask&lt;?&gt;" jni-return="Ljava/util/concurrent/ForkJoinTask&lt;*&gt;;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="task" type="java.lang.Runnable" jni-type="Ljava/lang/Runnable;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="submit" jni-signature="(Ljava/lang/Runnable;Ljava/lang/Object;)Ljava/util/concurrent/ForkJoinTask;" bridge="false" native="false" return="java.util.concurrent.ForkJoinTask&lt;T&gt;" jni-return="Ljava/util/concurrent/ForkJoinTask&lt;TT;&gt;;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <typeParameters>
+          <typeParameter name="T" classBound="java.lang.Object" jni-classBound="Ljava/lang/Object;"></typeParameter>
+        </typeParameters>
+        <parameter name="task" type="java.lang.Runnable" jni-type="Ljava/lang/Runnable;"></parameter>
+        <parameter name="result" type="T" jni-type="TT;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="submit" jni-signature="(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/ForkJoinTask;" bridge="false" native="false" return="java.util.concurrent.ForkJoinTask&lt;T&gt;" jni-return="Ljava/util/concurrent/ForkJoinTask&lt;TT;&gt;;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <typeParameters>
+          <typeParameter name="T" classBound="java.lang.Object" jni-classBound="Ljava/lang/Object;"></typeParameter>
+        </typeParameters>
+        <parameter name="task" type="java.util.concurrent.Callable&lt;T&gt;" jni-type="Ljava/util/concurrent/Callable&lt;TT;&gt;;"></parameter>
+      </method>
     </class>
     <interface abstract="true" deprecated="not deprecated" final="false" name="ForkJoinPool.ForkJoinWorkerThreadFactory" static="true" visibility="public" jni-signature="Ljava/util/concurrent/ForkJoinPool$ForkJoinWorkerThreadFactory;" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
       <method abstract="true" deprecated="not deprecated" final="false" name="newThread" jni-signature="(Ljava/util/concurrent/ForkJoinPool;)Ljava/util/concurrent/ForkJoinWorkerThread;" bridge="false" native="false" return="java.util.concurrent.ForkJoinWorkerThread" jni-return="Ljava/util/concurrent/ForkJoinWorkerThread;" static="false" synchronized="false" synthetic="false" visibility="public">
@@ -156338,6 +156466,7 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setStartDelay" jni-signature="(J)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="startDelay" type="long" jni-type="J"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/animation/AnimatorSet;" bridge="false" native="false" return="android.animation.AnimatorSet" jni-return="Landroid/animation/AnimatorSet;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="AnimatorSet.Builder" static="false" visibility="public" jni-signature="Landroid/animation/AnimatorSet$Builder;">
       <method abstract="false" deprecated="not deprecated" final="false" name="after" jni-signature="(Landroid/animation/Animator;)Landroid/animation/AnimatorSet$Builder;" bridge="false" native="false" return="android.animation.AnimatorSet.Builder" jni-return="Landroid/animation/AnimatorSet$Builder;" static="false" synchronized="false" synthetic="false" visibility="public">
@@ -156735,6 +156864,10 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setPropertyName" jni-signature="(Ljava/lang/String;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="propertyName" type="java.lang.String" jni-type="Ljava/lang/String;" not-null="true"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/animation/ObjectAnimator;" bridge="false" native="false" return="android.animation.ObjectAnimator" jni-return="Landroid/animation/ObjectAnimator;" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="setDuration" jni-signature="(J)Landroid/animation/ObjectAnimator;" bridge="false" native="false" return="android.animation.ObjectAnimator" jni-return="Landroid/animation/ObjectAnimator;" static="false" synchronized="false" synthetic="false" visibility="public" return-not-null="true">
+        <parameter name="duration" type="long" jni-type="J"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="PointFEvaluator" static="false" visibility="public" jni-signature="Landroid/animation/PointFEvaluator;" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
       <implements name="android.animation.TypeEvaluator" name-generic-aware="android.animation.TypeEvaluator&lt;android.graphics.PointF&gt;" jni-type="Landroid/animation/TypeEvaluator&lt;Landroid/graphics/PointF;&gt;;"></implements>
@@ -157042,6 +157175,7 @@
       <field deprecated="not deprecated" final="true" name="INFINITE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="-1" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="RESTART" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="REVERSE" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="2" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/animation/ValueAnimator;" bridge="false" native="false" return="android.animation.ValueAnimator" jni-return="Landroid/animation/ValueAnimator;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <interface abstract="true" deprecated="not deprecated" final="false" name="ValueAnimator.AnimatorUpdateListener" static="true" visibility="public" jni-signature="Landroid/animation/ValueAnimator$AnimatorUpdateListener;">
       <method abstract="true" deprecated="not deprecated" final="false" name="onAnimationUpdate" jni-signature="(Landroid/animation/ValueAnimator;)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
@@ -166414,6 +166548,46 @@
       </method>
       <field deprecated="not deprecated" final="true" name="ORDERING_SEQUENTIAL" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="1" visibility="public" volatile="false"></field>
       <field deprecated="not deprecated" final="true" name="ORDERING_TOGETHER" jni-signature="I" static="true" transient="false" type="int" type-generic-aware="int" value="0" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="addListener" jni-signature="(Landroid/transition/Transition$TransitionListener;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="listener" type="android.transition.Transition.TransitionListener" jni-type="Landroid/transition/Transition$TransitionListener;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="addTarget" jni-signature="(Landroid/view/View;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="target" type="android.view.View" jni-type="Landroid/view/View;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="addTarget" jni-signature="(I)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="targetId" type="int" jni-type="I"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="addTarget" jni-signature="(Ljava/lang/Class;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
+        <parameter name="targetType" type="java.lang.Class" jni-type="Ljava/lang/Class;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="addTarget" jni-signature="(Ljava/lang/String;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
+        <parameter name="targetName" type="java.lang.String" jni-type="Ljava/lang/String;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="clone" jni-signature="()Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="removeListener" jni-signature="(Landroid/transition/Transition$TransitionListener;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="listener" type="android.transition.Transition.TransitionListener" jni-type="Landroid/transition/Transition$TransitionListener;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="removeTarget" jni-signature="(Landroid/view/View;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="target" type="android.view.View" jni-type="Landroid/view/View;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="removeTarget" jni-signature="(I)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="targetId" type="int" jni-type="I"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="removeTarget" jni-signature="(Ljava/lang/Class;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
+        <parameter name="target" type="java.lang.Class" jni-type="Ljava/lang/Class;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="removeTarget" jni-signature="(Ljava/lang/String;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public" merge.SourceFile="..\..\bin\BuildDebug\api\api-21.xml.in">
+        <parameter name="target" type="java.lang.String" jni-type="Ljava/lang/String;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="setDuration" jni-signature="(J)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="duration" type="long" jni-type="J"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="setInterpolator" jni-signature="(Landroid/animation/TimeInterpolator;)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="interpolator" type="android.animation.TimeInterpolator" jni-type="Landroid/animation/TimeInterpolator;"></parameter>
+      </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="setStartDelay" jni-signature="(J)Landroid/transition/TransitionSet;" bridge="false" native="false" return="android.transition.TransitionSet" jni-return="Landroid/transition/TransitionSet;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="startDelay" type="long" jni-type="J"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="false" name="TransitionValues" static="false" visibility="public" jni-signature="Landroid/transition/TransitionValues;">
       <constructor deprecated="deprecated" final="false" name="TransitionValues" jni-signature="()V" bridge="false" static="false" type="android.transition.TransitionValues" synthetic="false" visibility="public" deprecated-since="29" />
@@ -183433,6 +183607,10 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setUpperCaseFirst" jni-signature="(Z)V" bridge="false" native="false" return="void" jni-return="V" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="upperfirst" type="boolean" jni-type="Z"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="cloneAsThawed" jni-signature="()Landroid/icu/text/RuleBasedCollator;" bridge="false" native="false" return="android.icu.text.RuleBasedCollator" jni-return="Landroid/icu/text/RuleBasedCollator;" static="false" synchronized="false" synthetic="false" visibility="public" />
+      <method abstract="false" deprecated="not deprecated" final="false" name="setMaxVariable" jni-signature="(I)Landroid/icu/text/RuleBasedCollator;" bridge="false" native="false" return="android.icu.text.RuleBasedCollator" jni-return="Landroid/icu/text/RuleBasedCollator;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="group" type="int" jni-type="I"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="ScientificNumberFormatter" static="false" visibility="public" jni-signature="Landroid/icu/text/ScientificNumberFormatter;" merge.SourceFile="..\..\bin\BuildDebug\api\api-26.xml.in">
       <method abstract="false" deprecated="not deprecated" final="false" name="format" jni-signature="(Ljava/lang/Object;)Ljava/lang/String;" bridge="false" native="false" return="java.lang.String" jni-return="Ljava/lang/String;" static="false" synchronized="false" synthetic="false" visibility="public">
@@ -192663,6 +192841,7 @@
       <constructor deprecated="not deprecated" final="false" name="DirectoryIteratorException" jni-signature="(Ljava/io/IOException;)V" bridge="false" static="false" type="java.nio.file.DirectoryIteratorException" synthetic="false" visibility="public">
         <parameter name="cause" type="java.io.IOException" jni-type="Ljava/io/IOException;"></parameter>
       </constructor>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getCause" jni-signature="()Ljava/io/IOException;" bridge="false" native="false" return="java.io.IOException" jni-return="Ljava/io/IOException;" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.nio.file.FileSystemException" extends-generic-aware="java.nio.file.FileSystemException" jni-extends="Ljava/nio/file/FileSystemException;" final="false" name="DirectoryNotEmptyException" static="false" visibility="public" jni-signature="Ljava/nio/file/DirectoryNotEmptyException;">
       <constructor deprecated="not deprecated" final="false" name="DirectoryNotEmptyException" jni-signature="(Ljava/lang/String;)V" bridge="false" static="false" type="java.nio.file.DirectoryNotEmptyException" synthetic="false" visibility="public">
@@ -196695,6 +196874,10 @@
         <parameter name="temporal" type="java.time.temporal.TemporalAccessor" jni-type="Ljava/time/temporal/TemporalAccessor;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="INSTANCE" jni-signature="Ljava/time/chrono/HijrahChronology;" static="true" transient="false" type="java.time.chrono.HijrahChronology" type-generic-aware="java.time.chrono.HijrahChronology" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="resolveDate" jni-signature="(Ljava/util/Map;Ljava/time/format/ResolverStyle;)Ljava/time/chrono/HijrahDate;" bridge="false" native="false" return="java.time.chrono.HijrahDate" jni-return="Ljava/time/chrono/HijrahDate;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="fieldValues" type="java.util.Map&lt;java.time.temporal.TemporalField, java.lang.Long&gt;" jni-type="Ljava/util/Map&lt;Ljava/time/temporal/TemporalField;Ljava/lang/Long;&gt;;"></parameter>
+        <parameter name="resolverStyle" type="java.time.format.ResolverStyle" jni-type="Ljava/time/format/ResolverStyle;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="HijrahDate" static="false" visibility="public" jni-signature="Ljava/time/chrono/HijrahDate;">
       <implements name="java.io.Serializable" name-generic-aware="java.io.Serializable" jni-type="Ljava/io/Serializable;"></implements>
@@ -196906,6 +197089,10 @@
         <parameter name="temporal" type="java.time.temporal.TemporalAccessor" jni-type="Ljava/time/temporal/TemporalAccessor;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="INSTANCE" jni-signature="Ljava/time/chrono/IsoChronology;" static="true" transient="false" type="java.time.chrono.IsoChronology" type-generic-aware="java.time.chrono.IsoChronology" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="resolveDate" jni-signature="(Ljava/util/Map;Ljava/time/format/ResolverStyle;)Ljava/time/LocalDate;" bridge="false" native="false" return="java.time.LocalDate" jni-return="Ljava/time/LocalDate;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="fieldValues" type="java.util.Map&lt;java.time.temporal.TemporalField, java.lang.Long&gt;" jni-type="Ljava/util/Map&lt;Ljava/time/temporal/TemporalField;Ljava/lang/Long;&gt;;"></parameter>
+        <parameter name="resolverStyle" type="java.time.format.ResolverStyle" jni-type="Ljava/time/format/ResolverStyle;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Enum" extends-generic-aware="java.lang.Enum&lt;java.time.chrono.IsoEra&gt;" jni-extends="Ljava/lang/Enum;" final="true" name="IsoEra" static="false" visibility="public" jni-signature="Ljava/time/chrono/IsoEra;">
       <implements name="java.time.chrono.Era" name-generic-aware="java.time.chrono.Era" jni-type="Ljava/time/chrono/Era;"></implements>
@@ -196983,6 +197170,10 @@
         <parameter name="temporal" type="java.time.temporal.TemporalAccessor" jni-type="Ljava/time/temporal/TemporalAccessor;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="INSTANCE" jni-signature="Ljava/time/chrono/JapaneseChronology;" static="true" transient="false" type="java.time.chrono.JapaneseChronology" type-generic-aware="java.time.chrono.JapaneseChronology" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="resolveDate" jni-signature="(Ljava/util/Map;Ljava/time/format/ResolverStyle;)Ljava/time/chrono/JapaneseDate;" bridge="false" native="false" return="java.time.chrono.JapaneseDate" jni-return="Ljava/time/chrono/JapaneseDate;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="fieldValues" type="java.util.Map&lt;java.time.temporal.TemporalField, java.lang.Long&gt;" jni-type="Ljava/util/Map&lt;Ljava/time/temporal/TemporalField;Ljava/lang/Long;&gt;;"></parameter>
+        <parameter name="resolverStyle" type="java.time.format.ResolverStyle" jni-type="Ljava/time/format/ResolverStyle;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="JapaneseDate" static="false" visibility="public" jni-signature="Ljava/time/chrono/JapaneseDate;">
       <implements name="java.io.Serializable" name-generic-aware="java.io.Serializable" jni-type="Ljava/io/Serializable;"></implements>
@@ -197190,6 +197381,10 @@
         <parameter name="temporal" type="java.time.temporal.TemporalAccessor" jni-type="Ljava/time/temporal/TemporalAccessor;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="INSTANCE" jni-signature="Ljava/time/chrono/MinguoChronology;" static="true" transient="false" type="java.time.chrono.MinguoChronology" type-generic-aware="java.time.chrono.MinguoChronology" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="resolveDate" jni-signature="(Ljava/util/Map;Ljava/time/format/ResolverStyle;)Ljava/time/chrono/MinguoDate;" bridge="false" native="false" return="java.time.chrono.MinguoDate" jni-return="Ljava/time/chrono/MinguoDate;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="fieldValues" type="java.util.Map&lt;java.time.temporal.TemporalField, java.lang.Long&gt;" jni-type="Ljava/util/Map&lt;Ljava/time/temporal/TemporalField;Ljava/lang/Long;&gt;;"></parameter>
+        <parameter name="resolverStyle" type="java.time.format.ResolverStyle" jni-type="Ljava/time/format/ResolverStyle;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="MinguoDate" static="false" visibility="public" jni-signature="Ljava/time/chrono/MinguoDate;">
       <implements name="java.io.Serializable" name-generic-aware="java.io.Serializable" jni-type="Ljava/io/Serializable;"></implements>
@@ -197380,6 +197575,10 @@
         <parameter name="temporal" type="java.time.temporal.TemporalAccessor" jni-type="Ljava/time/temporal/TemporalAccessor;"></parameter>
       </method>
       <field deprecated="not deprecated" final="true" name="INSTANCE" jni-signature="Ljava/time/chrono/ThaiBuddhistChronology;" static="true" transient="false" type="java.time.chrono.ThaiBuddhistChronology" type-generic-aware="java.time.chrono.ThaiBuddhistChronology" visibility="public" volatile="false"></field>
+      <method abstract="false" deprecated="not deprecated" final="false" name="resolveDate" jni-signature="(Ljava/util/Map;Ljava/time/format/ResolverStyle;)Ljava/time/chrono/ThaiBuddhistDate;" bridge="false" native="false" return="java.time.chrono.ThaiBuddhistDate" jni-return="Ljava/time/chrono/ThaiBuddhistDate;" static="false" synchronized="false" synthetic="false" visibility="public">
+        <parameter name="fieldValues" type="java.util.Map&lt;java.time.temporal.TemporalField, java.lang.Long&gt;" jni-type="Ljava/util/Map&lt;Ljava/time/temporal/TemporalField;Ljava/lang/Long;&gt;;"></parameter>
+        <parameter name="resolverStyle" type="java.time.format.ResolverStyle" jni-type="Ljava/time/format/ResolverStyle;"></parameter>
+      </method>
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="ThaiBuddhistDate" static="false" visibility="public" jni-signature="Ljava/time/chrono/ThaiBuddhistDate;">
       <implements name="java.io.Serializable" name-generic-aware="java.io.Serializable" jni-type="Ljava/io/Serializable;"></implements>
@@ -203196,6 +203395,7 @@
       <method abstract="false" deprecated="not deprecated" final="false" name="setAccountType" jni-signature="(Ljava/lang/String;)Landroid/app/appsearch/AppSearchAccount$Builder;" bridge="false" native="false" return="android.app.appsearch.AppSearchAccount.Builder" jni-return="Landroid/app/appsearch/AppSearchAccount$Builder;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public">
         <parameter name="accountType" type="java.lang.String" jni-type="Ljava/lang/String;" not-null="true"></parameter>
       </method>
+      <method abstract="false" deprecated="not deprecated" final="false" name="build" jni-signature="()Landroid/app/appsearch/AppSearchAccount;" bridge="false" native="false" return="android.app.appsearch.AppSearchAccount" jni-return="Landroid/app/appsearch/AppSearchAccount;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="java.lang.Object" extends-generic-aware="java.lang.Object" jni-extends="Ljava/lang/Object;" final="true" name="AppSearchBatchResult" static="false" visibility="public" jni-signature="Landroid/app/appsearch/AppSearchBatchResult;">
       <typeParameters>
@@ -206274,6 +206474,7 @@
       <constructor deprecated="not deprecated" final="false" name="IkeIOException" jni-signature="(Ljava/io/IOException;)V" bridge="false" static="false" type="android.net.ipsec.ike.exceptions.IkeIOException" synthetic="false" visibility="public">
         <parameter name="cause" type="java.io.IOException" jni-type="Ljava/io/IOException;" not-null="true"></parameter>
       </constructor>
+      <method abstract="false" deprecated="not deprecated" final="false" name="getCause" jni-signature="()Ljava/io/IOException;" bridge="false" native="false" return="java.io.IOException" jni-return="Ljava/io/IOException;" return-not-null="true" static="false" synchronized="false" synthetic="false" visibility="public" />
     </class>
     <class abstract="false" deprecated="not deprecated" extends="android.net.ipsec.ike.exceptions.IkeNonProtocolException" extends-generic-aware="android.net.ipsec.ike.exceptions.IkeNonProtocolException" jni-extends="Landroid/net/ipsec/ike/exceptions/IkeNonProtocolException;" final="true" name="IkeNetworkLostException" static="false" visibility="public" jni-signature="Landroid/net/ipsec/ike/exceptions/IkeNetworkLostException;">
       <constructor deprecated="not deprecated" final="false" name="IkeNetworkLostException" jni-signature="(Landroid/net/Network;)V" bridge="false" static="false" type="android.net.ipsec.ike.exceptions.IkeNetworkLostException" synthetic="false" visibility="public">

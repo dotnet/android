@@ -89,14 +89,17 @@ sealed class CoreClrBootstrapBuilder
 		foreach (var entry in state.Entries) {
 			libraries.Add ((entry.Hash, false, entry.IsJniLibrary, entry.RealName, entry.HashedName));
 		}
+		var entryIndexes = new Dictionary<DsoCacheEntry, int> (ReferenceEqualityComparer.Instance);
+		for (int i = 0; i < state.Entries.Count; i++) {
+			entryIndexes.TryAdd (state.Entries [i], i);
+		}
 		var preloads = new List<uint> ();
 		foreach (var group in state.JniPreloadGroups) {
 			// XCFG uses one stride. Repeat this group's first index for padding so the
 			// runtime cannot assign its library handle to another DSO's aliases.
 			for (int i = 0; i < state.PreloadStride; i++) {
 				var entry = group [i < group.Count ? i : 0];
-				int index = state.Entries.IndexOf (entry);
-				if (index < 0) {
+				if (!entryIndexes.TryGetValue (entry, out int index)) {
 					throw new InvalidOperationException ("The CoreCLR JNI preload entry was not found in the DSO cache.");
 				}
 				preloads.Add ((uint)index);

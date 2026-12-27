@@ -14,13 +14,13 @@ sealed class JavaAnnotationParser
 
 	static readonly IReadOnlyList<JavaAnnotationInfo> noAnnotations = [];
 
-	readonly IReadOnlyDictionary<string, AssemblyIndex> assemblies;
+	readonly JavaPeerScanner scanner;
 	readonly Func<string, string?> resolveTypeName;
 	readonly Dictionary<(AssemblyIndex Index, EntityHandle Type), AnnotationTypeInfo?> annotationTypes = new ();
 
-	public JavaAnnotationParser (IReadOnlyDictionary<string, AssemblyIndex> assemblies, Func<string, string?> resolveTypeName)
+	public JavaAnnotationParser (JavaPeerScanner scanner, Func<string, string?> resolveTypeName)
 	{
-		this.assemblies = assemblies;
+		this.scanner = scanner;
 		this.resolveTypeName = resolveTypeName;
 	}
 
@@ -109,12 +109,15 @@ sealed class JavaAnnotationParser
 		}
 
 		var key = (index, typeHandle);
-		if (typeHandle.IsNil || annotationTypes.TryGetValue (key, out var cached) && cached is null) {
+		if (typeHandle.IsNil) {
 			return null;
 		}
-		if (cached is not null) {
+		if (annotationTypes.TryGetValue (key, out var cached)) {
+			scanner.RecordDependency (index.AssemblyName);
 			return cached;
 		}
+
+		using var dependencyOwner = scanner.EnterDependencyOwner (index.AssemblyName);
 
 		TypeDefinition attributeType;
 		AssemblyIndex attributeIndex;
@@ -128,7 +131,7 @@ sealed class JavaAnnotationParser
 				index.AssemblyName,
 				rawTypeKind: 0
 			);
-			if (!assemblies.TryGetValue (typeReference.AssemblyName, out var resolvedIndex) || resolvedIndex is null ||
+			if (!scanner.TryGetIndexByName (typeReference.AssemblyName, out var resolvedIndex) ||
 			    !resolvedIndex.TypesByFullName.TryGetValue (typeReference.ManagedTypeName, out var resolvedHandle)) {
 				annotationTypes [key] = null;
 				return null;

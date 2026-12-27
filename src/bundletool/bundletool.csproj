@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\androidsdk\androidsdk.csproj" ReferenceOutputAssembly="False" />
+    <ProjectReference Include="..\..\build-tools\gradle-composite\tools\gradle-tools.csproj" ReferenceOutputAssembly="False" />
   </ItemGroup>
   
   <Import Project="..\..\Configuration.props" />

@@ -9,8 +9,6 @@
 
 using System;
 using System.Net.Http;
-using Android.App;
-using Android.Runtime;
 using Xamarin.Android.Net;
 using Microsoft.Android.TrimmingTests.Expectations;
 
@@ -20,28 +18,9 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Xamarin.Android.Net.AuthDigestSession")]
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Xamarin.Android.Net.AuthDigestHeaderParser")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
 #pragma warning disable CS0618 // AndroidMessageHandler is obsolete, but apps still use it.
-			using var client = new HttpClient (new AndroidMessageHandler ());
+using var client = new HttpClient (new AndroidMessageHandler ());
 #pragma warning restore CS0618
-			if (client.Timeout <= TimeSpan.Zero) {
-				throw new InvalidOperationException ($"Unexpected timeout {client.Timeout}.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+if (client.Timeout <= TimeSpan.Zero) {
+	throw new InvalidOperationException ($"Unexpected timeout {client.Timeout}.");
 }

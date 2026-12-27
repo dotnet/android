@@ -1,7 +1,19 @@
+using System.Collections.Generic;
+using System.Runtime.Versioning;
+
 namespace Android.Content.PM;
 
 public abstract partial class PackageManager
 {
+#nullable enable
+	[SupportedOSPlatform ("android33.0")]
+	public virtual IList<ResolveInfo> QueryIntentActivityOptions (ComponentName? caller, IList<Intent>? specifics, Intent intent, [global::Android.Runtime.GeneratedEnum] global::Android.Content.PM.PackageInfoFlags flags)
+	{
+		using var resolveFlags = ResolveInfoFlags.Of ((long) flags);
+		return QueryIntentActivityOptions (caller, specifics, intent, resolveFlags);
+	}
+#nullable restore
+
 	public sealed partial class PackageInfoFlags
 	{
 		// Create overloads that accept PackageInfoFlagsLong

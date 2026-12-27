@@ -1,5 +1,6 @@
 #:property TargetFramework=net12.0-android
 #:property OutputType=Exe
+#:property AndroidConsoleApplication=false
 #:property RootNamespace=TrimmingTests
 #:property AndroidGenerateLayoutBindings=true
 #:property ApplicationId=net.dot.android.trimmingtests.layoutbindings

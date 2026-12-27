@@ -64,6 +64,8 @@ android {
     }
 }
 dependencies {
+    // The NuGet runtime package is newer than the Kotlin compiler used by AGP.
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 }
 """;

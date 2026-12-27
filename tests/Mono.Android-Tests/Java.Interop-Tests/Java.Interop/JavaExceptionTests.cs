@@ -52,6 +52,33 @@ namespace Java.InteropTests
 			}
 		}
 
+		[TestMethod]
+		[TestCategory ("DisposalLifecycle")]
+		[DataRow (false)]
+		[DataRow (true)]
+		public void DisposingOuterKeepsJavaCauseUsable (bool finalize)
+		{
+			using var type = new JniType ("java/lang/Throwable");
+			var reference = CreateThrowable (type, "outer");
+			SetThrowableCause (type, reference, "inner");
+			var outer = new JavaException (ref reference, JniObjectReferenceOptions.CopyAndDispose);
+			using var inner = outer.InnerException as JavaException
+				?? throw new InvalidOperationException ("Expected a Java exception cause.");
+			try {
+				if (finalize)
+					JniEnvironment.Runtime.ValueManager.FinalizePeer (outer);
+				else
+					outer.Dispose ();
+
+				Assert.IsFalse (outer.PeerReference.IsValid);
+				Assert.IsTrue (inner.PeerReference.IsValid);
+				Assert.IsNotNull (inner.GetJniTypeName ());
+			} finally {
+				outer.Dispose ();
+				GC.SuppressFinalize (outer);
+			}
+		}
+
 		static JniObjectReference CreateThrowable (JniType type, string message)
 		{
 			var c = type.GetConstructor ("(Ljava/lang/String;)V");

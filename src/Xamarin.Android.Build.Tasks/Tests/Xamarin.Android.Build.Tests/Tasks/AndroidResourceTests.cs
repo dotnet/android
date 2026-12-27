@@ -11,7 +11,6 @@ using Microsoft.Build.Utilities;
 
 namespace Xamarin.Android.Build.Tests {
 	[TestClass]
-	[DoNotParallelize]
 	public class AndroidResourceTests : BaseTest
 	{
 		[TestMethod]

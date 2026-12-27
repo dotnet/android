@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Xml;
@@ -17,7 +18,7 @@ namespace Xamarin.Android.Build.Tests;
 
 [TestClass]
 [DoNotParallelize]
-public class JavaDependencyVerificationTests
+public class JavaDependencyVerificationTests : BaseTest
 {
 	[TestMethod]
 	public void NoManifestsSpecified ()
@@ -99,6 +100,65 @@ public class JavaDependencyVerificationTests
 		Assert.IsFalse (result);
 		Assert.AreEqual (1, engine.Errors.Count);
 		Assert.AreEqual ("Java dependency 'com.google.android:missing:1.0' is not satisfied.", engine.Errors [0].Message);
+	}
+
+	[TestMethod]
+	public void MissingClassifiedDependencyReportsClassifier ()
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "1.0", "extra")
+			.BuildTemporary ();
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+		Assert.Contains ("example:dependency:1.0:extra", engine.Errors.Single ().Message);
+	}
+
+	[TestMethod]
+	[DataRow ("extra", null)]
+	[DataRow (null, "aar")]
+	public void DependencyManagementMatchesTypeAndClassifier (string? managedClassifier, string? managedType)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependencyManagement ("example", "dependency", "1.0", managedClassifier, managedType)
+			.WithDependencyManagement ("example", "dependency", "2.0")
+			.WithDependency ("example", "dependency", null)
+			.BuildTemporary ();
+		var provider = CreateAndroidLibraryTaskItem ("dependency.jar", null, "example:dependency:2.0");
+		provider.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath), provider],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void ClassifiedDependencyInheritsMatchingManagedVersion ()
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependencyManagement ("example", "dependency", "1.0")
+			.WithDependencyManagement ("example", "dependency", "2.0", "extra")
+			.WithDependency ("example", "dependency", null, "extra")
+			.BuildTemporary ();
+		var provider = CreateAndroidLibraryTaskItem ("dependency-extra.jar", null, "example:dependency:2.0:extra");
+		provider.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath), provider],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
 	}
 
 	[TestMethod]
@@ -246,6 +306,89 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	[DataRow ("", ".jar", "", "", null, null)]
+	[DataRow ("""BuildReference="false" """, ".jar", "", "", null, null)]
+	[DataRow ("""JavaArtifact="example:helper:1.0,example:maven-helper:1.0" """, ".jar", "", "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("""ReferenceOutputAssembly="false" """, ".jar", "", "", "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".jar", """Pack="false" """, "", "XA4241", "example:helper:[2.0]")]
+	[DataRow ("", ".jar", "", """Pack="false" """, "XA4241", "example:maven-helper:[1.0]")]
+	[DataRow ("", ".aar", """Pack="false" """, "", null, null)]
+	public void VerifyJavaDependenciesFromProjectReference (string referenceMetadata, string libraryExtension, string libraryMetadata, string mavenMetadata, string? expectedError, string? expectedDependency)
+	{
+		var directory = Path.Combine (Root, "temp", TestName);
+		Directory.CreateDirectory (directory);
+		File.WriteAllText (Path.Combine (directory, "consumer.pom"), new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "helper", "[2.0]")
+			.WithDependency ("example", "maven-helper", "[1.0]").Build ());
+
+		var targets = Path.Combine (NativeAotBootstrapTestTools.FindRepositoryRoot (), "src", "Xamarin.Android.Build.Tasks",
+			"MSBuild", "Xamarin", "Android", "Xamarin.Android.Bindings.JavaDependencyVerification.targets");
+		var taskAssembly = typeof (JavaDependencyVerificationTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute> ()
+			.Single (attribute => attribute.Key == "AndroidTaskAssembly").Value;
+		var consumer = Path.Combine (directory, "Consumer.csproj");
+		var include_local_android_library = referenceMetadata.Contains ("JavaArtifact=", StringComparison.Ordinal) ? "false" : "true";
+		File.WriteAllText (consumer, $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFramework>net11.0</TargetFramework>
+			    <SkipResolvePackageAssets>true</SkipResolvePackageAssets>
+			  </PropertyGroup>
+			  <ItemGroup>
+			    <AndroidLibrary Include="consumer.jar" Manifest="consumer.pom" />
+			    <AndroidLibrary Include="helper.jar" JavaArtifact="example:helper:1.0" Condition="{include_local_android_library}" />
+			    <ProjectReference Include="Binding.csproj" {referenceMetadata} />
+			    <ProjectReference Include="Managed.csproj" />
+			  </ItemGroup>
+			  <Import Project="$(JavaDependencyVerificationTargets)" />
+			  <UsingTask TaskName="GetMicrosoftNuGetPackagesMap" TaskFactory="RoslynCodeTaskFactory"
+			      AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
+			    <ParameterGroup>
+			      <MavenCacheDirectory ParameterType="System.String" />
+			      <ResolvedPackageMap ParameterType="System.String" Output="true" />
+			    </ParameterGroup>
+			    <Task><Code Type="Fragment" Language="cs">ResolvedPackageMap = "";</Code></Task>
+			  </UsingTask>
+			  <Target Name="_MavenRestore" />
+			  <Target Name="_CategorizeAndroidLibraries" />
+			</Project>
+			""");
+		File.WriteAllText (Path.Combine (directory, "Binding.csproj"), $"""
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+			  </PropertyGroup>
+			  <ItemGroup Condition=" '$(TargetFramework)' == 'net11.0' ">
+			    <AndroidLibrary Include="helper{libraryExtension}" JavaArtifact="example:helper:2.0" {libraryMetadata} />
+			    <AndroidMavenLibrary Include="example:maven-helper" Version="1.0" {mavenMetadata} />
+			  </ItemGroup>
+			  <Import Project="$(JavaDependencyVerificationTargets)" />
+			  <Target Name="FailIfBuilt" BeforeTargets="Build">
+			    <Error Text="Java dependency verification should not build the referenced project." />
+			  </Target>
+			</Project>
+			""");
+		File.WriteAllText (Path.Combine (directory, "Managed.csproj"), """
+			<Project Sdk="Microsoft.NET.Sdk">
+			  <PropertyGroup>
+			    <TargetFramework>net11.0</TargetFramework>
+			  </PropertyGroup>
+			</Project>
+			""");
+
+		var dotnet = Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet";
+		var result = NativeAotBootstrapTestTools.Run (dotnet, "msbuild", consumer, "-t:_CategorizeAndroidLibraries", "-m:2", "-nr:false",
+			"-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
+			"-p:_MicrosoftAndroidBuildTasksAssembly=" + taskAssembly, "-p:JavaDependencyVerificationTargets=" + targets);
+		var output = result.Output + result.Error;
+		if (expectedError is null) {
+			Assert.AreEqual (0, result.ExitCode, output);
+		} else {
+			Assert.AreEqual (1, result.ExitCode, output);
+			Assert.Contains ($"error {expectedError}: Java dependency '{expectedDependency}' is not satisfied.", output);
+		}
+	}
+
+	[TestMethod]
 	public void DependencyFulfilledByPackageReferenceExplicitMetadata ()
 	{
 		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
@@ -272,6 +415,45 @@ public class JavaDependencyVerificationTests
 	}
 
 	[TestMethod]
+	public void ExplicitPackageMetadataSurvivesInvalidNuGetTarget ()
+	{
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithDependency ("com.google.android", "material-core", "1.0")
+			.BuildTemporary ();
+		using var assets = new TemporaryFile ("""{"libraries":{},"targets":{}}""");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("material.jar", pom.FilePath)],
+			PackageReferences = [CreateAndroidLibraryTaskItem ("Example.Binding", null, "com.google.android:material-core:1.0")],
+			ProjectAssetsLockFile = assets.FilePath,
+			TargetFramework = "net12.0-android",
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	public void PackageReferenceWithExcludedAssetsDoesNotSatisfyDependency ()
+	{
+		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
+			.WithDependency ("com.google.android", "material-core", "1.0")
+			.BuildTemporary ();
+		var excluded = CreateAndroidLibraryTaskItem ("Xamarin.Google.Material.Core", null, "com.google.android:material-core:1.0");
+		excluded.SetMetadata ("ExcludeAssets", "all");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("material.jar", pom.FilePath)],
+			PackageReferences = [excluded],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
 	public void DependencyIgnored ()
 	{
 		using var pom = new PomBuilder ("com.google.android", "material", "1.0")
@@ -295,6 +477,122 @@ public class JavaDependencyVerificationTests
 
 		Assert.IsTrue (result);
 		Assert.AreEqual (0, engine.Errors.Count);
+	}
+
+	[TestMethod]
+	[DataRow ("Gradle")]
+	[DataRow ("JavaArtifact")]
+	[DataRow ("JavaClassifier")]
+	public void ClassifiedJavaArtifactsDoNotSatisfyUnclassifiedPomDependencies (string source)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "1.0")
+			.BuildTemporary ();
+		var main = new TaskItem ("dependency.jar");
+		main.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		var extra = new TaskItem ("dependency-extra.jar");
+		extra.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0:extra");
+		var consumer = CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath);
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [consumer],
+			GradleDependencies = [main, extra],
+		};
+		if (source != "Gradle") {
+			main.SetMetadata ("JavaArtifact", "example:dependency:1.0");
+			extra.SetMetadata ("JavaArtifact", source == "JavaArtifact" ? "example:dependency:1.0:extra" : "example:dependency:1.0");
+			if (source == "JavaClassifier") {
+				extra.SetMetadata ("JavaClassifier", "extra");
+			}
+			task.AndroidLibraries = [consumer, main, extra];
+			task.GradleDependencies = [];
+		}
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+
+		if (source == "Gradle") {
+			task.GradleDependencies = [extra];
+		} else {
+			task.AndroidLibraries = [consumer, extra];
+		}
+		Assert.IsFalse (task.RunTask (), "A classified JAR does not satisfy a dependency on the main artifact.");
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
+	[DataRow (false)]
+	[DataRow (true)]
+	public void GradleProviderCanUseAnyMatchingVersion (bool newerFirst)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", "2.0")
+			.BuildTemporary ();
+		var older = new TaskItem ("dependency-1.jar");
+		older.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:1.0");
+		var newer = new TaskItem ("dependency-2.jar");
+		newer.SetMetadata ("_AndroidGradleDependencyArtifact", "example:dependency:2.0");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			GradleDependencies = newerFirst ? [newer, older] : [older, newer],
+		};
+
+		Assert.IsTrue (task.RunTask ());
+		Assert.IsEmpty (engine.Errors);
+	}
+
+	[TestMethod]
+	[DataRow ("1.0")]
+	[DataRow (null)]
+	public void UnboundUnclassifiedArtifactDoesNotSatisfyClassifiedPomDependency (string? version)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", version, "extra")
+			.BuildTemporary ();
+		var consumer = CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath);
+		var unbound = CreateAndroidLibraryTaskItem ("dependency.jar", null, "example:dependency:1.0");
+		unbound.SetMetadata ("Bind", "false");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [consumer, unbound],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
+	[DataRow ("1.0")]
+	[DataRow (null)]
+	public void UnclassifiedManagedBindingDoesNotSatisfyClassifiedPomDependency (string? version)
+	{
+		using var pom = new PomBuilder ("example", "consumer", "1.0")
+			.WithDependency ("example", "dependency", version, "extra")
+			.BuildTemporary ();
+		var binding = CreateAndroidLibraryTaskItem ("Example.Binding", null, "example:dependency:1.0");
+		var engine = new MockBuildEngine (Console.Out, []);
+		var task = new JavaDependencyVerification {
+			BuildEngine = engine,
+			AndroidLibraries = [CreateAndroidLibraryTaskItem ("consumer.jar", pom.FilePath)],
+			ProjectReferences = [binding],
+		};
+
+		Assert.IsFalse (task.RunTask ());
+		Assert.AreEqual ("XA4241", engine.Errors.Single ().Code);
+	}
+
+	[TestMethod]
+	public void GetJavaArtifactSpecsPreservesTwoPartCoordinateWithoutVersion ()
+	{
+		var item = new TaskItem ("dependency.jar");
+		item.SetMetadata ("JavaArtifact", "example:dependency");
+		item.SetMetadata ("JavaClassifier", "extra");
+
+		Assert.AreEqual ("example:dependency", item.GetJavaArtifactSpecs ().Single ());
 	}
 
 	[TestMethod]
@@ -350,6 +648,7 @@ public class JavaDependencyVerificationTests
 	[DataRow ("artifact_versioned=androidx.core:core:1.2.0 artifact_versioned=androidx.window.extensions.core:core:1.0.0", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.0.0")]
 	[DataRow ("artifact_versioned=androidx.core:core:1.2.0 artifact=androidx.window.extensions.core:core:1.13.1", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.13.1")]
 	[DataRow ("artifact=androidx.core:core:1.2.0 artifact=androidx.window.extensions.core:core:1.13.1", "androidx.core:core:1.2.0|androidx.window.extensions.core:core:1.13.1")]
+	[DataRow ("artifact_versioned=example:dependency:1.0:extra", "example:dependency:1.0:extra")]
 	public void AddArtifactsFromNuspecTagsTests (string tags, string expected)
 	{
 		var results = new List<Artifact> ();
@@ -472,6 +771,10 @@ class PomBuilder
 
 				if (dependency.Version.HasValue ())
 					xw.WriteElementString ("version", dependency.Version);
+				if (dependency.Classifier.HasValue ())
+					xw.WriteElementString ("classifier", dependency.Classifier);
+				if (dependency.Type.HasValue ())
+					xw.WriteElementString ("type", dependency.Type);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -492,6 +795,10 @@ class PomBuilder
 
 				if (dependency.Version.HasValue ())
 					xw.WriteElementString ("version", dependency.Version);
+				if (dependency.Classifier.HasValue ())
+					xw.WriteElementString ("classifier", dependency.Classifier);
+				if (dependency.Type.HasValue ())
+					xw.WriteElementString ("type", dependency.Type);
 
 				xw.WriteEndElement ();  // dependency
 			}
@@ -504,23 +811,27 @@ class PomBuilder
 		return sw.ToString ();
 	}
 
-	public PomBuilder WithDependency (string groupId, string artifactId, string? version)
+	public PomBuilder WithDependency (string groupId, string artifactId, string? version, string? classifier = null, string? type = null)
 	{
 		Dependencies.Add (new Dependency {
 			GroupId = groupId,
 			ArtifactId = artifactId,
 			Version = version,
+			Classifier = classifier,
+			Type = type,
 		});
 
 		return this;
 	}
 
-	public PomBuilder WithDependencyManagement (string groupId, string artifactId, string? version)
+	public PomBuilder WithDependencyManagement (string groupId, string artifactId, string? version, string? classifier = null, string? type = null)
 	{
 		DependencyManagement.Add (new Dependency {
 			GroupId = groupId,
 			ArtifactId = artifactId,
 			Version = version,
+			Classifier = classifier,
+			Type = type,
 		});
 
 		return this;

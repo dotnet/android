@@ -8,6 +8,7 @@ namespace Java.InteropTests {
 
 	// Calls the Kotlin library in tests/Mono.Android-Tests.Gradle.
 	[TestClass]
+	[TestCategory ("KotlinValueClasses")]
 	public class KotlinValueClassTests {
 
 		[TestMethod]
@@ -53,7 +54,7 @@ namespace Java.InteropTests {
 		{
 			var lengths = ValueClasses.Lengths (3);
 			Assert.AreEqual (3, lengths.Count);
-			Assert.AreEqual (new Meters (2), Meters.FromJniHandle (lengths [2].Handle, Android.Runtime.JniHandleOwnership.DoNotTransfer));
+			Assert.AreEqual (new Meters (2), lengths [2]);
 		}
 
 		[TestMethod]

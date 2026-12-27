@@ -33,7 +33,7 @@ namespace Java.Interop {
 					fixed (byte* _name_ptr = name)
 					fixed (byte* _signature_ptr = signature) {
 						var tmp = JniNativeMethods.GetFieldID (__env, type.Handle, (IntPtr) _name_ptr, (IntPtr) _signature_ptr);
-						IntPtr thrown = JniNativeMethods.ExceptionOccurred (__env);
+						IntPtr thrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;
 
 						Exception? __e = JniEnvironment.GetExceptionForLastThrowable (thrown);
 						if (__e != null)
@@ -72,7 +72,7 @@ namespace Java.Interop {
 					fixed (byte* _name_ptr = name)
 					fixed (byte* _signature_ptr = signature) {
 						var tmp = JniNativeMethods.GetMethodID (__env, type.Handle, (IntPtr) _name_ptr, (IntPtr) _signature_ptr);
-						IntPtr thrown = JniNativeMethods.ExceptionOccurred (__env);
+						IntPtr thrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;
 
 						Exception? __e = JniEnvironment.GetExceptionForLastThrowable (thrown);
 						if (__e != null)
@@ -111,7 +111,7 @@ namespace Java.Interop {
 					fixed (byte* _name_ptr = name)
 					fixed (byte* _signature_ptr = signature) {
 						var tmp = JniNativeMethods.GetStaticFieldID (__env, type.Handle, (IntPtr) _name_ptr, (IntPtr) _signature_ptr);
-						IntPtr thrown = JniNativeMethods.ExceptionOccurred (__env);
+						IntPtr thrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;
 
 						Exception? __e = JniEnvironment.GetExceptionForLastThrowable (thrown);
 						if (__e != null)
@@ -150,7 +150,7 @@ namespace Java.Interop {
 					fixed (byte* _name_ptr = name)
 					fixed (byte* _signature_ptr = signature) {
 						var tmp = JniNativeMethods.GetStaticMethodID (__env, type.Handle, (IntPtr) _name_ptr, (IntPtr) _signature_ptr);
-						IntPtr thrown = JniNativeMethods.ExceptionOccurred (__env);
+						IntPtr thrown = JniNativeMethods.ExceptionCheck (__env) != 0 ? JniNativeMethods.ExceptionOccurred (__env) : IntPtr.Zero;
 
 						Exception? __e = JniEnvironment.GetExceptionForLastThrowable (thrown);
 						if (__e != null)

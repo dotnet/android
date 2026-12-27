@@ -26,7 +26,7 @@ sealed class PEAssemblyBuilder
 	static readonly byte [] MonoAndroidPublicKeyToken = { 0x84, 0xe0, 0x4f, 0xf9, 0xcf, 0xb7, 0x90, 0x65 };
 
 	readonly Dictionary<string, AssemblyReferenceHandle> _asmRefCache = new (StringComparer.OrdinalIgnoreCase);
-	readonly Dictionary<string, EntityHandle> _typeRefCache = new ();
+	readonly Dictionary<(string AssemblyName, string TypeName, bool EncodeAsValueType, string? Arguments), EntityHandle> _typeRefCache = new ();
 
 	// Reusable scratch BlobBuilders — avoids allocating a new one per method body / attribute / member ref.
 	// Each is Clear()'d before use. Safe because all emission is single-threaded and non-reentrant.
@@ -216,7 +216,10 @@ sealed class PEAssemblyBuilder
 	/// </summary>
 	public EntityHandle ResolveTypeRef (TypeRefData typeRef)
 	{
-		var cacheKey = GetTypeRefCacheKey (typeRef);
+		var arguments = typeRef.GenericArguments.Count == 0
+			? null
+			: string.Join (",", typeRef.GenericArguments.Select (GetTypeRefCacheKey));
+		var cacheKey = (typeRef.AssemblyName, typeRef.ManagedTypeName, typeRef.EncodeAsValueType, arguments);
 		if (_typeRefCache.TryGetValue (cacheKey, out var cached)) {
 			return cached;
 		}

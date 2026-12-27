@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -24,6 +25,25 @@ namespace MonoDroid.Generation {
 			public List<ConstantEntry> Members = new List<ConstantEntry> ();
 			public bool BitField;
 			public bool FieldsRemoved;
+			// Key: JavaSignature of a member. Value: the [Experimental] sources of the Java field and its declaring type.
+			public Dictionary<string, (string Id, string Message) []> Experimental = new Dictionary<string, (string Id, string Message) []> ();
+		}
+
+		// Read the opt-in markers of the enumified Java fields before the enum metadata removes the fields from api.xml.
+		internal void ReadExperimental (Dictionary<string, EnumDescription> enums, XDocument api)
+		{
+			foreach (var desc in enums.Values) {
+				foreach (var member in desc.Members.Where (m => !string.IsNullOrEmpty (m.JavaSignature))) {
+					ParseJniMember (member.JavaSignature, out var package, out var type, out var name);
+					var typeElement = api.Root?.Elements ("package")
+						.Where (p => p.XGetAttribute ("name") == package)
+						.Elements ()
+						.FirstOrDefault (t => t.XGetAttribute ("name") == type);
+					var field = typeElement?.Elements ("field").FirstOrDefault (f => f.XGetAttribute ("name") == name);
+					if (field != null)
+						desc.Experimental [member.JavaSignature] = new [] { XmlApiImporter.GetExperimentalInfo (field), XmlApiImporter.GetExperimentalInfo (typeElement) };
+				}
+			}
 		}
 
 		internal Dictionary<string, EnumDescription> ParseXmlFieldMappings (string csv, AndroidSdkVersion filter_version, IList<KeyValuePair<string, string>> remove_nodes)
@@ -82,7 +102,7 @@ namespace MonoDroid.Generation {
 			try {
 				DoParseJniMember (jniMember, out package, out type, out member);
 			} catch (Exception ex) {
-				throw new Exception (string.Format ("failed to parse enum mapping: JNI member: {0}", jniMember, ex));
+				throw new Exception (string.Format (CultureInfo.InvariantCulture, "failed to parse enum mapping: JNI member: {0}", jniMember, ex));
 			}
 		}
 
@@ -137,7 +157,7 @@ namespace MonoDroid.Generation {
 			lock (file_name_map_lock) {
 				if (file_name_map.TryGetValue (file, out s))
 					return s;
-				s = file_name_map.Count.ToString ();
+				s = file_name_map.Count.ToString (CultureInfo.InvariantCulture);
 				file_name_map [file] = s;
 			}
 
@@ -172,7 +192,7 @@ namespace MonoDroid.Generation {
 					package     = c.Substring (0, s).Replace ('/', '.');
 					java_class  = "[Interface]" + c.Substring (s+1).Replace ('$', '.');
 				} else {
-					throw new InvalidOperationException (string.Format ("Missing mandatory attribute 'jni-class' or 'jni-interface' on a mapping element: {0}", e));
+					throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Missing mandatory attribute 'jni-class' or 'jni-interface' on a mapping element: {0}", e));
 				}
 
 				foreach (var m in e.XPathSelectElements ("method")) {

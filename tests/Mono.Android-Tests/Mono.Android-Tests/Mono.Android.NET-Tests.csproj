@@ -17,18 +17,12 @@
     <EnableDefaultAndroidAssetItems>false</EnableDefaultAndroidAssetItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <_MonoAndroidTestPackage>Mono.Android.NET_Tests</_MonoAndroidTestPackage>
-    <WarningsAsErrors>IL2037</WarningsAsErrors>
-    <!-- Runtime regression tests intentionally exercise trim-unsafe and AOT-unsafe APIs and dependencies.
-         Keep linker and NativeAOT analysis warnings visible while enforcing C# compiler warnings and IL2037.
-         MSTest's generated test registry calls those test methods directly, so the trim analyzer reports them too. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2062;IL2111;IL3050</WarningsNotAsErrors>
-    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
-    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
-    <!-- Bindings of the Kotlin test library generate `_JniMarshal_*` delegates that Mono.Android
-         also has as internal types. This project sees them through InternalsVisibleTo. -->
-    <NoWarn>$(NoWarn);CS0436</NoWarn>
-    <AndroidUseNegotiateAuthentication>true</AndroidUseNegotiateAuthentication>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
     <EventSourceSupport>true</EventSourceSupport>
+    <!-- Preserve EventSource coverage in the NativeAOT test app, which uses a native library to host the runtime. -->
+    <_SuppressNativeLibEventSourceWarning Condition=" '$(PublishAot)' == 'true' ">true</_SuppressNativeLibEventSourceWarning>
     <AndroidNdkDirectory></AndroidNdkDirectory>
   </PropertyGroup>
 
@@ -65,7 +59,7 @@
     <!-- Trimmer switches required for tests -->
     <JsonSerializerIsReflectionEnabledByDefault Condition="'$(TrimMode)' == 'full'">true</JsonSerializerIsReflectionEnabledByDefault>
     <_DefaultValueAttributeSupport Condition="'$(TrimMode)' == 'full'">true</_DefaultValueAttributeSupport>
-    <StartupHookSupport>true</StartupHookSupport>
+    <StartupHookSupport Condition=" '$(PublishAot)' != 'true' ">true</StartupHookSupport>
   </PropertyGroup>
 
   <ItemGroup>
@@ -81,14 +75,18 @@
     <ProjectReference Include="..\..\StartupHook\StartupHook.csproj" />
     <ProjectReference Include="..\Java.Interop-Tests\Java.Interop-Tests.NET.csproj" Aliases="JavaInteropTests" />
     <ProjectReference Include="..\Mono.Android-Test.Library\Mono.Android-Test.Library.NET.csproj" />
+    <!-- Binds kotlin.sequences.Sequence with this repository's generator; see the project file. -->
+    <ProjectReference Include="..\KotlinSequenceBinding\KotlinSequenceBinding.csproj" />
     <!-- The callback format is assembly-wide; keep UCO fixtures separate from the legacy bindings above. -->
     <ProjectReference Include="..\TrimmableTypeMapCallbacks\TrimmableTypeMapCallbacks.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <TrimmerRootAssembly Include="Mono.Android-Test.Library.NET" RootMode="All" />
+    <TrimmerRootAssembly Include="KotlinSequenceBinding" RootMode="All" />
     <TrimmerRootAssembly Include="StartupHook" RootMode="All" Condition=" '$(StartupHookSupport)' == 'true' " />
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
+    <_ILLinkSuppressions Include="$(MSBuildThisFileDirectory)ILLink.LinkAttributes.xml" />
     <_AndroidRemapMembers Include="Remaps.xml" />
     <_AndroidRemapMembers Include="IsAssignableFromRemaps.xml" Condition=" '$(_AndroidIsAssignableFromCheck)' == 'false' " />
     <ProguardConfiguration Include="proguard.cfg" />
@@ -96,10 +94,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Android.App\AppSearchAccountTests.cs" />
     <Compile Include="Android.App\ApplicationTest.cs" />
     <Compile Include="Android.App\NotificationTests.cs" />
     <Compile Include="Android.App\TrimmableTypeMapManifestTests.cs" />
     <Compile Include="Android.Content.Res\AssetManagerTest.cs" />
+    <Compile Include="Android.Content\ContentValuesTest.cs" />
     <Compile Include="Android.Content\CursorLoaderTest.cs" />
     <Compile Include="Android.Content\IntentTest.cs" />
     <Compile Include="Android.Content\SharedPreferencesTest.cs" />
@@ -123,20 +123,22 @@
     <Compile Include="..\Java.Interop-Tests\Java.Interop\GCBridgeTestHelpers.cs" Link="Java.Interop\GCBridgeTestHelpers.cs" />
     <Compile Include="Java.Interop\ConstructorActivationTests.cs" />
     <Compile Include="Java.Interop\ExportTests.cs" />
+    <Compile Include="Java.Interop\HighArityCallbackTests.cs" />
     <Compile Include="Java.Interop\InterfaceCollectionMarshallingTests.cs" />
     <Compile Include="Java.Interop\InvokerActivationTests.cs" />
     <Compile Include="Java.Interop\JavaConvertTest.cs" />
+    <Compile Include="Java.Interop\JavaDeprecatedTests.cs" />
     <Compile Include="Java.Interop\JavaDictionaryTest.cs" />
+    <Compile Include="Java.Interop\JavaFunctionalInterfaceTests.cs" />
+    <Compile Include="Java.Interop\JavaFutureTests.cs" />
+    <Compile Include="Java.Interop\ReactiveStreamsTests.cs" />
     <Compile Include="Java.Interop\JavaListTest.cs" />
     <Compile Include="Java.Interop\JavaObjectExtensionsTests.cs" />
+    <Compile Include="Java.Interop\JavaRecordTests.cs" />
     <Compile Include="Java.Interop\JniRemappingLookupTests.cs" />
     <Compile Include="Java.Interop\JniRuntimeExceptionPolicyTests.cs" />
-    <Compile Include="Java.Interop\KotlinCompanionTests.cs" />
-    <Compile Include="Java.Interop\KotlinDataClassTests.cs" />
-    <Compile Include="Java.Interop\KotlinDefaultArgumentTests.cs" />
-    <Compile Include="Java.Interop\KotlinExtensionMethodTests.cs" />
-    <Compile Include="Java.Interop\KotlinFunctionTypeTests.cs" />
-    <Compile Include="Java.Interop\KotlinValueClassTests.cs" />
+    <Compile Include="Java.Interop\Kotlin*.cs" />
+    <Compile Include="Java.Interop\JavaOptInTests.cs" />
     <Compile Include="Java.Interop\ManagedObjectProxyTests.cs" />
     <Compile Include="Java.Interop\JavaMarshalGCBridgeTests.cs" />
     <Compile Include="Java.Interop\PeerIdentityTests.cs" />
@@ -149,6 +151,7 @@
     <Compile Include="Java.Interop\TrimmableTypeMapTestHelpers.cs" />
     <Compile Include="Java.Interop\TrimmableTypeMapTypeManagerTests.cs" />
     <Compile Include="Java.Interop\VirtualCallbackConstructorTests.cs" />
+    <Compile Include="Java.Lang\IterableTest.cs" />
     <Compile Include="Java.Lang\ObjectArrayMarshaling.cs" />
     <Compile Include="Java.Lang\ObjectTest.cs" />
     <Compile Include="Java.Net\InetAddressTest.cs" />
@@ -166,8 +169,6 @@
     <Compile Include="System.IO\StreamTest.cs" />
     <Compile Include="System.IO.Compression\GZipStreamTest.cs" />
     <Compile Include="System.Linq\LinqExpressionTest.cs" />
-    <Compile Include="System.Net\ProxyTest.cs" />
-    <Compile Include="System.Net\SslTest.cs" />
     <Compile Include="System.Net\NetworkInterfaces.cs" />
     <Compile Include="System.Net\WebSocketTests.cs" />
     <Compile Include="System.Net.NetworkInformation\NetworkChangeTest.cs" />
@@ -183,7 +184,6 @@
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerCancellationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerUploadTests.cs" />
-    <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerNegotiateAuthenticationTests.cs" />
     <Compile Include="Xamarin.Android.Net\AndroidMessageHandlerIntegrationTests.cs" />
     <Compile Include="Xamarin.Android.Net\LocalTestServers.cs" />
     <Compile Include="Xamarin.Android.Net\TrustManagerMarshallingTests.cs" />
@@ -193,20 +193,12 @@
     <Compile Include="Xamarin.Android.RuntimeTests\TestInstrumentation.cs" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <_AndroidGradleWrapperDirectory>$(GradleHome)</_AndroidGradleWrapperDirectory>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <AndroidGradleProject Include="..\..\Mono.Android-Tests.Gradle\build.gradle.kts" ModuleName="library" />
-    <!-- Kotlin function type overloads need the Kotlin.Unit and Kotlin.Jvm.Functions.IFunctionN bindings. -->
-    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
-  </ItemGroup>
-
   <ItemGroup>
     <AndroidInterfaceDescription Include="Android.OS\IAidlProxyTest.aidl" />
+    <AndroidInterfaceDescription Include="Android.OS\IAidlTransactionIdTest.aidl" />
     <AndroidJavaSource Update="java\net\dot\android\test\InterfaceCollectionFixture.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/remap/*.java" Bind="false" />
+    <AndroidJavaSource Update="java/net/dot/android/test/ReentrantLookupPeer.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/TrimmableDirectCallbackBase.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/TrimmableSuperArgsBase.java" Bind="false" />
     <AndroidJavaSource Update="java/net/dot/android/test/JniRuntimeExceptionPolicy.java" Bind="false" />

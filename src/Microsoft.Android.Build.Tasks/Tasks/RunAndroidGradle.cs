@@ -37,7 +37,19 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 	public string? CompileSdk { get; set; }
 	public string? MinSdk { get; set; }
 	public string? SyntheticModule { get; set; }
+
+	/// <summary>
+	/// When set, a successful Gradle run writes this file with the .aar and .apk files
+	/// that Gradle produced under OutputPath. See ResolveAndroidGradleOutputs.
+	/// </summary>
+	public string? ResultsFile { get; set; }
 	public bool Daemon { get; set; } = true;
+
+	/// <summary>
+	/// Use the SDK init script to export the runtime dependencies for the selected Android variants.
+	/// The dependency manifest is separate from ResultsFile and is not consumed by this task.
+	/// </summary>
+	public bool ResolveDependencies { get; set; }
 
 	public void Cancel () => cancellation.Cancel ();
 
@@ -56,8 +68,18 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			start.Environment ["JAVA_HOME"] = TaskEnvironment.GetAbsolutePath (JavaSdkDirectory);
 		}
 		string output = Path.TrimEndingDirectorySeparator (TaskEnvironment.GetAbsolutePath (OutputPath).GetCanonicalForm ().Value);
+		string task = GradleTask;
+		string? dependencyManifest = null;
+		if (ResolveDependencies) {
+			Directory.CreateDirectory (TaskEnvironment.GetAbsolutePath (output));
+			dependencyManifest = Path.Combine (output, "net-android-gradle.dependencies.json");
+			File.Delete (dependencyManifest);
+			// Preserve relative vs. root-qualified module paths; run unqualified tasks via root.
+			int separator = GradleTask.LastIndexOf (':');
+			task = separator < 0 ? ":netAndroidBuild" : $"{GradleTask.Substring (0, separator)}:netAndroidBuild";
+		}
 		var arguments = new List<string> {
-			GradleTask, "--project-cache-dir", Path.Combine (output, ".gradle"),
+			task, "--project-cache-dir", Path.Combine (output, ".gradle"),
 			"--console=plain", Daemon ? "--daemon" : "--no-daemon",
 		};
 		if (!string.IsNullOrEmpty (InitScript)) {
@@ -67,6 +89,10 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 			AddProperty ("netAndroidCompileSdk", CompileSdk);
 			AddProperty ("netAndroidMinSdk", MinSdk);
 			AddProperty ("netAndroidSyntheticModule", SyntheticModule);
+		}
+		if (ResolveDependencies) {
+			AddProperty ("netAndroidAssembleTask", GradleTask);
+			AddProperty ("netAndroidDependencyManifest", dependencyManifest);
 		}
 		string wrapper = TaskEnvironment.GetAbsolutePath (WrapperPath);
 		if (OperatingSystem.IsWindows ()) {
@@ -118,7 +144,9 @@ public class RunAndroidGradle : MultithreadedAndroidTask, ICancelableTask
 				Log.LogMessage (MessageImportance.Normal, "{0}", error);
 			}
 			if (process.ExitCode != 0) {
-				Log.LogCodedError ("XAGRDL1001", Properties.Resources.XAGRDL1001, GradleTask, process.ExitCode);
+				Log.LogCodedError ("XAGRDL1001", Properties.Resources.XAGRDL1001, task, process.ExitCode);
+			} else if (!string.IsNullOrEmpty (ResultsFile)) {
+				ResolveAndroidGradleOutputs.Write (ResultsFile, output, TaskEnvironment);
 			}
 			return !Log.HasLoggedErrors;
 		} finally {

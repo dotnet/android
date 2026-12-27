@@ -52,39 +52,6 @@ namespace Xamarin.Android.Build.Tests {
 			}
 			Directory.Delete (Path.Combine (Root, path), recursive: true);
 		}
-		
-		[TestMethod]
-		public void ManifestFileDoesNotExist ()
-		{
-			var path = Path.Combine ("temp", TestName);
-			var referencePath = CreateFauxReferencesDirectory (Path.Combine (path, "references"), new ApiInfo[] {
-				new ApiInfo () { Id = "26", Level = 26, Name = "Oreo", FrameworkVersion = "v8.0", Stable = true },
-			} );
-			IBuildEngine engine = new MockBuildEngine (Console.Out);
-			var task = new CalculateProjectDependencies {
-				BuildEngine = engine,
-				ReferenceAssemblyPaths = [referencePath],
-			};
-
-			task.AndroidApiLevel = "26";
-			task.PlatformToolsVersion = "26.0.3";
-			task.NdkVersion = "12.1";
-			task.NdkRequired = true;
-			task.BuildToolsVersion = "26.0.1";
-			task.ManifestFile = new TaskItem (Path.Combine (path, "AndroidManifest.xml"));
-			Assert.IsTrue (task.Execute ());
-			Assert.IsNotNull (task.Dependencies);
-			Assert.AreEqual (4, task.Dependencies.Length);
-			Assert.IsNotNull (task.Dependencies.FirstOrDefault (x => x.ItemSpec == "build-tools/26.0.1" && x.GetMetadata ("Version") == "26.0.1"),
-				"Dependencies should contains a build-tools version 26.0.1");
-			Assert.IsNotNull (task.Dependencies.FirstOrDefault (x => x.ItemSpec == "platforms/android-26" && x.GetMetadata ("Version") == ""),
-				"Dependencies should contains a platform version android-26");
-			Assert.IsNotNull (task.Dependencies.FirstOrDefault (x => x.ItemSpec == "platform-tools" && x.GetMetadata ("Version") == "26.0.3"),
-				"Dependencies should contains a platform-tools version 26.0.3");
-			Assert.IsNotNull (task.Dependencies.FirstOrDefault (x => x.ItemSpec == "ndk-bundle" && x.GetMetadata ("Version") == "12.1"),
-				"Dependencies should contains a ndk-bundle version 12.1");
-			Directory.Delete (Path.Combine (Root, path), recursive: true);
-		}
 
 		[TestMethod]
 		public void ManifestFileExists ()

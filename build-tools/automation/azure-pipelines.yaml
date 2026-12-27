@@ -151,7 +151,7 @@ extends:
           parameters:
             xaSourcePath: $(Build.SourcesDirectory)/android
             androidSdkPlatforms: $(DefaultTestSdkPlatforms)
-            dotnetVersion: $(DotNetSdkVersion)
+            dotnetRuntimeVersion: $(DotNetRuntimeVersion)
 
         - task: NuGetAuthenticate@1
           displayName: authenticate with azure artifacts
@@ -180,11 +180,11 @@ extends:
             -androidVersion $(ANDROID_PACK_VERSION)
           displayName: Update MAUI's Android dependency
 
-        - task: DotNetCoreCLI@2
+        - pwsh: >-
+            dotnetup dotnet build Microsoft.Android.slnx
+            -t:UpdateMauiWorkloadsProj -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/update-maui-workloadsproj.binlog
           displayName: Update Android SDK band in Workloads.csproj
-          inputs:
-            projects: $(Build.SourcesDirectory)/android/Microsoft.Android.slnx
-            arguments: -t:UpdateMauiWorkloadsProj -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/update-maui-workloadsproj.binlog
+          workingDirectory: $(Build.SourcesDirectory)/android
 
         - pwsh: ./build.ps1 --target=dotnet --configuration="$(XA.Build.Configuration)" --nugetsource="$(Build.StagingDirectory)\android-packs" --verbosity=diagnostic
           displayName: Install .NET
@@ -200,12 +200,12 @@ extends:
             _SkipUpdateBuildNumber: 'true'
             NoWarn: CS0618
 
-        - task: DotNetCoreCLI@2
+        - pwsh: >-
+            dotnetup dotnet build Microsoft.Android.slnx
+            -t:InstallMaui -p:MauiUseLocalPacks=true -p:MauiWorkloadToInstall=maui -p:MauiManifestDiagnosticsPath=$(Build.StagingDirectory)/logs/maui-manifest -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/install-maui.binlog
           displayName: Install MAUI workload packs
           retryCountOnTaskFailure: 3
-          inputs:
-            projects: $(Build.SourcesDirectory)/android/Microsoft.Android.slnx
-            arguments: -t:InstallMaui -p:MauiUseLocalPacks=true -p:MauiWorkloadToInstall=maui -p:MauiManifestDiagnosticsPath=$(Build.StagingDirectory)/logs/maui-manifest -c $(XA.Build.Configuration) --no-restore -v:n -bl:$(Build.StagingDirectory)/logs/install-maui.binlog
+          workingDirectory: $(Build.SourcesDirectory)/android
 
         - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
           parameters:
@@ -213,6 +213,7 @@ extends:
             arguments: maui -o $(Build.StagingDirectory)/MauiTestProj --no-restore
             xaSourcePath: $(Build.SourcesDirectory)/android
             displayName: Create MAUI template
+            useLocalWorkload: true
             continueOnError: false
 
         - template: /build-tools/automation/yaml-templates/set-maui-target-framework-android.yaml@self
@@ -229,6 +230,7 @@ extends:
               -bl:$(Build.StagingDirectory)/logs/MauiTestProj-Debug.binlog
             xaSourcePath: $(Build.SourcesDirectory)/android
             displayName: Build MAUI template - Debug
+            useLocalWorkload: true
 
         - template: /build-tools/automation/yaml-templates/run-dotnet-preview.yaml@self
           parameters:
@@ -240,6 +242,7 @@ extends:
               -bl:$(Build.StagingDirectory)/logs/MauiTestProj-Release.binlog
             xaSourcePath: $(Build.SourcesDirectory)/android
             displayName: Build MAUI template - Release
+            useLocalWorkload: true
 
         - task: CopyFiles@2
           displayName: copy build logs
@@ -288,23 +291,6 @@ extends:
           handleUnmappedFiles: fail
           timeoutInMinutes: 240
 
-      # Check - "Xamarin.Android (Prepare .NET Release Sign Linux Archive)"
-      - template: sign-artifacts/jobs/v4.yml@yaml-templates
-        parameters:
-          name: sign_net_linux
-          displayName: Sign Linux Archive
-          poolName: $(VSEngMicroBuildPool)
-          artifactName: $(LinuxNuGetArtifactName)
-          ${{ if and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.DefinitionName'], 'Xamarin.Android')) }}:
-            signType: Real
-          ${{ else }}:
-            signType: Test
-          signedArtifactName: nuget-linux-signed
-          usePipelineArtifactTasks: true
-          uploadPrefix: sign-linux
-          handleUnmappedFiles: fail
-          timeoutInMinutes: 120
-
       # Check - "Xamarin.Android (Prepare .NET Release Convert NuGet to MSI)"
       - template: nuget-msi-convert/job/v5.yml@yaml-templates
         parameters:
@@ -314,6 +300,7 @@ extends:
           artifactName: nuget-signed
           artifactPatterns: |
             !*Darwin*
+            !*Linux*
           propsArtifactName: $(NuGetArtifactName)
           ${{ if and(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.DefinitionName'], 'Xamarin.Android')) }}:
             signType: Real
@@ -325,10 +312,7 @@ extends:
               artifactName: nuget-signed
               artifactPatterns: |
                 *Darwin*
-              downloadPath: $(Build.StagingDirectory)\drop\nugets
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: nuget-linux-signed
+                *Linux*
               downloadPath: $(Build.StagingDirectory)\drop\nugets
           postConvertSteps:
           - task: DownloadPipelineArtifact@2
@@ -352,8 +336,7 @@ extends:
         displayName: Publish symbols and Push to Maestro
         dependsOn:
         - nuget_convert
-        - sign_net_linux
-        condition: and(or(eq(dependencies.nuget_convert.result, 'Succeeded'), eq(dependencies.nuget_convert.result, 'SucceededWithIssues')), or(eq(dependencies.sign_net_linux.result, 'Succeeded'), eq(dependencies.sign_net_linux.result, 'SucceededWithIssues')))
+        condition: or(eq(dependencies.nuget_convert.result, 'Succeeded'), eq(dependencies.nuget_convert.result, 'SucceededWithIssues'))
         timeoutInMinutes: 90
         pool:
           name: AzurePipelines-EO
@@ -375,19 +358,12 @@ extends:
           clean: true
           submodules: recursive
 
-        - template: /build-tools/automation/yaml-templates/use-dot-net.yaml@self
-          parameters:
-            version: $(DotNetSdkVersion)
+        - template: /build-tools/automation/yaml-templates/install-repository-sdk.yaml@self
 
         # Download symbols to be published to the symbols artifact drop declared above
         - task: DownloadPipelineArtifact@2
           inputs:
             artifactName: nuget-unsigned-symbols
-            downloadPath: $(Build.StagingDirectory)\symbols
-
-        - task: DownloadPipelineArtifact@2
-          inputs:
-            artifactName: nuget-linux-unsigned-symbols
             downloadPath: $(Build.StagingDirectory)\symbols
 
         - task: DownloadPipelineArtifact@2
@@ -410,11 +386,11 @@ extends:
             buildNumber: $(ReleaseDropPrefix)/nugets
             destinationPath: $(Build.StagingDirectory)\nuget-signed
 
-        - task: DotNetCoreCLI@2
+        - pwsh: >-
+            dotnetup dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj
+            -c $(XA.Build.Configuration) -bl:$(System.DefaultWorkingDirectory)/bin/Build$(XA.Build.Configuration)/bootstrap.binlog
           displayName: build Xamarin.Android.Tools.BootstrapTasks.csproj
-          inputs:
-            projects: $(System.DefaultWorkingDirectory)\build-tools\Xamarin.Android.Tools.BootstrapTasks\Xamarin.Android.Tools.BootstrapTasks.csproj
-            arguments: -c $(XA.Build.Configuration) -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\bootstrap.binlog
+          workingDirectory: $(System.DefaultWorkingDirectory)
           condition: and(succeeded(), eq('${{ parameters.pushXAPackagesToMaestro }}', 'true'))
 
         - ${{ if eq(variables['Build.DefinitionName'], 'Xamarin.Android') }}:
@@ -425,7 +401,7 @@ extends:
               scriptType: ps
               scriptLocation: inlineScript
               inlineScript: >-
-                dotnet build $(System.DefaultWorkingDirectory)\build-tools\create-packs\Microsoft.Android.Sdk.proj
+                dotnetup dotnet build $(System.DefaultWorkingDirectory)\build-tools\create-packs\Microsoft.Android.Sdk.proj
                 -t:PushManifestToBuildAssetRegistry
                 -p:OutputPath=$(Build.StagingDirectory)\nuget-signed\
                 -c $(XA.Build.Configuration) -bl:$(System.DefaultWorkingDirectory)\bin\Build$(XA.Build.Configuration)\push-bar-manifest.binlog
@@ -438,10 +414,9 @@ extends:
               scriptLocation: inlineScript
               inlineScript: |
                 $versionEndpoint = 'https://maestro.dot.net/api/assets/darc-version?api-version=2019-01-16'
-                $darcVersion = $(Invoke-WebRequest -Uri $versionEndpoint -UseBasicParsing).Content
+                $darcVersion = ($(Invoke-WebRequest -Uri $versionEndpoint -UseBasicParsing).Content).Trim()
                 $arcadeServicesSource = 'https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/index.json'
-                & dotnet tool update microsoft.dotnet.darc --version "$darcVersion" --source "$arcadeServicesSource" --tool-path $(Agent.ToolsDirectory)\darc -v n
-                & $(Agent.ToolsDirectory)\darc\darc add-build-to-channel --default-channels --id $(BARBuildId) --ci --publishing-infra-version 3 --azdev-pat $(System.AccessToken)
+                & dotnetup dotnet -- tool exec "microsoft.dotnet.darc@$darcVersion" --source "$arcadeServicesSource" -- add-build-to-channel --default-channels --id $(BARBuildId) --ci --publishing-infra-version 3 --azdev-pat $(System.AccessToken)
             displayName: add build to default darc channel
             condition: and(succeeded(), eq('${{ parameters.pushXAPackagesToMaestro }}', 'true'))
 
@@ -474,3 +449,12 @@ extends:
         policheckPtbScanFolder: $(Build.SourcesDirectory)\Localize\loc\pt-BR
         policheckRusScanFolder: $(Build.SourcesDirectory)\Localize\loc\ru
         policheckTrkScanFolder: $(Build.SourcesDirectory)\Localize\loc\tr
+
+    # DevSkim Banned API Stage
+    - template: /build-tools/automation/yaml-templates/stage-devskim.yaml@self
+      parameters:
+        use1ESTemplate: true
+        pool:
+          name: MAUI-1ESPT
+          image: $(LinuxPoolImage1ESPT)
+          os: linux

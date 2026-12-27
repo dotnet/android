@@ -15,10 +15,12 @@ namespace MonoDroid.Generation {
 			this.gen = gen;
 		}
 
-		// The struct does not implement IJavaObject, so generic collections can't
-		// marshal it; generic type arguments use the boxed Java object instead.
+		// Only a directly marshaled List<T> supplies value-class converters.
+		// Other generic positions, including nested lists, keep Java peers.
 		public static ISymbol ProjectTypeArgument (CodeGenerationOptions opt, ISymbol sym)
 		{
+			if (sym is CollectionSymbol collection)
+				return collection.AsTypeArgument (opt);
 			return sym is ClassGen gen && gen.IsKotlinInlineClass ? (opt.SymbolTable.Lookup ("java.lang.Object") ?? sym) : sym;
 		}
 

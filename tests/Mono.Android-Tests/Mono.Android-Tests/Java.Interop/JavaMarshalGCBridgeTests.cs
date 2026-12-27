@@ -32,11 +32,6 @@ public class JavaMarshalGCBridgeTests
 		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target,
 		nuint componentCount);
 
-	[UnsafeAccessor (UnsafeAccessorKind.StaticMethod, Name = "PrepareComponentsAndCrossReferences")]
-	static extern unsafe void PrepareComponentsAndCrossReferences (
-		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target,
-		MarkCrossReferencesArgs* args);
-
 	[UnsafeAccessor (UnsafeAccessorKind.StaticMethod, Name = "get_BridgeJni")]
 	static safe extern JavaMarshalGCBridgeJni GetBridgeJni (
 		[UnsafeAccessorType ("Microsoft.Android.Runtime.JavaMarshalGCBridge, Mono.Android")] object target);
@@ -103,9 +98,11 @@ public class JavaMarshalGCBridgeTests
 
 		Type handleContext = typeof (HandleContext);
 		Assert.AreEqual (0, Marshal.OffsetOf (handleContext, "identityHashCode").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
-		Assert.AreEqual (IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
+		Assert.AreEqual (sizeof (int), Marshal.OffsetOf (handleContext, "slotAllocated").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2, Marshal.OffsetOf (handleContext, "controlBlock").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size, Marshal.OffsetOf (handleContext, "componentIndex").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 2, Marshal.OffsetOf (handleContext, "gcHandle").ToInt32 ());
+		Assert.AreEqual (sizeof (int) * 2 + IntPtr.Size * 3, Marshal.SizeOf<HandleContext> ());
 
 		Type controlBlock = typeof (HandleContext.JniObjectReferenceControlBlock);
 		Assert.AreEqual (0, Marshal.OffsetOf (controlBlock, "handle").ToInt32 ());
@@ -115,42 +112,108 @@ public class JavaMarshalGCBridgeTests
 	}
 
 	[TestMethod]
+	public void HandleContextArenaRejectsForeignMisalignedAndFreedContexts ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		// A private arena keeps the test independent of peers registered by other threads.
+		const int Capacity = 4;
+		var arena = new HandleContext.Arena (Capacity);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: peer stays alive, so the bridge never reports this context; it is freed once, after its handle is retrieved.
+			// pastEnd lies in the same mapped page as the arena's slots but beyond its capacity, and is never dereferenced by IsLive.
+			HandleContext* context = arena.Alloc (peer);
+			HandleContext* freed = context;
+			try {
+				HandleContext foreign = default;
+				var misaligned = (HandleContext*) ((byte*) context + 1);
+				HandleContext* pastEnd = context + Capacity;
+
+				Assert.IsTrue (arena.IsLive (context));
+				AssertBridgeRejects (arena, &foreign);
+				AssertBridgeRejects (arena, misaligned);
+				AssertBridgeRejects (arena, pastEnd);
+			} finally {
+				// A leaked context would make the GC bridge, which only accepts the shared arena, fail fast.
+				FreeContext (arena, ref context);
+			}
+			AssertBridgeRejects (arena, freed);
+		}
+		GC.KeepAlive (peer);
+	}
+
+	[TestMethod]
+	public void HandleContextArenaReleasesSlotAfterHandleIsTaken ()
+	{
+		if (!Microsoft.Android.Runtime.RuntimeFeature.IsCoreClrRuntime && !Microsoft.Android.Runtime.RuntimeFeature.IsNativeAotRuntime)
+			Assert.Inconclusive ("HandleContexts are only used by the managed GC bridge.");
+
+		var arena = new HandleContext.Arena (1);
+		using var peer = new Java.Interop.JavaObject ();
+		unsafe {
+			// SAFETY: the peer is kept alive and this test owns the context and its handle throughout.
+			HandleContext* context = arena.Alloc (peer);
+			IntPtr original = (IntPtr) context;
+			GCHandle handle = default;
+			try {
+				Assert.AreSame (peer, arena.GetTargetUnsafe (context));
+				handle = arena.TakeAssociatedGCHandle (context);
+				Assert.IsTrue (handle.IsAllocated);
+				Assert.IsNull (arena.GetTargetUnsafe (context));
+				AssertBridgeRejects (arena, context);
+
+				arena.Free (ref context);
+				handle.Free ();
+				context = arena.Alloc (peer);
+				Assert.AreEqual (original, (IntPtr) context);
+			} finally {
+				if (context != null) {
+					if (!handle.IsAllocated)
+						handle = arena.TakeAssociatedGCHandle (context);
+					arena.Free (ref context);
+				}
+				if (handle.IsAllocated)
+					handle.Free ();
+			}
+		}
+		GC.KeepAlive (peer);
+	}
+
+	static void FreeContext (HandleContext.Arena arena, ref HandleContext* context)
+	{
+		GCHandle handle = arena.GetAssociatedGCHandle (context);
+		unsafe {
+			// SAFETY: callers pass a live context they own and do not use it afterwards; its handle is freed once, after the slot is released.
+			arena.Free (ref context);
+			handle.Free ();
+		}
+	}
+
+	static void AssertBridgeRejects (HandleContext.Arena arena, HandleContext* context)
+	{
+		unsafe {
+			// SAFETY: the descriptor addresses one stack component with one context for the synchronous call.
+			void* contexts = context;
+			StronglyConnectedComponent component = new () { Count = 1, Contexts = &contexts };
+			MarkCrossReferencesArgs args = new () { ComponentCount = 1, Components = &component };
+			try {
+				arena.EnsureAllContextsAreOurs (&args);
+			} catch (InvalidOperationException) {
+				return;
+			}
+		}
+		Assert.Fail ("The GC bridge must reject contexts that were not allocated by its HandleContext arena.");
+	}
+
+	[TestMethod]
 	[DataRow (0ul, true, DisplayName = "EmptyComponentsRequireTemporaryPeers(ulong.MinValue,True)")]
 	[DataRow (1ul, false, DisplayName = "EmptyComponentsRequireTemporaryPeers(1UL,False)")]
 	[DataRow (2ul, false, DisplayName = "EmptyComponentsRequireTemporaryPeers(2UL,False)")]
 	public void EmptyComponentsRequireTemporaryPeers (ulong count, bool expected)
 	{
 		Assert.AreEqual (expected, RequiresTemporaryPeer (null, new UIntPtr (count)));
-	}
-
-	[TestMethod]
-	public void EmptyComponentsCanAddCrossReferenceWithoutLeakingLocalRefs ()
-	{
-		unsafe {
-			// SAFETY: the test owns two initialized stack SCC records and one cross-reference with indices
-			// 0 and 1; the descriptor reports those exact counts, and the accessor processes it synchronously before the stack unwinds.
-			StronglyConnectedComponent* components = stackalloc StronglyConnectedComponent [2];
-			components [0] = default;
-			components [1] = default;
-			ComponentCrossReference crossReference = new () { SourceGroupIndex = 0, DestinationGroupIndex = 1 };
-			MarkCrossReferencesArgs args = new () {
-				ComponentCount = 2,
-				Components = components,
-				CrossReferenceCount = 1,
-				CrossReferences = &crossReference,
-			};
-
-			int localReferences = Java.Interop.Runtime.LocalReferenceCount;
-			PrepareComponentsAndCrossReferences (null, &args);
-
-			Assert.IsTrue (components [0].Count == 0,
-				$"After adding a temporary-peer cross-reference, source SCC Count should be 0, but was {components [0].Count}.");
-			Assert.IsTrue (components [1].Count == 0,
-				$"After adding a temporary-peer cross-reference, destination SCC Count should be 0, but was {components [1].Count}.");
-			int remainingLocalReferences = Java.Interop.Runtime.LocalReferenceCount;
-			Assert.IsTrue (remainingLocalReferences == localReferences,
-				$"Temporary peers should be released after the cross-reference is added: expected {localReferences} local references, but found {remainingLocalReferences}.");
-		}
 	}
 
 	[TestMethod]

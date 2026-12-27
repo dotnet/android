@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,13 +28,14 @@ namespace generator.SourceWriters
 			Name = klass.Name;
 
 			constructor.JavadocInfo?.AddJavadocs (Comments);
-			Comments.Add (string.Format ("// Metadata.xml XPath constructor reference: path=\"{0}/constructor[@name='{1}'{2}]\"", klass.MetadataXPathReference, klass.JavaSimpleName, constructor.Parameters.GetMethodXPathPredicate ()));
+			Comments.Add (string.Format (CultureInfo.InvariantCulture, "// Metadata.xml XPath constructor reference: path=\"{0}/constructor[@name='{1}'{2}]\"", klass.MetadataXPathReference, klass.JavaSimpleName, constructor.Parameters.GetMethodXPathPredicate ()));
 
 			SourceWriterExtensions.AddSupportedOSPlatform (Attributes, constructor, opt);
 
 			Attributes.Add (new RegisterAttr (".ctor", constructor.JniSignature, string.Empty, additionalProperties: constructor.AdditionalAttributeString ()));
 
-			SourceWriterExtensions.AddObsolete (Attributes, constructor.Deprecated, opt, deprecatedSince: constructor.DeprecatedSince);
+			SourceWriterExtensions.AddObsolete (Attributes, constructor, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, constructor);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, constructor.AnnotatedVisibility, false, opt);
 
 			if (constructor.CustomAttributes != null)
@@ -137,7 +139,7 @@ namespace generator.SourceWriters
 			// A string overload for an obsolete ctor will not be marked obsolete.
 			var obsolete_attr = Attributes.OfType<ObsoleteAttr> ().FirstOrDefault ();
 
-			if (obsolete_attr != null)
+			if (obsolete_attr != null && !constructor.IsDeprecatedError)
 				Attributes.Remove (obsolete_attr);
 
 			this.AddMethodParametersStringOverloads (constructor.Parameters, opt);

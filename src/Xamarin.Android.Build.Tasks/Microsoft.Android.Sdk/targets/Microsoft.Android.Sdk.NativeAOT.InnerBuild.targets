@@ -1,0 +1,22 @@
+<!--
+***********************************************************************************************
+Microsoft.Android.Sdk.NativeAOT.InnerBuild.targets
+
+Imported from Microsoft.Android.Sdk.NativeAOT.After.targets only in the per-RID NativeAOT
+build, which compiles nothing because the outer build already produced the assembly.
+
+***********************************************************************************************
+-->
+<Project>
+
+  <!--
+    IlcCompile depends on CoreCompile so that BeforeTargets/AfterTargets="CoreCompile" hooks
+    (for example, targets adding RuntimeHostConfigurationOption items) run in this build.
+    The SDK's CoreCompile is never up to date here because its outputs are not produced, so
+    it would run Csc and $(TargetsTriggeredByCompilation) on every build. Replace it with a target that keeps its dependencies and
+    hooks without invoking the compiler. This must be imported after the Roslyn targets
+    because the last target definition wins in MSBuild.
+  -->
+  <Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn)" />
+
+</Project>

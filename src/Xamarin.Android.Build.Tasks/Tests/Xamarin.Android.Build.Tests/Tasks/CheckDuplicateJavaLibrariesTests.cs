@@ -12,7 +12,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests {
 
 	[TestClass]
-	[DoNotParallelize]
 	public class CheckDuplicateJavaLibrariesTests : BaseTest {
 		List<BuildErrorEventArgs> errors;
 		List<BuildWarningEventArgs> warnings;

@@ -117,9 +117,9 @@ namespace Xamarin.Android.Tasks
 
 			public State BeginPartialClassFile (StreamWriter writer, string bindingClassName, string classNamespace, string className, string androidFragmentType)
 			{
-				if (String.IsNullOrEmpty (bindingClassName))
+				if (bindingClassName.IsNullOrEmpty ())
 					throw new ArgumentException (nameof (bindingClassName));
-				var state = new State (writer, className, !String.IsNullOrWhiteSpace (classNamespace), androidFragmentType, bindingClassName);
+				var state = new State (writer, className, !classNamespace.IsNullOrWhiteSpace (), androidFragmentType, bindingClassName);
 				BeginPartialClassFile (state, classNamespace, className);
 				WritePartialClassSetContentViewOverrides (state);
 				WriteOnSetContentViewPartials (state);
@@ -157,7 +157,7 @@ namespace Xamarin.Android.Tasks
 
 			public State BeginBindingFile (StreamWriter writer, string layoutResourceId, string classNamespace, string className, string androidFragmentType)
 			{
-				var state = new State (writer, className, !String.IsNullOrWhiteSpace (classNamespace), androidFragmentType);
+				var state = new State (writer, className, !classNamespace.IsNullOrWhiteSpace (), androidFragmentType);
 				BeginBindingFile (state, layoutResourceId, classNamespace, className);
 				WriteBindingConstructors (state, className);
 				return state;
@@ -272,7 +272,7 @@ namespace Xamarin.Android.Tasks
 				if (state.BindingClassName.IsNullOrEmpty ())
 					return false;
 
-				int dot = state.BindingClassName!.LastIndexOf ('.');
+				int dot = state.BindingClassName.LastIndexOf ('.');
 				if (dot < 0)
 					return false;
 

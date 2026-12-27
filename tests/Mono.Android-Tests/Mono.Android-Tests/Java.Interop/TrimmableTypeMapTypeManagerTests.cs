@@ -618,7 +618,7 @@ namespace Java.InteropTests
 
 		[TestMethod]
 		[TestCategory ("TrimmableTypeMapRuntimeCoverage")]
-		public void TryGetProxyType_GenericAlias_PrefersExactTarget ()
+		public void TryGetProxy_GenericAlias_PrefersExactTarget ()
 		{
 			var typeMap = new SingleUniverseTypeMap (
 				new Dictionary<string, Type> {
@@ -629,8 +629,8 @@ namespace Java.InteropTests
 					[typeof (DerivedOpenT<>)] = typeof (GenericAliasHolder),
 				});
 
-			Assert.IsTrue (typeMap.TryGetProxyType (typeof (DerivedOpenT<>), out var proxyType));
-			Assert.AreEqual (typeof (DerivedGenericAliasProxy), proxyType);
+			Assert.IsTrue (typeMap.TryGetProxy (typeof (DerivedOpenT<>), out var proxy));
+			Assert.IsInstanceOfType<DerivedGenericAliasProxy> (proxy);
 		}
 
 		[TestMethod]

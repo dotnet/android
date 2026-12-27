@@ -35,6 +35,24 @@ add_library(
   SHARED ${XAMARIN_MONODROID_SOURCES}
 )
 strip_unneeded_elf_sections(${XAMARIN_NET_ANDROID_LIB})
+set(XA_HOST_SYMBOLS_DIR "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/symbols")
+set(XA_HOST_SYMBOLS "${XA_HOST_SYMBOLS_DIR}/lib${XAMARIN_NET_ANDROID_LIB}.so.debug")
+add_custom_command(
+  TARGET ${XAMARIN_NET_ANDROID_LIB}
+  POST_BUILD
+  BYPRODUCTS "${XA_HOST_SYMBOLS}"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${XA_HOST_SYMBOLS_DIR}"
+  COMMAND ${CMAKE_OBJCOPY} --only-keep-debug "$<TARGET_FILE:${XAMARIN_NET_ANDROID_LIB}>" "${XA_HOST_SYMBOLS}"
+  VERBATIM
+)
+if(STRIP_DEBUG)
+  add_custom_command(
+    TARGET ${XAMARIN_NET_ANDROID_LIB}
+    POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} --strip-debug "$<TARGET_FILE:${XAMARIN_NET_ANDROID_LIB}>"
+    VERBATIM
+  )
+endif()
 
 macro(lib_target_options TARGET_NAME)
   target_compile_definitions(

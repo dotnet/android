@@ -16,8 +16,10 @@ struct JniObjectReferenceControlBlock
 struct HandleContext
 {
 	int32_t identity_hash_code;
+	int32_t slot_allocated;
 	JniObjectReferenceControlBlock *control_block;
 	size_t component_index;
+	void *gc_handle;
 };
 
 struct StronglyConnectedComponent

@@ -14,7 +14,6 @@ using TaskItem = Microsoft.Build.Utilities.TaskItem;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class FilterAssembliesTests : BaseTest
 	{
 		const string DotNetPublicPackageBaseAddress = "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/flat2";

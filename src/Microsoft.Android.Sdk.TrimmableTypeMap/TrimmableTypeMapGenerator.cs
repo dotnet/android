@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using System.Xml.Linq;
 
 namespace Microsoft.Android.Sdk.TrimmableTypeMap;
@@ -19,6 +21,11 @@ public class TrimmableTypeMapGenerator
 	{
 		this.logger = logger ?? throw new ArgumentNullException (nameof (logger));
 	}
+
+	/// <summary>
+	/// Optional cache of per-assembly scan results reused across <see cref="Execute"/> calls.
+	/// </summary>
+	public JavaPeerScanCache? ScanCache { get; init; }
 
 	/// <summary>
 	/// Runs the full generation pipeline: scan assemblies, generate typemap
@@ -108,6 +115,25 @@ public class TrimmableTypeMapGenerator
 			: null;
 
 		return new TrimmableTypeMapResult (generatedAssemblies, generatedJavaSources, allPeers, manifest, appRegTypes);
+	}
+
+	public static string GenerateApplicationRegistrationJava (IReadOnlyList<string> registrationTypes)
+	{
+		var sb = new StringBuilder ();
+		sb.AppendLine ("package net.dot.android;");
+		sb.AppendLine ();
+		sb.AppendLine ("public class ApplicationRegistration {");
+		sb.AppendLine ();
+		sb.AppendLine ("\tpublic static android.content.Context Context;");
+		sb.AppendLine ();
+		sb.AppendLine ("\tpublic static void registerApplications ()");
+		sb.AppendLine ("\t{");
+		foreach (var javaClassName in registrationTypes) {
+			sb.AppendLine (CultureInfo.InvariantCulture, $"\t\tmono.android.Runtime.registerNatives ({javaClassName}.class);");
+		}
+		sb.AppendLine ("\t}");
+		sb.AppendLine ("}");
+		return sb.ToString ();
 	}
 
 	static List<string> GetAssemblyManifestComponentNames (AssemblyManifestInfo assemblyManifestInfo, ManifestConfig? manifestConfig)
@@ -432,7 +458,10 @@ public class TrimmableTypeMapGenerator
 			EmbedAssemblies = config.EmbedAssemblies,
 			ManifestPlaceholders = config.ManifestPlaceholders,
 			ApplicationJavaClass = config.ApplicationJavaClass,
+			LibraryManifestPaths = config.LibraryManifestPaths ?? [],
+			ManifestOverlayPaths = config.ManifestOverlayPaths ?? [],
 			WarnInvalidPlaceholder = placeholders => logger.LogInvalidManifestPlaceholderWarning (placeholders),
+			WarnActivityAliasTargetNotFound = targetActivity => logger.LogActivityAliasTargetNotFoundWarning (targetActivity),
 		};
 
 		var (doc, providerNames) = generator.Generate (manifestTemplate, allPeers, assemblyManifestInfo);
@@ -452,7 +481,7 @@ public class TrimmableTypeMapGenerator
 			frameworkAssemblyNames,
 			errorOnCustomJavaObject,
 			collectMarshalMethodsForNonAcw);
-		var peers = scanner.Scan (assemblies);
+		var peers = scanner.Scan (assemblies, ScanCache);
 		var manifestInfo = scanner.ScanAssemblyManifestInfo ();
 		logger.LogJavaPeerScanInfo (assemblies.Count, peers.Count);
 		return (peers, manifestInfo);
@@ -631,7 +660,12 @@ public class TrimmableTypeMapGenerator
 		var componentNames = new HashSet<string> (StringComparer.Ordinal);
 		var deferredRegistrationNames = new HashSet<string> (StringComparer.Ordinal);
 		var generatedNames = new HashSet<string> (StringComparer.Ordinal);
+		XName toolsNodeName = (XNamespace) "http://schemas.android.com/tools" + "node";
 		foreach (var element in root.Descendants ()) {
+			// tools:node="remove" only tells the manifest merger to drop a library node; it doesn't reference a type.
+			if ((string?) element.Attribute (toolsNodeName) == "remove") {
+				continue;
+			}
 			switch (element.Name.LocalName) {
 			case "application":
 			case "activity":

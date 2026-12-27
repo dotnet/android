@@ -1,0 +1,15 @@
+// Composite build of the product Gradle projects, so one `gradlew` call builds several of them in parallel.
+// Each included project stays a standalone build with its own settings, plugins and buildscript classpath.
+rootProject.name = 'gradle-composite'
+
+includeBuild '../../src/java-source-utils'
+includeBuild '../../src/manifestmerger'
+includeBuild '../../src/r8'
+includeBuild '../../src/proguard-android'
+includeBuild '../../src/bundletool'
+
+if (providers.gradleProperty('includeKotlinTestFixtures').orNull == 'true') {
+    includeBuild('../../tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle') {
+        name = 'kotlin-inline-class-fixtures'
+    }
+}

@@ -104,7 +104,7 @@ namespace Xamarin.Android.Tasks
 
 		void SetAssemblyAbiMetadata (string abi, ITaskItem assembly, ITaskItem? symbol)
 		{
-			if (String.IsNullOrEmpty (abi)) {
+			if (abi.IsNullOrEmpty ()) {
 				string rid = assembly.GetMetadata ("RuntimeIdentifier") ?? "unknown";
 				throw new ArgumentException ($"must not be null or empty for assembly item '{assembly}' (RID '{rid}')", nameof (abi));
 			}
@@ -116,7 +116,7 @@ namespace Xamarin.Android.Tasks
 		void SetAssemblyAbiMetadata (ITaskItem assembly, ITaskItem? symbol)
 		{
 			string rid = assembly.GetMetadata ("RuntimeIdentifier");
-			if (String.IsNullOrEmpty (rid)) {
+			if (rid.IsNullOrEmpty ()) {
 				throw new InvalidOperationException ($"Assembly '{assembly}' item doesn't have the required RuntimeIdentifier metadata");
 			}
 
@@ -177,7 +177,7 @@ namespace Xamarin.Android.Tasks
 		void SetDestinationSubDirectory (ITaskItem assembly, ITaskItem? symbol)
 		{
 			string? rid = assembly.GetMetadata ("RuntimeIdentifier");
-			if (String.IsNullOrEmpty (rid)) {
+			if (rid.IsNullOrEmpty ()) {
 				throw new InvalidOperationException ($"Assembly '{assembly}' item is missing required RuntimeIdentifier data");
 			}
 

@@ -9,7 +9,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class CopyGeneratedJavaResourceClasses : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class CopyGeneratedJavaResourceClasses : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "CGJ";
 
@@ -30,13 +31,13 @@ namespace Xamarin.Android.Tasks
 				string subpath = Path.Combine (pkg.Split ('.'));
 				string src = Path.Combine (SourceTopDirectory, subpath, "R.java");
 
-				if (!File.Exists (src))
+				if (!File.Exists (TaskEnvironment.GetAbsolutePath (src)))
 					continue;
 
 				//NOTE: DestinationTopDirectory is optional, and we can just use the file in SourceTopDirectory
 				if (!DestinationTopDirectory.IsNullOrEmpty ()) {
 					string dst = Path.Combine (DestinationTopDirectory, subpath, "R.java");
-					Files.CopyIfChanged (TaskEnvironment.Fallback.GetAbsolutePath (src), TaskEnvironment.Fallback.GetAbsolutePath (dst), TaskEnvironment.Fallback);
+					Files.CopyIfChanged (TaskEnvironment.GetAbsolutePath (src), TaskEnvironment.GetAbsolutePath (dst), TaskEnvironment);
 					list.Add (dst);
 				} else {
 					list.Add (src);

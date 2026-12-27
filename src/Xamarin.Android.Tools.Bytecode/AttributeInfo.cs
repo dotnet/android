@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -46,6 +47,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public  const   string  MethodParameters        = "MethodParameters";
 		public  const   string  Module                  = "Module";
 		public  const   string  ModulePackages          = "ModulePackages";
+		public  const   string  Record                  = "Record";
 		public  const   string  Signature               = "Signature";
 		public  const   string  SourceFile              = "SourceFile";
 		public  const   string  StackMapTable           = "StackMapTable";
@@ -84,6 +86,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			{ typeof (MethodParametersAttribute),       MethodParameters },
 			{ typeof (ModuleAttribute),                 Module },
 			{ typeof (ModulePackagesAttribute),         ModulePackages },
+			{ typeof (RecordAttribute),                 Record },
 			{ typeof (RuntimeVisibleAnnotationsAttribute),		RuntimeVisibleAnnotations },
 			{ typeof (RuntimeInvisibleAnnotationsAttribute),	RuntimeInvisibleAnnotations },
 			{ typeof (RuntimeVisibleParameterAnnotationsAttribute),		RuntimeVisibleParameterAnnotations },
@@ -126,6 +129,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			case MethodParameters:      return new MethodParametersAttribute (constantPool, nameIndex, stream);
 			case Module:                return new ModuleAttribute (constantPool, nameIndex, stream);
 			case ModulePackages:        return new ModulePackagesAttribute (constantPool, nameIndex, stream);
+			case Record:                return new RecordAttribute (constantPool, nameIndex, stream);
 			case RuntimeVisibleAnnotations:		return new RuntimeVisibleAnnotationsAttribute (constantPool, nameIndex, stream);
 			case RuntimeInvisibleAnnotations:	return new RuntimeInvisibleAnnotationsAttribute (constantPool, nameIndex, stream);
 			case RuntimeVisibleParameterAnnotations:	return new RuntimeVisibleParameterAnnotationsAttribute (constantPool, nameIndex, stream);
@@ -229,7 +233,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("ConstantValue({0})", Constant);
+			return string.Format (CultureInfo.InvariantCulture, "ConstantValue({0})", Constant);
 		}
 	}
 
@@ -333,7 +337,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("InnerClasses(Count={0}{1}{2})",
+			return string.Format (CultureInfo.InvariantCulture, "InnerClasses(Count={0}{1}{2})",
 					Classes.Count,
 					Classes.Count == 0 ? "" : ", ",
 					string.Join (", ", Classes));
@@ -377,7 +381,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("InnerClass(InnerClass='{0}', OuterClass='{1}', InnerName='{2}', InnerClassAccessFlags={3})",
+			return string.Format (CultureInfo.InvariantCulture, "InnerClass(InnerClass='{0}', OuterClass='{1}', InnerName='{2}', InnerClassAccessFlags={3})",
 				InnerClass?.Name?.Value, OuterClass?.Name?.Value, InnerName, InnerClassAccessFlags);
 		}
 	}
@@ -469,7 +473,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("MethodParameterInfo(Name='{0}', AccessFlags={1})", Name, AccessFlags);
+			return string.Format (CultureInfo.InvariantCulture, "MethodParameterInfo(Name='{0}', AccessFlags={1})", Name, AccessFlags);
 		}
 	}
 
@@ -624,6 +628,56 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public override string ToString ()
 		{
 			return $"ModulePackages({{{string.Join (", ", Packages.Select (p => p.Name.Value))}}})";
+		}
+	}
+
+	// https://docs.oracle.com/javase/specs/jvms/se16/html/jvms-4.html#jvms-4.7.30
+	public sealed class RecordAttribute : AttributeInfo {
+		public  Collection<RecordComponentInfo>     Components  {get;} = new ();
+
+		public RecordAttribute (ConstantPool constantPool, ushort nameIndex, Stream stream)
+			: base (constantPool, nameIndex, stream)
+		{
+			var attribute_length    = stream.ReadNetworkUInt32 ();
+
+			var components_count    = stream.ReadNetworkUInt16 ();
+			for (int i = 0; i < components_count; ++i) {
+				Components.Add (new RecordComponentInfo (constantPool, stream));
+			}
+		}
+
+		public override string ToString ()
+		{
+			return $"Record({string.Join (", ", Components)})";
+		}
+	}
+
+	public sealed class RecordComponentInfo {
+		ushort  nameIndex;
+		ushort  descriptorIndex;
+
+		public  ConstantPool        ConstantPool    {get;}
+		public  AttributeCollection Attributes      {get;}
+
+		public  string  Name {
+			get {return ((ConstantPoolUtf8Item) ConstantPool [nameIndex]).Value;}
+		}
+
+		public  string  Descriptor {
+			get {return ((ConstantPoolUtf8Item) ConstantPool [descriptorIndex]).Value;}
+		}
+
+		public RecordComponentInfo (ConstantPool constantPool, Stream stream)
+		{
+			ConstantPool    = constantPool;
+			nameIndex       = stream.ReadNetworkUInt16 ();
+			descriptorIndex = stream.ReadNetworkUInt16 ();
+			Attributes      = new AttributeCollection (constantPool, stream);
+		}
+
+		public override string ToString ()
+		{
+			return $"RecordComponent(Name='{Name}', Descriptor='{Descriptor}')";
 		}
 	}
 
@@ -790,7 +844,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("Signature({0})", Value);
+			return string.Format (CultureInfo.InvariantCulture, "Signature({0})", Value);
 		}
 	}
 
@@ -849,7 +903,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 		public override string ToString ()
 		{
-			return string.Format ("Unknown[{0}]({1})", Name, Data.Length);
+			return string.Format (CultureInfo.InvariantCulture, "Unknown[{0}]({1})", Name, Data.Length);
 		}
 	}
 }

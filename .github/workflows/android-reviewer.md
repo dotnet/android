@@ -93,9 +93,11 @@ A maintainer commented `/review` on this pull request. Perform a thorough code r
    - For each changed file, read the **full source file** to understand surrounding context
    - Form an independent assessment before reading the PR description
    - Read the PR title and description — treat claims as things to verify
-   - Check CI status
+   - Check GitHub CI status for the current PR head. If an Azure DevOps check is failing, investigate with the available tools on a best-effort basis. Do not wait for queued or running checks or require independent Azure verification to finish the review.
    - Analyze the diff against the review rules
 3. Queue all inline findings with `create_pull_request_review_comment` before submitting the review. Then call `submit_pull_request_review` exactly once with `event: "COMMENT"` and the complete review summary in `body`; this single submission publishes both the queued inline comments and the summary. If there are no inline findings, still submit the summary once. Do not submit a separate review for the inline findings or a second review for the summary.
+
+In the review summary, report the CI status you could verify, distinguish pending or failing checks from unavailable results, and note when a failure's cause could not be verified. Do not give an LGTM or say CI is green unless all required checks are confirmed passing. A completed code review with these limitations disclosed is still complete: do not call `report_incomplete` solely because CI is pending or cannot be verified. Use `report_incomplete` if you cannot complete the code review itself or cannot submit it.
 
 ## Constraints
 
@@ -107,5 +109,5 @@ A maintainer commented `/review` on this pull request. Perform a thorough code r
 - If Azure DevOps is needed, run each `az devops invoke` as a standalone shell call with literal arguments; do not use variable preambles, chaining, pipes, or redirection.
 - Run local Git inspection commands separately; do not chain shell commands or use command substitution. Compare changes with `git diff origin/main...HEAD` when the range is available; otherwise use the GitHub pull request diff.
 - **Always submit the review as a COMMENT event.** Never APPROVE or REQUEST_CHANGES — surface issues in the comment body instead.
-- Prioritize: bugs > safety > performance > duplication > consistency > documentation. Request tests only for an unprotected real regression, one case at most.
+- Prioritize: bugs > safety > performance > duplication > consistency > documentation. Apply "Adding tests" in `.github/copilot-instructions.md`: request a focused test only after identifying changed behavior or a reproduced bug that existing tests do not cover. Enforce required on-device Debug and Release coverage for changes that alter generated binding code. Do not request tests merely because code changed or flag relevant tests merely because the user did not request them.
 - **Post suggestions as inline comments, not just in the summary.** If a suggestion can't be posted inline, omit it.

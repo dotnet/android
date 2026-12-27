@@ -200,6 +200,7 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 			    method.BaseMethod.Method.Abstract == method.Abstract &&
 			    method.BaseMethod.Method.Final == method.Final &&
 			    !method.ExtendedSynthetic &&
+			    !HasCovariantReturn (method, method.BaseMethod.Method) &&
 			    check (method))
 				return;
 			
@@ -222,6 +223,14 @@ namespace Xamarin.Android.Tools.ApiXmlAdjuster
 				method.ReturnNotNull);
 		}
 		
+		// True when the visible return type is a different (non-generic, non-array) reference type.
+		static bool HasCovariantReturn (JavaMethod method, JavaMethod baseMethod)
+		{
+			var derivedReturn = method.GetVisibleNonSpecialReturnType ()?.ReferencedType;
+			var baseReturn = baseMethod.GetVisibleNonSpecialReturnType ()?.ReferencedType;
+			return derivedReturn != null && baseReturn != null && derivedReturn.FullName != baseReturn.FullName;
+		}
+
 		static void SaveCommon (this JavaMember m, XmlWriter writer, string elementName,
 					string? abs, string? native, string? ret, string? sync,
 					string? transient, string? type, string? typeGeneric,

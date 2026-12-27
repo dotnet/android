@@ -35,7 +35,11 @@
       Overwrite="True"
   />
   <PropertyGroup>
-    <_Target Condition="'$(JavacSourceVersion)' != ''">-source $(JavacSourceVersion) -target $(JavacTargetVersion)</_Target>
+    <_JavacReleaseVersion Condition=" '$(JavacTargetVersion)' != '' and ('$(JavacSourceVersion)' == '' or '$(JavacSourceVersion)' == '$(JavacTargetVersion)') ">$(JavacTargetVersion)</_JavacReleaseVersion>
+    <_JavacReleaseVersion Condition=" '$(_JavacReleaseVersion)' == '1.8' ">8</_JavacReleaseVersion>
+    <_Target Condition=" '$(_JavacReleaseVersion)' != '' ">--release $(_JavacReleaseVersion)</_Target>
+    <_Target Condition=" '$(_JavacReleaseVersion)' == '8' ">$(_Target) -Xlint:-options</_Target>
+    <_Target Condition=" '$(_Target)' == '' and '$(JavacSourceVersion)' != '' ">-source $(JavacSourceVersion) -target $(JavacTargetVersion)</_Target>
     <_AndroidJar>"$(AndroidSdkDirectory)\platforms\android-$(AndroidJavaRuntimeApiLevel)\android.jar"</_AndroidJar>
   </PropertyGroup>
   <Exec

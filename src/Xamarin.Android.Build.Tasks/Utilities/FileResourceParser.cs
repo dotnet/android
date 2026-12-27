@@ -4,6 +4,7 @@ using System;
 using System.CodeDom;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -88,7 +89,7 @@ namespace Xamarin.Android.Tasks
 					foreach (var entry in zip.Entries) {
 						if (entry.IsDirectory ())
 							continue;
-						if (!entry.FullName.StartsWith ("res"))
+						if (!entry.FullName.StartsWith ("res", StringComparison.Ordinal))
 							continue;
 						var ext = Path.GetExtension (entry.FullName);
 						var path = Directory.GetParent (entry.FullName).Name;
@@ -159,7 +160,7 @@ namespace Xamarin.Android.Tasks
 				}
 				foreach (R r in resources[t].OrderBy(x => x.ToSortedString(), StringComparer.Ordinal)) {
 
-					int id = Convert.ToInt32 (itemPackageId + typeid.ToString ("X2") + itemid.ToString ("X4"), fromBase: 16);
+					int id = Convert.ToInt32 (itemPackageId + typeid.ToString ("X2", CultureInfo.InvariantCulture) + itemid.ToString ("X4", CultureInfo.InvariantCulture), fromBase: 16);
 					if ((r.Type != RType.Array) && r.Id == -1) {
 						itemid++;
 						r.UpdateId (id);

@@ -14,7 +14,8 @@ namespace Xamarin.Android.Tasks
 	/// Emits XA1034 is an assembly has a reference to _Microsoft.Android.Resource.Designer.dll
 	/// * NOTE: only called when $(AndroidUseDesignerAssembly) is false
 	/// </summary>
-	public class CheckForInvalidDesignerConfig : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class CheckForInvalidDesignerConfig : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "CIRF";
 
@@ -34,12 +35,13 @@ namespace Xamarin.Android.Tasks
 			return !Log.HasLoggedErrors;
 		}
 
-		static bool HasResourceDesignerAssemblyReference (ITaskItem assembly)
+		bool HasResourceDesignerAssemblyReference (ITaskItem assembly)
 		{
-			if (!File.Exists (assembly.ItemSpec)) {
+			var path = TaskEnvironment.GetAbsolutePath (assembly.ItemSpec);
+			if (!File.Exists (path)) {
 				return false;
 			}
-			using var pe = new PEReader (File.OpenRead (assembly.ItemSpec));
+			using var pe = new PEReader (File.OpenRead (path));
 			if (!pe.HasMetadata) {
 				return false;
 			}

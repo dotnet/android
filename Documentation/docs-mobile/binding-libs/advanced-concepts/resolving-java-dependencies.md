@@ -49,7 +49,9 @@ With this, the binding process knows the Java dependency is satisfied by the NuG
 
 ## `<ProjectReference>`
 
-If the needed Java dependency is provided by another project in your solution, you can annotate the `<ProjectReference>` to specify the dependency it fulfills:
+In .NET 12, Java dependency verification checks referenced projects for declared `<AndroidLibrary>` items with `JavaArtifact` metadata and `<AndroidMavenLibrary>` items. It reads these declarations for the selected target framework without building the referenced projects. References with `ReferenceOutputAssembly="false"` are not checked automatically.
+
+If the referenced project does not declare the Java dependency, or you need to override its declarations, set `JavaArtifact` on the `<ProjectReference>`:
 
 ```xml
 <ProjectReference 

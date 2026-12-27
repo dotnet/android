@@ -60,21 +60,21 @@ namespace generator.SourceWriters
 			Fields.Add (new PeerMembersField (opt, klass.RawJniName, $"{klass.Name}Invoker", false));
 			Properties.Add (new JniPeerMembersGetter ());
 
-			AddMemberInvokers (klass, klass, opt, new HashSet<string> (), klass.SkippedInvokerMethods);
+			AddMemberInvokers (klass, klass, opt, new HashSet<string> (), new List<Method> (), klass.SkippedInvokerMethods);
 		}
 
-		void AddMemberInvokers (ClassGen invokerKlass, ClassGen klass, CodeGenerationOptions opt, HashSet<string> members, HashSet<string> skipInvokers)
+		void AddMemberInvokers (ClassGen invokerKlass, ClassGen klass, CodeGenerationOptions opt, HashSet<string> members, List<Method> classMethods, HashSet<string> skipInvokers)
 		{
 			AddPropertyInvokers (invokerKlass, klass, klass.Properties, members, opt);
-			AddMethodInvokers (invokerKlass, klass, klass.Methods, members, skipInvokers, null, opt);
+			AddMethodInvokers (invokerKlass, klass, klass.Methods, members, classMethods, skipInvokers, null, opt);
 
 			foreach (var iface in klass.GetAllDerivedInterfaces ()) {
 				AddPropertyInvokers (invokerKlass, klass, iface.Properties.Where (p => !klass.ContainsProperty (p.Name, false, false)), members, opt);
-				AddMethodInvokers (invokerKlass, klass, iface.Methods.Where (m => (opt.SupportDefaultInterfaceMethods || !m.IsInterfaceDefaultMethod) && !klass.ContainsMethod (m, false, false) && !klass.IsCovariantMethod (m) && !klass.ExplicitlyImplementedInterfaceMethods.Contains (m.GetSignature ())), members, skipInvokers, iface, opt);
+				AddMethodInvokers (invokerKlass, klass, iface.Methods.Where (m => (opt.SupportDefaultInterfaceMethods || !m.IsInterfaceDefaultMethod) && !klass.ContainsMethod (m, false, false) && !klass.IsCovariantMethod (m) && !klass.ExplicitlyImplementedInterfaceMethods.Contains (m.GetSignature ())), members, classMethods, skipInvokers, iface, opt);
 			}
 
 			if (klass.BaseGen != null && klass.BaseGen.FullName != "Java.Lang.Object")
-				AddMemberInvokers (invokerKlass, klass.BaseGen, opt, members, skipInvokers);
+				AddMemberInvokers (invokerKlass, klass.BaseGen, opt, members, classMethods, skipInvokers);
 		}
 
 		void AddPropertyInvokers (ClassGen invokerKlass, ClassGen klass, IEnumerable<Property> properties, HashSet<string> members, CodeGenerationOptions opt)
@@ -90,8 +90,8 @@ namespace generator.SourceWriters
 				if ((prop.Getter != null && !prop.Getter.IsAbstract) || (prop.Setter != null && !prop.Setter.IsAbstract))
 					continue;
 
-				// BoundAbstractProperty never emits [Obsolete], so omit [Obsolete] on the internal invoker override to avoid CS0809.
-				var bound_property = new BoundProperty (klass, prop, opt, false, true, omitObsolete: true, isObsoleteContext: invokerIsObsolete);
+				// Keep error-level deprecation on the override so it matches the abstract base property.
+				var bound_property = new BoundProperty (klass, prop, opt, false, true, isObsoleteContext: invokerIsObsolete, errorOnlyObsolete: true);
 				Properties.Add (bound_property);
 
 				if (prop.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal) && !bound_property.IsOverride)
@@ -99,13 +99,19 @@ namespace generator.SourceWriters
 			}
 		}
 
-		void AddMethodInvokers (ClassGen invokerKlass, ClassGen klass, IEnumerable<Method> methods, HashSet<string> members, HashSet<string> skipInvokers, InterfaceGen gen, CodeGenerationOptions opt)
+		void AddMethodInvokers (ClassGen invokerKlass, ClassGen klass, IEnumerable<Method> methods, HashSet<string> members, List<Method> classMethods, HashSet<string> skipInvokers, InterfaceGen gen, CodeGenerationOptions opt)
 		{
 			var invokerIsObsolete = SourceWriterExtensions.IsTypeObsolete (invokerKlass, opt);
 
 			foreach (var m in methods) {
 				if (skipInvokers.Contains (m.GetSkipInvokerSignature ()))
 					continue;
+
+				if (gen == null) {
+					if (classMethods.Any (derived => derived.IsOverride && derived.AdjustedName == m.AdjustedName && ParameterList.Equals (derived.Parameters, m.Parameters)))
+						continue;
+					classMethods.Add (m);
+				}
 
 				var sig = m.GetSignature ();
 
@@ -120,13 +126,14 @@ namespace generator.SourceWriters
 				if (klass.IsExplicitlyImplementedMethod (sig)) {
 					Methods.Add (new ExplicitInterfaceInvokerMethod (gen, m, opt, invokerIsObsolete));
 				} else {
+					var wasOverride = m.IsOverride;
 					m.IsOverride = true;
 					Methods.Add (new BoundMethod (klass, m, opt, false, forceOverride: true, isInvoker: true, isObsoleteContext: invokerIsObsolete));
 
 					if (m.Asyncify)
 						Methods.Add (new MethodAsyncWrapper (m, opt, isObsoleteContext: invokerIsObsolete));
 
-					m.IsOverride = false;
+					m.IsOverride = wasOverride;
 				}
 			}
 		}

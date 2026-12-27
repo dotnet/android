@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +45,14 @@ namespace generator.SourceWriters
 				tw.Fields.Add (new BoundField (type, field, opt, isShadow));
 		}
 
-		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, HashSet<string> seen, CodeGenerationOptions opt, CodeGeneratorContext context)
+		internal static bool IsShadowedInterfaceField (GenBase existingOwner, GenBase currentOwner)
+		{
+			return existingOwner != currentOwner &&
+				currentOwner is InterfaceGen currentIface &&
+				existingOwner.GetAllImplementedInterfaces ().Contains (currentIface);
+		}
+
+		public static bool AddFields (TypeWriter tw, GenBase gen, List<Field> fields, Dictionary<string, GenBase> seen, CodeGenerationOptions opt, CodeGeneratorContext context, GenBase enclosingType = null)
 		{
 			var needsProperty = false;
 
@@ -54,14 +62,15 @@ namespace generator.SourceWriters
 					continue;
 				}
 
-				if (seen != null && seen.Contains (f.Name)) {
-					Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
+				if (seen != null && seen.TryGetValue (f.Name, out var existingOwner)) {
+					if (!IsShadowedInterfaceField (existingOwner, gen) && !(enclosingType ?? gen).IsWarningSuppressed ("BG8402"))
+						Report.LogCodedWarning (0, Report.WarningDuplicateField, f, gen.FullName, f.Name, gen.JavaName);
 					continue;
 				}
 
 				if (f.Validate (opt, gen.TypeParameters, context)) {
 					if (seen != null)
-						seen.Add (f.Name);
+						seen [f.Name] = gen;
 
 					needsProperty = needsProperty || f.NeedsProperty;
 					AddField (tw, gen, f, opt);
@@ -108,28 +117,31 @@ namespace generator.SourceWriters
 					var setter = "__Set" + prop.Name;
 					props.Add (prop.Name);
 
+					// The event calls the setter, so an error-level setter makes the event obsolete too.
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, setter,
-						string.Format ("__v => {0} = __v", prop.Name),
-						string.Format ("__v => {0} = null", prop.Name), opt, prop.Getter);
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = __v", prop.Name),
+						string.Format (CultureInfo.InvariantCulture, "__v => {0} = null", prop.Name), opt, prop.Setter, listenerProperty: prop);
 					if (tw.Events.Count > eventCount)
 						refs.Add (setter);
 				} else {
 					string rm = null;
 					string remove;
+					Method removeMethod = null;
 
 					if (method.Name.StartsWith ("Set", StringComparison.Ordinal))
-						remove = string.Format ("__v => {0} (null)", method.Name);
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (null)", method.Name);
 					else if (method.Name.StartsWith ("Add", StringComparison.Ordinal) &&
 						 (rm = "Remove" + method.Name.Substring ("Add".Length)) != null &&
-						 methods.Where (m => m.Name == rm).Any ())
-						remove = string.Format ("__v => {0} (__v)", rm);
+						 method.Parameters.Count > 0 &&
+						 (removeMethod = methods.FirstOrDefault (m => !m.IsStatic && m.Name == rm && m.Parameters.Count == 1 && m.Parameters [0].Type == method.Parameters [0].Type)) != null)
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {0} (__v)", rm);
 					else
-						remove = string.Format ("__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
+						remove = string.Format (CultureInfo.InvariantCulture, "__v => {{throw new NotSupportedException (\"Cannot unregister from {0}.{1}\");}}",
 							iface.FullName, method.Name);
 
 					AddInterfaceListenerEventsAndProperties (tw, iface, target, name, method.Name,
 						method.Name,
-						remove, opt, method);
+						remove, opt, method, removeMethod);
 					if (tw.Events.Count > eventCount)
 						refs.Add (method.Name);
 				}
@@ -143,7 +155,7 @@ namespace generator.SourceWriters
 
 		// Parameter 'setListenerMethod' refers to the method used to set the listener, like 'addOnRoutingChangedListener'/'setOnRoutingChangedListener'.
 		// This is used to determine what API level the listener setter is available on.
-		public static void AddInterfaceListenerEventsAndProperties (TypeWriter tw, InterfaceGen iface, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod)
+		public static void AddInterfaceListenerEventsAndProperties (TypeWriter tw, InterfaceGen iface, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod, Method removeListenerMethod = null, Property listenerProperty = null)
 		{
 			if (!iface.IsValid)
 				return;
@@ -158,11 +170,11 @@ namespace generator.SourceWriters
 				if (target.ContainsName (nameUnique))
 					nameUnique += "Event";
 
-				AddInterfaceListenerEventOrProperty (tw, iface, method, target, nameUnique, connector_fmt, add, remove, opt, setListenerMethod);
+				AddInterfaceListenerEventOrProperty (tw, iface, method, target, nameUnique, connector_fmt, add, remove, opt, setListenerMethod, removeListenerMethod, listenerProperty);
 			}
 		}
 
-		public static void AddInterfaceListenerEventOrProperty (TypeWriter tw, InterfaceGen iface, Method method, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod)
+		public static void AddInterfaceListenerEventOrProperty (TypeWriter tw, InterfaceGen iface, Method method, ClassGen target, string name, string connector_fmt, string add, string remove, CodeGenerationOptions opt, Method setListenerMethod, Method removeListenerMethod = null, Property listenerProperty = null)
 		{
 			if (method.EventName == string.Empty)
 				return;
@@ -190,7 +202,7 @@ namespace generator.SourceWriters
 						.FirstOrDefault ();
 					var hasHandlerArgument = mt != null && mt.IsListenerConnector && mt.Parameters.Count == 2 && mt.Parameters [1].Type == "Android.OS.Handler";
 
-					tw.Events.Add (new InterfaceListenerEvent (iface, target, setListenerMethod, name, nameSpec, full_delegate_name, connector_fmt, add, remove, hasHandlerArgument, opt));
+					tw.Events.Add (new InterfaceListenerEvent (iface, target, setListenerMethod, name, nameSpec, full_delegate_name, connector_fmt, add, remove, hasHandlerArgument, opt, removeListenerMethod, listenerProperty));
 				}
 			} else {
 				if (opt.GetSafeIdentifier (name) != name) {
@@ -269,9 +281,10 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false)
+		public static void AddMethodBody (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool forceReturnNotNull = false, string invokeExpression = null)
 		{
-			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			if (invokeExpression == null)
+				body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
 			body.Add ("unsafe {");
 			var unsafeBodyStart = body.Count;
 			body.Add (JniCallSafetyComment);
@@ -286,7 +299,7 @@ namespace generator.SourceWriters
 			if (needsTry)
 				body.Add ("try {");
 
-			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull);
+			AddMethodBodyTryBlock (body, method, opt, members, deferReturn: !needsFinally && hasKeepAlive, indent: needsTry, forceReturnNotNull: forceReturnNotNull, invokeExpression: invokeExpression);
 
 			if (method.IsCompatVirtualMethod) {
 				if (!needsFinally) {
@@ -385,7 +398,7 @@ namespace generator.SourceWriters
 			}
 		}
 
-		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false)
+		public static void AddMethodBodyTryBlock (List<string> body, Method method, CodeGenerationOptions opt, string members = "_members", bool deferReturn = false, bool indent = true, bool forceReturnNotNull = false, string invokeExpression = null)
 		{
 			AddParameterListCallArgs (body, method.Parameters, opt, indent);
 			var indentation = indent ? "\t" : "";
@@ -393,20 +406,9 @@ namespace generator.SourceWriters
 			var invokeType = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix);
 
 			var return_var = method.IsVoid ? string.Empty : "var __rm = ";
-			var method_type = method.IsStatic ? "StaticMethods" : "InstanceMethods";
-			var virt_type = method switch
-			{
-				{ IsStatic: true } => string.Empty,
-				{ IsFinal: true } => "Nonvirtual",
-				{ IsVirtual: true, IsAbstract: false } => "Virtual",
-				{ IsInterfaceDefaultMethod: true } => "Virtual",
-				_ => "Abstract"
-			};
-			var call_args = method.Parameters.GetCallArgs (opt, invoker: false);
-			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
 
 			// Example: var __rm = _members.InstanceMethods.InvokeVirtualObjectMethod (__id, this, __args);
-			body.Add ($"{indentation}{return_var}{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param});");
+			body.Add ($"{indentation}{return_var}{invokeExpression ?? GetMethodInvocation (method, opt, members)};");
 
 			if (!method.IsVoid) {
 				var r = "__rm";
@@ -414,11 +416,31 @@ namespace generator.SourceWriters
 					r += ".Handle";
 				}
 				var returnCheck = opt.SupportNullableReferenceTypes && method.IsInterfaceDefaultMethod &&
-					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && invokeType == "Object"
+					method.OverriddenInterfaceMethod != null && method.RetVal.NotNull && !method.RetVal.IsKotlinInlineClass && invokeType == "Object"
 						? " ?? throw new global::Java.Lang.NullPointerException ()"
 						: (forceReturnNotNull ? opt.NullForgivingOperator : opt.GetNullForgiveness (method.RetVal));
 				body.Add ($"{indentation}{(deferReturn ? "var __result = " : "return ")}{method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false) + returnCheck};");
 			}
+		}
+
+		// `alwaysDispatchVirtually` uses `InvokeAbstract*`, which always makes a Java virtual call.
+		// `InvokeVirtual*` makes a nonvirtual call when `this` is a managed subclass, because the
+		// managed virtual member has already dispatched to any managed override.
+		static string GetMethodInvocation (Method method, CodeGenerationOptions opt, string members, bool alwaysDispatchVirtually = false)
+		{
+			var invokeType = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix);
+			var method_type = method.IsStatic ? "StaticMethods" : "InstanceMethods";
+			var virt_type = method switch
+			{
+				{ IsStatic: true } => string.Empty,
+				{ IsFinal: true } => "Nonvirtual",
+				{ IsVirtual: true, IsAbstract: false } => alwaysDispatchVirtually ? "Abstract" : "Virtual",
+				{ IsInterfaceDefaultMethod: true } => "Virtual",
+				_ => "Abstract"
+			};
+			var call_args = method.Parameters.GetCallArgs (opt, invoker: false);
+			var this_param = method.IsStatic ? $"__id{call_args}" : $"__id, this{call_args}";
+			return $"{members}.{method_type}.Invoke{virt_type}{invokeType}Method ({this_param})";
 		}
 
 		public static void AddParameterListCallArgs (List<string> body, ParameterList parameters, CodeGenerationOptions opt, bool indent = true)
@@ -521,12 +543,19 @@ namespace generator.SourceWriters
 			var baseProp = gen.BaseSymbol?.GetPropertyByName (property.Name, true);
 			if (baseProp == null || baseProp.Getter == null)
 				return false;
-			// BoundAbstractProperty never emits [Obsolete].
-			if (baseProp.Getter.IsAbstract || (baseProp.Setter?.IsAbstract ?? false))
-				return false;
-			if (!baseProp.IsWholePropertyDeprecated)
-				return false;
-			return WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince);
+			var baseIsAbstract = baseProp.Getter.IsAbstract || baseProp.Setter?.IsAbstract == true;
+			var getterIsObsolete = baseIsAbstract ? baseProp.Getter.IsDeprecatedError : baseProp.Getter.Deprecated != null;
+			var setterIsObsolete = baseProp.Setter != null && (baseIsAbstract ? baseProp.Setter.IsDeprecatedError : baseProp.Setter.Deprecated != null);
+
+			if (property.IsWholePropertyDeprecated)
+				return baseProp.IsWholePropertyDeprecated && getterIsObsolete &&
+					WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince);
+
+			var getterMatches = property.Getter?.Deprecated == null || (getterIsObsolete &&
+				WillEmitObsolete (baseProp.Getter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Getter.DeprecatedSince));
+			var setterMatches = property.Setter?.Deprecated == null || (setterIsObsolete &&
+				WillEmitObsolete (baseProp.Setter.Deprecated.Trim (), opt, deprecatedSince: baseProp.Setter.DeprecatedSince));
+			return getterMatches && setterMatches;
 		}
 
 		internal static void AddDisabledWarning (ref List<string> warnings, string code)
@@ -569,6 +598,70 @@ namespace generator.SourceWriters
 			attributes.Add (new ObsoleteAttr (message, isError));
 		}
 
+		public static void AddObsolete (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null)
+				AddObsolete (attributes, method.Deprecated, opt, isError: method.IsDeprecatedError, deprecatedSince: method.DeprecatedSince);
+		}
+
+		// A wrapper that calls a member with `[Obsolete (…, error: true)]` must also be
+		// obsolete, because `#pragma` cannot disable CS0619.
+		public static void AddObsoleteIfError (List<AttributeWriter> attributes, MethodBase method, CodeGenerationOptions opt)
+		{
+			if (method != null && method.IsDeprecatedError)
+				AddObsolete (attributes, method, opt);
+		}
+
+		public static void AddExperimental (List<AttributeWriter> attributes, params MethodBase[] methods)
+		{
+			AddExperimental (attributes, methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage)));
+		}
+
+		public static string GetExperimentalId (params MethodBase[] methods) =>
+			GetExperimentalId (methods.Where (method => method != null).Select (method => method.ExperimentalId));
+
+		public static void AddExperimental (List<AttributeWriter> attributes, GenBase type) =>
+			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) });
+
+		public static void AddExperimental (List<AttributeWriter> attributes, GenBase type, params MethodBase[] methods) =>
+			AddExperimental (attributes, new [] { (type.ExperimentalId, type.ExperimentalMessage) }
+				.Concat (methods.Where (method => method != null).Select (method => (method.ExperimentalId, method.ExperimentalMessage))));
+
+		// A field that is copied to another type, such as an interface constant in
+		// `InterfaceConsts` or an enum member, also gets the markers of its declaring type.
+		public static void AddExperimental (List<AttributeWriter> attributes, Field field, GenBase declaringType = null) =>
+			AddExperimental (attributes, new [] { (field.ExperimentalId, field.ExperimentalMessage), (declaringType?.ExperimentalId, declaringType?.ExperimentalMessage) });
+
+		// Ordinary properties use one diagnostic for both accessors; indexers can scope it per accessor.
+		public static void AddExperimental (List<AttributeWriter> attributes, Property property) =>
+			AddExperimental (attributes, property.Getter, property.Setter);
+
+		public static void AddExperimental (List<AttributeWriter> attributes, IEnumerable<(string Id, string Message)> sources)
+		{
+			var annotations = sources.Where (source => source.Id.HasValue ()).ToArray ();
+			var diagnosticId = GetExperimentalId (annotations.Select (source => source.Id));
+			if (!diagnosticId.HasValue ())
+				return;
+			var args = $"\"{diagnosticId}\"";
+			var messages = annotations.Where (source => source.Message.HasValue ())
+				.Select (source => source.Message)
+				.Distinct (StringComparer.Ordinal)
+				.ToArray ();
+			var message = string.Join ("; ", messages);
+			if (message.HasValue ())
+				args += $", Message = @\"{message.Replace ("\"", "\"\"")}\"";
+			attributes.Add (new CustomAttr ($"[global::System.Diagnostics.CodeAnalysis.Experimental ({args})]"));
+		}
+
+		static string GetExperimentalId (IEnumerable<string> ids)
+		{
+			var markerIds = ids.Where (id => id.HasValue ())
+				.SelectMany (id => id.Split (new [] { "_AND_" }, StringSplitOptions.RemoveEmptyEntries))
+				.Distinct (StringComparer.Ordinal)
+				.OrderBy (id => id, StringComparer.Ordinal);
+			return string.Join ("_AND_", markerIds);
+		}
+
 		// Returns true if attribute was applied
 		static bool AddObsoletedOSPlatformAttribute (List<AttributeWriter> attributes, string message, AndroidSdkVersion? deprecatedSince, CodeGenerationOptions opt)
 		{
@@ -603,6 +696,159 @@ namespace generator.SourceWriters
 
 			// We consider all scopes to be "internal" API we need to warn about
 			attributes.Add (new RestrictToAttr (isType));
+		}
+
+		// `string` overloads of class members can call the Java method directly: `string` values become
+		// `java.lang.String` references and `CharSequence` results are read through `toString ()`, so no
+		// short-lived `Java.Lang.String` peers are created. Overridable members always make a Java virtual
+		// call, which reaches managed overrides of the `ICharSequence` member through their Java callable wrappers.
+		public static bool CanWriteDirectStringOverloadBody (Method method)
+		{
+			if (method.IsCompatVirtualMethod || method.IsGeneric || method.IsInterfaceDefaultMethod ||
+					method.ManagedOverride.HasValue () || method.ExplicitInterface.HasValue () ||
+					(method.GenericArguments?.Count ?? 0) > 0)
+				return false;
+
+			// Metadata can change a type without changing the Java method, so the generated `__id` may not
+			// exist in Java. The ICharSequence member is then only reached through managed overrides with
+			// valid ids, such as `AbstractStringBuilder.append ()` (`return="java.lang.Object"`) through
+			// `StringBuilder.Append ()`.
+			if (method.ApiJniSignature.HasValue () && !method.JniSignatureOverride.HasValue () &&
+					method.ApiJniSignature != method.JniSignature)
+				return false;
+
+			if (method.IsReturnCharSequence && GetCharSequenceKind (method.RetVal.FullName) == CharSequenceKind.None)
+				return false;
+
+			foreach (var p in method.Parameters) {
+				if (p.Type.Contains ("Java.Lang.ICharSequence") && GetCharSequenceKind (p.Type) == CharSequenceKind.None)
+					return false;
+			}
+
+			return true;
+		}
+
+		enum CharSequenceKind {
+			None,
+			Single,
+			Array,
+		}
+
+		static CharSequenceKind GetCharSequenceKind (string type)
+		{
+			switch (type) {
+				case "Java.Lang.ICharSequence":
+					return CharSequenceKind.Single;
+				case "Java.Lang.ICharSequence[]":
+				case "params Java.Lang.ICharSequence[]":
+					return CharSequenceKind.Array;
+				default:
+					return CharSequenceKind.None;
+			}
+		}
+
+		// `valueName` replaces the name of the single parameter of a property setter.
+		public static void AddDirectStringOverloadBody (List<string> body, Method method, CodeGenerationOptions opt, string valueName = null)
+		{
+			var returnKind = GetCharSequenceKind (method.RetVal.FullName);
+
+			body.Add ($"const string __id = \"{method.JavaName}.{method.JniSignature}\";");
+			body.Add ("unsafe {");
+			body.Add ("\t// SAFETY: __id fixes argument types/count; string arguments, CharSequence results, and array elements are JNI locals that stay on this thread and are released in finally.");
+
+			var cleanup = new List<string> ();
+			var fill = new List<string> ();
+			var args = new List<string> ();
+			foreach (var p in method.Parameters) {
+				var managed = valueName ?? opt.GetSafeIdentifier (p.Name);
+				var native = opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (p.Name));
+				switch (GetCharSequenceKind (p.Type)) {
+					case CharSequenceKind.Single:
+						body.Add ($"\tglobal::Java.Interop.JniObjectReference {native} = default;");
+						fill.Add ($"{native} = global::Java.Interop.JniEnvironment.Strings.NewString ({managed});");
+						cleanup.Add ($"global::Java.Interop.JniObjectReference.Dispose (ref {native});");
+						args.Add (native);
+						break;
+					case CharSequenceKind.Array:
+						// Filled in the try block, so a failed copy releases the array.
+						body.Add ($"\tIntPtr {native} = IntPtr.Zero;");
+						fill.Add ($"if ({managed} != null) {{");
+						fill.Add ($"\t{native} = JNIEnv.NewObjectArray ({managed}.Length, global::Java.Lang.Class.CharSequence);");
+						fill.Add ($"\tJNIEnv.CopyArray ({managed}, {native});");
+						fill.Add ("}");
+						cleanup.Add ($"JNIEnv.DeleteLocalRef ({native});");
+						args.Add (native);
+						break;
+					default:
+						foreach (var prep in p.GetPreCall (opt))
+							body.Add ("\t" + prep);
+						if (p.NeedsPrep)
+							cleanup.AddRange (p.GetPostCall (opt));
+						args.Add (p.GetCall (opt));
+						break;
+				}
+			}
+
+			if (returnKind != CharSequenceKind.None) {
+				body.Add ("\tglobal::Java.Interop.JniObjectReference __rm = default;");
+				cleanup.Add ("global::Java.Interop.JniObjectReference.Dispose (ref __rm);");
+			}
+
+			foreach (var p in method.Parameters) {
+				if (GetCharSequenceKind (p.Type) == CharSequenceKind.None && p.ShouldGenerateKeepAlive ())
+					cleanup.Add ($"global::System.GC.KeepAlive ({opt.GetSafeIdentifier (p.Name)});");
+			}
+
+			body.Add ("\ttry {");
+
+			foreach (var statement in fill)
+				body.Add ("\t\t" + statement);
+
+			if (args.Count > 0) {
+				body.Add ($"\t\tJniArgumentValue* __args = stackalloc JniArgumentValue [{args.Count}];");
+				for (var i = 0; i < args.Count; i++)
+					body.Add ($"\t\t__args [{i}] = new JniArgumentValue ({args [i]});");
+			}
+
+			var invocation = GetMethodInvocation (method, opt, "_members", alwaysDispatchVirtually: true);
+			var returnCheck = opt.GetNullForgiveness (method.RetVal);
+			switch (returnKind) {
+				case CharSequenceKind.Single:
+					body.Add ($"\t\t__rm = {invocation};");
+					body.Add ($"\t\treturn JNIEnv.GetCharSequence (__rm.Handle, JniHandleOwnership.DoNotTransfer){returnCheck};");
+					break;
+				case CharSequenceKind.Array:
+					body.Add ($"\t\t__rm = {invocation};");
+					body.Add ("\t\tif (!__rm.IsValid)");
+					body.Add ($"\t\t\treturn null{returnCheck};");
+					body.Add ("\t\tvar __rsval = new string [JNIEnv.GetArrayLength (__rm.Handle)];");
+					body.Add ("\t\tfor (int __i = 0; __i < __rsval.Length; __i++) {");
+					body.Add ("\t\t\tIntPtr __element = JNIEnv.GetObjectArrayElement (__rm.Handle, __i);");
+					body.Add ("\t\t\ttry {");
+					// String overloads have always declared non-null elements; a null Java element stays null.
+					body.Add ($"\t\t\t\t__rsval [__i] = JNIEnv.GetCharSequence (__element, JniHandleOwnership.DoNotTransfer){opt.NullForgivingOperator};");
+					body.Add ("\t\t\t} finally {");
+					body.Add ("\t\t\t\tJNIEnv.DeleteLocalRef (__element);");
+					body.Add ("\t\t\t}");
+					body.Add ("\t\t}");
+					body.Add ("\t\treturn __rsval;");
+					break;
+				default:
+					if (method.IsVoid) {
+						body.Add ($"\t\t{invocation};");
+					} else {
+						body.Add ($"\t\tvar __rm = {invocation};");
+						var r = JavaInteropCodeGenerator.GetInvokeType (method.RetVal.CallMethodPrefix) == "Object" ? "__rm.Handle" : "__rm";
+						body.Add ($"\t\treturn {method.RetVal.ReturnCast}{method.RetVal.FromNative (opt, r, true, false)}{returnCheck};");
+					}
+					break;
+			}
+
+			body.Add ("\t} finally {");
+			foreach (var statement in cleanup)
+				body.Add ("\t\t" + statement);
+			body.Add ("\t}");
+			body.Add ("}");
 		}
 
 		public static void WriteMethodStringOverloadBody (CodeWriter writer, Method method, CodeGenerationOptions opt, bool haveSelf)
@@ -670,6 +916,9 @@ namespace generator.SourceWriters
 
 		public static void WarnIfTypeNameMatchesNamespace (TypeWriter type, GenBase gen)
 		{
+			if (gen.IsWarningSuppressed ("BG8403"))
+				return;
+
 			// We only care about the last part of a namespace
 			// eg: android.graphics.drawable -> drawable
 			var ns = gen.Namespace?.LastSubset ('.');

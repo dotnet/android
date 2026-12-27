@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -41,8 +42,11 @@ namespace Xamarin.Android.Build.Tests.Tasks
 		}
 
 		[TestMethod]
-		public void CollectsLayoutsFromResourcesBoundLayoutsAndCache ()
+		[DataRow (false)]
+		[DataRow (true)]
+		public void CollectsLayoutsFromResourcesBoundLayoutsAndCache (bool projectRelativePaths)
 		{
+			string InputPath (string path) => projectRelativePaths ? Path.GetRelativePath (root, path) : path;
 			string layout = CreateFile ("Resources", "layout", "main.xml");
 			string qualified = CreateFile ("Resources", "layout-land-v21", "main.axml");
 			string upper = CreateFile ("Resources", "Layout-Port", "other.XML");
@@ -52,23 +56,24 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			string missing = Path.Combine (root, "Resources", "layout", "missing.xml");
 			string cached = CreateFile ("Cached", "layout", "cached.xml");
 			string cacheFile = Path.Combine (root, "deps.cache");
-			File.WriteAllLines (cacheFile, [cached, drawable, ""]);
+			File.WriteAllLines (cacheFile, [InputPath (cached), InputPath (drawable), ""]);
 
 			var bound = new TaskItem ("Bound.xml");
 			bound.SetMetadata ("ClassName", "Foo.Bar");
 
 			var task = new FindLayoutsToBind {
 				BuildEngine = new MockBuildEngine (Console.Out),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (root, new Dictionary<string, string> ()),
 				GenerateLayoutBindings = true,
 				ResourceFiles = new [] { layout, qualified, upper, drawable, notLayout, json, missing }
-					.Select (f => (ITaskItem) new TaskItem (f)).ToArray (),
-				BoundLayouts = [bound, new TaskItem (layout.ToUpperInvariant ())],
-				BindingDependenciesCacheFile = cacheFile,
+					.Select (f => (ITaskItem) new TaskItem (InputPath (f))).ToArray (),
+				BoundLayouts = [bound, new TaskItem (InputPath (layout).ToUpperInvariant ())],
+				BindingDependenciesCacheFile = InputPath (cacheFile),
 			};
 
 			Assert.IsTrue (task.Execute ());
 			var actual = task.LayoutsToBind?.Select (i => i.ItemSpec).ToArray ();
-			Assert.AreSequenceEqual (new [] { layout, qualified, upper, "Bound.xml", cached }, actual);
+			Assert.AreSequenceEqual (new [] { InputPath (layout), InputPath (qualified), InputPath (upper), "Bound.xml", InputPath (cached) }, actual);
 			Assert.AreEqual ("Foo.Bar", task.LayoutsToBind? [3].GetMetadata ("ClassName"));
 		}
 

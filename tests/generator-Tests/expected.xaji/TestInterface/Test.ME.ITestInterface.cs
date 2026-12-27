@@ -61,7 +61,7 @@ namespace Test.ME {
 	}
 
 	public static partial class ITestInterfaceExtensions {
-		public static void Append (this Test.ME.ITestInterface self, string value)
+		public static void Append (this global::Test.ME.ITestInterface self, string value)
 		{
 			global::Java.Lang.String jls_value;
 			unsafe {
@@ -72,7 +72,7 @@ namespace Test.ME {
 			jls_value?.Dispose ();
 		}
 
-		public static string Identity (this Test.ME.ITestInterface self, string value)
+		public static string Identity (this global::Test.ME.ITestInterface self, string value)
 		{
 			global::Java.Lang.String jls_value;
 			unsafe {

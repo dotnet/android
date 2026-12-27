@@ -128,8 +128,8 @@ namespace MonoDroid.Generation
 				}
 				extra           = new List<XElement> ();
 				extra.Add (docLink);
-				copyright = javadocMetadata.Element ("copyright").Elements ();
-				if (appendCopyrightExtra) {
+				copyright = javadocMetadata.Element ("copyright")?.Elements ();
+				if (appendCopyrightExtra && copyright != null) {
 					extra.AddRange (copyright);
 				}
 			}

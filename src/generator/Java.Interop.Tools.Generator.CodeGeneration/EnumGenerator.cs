@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -52,6 +53,8 @@ namespace MonoDroid.Generation
 				var managedMember = FindManagedMember (enu.Value, member, gens);
 
 				SourceWriterExtensions.AddSupportedOSPlatform (m.Attributes, member.ApiLevel, opt);
+				if (member.JavaSignature != null && enu.Value.Experimental.TryGetValue (member.JavaSignature, out var experimental))
+					SourceWriterExtensions.AddExperimental (m.Attributes, experimental);
 
 				if (member.DeprecatedSince.HasValue) {
 					// If we've manually marked it as obsolete in map.csv, that takes precedence
@@ -110,7 +113,7 @@ namespace MonoDroid.Generation
 			try {
 				DoParseJniMember (jniMember, out package, out type, out member);
 			} catch (Exception ex) {
-				throw new Exception (string.Format ("failed to parse enum mapping: JNI member: {0}", jniMember, ex));
+				throw new Exception (string.Format (CultureInfo.InvariantCulture, "failed to parse enum mapping: JNI member: {0}", jniMember, ex));
 			}
 		}
 

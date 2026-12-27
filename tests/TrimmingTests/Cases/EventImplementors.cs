@@ -9,8 +9,9 @@
 // the Implementor of the listener it uses.
 
 using System;
+using System.Threading.Tasks;
 using Android.App;
-using Android.Runtime;
+using Android.OS;
 using Android.Widget;
 using Microsoft.Android.TrimmingTests.Expectations;
 
@@ -18,29 +19,23 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Views.View/IOnLongClickListenerImplementor")]
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Views.View/IOnFocusChangeListenerImplementor")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			bool clicked = false;
-			var view = new TextView (context);
-			view.Click += (sender, e) => clicked = true;
-			if (!view.PerformClick () || !clicked) {
-				throw new InvalidOperationException ("Java did not raise the Click event.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
+var completion = new TaskCompletionSource (TaskCreationOptions.RunContinuationsAsynchronously);
+var looper = Looper.MainLooper ?? throw new InvalidOperationException ("There is no main looper.");
+using var handler = new Handler (looper);
+if (!handler.Post (() => {
+	try {
+		var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+		bool clicked = false;
+		var view = new TextView (context);
+		view.Click += (sender, e) => clicked = true;
+		if (!view.PerformClick () || !clicked) {
+			throw new InvalidOperationException ("Java did not raise the Click event.");
 		}
+		completion.SetResult ();
+	} catch (Exception e) {
+		completion.SetException (e);
 	}
+})) {
+	throw new InvalidOperationException ("Handler.Post () failed.");
 }
+await completion.Task.ConfigureAwait (false);

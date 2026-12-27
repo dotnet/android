@@ -47,8 +47,10 @@ namespace MonoDroid.Generation
 				// A Kotlin value-class struct (`Foo` or `Foo?`) is bound from its JNI type, like class-parse output.
 				var valueClass = e != null ? CecilApiImporter.GetKotlinValueClassJniName (p.ParameterType, opt) : null;
 				var parameter = CecilApiImporter.CreateParameter (p, valueClass != null ? rawtype : type, rawtype, isNotNull);
-				if (valueClass != null && e.Current.IsKeyword)
+				if (valueClass != null && rawtype != valueClass.Replace ('/', '.').Replace ('$', '.')) {
 					parameter.KotlinInlineClassJniType = $"L{valueClass};";
+					parameter.KotlinInlineClassNullable = p.ParameterType is GenericInstanceType nullable && nullable.ElementType.FullName == "System.Nullable`1";
+				}
 
 				yield return parameter;
 			}

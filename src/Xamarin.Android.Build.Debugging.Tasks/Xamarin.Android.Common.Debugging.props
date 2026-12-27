@@ -37,10 +37,6 @@ Copyright (C) 2016 Xamarin. All rights reserved.
 	<_BeforeDefineBuildTargetAbis>
 		$(_BeforeDefineBuildTargetAbis);
 	</_BeforeDefineBuildTargetAbis>
-	<_ResolveMonoAndroidSdksDependsOn>
-		$(_ResolveMonoAndroidSdksDependsOn);
-		_GetPrimaryCpuAbi
-	</_ResolveMonoAndroidSdksDependsOn>
 	<_AfterResolveMonoAndroidSdks>
 		$(_AfterResolveMonoAndroidSdks);
 		_ResolveMonoAndroidSdks

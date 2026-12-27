@@ -513,7 +513,7 @@ namespace Microsoft.Android.Tasks
 			return Path.GetFileName (file.ItemSpec);
 		}
 
-		byte [] CreateEnvironmentFileData (ITaskItem [] environments, out DateTime newestFileDateTime)
+		internal byte [] CreateEnvironmentFileData (ITaskItem [] environments, out DateTime newestFileDateTime)
 		{
 			int maxKeyLength = 0;
 			int maxValueLength = 0;
@@ -526,19 +526,24 @@ namespace Microsoft.Android.Tasks
 				DateTime modifiedDateTime = File.GetLastWriteTimeUtc (path);
 				if (modifiedDateTime > newestFileDateTime)
 					newestFileDateTime = modifiedDateTime;
-				foreach (string line in File.ReadLines (path)) {
-					if (string.IsNullOrEmpty (line))
+				foreach (string rawLine in File.ReadLines (path)) {
+					string line = rawLine.Trim ();
+					if (line.IsNullOrEmpty () || line [0] == '#') {
 						continue;
+					}
 					int index = line.IndexOf ('=');
 					if (index == -1) {
 						Log.LogDebugMessage ($"Skipping invalid environment line: {line}");
 						continue;
 					}
-					var key = line.Substring (0, index);
-					var value = line.Substring (index + 1);
+					var key = line.Substring (0, index).Trim ();
+					if (key.Length == 0) {
+						continue;
+					}
+					var value = line.Substring (index + 1).Trim ();
 					maxKeyLength = Math.Max (maxKeyLength, key.Length);
-					maxValueLength = Math.Max (maxValueLength, value.Length);
-					data [key] = value;
+					EnvironmentBuilder.SetEnvironmentVariable (data, key, value);
+					maxValueLength = Math.Max (maxValueLength, data [key].Length);
 				}
 			}
 

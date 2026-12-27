@@ -39,7 +39,7 @@ public class Outer<T extends Object & Runnable, U extends Error> {
 	}
 
 	/**
-	 * Just an example annotation, for use later…
+	 * Just an example annotation, for use later...
 	 *
 	 * JNI sig: Lexample/Outer$MyAnnotation;
 	 */

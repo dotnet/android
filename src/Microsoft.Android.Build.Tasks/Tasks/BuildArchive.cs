@@ -171,7 +171,7 @@ public class BuildArchive : MultithreadedAndroidTask
 				continue;
 			}
 
-			var compression = UncompressedFileExtensionsSet.Contains (Path.GetExtension (disk_path)) ? uncompressedMethod : CompressionLevel.Optimal;
+			var compression = UncompressedFileExtensionsSet.Contains (Path.GetExtension (disk_path)) ? uncompressedMethod : GetCompressionLevel (file);
 			existingEntries.Remove (apk_path);
 			apk.AddFileIfChanged (Log, TaskEnvironment.GetAbsolutePath (disk_path), apk_path, compression);
 		}
@@ -190,6 +190,12 @@ public class BuildArchive : MultithreadedAndroidTask
 			FixupArchive (apk);
 
 		return !Log.HasLoggedErrors;
+	}
+
+	static CompressionLevel GetCompressionLevel (ITaskItem file)
+	{
+		var compression = file.GetMetadata ("Compression");
+		return compression.IsNullOrEmpty () ? CompressionLevel.Optimal : Enum.Parse<CompressionLevel> (compression, ignoreCase: true);
 	}
 
 	/// <summary>

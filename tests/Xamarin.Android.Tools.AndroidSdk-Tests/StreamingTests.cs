@@ -19,6 +19,7 @@ namespace Xamarin.Android.Tools.Tests;
 public class StreamingTests
 {
 	string directory = "";
+	DirectoryInfo? pipeDirectory;
 	TextWriter previousError = Console.Error;
 	StringWriter error = new ();
 
@@ -37,6 +38,7 @@ public class StreamingTests
 	{
 		Console.SetError (previousError);
 		error.Dispose ();
+		pipeDirectory?.Delete (recursive: true);
 		Directory.Delete (directory, recursive: true);
 	}
 
@@ -97,6 +99,7 @@ public class StreamingTests
 		INSTRUMENTATION_STATUS: test=Tests.One
 		INSTRUMENTATION_STATUS: class=Tests
 		INSTRUMENTATION_STATUS: outcome=passed
+		INSTRUMENTATION_STATUS: duration-ms=1500.25
 		INSTRUMENTATION_STATUS_CODE: 0
 		INSTRUMENTATION_STATUS: event=start
 		INSTRUMENTATION_STATUS: test=Tests.Two
@@ -117,6 +120,7 @@ public class StreamingTests
 			INSTRUMENTATION_STATUS: test=Tests.Two
 			INSTRUMENTATION_STATUS: class=Tests
 			INSTRUMENTATION_STATUS: outcome=passed
+			INSTRUMENTATION_STATUS: duration-ms=1e14
 			INSTRUMENTATION_STATUS_CODE: 0
 			INSTRUMENTATION_RESULT: passed=2
 			INSTRUMENTATION_RESULT: failed=0
@@ -140,6 +144,7 @@ public class StreamingTests
 			var preceding = results.Single (e => e.Attribute ("testName")?.Value == "Tests.One");
 			var last = results.Single (e => e.Attribute ("testName")?.Value == "Tests.Two");
 			Assert.AreEqual ("Passed", preceding.Attribute ("outcome")?.Value);
+			Assert.AreEqual (TimeSpan.FromMilliseconds (1500.25), TimeSpan.Parse (preceding.Attribute ("duration")?.Value ?? ""));
 			Assert.AreEqual (crash ? "Failed" : "Passed", last.Attribute ("outcome")?.Value);
 			if (crash) {
 				var message = last.Element (ns + "Output")?.Element (ns + "ErrorInfo")?.Element (ns + "Message")?.Value;
@@ -242,7 +247,10 @@ public class StreamingTests
 	}
 
 	[TestMethod]
-	public async Task InstrumentationWithoutStreamingReportsResultsFromTrx ()
+	[DataRow (false, false)]
+	[DataRow (true, false)]
+	[DataRow (false, true)]
+	public async Task InstrumentationWithoutStreamingReportsResultsFromTrx (bool failPull, bool omitPullOutput)
 	{
 		// The previous androidtest template does not stream results, so the host pulls its TRX file.
 		var (exitCode, output) = await RunAndroidTestsAsync ("""
@@ -261,13 +269,20 @@ public class StreamingTests
 			    <UnitTestResult testId="2" testName="Two" outcome="Failed" />
 			  </Results>
 			</TestRun>
-			""");
+			""", failPull: failPull, omitPullOutput: omitPullOutput);
 		Assert.AreNotEqual (0, exitCode, output);
+		var pulledPath = Path.Combine (directory, "pulled-path");
+		Assert.IsTrue (File.Exists (pulledPath), output);
+		var localTrxPath = File.ReadAllText (pulledPath);
+		Assert.IsFalse (File.Exists (localTrxPath));
+		if (failPull || omitPullOutput) {
+			Assert.Contains ("Failed to pull TRX file", output);
+			return;
+		}
 		XNamespace ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 		var results = XDocument.Load (Path.Combine (directory, "results.trx")).Descendants (ns + "UnitTestResult")
 			.ToDictionary (e => e.Attribute ("testName")?.Value ?? "", e => e.Attribute ("outcome")?.Value);
 		Assert.AreSequenceEqual (new Dictionary<string, string?> { ["One"] = "Passed", ["Two"] = "Failed" }, results, SequenceOrder.InAnyOrder);
-		Assert.IsFalse (File.Exists (Path.Combine (Path.GetTempPath (), "AndroidTestResults", "tests", "device.trx")));
 	}
 
 	static readonly string MicrosoftAndroidRunPath = typeof (StreamingTests).Assembly
@@ -277,12 +292,12 @@ public class StreamingTests
 	// Runs the built Microsoft.Android.Run under 'dotnet test', the same way Android test projects run, with a fake adb
 	// that replays an 'am instrument -w -r' transcript.
 	async Task<(int ExitCode, string Output)> RunAndroidTestsAsync (string transcript, int adbExitCode = 0, bool executableAdb = true, bool interruptAfterTranscript = false,
-		bool listTests = false, string? deviceTrx = null, string stderr = "")
+		bool listTests = false, string? deviceTrx = null, string stderr = "", bool failPull = false, bool omitPullOutput = false)
 	{
 		if (OperatingSystem.IsWindows ())
 			Assert.Inconclusive ("The fake adb is a Unix shell executable.");
 		string adb = Path.Combine (directory, "fake-adb");
-		var pull = deviceTrx == null ? "" : $"if [ \"$1\" = pull ]; then\ncat > \"$3\" <<'TRX'\n{deviceTrx}\nTRX\nexit 0\nfi\n";
+		var pull = deviceTrx == null ? "" : $"if [ \"$1\" = pull ]; then\nprintf '%s' \"$3\" > \"$PULLED_TRX_PATH\"\nif [ \"$OMIT_PULL_OUTPUT\" != 1 ]; then\ncat > \"$3\" <<'TRX'\n{deviceTrx}\nTRX\nfi\nexit {(failPull ? 1 : 0)}\nfi\n";
 		var stderrLine = stderr.Length == 0 ? "" : $"echo '{stderr}' >&2\n";
 		// After Ctrl+C, Microsoft.Android.Run runs other adb commands to stop the app; only 'am instrument' replays the transcript.
 		var ending = interruptAfterTranscript ? "kill -INT $PPID\nexec sleep 30" : $"exit {adbExitCode}";
@@ -296,6 +311,17 @@ public class StreamingTests
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 		};
+		if (OperatingSystem.IsMacOS ()) {
+			// Keep the test socket under macOS's path limit even when TMPDIR is long.
+			pipeDirectory ??= Directory.CreateDirectory ($"/tmp/xa-{Guid.NewGuid ():N}",
+				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			psi.Environment ["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipeDirectory.FullName;
+		}
+		if (deviceTrx != null) {
+			psi.Environment ["TMPDIR"] = directory;
+			psi.Environment ["PULLED_TRX_PATH"] = Path.Combine (directory, "pulled-path");
+			psi.Environment ["OMIT_PULL_OUTPUT"] = omitPullOutput ? "1" : "0";
+		}
 		foreach (var arg in new [] { "test", "--no-ansi", "--no-progress", "--test-modules", MicrosoftAndroidRunPath, "--root-directory", "/" })
 			psi.ArgumentList.Add (arg);
 		if (listTests)

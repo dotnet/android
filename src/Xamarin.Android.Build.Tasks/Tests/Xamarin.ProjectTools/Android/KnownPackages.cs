@@ -4,6 +4,14 @@ namespace Xamarin.ProjectTools
 {
 	public static class KnownPackages
 	{
+		/// <summary>
+		/// The workload sets $(MicrosoftAndroidPackageVersion) only for the current .NET version.
+		/// </summary>
+		public static Package MicrosoftAndroid = new Package {
+			Id = "Microsoft.Android",
+			Version = "$(MicrosoftAndroidPackageVersion)",
+			Condition = "'$(MicrosoftAndroidPackageVersion)' != ''",
+		};
 		public static Package XamarinAndroidXWear = new Package {
 			Id = "Xamarin.AndroidX.Wear",
 			Version = "1.2.0.5"
@@ -229,10 +237,6 @@ namespace Xamarin.ProjectTools
 		public static Package SkiaSharp_Views = new Package () {
 			Id = "SkiaSharp.Views",
 			Version = "2.88.3",
-		};
-		public static Package Microsoft_Intune_Maui_Essentials_android = new Package {
-			Id = "Microsoft.Intune.Maui.Essentials.android",
-			Version = "10.0.0-beta2",
 		};
 	}
 }

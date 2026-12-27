@@ -23,6 +23,11 @@ namespace MonoDroid.Generation
 		public AndroidSdkVersion? DeprecatedSince { get; set; }
 		public GenericParameterDefinitionList GenericArguments { get; set; }
 		public bool IsAcw { get; set; }
+		// Kotlin `@Deprecated (level = ERROR)`
+		public bool IsDeprecatedError { get; set; }
+		// Diagnostic ID and message for [Experimental], from a Kotlin `@RequiresOptIn` marker
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsValid { get; private set; }
 		public string Name { get; set; }
 		public ParameterList Parameters { get; } = new ParameterList ();
@@ -126,6 +131,9 @@ namespace MonoDroid.Generation
 				// projected wrapper structs are distinct C# overloads, so
 				// also compare the inline-class JNI type to keep them apart.
 				if (Parameters [i].KotlinInlineClassJniType != other.Parameters [i].KotlinInlineClassJniType)
+					return false;
+				if (!string.IsNullOrEmpty (Parameters [i].KotlinInlineClassJniType) &&
+				    Parameters [i].KotlinInlineClassNullable != other.Parameters [i].KotlinInlineClassNullable)
 					return false;
 			}
 

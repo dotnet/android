@@ -19,6 +19,7 @@ namespace generator.SourceWriters
 			PropertyType = new TypeReferenceWriter (opt.GetTypeReferenceName (property));
 			IsAutoProperty = true;
 			SourceWriterExtensions.AddAllowNull (Attributes, property, opt);
+			SourceWriterExtensions.AddExperimental (Attributes, property);
 
 			if (!ExplicitInterfaceImplementation.HasValue () && gen.RequiresNew (property, opt))
 				IsShadow = true;
@@ -26,6 +27,13 @@ namespace generator.SourceWriters
 			// Allow user to force adding the 'abstract' keyword for "reabstraction"
 			if (string.Equals ((property.Getter ?? property.Setter).ManagedOverride, "reabstract", StringComparison.OrdinalIgnoreCase))
 				IsAbstract = true;
+
+			if (property.IsWholePropertyDeprecated)
+				SourceWriterExtensions.AddObsoleteIfError (Attributes, property.Getter, opt);
+			else {
+				SourceWriterExtensions.AddObsoleteIfError (GetterAttributes, property.Getter, opt);
+				SourceWriterExtensions.AddObsoleteIfError (SetterAttributes, property.Setter, opt);
+			}
 
 			if (property.Getter != null) {
 				HasGet = true;

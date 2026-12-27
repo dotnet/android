@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application android:label=".NET for Android Benchmarks" />
+  <!-- AndroidMessageHandlerBenchmarks uses a cleartext loopback HTTP server. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label=".NET for Android Benchmarks" android:usesCleartextTraffic="true" />
 </manifest>

@@ -1,5 +1,4 @@
 
-#pragma warning disable
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -17,8 +16,6 @@ namespace Java.Interop {
 
 		// Lock on jniToManaged before accessing EITHER jniToManaged or managedToJni.
 		internal static Dictionary<string, Type> jniToManaged = new Dictionary<string, Type> ();
-
-		internal static IntPtr id_Class_getName;
 
 		static TypeManager ()
 		{
@@ -110,4 +107,3 @@ namespace Java.Interop {
 		}
 	}
 }
-#pragma warning restore

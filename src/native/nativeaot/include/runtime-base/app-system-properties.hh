@@ -58,6 +58,7 @@ namespace xamarin::android {
 	private:
 		// DT_INIT precedes C++ dynamic initialization. All retained state is constant-initialized.
 		static inline constinit const uint8_t *body = nullptr;
+		static inline constinit const uint8_t *body_end = nullptr;
 		static inline constinit std::span<const OffsetPair> environment_pairs = {};
 		static inline constinit std::span<const OffsetPair> property_pairs = {};
 	};

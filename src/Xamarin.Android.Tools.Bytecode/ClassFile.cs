@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -36,6 +37,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// True when this class is a Kotlin `companion object`.
 		public bool IsKotlinCompanion { get; set; }
 
+		public bool IsKotlinFunInterface { get; set; }
+
 		// Set by KotlinFixups when this class is a Kotlin `data class`: the names of the
 		// primary constructor parameters, which have the `componentN ()` functions.
 		public string[]? KotlinDataClassComponents { get; set; }
@@ -49,7 +52,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 
 			uint magic;
 			if (!IsClassFile (stream, out magic))
-				throw new BadImageFormatException ("Stream doesn't start with valid 0xCAFEBABE header! Found: 0x" + magic.ToString ("x"));
+				throw new BadImageFormatException ("Stream doesn't start with valid 0xCAFEBABE header! Found: 0x" + magic.ToString ("x", CultureInfo.InvariantCulture));
 
 			MinorVersion    = stream.ReadNetworkUInt16 ();
 			MajorVersion    = stream.ReadNetworkUInt16 ();
@@ -65,10 +68,10 @@ namespace Xamarin.Android.Tools.Bytecode {
 			int e = stream.ReadByte ();
 			if (e >= 0) {
 				var trailing    = new System.Text.StringBuilder ();
-				trailing.AppendFormat ("{0:x2}", (byte) e);
+				trailing.AppendFormat (CultureInfo.InvariantCulture, "{0:x2}", (byte) e);
 				while ((e = stream.ReadByte ()) >= 0) {
 					trailing.Append (" ");
-					trailing.AppendFormat ("{0:x2}", (byte) e);
+					trailing.AppendFormat (CultureInfo.InvariantCulture, "{0:x2}", (byte) e);
 				}
 				throw new BadImageFormatException ($"Stream has trailing data?! {{{trailing}}}");
 			}

@@ -104,6 +104,8 @@ sealed class ValueTypeFactory<[DynamicallyAccessedMembers (SafeJavaCollectionFac
 	/// template that <paramref name="arguments"/> resolves to (the exact-value argument stays value-specific).
 	/// </typeparam>
 	/// <param name="arguments">The <c>[key, value]</c> generic arguments, exactly one of which is a reference type.</param>
+	/// <param name="handle">The JNI object reference handle.</param>
+	/// <param name="transfer">How to handle JNI reference ownership.</param>
 	[UnconditionalSuppressMessage ("AOT", "IL3050:RequiresDynamicCode",
 		Justification = "NativeAOT's Type.MakeGenericType() is annotated because arbitrary constructed generics can lack a runtime template. " +
 			"This helper only closes JavaDictionary<,> over one reference argument and the fixed value-type argument from TExemplar. " +

@@ -9,22 +9,4 @@
 // the build with MSB4096, because our targets batched over its metadata. Case.targets adds such an item. The CoreCLR
 // build is covered by BuildTest.TrimmerRootAssemblyWithoutRootMode, so this case runs only with NativeAOT.
 
-using System;
-using Android.App;
-using Android.Runtime;
-
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-	}
-}
+return;

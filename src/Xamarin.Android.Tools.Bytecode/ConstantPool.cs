@@ -90,7 +90,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 			case ConstantPoolItemType.Module:              return new ConstantPoolModuleItem (constantPool, stream);
 			case ConstantPoolItemType.Package:             return new ConstantPoolPackageItem (constantPool, stream);
 				default:
-				throw new NotSupportedException (string.Format ("Unknown constant type 0x{0}.", type.ToString ("x")));
+				throw new NotSupportedException (string.Format (CultureInfo.InvariantCulture, "Unknown constant type 0x{0}.", type.ToString ("x")));
 			}
 		}
 	}
@@ -473,7 +473,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		}
 
 		public override ConstantPoolItemType Type {
-			get { return ConstantPoolItemType.InvokeDynamic; }
+			get { return ConstantPoolItemType.Dynamic; }
 		}
 	}
 
@@ -533,7 +533,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		}
 
 		public override ConstantPoolItemType Type {
-			get { return ConstantPoolItemType.Module; }
+			get { return ConstantPoolItemType.Package; }
 		}
 
 		public ConstantPoolUtf8Item Name {

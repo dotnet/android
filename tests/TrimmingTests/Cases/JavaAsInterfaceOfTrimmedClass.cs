@@ -10,9 +10,7 @@
 // supported way to get the interface: it checks the Java type and activates the interface's invoker.
 
 using System;
-using Android.App;
 using Android.Graphics.Drawables;
-using Android.Runtime;
 using Java.Interop;
 using Microsoft.Android.TrimmingTests.Expectations;
 
@@ -21,31 +19,12 @@ using Microsoft.Android.TrimmingTests.Expectations;
 	".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)", "get_IsRunning()")]
 [assembly: RemovedTypeInAssembly ("Mono.Android", "Android.Graphics.Drawables.AnimationDrawable")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			// Create an android.graphics.drawable.AnimationDrawable without referencing its binding.
-			var constructor = Java.Lang.Class.ForName ("android.graphics.drawable.AnimationDrawable").GetConstructor ()
-				?? throw new InvalidOperationException ("AnimationDrawable has no default constructor.");
-			var drawable = constructor.NewInstance () ?? throw new InvalidOperationException ("newInstance returned null.");
-			var animatable = drawable.JavaAs<IAnimatable> ()
-				?? throw new InvalidOperationException ($"JavaAs<IAnimatable> () returned null for {drawable.GetType ()}.");
-			if (animatable.IsRunning) {
-				throw new InvalidOperationException ("A new AnimationDrawable should not be running.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+// Create an android.graphics.drawable.AnimationDrawable without referencing its binding.
+var constructor = Java.Lang.Class.ForName ("android.graphics.drawable.AnimationDrawable").GetConstructor ()
+	?? throw new InvalidOperationException ("AnimationDrawable has no default constructor.");
+var drawable = constructor.NewInstance () ?? throw new InvalidOperationException ("newInstance returned null.");
+var animatable = drawable.JavaAs<IAnimatable> ()
+	?? throw new InvalidOperationException ($"JavaAs<IAnimatable> () returned null for {drawable.GetType ()}.");
+if (animatable.IsRunning) {
+	throw new InvalidOperationException ("A new AnimationDrawable should not be running.");
 }

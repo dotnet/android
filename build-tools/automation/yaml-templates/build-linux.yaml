@@ -8,7 +8,6 @@ parameters:
   dependsOnResult: ''
   jobName: linux_build_create_sdk_pack
   jobDisplayName: Linux > Build
-  nugetArtifactName: $(LinuxNuGetArtifactName)
   repositoryAlias: self
   stageName: linux_build
   stageDisplayName: Linux
@@ -49,5 +48,4 @@ stages:
       parameters:
         buildResultArtifactName: ${{ parameters.buildResultArtifactName }}
         xaSourcePath: ${{ parameters.xaSourcePath }}
-        nugetArtifactName: ${{ parameters.nugetArtifactName }}
         use1ESTemplate: ${{ parameters.use1ESTemplate }}

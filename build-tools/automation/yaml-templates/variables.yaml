@@ -5,8 +5,6 @@ variables:
   value: Release
 - name: NuGetArtifactName
   value: nuget-unsigned
-- name: LinuxNuGetArtifactName
-  value: nuget-linux-unsigned
 - name: InstallerArtifactName
   value: installers-unsigned
 - name: TestAssembliesArtifactName
@@ -15,11 +13,13 @@ variables:
   value: 0.0.17
 - name: BootsToolVersion
   value: 1.1.0.36
+- name: DevSkimVersion
+  value: 1.0.100
 - name: MSBuildEmulatorTestAgentCount
   value: 11
-- name: DotNetSdkVersion
-  value: 11.0.100
-- name: DotNetSdkChannel
+- name: DotNetRuntimeVersion
+  value: 11.0.0
+- name: DotNetStableTargetFrameworkVersion
   value: 11.0
 - name: GitHub.Token
   value: $(github--pat--vs-mobiletools-engineering-service2)
@@ -53,7 +53,7 @@ variables:
 - name: IsRelOrTargetingRel
   value: $[or(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), startsWith(variables['System.PullRequest.TargetBranch'], 'release/'))]
 - name: DefaultTestSdkPlatforms  # Comma-separated SDK Platform(s) to install on test agents (no spaces)
-  value: 35,36,36.1,37.0,37.1,37.2
+  value: 35,36,36.1,37.0,37.1,37.2,38.0
 - name: DefaultJavaSdkMajorVersion
   value: 21
 - name: LatestJavaSdkMajorVersion

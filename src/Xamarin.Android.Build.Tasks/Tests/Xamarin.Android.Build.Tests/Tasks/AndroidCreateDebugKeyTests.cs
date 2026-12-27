@@ -11,7 +11,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class AndroidCreateDebugKeyTests : BaseTest
 	{
 		AndroidCreateDebugKey CreateTask (string keyStore, List<BuildErrorEventArgs> errors, List<BuildWarningEventArgs> warnings)

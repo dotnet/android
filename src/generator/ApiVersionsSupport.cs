@@ -45,20 +45,32 @@ namespace MonoDroid.Generation
 					continue;
 				foreach (var gen in matchedGens)
 					gen.ApiAvailableSince = type.Since;
-				foreach (var field in type.Fields) {
-					var genf = matchedGens.SelectMany (g => g.Fields).FirstOrDefault (f => f.JavaName == field.Name);
-					// it might be moved to the corresponding class. 
-					if (genf != null)
-						genf.ApiAvailableSince = field.Since > 0 ? field.Since : type.Since;
+				if (type.Fields.Count > 0) {
+					var fields = new Dictionary<string, Field> ();
+					foreach (var f in matchedGens.SelectMany (g => g.Fields))
+						if (f.JavaName != null)
+							fields.TryAdd (f.JavaName, f);
+					foreach (var field in type.Fields) {
+						// it might be moved to the corresponding class.
+						if (field.Name != null && fields.TryGetValue (field.Name, out var genf))
+							genf.ApiAvailableSince = field.Since > 0 ? field.Since : type.Since;
+					}
 				}
-				Func<Method,ApiVersionsProvider.Definition,bool> methodMatch =
-					(m, method) => m.JavaName == method.MethodName && m.JniSignature == method.Name.Substring (method.MethodName.Length);
-				Func<Ctor,ApiVersionsProvider.Definition,bool> ctorMatch =
-					(m, method) => m.JniSignature == method.Name.Substring (method.MethodName.Length);
+				if (type.Methods.Count == 0)
+					continue;
+				var methodsByName = new Dictionary<string, List<Method>> ();
+				foreach (var m in matchedGens.SelectMany (g => GetAllMethods (g))) {
+					if (m.JavaName == null)
+						continue;
+					if (!methodsByName.TryGetValue (m.JavaName, out var list))
+						methodsByName.Add (m.JavaName, list = new List<Method> ());
+					list.Add (m);
+				}
 				foreach (var method in type.Methods) {
+					var jniSignature = method.Name.Substring (method.MethodName.Length);
 					var genm = method.MethodName == "<init>" ?
-						(MethodBase) matchedGens.OfType<ClassGen> ().SelectMany (g => g.Ctors).FirstOrDefault (m => ctorMatch (m, method)) :
-						matchedGens.SelectMany (g => GetAllMethods (g)).FirstOrDefault (m => methodMatch (m, method));
+						(MethodBase) matchedGens.OfType<ClassGen> ().SelectMany (g => g.Ctors).FirstOrDefault (m => m.JniSignature == jniSignature) :
+						methodsByName.TryGetValue (method.MethodName, out var candidates) ? candidates.FirstOrDefault (m => m.JniSignature == jniSignature) : null;
 					if (genm != null)
 						genm.ApiAvailableSince = method.Since > 0 ? method.Since : type.Since;
 				}

@@ -1,5 +1,6 @@
 #:property TargetFramework=net12.0-android
 #:property OutputType=Exe
+#:property AndroidConsoleApplication=false
 #:property ApplicationId=net.dot.android.trimmingtests.manifestonlyactivity
 #:property SupportedOSPlatformVersion=24
 #:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj

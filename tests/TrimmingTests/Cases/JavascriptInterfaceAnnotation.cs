@@ -9,35 +9,14 @@
 // saw @JavascriptInterface and silently stopped calling the bridge.
 
 using System;
-using Android.App;
-using Android.Runtime;
 using Android.Webkit;
 using Java.Interop;
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			using var bridge = new Bridge ();
-			var method = bridge.Class.GetMethod ("postMessage", Java.Lang.Class.ForName ("java.lang.String"))
-				?? throw new InvalidOperationException ("The Java callable wrapper has no postMessage (String) method.");
-			if (!method.IsAnnotationPresent (Java.Lang.Class.ForName ("android.webkit.JavascriptInterface"))) {
-				throw new InvalidOperationException ("postMessage (String) is not annotated with @JavascriptInterface.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+using var bridge = new Bridge ();
+var method = bridge.Class.GetMethod ("postMessage", Java.Lang.Class.ForName ("java.lang.String"))
+	?? throw new InvalidOperationException ("The Java callable wrapper has no postMessage (String) method.");
+if (!method.IsAnnotationPresent (Java.Lang.Class.ForName ("android.webkit.JavascriptInterface"))) {
+	throw new InvalidOperationException ("postMessage (String) is not annotated with @JavascriptInterface.");
 }
 
 class Bridge : Java.Lang.Object

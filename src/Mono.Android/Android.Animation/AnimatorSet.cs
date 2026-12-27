@@ -21,7 +21,7 @@ namespace Android.Animation
 				return __ret ?? throw new InvalidOperationException ("Unable to marshal the return value to a managed Android.Animation.Animator instance.");
 			}
 		}
-		
+
 #pragma warning disable 0169
 		static Delegate GetSetDuration_JHandler ()
 		{

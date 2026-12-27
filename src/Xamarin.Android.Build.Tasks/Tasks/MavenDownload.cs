@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -62,6 +63,7 @@ public class MavenDownload : AsyncTask
 			// Check for repository files
 			if (await GetRepositoryArtifactOrDefault (artifact, library, additional_poms) is TaskItem result) {
 				library.CopyMetadataTo (result);
+				result.SetMetadata ("JavaArtifact", GetJavaArtifactIdentity (artifact, library));
 				resolved.Add (result);
 				continue;
 			}
@@ -69,6 +71,14 @@ public class MavenDownload : AsyncTask
 
 		ResolvedAndroidMavenLibraries = resolved.ToArray ();
 		AndroidAdditionalJavaManifest = additional_poms.ToArray ();
+	}
+
+	internal static string GetJavaArtifactIdentity (Artifact artifact, ITaskItem library)
+	{
+		if (library.HasMetadata ("JavaArtifact"))
+			return library.GetMetadata ("JavaArtifact");
+
+		return artifact.VersionedArtifactString;
 	}
 
 	async System.Threading.Tasks.Task<TaskItem?> GetRepositoryArtifactOrDefault (Artifact artifact, ITaskItem item, List<ITaskItem> additionalPoms)
@@ -143,7 +153,7 @@ public class MavenDownload : AsyncTask
 		if (resolver.UnresolvedArtifact is not Artifact unresolved_artifact || resolver.UnresolvedPomUrl is not string unresolved_pom)
 			return message;
 
-		return string.Format (Properties.Resources.XA4237_Details, unresolved_artifact, unresolved_pom, message);
+		return string.Format (CultureInfo.CurrentCulture, Properties.Resources.XA4237_Details, unresolved_artifact, unresolved_pom, message);
 	}
 
 	/// <summary>

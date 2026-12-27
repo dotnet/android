@@ -46,5 +46,5 @@ steps:
     displayName: cache Android toolchain archives
     condition: ${{ parameters.condition }}
     inputs:
-      key: '"android-archives" | "v3" | "${{ parameters.scope }}" | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | ${{ parameters.xaSourcePath }}/Configuration.props | ${{ parameters.xaSourcePath }}/src/androidsdk/androidsdk.targets | ${{ parameters.xaSourcePath }}/src/openjdk/openjdk.targets | ${{ parameters.xaSourcePath }}/src/aapt2/aapt2.targets | ${{ parameters.xaSourcePath }}/src/bundletool/bundletool.targets'
+      key: '"android-archives" | "v3" | "${{ parameters.scope }}" | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | ${{ parameters.xaSourcePath }}/Configuration.props | ${{ parameters.xaSourcePath }}/src/androidsdk/androidsdk.targets | ${{ parameters.xaSourcePath }}/src/androidsdk/AndroidPlatformPackages.props | ${{ parameters.xaSourcePath }}/src/openjdk/openjdk.targets | ${{ parameters.xaSourcePath }}/src/aapt2/aapt2.targets | ${{ parameters.xaSourcePath }}/build-tools/gradle-composite/tools/gradle-tools.csproj'
       path: $(ANDROID_ARCHIVES_DIR)

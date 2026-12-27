@@ -1,6 +1,6 @@
 ﻿#nullable enable
 using System;
-using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -11,6 +11,50 @@ using Microsoft.Android.Build.Tasks;
 namespace Xamarin.Android.Tasks {
 	[MSBuildMultiThreadableTask]
 	public class DetectIfAppWasUninstalled : MultithreadedAndroidTask, ICancelableTask {
+
+		const string FindFastDeployFilesScript = """
+			if [ ! -d files/.__override__ ]; then exit 0; fi;
+			find files/.__override__ ! -type d -print 2>/dev/null || exit 1
+			""";
+
+		// Arguments: package name, optional user ID, and whether the APK embeds assemblies.
+		const string DetectAppStateScript = $$"""
+			detect_app_state () {
+				if [ -n "$2" ]; then
+					packages=$(pm list packages --user "$2") || return 4;
+				else
+					packages=$(pm list packages) || return 4;
+				fi;
+				if ! printf '%s\n' "$packages" | grep -Fxq "package:$1"; then return 1; fi;
+				if [ "$3" = true ]; then return 0; fi;
+
+				if [ -n "$2" ]; then
+					files=$(run-as "$1" --user "$2" sh -c '{{FindFastDeployFilesScript}}');
+				else
+					files=$(run-as "$1" sh -c '{{FindFastDeployFilesScript}}');
+				fi;
+				if [ $? -ne 0 ]; then return 3; fi;
+				if [ -z "$files" ]; then return 2; fi;
+				return 0;
+			};
+			detect_app_state "$@";
+			status=$?;
+			printf '%d\n' "$status";
+			""";
+
+		// Keep the adb command on one line, regardless of the source file's line endings.
+		static readonly string QuotedDetectAppStateScript = QuoteShellArgument (string.Join (" ",
+			DetectAppStateScript.Split (['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select (line => line.Trim ())));
+
+		enum AppDetectionResult {
+			Installed = 0,
+			NotInstalled = 1,
+			FastDeployFilesMissing = 2,
+			FastDeployProbeFailed = 3,
+			PackageQueryFailed = 4,
+		}
+
+		static string QuoteShellArgument (string value) => "'" + value.Replace ("'", "'\"'\"'") + "'";
 
 		readonly CancellationTokenSource tcs = new CancellationTokenSource ();
 		public override string TaskPrefix => "DIAWI";
@@ -27,6 +71,8 @@ namespace Xamarin.Android.Tasks {
 		public string UploadFlagFile { get; set; } = "";
 
 		public string? UserID { get; set; }
+
+		public bool EmbedAssembliesIntoApk { get; set; }
 
 		public CancellationToken Token { get { return tcs.Token; } }
 
@@ -68,16 +114,24 @@ namespace Xamarin.Android.Tasks {
 		{
 			// Log from the waiter; this query can outlive Execute.
 			try {
-				var args = new List<string> { "list", "packages" };
-				if (UserID is { Length: > 0 } userId) {
-					args.Add ("--user");
-					args.Add (userId);
+				string command = $"sh -c {QuotedDetectAppStateScript} sh {QuoteShellArgument (PackageName)} {QuoteShellArgument (UserID ?? "")} {QuoteShellArgument (EmbedAssembliesIntoApk ? "true" : "false")}";
+				var output = await runner.ExecuteShellCommandAsync (serial, command, [], tcs.Token).ConfigureAwait (false);
+				if (!int.TryParse (output, NumberStyles.None, CultureInfo.InvariantCulture, out int result))
+					return new InvalidOperationException ($"Unexpected app detection result: {output}");
+				switch ((AppDetectionResult) result) {
+					case AppDetectionResult.NotInstalled:
+					case AppDetectionResult.FastDeployFilesMissing:
+						File.Delete (uploadFlagFile);
+						return null;
+					case AppDetectionResult.Installed:
+						return null;
+					case AppDetectionResult.FastDeployProbeFailed:
+						return new InvalidOperationException ("The FastDeploy files could not be checked.");
+					case AppDetectionResult.PackageQueryFailed:
+						return new InvalidOperationException ("The package list could not be queried.");
+					default:
+						return new InvalidOperationException ($"Unexpected app detection result: {result}");
 				}
-				var packages = await runner.ExecuteShellCommandAsync (serial, "pm", args.ToArray (), tcs.Token).ConfigureAwait (false);
-				if (!packages.Split (new [] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-					.Any (line => string.Equals (line.Trim (), $"package:{PackageName}", StringComparison.OrdinalIgnoreCase)))
-					File.Delete (uploadFlagFile);
-				return null;
 			} catch (Exception ex) when (ex is not OperationCanceledException) {
 				return ex;
 			}

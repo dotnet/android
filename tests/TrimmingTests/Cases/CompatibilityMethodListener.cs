@@ -14,33 +14,13 @@ using System;
 using Android.App;
 using Android.Gms.Ads;
 using Android.Gms.Ads.Mediation;
-using Android.Runtime;
 
 // The Ads SDK's content provider refuses to start without an application ID; this is Google's sample ID.
 [assembly: MetaData ("com.google.android.gms.ads.APPLICATION_ID", Value = "ca-app-pub-3940256099942544~3347511713")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			using var listener = new BannerListener ();
-			if (!listener.Class.Name.EndsWith (".BannerListener", StringComparison.Ordinal)) {
-				throw new InvalidOperationException ($"The listener's Java class is {listener.Class.Name}.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+using var listener = new BannerListener ();
+if (!listener.Class.Name.EndsWith (".BannerListener", StringComparison.Ordinal)) {
+	throw new InvalidOperationException ($"The listener's Java class is {listener.Class.Name}.");
 }
 
 #pragma warning disable CS0618 // Google marks the mediation API obsolete.

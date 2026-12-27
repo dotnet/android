@@ -66,7 +66,7 @@ JNI sig: map(Ljava/util/Map;)V
       </method>
     </class>
     <interface jni-signature="Lexample/Outer$MyAnnotation;" name="Outer.MyAnnotation">
-      <javadoc><![CDATA[Just an example annotation, for use later…
+      <javadoc><![CDATA[Just an example annotation, for use later...
 
 JNI sig: Lexample/Outer$MyAnnotation;]]></javadoc>
       <method jni-return="[Ljava/lang/String;" jni-signature="()[Ljava/lang/String;" name="keys" return="java.lang.String[]">

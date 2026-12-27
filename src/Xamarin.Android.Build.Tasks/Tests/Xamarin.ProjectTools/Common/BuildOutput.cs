@@ -110,9 +110,8 @@ namespace Xamarin.ProjectTools
 		}
 
 		/// <summary>
-		/// Gets the assembly map cache entries from the build output.
+		/// Gets the assembly identities from the map cache, in extraction directory order.
 		/// </summary>
-		/// <returns>A list of assembly map cache entries.</returns>
 		public List<string> GetAssemblyMapCache ()
 		{
 			var path = GetIntermediaryPath (Path.Combine ("lp", "map.cache"));

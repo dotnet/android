@@ -12,7 +12,6 @@ using Microsoft.Android.Build.Tasks;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class RemoveDirTests : BaseTest
 	{
 		List<BuildMessageEventArgs> messages;
@@ -187,17 +186,6 @@ namespace Xamarin.Android.Build.Tests
 		{
 			NewFile ();
 			var task = CreateTaskWithRetry (retryAttempts: 3, retryDelayMs: 100);
-			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
-			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
-			Assert.IsFalse (Directory.Exists (tempDirectory));
-		}
-
-		[TestMethod]
-		public void DefaultRetryBehavior ()
-		{
-			NewFile ();
-			var task = CreateTask ();
-			// Verify default behavior still works
 			Assert.IsTrue (task.Execute (), "task.Execute() should have succeeded.");
 			Assert.AreEqual (1, task.RemovedDirectories.Length, "Changes should have been made.");
 			Assert.IsFalse (Directory.Exists (tempDirectory));

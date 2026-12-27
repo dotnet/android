@@ -7,10 +7,12 @@ namespace MonoDroid.Generation {
 
 	public class GenericParameterList {
 
-		public static string[] Parse (string type_params)
+		public static string[] Parse (string type_params, bool preserveVariance = false)
 		{
-			type_params = type_params.Replace ("? extends ", String.Empty);
-			type_params = type_params.Replace ("? super ", String.Empty);
+			if (!preserveVariance) {
+				type_params = type_params.Replace ("? extends ", String.Empty);
+				type_params = type_params.Replace ("? super ", String.Empty);
+			}
 			int depth = 0;
 			StringBuilder sb = new StringBuilder ();
 			List<string> parms = new List<string> ();
@@ -64,7 +66,17 @@ namespace MonoDroid.Generation {
 			return managed;
 		}
 
-		public bool Validate (CodeGenerationOptions opt, GenericParameterDefinitionList in_params, CodeGeneratorContext context)
+#nullable enable
+		internal GenericParameterList AsTypeArgument (CodeGenerationOptions opt)
+		{
+			var result = (GenericParameterList) MemberwiseClone ();
+			result.type_params = type_params.Select (p => KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, p)).ToArray ();
+			result.managed = "<" + string.Join (", ", result.type_params.Select (p => p.FullName)) + ">";
+			return result;
+		}
+#nullable restore
+
+		public bool Validate (CodeGenerationOptions opt, GenericParameterDefinitionList in_params, CodeGeneratorContext context, bool preserveInlineClasses = false)
 		{
 			if (validated)
 				return is_valid;
@@ -91,7 +103,8 @@ namespace MonoDroid.Generation {
 				ISymbol psym = opt.SymbolTable.Lookup (tp, in_params);
 				if (psym == null || !psym.Validate (opt, in_params, context))
 					return false;
-				psym = KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, psym);
+				if (!(preserveInlineClasses && psym is ClassGen { IsKotlinInlineClass: true }))
+					psym = KotlinInlineClassBoxedSymbol.ProjectTypeArgument (opt, psym);
 				
 
 				if (psym is GenericSymbol && !(psym as GenericSymbol).IsConcrete)

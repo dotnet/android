@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using Java.Interop.Tools.Generator;
@@ -16,6 +17,8 @@ namespace MonoDroid.Generation
 		public bool IsDeprecated { get; set; }
 		public bool IsDeprecatedError { get; set; }
 		public bool IsEnumified { get; set; }
+		public string ExperimentalId { get; set; }
+		public string ExperimentalMessage { get; set; }
 		public bool IsFinal { get; set; }
 		public bool IsStatic { get; set; }
 		public ParameterList SetParameters { get; private set; }
@@ -64,7 +67,7 @@ namespace MonoDroid.Generation
 
 			if (!SetParameters.Validate (opt, type_params, context))
 				throw new NotSupportedException (
-					string.Format ("Unable to generate setter parameter list {0}", context.ContextString));
+					string.Format (CultureInfo.InvariantCulture, "Unable to generate setter parameter list {0}", context.ContextString));
 
 			return true;
 		}

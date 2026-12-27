@@ -15,6 +15,7 @@ sealed class TrimmableTypeMapTestLogger : ITrimmableTypeMapLogger
 	public void LogRootingManifestReferencedTypeInfo (string javaTypeName, string managedTypeName) { }
 	public void LogManifestReferencedTypeNotFoundWarning (string javaTypeName) { }
 	public void LogInvalidManifestPlaceholderWarning (string placeholders) { }
+	public void LogActivityAliasTargetNotFoundWarning (string targetActivity) { }
 	public void LogUnresolvableJavaPeerSkippedWarning (
 		string managedTypeName,
 		string assemblyName,

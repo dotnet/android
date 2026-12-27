@@ -1,5 +1,6 @@
 #:property TargetFramework=net12.0-android
 #:property OutputType=Exe
+#:property AndroidConsoleApplication=false
 #:property ApplicationId=net.dot.android.trimmingtests.libraryresourcedesigner
 #:property SupportedOSPlatformVersion=24
 #:package SkiaSharp.Views@3.119.1

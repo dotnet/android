@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -42,6 +43,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// JVM signature is `()J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?             KotlinInlineClassReturnJniType { get; set; }
+		public  bool                KotlinInlineClassReturnNullable { get; set; }
 
 		// Unmangled Kotlin source-level method name when it differs from the
 		// JVM-level `Name`. Populated for methods that the Kotlin compiler
@@ -62,10 +64,23 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// Kotlin result type of a `suspend` function (e.g. `kotlin/Int?`), which the JVM erases to `Object`.
 		public  string?             KotlinSuspendReturnType { get; set; }
 
+		// Kotlin element type of a `Flow<T>` return type (e.g. `kotlin/Int`), which the JVM erases.
+		public  string?             KotlinFlowElementType { get; set; }
+		public  string?             KotlinChannelElementType { get; set; }
+		public  string?             KotlinReturnTypeArguments { get; set; }
+		public  bool                KotlinReturnTypeNullable { get; set; }
+
 		// A static Kotlin extension function or property accessor (e.g. `fun Foo.bar()`),
 		// whose first parameter is the receiver.
 		public  bool                KotlinExtension { get; set; }
 		internal string?            KotlinExtensionReceiverType { get; set; }
+
+		// The synthetic `get<Name>$annotations` method of the Kotlin property that this accessor belongs to.
+		// Kotlin puts property annotations there, not on the getter and setter.
+		public  MethodInfo?         KotlinAnnotationsHolder { get; set; }
+
+		// Kotlin name of an `operator fun` member, for example `plus` or `get`.
+		public  string?             KotlinOperator { get; set; }
 
 		public MethodInfo (ConstantPool constantPool, ClassFile declaringType, Stream stream)
 		{
@@ -128,9 +143,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		static IEnumerable<string> ExtractTypesFromSignature (string signature)
 		{
 			if (signature == null || signature.Length < "()V".Length)
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'.", signature));
 			if (signature [0] != '(')
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
 
 			int index   = 1;
 
@@ -143,9 +158,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 		{
 			var signature   = Descriptor;
 			if (signature == null || signature.Length < "()V".Length)
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'.", signature));
 			if (signature [0] != '(')
-				throw new InvalidOperationException (string.Format ("Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
+				throw new InvalidOperationException (string.Format (CultureInfo.InvariantCulture, "Invalid method descriptor '{0}'; expected '(' at index 0.", signature));
 
 			int index   = 1;
 
@@ -398,8 +413,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 		public override string ToString ()
 		{
 			if (TypeSignature != null)
-				return string.Format ("TypeInfo({0}={1})", BinaryName, TypeSignature);
-			return string.Format ("TypeInfo({0})", BinaryName);
+				return string.Format (CultureInfo.InvariantCulture, "TypeInfo({0}={1})", BinaryName, TypeSignature);
+			return string.Format (CultureInfo.InvariantCulture, "TypeInfo({0})", BinaryName);
 		}
 	}
 
@@ -417,6 +432,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 		// whose JVM type is `J`. null when no projection applies.
 		// See dotnet/java-interop#1431 (Phase 2).
 		public  string?     KotlinInlineClassJniType;
+		public  bool        KotlinInlineClassNullable;
 
 		// Kotlin function type of a non-null `kotlin/jvm/functions/FunctionN` parameter,
 		// e.g. `(kotlin/Int, kotlin/String?) -> kotlin/Unit`. The JVM erases these types to `Object`.

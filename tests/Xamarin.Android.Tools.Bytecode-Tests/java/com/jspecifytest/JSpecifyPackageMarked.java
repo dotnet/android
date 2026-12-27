@@ -19,7 +19,7 @@ public class JSpecifyPackageMarked {
 
 	public String defaultField;
 
-	// Primitive return / field — never gets a `not-null` attribute.
+	// Primitive return / field - never gets a `not-null` attribute.
 	public int primitiveReturn () {
 		return 0;
 	}

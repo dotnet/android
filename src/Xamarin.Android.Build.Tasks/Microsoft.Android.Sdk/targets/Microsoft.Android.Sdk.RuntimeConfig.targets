@@ -19,10 +19,6 @@ MSBuild logic related to *.runtimeconfig.json files.
 
   <ItemGroup>
     <!-- Default RuntimeHostConfigurationOptions -->
-    <RuntimeHostConfigurationOption Include="Xamarin.Android.Net.UseNegotiateAuthentication"
-        Condition="'$(AndroidUseNegotiateAuthentication)' != ''"
-        Value="$(AndroidUseNegotiateAuthentication)"
-        Trim="true" />
     <!-- https://github.com/dotnet/runtime/blob/211cdd011f19a51b7092d8365e11e774a8280afb/src/libraries/System.Private.CoreLib/src/System/LocalAppContextSwitches.cs#L52 -->
     <RuntimeHostConfigurationOption Include="Switch.System.Reflection.ForceInterpretedInvoke"
         Value="$(AndroidAvoidEmitForPerformance)"

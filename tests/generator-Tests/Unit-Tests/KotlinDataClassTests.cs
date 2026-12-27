@@ -38,6 +38,23 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
+		public void DeconstructRequiresAllComponentOptIns ()
+		{
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DataPoint.class", "MyColor.class");
+			var doc = XDocument.Parse (apiXml);
+			var dataClass = doc.Descendants ("class").Single (e => (string) e.Attribute ("kotlin-data-class-components") == "x,label,color");
+			var component1 = dataClass.Elements ("method").Single (e => (string) e.Attribute ("name") == "component1");
+			component1.SetAttributeValue ("kotlin-opt-in", "com.example.ExperimentalFirstApi");
+			component1.SetAttributeValue ("kotlin-opt-in-message", "The first component is experimental.");
+			var component2 = dataClass.Elements ("method").Single (e => (string) e.Attribute ("name") == "component2");
+			component2.SetAttributeValue ("kotlin-opt-in", "com.example.ExperimentalSecondApi");
+			component2.SetAttributeValue ("kotlin-opt-in-message", "The second component is experimental.");
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (doc.ToString ()).Output;
+			Assert.Contains ("[global::System.Diagnostics.CodeAnalysis.Experimental (\"ExperimentalFirstApi_AND_ExperimentalSecondApi\", Message = @\"The first component is experimental.; The second component is experimental.\")]", output);
+		}
+
+		[TestMethodAttribute]
 		public void DeconstructUsesComponentApiAvailability ()
 		{
 			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DataPoint.class", "MyColor.class");

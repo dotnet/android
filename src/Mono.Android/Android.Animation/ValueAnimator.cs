@@ -7,7 +7,7 @@ namespace Android.Animation
 	public partial class ValueAnimator
 	{
 		static Delegate? cb_setDuration_SetDuration_J_Landroid_animation_Animator_;
-		
+
 		[Register ("setDuration", "(J)Landroid/animation/Animator;", "GetSetDuration_JHandler")]
 		public override Android.Animation.Animator SetDuration (long duration)
 		{
@@ -21,7 +21,7 @@ namespace Android.Animation
 				return __ret ?? throw new InvalidOperationException ("Unable to marshal the return value to a managed Android.Animation.Animator instance.");
 			}
 		}
-		
+
 #pragma warning disable 0169
 		static Delegate GetSetDuration_JHandler ()
 		{

@@ -1,24 +1,28 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace Java.Interop {
 
 	public static partial class JniEnvironment {
 
-		internal    static  readonly    ThreadLocal<JniEnvironmentInfo>     Info    = new ThreadLocal<JniEnvironmentInfo> (() => new JniEnvironmentInfo (), trackAllValues: true);
+		[ThreadStatic]
+		static  JniEnvironmentInfo?     t_info;
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static  JniEnvironmentInfo  CreateCurrentInfo () => t_info = new JniEnvironmentInfo ();
 
 		internal    static  JniEnvironmentInfo      CurrentInfo {
 			[MethodImpl (MethodImplOptions.AggressiveInlining)]
 			get {
-				var e = Info.Value!;
+				var e = t_info ?? CreateCurrentInfo ();
 				if (!e.IsValid)
 					throw new NotSupportedException ("JNI Environment Information has been invalidated on this thread.");
 				return e;
@@ -60,7 +64,7 @@ namespace Java.Interop {
 			runtime = null;
 			Exception?          ex  = null;
 			try {
-				runtime = Info.Value?.Runtime;
+				runtime = CurrentInfo.Runtime;
 			}
 			catch (Exception e) {
 				ex  = e;
@@ -102,8 +106,8 @@ namespace Java.Interop {
 
 		internal    static  void    SetEnvironmentPointer (IntPtr environmentPointer, JniRuntime runtime)
 		{
-			if (!Info.IsValueCreated) {
-				Info.Value = new JniEnvironmentInfo (environmentPointer, runtime);
+			if (t_info is null) {
+				t_info = new JniEnvironmentInfo (environmentPointer, runtime);
 				return;
 			}
 			CurrentInfo.EnvironmentPointer  = environmentPointer;
@@ -111,11 +115,13 @@ namespace Java.Interop {
 
 		internal    static  void    SetEnvironmentInfo (JniEnvironmentInfo info)
 		{
-			Info.Value  = info;
+			t_info  = info;
 		}
 
 		internal    static  Exception?  GetExceptionForLastThrowable ()
 		{
+			if (!JniEnvironment.Exceptions.ExceptionCheck ())
+				return null;
 			var e   = JniEnvironment.Exceptions.ExceptionOccurred ();
 			if (!e.IsValid)
 				return null;
@@ -189,27 +195,20 @@ namespace Java.Interop {
 
 	}
 
-	sealed class JniEnvironmentInfo : IDisposable {
+	sealed class JniEnvironmentInfo {
 
 		const   int             NameBufferLength        = 512;
 
 		IntPtr                  environmentPointer;
 		char[]?                 nameBuffer;
-		bool                    disposed;
-		JniRuntime?             runtime;
 
 		public      int                     LocalReferenceCount     {get; internal set;}
 		public      bool                    WithinNewObjectScope    {get; set;}
-		public      JniRuntime              Runtime {
-			get => runtime ?? throw new NotSupportedException ();
-			private set => runtime = value;
-		}
+		public      JniRuntime              Runtime                 {get; private set;}
 
 		public IntPtr                  EnvironmentPointer {
 			get {return environmentPointer;}
 			set {
-				if (disposed)
-					throw new ObjectDisposedException (nameof (JniEnvironmentInfo));
 				if (value == IntPtr.Zero)
 					throw new ArgumentNullException (nameof (value));
 				if (environmentPointer == value)
@@ -221,19 +220,19 @@ namespace Java.Interop {
 				// The zero guard does not validate nonzero pointers or roll back this assignment on failure.
 				int r = unsafe (JniEnvironment.References.GetJavaVM (EnvironmentPointer, out vmh));
 				if (r < 0)
-					throw new InvalidOperationException ("JNIEnv::GetJavaVM() returned: " + r.ToString ());
+					throw new InvalidOperationException ("JNIEnv::GetJavaVM() returned: " + r.ToString (CultureInfo.InvariantCulture));
 
 				var vm = JniRuntime.GetRegisteredRuntime (vmh);
 				if (vm == null)
 					throw new NotSupportedException (
-							string.Format ("No JavaVM registered with handle 0x{0}.",
-								vmh.ToString ("x")));
+							string.Format (CultureInfo.InvariantCulture, "No JavaVM registered with handle 0x{0}.",
+								vmh.ToString ("x", CultureInfo.InvariantCulture)));
 				Runtime = vm;
 			}
 		}
 
 		public      bool                    IsValid {
-			get {return Runtime != null && environmentPointer != IntPtr.Zero;}
+			get {return Runtime.InvocationPointer != IntPtr.Zero && environmentPointer != IntPtr.Zero;}
 		}
 
 		public JniEnvironmentInfo ()
@@ -276,17 +275,6 @@ namespace Java.Interop {
 					return JniEnvironment.Strings.NewString (dst, length);
 				}
 			}
-		}
-
-		public void Dispose ()
-		{
-			if (disposed)
-				return;
-			runtime                 = null;
-			environmentPointer      = IntPtr.Zero;
-			nameBuffer              = null;
-			LocalReferenceCount     = 0;
-			disposed                = true;
 		}
 
 	}

@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <!-- The other Gradle outputs (ProGuard-heavy); see ../GradleComposite.targets. -->
+  <Import Project="..\..\..\Configuration.props" />
+
+  <PropertyGroup>
+    <_BundleToolDownloadLocation>$(AndroidToolchainCacheDirectory)\bundletool-all-$(XABundleToolVersion).jar</_BundleToolDownloadLocation>
+    <_GradleExtraArgs>-PbundletoolJar=&quot;$(_BundleToolDownloadLocation)&quot;</_GradleExtraArgs>
+    <_GradleInputsDependsOn>_DownloadBundleTool;_FindKotlinGradleSolutionDependency;_KotlinGradleInputs</_GradleInputsDependsOn>
+  </PropertyGroup>
+
+  <Import Project="..\GradleComposite.targets" />
+  <Import Project="..\..\scripts\DownloadFileWithRetry.targets" />
+  <Import Project="..\..\..\tests\Xamarin.Android.Tools.Bytecode-Tests\kotlin-gradle.targets" Condition=" '$(BuildingSolutionFile)' == 'true' " />
+
+  <PropertyGroup>
+    <_ProguardRulesDir>$(_SrcDir)proguard-android\build\intermediates\default_proguard_files\global\</_ProguardRulesDir>
+    <_GradleOutputs>$(_SrcDir)manifestmerger\build\libs\manifestmerger.jar;$(_ProguardRulesDir)proguard-android.txt-*;$(_ProguardRulesDir)proguard-android-optimize.txt-*;$(_SrcDir)bundletool\build\libs\bundletool.jar</_GradleOutputs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- proguard-android needs the Android SDK. -->
+    <ProjectReference Include="$(_SrcDir)androidsdk\androidsdk.csproj" ReferenceOutputAssembly="False" />
+    <!-- Runs after gradle-runtime, so that only one Gradle client runs at a time. -->
+    <ProjectReference Include="..\runtime\gradle-runtime.csproj" ReferenceOutputAssembly="False" />
+    <_GradleTask Include=":manifestmerger:build;:proguard-android:extractProguardFiles;:bundletool:build" />
+    <_GradleProjectDir Include="$(_SrcDir)manifestmerger;$(_SrcDir)proguard-android;$(_SrcDir)bundletool" />
+    <!-- extractProguardFiles adds files named after the Android Gradle plugin version, but does not remove old ones. -->
+    <_GradleCleanDir Include="$(_ProguardRulesDir)" />
+    <_GradleInput Include="$(_BundleToolDownloadLocation)" />
+    <_GradleInput Include="$(_SrcDir)manifestmerger\*.gradle;$(_SrcDir)manifestmerger\gradle.properties;$(_SrcDir)manifestmerger\proguard.pro;$(_SrcDir)manifestmerger\src\**\*.java" />
+    <_GradleInput Include="$(_SrcDir)proguard-android\*.gradle" />
+    <_GradleInput Include="$(_SrcDir)bundletool\*.gradle;$(_SrcDir)bundletool\proguard.pro" />
+  </ItemGroup>
+
+  <!-- Filtered solution configurations retain excluded projects, but omit dependencies on them. -->
+  <Target Name="_FindKotlinGradleSolutionDependency" Condition=" '$(BuildingSolutionFile)' == 'true' and '$(CurrentSolutionConfigurationContents)' != '' ">
+    <XmlPeek XmlContent="$(CurrentSolutionConfigurationContents)"
+        Query="/SolutionConfiguration/ProjectConfiguration[contains(@AbsolutePath, 'generator-Tests.csproj') or contains(@AbsolutePath, 'Xamarin.Android.Tools.Bytecode-Tests.csproj')]/ProjectDependency[@Project = /SolutionConfiguration/ProjectConfiguration[contains(@AbsolutePath, 'gradle-kotlin.csproj') and ProjectDependency/@Project = /SolutionConfiguration/ProjectConfiguration[contains(@AbsolutePath, 'gradle-tools.csproj')]/@Project]/@Project]/@Project">
+      <Output TaskParameter="Result" ItemName="_KotlinGradleSolutionDependency" />
+    </XmlPeek>
+  </Target>
+
+  <Target Name="_KotlinGradleInputs" DependsOnTargets="_PrepareKotlinGradleProject"
+      Condition=" '@(_KotlinGradleSolutionDependency->Count())' != '0' ">
+    <PropertyGroup>
+      <_TestKotlinGradleEnabled>true</_TestKotlinGradleEnabled>
+      <_GradleExtraArgs>$(_GradleExtraArgs) -PincludeKotlinTestFixtures=true</_GradleExtraArgs>
+      <_GradleOutputs>$(_GradleOutputs);$(_TestKotlinGradleStampFile);$(_TestKotlinGradleClassList)</_GradleOutputs>
+    </PropertyGroup>
+    <ItemGroup>
+      <_GradleTask Include=":kotlin-inline-class-fixtures:classes" />
+      <_GradleInput Include="@(TestKotlinGradleSource);$(_TestKotlinGradleSourceList)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_DownloadBundleTool">
+    <ItemGroup>
+      <_DownloadFile Include="bundletool-all-$(XABundleToolVersion).jar">
+        <AdditionalProperties>_DownloadUrl=https://github.com/google/bundletool/releases/download/$(XABundleToolVersion)/bundletool-all-$(XABundleToolVersion).jar;_DownloadFolder=$(AndroidToolchainCacheDirectory);_DownloadFileName=bundletool-all-$(XABundleToolVersion).jar;_DownloadSha256=$(XABundleToolHash)</AdditionalProperties>
+      </_DownloadFile>
+    </ItemGroup>
+    <MSBuild Projects="@(_DownloadFile->'$(DownloadFileWithRetryFile)')"
+        Targets="DownloadOneFileWithRetry"
+        BuildInParallel="true" />
+  </Target>
+
+  <Target Name="_CleanBundleToolDownload" BeforeTargets="Clean">
+    <Delete Files="$(_BundleToolDownloadLocation)" />
+  </Target>
+</Project>

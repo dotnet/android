@@ -11,7 +11,6 @@ using Xamarin.Android.Tools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	public class D8Tests
 	{
 		MockBuildEngine engine;

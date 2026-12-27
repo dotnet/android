@@ -5,7 +5,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -286,11 +285,7 @@ public class TrimmableTypeMap
 
 	static JavaPeerProxy CreateManagedProxyCacheEntryCore (Type type, TrimmableTypeMap self)
 	{
-		if (!self._typeMap.TryGetProxyType (type, out var proxyType)) {
-			return s_noPeerSentinel;
-		}
-
-		return proxyType.GetCustomAttribute<JavaPeerProxy> (inherit: false) ?? s_noPeerSentinel;
+		return self._typeMap.TryGetProxy (type, out var proxy) ? proxy : s_noPeerSentinel;
 	}
 
 	internal bool TryGetJniNameForManagedType (Type managedType, [NotNullWhen (true)] out string? jniName)

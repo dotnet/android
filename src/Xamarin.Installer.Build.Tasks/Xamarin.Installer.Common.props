@@ -2,7 +2,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AndroidSdkBuildToolsVersion Condition="'$(AndroidSdkBuildToolsVersion)' == ''">37.0.0</AndroidSdkBuildToolsVersion>
-    <AndroidCommandLineToolsVersion Condition="'$(AndroidCommandLineToolsVersion)' == ''">21.0</AndroidCommandLineToolsVersion>
+    <AndroidCommandLineToolsVersion Condition="'$(AndroidCommandLineToolsVersion)' == ''">24.0</AndroidCommandLineToolsVersion>
     <!-- Workload generation uses this revision; the dependency installer rolls forward within its major band. -->
     <AndroidSdkPlatformToolsVersion Condition="'$(AndroidSdkPlatformToolsVersion)' == ''">37.0.3</AndroidSdkPlatformToolsVersion>
     <AndroidSdkEmulatorVersion Condition="'$(AndroidSdkEmulatorVersion)' == ''"></AndroidSdkEmulatorVersion>

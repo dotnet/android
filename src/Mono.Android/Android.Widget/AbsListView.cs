@@ -76,15 +76,12 @@ namespace Android.Widget {
 		{
 			const string id = "setAdapter.(Landroid/widget/ListAdapter;)V";
 			unsafe {
-				// SAFETY: the adapter member signature matches the receiver and argument buffer; adapter references survive until the existing finally cleanup.
-				try {
-					JniArgumentValue* args = stackalloc JniArgumentValue [1];
-					args [0] = new JniArgumentValue (adapter);
-					_members.InstanceMethods.InvokeVirtualVoidMethod (id, this, args);
-				} finally {
-					GC.KeepAlive (adapter);
-					GC.KeepAlive (this);
-				}
+				// SAFETY: the adapter member signature matches the receiver and argument buffer; GC.KeepAlive retains adapter and receiver across JNI.
+				JniArgumentValue* args = stackalloc JniArgumentValue [1];
+				args [0] = new JniArgumentValue (adapter);
+				_members.InstanceMethods.InvokeVirtualVoidMethod (id, this, args);
+				GC.KeepAlive (adapter);
+				GC.KeepAlive (this);
 			}
 		}
 	}

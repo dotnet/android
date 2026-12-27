@@ -39,9 +39,23 @@
     <_CMakePresetsOut>$(MSBuildThisFileDirectory)..\CMakePresets.json</_CMakePresetsOut>
   </PropertyGroup>
 
+  <Target Name="_GenerateCMakeFilesInputs">
+    <PropertyGroup>
+      <_CMakeInputsFile>$(BaseIntermediateOutputPath)cmake.inputs</_CMakeInputsFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_CMakeInputsFile)"
+        Lines="Configuration=$(Configuration);Packages=$(XAPackagesDir);RuntimeVersion=$(MicrosoftNETCoreAppRefPackageVersion);NDK=$(AndroidNdkDirectory);Ninja=$(NinjaPath);MinimumAPI=$(AndroidMinimumDotNetApiLevel);Tests=$(TestOutputDirectory)"
+        Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_CMakeInputsFile)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_GenerateCMakeFiles"
           BeforeTargets="Build"
-          Inputs="$(_XaBuildConfigurationCMakeIn);$(_CMakePresetsIn);$(_RepoRoot)Configuration.props;$(_RepoRoot)Directory.Build.props;$(_RepoRoot)eng\Versions.props"
+          DependsOnTargets="_GenerateCMakeFilesInputs"
+          Inputs="$(MSBuildProjectFullPath);$(_CMakeInputsFile);$(_XaBuildConfigurationCMakeIn);$(_CMakePresetsIn);$(_RepoRoot)Configuration.props;$(_RepoRoot)Directory.Build.props;$(_RepoRoot)eng\Versions.props"
           Outputs="$(_XaBuildConfigurationCMakeOut);$(_CMakePresetsOut)">
     <PropertyGroup>
       <_XAPackagesDirSlashes>$([System.String]::Copy('$(XAPackagesDir)').Replace('\','/').TrimEnd('/'))</_XAPackagesDirSlashes>

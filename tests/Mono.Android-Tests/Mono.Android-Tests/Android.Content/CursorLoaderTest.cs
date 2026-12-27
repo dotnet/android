@@ -28,14 +28,14 @@ namespace Android.ContentTests {
 						bool cursorPresent;
 						using (var loader = CreateCursorLoader ()) {
 							using (var cursor = loader.LoadInBackground ()) {
-								cursorPresent = cursor != null;
+								cursorPresent = cursor is Android.Database.ICursor;
 							}
 						}
 						bool baseCursorPresent;
 						bool overrideInvoked;
 						using (var loader = new ManagedCursorLoader ()) {
 							using (var cursor = loader.CallBaseLoadInBackground ()) {
-								baseCursorPresent = cursor != null;
+								baseCursorPresent = cursor is Android.Database.ICursor;
 							}
 							overrideInvoked = loader.OverrideInvoked;
 						}

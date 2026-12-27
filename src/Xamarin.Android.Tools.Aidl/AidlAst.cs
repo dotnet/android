@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using Irony.Parsing;
 
@@ -50,16 +51,19 @@ namespace Xamarin.Android.Tools.Aidl
 
 	public class Method
 	{
-		public Method (string modifier, TypeName returnType, string name, Argument [] args)
+		public Method (string modifier, TypeName returnType, string name, Argument [] args, int? transactionId = null)
 		{
 			Modifier = modifier;
 			ReturnType = returnType;
 			JavaName = name;
 			Name = Util.ToPascalCase (name);
 			Arguments = args ?? Array.Empty<Argument> ();
+			TransactionId = transactionId;
 		}
 
 		public string Modifier { get; private set; }
+		// The user-defined ID from `method (...) = ID;`. The transaction code is FirstCallTransaction + ID.
+		public int? TransactionId { get; private set; }
 		public TypeName ReturnType { get; private set; }
 		public string JavaName { get; private set; }
 		public string Name { get; private set; }
@@ -98,7 +102,7 @@ namespace Xamarin.Android.Tools.Aidl
 			if (identifiers.Any (i => i == null))
 				throw new ArgumentException ($"'identifiers' contain one or more null values: {String.Concat (identifiers)}", "identifiers");
 			if (genericArguments != null && genericArguments.Any (g => g == null))
-				throw new ArgumentException (String.Format ("With {0} elementType, 'genericArguments' contain one or more null values", String.Concat (".", identifiers)));
+				throw new ArgumentException (String.Format (CultureInfo.InvariantCulture, "With {0} elementType, 'genericArguments' contain one or more null values", String.Concat (".", identifiers)));
 			this.Identifiers = identifiers;
 			this.GenericArguments = genericArguments;
 		}

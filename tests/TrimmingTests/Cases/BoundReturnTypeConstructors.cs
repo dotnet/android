@@ -12,7 +12,6 @@
 
 using System;
 using Android.App;
-using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
 [assembly: KeptMemberInAssembly ("Mono.Android", "Java.IO.File",
@@ -20,25 +19,6 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: RemovedMemberInAssembly ("Mono.Android", "Java.IO.File",
 	".ctor(Java.IO.File,System.String)", ".ctor(System.String,System.String)", ".ctor(Java.Net.URI)", ".ctor(System.String)")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			if (string.IsNullOrEmpty (CacheDir?.AbsolutePath)) {
-				throw new InvalidOperationException ("CacheDir has no path.");
-			}
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+if (string.IsNullOrEmpty (Application.Context.CacheDir?.AbsolutePath)) {
+	throw new InvalidOperationException ("CacheDir has no path.");
 }

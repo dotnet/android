@@ -153,7 +153,7 @@ namespace Xamarin.Android.Tasks
 								ResourceTypeName = items [1],
 								Type = RType.Array,
 								Identifier = itemName,
-								Ids = arrayValues.Select (x => string.IsNullOrEmpty (x) ? -1 : Convert.ToInt32 (x, 16)).ToArray (),
+								Ids = arrayValues.Select (x => x.IsNullOrEmpty () ? -1 : Convert.ToInt32 (x, 16)).ToArray (),
 							});
 							break;
 					}

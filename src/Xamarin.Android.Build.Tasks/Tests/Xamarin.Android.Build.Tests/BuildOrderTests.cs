@@ -21,6 +21,73 @@ namespace Xamarin.Android.Build.Tests
 	public class BuildOrderTests : BaseTest
 	{	
 		[TestMethod]
+		public void PreBuildEventCanGenerateAndroidManifest ()
+		{
+			var preBuildTargets = new Import (() => "PreBuildEvent.targets") {
+				TextContent = () => """
+<Project>
+  <Target Name="RecordBeforeBuild" BeforeTargets="BeforeBuild">
+    <WriteLinesToFile File="$(ProjectDir)before-build.marker" Lines="BeforeBuild ran" Overwrite="true" />
+  </Target>
+  <Target Name="RecordBeforePrepareForBuild" BeforeTargets="PrepareForBuild">
+    <WriteLinesToFile File="$(ProjectDir)prepare-for-build.marker" Lines="PrepareForBuild ran" Overwrite="true" />
+  </Target>
+  <Target Name="GenerateAndroidManifest">
+    <Error Condition="!Exists('$(ProjectDir)before-build.marker')" Text="BeforeBuild must run before PreBuildEvent." />
+    <Error Condition="!Exists('$(ProjectDir)prepare-for-build.marker')" Text="PrepareForBuild must run before PreBuildEvent." />
+    <Copy SourceFiles="$(ProjectDir)Properties\AndroidManifest.xml" DestinationFiles="$(ProjectDir)GeneratedAndroidManifest.xml" />
+  </Target>
+</Project>
+""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				Imports = { preBuildTargets },
+			};
+			proj.SetProperty ("AndroidManifest", "GeneratedAndroidManifest.xml");
+			proj.SetProperty ("PreBuildEvent", MsBuildTargetCommand ("GenerateAndroidManifest"));
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "Build should succeed when PreBuildEvent creates the configured manifest.");
+			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, "GeneratedAndroidManifest.xml")), "PreBuildEvent should create the configured manifest.");
+
+			File.WriteAllText (Path.Combine (Root, builder.ProjectDirectory, "GeneratedAndroidManifest.xml"), "<manifest");
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			Assert.IsTrue (builder.Build (proj), "PreBuildEvent should replace a stale manifest before validation, even when cleanup runs.");
+		}
+
+		[TestMethod]
+		public void PreBuildEventGeneratedSourceSurvivesIntermediateCleanup ()
+		{
+			var preBuildTargets = new Import (() => "PreBuildEvent.targets") {
+				TextContent = () => """
+<Project>
+  <Target Name="GeneratePreBuildSource">
+    <MakeDir Directories="$(IntermediateOutputPath)android" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)android\PreBuildGenerated.cs" Lines="public class PreBuildGenerated { }" Overwrite="true" />
+  </Target>
+  <Target Name="IncludePreBuildSource" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)android\PreBuildGenerated.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
+""",
+			};
+			var proj = new XamarinAndroidApplicationProject {
+				Imports = { preBuildTargets },
+			};
+			proj.SetProperty ("PreBuildEvent", MsBuildTargetCommand ("GeneratePreBuildSource"));
+
+			using var builder = CreateApkBuilder ();
+			Assert.IsTrue (builder.Build (proj), "First build should succeed.");
+
+			proj.SetProperty ("AndroidPackageFormat", "aab");
+			Assert.IsTrue (builder.Build (proj), "Build should succeed when an incremental property change triggers intermediate cleanup.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CleanIntermediateIfNeeded"), "The property change should trigger intermediate cleanup.");
+			Assert.IsTrue (File.Exists (builder.Output.GetIntermediaryPath (Path.Combine ("android", "PreBuildGenerated.cs"))), "PreBuildEvent should regenerate its source after cleanup.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void APFBDependsOn ([CombinatorialValues (false, true)] bool isAppProject)
 		{
@@ -152,5 +219,7 @@ namespace Xamarin.Android.Build.Tests
 			Assert.AreSequenceEqual (expected, instance.GetItems ("DeviceBootTrace").Select (item => item.EvaluatedInclude).ToArray (), "Only outer builds with Device should check it, once, before the ABI query.");
 		}
 
+		static string MsBuildTargetCommand (string target) =>
+			$"dotnet msbuild \"$(MSBuildProjectFullPath)\" -target:{target} -nologo -v:q";
 	}
 }

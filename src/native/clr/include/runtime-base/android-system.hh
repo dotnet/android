@@ -31,11 +31,11 @@ namespace xamarin::android {
 #if !defined (XA_HOST_NATIVEAOT)
 		// This optimizes things a little bit. The array is allocated at build time, so we pay no cost for its
 		// allocation and at run time it allows us to skip dynamic memory allocation.
-		inline static const char *single_app_lib_directory [1] { "" };
-		inline static std::span<const char*> app_lib_directories;
+		inline static constinit std::string_view single_app_lib_directory [1] { "" };
+		inline static std::span<std::string_view> app_lib_directories;
 
 		// TODO: override dirs not implemented
-		inline static const char *override_dirs [1] { "" };
+		inline static constinit std::string_view override_dirs [1] { "" };
 
 		static constexpr std::array<std::string_view, 7> android_abi_names {
 			std::string_view { "unknown" },     // CPU_KIND_UNKNOWN
@@ -74,6 +74,11 @@ namespace xamarin::android {
 
 		static auto get_primary_override_dir () noexcept -> const char*
 		{
+			return primary_override_dir.data ();
+		}
+
+		static auto get_primary_override_dir_view () noexcept -> std::string_view
+		{
 			return primary_override_dir;
 		}
 
@@ -90,19 +95,20 @@ namespace xamarin::android {
 			}
 			abort_unless (result >= 0, "Failed to format primary override directory path using the required capacity");
 
-			primary_override_dir = Util::duplicate_string (path);
+			size_t length = static_cast<size_t>(result);
+			primary_override_dir = { Util::duplicate_string ({ path, length }), length };
 			if (path != stack_buffer) {
 				std::free (path);
 			}
 		}
 
 #if !defined (XA_HOST_NATIVEAOT)
-		static auto get_native_libraries_dir () noexcept -> const char*
+		static auto get_native_libraries_dir () noexcept -> std::string_view
 		{
 			return native_libraries_dir;
 		}
 
-		static void create_update_dir (const char *override_dir) noexcept
+		static void create_update_dir (std::string_view const& override_dir) noexcept
 		{
 			if constexpr (Constants::is_release_build) {
 				/*
@@ -119,8 +125,8 @@ namespace xamarin::android {
 				}
 			}
 
-			log_debugf (LOG_DEFAULT, "Creating public update directory: `%s`", override_dir);
-			Util::create_public_directory (override_dir);
+			log_debugf (LOG_DEFAULT, "Creating public update directory: `%s`", override_dir.data ());
+			Util::create_public_directory (override_dir.data (), override_dir.length ());
 		}
 #endif
 
@@ -148,21 +154,18 @@ namespace xamarin::android {
 		static auto load_dso_from_any_directories (std::string_view const& name, int dl_flags, bool is_jni) noexcept -> void*;
 
 	private:
-		static auto format_full_dso_path (const char *base_dir, std::string_view const& dso_path, char *buffer, size_t buffer_size) noexcept -> ssize_t;
+		static auto format_full_dso_path (std::string_view const& base_dir, std::string_view const& dso_path, char *buffer, size_t buffer_size) noexcept -> ssize_t;
 
-		static auto get_full_dso_path (const char *base_dir, std::string_view const& dso_path, char *stack_buffer, size_t stack_buffer_size) noexcept -> char*
+		static auto get_full_dso_path (std::string_view const& base_dir, std::string_view const& dso_path, char *stack_buffer, size_t stack_buffer_size, size_t &path_length) noexcept -> char*
 		{
-			ssize_t result = format_full_dso_path (base_dir, dso_path, stack_buffer, stack_buffer_size);
-			if (result >= 0) {
-				return stack_buffer;
-			}
-
-			size_t required_capacity = static_cast<size_t>(-result);
-			char *heap_buffer = static_cast<char*> (std::malloc (required_capacity));
-			abort_unless (heap_buffer != nullptr, "Failed to allocate full DSO path");
-			result = format_full_dso_path (base_dir, dso_path, heap_buffer, required_capacity);
-			abort_unless (result >= 0, "Failed to format full DSO path using the required capacity");
-			return heap_buffer;
+			return Util::format_with_retry (
+				stack_buffer,
+				stack_buffer_size,
+				[base_dir, dso_path] (char *buffer, size_t buffer_size) noexcept {
+					return format_full_dso_path (base_dir, dso_path, buffer, buffer_size);
+				},
+				&path_length
+			);
 		}
 
 		template<class TContainer> // TODO: replace with a concept
@@ -178,8 +181,8 @@ namespace xamarin::android {
 		static void add_apk_libdir (std::string_view const& apk, size_t &index, std::string_view const& abi) noexcept;
         static void setup_apk_directories (unsigned short running_on_cpu, jstring_array_wrapper &runtimeApks, bool have_split_apks) noexcept;
 #if defined(DEBUG)
-		static void add_system_property (const char *name, const char *value) noexcept;
-		static void setup_environment (const char *name, const char *value) noexcept;
+		static void add_system_property (std::string_view const& name, std::string_view const& value) noexcept;
+		static void setup_environment (std::string_view const& name, std::string_view const& value) noexcept;
 		static void setup_environment_from_override_file (const char *path) noexcept;
 #endif
 
@@ -192,28 +195,14 @@ namespace xamarin::android {
 		{
 			abort_unless (buffer != nullptr, "Primary override directory buffer must not be null");
 
-			// `jstring_wrapper::get_cstr()` returns `nullptr` for a null `jstring`, and passing that
-			// to `%s` is undefined behaviour. An app without a files directory cannot work anyway.
-			const char *home_path = home.get_cstr ();
-			abort_unless (home_path != nullptr, "Application home directory must not be null");
+			std::string_view home_path = home.get_string_view ();
+			abort_unless (home_path.data () != nullptr, "Application home directory must not be null");
 
-			int length = snprintf (
+			return Util::format_concatenated (
 				buffer,
 				buffer_size,
-				"%s/%.*s/%.*s",
-				home_path,
-				static_cast<int>(Constants::OVERRIDE_DIRECTORY_NAME.length ()),
-				Constants::OVERRIDE_DIRECTORY_NAME.data (),
-				static_cast<int>(Constants::android_lib_abi.length ()),
-				Constants::android_lib_abi.data ()
+				{ home_path, "/", Constants::OVERRIDE_DIRECTORY_NAME, "/", Constants::android_lib_abi }
 			);
-			abort_unless (length >= 0, "Failed to format primary override directory path");
-			size_t required_capacity = Helpers::add_with_overflow_check<size_t> (static_cast<size_t>(length), 1uz);
-			abort_unless (required_capacity <= static_cast<size_t>(std::numeric_limits<ssize_t>::max ()), "Primary override directory path is too long");
-			if (buffer_size < required_capacity) {
-				return -static_cast<ssize_t>(required_capacity);
-			}
-			return static_cast<ssize_t>(length);
 		}
 
 	private:
@@ -221,12 +210,10 @@ namespace xamarin::android {
 		static inline bool running_in_emulator = false;
 		static inline bool embedded_dso_mode_enabled = false;
 		// These are set once, early during startup, and are read for as long as the process lives.
-		// They are plain pointers so that they are constant-initialized: a `std::string` here would
-		// make the compiler emit a guard variable and an `atexit` registration in every translation
-		// unit which includes this header.
-		static inline const char *primary_override_dir = "";
+		// String views keep their lengths without owning or dynamically initializing the storage.
+		static inline constinit std::string_view primary_override_dir { "" };
 #if !defined (XA_HOST_NATIVEAOT)
-		static inline const char *native_libraries_dir = "";
+		static inline constinit std::string_view native_libraries_dir { "" };
 
 #if defined (DEBUG)
 		static inline BundledProperty *bundled_properties = nullptr;

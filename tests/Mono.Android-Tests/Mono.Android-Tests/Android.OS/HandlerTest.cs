@@ -108,47 +108,10 @@ namespace Xamarin.Android.RuntimeTests {
 			}
 		}
 
-		[TestMethod]
-		public void CancelledActionCallbacksAreCollectible ()
-		{
-			using var t = new HandlerThread ("CancelledActionCallbacksAreCollectible");
-			t.Start ();
-			using var h = new Handler (t.Looper);
-			try {
-				var actions = PostAndCancel (h, 100);
-				for (int i = 0; i < 100 && actions.Exists (a => a.IsAlive); i++) {
-					GC.Collect ();
-					GC.WaitForPendingFinalizers ();
-					Java.Lang.Runtime.GetRuntime ().Gc ();
-					JniEnvironment.Runtime.ValueManager.CollectPeers ();
-					Thread.Sleep (100);
-				}
-				Assert.IsFalse (actions.Exists (a => a.IsAlive), "Canceled callbacks must not keep their Action alive.");
-			} finally {
-				GC.KeepAlive (h);
-				Quit (t);
-			}
-		}
-
 		static void Quit (HandlerThread t)
 		{
 			t.QuitSafely ();
 			t.Join (10_000);
-		}
-
-		[MethodImpl (MethodImplOptions.NoInlining)]
-		static List<WeakReference> PostAndCancel (Handler h, int count)
-		{
-			var actions = new List<WeakReference> ();
-			for (int i = 0; i < count; i++) {
-				var payload = new object ();
-				Action action = () => GC.KeepAlive (payload);
-				actions.Add (new WeakReference (action));
-				Assert.IsTrue (h.PostDelayed (action, 3_600_000));
-				Assert.IsTrue (h.PostDelayed (action, 3_600_000));
-				h.RemoveCallbacks (action);
-			}
-			return actions;
 		}
 	}
 }

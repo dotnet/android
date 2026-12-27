@@ -79,14 +79,19 @@ namespace Xamarin.Android.Tools {
 				Console.Error.WriteLine(m, a);
 			};
 			var globalClassPath = LoadClassPath (files, platform, docsPaths, autorename, dump, verbosity);
-			WriteOutput (globalClassPath, outputFile, dump);
+			ClassPath referenceClassPath = null;
 			if (referenceFiles.Count > 0) {
+				referenceClassPath = LoadClassPath (referenceFiles, platform, new List<string> (), autoRename: false, dump: false, verbosity: verbosity);
+				foreach (var marker in referenceClassPath.GetOptInMarkers ())
+					globalClassPath.OptInMarkers [marker.Key] = marker.Value;
+			}
+			WriteOutput (globalClassPath, outputFile, dump);
+			if (referenceClassPath != null) {
 				if (referenceOutputFile == null) {
 					Console.Error.WriteLine ("class-parse: --reference-output is required when using --reference.");
 					Environment.ExitCode = 1;
 					return;
 				}
-				var referenceClassPath = LoadClassPath (referenceFiles, platform, new List<string> (), autoRename: false, dump: false, verbosity: verbosity);
 				WriteOutput (referenceClassPath, referenceOutputFile, dump: false);
 			} else if (referenceOutputFile != null && File.Exists (referenceOutputFile)) {
 				File.Delete (referenceOutputFile);

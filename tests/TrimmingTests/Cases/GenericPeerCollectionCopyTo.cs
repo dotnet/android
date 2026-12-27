@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using Android.App;
 using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
@@ -20,71 +19,52 @@ using Microsoft.Android.TrimmingTests.Expectations;
 [assembly: KeptTypeInAssembly ("GenericPeerCollectionCopyTo", "GenericCollectionElement`1<System.String>", By = Tool.NativeAot)]
 [assembly: RemovedTypeInAssembly ("GenericPeerCollectionCopyTo", "GenericCollectionElement`1<System.Int64>", By = Tool.NativeAot)]
 [assembly: RemovedTypeInAssembly ("GenericPeerCollectionCopyTo", "GenericCollectionElement`1<System.Object>", By = Tool.NativeAot)]
-[assembly: RemovedTypeInAssembly ("GenericPeerCollectionCopyTo", "GenericCollectionElement`1<CaseInstrumentation>", By = Tool.NativeAot)]
+[assembly: RemovedTypeInAssembly ("GenericPeerCollectionCopyTo", "GenericCollectionElement`1<Program>", By = Tool.NativeAot)]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
+Check ("managed state");
+Check (42);
+
+static void Check<T> (T value)
 {
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			Check ("managed state");
-			Check (42);
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
+	using var source = new Java.Util.ArrayList ();
+	IntPtr elementHandle = IntPtr.Zero;
+	try {
+		using (var element = new GenericCollectionElement<T> { Value = value }) {
+			source.Add (element);
+			elementHandle = JNIEnv.NewGlobalRef (element.Handle);
 		}
-	}
 
-	static void Check<T> (T value)
-	{
-		using var source = new Java.Util.ArrayList ();
-		IntPtr elementHandle = IntPtr.Zero;
-		try {
-			using (var element = new GenericCollectionElement<T> { Value = value }) {
-				source.Add (element);
-				elementHandle = JNIEnv.NewGlobalRef (element.Handle);
-			}
-
-			var items = new GenericCollectionElement<T> [1];
-			using (var collection = new JavaCollection (source.Handle, JniHandleOwnership.DoNotTransfer)) {
-				collection.CopyTo (items, 0);
-			}
-			CheckElement ("JavaCollection.CopyTo", items, elementHandle);
-
-			items = new GenericCollectionElement<T> [1];
-			using (var list = new JavaList (source.Handle, JniHandleOwnership.DoNotTransfer)) {
-				list.CopyTo (items, 0);
-			}
-			CheckElement ("JavaList.CopyTo", items, elementHandle);
-		} finally {
-			JNIEnv.DeleteGlobalRef (elementHandle);
+		var items = new GenericCollectionElement<T> [1];
+		using (var collection = new JavaCollection (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+			collection.CopyTo (items, 0);
 		}
-	}
+		CheckElement ("JavaCollection.CopyTo", items, elementHandle);
 
-	static void CheckElement<T> (string operation, GenericCollectionElement<T> []? items, IntPtr elementHandle)
-	{
-		if (items is not { Length: 1 } || items [0] is not { } item) {
-			throw new InvalidOperationException ($"{operation} did not return a {typeof (GenericCollectionElement<T>)}.");
+		items = new GenericCollectionElement<T> [1];
+		using (var list = new JavaList (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+			list.CopyTo (items, 0);
 		}
-		using (item) {
-			if (item.GetType () != typeof (GenericCollectionElement<T>)) {
-				throw new InvalidOperationException ($"{operation}: expected {typeof (GenericCollectionElement<T>)}, got {item.GetType ()}.");
-			}
-			if (!JNIEnv.IsSameObject (elementHandle, item.Handle)) {
-				throw new InvalidOperationException ($"{operation} returned a peer for a different Java object.");
-			}
-			// The original peer was disposed, so this must be a new peer from the activation constructor, without its managed state.
-			if (!EqualityComparer<T>.Default.Equals (item.Value, default)) {
-				throw new InvalidOperationException ($"{operation}: expected a newly activated peer, but Value is '{item.Value}'.");
-			}
+		CheckElement ("JavaList.CopyTo", items, elementHandle);
+	} finally {
+		JNIEnv.DeleteGlobalRef (elementHandle);
+	}
+}
+
+static void CheckElement<T> (string operation, GenericCollectionElement<T> []? items, IntPtr elementHandle)
+{
+	if (items is not { Length: 1 } || items [0] is not { } item) {
+		throw new InvalidOperationException ($"{operation} did not return a {typeof (GenericCollectionElement<T>)}.");
+	}
+	using (item) {
+		if (item.GetType () != typeof (GenericCollectionElement<T>)) {
+			throw new InvalidOperationException ($"{operation}: expected {typeof (GenericCollectionElement<T>)}, got {item.GetType ()}.");
+		}
+		if (!JNIEnv.IsSameObject (elementHandle, item.Handle)) {
+			throw new InvalidOperationException ($"{operation} returned a peer for a different Java object.");
+		}
+		// The original peer was disposed, so this must be a new peer from the activation constructor, without its managed state.
+		if (!EqualityComparer<T>.Default.Equals (item.Value, default)) {
+			throw new InvalidOperationException ($"{operation}: expected a newly activated peer, but Value is '{item.Value}'.");
 		}
 	}
 }

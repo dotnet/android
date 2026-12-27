@@ -140,6 +140,49 @@ namespace Xamarin.Android.Build.Tests
 			Assert.IsTrue (TPL.Task.Run (() => task.Daemon.WaitForJobsToComplete (task.Jobs)).Wait (TimeSpan.FromSeconds (10)), "Disposing the pool did not stop the blocked job.");
 		}
 
+#nullable enable
+		[TestMethod]
+		[OSCondition (OperatingSystems.Linux | OperatingSystems.OSX)]
+		public void Aapt2UnexpectedEofFailsJobAndRestartsDaemon ()
+		{
+			var executable = CreateFakeAapt2 ();
+			var output = Path.GetTempFileName ();
+			try {
+				using var daemon = new Aapt2Daemon (executable, 1, 1, _ => {});
+				var failed = daemon.QueueCommand (["exit"], output, CancellationToken.None);
+				var next = daemon.QueueCommand (["success"], "", CancellationToken.None);
+
+				var completion = TPL.Task.Run (() => daemon.WaitForJobsToComplete ([failed, next]));
+				Assert.IsTrue (completion.Wait (TimeSpan.FromSeconds (10)), "An unexpected EOF left the job blocked.");
+				Assert.IsFalse (completion.Result [0].Succeeded, "An unexpected EOF must not accept a stale output.");
+				Assert.IsNotEmpty (completion.Result [0].Output, "The failed job should report the daemon failure.");
+				Assert.IsTrue (completion.Result [1].Succeeded, "The next job should run on a replacement daemon.");
+			} finally {
+				File.Delete (output);
+				File.Delete (executable);
+			}
+		}
+
+		static string CreateFakeAapt2 ()
+		{
+			if (OperatingSystem.IsWindows ())
+				throw new PlatformNotSupportedException ();
+			var executable = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			File.WriteAllText (executable, """
+				#!/bin/sh
+				while IFS= read -r command; do
+					case "$command" in
+						exit) exit 0 ;;
+						success) echo Done >&2 ;;
+						quit) exit 0 ;;
+					esac
+				done
+				""");
+			File.SetUnixFileMode (executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			return executable;
+		}
+#nullable restore
+
 		class BlockingAapt2 : Aapt2
 		{
 			public override string TaskPrefix => "A2T";

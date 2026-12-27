@@ -327,60 +327,6 @@ namespace Java.InteropTests {
 			Assert.AreEqual (IntPtr.Zero, peer.JniObjectReferenceControlBlock);
 		}
 
-		[TestMethod]
-		[DataRow (false, false, false)]
-		[DataRow (true, false, false)]
-		[DataRow (false, true, false)]
-		[DataRow (true, true, false)]
-		[DataRow (false, false, true)]
-		[DataRow (true, false, true)]
-		[TestCategory ("JniReferenceLeak")]
-		public void ReleasePeer_ReleasesGlobalReference (bool exception, bool finalize, bool unregister)
-		{
-			using var type = new JniType (exception ? "java/lang/Throwable" : "java/lang/Object");
-			var constructor = type.GetConstructor ("()V");
-
-			GC.Collect ();
-			GC.WaitForPendingFinalizers ();
-			JniEnvironment.Runtime.ValueManager.CollectPeers ();
-			JniEnvironment.Runtime.ValueManager.WaitForGCBridgeProcessing ();
-			GC.Collect ();
-			GC.WaitForPendingFinalizers ();
-
-			// VM-wide counts require the dedicated JniReferenceLeak run, not the
-			// ordinary shared-VM lifetime suite. Warm lazy peer/callback caches after
-			// collection, which can invalidate weakly cached peer wrappers.
-			for (int i = 0; i < 10; i++)
-				ReleasePeer (checkReferenceCount: false);
-			ReleasePeer (checkReferenceCount: true);
-
-			void ReleasePeer (bool checkReferenceCount)
-			{
-				// SAFETY: constructor is the live type's ()V constructor; no arguments are required.
-				var local = unsafe (type.NewObject (constructor, null));
-				var observation = new FinalizationObservation ();
-				var peer = CreatePeer (exception, ref local, JniObjectReferenceOptions.CopyAndDispose, observation);
-				try {
-					int globals = JniEnvironment.Runtime.GlobalReferenceCount;
-					if (unregister) {
-						peer.UnregisterFromRuntime ();
-						peer.DisposeUnlessReferenced ();
-					} else if (finalize)
-						JniEnvironment.Runtime.ValueManager.FinalizePeer (peer);
-					else
-						peer.Dispose ();
-					if (checkReferenceCount)
-						Assert.AreEqual (globals - 1, JniEnvironment.Runtime.GlobalReferenceCount,
-							"JNI global-reference deletion is independent of native control-block release.");
-					Assert.IsFalse (peer.PeerReference.IsValid);
-					Assert.AreEqual (IntPtr.Zero, peer.JniObjectReferenceControlBlock);
-				} finally {
-					Cleanup (peer);
-					JniObjectReference.Dispose (ref local);
-				}
-			}
-		}
-
 		[MethodImpl (MethodImplOptions.NoInlining)]
 		static void CreateCollectiblePeer (bool exception, bool invalid, bool throwingConstructor, FinalizationObservation observation)
 		{

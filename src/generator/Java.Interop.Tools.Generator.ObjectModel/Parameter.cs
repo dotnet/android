@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +39,7 @@ namespace MonoDroid.Generation {
 		// with the wrapper struct's full name so the C# parameter signature uses the
 		// struct, while JNI marshaling stays on the underlying primitive (the `type`).
 		public string KotlinInlineClassJniType { get; set; }
+		public bool KotlinInlineClassNullable { get; set; }
 
 		// A Kotlin value class projected as a struct, either unboxed (`Foo`) or boxed (`Foo?`).
 		public bool IsKotlinInlineClass => sym is KotlinInlineClassBoxedSymbol || !string.IsNullOrEmpty (KotlinInlineClassJniType);
@@ -51,6 +53,7 @@ namespace MonoDroid.Generation {
 			return new Parameter (name, type, managed_type, is_enumified, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
+				KotlinInlineClassNullable = KotlinInlineClassNullable,
 				KotlinFunctionType = KotlinFunctionType,
 			};
 		}
@@ -60,6 +63,7 @@ namespace MonoDroid.Generation {
 			return new Parameter (name, newType, null, false, rawtype, NotNull) {
 				JniTypeOverride = JniTypeOverride,
 				KotlinInlineClassJniType = KotlinInlineClassJniType,
+				KotlinInlineClassNullable = KotlinInlineClassNullable,
 			};
 		}
 
@@ -75,7 +79,7 @@ namespace MonoDroid.Generation {
 				return c;
 			var h = sym.GetObjectHandleProperty (opt, c);
 			if (sym.PreCall (opt, Name).Length == 0) {
-				return string.Format ("({0} == null) ? IntPtr.Zero : {1}", c, h);
+				return string.Format (CultureInfo.InvariantCulture, "({0} == null) ? IntPtr.Zero : {1}", c, h);
 			}
 			return c;
 		}
@@ -284,12 +288,12 @@ namespace MonoDroid.Generation {
 			if (string.IsNullOrEmpty (targetType))
 				return name;
 			if (targetType == "string")
-				return string.Format ("{0}?.ToString ()", name);
+				return string.Format (CultureInfo.InvariantCulture, "{0}?.ToString ()", name);
 			if (targetType.EndsWith ("[]", StringComparison.Ordinal)) {
-				return string.Format ("{0}.ToArray<{1}> ()", name, targetType.Replace ("[]",""));
+				return string.Format (CultureInfo.InvariantCulture, "{0}.ToArray<{1}> ()", name, targetType.Replace ("[]",""));
 			}
 			var rgm = opt.SymbolTable.Lookup (targetType) as IRequireGenericMarshal;
-			return string.Format ("global::Java.Interop.JavaObjectExtensions.JavaCast<{0}>({1}){2}",
+			return string.Format (CultureInfo.InvariantCulture, "global::Java.Interop.JavaObjectExtensions.JavaCast<{0}>({1}){2}",
 					opt.GetOutputName (rgm != null ? (rgm.GetGenericJavaObjectTypeOverride () ?? targetType) : targetType),
 					name,
 					opt.NullForgivingOperator); 
@@ -320,20 +324,37 @@ namespace MonoDroid.Generation {
 		// for JNI marshaling.
 		void ApplyKotlinInlineClassProjection (CodeGenerationOptions opt, GenericParameterDefinitionList type_params)
 		{
-			if (string.IsNullOrEmpty (KotlinInlineClassJniType)) {
-				// The JVM passes a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
-				if (sym is ClassGen { IsKotlinInlineClass: true } gen)
-					sym = new KotlinInlineClassBoxedSymbol (gen);
-				return;
+			if (!string.IsNullOrEmpty (KotlinInlineClassJniType)) {
+				var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (KotlinInlineClassJniType);
+				var wrapper = javaName == null ? null : opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
+				if (wrapper != null && wrapper.IsKotlinInlineClassOf (opt, sym)) {
+					if (sym.NativeType == "IntPtr") {
+						var backing = sym is ClassGen { IsKotlinInlineClass: true } boxed ? new KotlinInlineClassBoxedSymbol (boxed) : sym;
+						sym = new KotlinInlineClassReferenceSymbol (wrapper, backing, KotlinInlineClassNullable);
+						managed_type = null;
+					} else {
+						managed_type = wrapper.FullName;
+					}
+					NotNull = true;
+					return;
+				}
+				// Not a value class: keep the normal reference handling (GC.KeepAlive, null checks).
+				KotlinInlineClassJniType = null;
 			}
+			// The JVM passes a nullable value class (Kotlin `Foo?`) boxed; project it as the struct `Foo?`.
+			if (sym is ClassGen { IsKotlinInlineClass: true } gen)
+				sym = new KotlinInlineClassBoxedSymbol (gen);
+		}
+
+		internal bool HasValidKotlinInlineClassProjection (CodeGenerationOptions opt, GenericParameterDefinitionList type_params)
+		{
+			if (string.IsNullOrEmpty (KotlinInlineClassJniType))
+				return false;
+
+			var underlying = opt.SymbolTable.Lookup (type, type_params);
 			var javaName = TypeNameUtilities.JniSignatureToJavaTypeName (KotlinInlineClassJniType);
-			if (javaName == null)
-				return;
-			var wrapper = opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
-			if (wrapper == null || !wrapper.IsKotlinInlineClassOf (opt, sym))
-				return;
-			managed_type = wrapper.FullName;
-			NotNull = true;
+			var wrapper = javaName == null ? null : opt.SymbolTable.Lookup (javaName, type_params) as ClassGen;
+			return underlying != null && wrapper != null && wrapper.IsKotlinInlineClassOf (opt, underlying);
 		}
 
 		public bool ShouldGenerateKeepAlive ()

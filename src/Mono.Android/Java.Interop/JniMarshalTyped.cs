@@ -31,7 +31,7 @@ namespace Java.Interop {
 	/// character for the return value (<c>X</c> = void, <c>S</c> = scalar, <c>O</c> = object
 	/// reference).  Shapes which are not safely centralizable — strings, arrays and other
 	/// copy-back parameters, generic and by-ref parameters — are intentionally absent: the
-	/// generator falls back to <see cref="JniMarshal.SafeInvokeAction(IntPtr, IntPtr, delegate* managed&lt;IntPtr, IntPtr, void&gt;)" />
+	/// generator falls back to <see cref="JniMarshal.SafeInvokeAction" />
 	/// and friends for those.
 	/// </para>
 	/// <para>

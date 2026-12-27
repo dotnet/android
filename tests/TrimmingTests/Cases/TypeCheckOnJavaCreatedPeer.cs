@@ -12,34 +12,14 @@
 using System;
 using Android.App;
 using Android.Content;
-using Android.Runtime;
 using Microsoft.Android.TrimmingTests.Expectations;
 
 [assembly: KeptTypeInAssembly ("Mono.Android", "Android.Content.ClipboardManager")]
 [assembly: KeptMemberInAssembly ("Mono.Android", "Android.Content.ClipboardManager", ".ctor(System.IntPtr,Android.Runtime.JniHandleOwnership)")]
 
-[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]
-public class CaseInstrumentation : Instrumentation
-{
-	// Android creates instrumentations before the runtime starts, so their peer is activated later through this constructor.
-	public CaseInstrumentation (IntPtr handle, JniHandleOwnership transfer)
-		: base (handle, transfer)
-	{
-	}
-
-	public override void CallApplicationOnCreate (Application? app)
-	{
-		base.CallApplicationOnCreate (app);
-		try {
-			var context = app ?? throw new InvalidOperationException ("No application.");
-			var service = context.GetSystemService (Context.ClipboardService);
-			if (service is not Android.Content.ClipboardManager clipboard) {
-				throw new InvalidOperationException ($"The clipboard service was activated as {service?.GetType ()}.");
-			}
-			_ = clipboard.HasPrimaryClip;
-			Android.Util.Log.Info ("TrimmingTests", "TRIMMING_TEST_RESULT: PASS");
-		} catch (Exception e) {
-			Android.Util.Log.Error ("TrimmingTests", $"TRIMMING_TEST_RESULT: FAIL {e}");
-		}
-	}
+var context = Application.Context ?? throw new InvalidOperationException ("No application.");
+var service = context.GetSystemService (Context.ClipboardService);
+if (service is not Android.Content.ClipboardManager clipboard) {
+	throw new InvalidOperationException ($"The clipboard service was activated as {service?.GetType ()}.");
 }
+_ = clipboard.HasPrimaryClip;

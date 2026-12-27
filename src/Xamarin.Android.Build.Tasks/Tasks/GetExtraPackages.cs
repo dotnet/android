@@ -10,7 +10,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class GetExtraPackages : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class GetExtraPackages : MultithreadedAndroidTask
 	{
 		public override string TaskPrefix => "GEP";
 
@@ -26,7 +27,7 @@ namespace Xamarin.Android.Tasks
 		public override bool RunTask ()
 		{
 			var extraPackages = new List<string> ();
-			var libProjects = Path.Combine (IntermediateOutputPath, "__library_projects__");
+			var libProjects = TaskEnvironment.GetAbsolutePath (Path.Combine (IntermediateOutputPath, "__library_projects__"));
 			if (Directory.Exists (libProjects)) {
 				foreach (var assemblyDir in Directory.GetDirectories (libProjects)) {
 					foreach (var importBaseDir in new string [] { LibraryProjectImportsDirectoryName, "library_project_imports", }) {
@@ -54,8 +55,8 @@ namespace Xamarin.Android.Tasks
 			string manifest = "AndroidManifest.xml";
 			foreach (var file in new string [] {Path.Combine (path, "bin", manifest), Path.Combine (path, manifest)}) {
 				try {
-					if (File.Exists (file))
-						return XDocument.Load (file).Element (XName.Get ("manifest")).Attribute (XName.Get ("package")).Value;
+					if (File.Exists (TaskEnvironment.GetAbsolutePath (file)))
+						return XDocument.Load (TaskEnvironment.GetAbsolutePath (file)).Element (XName.Get ("manifest")).Attribute (XName.Get ("package")).Value;
 				} catch (Exception ex) {
 					throw new InvalidOperationException ("Failed to read 'package' attribute in 'manifest' element in AndroidManifest.xml from LibraryProject resource in {0}" + assemblyName, ex);
 				}

@@ -200,6 +200,14 @@ discards the incremental state, clears the staging and override trees, and
 retries once as a full deployment. A successful retry rewrites both remote
 markers and the local manifest.
 
+## Recovery after clearing app data
+
+Before skipping an up-to-date upload, the build checks whether the package is
+still installed and, for apps that use `run-as`, whether the override directory
+still contains files. If the files are gone, the build uploads them again.
+This check does not cover system apps that FastDeploy accesses as root or through
+`su`. For those apps, rebuild to force a new upload after clearing app data.
+
 ## Error codes
 
 Install failures are reported with `ADB####` codes; fast-deployment shell

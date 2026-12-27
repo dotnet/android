@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 
@@ -53,6 +54,18 @@ namespace MonoDroid.Generation {
 
 		internal ISymbol [] TypeParams => parms?.TypeParams;
 
+#nullable enable
+		ClassGen? InlineClass => java_name == "java.util.List" && parms?.TypeParams is { Length: 1 } types
+			&& types [0] is ClassGen { IsKotlinInlineClass: true } klass ? klass : null;
+
+		internal CollectionSymbol AsTypeArgument (CodeGenerationOptions opt)
+		{
+			var result = (CollectionSymbol) MemberwiseClone ();
+			result.parms = parms?.AsTypeArgument (opt);
+			return result;
+		}
+#nullable restore
+
 		public bool MayHaveManagedGenericArguments {
 			get { return true; }
 		}
@@ -71,14 +84,17 @@ namespace MonoDroid.Generation {
 
 		public string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
-			return String.Format ("{0}.FromJniHandle ({1}, {2})",
+			return String.Format (CultureInfo.InvariantCulture, "{0}.{1} ({2}, {3})",
 					GetManagedTypeName (opt),
+					InlineClass != null ? "FromJniListHandle" : "FromJniHandle",
 					opt.GetSafeIdentifier (varname),
 					owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
 		}
 
 		string GetManagedTypeName (CodeGenerationOptions opt)
 		{
+			if (InlineClass is ClassGen klass)
+				return opt.GetOutputName (klass.FullName);
 			return opt.GetOutputName (marshaler +
 					(parms != null && parms.IsConcrete
 						 ? parms.ToString ()
@@ -87,24 +103,23 @@ namespace MonoDroid.Generation {
 
 		public string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)
 		{
-			return string.Format ("{0}.ToLocalJniHandle ({1})",
+			return string.Format (CultureInfo.InvariantCulture, "{0}.{1} ({2})",
 					GetManagedTypeName (opt),
+					InlineClass != null ? "ToLocalJniListHandle" : "ToLocalJniHandle",
 					opt.GetSafeIdentifier (varname));
 		}
 
 		public bool Validate (CodeGenerationOptions opt, GenericParameterDefinitionList type_params, CodeGeneratorContext context)
 		{
-			return parms == null || parms.Validate (opt, type_params, context);
+			return parms == null || parms.Validate (opt, type_params, context, preserveInlineClasses: java_name == "java.util.List");
 		}
 
 		public string[] PreCallback (CodeGenerationOptions opt, string var_name, bool owned)
 		{
 			return new string[]{
-				string.Format ("var {0} = {1}.FromJniHandle ({2}, {3});",
+				string.Format (CultureInfo.InvariantCulture, "var {0} = {1};",
 						opt.GetSafeIdentifier (var_name),
-						GetManagedTypeName (opt),
-						opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),
-						owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer"),
+						FromNative (opt, TypeNameUtilities.GetNativeName (var_name), owned)),
 			};
 		}
 
@@ -117,10 +132,9 @@ namespace MonoDroid.Generation {
 		public string[] PreCall (CodeGenerationOptions opt, string var_name)
 		{
 			return new string[] {
-				string.Format ("IntPtr {0} = {1}.ToLocalJniHandle ({2});",
+				string.Format (CultureInfo.InvariantCulture, "IntPtr {0} = {1};",
 						opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name)),
-						GetManagedTypeName (opt),
-						opt.GetSafeIdentifier (var_name)),
+						ToNative (opt, var_name)),
 			};
 		}
 
@@ -132,14 +146,13 @@ namespace MonoDroid.Generation {
 		public string[] PostCall (CodeGenerationOptions opt, string var_name)
 		{
 			return new string[]{
-				string.Format ("JNIEnv.DeleteLocalRef ({0});",
+				string.Format (CultureInfo.InvariantCulture, "JNIEnv.DeleteLocalRef ({0});",
 						opt.GetSafeIdentifier (TypeNameUtilities.GetNativeName (var_name))),
 			};
 		}
 
 		public bool NeedsPrep { get { return true; } }
 
-		#region IRequireGenericMarshal implementation
 		public string GetGenericJavaObjectTypeOverride ()
 		{
 			return TypeNameUtilities.GetGenericJavaObjectTypeOverride (managed_name, parms != null ? parms.ToString () : null);
@@ -148,7 +161,6 @@ namespace MonoDroid.Generation {
 		{
 			return TypeNameUtilities.GetNativeName (var_name);
 		}
-		#endregion
 	}
 }
 

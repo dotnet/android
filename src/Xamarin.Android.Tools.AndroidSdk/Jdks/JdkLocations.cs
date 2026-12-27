@@ -34,8 +34,7 @@ namespace Xamarin.Android.Tools {
 		{
 			return paths
 				.Select (p => JdkInfo.TryGetJdkInfo (p, logger, locator, environmentVariables, workingDirectory))
-				.Where (jdk => jdk != null)
-				.Select (jdk => jdk!);
+				.OfType<JdkInfo> ();
 		}
 	}
 }

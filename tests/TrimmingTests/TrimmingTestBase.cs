@@ -55,32 +55,34 @@ public sealed class TrimmingConfigurationsAttribute : Attribute, ICombinatorialV
 public sealed record TrimmedApp (string CaseFile, TrimmingConfiguration Configuration, BuildLog Build, string IntermediateDirectory);
 
 /// <summary>
-/// Builds a single-file case app from <c>Cases/</c>, installs and launches it, and checks its result and its build warnings.
+/// Builds a single-file app from <c>Cases/</c>, installs and runs it, and checks its result and its build warnings.
 /// Tests check the trimming expectations the case declares with <see cref="AssertTrimmingExpectations"/>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Each case is a file-based app (<c>#:property</c> directives) purpose-built for one scenario, so nothing else can keep the
-/// types and members under test alive. A case must declare <c>#:property ApplicationId=...</c>, reference the expectations
-/// with <c>#:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj</c>, and log exactly one
-/// <c>TRIMMING_TEST_RESULT: PASS</c> or <c>TRIMMING_TEST_RESULT: FAIL ...</c> line on startup. A case starts from an
-/// <c>[Instrumentation (Name = "net.dot.trimmingtests.CaseInstrumentation")]</c> that runs its checks in
-/// <c>CallApplicationOnCreate ()</c>, on the main thread after the application's <c>OnCreate ()</c>, unless it needs an activity
-/// window (layouts, starting activities); then it has a <c>MainLauncher</c> activity instead. Never add trimmer descriptors,
+/// types and members under test alive. A case must declare <c>#:property ApplicationId=...</c>; the shared
+/// <c>Cases/Directory.Build.props</c> makes each case a console application. It must return successfully from its console
+/// entry point. Cases that declare expectations reference
+/// <c>#:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj</c>. Prefer top-level
+/// statements for the entry point. An exception or a nonzero exit code fails the test. Console checks that require the main
+/// thread must post to the main looper and await completion. Cases needing an activity window are normal apps instead: they set
+/// <c>#:property AndroidConsoleApplication=false</c>, have a <c>MainLauncher</c> activity, and log exactly one
+/// <c>TRIMMING_TEST_RESULT: PASS</c> or <c>TRIMMING_TEST_RESULT: FAIL ...</c> line. Never add trimmer descriptors,
 /// rooted assemblies, or <c>[DynamicDependency]</c> to a case unless that is the behavior under test. A case that needs more
 /// than one file lives in its own directory, <c>Cases/&lt;Case&gt;/&lt;Case&gt;.cs</c>, next to its Android resources, its
 /// <c>AndroidManifest.xml</c>, or a <c>Case.targets</c> with MSBuild items. Cases that reproduce a reported bug link to it.
 /// </para>
 /// <para>
 /// Two tests run at a time (<c>[assembly: Parallelize]</c>), also on the device: each test builds in its own directory, installs
-/// its own package (<c>ApplicationId</c> plus the configuration), and reads only its app's logcat output. Test classes can overlap,
+/// its own package (<c>ApplicationId</c> plus the configuration), and reads only its own app's output. Test classes can overlap,
 /// so the per-class device setup and cleanup of <see cref="DeviceTest"/> must not disturb apps that are running.
-/// Tests of activity cases must be <c>[DoNotParallelize]</c>: an activity started in another task before the app's process attaches
-/// covers the app's activity, and Android then never creates it. Instrumentations don't depend on which activity is on top.
+/// Tests of activity cases must be <c>[DoNotParallelize]</c>: an activity started in another task before the app's process
+/// attaches covers the app's activity, and Android then never creates it.
 /// </para>
 /// <para>
 /// <see cref="BuildAndRun"/> requires a build without warnings, unless the test lists the expected warning codes, and a launch
-/// that reports PASS. Tests then call <see cref="AssertTrimmingExpectations"/> to check <c>[Kept]</c>, <c>[Removed]</c> and the
+/// that succeeds. Tests then call <see cref="AssertTrimmingExpectations"/> to check <c>[Kept]</c>, <c>[Removed]</c> and the
 /// other expectation attributes against ILLink's output (CoreCLR) or the methods and types ILC compiled (NativeAOT mstat).
 /// </para>
 /// </remarks>
@@ -101,13 +103,12 @@ public abstract class TrimmingTestBase : DeviceTest
 		AssertPackageManagerResponsive ();
 	}
 
-	// DeviceTest checks (and may restart) the device and clears logcat before every test, which would discard the output of
-	// apps that tests running in parallel are waiting for.
+	// DeviceTest checks (and may restart) the device and clears logcat before every test, disturbing concurrent tests.
 	public override void SetupTest ()
 	{
 	}
 
-	/// <summary>Builds the case without unexpected warnings, then installs and launches it and requires it to report PASS.</summary>
+	/// <summary>Builds the case without unexpected warnings, then installs and runs it successfully.</summary>
 	/// <param name="casePath">The case file relative to the test project, e.g. <c>Cases/GenericPeerArrayElement.cs</c>.</param>
 	protected TrimmedApp BuildAndRun (string casePath, TrimmingConfiguration configuration, string []? expectedWarnings = null)
 	{
@@ -152,7 +153,11 @@ public abstract class TrimmingTestBase : DeviceTest
 		var install = RunAdbCommand ($"install -r \"{apk}\"", timeout: 120);
 		Assert.Contains ("Success", install, $"{caseFile} should install.");
 		try {
-			AssertLaunchReportsPass (caseFile, configuration, packageName, directory);
+			if (IsConsoleApplication (source)) {
+				AssertConsoleSucceeds (caseFile, configuration, packageName, directory);
+			} else {
+				AssertActivityReportsPass (caseFile, configuration, packageName, directory);
+			}
 		} finally {
 			RunAdbCommand ($"uninstall {packageName}");
 		}
@@ -211,20 +216,33 @@ public abstract class TrimmingTestBase : DeviceTest
 		Assert.IsEmpty (missing, $"Expected build warnings were not reported. See {binlog}");
 	}
 
-	// Streams logcat from before the launch, so none of the app's output is missed. Matches only this app's process ID and
-	// never clears logcat, so tests can share the device.
-	static void AssertLaunchReportsPass (string caseFile, TrimmingConfiguration configuration, string packageName, string directory)
+	static void AssertConsoleSucceeds (string caseFile, TrimmingConfiguration configuration, string packageName, string directory)
 	{
-		// "instrumentation:<package>/<class> (target=<package>)"
-		var instrumentation = RunAdbCommand ($"shell pm list instrumentation {packageName}")
-			.Split ('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-			.Where (line => line.StartsWith ("instrumentation:", StringComparison.Ordinal))
-			.Select (line => line ["instrumentation:".Length..].Split (' ') [0])
-			.SingleOrDefault ();
-		var activity = instrumentation is not null ? null : RunAdbCommand ($"shell cmd package resolve-activity --brief {packageName}")
+		var dotnet = Path.Combine (TestEnvironment.DotNetPreviewDirectory, OperatingSystem.IsWindows () ? "dotnet.exe" : "dotnet");
+		var runner = Path.Combine (TestEnvironment.AndroidMSBuildDirectory, "Microsoft.Android.Run.dll");
+		var adb = Path.Combine (AndroidSdkPath, "platform-tools", OperatingSystem.IsWindows () ? "adb.exe" : "adb");
+		var target = Environment.GetEnvironmentVariable ("ADB_TARGET");
+		var targetArgument = string.IsNullOrWhiteSpace (target) ? "" : $" --adb-target \"{target}\"";
+		var (exitCode, stdout, stderr) = RunProcessWithExitCode (dotnet,
+			$"exec \"{runner}\" --adb \"{adb}\"{targetArgument} --package \"{packageName}\" " +
+			"--instrument net.dot.android.ConsoleInstrumentation --console --no-wake-device",
+			timeoutInSeconds: ActivityStartTimeoutInSeconds);
+		var log = Path.Combine (directory, "run.log");
+		File.WriteAllText (log, $"Exit code: {exitCode}{Environment.NewLine}stdout:{Environment.NewLine}{stdout}{Environment.NewLine}stderr:{Environment.NewLine}{stderr}");
+		Assert.AreNotEqual (-1, exitCode, $"{caseFile} timed out on {configuration}. See {log}");
+		Assert.AreEqual (0, exitCode, $"{caseFile} failed on {configuration}. See {log}{Environment.NewLine}{stderr}");
+	}
+
+	// Cases/Directory.Build.props makes every case a console application unless the case opts out.
+	static bool IsConsoleApplication (string source) =>
+		!File.ReadLines (source).Any (line => Regex.IsMatch (line, @"^#:property\s+AndroidConsoleApplication\s*=\s*false\s*$", RegexOptions.IgnoreCase));
+
+	static void AssertActivityReportsPass (string caseFile, TrimmingConfiguration configuration, string packageName, string directory)
+	{
+		var activity = RunAdbCommand ($"shell cmd package resolve-activity --brief {packageName}")
 			.Split ('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
 			.LastOrDefault ();
-		Assert.IsTrue (instrumentation is not null || activity is not null, $"{packageName} should have an instrumentation or a launcher activity.");
+		Assert.IsNotNull (activity, $"{packageName} should have a launcher activity.");
 
 		var logcat = Path.Combine (directory, "logcat.log");
 		string? pid = null;
@@ -241,15 +259,9 @@ public abstract class TrimmingTestBase : DeviceTest
 			result = line;
 			return true;
 		}, logcat, timeout: ActivityStartTimeoutInSeconds, onMonitoringStarted: () => {
-			if (instrumentation is not null) {
-				// Without -w, `am instrument` returns once the instrumentation is started and prints nothing unless that fails.
-				var started = RunAdbCommand ($"shell am instrument {instrumentation}", timeout: ActivityStartTimeoutInSeconds);
-				Assert.AreEqual ("", started.Trim (), $"{caseFile} should start {instrumentation} on {configuration}.");
-			} else {
-				var started = RunAdbCommand ($"shell am start -W -n {activity}", timeout: ActivityStartTimeoutInSeconds);
-				Assert.Contains ("Complete", started, $"{caseFile} should start on {configuration}.");
-			}
-			// `am start -W` and `am instrument` can return before the app's process exists, so give it a moment to appear.
+			var started = RunAdbCommand ($"shell am start -W -n {activity}", timeout: ActivityStartTimeoutInSeconds);
+			Assert.Contains ("Complete", started, $"{caseFile} should start on {configuration}.");
+			// `am start -W` can return before the app's process exists, so give it a moment to appear.
 			var deadline = DateTime.UtcNow.AddSeconds (10);
 			while ((pid = RunAdbCommand ($"shell pidof {packageName}").Split (' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault ()) is null &&
 					DateTime.UtcNow < deadline) {

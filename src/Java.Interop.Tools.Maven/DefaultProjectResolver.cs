@@ -15,7 +15,7 @@ public class DefaultProjectResolver : IProjectResolver
 
 	public virtual Project Resolve (Artifact artifact)
 	{
-		if (poms.TryGetValue (artifact.VersionedArtifactString, out var project))
+		if (poms.TryGetValue ($"{artifact.ArtifactString}:{artifact.Version}", out var project))
 			return project;
 
 		throw new InvalidOperationException ($"No POM registered for {artifact}");

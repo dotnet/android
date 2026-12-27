@@ -13,7 +13,6 @@ using Xamarin.ProjectTools;
 namespace Xamarin.Android.Build.Tests
 {
 	[TestClass]
-	[DoNotParallelize]
 	[NoClassCleanup]
 	public class CollectNonEmptyDirectoriesTests : BaseTest
 	{

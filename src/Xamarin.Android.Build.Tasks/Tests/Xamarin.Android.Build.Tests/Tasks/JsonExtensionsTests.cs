@@ -4,7 +4,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Xamarin.Android.Build.Tests.Tasks {
 
 	[TestClass]
-	[DoNotParallelize]
 	public class JsonExtensionsTests {
 
 		[TestMethod]

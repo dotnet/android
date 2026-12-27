@@ -69,6 +69,88 @@ namespace Com.Mypackage
 		public MyDp? Maybe (MyDp? dp) => dp;
 	}
 
+#nullable enable
+	[Register ("com/mypackage/MyName", DoNotGenerateAcw = true)]
+	public readonly struct MyName {
+		public readonly string? Value;
+	}
+
+	[Register ("com/mypackage/NameUser")]
+	public class NameUser : Java.Lang.Object {
+		[Register ("echo-abc", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+		public MyName Echo (MyName value) => value;
+
+		[Register ("maybe-abc", "(Ljava/lang/String;)Ljava/lang/String;", "")]
+		public MyName? Maybe (MyName? value) => value;
+	}
+
+	[Register ("com/mypackage/MyStream", DoNotGenerateAcw = true)]
+	public readonly struct MyStream {
+		public readonly System.IO.Stream? Value;
+		const string __KotlinInlineClassUnderlyingJniType = "Ljava/io/InputStream;";
+	}
+
+	[Register ("com/mypackage/StreamUser")]
+	public class StreamUser : Java.Lang.Object {
+		[Register ("echo-abc", "(Ljava/io/InputStream;)Ljava/io/InputStream;", "")]
+		public MyStream Echo (MyStream value) => value;
+	}
+
+	// Kotlin `fun interface`s from another binding assembly. A value class parameter mangles the JVM name.
+	[Register ("com/mypackage/DpAction", "", "")]
+	public interface IDpAction {
+		[Register ("accept-abc12345", "(F)V", "")]
+		void Accept (MyDp dp);
+	}
+
+	[Register ("com/mypackage/IntAction", "", "")]
+	public interface IIntAction {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	[Register ("com/mypackage/EnumerableActionWithoutDefaults", "", "")]
+	public interface IExecutableActionWithoutDefaults : IEnumerable<int> {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	[Register ("com/mypackage/EnumerableActionWithDefaults", "", "")]
+	public partial interface IExecutableActionWithDefaults {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	public partial interface IExecutableActionWithDefaults : IEnumerable<int> {
+		IEnumerator<int> IEnumerable<int>.GetEnumerator () =>
+			((IEnumerable<int>) System.Array.Empty<int> ()).GetEnumerator ();
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator () =>
+			((IEnumerable<int>) this).GetEnumerator ();
+	}
+
+	[Register ("com/mypackage/EnumerableActionWithPartialDefaults", "", "")]
+	public partial interface IExecutableActionWithPartialDefaults : IEnumerable<int>, IEnumerable<string> {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	public partial interface IExecutableActionWithPartialDefaults {
+		IEnumerator<int> IEnumerable<int>.GetEnumerator () =>
+			((IEnumerable<int>) System.Array.Empty<int> ()).GetEnumerator ();
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator () =>
+			((IEnumerable<int>) this).GetEnumerator ();
+	}
+
+	[Register ("com/mypackage/ActionUser")]
+	public class ActionUser : Java.Lang.Object {
+		[Register ("runDp", "(Lcom/mypackage/DpAction;)V", "")]
+		public void RunDp (IDpAction action) { }
+
+		[Register ("runInt", "(Lcom/mypackage/IntAction;)V", "")]
+		public void RunInt (IIntAction action) { }
+	}
+#nullable disable
+
 }
 
 namespace GenericTestClasses
@@ -181,6 +263,60 @@ namespace generatortests
 			Assert.AreEqual ("Com.Mypackage.MyDp?", maybe.Parameters [0].Type);
 			Assert.AreEqual ("Lcom/mypackage/MyDp;", maybe.Parameters [0].JniType);
 			Assert.AreEqual ("Com.Mypackage.MyDp?", maybe.RetVal.FullName);
+
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyName"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.NameUser"), options));
+			var names = (ClassGen) options.SymbolTable.Lookup ("com.mypackage.NameUser");
+			Assert.IsTrue (names.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()));
+			var echo = names.Methods.Single (m => m.Name == "Echo");
+			Assert.AreEqual ("Com.Mypackage.MyName", echo.Parameters [0].Type);
+			Assert.AreEqual ("Com.Mypackage.MyName", echo.RetVal.FullName);
+			var nullable = names.Methods.Single (m => m.Name == "Maybe");
+			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.Parameters [0].Type);
+			Assert.AreEqual ("Com.Mypackage.MyName?", nullable.RetVal.FullName);
+
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyStream"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.StreamUser"), options));
+			var streams = (ClassGen) options.SymbolTable.Lookup ("com.mypackage.StreamUser");
+			Assert.IsTrue (streams.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()));
+			var streamEcho = streams.Methods.Single (m => m.Name == "Echo");
+			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.Parameters [0].Type);
+			Assert.AreEqual ("Ljava/io/InputStream;", streamEcho.Parameters [0].JniType);
+			Assert.AreEqual ("Com.Mypackage.MyStream", streamEcho.RetVal.FullName);
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedFunctionalInterfaceWithMangledNameGetsNoAdapter ()
+		{
+			options.SymbolTable.AddType (CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.MyDp"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IDpAction"), options));
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IIntAction"), options));
+			var @class = CecilApiImporter.CreateClass (module.GetType ("Com.Mypackage.ActionUser"), options);
+			Assert.IsTrue (@class.Validate (options, new GenericParameterDefinitionList (), new CodeGeneratorContext ()), "@class.Validate failed!");
+
+			// `accept-abc12345` is not a Java identifier, so the adapter's Java peer could not declare it.
+			var dp = @class.Methods.Single (m => m.Name == "RunDp").Parameters [0];
+			Assert.IsTrue (dp.NotNull);
+			Assert.IsNull (generator.SourceWriters.FunctionalInterfaceAdapter.Create (dp, options));
+
+			var ok = @class.Methods.Single (m => m.Name == "RunInt").Parameters [0];
+			Assert.IsNotNull (generator.SourceWriters.FunctionalInterfaceAdapter.Create (ok, options));
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedEnumerableInterfaceNeedsDefaultEnumeratorMethodsForAdapter ()
+		{
+			var withoutDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithoutDefaults"), options);
+			Assert.IsFalse (withoutDefaults.IsFunctionalInterface,
+				"An interface that inherits abstract IEnumerable<T> methods cannot use the generated delegate adapter.");
+
+			var withDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithDefaults"), options);
+			Assert.IsTrue (withDefaults.IsFunctionalInterface,
+				"An interface that provides both default enumerator methods can use the generated delegate adapter.");
+
+			var withPartialDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithPartialDefaults"), options);
+			Assert.IsFalse (withPartialDefaults.IsFunctionalInterface,
+				"Defaults for one closed IEnumerable<T> cannot implement another closed IEnumerable<T>.");
 		}
 
 		[TestMethodAttribute]

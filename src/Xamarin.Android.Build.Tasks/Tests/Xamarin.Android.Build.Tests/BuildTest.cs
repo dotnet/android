@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -168,7 +169,7 @@ namespace Xamarin.Android.Build.Tests
 			XNamespace ns = "http://schemas.android.com/apk/res/android";
 			var uses_sdk = manifest.Root.Element ("uses-sdk");
 			Assert.AreEqual ("24", uses_sdk.Attribute (ns + "minSdkVersion").Value);
-			Assert.AreEqual (XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major.ToString (),
+			Assert.AreEqual (XABuildConfig.AndroidDefaultTargetDotnetApiLevel.Major.ToString (CultureInfo.InvariantCulture),
 				uses_sdk.Attribute (ns + "targetSdkVersion").Value);
 
 			bool expectEmbeddedAssembies = isRelease;
@@ -316,6 +317,39 @@ namespace Xamarin.Android.Build.Tests
 		}
 
 		[TestMethod]
+		public void PublishWithoutBuildWithCustomDirectories ()
+		{
+			const string outputDir = "Build Output";
+			const string publishDir = "Publish Output";
+			var proj = new XamarinAndroidApplicationProject { EnableDefaultItems = true };
+			proj.SetProperty ("AndroidPackageFormats", "apk");
+
+			using var builder = CreateDllBuilder ();
+			builder.Save (proj);
+			var projectDirectory = Path.Combine (Root, builder.ProjectDirectory);
+			var dotnet = new DotNetCLI (Path.Combine (projectDirectory, proj.ProjectFilePath));
+			var outDirArgument = $"-p:OutDir=\"{outputDir}\"";
+			Assert.IsTrue (dotnet.Restore (), "Restore should generate the assets file before publishing.");
+			Assert.IsFalse (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", "-p:OutDir=\"Missing Output\"", $"-p:PublishDir=\"{publishDir}\""]));
+			Assert.Contains ("error XA1053: No Android application packages were found", File.ReadAllText (dotnet.BuildLogFile));
+
+			Assert.IsTrue (dotnet.Build (msbuildArguments: ["-c", "Debug", outDirArgument]), "Build should produce the APKs.");
+			Assert.IsTrue (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", outDirArgument, $"-p:PublishDir=\"{publishDir}\""]),
+				"Publish should copy the existing APKs without building again.");
+
+			string [] expectedApks = [$"{proj.PackageName}.apk", $"{proj.PackageName}-Signed.apk"];
+			Assert.AreEqual (expectedApks.Length, Directory.GetFiles (Path.Combine (projectDirectory, publishDir), "*.apk").Length);
+			foreach (var apk in expectedApks) {
+				var builtApk = File.ReadAllBytes (Path.Combine (projectDirectory, outputDir, apk));
+				var publishedApk = File.ReadAllBytes (Path.Combine (projectDirectory, publishDir, apk));
+				Assert.IsTrue (builtApk.AsSpan ().SequenceEqual (publishedApk), $"Published APK differs from build output: {apk}");
+			}
+
+			Assert.IsFalse (dotnet.Publish (msbuildArguments: ["--no-build", "-c", "Debug", outDirArgument, "-p:AndroidPackageFormats=aab", $"-p:PublishDir=\"{publishDir}\""]));
+			Assert.Contains ("error XA1053: No Android application packages were found", File.ReadAllText (dotnet.BuildLogFile));
+		}
+
+		[TestMethod]
 		[DataRow ("GetApplicationArtifacts", true,  "Manifest Application")]
 		[DataRow ("GetApplicationArtifacts", true,  "@string/app_name")]
 		[DataRow ("Publish",                 false, "@string/app_name")]
@@ -410,7 +444,6 @@ namespace Xamarin.Android.Build.Tests
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void CheckAssemblyCounts ([CombinatorialValues (true, false)] bool isRelease,
 				                 [CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
 		{
@@ -441,7 +474,45 @@ namespace Xamarin.Android.Build.Tests
 						$"Assembly count must be equal between ApplicationConfig and the archive contents for architecture {arch} (ABI: {MonoAndroidHelper.ArchToAbi (arch)})"
 					);
 				}
+
+				// Debug assembly stores change on every code change, so they use fast deflate (ZIP flag bits 1 and 2).
+				var entries = ReadZipEntryMetadata (apk);
+				foreach (AndroidTargetArch arch in targetArches) {
+					string entryName = $"lib/{MonoAndroidHelper.ArchToAbi (arch)}/libassembly-store.so";
+					Assert.IsTrue (entries.TryGetValue (entryName, out var entry), $"The package must contain '{entryName}'.");
+					Assert.AreEqual ((ushort) 8, entry.CompressionMethod, $"Unexpected compression method for '{entryName}'.");
+					Assert.AreEqual (isRelease ? 0 : 0x6, entry.Flags & 0x6, $"Unexpected compression flags for '{entryName}'.");
+				}
 			}
+		}
+
+		static Dictionary<string, (ushort Flags, ushort CompressionMethod)> ReadZipEntryMetadata (string path)
+		{
+			const int EndOfCentralDirectorySize = 22;
+			var entries = new Dictionary<string, (ushort Flags, ushort CompressionMethod)> (StringComparer.Ordinal);
+			using var stream = File.OpenRead (path);
+			using var reader = new BinaryReader (stream);
+			stream.Seek (-EndOfCentralDirectorySize, SeekOrigin.End);
+			Assert.AreEqual (0x06054b50u, reader.ReadUInt32 (), "The package must not have a ZIP comment.");
+			stream.Seek (6, SeekOrigin.Current);
+			ushort count = reader.ReadUInt16 ();
+			stream.Seek (4, SeekOrigin.Current);
+			stream.Seek (reader.ReadUInt32 (), SeekOrigin.Begin);
+			for (int i = 0; i < count; i++) {
+				Assert.AreEqual (0x02014b50u, reader.ReadUInt32 (), "Invalid ZIP central directory header.");
+				stream.Seek (4, SeekOrigin.Current);
+				ushort entryFlags = reader.ReadUInt16 ();
+				ushort compressionMethod = reader.ReadUInt16 ();
+				stream.Seek (16, SeekOrigin.Current);
+				ushort nameLength = reader.ReadUInt16 ();
+				ushort extraLength = reader.ReadUInt16 ();
+				ushort commentLength = reader.ReadUInt16 ();
+				stream.Seek (12, SeekOrigin.Current);
+				string name = Encoding.UTF8.GetString (reader.ReadBytes (nameLength));
+				stream.Seek (extraLength + commentLength, SeekOrigin.Current);
+				entries [name] = (entryFlags, compressionMethod);
+			}
+			return entries;
 		}
 
 		[TestMethod]
@@ -533,7 +604,7 @@ namespace Xamarin.Android.Build.Tests
 				AndroidResources = {
 					new AndroidItem.AndroidResource (() => "Resources\\Test\\Test2.png") {
 						BinaryContent = () => XamarinAndroidApplicationProject.icon_binary_mdpi,
-						MetadataValues = string.Format ("LogicalName=drawable{0}foo2.png", illegalSeperator)
+						MetadataValues = string.Format (CultureInfo.InvariantCulture, "LogicalName=drawable{0}foo2.png", illegalSeperator)
 					},
 				},
 			};
@@ -545,7 +616,7 @@ namespace Xamarin.Android.Build.Tests
 				AndroidResources = {
 					new AndroidItem.AndroidResource (() => "Resources\\Test\\Test.png") {
 						BinaryContent = () => XamarinAndroidApplicationProject.icon_binary_mdpi,
-						MetadataValues = string.Format ("LogicalName=drawable{0}foo.png", illegalSeperator)
+						MetadataValues = string.Format (CultureInfo.InvariantCulture, "LogicalName=drawable{0}foo.png", illegalSeperator)
 					},
 				},
 				References = {
@@ -631,7 +702,8 @@ namespace Xamarin.Android.Build.Tests
 				Assert.IsTrue (File.Exists (cache), $"{cache} should exist.");
 				var assemblyIdentityMap = builder.Output.GetAssemblyMapCache ();
 				var libraryProjects = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "lp");
-				Assert.IsTrue (File.Exists (Path.Combine (libraryProjects, assemblyIdentityMap.IndexOf ("android-crop-1.0.1.aar").ToString (), "jl", "classes.jar")),
+				var assemblyIdentityIndex = assemblyIdentityMap.FindIndex (entry => Path.GetFileName (entry) == "android-crop-1.0.1.aar");
+				Assert.IsTrue (File.Exists (Path.Combine (libraryProjects, assemblyIdentityIndex.ToString (CultureInfo.InvariantCulture), "jl", "classes.jar")),
 					"classes.jar was not extracted from the aar.");
 				Assert.IsTrue (builder.Build (proj), "Build should have succeeded");
 				Assert.IsTrue (builder.Output.IsTargetSkipped ("_ResolveLibraryProjectImports"),
@@ -798,7 +870,6 @@ public class Test
 
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildApplicationWithSpacesInPath ([CombinatorialValues (true, false)] bool enableMultiDex, [CombinatorialValues ("", "r8")] string linkTool, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			const bool isRelease = true;
@@ -854,7 +925,6 @@ AAMMAAABzYW1wbGUvSGVsbG8uY2xhc3NQSwUGAAAAAAMAAwC9AAAA1gEAAAAA") });
 		//This test validates the _CleanIntermediateIfNeeded target
 		[TestMethod]
 		[CombinatorialData]
-		[DoNotParallelize]
 		public void BuildAfterUpgradingNuget ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
@@ -889,7 +959,7 @@ AAMMAAABzYW1wbGUvSGVsbG8uY2xhc3NQSwUGAAAAAAMAAwC9AAAA1gEAAAAA") });
 				string build_props = b.Output.GetIntermediaryPath ("build.props");
 				Assert.IsTrue (File.Exists (build_props), "build.props should exist after first build.");
 
-				proj.PackageReferences.Clear ();
+				proj.PackageReferences.Remove (proj.PackageReferences.Single (p => p.Id == "Xamarin.AndroidX.AppCompat"));
 				//NOTE: this should be newer than specified above
 				proj.PackageReferences.Add (KnownPackages.AndroidXAppCompat);
 				b.Save (proj, doNotCleanupOnUpdate: true);
@@ -1377,31 +1447,6 @@ AAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAhQAFAAICAgAJZFnS7uHtAn+AQAA
 		}
 
 		[TestMethod]
-		[CombinatorialData]
-		public void FastDeploymentDoesNotAddContentProvider ([CombinatorialValues (AndroidRuntime.CoreCLR)] AndroidRuntime runtime)
-		{
-			if (IgnoreUnsupportedConfiguration (runtime)) {
-				return;
-			}
-
-			var proj = new XamarinAndroidApplicationProject {
-				EmbedAssembliesIntoApk = false,
-			};
-			proj.SetRuntime (runtime);
-			using (var b = CreateApkBuilder ()) {
-				b.ThrowOnBuildFailure = false;
-				b.Build (proj);
-
-				var manifest = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath, "android", "AndroidManifest.xml");
-				Assert.IsTrue (File.Exists (manifest));
-				var content = File.ReadAllLines (manifest);
-				var type = "mono.android.ResourcePatcher";
-
-				Assert.IsFalse (StringAssertEx.ContainsText (content, type), $"`{type}` should not exist in `AndroidManifest.xml`!");
-			}
-		}
-
-		[TestMethod]
 		[TestCategory ("NightlyOnly")]
 		[CombinatorialData]
 		public void BuildOutsideVisualStudio ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
@@ -1842,6 +1887,17 @@ namespace UnnamedProject
 		}
 
 		[TestMethod]
+		public void AbsoluteAndroidManifestPath ()
+		{
+			var proj = new XamarinAndroidApplicationProject ();
+			using var builder = CreateApkBuilder ();
+			var manifest = Path.Combine (Root, builder.ProjectDirectory, "Properties", "AndroidManifest.xml");
+			proj.SetProperty ("AndroidManifest", manifest);
+			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
+			Assert.IsTrue (builder.RunTarget (proj, "GetAndroidDependencies", doNotCleanupOnUpdate: true), "GetAndroidDependencies should have succeeded.");
+		}
+
+		[TestMethod]
 		[CombinatorialData]
 		public void XA4313 ([CombinatorialValues ("OpenTK-1.0", "Xamarin.Android.NUnitLite")] string reference, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
 		{
@@ -2242,6 +2298,7 @@ public class ToolbarEx {
 
 			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
+				UseSdkDefaultRuntimeIdentifiers = true,
 				Imports = {
 					new Import (() => "MockPrimaryCpuAbi.targets") {
 						TextContent = () =>

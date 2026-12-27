@@ -49,7 +49,6 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			return t.BaseGen == null ? t.Fields : t.Fields.Concat (t.BaseGen.GetFields ());
 		}
 
-		#region conversion between general interfaces
 
 		public static GenBase Value (this ManagedTypeFinder.IType t)
 		{
@@ -85,6 +84,5 @@ namespace Xamarin.AndroidTools.AnnotationSupport
 			return t == null ? null : new ManagedTypeFinderGeneratorTypeSystem.TMethodBase () { Value = t };
 		}
 
-		#endregion
 	}
 }

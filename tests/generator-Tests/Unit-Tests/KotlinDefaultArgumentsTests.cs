@@ -14,7 +14,7 @@ namespace generatortests
 		{
 			// The helper runs class-parse output through the JavaTypeSystem adjuster, like CodeGenerator,
 			// which removes the synthetic $default helpers and must keep the kotlin-default-* attributes.
-			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DefaultArguments.class", "DefaultArgumentsKt.class", "DefaultArgumentsInterface.class", "DefaultArgumentsChild.class");
+			var apiXml = KotlinInlineClassEndToEndTests.BuildApiXmlFromKotlinFixture ("DefaultArgumentsBase.class", "DefaultArguments.class", "DefaultArgumentsKt.class", "DefaultArgumentsInterface.class", "DefaultArgumentsChild.class");
 
 			Assert.Contains ("kotlin-default-jni-signature=\"(Lxat/bytecode/tests/DefaultArguments;Ljava/lang/String;IZILjava/lang/Object;)Ljava/lang/String;\"", apiXml);
 			Assert.Contains ("kotlin-default-jni-signature=\"(Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V\"", apiXml);

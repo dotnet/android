@@ -120,17 +120,20 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
-		public void DeleteLocalRefWithDoNotRegister ()
+		public void StringElementsConvertNonStringsThroughToString ()
 		{
-			int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
+			using (var source = new JavaList ())
+			using (var builder = new Java.Lang.StringBuilder ("builder")) {
+				source.Add ("string");
+				source.Add (builder);
+				using (var list = new JavaList<string> (source.Handle, JniHandleOwnership.DoNotTransfer)) {
+					int initialLocalReferenceCount = Java.Interop.Runtime.LocalReferenceCount;
 
-			using (var value = new Java.Lang.String (
-					JNIEnv.NewString ("value"),
-					JniHandleOwnership.TransferLocalRef | JniHandleOwnership.DoNotRegister)) {
-				Assert.AreEqual ("value", value.ToString ());
+					Assert.AreEqual ("string", list [0]);
+					Assert.AreEqual ("builder", list [1]);
+					Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
+				}
 			}
-
-			Assert.AreEqual (initialLocalReferenceCount, Java.Interop.Runtime.LocalReferenceCount);
 		}
 
 		[TestMethod]
@@ -173,7 +176,7 @@ namespace Java.InteropTests
 				source.Add (null);
 				source.Add (3);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IList<int?>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IList<int?>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					Assert.AreEqual (typeof (JavaList<int?>), converted.GetType ());
 
@@ -185,6 +188,53 @@ namespace Java.InteropTests
 				} finally {
 					(converted as IDisposable)?.Dispose ();
 				}
+			}
+		}
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Boolean () => AssertJavaBox (true, "java/lang/Boolean");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Byte () => AssertJavaBox ((byte) 0xFF, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_SByte () => AssertJavaBox ((sbyte) -2, "java/lang/Byte");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Char () => AssertJavaBox ('c', "java/lang/Character");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int16 () => AssertJavaBox ((short) -3, "java/lang/Short");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int32 () => AssertJavaBox (int.MinValue, "java/lang/Integer");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Int64 () => AssertJavaBox (long.MaxValue, "java/lang/Long");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Single () => AssertJavaBox (1.5f, "java/lang/Float");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_Double () => AssertJavaBox (2.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullableDouble () => AssertJavaBox<double?> (3.5, "java/lang/Double");
+
+		[TestMethod]
+		public void TypedPrimitiveBecomesJavaBox_NullInt32 () => AssertJavaBox<int?> (null, null);
+
+		static void AssertJavaBox<
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				T
+		> (T value, string javaClass)
+		{
+			using (var list = new JavaList<T> ())
+			using (var boxes = new JavaList<Java.Lang.Object> (list.Handle, JniHandleOwnership.DoNotTransfer)) {
+				list.Add (value);
+				Assert.AreEqual (value, list [0], typeof (T).Name);
+				using (var box = boxes [0])
+					Assert.AreEqual (javaClass, box == null ? null : JNIEnv.GetClassNameFromInstance (box.Handle), typeof (T).Name);
 			}
 		}
 
@@ -208,6 +258,24 @@ namespace Java.InteropTests
 			try {
 				Assert.ThrowsExactly<InvalidCastException> (() =>
 					JniEnvironment.Runtime.ValueManager.GetValue<IList<bool>> (ref reference, options));
+				Assert.AreEqual (remainsValid, reference.IsValid);
+			} finally {
+				JniObjectReference.Dispose (ref reference);
+			}
+		}
+
+		[TestMethod]
+		[DataRow (JniObjectReferenceOptions.Copy, true)]
+		[DataRow (JniObjectReferenceOptions.CopyAndDispose, false)]
+		public void ValueManagerRejectsMismatchedPrimitiveAndHonorsOwnership (
+			JniObjectReferenceOptions options,
+			bool remainsValid)
+		{
+			// The java.lang.String is not a java.lang.Number, so conversion reads it through a peer and then throws.
+			var reference = new JniObjectReference (JNIEnv.NewString ("not a number"), JniObjectReferenceType.Local);
+			try {
+				Assert.ThrowsExactly<InvalidCastException> (() =>
+					JniEnvironment.Runtime.ValueManager.GetValue<int> (ref reference, options));
 				Assert.AreEqual (remainsValid, reference.IsValid);
 			} finally {
 				JniObjectReference.Dispose (ref reference);
@@ -584,7 +652,7 @@ namespace Java.InteropTests
 				source.Add (1, "one");
 				source.Add (null, "null");
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IDictionary<int?, string>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IDictionary<int?, string>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (typeof (JavaDictionary<,>), convertedType.GetGenericTypeDefinition ());
@@ -608,7 +676,7 @@ namespace Java.InteropTests
 				source.Add ("one", 1);
 				source.Add ("two", 2);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, int>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, int>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (typeof (JavaDictionary<,>), convertedType.GetGenericTypeDefinition ());
@@ -633,7 +701,7 @@ namespace Java.InteropTests
 				source.Add ("present", true);
 				source.Add ("null", null);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, bool?>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, bool?>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (typeof (JavaDictionary<,>), convertedType.GetGenericTypeDefinition ());
@@ -659,7 +727,7 @@ namespace Java.InteropTests
 				source.Add (1, 100L);
 				source.Add (2, 200L);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IDictionary<int, long>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IDictionary<int, long>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var dictionary = (IDictionary<int, long>) converted;
 					Assert.AreEqual (100L, dictionary [1]);
@@ -678,7 +746,7 @@ namespace Java.InteropTests
 				source.Add (1.5, true);
 				source.Add (null, null);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IDictionary<double?, bool?>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IDictionary<double?, bool?>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var dictionary = (IDictionary<double?, bool?>) converted;
 					Assert.AreEqual ((bool?) true, dictionary [1.5]);
@@ -696,7 +764,7 @@ namespace Java.InteropTests
 			using (var source = new JavaDictionary ()) {
 				source.Add ((byte) 200, (short) -2);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (JavaDictionary<byte?, short>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (JavaDictionary<byte?, short>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var dictionary = (JavaDictionary<byte?, short>) converted;
 					Assert.AreEqual ((short) -2, dictionary [(byte) 200]);
@@ -716,7 +784,7 @@ namespace Java.InteropTests
 				source.Add ((byte) 1);
 				source.Add ((byte) 200);
 
-				var converted = InvokeJavaConvertFromJniHandle (typeof (IList<byte>), source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandle (typeof (IList<byte>), source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					Assert.AreEqual (typeof (JavaList<byte>), converted.GetType ());
 
@@ -738,12 +806,11 @@ namespace Java.InteropTests
 		[DataRow (typeof (ICollection<string>), typeof (JavaCollection<>), false)]
 		[DataRow (typeof (IDictionary<string, string>), typeof (JavaDictionary<,>), true)]
 		public void FromJniHandle_ReferenceArgumentsUseCanonicalTemplate (
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
 			Type targetType, Type expectedWrapperDefinition, bool dictionary)
 		{
 			Java.Lang.Object source = dictionary ? new JavaDictionary () : new JavaList ();
 			using (source) {
-				var converted = InvokeJavaConvertFromJniHandle (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandleForKnownTarget (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					var convertedType = converted.GetType ();
 					Assert.AreEqual (expectedWrapperDefinition, convertedType.GetGenericTypeDefinition ());
@@ -766,12 +833,11 @@ namespace Java.InteropTests
 		[DataRow (typeof (IDictionary<string, UnsupportedValueType>), true)]
 		[TestCategory ("NativeAOTTrimmable")]
 		public void FromJniHandle_UnsupportedValueTypeUsesRuntimeSpecificPath (
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
 			Type targetType, bool dictionary)
 		{
 			Java.Lang.Object source = dictionary ? new JavaDictionary () : new JavaList ();
 			using (source) {
-				var converted = InvokeJavaConvertFromJniHandle (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
+				var converted = Helpers.InvokeJavaConvertFromJniHandleForKnownTarget (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
 				try {
 					if (Microsoft.Android.Runtime.RuntimeFeature.UseTypeMapAttributesForJavaDictionaryValueTypeLookups) {
 						Assert.AreEqual (dictionary ? typeof (JavaDictionary) : typeof (JavaList), converted.GetType ());
@@ -801,35 +867,12 @@ namespace Java.InteropTests
 			TValue> ()
 		{
 			using (var source = new JavaDictionary ()) {
-				AssertValueTypeDictionaryConversion<TKey, TValue> (
+				Helpers.AssertValueTypeDictionaryConversion<TKey, TValue> (
 					source,
 					typeof (IDictionary<TKey, TValue>));
-				AssertValueTypeDictionaryConversion<TKey, TValue> (
+				Helpers.AssertValueTypeDictionaryConversion<TKey, TValue> (
 					source,
 					typeof (JavaDictionary<TKey, TValue>));
-			}
-		}
-
-		static void AssertValueTypeDictionaryConversion<
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
-			TKey,
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
-			TValue> (
-			JavaDictionary source,
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
-			Type targetType)
-		{
-			var converted = InvokeJavaConvertFromJniHandle (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
-			try {
-				Assert.AreEqual (
-					typeof (JavaDictionary<TKey, TValue>),
-					converted.GetType (),
-					$"Unexpected wrapper for '{targetType}'.");
-				Assert.IsTrue (
-					targetType.IsInstanceOfType (converted),
-					$"Converted wrapper is not assignable to '{targetType}'.");
-			} finally {
-				(converted as IDisposable)?.Dispose ();
 			}
 		}
 
@@ -845,14 +888,67 @@ namespace Java.InteropTests
 			return list;
 		}
 
-		static object InvokeJavaConvertFromJniHandle (
-			[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
-			Type targetType, IntPtr handle, JniHandleOwnership transfer)
+		static class Helpers
 		{
-			// SAFETY: Each test retains its source wrapper in a using scope and passes DoNotTransfer.
-			var value = unsafe (JavaConvert.FromJniHandle (handle, transfer, targetType));
-			Assert.IsNotNull (value);
-			return value;
+			internal static void AssertValueTypeDictionaryConversion<
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				TKey,
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				TValue> (
+				JavaDictionary source,
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				Type targetType)
+			{
+				var converted = InvokeJavaConvertFromJniHandle (targetType, source.Handle, JniHandleOwnership.DoNotTransfer);
+				try {
+					Assert.AreEqual (
+						typeof (JavaDictionary<TKey, TValue>),
+						converted.GetType (),
+						$"Unexpected wrapper for '{targetType}'.");
+					Assert.IsTrue (
+						targetType.IsInstanceOfType (converted),
+						$"Converted wrapper is not assignable to '{targetType}'.");
+				} finally {
+					(converted as IDisposable)?.Dispose ();
+				}
+			}
+
+			internal static object InvokeJavaConvertFromJniHandleForKnownTarget (Type targetType, IntPtr handle, JniHandleOwnership transfer)
+			{
+				if (targetType == typeof (IList<string>))
+					return InvokeJavaConvertFromJniHandle (typeof (IList<string>), handle, transfer);
+				if (targetType == typeof (ICollection<string>))
+					return InvokeJavaConvertFromJniHandle (typeof (ICollection<string>), handle, transfer);
+				if (targetType == typeof (IDictionary<string, string>))
+					return InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, string>), handle, transfer);
+				if (targetType == typeof (IList<DateTime>))
+					return InvokeJavaConvertFromJniHandle (typeof (IList<DateTime>), handle, transfer);
+				if (targetType == typeof (ICollection<DateTime>))
+					return InvokeJavaConvertFromJniHandle (typeof (ICollection<DateTime>), handle, transfer);
+				if (targetType == typeof (IDictionary<DateTime, string>))
+					return InvokeJavaConvertFromJniHandle (typeof (IDictionary<DateTime, string>), handle, transfer);
+				if (targetType == typeof (IDictionary<string, DateTime>))
+					return InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, DateTime>), handle, transfer);
+				if (targetType == typeof (IList<UnsupportedValueType>))
+					return InvokeJavaConvertFromJniHandle (typeof (IList<UnsupportedValueType>), handle, transfer);
+				if (targetType == typeof (ICollection<UnsupportedValueType>))
+					return InvokeJavaConvertFromJniHandle (typeof (ICollection<UnsupportedValueType>), handle, transfer);
+				if (targetType == typeof (IDictionary<UnsupportedValueType, string>))
+					return InvokeJavaConvertFromJniHandle (typeof (IDictionary<UnsupportedValueType, string>), handle, transfer);
+				if (targetType == typeof (IDictionary<string, UnsupportedValueType>))
+					return InvokeJavaConvertFromJniHandle (typeof (IDictionary<string, UnsupportedValueType>), handle, transfer);
+				throw new ArgumentOutOfRangeException (nameof (targetType), targetType, "Unexpected collection target type.");
+			}
+
+			internal static object InvokeJavaConvertFromJniHandle (
+				[DynamicallyAccessedMembers (DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+				Type targetType, IntPtr handle, JniHandleOwnership transfer)
+			{
+				// SAFETY: Each test retains its source wrapper in a using scope and passes DoNotTransfer.
+				var value = unsafe (JavaConvert.FromJniHandle (handle, transfer, targetType));
+				Assert.IsNotNull (value);
+				return value;
+			}
 		}
 	}
 }

@@ -59,9 +59,13 @@ namespace Xamarin.ProjectTools
 			if (TestEnvironment.UseLocalBuildOutput) {
 				p.StartInfo.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_MANIFEST_ROOTS", TestEnvironment.WorkloadManifestOverridePath);
 				p.StartInfo.SetEnvironmentVariable ("DOTNETSDK_WORKLOAD_PACK_ROOTS", TestEnvironment.WorkloadPackOverridePath);
+				p.StartInfo.SetEnvironmentVariable ("_WorkloadLibraryPacksFolder", TestEnvironment.LibraryPacksDirectory);
 			}
 			if (Directory.Exists (AndroidSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("AndroidSdkDirectory", AndroidSdkPath.TrimEnd ('\\'));
+			}
+			if (Directory.Exists (AndroidNdkPath)) {
+				p.StartInfo.SetEnvironmentVariable ("AndroidNdkDirectory", AndroidNdkPath.TrimEnd ('\\'));
 			}
 			if (Directory.Exists (JavaSdkPath)) {
 				p.StartInfo.SetEnvironmentVariable ("JavaSdkDirectory", JavaSdkPath.TrimEnd ('\\'));
@@ -83,7 +87,7 @@ namespace Xamarin.ProjectTools
 		{
 			if (string.IsNullOrEmpty (ProcessLogFile)) {
 				Directory.CreateDirectory (ProjectDirectory);
-				ProcessLogFile = Path.Combine (ProjectDirectory, $"dotnet{DateTime.Now.ToString ("yyyyMMddHHmmssff")}-process.log");
+				ProcessLogFile = Path.Combine (ProjectDirectory, $"dotnet{DateTime.Now.ToString ("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)}-process.log");
 			}
 
 			var locker = new Lock ();
@@ -114,25 +118,25 @@ namespace Xamarin.ProjectTools
 					}
 				};
 
-				procOutput.AppendLine ($"Running: {p.StartInfo.FileName} {p.StartInfo.Arguments}");
+				procOutput.AppendLine (CultureInfo.InvariantCulture, $"Running: {p.StartInfo.FileName} {p.StartInfo.Arguments}");
 				p.BeginOutputReadLine ();
 				p.BeginErrorReadLine ();
 
 				bool completed = p.WaitForExit (timeoutMilliseconds);
 				if (!completed) {
-					procOutput.AppendLine ($"Process timed out after {timeoutMilliseconds}ms.");
+					procOutput.AppendLine (CultureInfo.InvariantCulture, $"Process timed out after {timeoutMilliseconds}ms.");
 					TryKillProcess (p, procOutput);
 					completed = p.WaitForExit (killTimeoutMilliseconds);
 					if (!completed) {
-						procOutput.AppendLine ($"Process did not exit within {killTimeoutMilliseconds}ms after kill request.");
+						procOutput.AppendLine (CultureInfo.InvariantCulture, $"Process did not exit within {killTimeoutMilliseconds}ms after kill request.");
 					}
 				}
 
 				if (!stdoutCompleted.Task.Wait (streamDrainTimeoutMilliseconds)) {
-					procOutput.AppendLine ($"Timed out waiting for stdout to drain after {streamDrainTimeoutMilliseconds}ms.");
+					procOutput.AppendLine (CultureInfo.InvariantCulture, $"Timed out waiting for stdout to drain after {streamDrainTimeoutMilliseconds}ms.");
 				}
 				if (!stderrCompleted.Task.Wait (streamDrainTimeoutMilliseconds)) {
-					procOutput.AppendLine ($"Timed out waiting for stderr to drain after {streamDrainTimeoutMilliseconds}ms.");
+					procOutput.AppendLine (CultureInfo.InvariantCulture, $"Timed out waiting for stderr to drain after {streamDrainTimeoutMilliseconds}ms.");
 				}
 
 				succeeded = completed && p.ExitCode == 0;
@@ -154,13 +158,13 @@ namespace Xamarin.ProjectTools
 			} catch (InvalidOperationException) {
 				// Process has already exited.
 			} catch (Win32Exception ex) {
-				procOutput.AppendLine ($"Failed to kill process tree: {ex.GetType ().Name}: {ex.Message}");
+				procOutput.AppendLine (CultureInfo.InvariantCulture, $"Failed to kill process tree: {ex.GetType ().Name}: {ex.Message}");
 			} catch (NotSupportedException ex) {
-				procOutput.AppendLine ($"Failed to kill process tree: {ex.GetType ().Name}: {ex.Message}");
+				procOutput.AppendLine (CultureInfo.InvariantCulture, $"Failed to kill process tree: {ex.GetType ().Name}: {ex.Message}");
 			}
 		}
 
-		public bool New (string template, string output = null, bool noRestore = false, string framework = null)
+		public bool New (string template, string output = null, bool noRestore = false, string framework = null, string name = null)
 		{
 			Directory.CreateDirectory (ProjectDirectory);
 			var nugetConfig = Path.Combine (ProjectDirectory, "NuGet.config");
@@ -180,6 +184,10 @@ namespace Xamarin.ProjectTools
 				arguments.Add ("--framework");
 				arguments.Add (framework);
 			}
+			if (!string.IsNullOrEmpty (name)) {
+				arguments.Add ("--name");
+				arguments.Add ($"\"{name}\"");
+			}
 			return Execute (arguments.ToArray ());
 		}
 
@@ -194,6 +202,8 @@ namespace Xamarin.ProjectTools
 			var arguments = GetDefaultCommandLineArgs ("build", target, runtimeIdentifier, parameters, msbuildArguments);
 			return Execute (arguments.ToArray ());
 		}
+
+		public bool BuildFileBased () => Execute ("build", $"\"{projectOrSolution}\"");
 
 		public bool Pack (string target = null, string runtimeIdentifier = null, string [] parameters = null, string [] msbuildArguments = null)
 		{
