@@ -59,15 +59,17 @@ namespace Xamarin.Android.Tasks
 
 		void AddStorePass (CommandLineBuilder cmd, string cmdLineSwitch, string value)
 		{
-			string pass = value.Replace ("env:", string.Empty)
-				.Replace ("file:", string.Empty)
-				.Replace ("pass:", string.Empty);
-			if (value.StartsWith ("env:", StringComparison.Ordinal)) {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", Environment.GetEnvironmentVariable (pass));
-			} else if (value.StartsWith ("file:", StringComparison.Ordinal)) {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} file:", pass);
-			} else {
-				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", pass);
+			var (kind, password) = SigningPassword.Parse (value);
+			switch (kind) {
+			case SigningPasswordKind.EnvironmentVariable:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", Environment.GetEnvironmentVariable (password));
+				break;
+			case SigningPasswordKind.File:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} file:", password);
+				break;
+			default:
+				cmd.AppendSwitchIfNotNull ($"{cmdLineSwitch} pass:", password);
+				break;
 			}
 		}
 

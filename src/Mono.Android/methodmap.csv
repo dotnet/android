@@ -717,7 +717,6 @@
 0, android.content.pm, PackageManager, getPermissionGroupInfo, flags, Android.Content.PM.PackageInfoFlags
 0, android.content.pm, PackageManager, getPermissionInfo, flags, Android.Content.PM.PackageInfoFlags
 0, android.content.pm, PackageManager, queryInstrumentation, flags, Android.Content.PM.PackageInfoFlags
-0, android.content.pm, PackageManager, queryIntentActivityOptions, flags, Android.Content.PM.PackageInfoFlags
 0, android.content.pm, PackageManager, queryPermissionsByGroup, flags, Android.Content.PM.PackageInfoFlags
 0, android.content.pm, PackageManager, setApplicationEnabledSetting, newState, Android.Content.PM.ComponentEnabledState
 0, android.content.pm, PackageManager, setApplicationEnabledSetting, flags, Android.Content.PM.ComponentEnableOption

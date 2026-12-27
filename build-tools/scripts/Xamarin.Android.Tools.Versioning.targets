@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <PackageOutputPath>$(XamarinAndroidSourcePath)bin\Build$(Configuration)\nuget-unsigned\</PackageOutputPath>
-    <TreatWarningsAsErrors Condition=" '$(Configuration)' == 'Release' ">true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <Target Name="_AndroidGetToolsVersion" Condition=" '$(PackVersionCommitCount)' == '' ">

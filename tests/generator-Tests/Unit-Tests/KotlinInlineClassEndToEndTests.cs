@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using generator.SourceWriters;
 using Java.Interop.Tools.Generator;
 using MonoDroid.Generation;
+using MonoDroid.Generation.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.Android.Tools.Bytecode;
 
@@ -148,6 +149,251 @@ namespace generatortests
 			Assert.DoesNotContain ("public void SetChecked (", output);
 			Assert.DoesNotContain ("public bool IsZero {", output);
 			Assert.Contains ("public bool IsZero ()", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedJvmNameDoesNotSuppressInlineClassProperty ()
+		{
+			var doc = XDocument.Parse (BuildApiXmlFromKotlinFixture ("MemberLength.class", "MemberLength$Companion.class", "MemberCalculator.class"));
+			var klass = doc.Descendants ("class").Single (c => (string) c.Attribute ("name") == "MemberLength");
+			var getter = klass.Elements ("method").Single (m => ((string) m.Attribute ("name")).StartsWith ("getChecked", StringComparison.Ordinal));
+			var alias = new XElement (getter);
+			alias.SetAttributeValue ("name", "-deprecated_checked");
+			alias.SetAttributeValue ("managedName", "Checked");
+			alias.SetAttributeValue ("deprecated", "Use checked");
+			alias.SetAttributeValue ("kotlin-deprecated-level", "ERROR");
+			klass.Add (alias);
+
+			var output = GenerateCSharp (doc.ToString ()).Output;
+
+			Assert.Contains ("public Xat.Bytecode.Tests.MemberLength Checked {", output);
+			Assert.DoesNotContain ("Checked (", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineAliasesUseEmittedManagedSignatures ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='invokeCount-impl' managedName='InvokeCount' jni-signature='(II)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_count-impl' managedName='Count' jni-signature='(II)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use echo' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_echo-impl' managedName='Echo' jni-signature='(ILjava/lang/String;)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='java.lang.String' jni-type='Ljava/lang/String;' not-null='false' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='echo-impl' managedName='Echo' jni-signature='(ILjava/lang/String;)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='java.lang.String' jni-type='Ljava/lang/String;' not-null='true' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""", nullableReferenceTypes: true).Output;
+
+			AssertCompiles (output);
+			Assert.DoesNotContain ("-deprecated_count-impl", output);
+			Assert.DoesNotContain ("-deprecated_echo-impl", output);
+			Assert.AreEqual (1, Regex.Matches (output, @"public int InvokeCount \(int index\)").Count);
+			Assert.AreEqual (1, Regex.Matches (output, @"public int Echo \(string value\)").Count);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineAliasDoesNotConflictWithRenamedProperty ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getInvokeCount-impl' managedName='GetInvokeCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_count-impl' managedName='Count' jni-signature='(II)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.Contains ("public int InvokeCount {", output);
+			Assert.DoesNotContain ("-deprecated_count-impl", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineAliasUsesAdjustedCharSequenceName ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='title-impl' managedName='Title' jni-signature='(I)Ljava/lang/CharSequence;' native='false' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use title' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_title-impl' managedName='TitleFormatted' jni-signature='(I)Ljava/lang/String;' native='false' return='java.lang.String' jni-return='Ljava/lang/String;' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.AreEqual (1, Regex.Matches (output, @"public Java\.Lang\.ICharSequence TitleFormatted \(\)").Count);
+			Assert.DoesNotContain ("-deprecated_title-impl", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineSetterAliasSurvivesPropertyProjection ()
+		{
+			const string alias = """
+				      <method abstract='false' deprecated='Use setCount' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_setCount-impl' managedName='SetCount' jni-signature='(II)V' native='false' return='void' jni-return='V' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				""";
+			const string getter = """
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				""";
+			const string setter = """
+				      <method abstract='false' deprecated='not deprecated' final='true' name='setCount-impl' managedName='SetCount' jni-signature='(II)V' native='false' return='void' jni-return='V' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				""";
+
+			foreach (var methods in new[] { alias + getter + setter, getter + setter + alias }) {
+				var output = GenerateCSharp ($"""
+					<api>
+					  <package name='java.lang' jni-name='java/lang'>
+					    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+					  </package>
+					  <package name='com.example' jni-name='com/example'>
+					    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+					{methods}
+					    </class>
+					  </package>
+					</api>
+					""").Output;
+
+				AssertCompiles (output);
+				Assert.Contains ("public int Count {", output);
+				Assert.Contains ("setCount-impl", output);
+				Assert.AreEqual (1, Regex.Matches (output, @"public void SetCount \(int value\)").Count);
+				Assert.AreEqual (1, Regex.Matches (output, @"\[global::System\.Obsolete \(@""Use setCount"", error: true\)\]\s+public void SetCount \(int value\)").Count);
+			}
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineGetterDoesNotReplaceIsStyleProperty ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='Use isReady' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_getReady-impl' managedName='GetReady' jni-signature='(I)Z' native='false' return='bool' jni-return='Z' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='isReady-impl' managedName='IsReady' jni-signature='(I)Z' native='false' return='bool' jni-return='Z' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='true' name='setReady-impl' managedName='SetReady' jni-signature='(IZ)V' native='false' return='void' jni-return='V' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				        <parameter name='value' type='bool' jni-type='Z' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.Contains ("public bool Ready {", output);
+			Assert.DoesNotContain ("public bool IsReady ()", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineGetterDoesNotCreateDuplicateProperty ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_count-impl' managedName='Count' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles (output);
+			Assert.DoesNotContain ("public int Count {", output);
+		}
+
+		[TestMethodAttribute]
+		public void DeprecatedInlineAliasIsRemovedBeforeInvokeRenaming ()
+		{
+			var output = GenerateCSharp ("""
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' name='HasCount' static='false' visibility='public' jni-signature='Lcom/example/HasCount;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getCount' managedName='GetCount' jni-signature='()I' native='false' return='int' jni-return='I' static='false' synchronized='false' visibility='public' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='Counter' static='false' visibility='public' jni-signature='Lcom/example/Counter;' kotlin-inline-class='true' kotlin-inline-class-underlying-jni-type='I'>
+				      <implements name='com.example.HasCount' name-generic-aware='com.example.HasCount' />
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount' managedName='GetCount' jni-signature='()I' native='false' return='int' jni-return='I' static='false' synchronized='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='true' name='getCount-impl' managedName='GetCount' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='Use count' kotlin-deprecated-level='ERROR' final='true' name='-deprecated_count-impl' managedName='Count' jni-signature='(I)I' native='false' return='int' jni-return='I' static='true' synchronized='false' visibility='public'>
+				        <parameter name='self' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""").Output;
+
+			AssertCompiles ("internal delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);\n" + output);
+			Assert.DoesNotContain ("public int InvokeCount ()", output);
 		}
 
 		[TestMethodAttribute]
@@ -471,9 +717,21 @@ namespace generatortests
 
 			foreach (var gen in gens)
 				gen.FillProperties ();
+			Java.Interop.Tools.Generator.Transformation.KotlinFixups.RemoveCollidingDeprecatedPropertyAliases (gens, options);
+
+			var cache = new AncestorDescendantCache (gens);
+			foreach (var gen in gens)
+				gen.UpdateEnums (options, cache);
 
 			foreach (var gen in gens)
 				gen.FixupMethodOverrides (options);
+			if (options.SupportNullableReferenceTypes || options.SupportDefaultInterfaceMethods)
+				foreach (var gen in gens)
+					gen.FixupInterfaceMethodNullability (options);
+			foreach (var gen in gens)
+				gen.FixupExplicitImplementation ();
+			Java.Interop.Tools.Generator.Transformation.SealedProtectedFixups.Fixup (gens);
+			Java.Interop.Tools.Generator.Transformation.KotlinFixups.RemoveCollidingDeprecatedAliases (gens, options);
 
 			var info = new GenerationInfo ("", "", "MyAssembly");
 			foreach (var gen in gens) {

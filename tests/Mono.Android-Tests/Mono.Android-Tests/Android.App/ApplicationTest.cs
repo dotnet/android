@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using Android.App;
 using Android.Content;
@@ -58,6 +59,40 @@ namespace Android.AppTests
 				Assert.AreEqual (ConfigChanges.KeyboardHidden, configChanges & ConfigChanges.KeyboardHidden);
 			}
 		}
+
+#nullable enable
+		[TestMethod]
+		[TestCategory ("PackageManager")]
+		public void QueryIntentActivityOptionsAcceptsIntentLists ()
+		{
+			if (!OperatingSystem.IsAndroidVersionAtLeast (33)) {
+				Assert.Inconclusive ("The list overload requires Android API 33.");
+				return;
+			}
+
+			var context = Application.Context;
+			var manager = context.PackageManager;
+			Assert.IsNotNull (manager);
+			using var intent = new Intent ("net.dot.android.tests.NO_MATCH").SetPackage (context.PackageName);
+			using var specific = new Intent (context, typeof (RenamedActivity));
+			var component = specific.Component;
+			Assert.IsNotNull (component);
+			IList<Intent> specifics = new List<Intent> { specific };
+			const PackageInfoFlags packageInfoFlags = PackageInfoFlags.MatchDefaultOnly;
+			using var flags = PackageManager.ResolveInfoFlags.Of ((long) packageInfoFlags);
+
+			var array = manager.QueryIntentActivityOptions (null, [specific], intent, packageInfoFlags);
+			var compatible = manager.QueryIntentActivityOptions (null, specifics, intent, packageInfoFlags);
+			var bound = manager.QueryIntentActivityOptions (null, specifics, intent, flags);
+
+			Assert.HasCount (1, array);
+			Assert.HasCount (1, compatible);
+			Assert.HasCount (1, bound);
+			Assert.AreEqual (component.ClassName, array [0].ActivityInfo?.Name);
+			Assert.AreEqual (array [0].ActivityInfo?.Name, compatible [0].ActivityInfo?.Name);
+			Assert.AreEqual (array [0].ActivityInfo?.Name, bound [0].ActivityInfo?.Name);
+		}
+#nullable restore
 	}
 
 	public class App : Application {

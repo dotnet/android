@@ -28,16 +28,56 @@ static class MavenExtensions
 	public static bool HasMetadata (this ITaskItem item, string name)
 		=> item.MetadataNames.OfType<string> ().Contains (name, StringComparer.OrdinalIgnoreCase);
 
+	public static IEnumerable<string> GetJavaArtifactSpecs (this ITaskItem item)
+	{
+		string version = item.GetMetadata ("JavaVersion");
+		string classifier = item.GetMetadata ("JavaClassifier");
+		foreach (string coordinate in item.GetMetadata ("JavaArtifact").Split (artifacts_separators, StringSplitOptions.RemoveEmptyEntries)) {
+			int separators = coordinate.Count (c => c == ':');
+			if (separators == 1 && !version.HasValue ()) {
+				yield return coordinate;
+				continue;
+			}
+			string value = separators == 1 ? $"{coordinate}:{version}" : coordinate;
+			yield return classifier.Length != 0 && separators is 1 or 2 ? $"{value}:{classifier}" : value;
+		}
+	}
+
+	public static bool IncludesBindingAssets (this ITaskItem item)
+	{
+		return IncludesAsset (item, "compile");
+	}
+
+	public static bool ExcludesAllAssets (this ITaskItem item)
+	{
+		string include = item.GetMetadata ("IncludeAssets");
+		return ContainsAsset (item.GetMetadata ("ExcludeAssets"), "all") ||
+			(include.Length != 0 && ContainsAsset (include, "none"));
+	}
+
+	static bool ContainsAsset (string assets, string value) =>
+		assets.Split ([';', ','], StringSplitOptions.RemoveEmptyEntries)
+			.Any (asset => string.Equals (asset.Trim (), value, StringComparison.OrdinalIgnoreCase));
+
+	static bool IncludesAsset (ITaskItem item, string name)
+	{
+		string include = item.GetMetadata ("IncludeAssets");
+		string exclude = item.GetMetadata ("ExcludeAssets");
+		return !ContainsAsset (exclude, "all") && !ContainsAsset (exclude, name) &&
+			(include.Length == 0 || ContainsAsset (include, "all") || ContainsAsset (include, name));
+	}
+
 	public static bool TryParseArtifacts (string id, TaskLoggingHelper log, out List<Artifact> artifacts)
+		=> TryParseArtifacts (id.Split (artifacts_separators, StringSplitOptions.RemoveEmptyEntries), log, out artifacts);
+
+	public static bool TryParseArtifacts (IEnumerable<string> specs, TaskLoggingHelper log, out List<Artifact> artifacts)
 	{
 		artifacts = new List<Artifact> ();
 		var result = true;
 
-		var arts = id.Split (artifacts_separators, StringSplitOptions.RemoveEmptyEntries);
+		foreach (var art in specs) {
 
-		foreach (var art in arts) {
-
-			if (Artifact.TryParse (art, out var a)) {
+			if (Artifact.TryParse (art, allowClassifier: true, out var a)) {
 				artifacts.Add (a);
 				continue;
 			}
@@ -87,7 +127,7 @@ static class MavenExtensions
 				return false;
 			}
 
-			if (TryParseArtifacts (id, log, out var parsed)) {
+			if (TryParseArtifacts (task.GetJavaArtifactSpecs (), log, out var parsed)) {
 				foreach (var art in parsed) {
 					log.LogMessage ("Found Java dependency '{0}:{1}' version '{2}' from {3} '{4}' (JavaArtifact)", art.GroupId, art.Id, art.Version, type, item_name);
 					artifacts.Add (art);

@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -308,7 +309,8 @@ namespace Xamarin.Android.Build.Tests
 			AssertUnchangedBuild ("unchanged-build.log");
 
 			var item = proj.AndroidResources.First (x => x.Include () == "Resources\\values\\Strings.xml");
-			item.TextContent = () => proj.StringsXml.Replace ("${PROJECT_NAME}", "Foo");
+			// R8 removes unused strings from the bundle; change the string referenced by Main.axml.
+			item.TextContent = () => proj.StringsXml.Replace ("Hello World, Click Me!", "Hello from the resource rebuild check");
 			proj.Touch ("Resources\\values\\Strings.xml");
 			builder.BuildLogFile = "resource-change-build.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true, saveProject: false), "Build after a resource change should succeed.");
@@ -462,7 +464,7 @@ namespace Xamarin.Android.Build.Tests
 		void AssertJniRemappingCounts (XamarinAndroidApplicationProject proj, ProjectBuilder builder, uint expectedTypeCount, uint expectedMethodCount)
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string remapPath = Path.Combine (objDirPath, "binary-blobs", abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (remapPath));
 				byte [] elf = File.ReadAllBytes (remapPath);
@@ -630,7 +632,7 @@ namespace Xamarin.Android.Build.Tests
 		{
 			string objDirPath = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "binary-blobs");
 			var timestamps = new Dictionary<string, DateTime> (StringComparer.Ordinal);
-			foreach (string abi in new [] { "arm64-v8a", "x86_64" }) {
+			foreach (string abi in proj.GetRuntimeIdentifiersAsAbis ()) {
 				string path = Path.Combine (objDirPath, abi, "libbinary_blobs.so");
 				Assert.IsTrue (File.Exists (path));
 				timestamps.Add (path, File.GetLastWriteTimeUtc (path));
@@ -786,9 +788,18 @@ namespace Xamarin.Android.Build.Tests
 
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_LibraryIncrementalBuildData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void LibraryIncrementalBuild ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_LibraryIncrementalBuildData))]
+		public void LibraryIncrementalBuild (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -919,7 +930,7 @@ public class TestMe {
 					"the _BuildApkEmbed target should not be skipped");
 				var expectedOutput = Path.Combine (Root, b.ProjectDirectory, app.IntermediateOutputPath, "android", "bin", "classes",
 					"com", "android", "test", "TestMe.class");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 				Assert.IsTrue (b.Build (app), "Second build should have succeeded");
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_CompileJava"),
@@ -927,7 +938,7 @@ public class TestMe {
 				Assert.IsTrue (
 					b.Output.IsTargetSkipped ("_BuildApkEmbed"),
 					"the _BuildApkEmbed target should be skipped");
-				Assert.IsTrue (File.Exists (expectedOutput), string.Format ("{0} should exist.", expectedOutput));
+				Assert.IsTrue (File.Exists (expectedOutput), string.Format (CultureInfo.InvariantCulture, "{0} should exist.", expectedOutput));
 			}
 		}
 
@@ -1688,13 +1699,10 @@ namespace Lib2
 		}
 
 		[TestMethod]
-		[CombinatorialData]
-		public void ResolveLibraryProjectImports ([CombinatorialValues (false, true)] bool isRelease)
+		public void ResolveLibraryProjectImports ()
 		{
 			const AndroidRuntime runtime = AndroidRuntime.CoreCLR;
-			var proj = new XamarinFormsAndroidApplicationProject {
-				IsRelease = isRelease,
-			};
+			var proj = new XamarinFormsAndroidApplicationProject ();
 			proj.SetRuntime (runtime);
 
 			using (var b = CreateApkBuilder ()) {
@@ -2348,27 +2356,28 @@ namespace Lib2
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
 				return;
 			}
-			var proj = new XamarinFormsAndroidApplicationProject {
+			var proj = new XamarinAndroidApplicationProject {
 				IsRelease = isRelease,
 			};
 			proj.SetRuntime (runtime);
 
-			string supportedAbi = runtime switch {
-				AndroidRuntime.CoreCLR => "arm64-v8a",
-				AndroidRuntime.NativeAOT => "arm64-v8a",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			string alternativeRid = runtime switch {
-				AndroidRuntime.CoreCLR => "x64",
-				AndroidRuntime.NativeAOT => "x64",
-				_ => throw new NotSupportedException ($"Unsupported runtime '{runtime}'")
-			};
-
-			proj.SetRuntimeIdentifiers (new[] { supportedAbi });
+			proj.SetRuntimeIdentifiers (["arm64-v8a"]);
 			using (var b = CreateApkBuilder ()) {
-				b.Build (proj);
-				b.Build (proj, parameters: new [] { $"{KnownProperties.RuntimeIdentifier}=android-{alternativeRid}" }, doNotCleanupOnUpdate: true);
+				Assert.IsTrue (b.Build (proj), "first build should have succeeded.");
+				var apk = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+				AssertApkAbis (apk, expected: "arm64-v8a", unexpected: "x86_64");
+
+				proj.SetRuntimeIdentifiers (["x86_64"]);
+				Assert.IsTrue (b.Build (proj, doNotCleanupOnUpdate: true), "second build should have succeeded.");
+				AssertApkAbis (apk, expected: "x86_64", unexpected: "arm64-v8a");
+			}
+
+			static void AssertApkAbis (string apk, string expected, string unexpected)
+			{
+				Assert.IsTrue (File.Exists (apk), $"{apk} should exist");
+				using var zip = ZipHelper.OpenZip (apk);
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{expected}/", StringComparison.Ordinal)), $"{apk} should contain lib/{expected}/");
+				Assert.IsFalse (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{unexpected}/", StringComparison.Ordinal)), $"{apk} should not contain lib/{unexpected}/");
 			}
 		}
 

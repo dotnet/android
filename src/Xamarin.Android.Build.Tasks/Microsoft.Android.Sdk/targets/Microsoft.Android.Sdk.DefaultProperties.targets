@@ -4,6 +4,10 @@
   <PropertyGroup>
     <!-- Preserve the caller's global value for project references while isolating inner-build outputs. -->
     <AppendRuntimeIdentifierToOutputPath Condition=" '$(_AndroidForceRidOutputPath)' == 'true' ">true</AppendRuntimeIdentifierToOutputPath>
+    <RuntimeIdentifier Condition=" '$(_AndroidInnerBuildRid)' == 'true' ">$(_AndroidInnerRuntimeIdentifier)</RuntimeIdentifier>
+    <SelfContained Condition=" '$(_AndroidInnerBuildRid)' == 'true' ">true</SelfContained>
+    <PublishRuntimeIdentifier Condition=" '$(_AndroidInnerBuildRid)' == 'true' " />
+    <PublishSelfContained Condition=" '$(_AndroidInnerBuildRid)' == 'true' ">true</PublishSelfContained>
     <AndroidBoundExceptionType Condition=" '$(AndroidBoundExceptionType)' == '' ">System</AndroidBoundExceptionType>
     <MonoAndroidResourcePrefix Condition=" '$(MonoAndroidResourcePrefix)' == '' ">Resources</MonoAndroidResourcePrefix>
     <MonoAndroidAssetsPrefix Condition=" '$(MonoAndroidAssetsPrefix)' == '' ">Assets</MonoAndroidAssetsPrefix>
@@ -128,9 +132,11 @@
     <TrimMode Condition="'$(TrimMode)' == ''">partial</TrimMode>
     <SuppressTrimAnalysisWarnings Condition=" '$(SuppressTrimAnalysisWarnings)' == '' and ('$(TrimMode)' == 'full' or '$(IsAotCompatible)' == 'true') ">false</SuppressTrimAnalysisWarnings>
     <SuppressTrimAnalysisWarnings Condition=" '$(SuppressTrimAnalysisWarnings)' == '' ">true</SuppressTrimAnalysisWarnings>
-    <!-- Prefer $(RuntimeIdentifiers) plural -->
+    <!-- A project-level RuntimeIdentifier yields to RuntimeIdentifiers. A command-line or
+         inner-build RuntimeIdentifier selects a single RID instead. -->
     <RuntimeIdentifiers Condition=" '$(RuntimeIdentifier)' == '' And '$(RuntimeIdentifiers)' == '' ">android-arm64;android-x64</RuntimeIdentifiers>
-    <RuntimeIdentifier  Condition=" '$(RuntimeIdentifiers)' != '' And '$(RuntimeIdentifier)' != '' " />
+    <RuntimeIdentifier  Condition=" '$(_AndroidInnerBuildRid)' != 'true' And '$(RuntimeIdentifiers)' != '' And '$(RuntimeIdentifier)' != '' " />
+    <RuntimeIdentifiers Condition=" '$(RuntimeIdentifier)' != '' " />
     <GenerateApplicationManifest Condition=" '$(GenerateApplicationManifest)' == '' ">true</GenerateApplicationManifest>
     <!-- Capture explicit Mono AOT settings before resetting unsupported enabled properties. -->
     <_AndroidXA1044_RunAOTCompilationEnabled Condition=" '$(RunAOTCompilation)' == 'true' ">true</_AndroidXA1044_RunAOTCompilationEnabled>

@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Multithreaded Task Migration
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: Multithreaded Task Migration
 
@@ -62,6 +74,7 @@ LEGACY=$(grep -rlP '^\s*(public|internal)\s+(sealed\s+|partial\s+)*class\s+\w+\s
     --include='*.cs' --exclude-dir=obj --exclude-dir=bin \
     $TASK_DIRS 2>/dev/null \
   | xargs -r grep -L 'MSBuildMultiThreadableTask' \
+  | skip_open_pr_files \
   | sort)
 
 if [ -z "$LEGACY" ]; then

@@ -14,19 +14,45 @@
   </ItemGroup>
 
   <ItemGroup>
-    <_BuildClassOutputs Include="@(TestJar->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
+    <_BuildClassOutputs Include="@(TestJar->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" Exclude="$(IntermediateOutputPath)classes\com\xamarin\module-info.class" />
+    <_BuildClassOutputs Include="$(IntermediateOutputPath)classes\module-info.class" />
+    <_BuildClassOutputs Include="$(IntermediateOutputPath)classes\android\annotation\NonNull.class" />
     <_BuildClassOutputs Include="@(TestJarNoParameters->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
     <_BuildClassOutputs Include="@(TestJarRecords->'$(IntermediateOutputPath)classes\%(RecursiveDir)%(Filename).class')" />
   </ItemGroup>
 
+  <Target Name="BuildClassesInputs">
+    <PropertyGroup>
+      <_BuildClassOutputsFile>$(IntermediateOutputPath)classes.outputs</_BuildClassOutputsFile>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_BuildClassOutputsFile)" Condition=" Exists('$(_BuildClassOutputsFile)') ">
+      <Output TaskParameter="Lines" ItemName="_BuildClassPreviousOutput" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_BuildClassMissingOutput Include="@(_BuildClassPreviousOutput)" Condition=" !Exists('%(_BuildClassPreviousOutput.Identity)') " />
+      <_BuildClassOutputs Include="$(IntermediateOutputPath)classes\**\*.class" />
+      <_BuildClassOutputs Include="$(_BuildClassOutputsFile)" />
+    </ItemGroup>
+    <Delete Files="$(_BuildClassOutputsFile)" Condition=" '@(_BuildClassMissingOutput)' != '' " />
+  </Target>
+
   <Target Name="BuildClasses"
+        DependsOnTargets="BuildClassesInputs"
         BeforeTargets="BeforeCompile"
-        Inputs="@(TestJar);@(TestJarNoParameters);@(TestJarRecords)"
+        Inputs="java\android\annotation\NonNull.java;@(TestJar);@(TestJarNoParameters);@(TestJarRecords)"
         Outputs="@(_BuildClassOutputs)">
     <MakeDir Directories="$(IntermediateOutputPath)classes" />
     <Exec Command="&quot;$(JavaCPath)&quot; -parameters $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; java/android/annotation/NonNull.java @(TestJar->'%(Identity)', ' ')" />
     <Exec Command="&quot;$(JavaCPath)&quot; $(_JavacSourceOptions) -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarNoParameters->'%(Identity)', ' ')" />
     <Exec Command="&quot;$(JavaCPath)&quot; -parameters --release 17 -g -d &quot;$(IntermediateOutputPath)classes&quot; @(TestJarRecords->'%(Identity)', ' ')" />
+    <ItemGroup>
+      <_BuildClassGeneratedOutput Include="$(IntermediateOutputPath)classes\**\*.class" />
+    </ItemGroup>
+    <WriteLinesToFile
+        File="$(_BuildClassOutputsFile)"
+        Lines="@(_BuildClassGeneratedOutput->'%(FullPath)')"
+        Overwrite="true"
+    />
   </Target>
 
   <!-- 

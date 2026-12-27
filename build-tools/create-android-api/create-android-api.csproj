@@ -143,8 +143,8 @@
 
     <ItemGroup>
       <_ApiMergeArg Include="-config=$(_ConfigurationFile)" />
-      <_ApiMergeArg Include="-config-input-dir=$(_ConfigurationInputBaseDirectory)" />
-      <_ApiMergeArg Include="-config-output-dir=$(_ConfigurationOutputBaseDirectory)" />
+      <_ApiMergeArg Include="-config-input-dir=$(_ConfigurationInputBaseDirectory.TrimEnd('\'))" />
+      <_ApiMergeArg Include="-config-output-dir=$(_ConfigurationOutputBaseDirectory.TrimEnd('\'))" />
     </ItemGroup>
     
     <Exec

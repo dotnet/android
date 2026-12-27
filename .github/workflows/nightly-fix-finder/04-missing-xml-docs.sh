@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Missing XML Documentation (src/Mono.Android/ only)
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 cat << 'GUIDANCE'
 ## Category: Missing XML Documentation (src/Mono.Android/ only)
 
@@ -35,6 +47,7 @@ CANDIDATES=$(grep -rn 'public ' \
     | grep -v 'Android\.Runtime' \
     | grep -v 'Java\.Interop' \
     | grep -v '/obj/' \
+    | skip_open_pr_files \
     | shuf -n 20)
 STATUS=$?
 if [ "$STATUS" -gt 1 ]; then

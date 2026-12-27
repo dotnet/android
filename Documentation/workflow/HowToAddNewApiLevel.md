@@ -6,6 +6,9 @@ The first unstable preview generally ships in late February or early March.  At 
 stage for the APIs, we simply add literal bindings for them.  We do not spend resources on
 the more manual parts like enumification that will likely change as the APIs mature.
 
+Coding agents can use the [`bind-android-api`](../../.github/skills/bind-android-api/SKILL.md)
+skill, which is an ordered checklist of the steps below.
+
 <a name="repository-xml"></a>
 
 ### Review `repository2-3.xml`

@@ -145,6 +145,32 @@ public class JniRuntimeExceptionPolicyTests {
 		}
 	}
 
+	[TestMethod]
+	public void ThrowingHandledPolicyHandlerDoesNotSuppressCallbackException ()
+	{
+		var expected = new InvalidOperationException ("original callback exception");
+		callbackException = expected;
+		EventHandler<RaiseThrowableEventArgs> handler = (sender, args) => {
+			args.Handled = true;
+			throw new InvalidOperationException ("policy handler failure");
+		};
+		AndroidEnvironment.UnhandledExceptionRaiser += handler;
+		JniObjectReference pending = default;
+		try {
+			// SAFETY: This is the current-thread environment; Callback does not use klass.
+			Assert.AreEqual (0, unsafe (InvokeManagedInt (JniEnvironment.EnvironmentPointer, IntPtr.Zero)));
+			pending = JniEnvironment.Exceptions.ExceptionOccurred ();
+			JniEnvironment.Exceptions.ExceptionClear ();
+			Assert.IsTrue (pending.IsValid);
+			Assert.AreSame (expected, JniEnvironment.Runtime.GetExceptionForThrowable (
+				ref pending, JniObjectReferenceOptions.CopyAndDispose));
+		} finally {
+			JniEnvironment.Exceptions.ExceptionClear ();
+			JniObjectReference.Dispose (ref pending);
+			AndroidEnvironment.UnhandledExceptionRaiser -= handler;
+		}
+	}
+
 	static void AssertNotification (PolicyNotification notification)
 	{
 		Assert.AreEqual (1, callbackInvocations);

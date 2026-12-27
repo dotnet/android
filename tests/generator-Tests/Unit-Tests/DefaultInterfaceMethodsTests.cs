@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using generator.SourceWriters;
 using Mono.Cecil;
 using MonoDroid.Generation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -18,6 +19,112 @@ namespace generatortests
 			options.SupportDefaultInterfaceMethods = true;
 
 			return options;
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedInterfaceManagedNamesAreNotRenamed ()
+		{
+			Compiler.CompileSources (["""
+				namespace Java.Util {
+					[Android.Runtime.Register ("java/util/SequencedCollection")]
+					public interface ISequencedCollection {
+						[Android.Runtime.Register ("getFirst", "()I", "GetGetFirstHandler")]
+						int GetFirst ();
+					}
+
+					[Android.Runtime.Register ("java/util/SortedSet")]
+					public interface ISortedSet : ISequencedCollection {
+						[Android.Runtime.Register ("first", "()I", "GetFirstHandler")]
+						int First ();
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Java.Util.ISequencedCollection"), options));
+			var sortedSet = CecilApiImporter.CreateInterface (module.GetType ("Java.Util.ISortedSet"), options);
+			options.SymbolTable.AddType (sortedSet);
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='MySortedSet' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='java.util.SortedSet' name-generic-aware='java.util.SortedSet' />
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var source = GetGeneratedTypeOutput (gens.Single (gen => gen.Name == "IMySortedSet"));
+			Assert.AreEqual ("First", sortedSet.Methods.Single (method => method.JavaName == "first").Name);
+			Assert.Contains ("public int First ()", source);
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedAbstractInterfaceSlotRemainsTheDefaultImplementationTarget ()
+		{
+			var importedInterfaces = """
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Map")]
+					public interface IMap {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("putIfAbsent", "(I)I", "GetPutIfAbsent_IHandler")]
+						int PutIfAbsent (int value) => value;
+					}
+
+					[Android.Runtime.Register ("com/example/ConcurrentMap")]
+					public interface IConcurrentMap : IMap {
+						[Android.Runtime.Register ("putIfAbsent", "(I)I", "GetPutIfAbsent_IHandler")]
+						new int PutIfAbsent (int value);
+					}
+				}
+				""";
+			Compiler.CompileSources ([importedInterfaces], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IMap"), options));
+			var concurrentMap = CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IConcurrentMap"), options);
+			options.SymbolTable.AddType (concurrentMap);
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='MyMap' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ConcurrentMap' name-generic-aware='com.example.ConcurrentMap' />
+				      <method name='putIfAbsent' return='int' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var source = GetGeneratedTypeOutput (gens.Single (gen => gen.Name == "IMyMap"));
+			Assert.IsNull (concurrentMap.Methods.Single ().OverriddenInterfaceMethod);
+			Assert.Contains ("int Com.Example.IConcurrentMap.PutIfAbsent (int value)", source);
+			Assert.Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]", source);
+
+			var methodDeclaration = source.ReplaceLineEndings ("\n").Split ('\n')
+				.Single (line => line.TrimStart ().StartsWith ("int Com.Example.", StringComparison.Ordinal) &&
+					line.Contains ("PutIfAbsent (int value)", StringComparison.Ordinal)).Trim ();
+			var generatedInterface = $$"""
+				namespace Com.Example {
+					public interface IMyMap : IConcurrentMap {
+						{{methodDeclaration}} => value;
+					}
+
+					public class ConcreteMap : IMyMap { }
+				}
+				""";
+			Compiler.CompileSources ([
+				importedInterfaces,
+				generatedInterface
+			], out var compileErrors, out var compileOutput, out _, allowWarnings: false);
+			Assert.IsFalse (compileErrors, compileOutput + "\n" + generatedInterface);
 		}
 
 		[TestMethodAttribute]
@@ -302,6 +409,265 @@ namespace generatortests
 				support,
 			], out var hasErrors, out var output, out _, allowWarnings: false);
 			Assert.IsFalse (hasErrors, output + "\n" + source);
+		}
+
+		[TestMethodAttribute]
+		public void ImportedPlatformSupportSurvivesInterfaceInheritance ()
+		{
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Parent")]
+					public interface IParent {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("readCount", "()I", "GetReadCountHandler")]
+						int ReadCount ();
+
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						int Count {
+							[Android.Runtime.Register ("getCount", "()I", "GetGetCountHandler")]
+							get => 0;
+							[System.Runtime.Versioning.SupportedOSPlatform ("android36.0")]
+							[Android.Runtime.Register ("setCount", "(I)V", "GetSetCount_IHandler")]
+							set { }
+						}
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IParent"), options));
+
+			// The leaf precedes its base to verify fixups do not depend on XML order.
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='AChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <method name='readCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='getCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='setCount' return='void' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </interface>
+				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				    </interface>
+				    <interface name='ZParent' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				      <method name='readCount' return='int' visibility='public' abstract='true' final='false' static='false' />
+				      <method name='getCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				      <method name='setCount' return='void' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='int' />
+				      </method>
+				    </interface>
+				    <interface name='StandaloneChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='StandaloneGrandchild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.StandaloneChild' name-generic-aware='com.example.StandaloneChild' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='CountContract' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='true' final='false' static='false' />
+				    </interface>
+				    <interface name='MixedChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.ZParent' name-generic-aware='com.example.ZParent' />
+				      <implements name='com.example.CountContract' name-generic-aware='com.example.CountContract' />
+				      <method name='getCount' propertyName='' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				    <interface name='RenamedChild' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				      <method name='readCount' managedName='ReadRenamedCount' return='int' visibility='public' abstract='false' final='false' static='false' />
+				    </interface>
+				  </package>
+				</api>
+				""");
+			string GenerateType (string name)
+			{
+				var start = builder.Length;
+				GetGeneratedTypeOutput (gens.Single (gen => gen.Name == name));
+				return builder.ToString (start, builder.Length - start).ReplaceLineEndings ("\n");
+			}
+
+			var platform = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]";
+			var inheritedSource = GenerateType ("IChild");
+			Assert.Contains ("__this.ReadCount ()", inheritedSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", inheritedSource);
+			Assert.Contains ($"{platform}\n\tpublic int ReadCount ()", inheritedSource);
+
+			var leafSource = GenerateType ("IAChild");
+			Assert.Contains ("__this.ReadCount ()", leafSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadCount", leafSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", leafSource);
+			Assert.Contains ("\tint Com.Example.IZParent.ReadCount ()", leafSource);
+
+			var setterPlatform = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android36.0\")]";
+			Assert.Contains ($"{platform}\n\tnew virtual int Count", leafSource);
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", leafSource);
+			Assert.Contains ($"{setterPlatform}\n\t\t[Register (\"setCount\", \"(I)V\"", leafSource);
+			Assert.Contains ($"{setterPlatform}\n\tprivate static unsafe void __n_SetCount", leafSource);
+
+			var standaloneSource = GenerateType ("IStandaloneChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", standaloneSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"getCount\", \"()I\"", standaloneSource);
+			Assert.IsFalse (standaloneSource.Contains ("IParent.GetCount ()", StringComparison.Ordinal), standaloneSource);
+
+			var grandchildSource = GenerateType ("IStandaloneGrandchild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", grandchildSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"getCount\", \"()I\"", grandchildSource);
+			Assert.Contains ("IStandaloneChild.GetCount ()", grandchildSource);
+
+			var mixedSource = GenerateType ("IMixedChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_GetCount", mixedSource);
+			Assert.Contains ("ICountContract.GetCount ()", mixedSource);
+
+			var renamedSource = GenerateType ("IRenamedChild");
+			Assert.Contains ($"{platform}\n\tprivate static unsafe int __n_ReadRenamedCount", renamedSource);
+			Assert.Contains ($"{platform}\n\t[Register (\"readCount\", \"()I\"", renamedSource);
+		}
+
+		[TestMethodAttribute]
+		public void ImportedPlatformRangesSurviveOnInterfaceInvokers ()
+		{
+			options.UseShallowReferencedTypes = false;
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Parent")]
+					public interface IParent {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[System.Runtime.Versioning.UnsupportedOSPlatform ("android36.0")]
+						[Android.Runtime.Register ("readCount", "(I)I", "GetReadCount_IHandler")]
+						int ReadCount (int value);
+
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						int Count {
+							[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+							[System.Runtime.Versioning.UnsupportedOSPlatform ("android36.0")]
+							[Android.Runtime.Register ("getCount", "()I", "GetGetCountHandler")]
+							get;
+							[System.Runtime.Versioning.SupportedOSPlatform ("android36.0")]
+							[System.Runtime.Versioning.UnsupportedOSPlatform ("android38.0")]
+							[Android.Runtime.Register ("setCount", "(I)V", "GetSetCount_IHandler")]
+							set;
+						}
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			var parent = CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IParent"), options);
+			options.SymbolTable.AddType (parent);
+
+			var readCount = parent.Methods.Single (method => method.JavaName == "readCount");
+			Assert.AreEqual (35, readCount.ApiAvailableSince.ApiLevel);
+			Assert.AreEqual (36, readCount.ApiRemovedSince.ApiLevel);
+
+			var getter = parent.Methods.Single (method => method.JavaName == "getCount");
+			Assert.AreEqual (35, getter.ApiAvailableSince.ApiLevel);
+			Assert.AreEqual (36, getter.ApiRemovedSince.ApiLevel);
+
+			var setter = parent.Methods.Single (method => method.JavaName == "setCount");
+			Assert.AreEqual (36, setter.ApiAvailableSince.ApiLevel);
+			Assert.AreEqual (38, setter.ApiRemovedSince.ApiLevel);
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				    </interface>
+				  </package>
+				</api>
+				""");
+
+			var source = GetGeneratedTypeOutput (gens.Single (gen => gen.Name == "IChild")).ReplaceLineEndings ("\n");
+			var supported35 = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]";
+			var unsupported36 = "[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android36.0\")]";
+			var supported36 = "[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android36.0\")]";
+			var unsupported38 = "[global::System.Runtime.Versioning.UnsupportedOSPlatformAttribute (\"android38.0\")]";
+			Assert.Contains ($"\t{supported35}\n\t{unsupported36}\n\tstatic Delegate GetReadCount_IHandler", source);
+			Assert.Contains ($"\t{supported35}\n\t{unsupported36}\n\tstatic unsafe int n_ReadCount_I", source);
+			Assert.Contains ($"\t{supported35}\n\t{unsupported36}\n\tprivate static unsafe int __n_ReadCount_I", source);
+			Assert.Contains ($"\t{supported35}\n\t{unsupported36}\n\tpublic int ReadCount", source);
+
+			var invokerProperty = new InterfaceInvokerProperty (parent, new Property ("Count") {
+				Getter = getter,
+				Setter = setter
+			}, options);
+			using var propertyWriter = new StringWriter ();
+			invokerProperty.Write (new Xamarin.SourceWriter.CodeWriter (propertyWriter));
+			var propertySource = propertyWriter.ToString ().ReplaceLineEndings ("\n");
+			Assert.Contains ($"\t{supported36}\n\t{unsupported38}\n\tset {{", propertySource);
+		}
+
+		[TestMethodAttribute]
+		public void ImportedPlatformAvailabilityMatchesJavaSignature ()
+		{
+			options.UseShallowReferencedTypes = false;
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Parent")]
+					public interface IParent {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[Android.Runtime.Register ("readCount", "(I)I", "GetReadCount_IHandler")]
+						int ReadCount (int value);
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			options.SymbolTable.AddType (CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IParent"), options));
+
+			var gens = ParseApiDefinition ("""
+				<api>
+				  <package name='com.example'>
+				    <interface name='Child' visibility='public' abstract='true' deprecated='not deprecated'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' />
+				      <method name='readCount' jni-signature='(I)I' managed-jni-signature='(J)I' return='int' visibility='public' abstract='false' final='false' static='false'>
+				        <parameter name='value' type='long' jni-type='J' />
+				      </method>
+				    </interface>
+				  </package>
+				</api>
+				""");
+			var child = (InterfaceGen) gens.Single (gen => gen.Name == "IChild");
+
+			GetGeneratedTypeOutput (child);
+
+			var method = child.Methods.Single (method => method.JavaName == "readCount");
+			Assert.AreEqual (35, method.ApiAvailableSince.ApiLevel);
+			Assert.Contains ("[global::System.Runtime.Versioning.SupportedOSPlatformAttribute (\"android35.0\")]", writer.ToString ());
+		}
+
+		[TestMethodAttribute]
+		public void ImportedDisjointPlatformRangesAreRejected ()
+		{
+			options.UseShallowReferencedTypes = false;
+			Compiler.CompileSources (["""
+				namespace Com.Example {
+					[Android.Runtime.Register ("com/example/Api")]
+					public interface IApi {
+						[System.Runtime.Versioning.SupportedOSPlatform ("android35.0")]
+						[System.Runtime.Versioning.UnsupportedOSPlatform ("android36.0")]
+						[System.Runtime.Versioning.SupportedOSPlatform ("android37.0")]
+						[Android.Runtime.Register ("readCount", "()I", "GetReadCountHandler")]
+						int ReadCount ();
+					}
+				}
+				"""], out var hasErrors, out var output, out var reference);
+			Assert.IsFalse (hasErrors, output);
+
+			using var stream = new MemoryStream (reference);
+			using var module = ModuleDefinition.ReadModule (stream);
+			Assert.Throws<NotSupportedException> (() =>
+				CecilApiImporter.CreateInterface (module.GetType ("Com.Example.IApi"), options));
 		}
 
 		[TestMethodAttribute]

@@ -167,6 +167,13 @@ whole decision inline in the `Condition`, even when it needs nested parentheses.
 `'@(SomeItem)' == ''` batches the whole list into a string just to see whether it is empty. Use
 `'@(SomeItem->Count())' == '0'` instead.
 
+## Quoted paths in `<Exec>` arguments
+
+Keep directory-valued properties' trailing separators when other uses append files or patterns.
+When passing such a path as a quoted `<Exec>` argument, trim the separator at the use site with
+`$(_Directory.TrimEnd('\'))`. On Windows, a trailing `\` before the closing quote escapes that
+quote. Do not strip the separator from a shared property.
+
 ## Don't invent public properties
 
 Prefer keying off properties that already exist. Do not add a public `$(AndroidFooBar)` opt-in/

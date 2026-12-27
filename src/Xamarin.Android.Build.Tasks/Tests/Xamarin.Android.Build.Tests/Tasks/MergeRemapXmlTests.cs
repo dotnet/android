@@ -46,10 +46,12 @@ namespace Xamarin.Android.Build.Tests.Tasks
 		}
 
 		[TestMethod]
-		public void ValidInputsPreserveNodeOrderAndAttributes ()
+		[DataRow (false)]
+		[DataRow (true)]
+		public void ValidInputsPreserveNodeOrderAndAttributes (bool useRelativePaths)
 		{
 			var warnings = new List<BuildWarningEventArgs> ();
-			XElement root = Merge (warnings,
+			XElement root = Merge (warnings, useRelativePaths,
 				"<replacements />",
 				"""<replacements><replace-type from="example/Peer" to="a/b" />"""
 				+ """<replace-method source-type="a/b" source-method-name="run" source-method-signature="(Ljava/lang/String;)V" """
@@ -87,6 +89,9 @@ namespace Xamarin.Android.Build.Tests.Tasks
 		}
 
 		XElement Merge (List<BuildWarningEventArgs> warnings, params string [] inputs)
+			=> Merge (warnings, false, inputs);
+
+		XElement Merge (List<BuildWarningEventArgs> warnings, bool useRelativePaths, params string [] inputs)
 		{
 			string directory = Path.Combine (Root, "temp", TestName);
 			Directory.CreateDirectory (directory);
@@ -94,13 +99,14 @@ namespace Xamarin.Android.Build.Tests.Tasks
 			for (int i = 0; i < inputs.Length; i++) {
 				string path = Path.Combine (directory, $"input-{i}.xml");
 				File.WriteAllText (path, inputs [i]);
-				items.Add (new TaskItem (path));
+				items.Add (new TaskItem (useRelativePaths ? Path.GetFileName (path) : path));
 			}
 			string output = Path.Combine (directory, "merged.xml");
 			var task = new MergeRemapXml {
 				BuildEngine = new MockBuildEngine (Console.Out, new List<BuildErrorEventArgs> (), warnings),
+				TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
 				InputRemapXmlFiles = items.ToArray (),
-				OutputFile = new TaskItem (output),
+				OutputFile = new TaskItem (useRelativePaths ? Path.GetFileName (output) : output),
 			};
 			Assert.IsTrue (task.Execute ());
 			return XDocument.Load (output).Root ?? throw new AssertFailedException ("Merged XML has no root.");

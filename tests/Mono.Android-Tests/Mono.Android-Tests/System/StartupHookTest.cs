@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace SystemTests
 {
 	[TestClass]
+	[TestCategory ("NativeAOTIgnore")]
 	public class StartupHookTest
 	{
 		[TestMethod]

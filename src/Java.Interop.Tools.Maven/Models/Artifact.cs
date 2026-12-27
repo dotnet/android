@@ -11,12 +11,21 @@ public class Artifact
 
 	public string Version { get; }
 
+	public string? Classifier { get; }
+
 	public string ArtifactString => $"{GroupId}:{Id}";
 
 	// Format should match Project.ArtifactString for comparisons.
-	public string VersionedArtifactString => $"{GroupId}:{Id}:{Version}";
+	public string VersionedArtifactString => Classifier is null
+		? $"{GroupId}:{Id}:{Version}"
+		: $"{GroupId}:{Id}:{Version}:{Classifier}";
 
 	public Artifact (string groupId, string artifactId, string version)
+		: this (groupId, artifactId, version, null)
+	{
+	}
+
+	Artifact (string groupId, string artifactId, string version, string? classifier)
 	{
 		if (groupId is null)
 			throw new ArgumentNullException (nameof (groupId));
@@ -33,10 +42,13 @@ public class Artifact
 		// whitespace-only or otherwise malformed non-empty values.
 		if (version.Length > 0 && !IsValidVersion (version))
 			throw new ArgumentException ($"Invalid Maven version: '{version}'", nameof (version));
+		if (classifier is not null && !IsValidCoordinate (classifier))
+			throw new ArgumentException ($"Invalid Maven classifier: '{classifier}'", nameof (classifier));
 
 		Id = artifactId;
 		GroupId = groupId;
 		Version = version;
+		Classifier = classifier;
 	}
 
 	public static Artifact Parse (string value)
@@ -48,6 +60,9 @@ public class Artifact
 	}
 
 	public static bool TryParse (string? value, [NotNullWhen (true)]out Artifact? artifact)
+		=> TryParse (value, allowClassifier: false, out artifact);
+
+	public static bool TryParse (string? value, bool allowClassifier, [NotNullWhen (true)]out Artifact? artifact)
 	{
 		artifact = null;
 
@@ -56,14 +71,15 @@ public class Artifact
 
 		var parts = value.Split ([':'], 4);
 
-		if (parts.Length != 3)
+		if (parts.Length != 3 && !(allowClassifier && parts.Length == 4))
 			return false;
 
 		// Parsed coordinates must have all three parts fully populated.
-		if (!IsValidCoordinate (parts [0]) || !IsValidCoordinate (parts [1]) || !IsValidVersion (parts [2]))
+		if (!IsValidCoordinate (parts [0]) || !IsValidCoordinate (parts [1]) || !IsValidVersion (parts [2]) ||
+				(parts.Length == 4 && !IsValidCoordinate (parts [3])))
 			return false;
 
-		artifact = new Artifact (parts [0], parts [1], parts [2]);
+		artifact = new Artifact (parts [0], parts [1], parts [2], parts.Length == 4 ? parts [3] : null);
 
 		return true;
 	}

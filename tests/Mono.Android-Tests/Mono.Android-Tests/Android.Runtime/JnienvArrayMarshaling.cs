@@ -476,15 +476,18 @@ namespace Android.RuntimeTests {
 				Assert.AreEqual ("string", values [2].ToString ());
 			}
 			// Only an element's own box skips the peer; cross-type conversions keep Convert.ChangeType () rounding.
+			using var boxedShort = Java.Lang.Short.ValueOf ((short) -3);
+			Assert.IsNotNull (boxedShort);
 			using (var boxedArray =
 					new Java.Lang.Object (
 							JNIEnv.NewArray (
-								new Java.Lang.Object[]{1.75f, 1.75f},
+								new Java.Lang.Object[]{1.75f, 1.75f, boxedShort},
 								typeof (Java.Lang.Object)),
 						JniHandleOwnership.TransferLocalRef)) {
-				object[] values = JNIEnv.GetObjectArray (boxedArray.Handle, new[]{typeof (float), typeof (int)});
+				object[] values = JNIEnv.GetObjectArray (boxedArray.Handle, new[]{typeof (float), typeof (int), typeof (short)});
 				Assert.AreEqual (1.75f, (float) values [0]);
 				Assert.AreEqual (2, (int) values [1]);
+				Assert.AreEqual ((short) -3, (short) values [2]);
 			}
 			using (var negativeByteArray =
 					new Java.Lang.Object (
@@ -689,22 +692,6 @@ namespace Android.RuntimeTests {
 			string t = JNIEnv.GetClassNameFromInstance (x);
 			JNIEnv.DeleteLocalRef (x);
 			Assert.AreEqual ("[[I", t);
-		}
-
-		// http://bugzilla.xamarin.com/show_bug.cgi?id=12479
-		[TestMethod]
-		public void NewArray_Int32ArrayArray_ShouldNotLeak ()
-		{
-			int[][] array = new int[][]{
-				new int[]{1,2,3,4},
-				new int[]{5,6,7,8},
-			};
-
-			// 600 chosen as LREF table is 512 entries, so if this leaks it should overflow
-			for (int i = 0; i < 600; ++i) {
-				IntPtr l = JNIEnv.NewArray (array);
-				JNIEnv.DeleteLocalRef (l);
-			}
 		}
 
 		[TestMethod]

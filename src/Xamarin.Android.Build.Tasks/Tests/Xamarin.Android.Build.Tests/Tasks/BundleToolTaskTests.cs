@@ -8,15 +8,19 @@ namespace Xamarin.Android.Build.Tests
 	public class BundleToolTaskTests
 	{
 		[TestMethod]
-		public void BuildApkSetCommand ()
+		[DataRow ("keypass", "storepass", "pass:keypass", "pass:storepass")]
+		[DataRow ("pass:keypass", "pass:storepass", "pass:keypass", "pass:storepass")]
+		[DataRow ("keyenv:file:pass:value", "pass:storeenv:file:pass:value", "pass:keyenv:file:pass:value", "pass:storeenv:file:pass:value")]
+		[DataRow ("file:keys/file:key.txt", "file:keys/pass:store.txt", "file:keys/file:key.txt", "file:keys/pass:store.txt")]
+		public void BuildApkSetCommand (string keyPass, string storePass, string expectedKeyPass, string expectedStorePass)
 		{
 			var task = new BuildApkSet {
 				AppBundle = "foo.aab",
 				Output = "foo.apks",
 				KeyStore = "foo.keystore",
 				KeyAlias = "alias",
-				KeyPass = "keypass",
-				StorePass = "storepass",
+				KeyPass = keyPass,
+				StorePass = storePass,
 				Aapt2ToolPath = Path.Combine ("aapt", "with spaces"),
 				Aapt2ToolExe = "aapt2",
 				AdbToolPath = Path.Combine ("adb", "with spaces"),
@@ -27,7 +31,7 @@ namespace Xamarin.Android.Build.Tests
 			string aapt2 = Path.Combine (task.Aapt2ToolPath, task.Aapt2ToolExe);
 			string adb = Path.Combine (task.AdbToolPath, task.AdbToolExe);
 			string cmd = task.GetCommandLineBuilder ().ToString ();
-			Assert.AreEqual ($"-jar bundletool.jar build-apks --connected-device --mode default --adb \"{adb}\" --device-id emulator-5554 --bundle foo.aab --output foo.apks --aapt2 \"{aapt2}\" --ks foo.keystore --ks-key-alias alias --key-pass pass:keypass --ks-pass pass:storepass", cmd);
+			Assert.AreEqual ($"-jar bundletool.jar build-apks --connected-device --mode default --adb \"{adb}\" --device-id emulator-5554 --bundle foo.aab --output foo.apks --aapt2 \"{aapt2}\" --ks foo.keystore --ks-key-alias alias --key-pass {expectedKeyPass} --ks-pass {expectedStorePass}", cmd);
 		}
 
 		[TestMethod]

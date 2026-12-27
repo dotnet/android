@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -405,8 +406,13 @@ namespace Xamarin.Android.Tools.Bytecode
 			if (metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend) &&
 					method.Descriptor.EndsWith ("Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", StringComparison.Ordinal))
 				method.KotlinSuspendReturnType = GetTypeName (metadata.ReturnType);
-			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend))
+			else if (!metadata.Flags.HasFlag (KotlinFunctionFlags.IsSuspend)) {
 				method.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, method.ReturnType.BinaryName);
+				method.KotlinChannelElementType = GetChannelElementType (metadata.ReturnType, method.ReturnType.BinaryName);
+				method.KotlinReturnTypeArguments = GetReturnTypeArguments (metadata.ReturnType, method.ReturnType.BinaryName);
+				method.KotlinReturnTypeNullable = metadata.ReturnType?.Nullable == true ||
+					metadata.ReturnType != null && !MatchesJvmDescriptor (metadata.ReturnType, method.ReturnType.BinaryName);
+			}
 
 			// Only member operators: an extension operator (`operator fun Foo.plus`) is a static
 			// method of another class, so it cannot be a C# operator of `Foo`.
@@ -511,6 +517,24 @@ namespace Xamarin.Android.Tools.Bytecode
 			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
 			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
 		}
+
+		static string? GetChannelElementType (KotlinType? type, string jvmDescriptor)
+		{
+			if (type?.ClassName is not ("kotlinx/coroutines/channels/ReceiveChannel;" or "kotlinx/coroutines/channels/Channel;") ||
+					!IsNotNullReference (type, jvmDescriptor))
+				return null;
+			var argument = type.Arguments?.Count == 1 ? type.Arguments [0] : null;
+			return GetTypeName (argument?.Projection is KotlinProjection.Inv or KotlinProjection.Out ? argument.Type : null);
+		}
+
+		static string? GetReturnTypeArguments (KotlinType? type, string jvmDescriptor) =>
+			type is null || !MatchesJvmDescriptor (type, jvmDescriptor) ? null :
+			type.Arguments is { Count: > 0 } arguments
+				? string.Join ("|", arguments.Select (a => GetTypeName (a.Projection is KotlinProjection.Inv or KotlinProjection.Out && a.Type?.Arguments?.Count is not > 0 ? a.Type : null)))
+				: null;
+
+		static bool MatchesJvmDescriptor (KotlinType type, string jvmDescriptor) =>
+			type.ClassName != null && KotlinUtilities.ConvertKotlinTypeSignature (type) == jvmDescriptor;
 
 		// Formats a non-null Kotlin function type, e.g. `(kotlin/Int) -> kotlin/Unit`.
 		// `suspend (A) -> R` is `Function2<A, Continuation<R>, Any?>` in metadata, and is written as `suspend (A) -> R`.
@@ -650,6 +674,10 @@ namespace Xamarin.Android.Tools.Bytecode
 				if (IsExactAccessor (getter, metadata.GetterJvmName, metadata.GetterJvmSignature)) {
 					getter.KotlinReturnNotNull = IsNotNullReference (metadata.ReturnType, getter.ReturnType.BinaryName);
 					getter.KotlinFlowElementType = GetFlowElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinChannelElementType = GetChannelElementType (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinReturnTypeArguments = GetReturnTypeArguments (metadata.ReturnType, getter.ReturnType.BinaryName);
+					getter.KotlinReturnTypeNullable = metadata.ReturnType?.Nullable == true ||
+						metadata.ReturnType != null && !MatchesJvmDescriptor (metadata.ReturnType, getter.ReturnType.BinaryName);
 				}
 			}
 
@@ -775,7 +803,7 @@ namespace Xamarin.Android.Tools.Bytecode
 				return;
 			}
 
-			Log.Warning (0, "class-parse: warning XA4268: " + string.Format (Java.Interop.Localization.Resources.ClassParse_XA4268, java_method, kotlin_functions));
+			Log.Warning (0, "class-parse: warning XA4268: " + string.Format (CultureInfo.CurrentCulture, Java.Interop.Localization.Resources.ClassParse_XA4268, java_method, kotlin_functions));
 		}
 
 		static FieldInfo? FindJavaFieldProperty (KotlinFile kotlinClass, KotlinProperty property, ClassFile klass)

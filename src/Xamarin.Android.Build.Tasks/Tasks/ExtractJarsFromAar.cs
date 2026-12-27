@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using Microsoft.Build.Framework;
 using Xamarin.Android.Tools;
 using Microsoft.Android.Build.Tasks;
@@ -47,14 +48,20 @@ namespace Xamarin.Android.Tasks
 
 		void ExtractLibraries (string []? libraries, string outputJarsDirectory, string outputAnnotationsDirectory, MemoryStream memoryStream)
 		{
-			var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-			var jars = new HashSet<string> (comparer);
-			var annotations = new HashSet<string> (comparer);
+			var pathComparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+			var jars = new HashSet<string> (pathComparer);
+			var annotations = new HashSet<string> (pathComparer);
+			var libraryNameCounts = libraries?
+				.GroupBy (library => Path.GetFileName (library) ?? "", StringComparer.OrdinalIgnoreCase)
+				.ToDictionary (group => group.Key, group => group.Count (), StringComparer.OrdinalIgnoreCase);
 			if (libraries != null) {
 				foreach (var library in libraries) {
 					bool isAar = library.EndsWith (".aar", StringComparison.OrdinalIgnoreCase);
-					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, Path.GetFileName (library)));
-					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, Path.GetFileName (library)));
+					string libraryName = Path.GetFileName (library) ?? "";
+					if (libraryNameCounts is not null && libraryNameCounts [libraryName] > 1)
+						libraryName += "-" + GetPathHash (library);
+					var jarOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputJarsDirectory, libraryName));
+					var annotationOutputDirectory = TaskEnvironment.Fallback.GetAbsolutePath (Path.Combine (outputAnnotationsDirectory, libraryName));
 					using (var zip = MonoAndroidHelper.ReadZipFile (library)) {
 						var entries = new List<(ZipArchiveEntry Entry, bool IsAnnotation)> ();
 						foreach (var entry in zip.Entries) {
@@ -84,6 +91,14 @@ namespace Xamarin.Android.Tasks
 			}
 			DeleteUnknownFiles (outputJarsDirectory, jars);
 			DeleteUnknownFiles (outputAnnotationsDirectory, annotations);
+		}
+
+		static string GetPathHash (string path)
+		{
+			string canonicalPath = TaskEnvironment.Fallback.GetAbsolutePath (path).GetCanonicalForm ().Value;
+			if (Path.DirectorySeparatorChar == '\\')
+				canonicalPath = canonicalPath.ToUpperInvariant ();
+			return Files.HashString (canonicalPath);
 		}
 
 		static void Extract (ZipArchiveEntry entry, MemoryStream stream, AbsolutePath destination)

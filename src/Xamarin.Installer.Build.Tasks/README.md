@@ -13,10 +13,12 @@ This directory contains the targets, properties, and localized messages for the
 verification and task diagnostics. `InstallAndroidDependenciesTests` covers CLI
 arguments, platform-tools roll-forward, cancellation, failure output, and offline
 JDK extraction (including Unix permissions, symlinks, and trailing directory
-separators). Run the focused tests from the repository root:
+separators). Install the [repository SDK and tooling runtime](../../eng/README.md#sdk-selection-and-ci).
+From the repository root, build the bootstrap tasks before running the focused tests:
 
 ```text
-dotnet test --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj --filter "FullyQualifiedName~OpenJdkSignatureTests|FullyQualifiedName~InstallAndroidDependenciesTests"
+dotnetup dotnet build build-tools/xa-prep-tasks/xa-prep-tasks.csproj
+dotnetup dotnet test --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj --filter "FullyQualifiedName~OpenJdkSignatureTests|FullyQualifiedName~InstallAndroidDependenciesTests"
 ```
 
 The task uses `Process.ReadAllLinesAsync()` to drain stdout and stderr together,
@@ -29,7 +31,7 @@ signature, reject changed archive contents, and install the JDK through the
 production dependency task. To run them, remove their `[Ignore]` attributes locally:
 
 ```text
-dotnet test --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj --filter "FullyQualifiedName~OpenJdkSignatureTests.PublishedMicrosoftArchive|FullyQualifiedName~OpenJdkSignatureTests.InstallMicrosoftJdk"
+dotnetup dotnet test --project src/Microsoft.Android.Build.Tasks/Tests/Microsoft.Android.Build.Tasks.Tests/Microsoft.Android.Build.Tasks.Tests.csproj --filter "FullyQualifiedName~OpenJdkSignatureTests.PublishedMicrosoftArchive|FullyQualifiedName~OpenJdkSignatureTests.InstallMicrosoftJdk"
 ```
 
 ### OpenJDK signing-key maintenance
@@ -67,11 +69,10 @@ installation.
 The following steps can be used to test the `InstallAndroidDependencies` target directly
 _without_ building dotnet/android, though it does require a dotnet/android checkout and some setup.
 
-* Clone or navigate to your `dotnet/android` checkout, and install the sandboxed .NET preview:
+* Clone or navigate to your `dotnet/android` checkout, and install the shared pinned SDK:
     ```
-    bash ./eng/install-dotnet.sh                                    # macOS / Linux
-    pwsh ./eng/install-dotnet.ps1                                   # Windows
-    dotnet build src/workloads/workloads.csproj
+    dotnetup sdk install
+    dotnetup dotnet build src/workloads/workloads.csproj
     ```
 
 * Download the `nuget-unsigned` build artifact from the [latest build][0] from the branch you want to test, and move it to the `bin/BuildDebug` folder.
@@ -79,28 +80,28 @@ _without_ building dotnet/android, though it does require a dotnet/android check
     mv ~/Downloads/nuget-unsigned bin/BuildDebug/nuget-unsigned/
     ```
 
-* Set up a sandboxed .NET for Android workload install:
+* Extract the .NET for Android workload into this checkout:
     ```
-    dotnet build -t:ExtractWorkloadPacks build-tools/create-packs/Microsoft.Android.Sdk.proj
+    dotnetup dotnet build -t:ExtractWorkloadPacks build-tools/create-packs/Microsoft.Android.Sdk.proj
     ````
 
 Alternatively, follow build instructions in the README to build from scratch.
 After setting up this sandbox environment, you can drag over your custom task outputs.
 
-* Build your custom branch of Microsoft.Android.Build.Tasks
+* Build your custom branch of Microsoft.Android.Build.Tasks:
     ```
-    dotnet build src/Microsoft.Android.Build.Tasks/Microsoft.Android.Build.Tasks.csproj
-    ```
-
-* Copy the `tools/net` outputs to the sandboxed .NET preview set up earlier:
-    ```
-    cp bin/Debug/lib/packs/Microsoft.Android.Sdk.Darwin/*/tools/net/*.dll bin/Debug/dotnet/packs/Microsoft.Android.Sdk.Darwin/34.99.0-preview.7.346/tools/net
+    dotnetup dotnet build src/Microsoft.Android.Build.Tasks/Microsoft.Android.Build.Tasks.csproj
     ```
 
-* Create and build a test project that will run against your sandboxed .NET preview:
+* Copy the `tools/net` outputs to the extracted workload. Replace `PACK_VERSION` with the extracted pack's version:
     ```
-    bin/Debug/dotnet/dotnet new android -o InstallDepsTest
-    bin/Debug/dotnet/dotnet build --configfile NuGet.config -v:n -tl:off -t:InstallAndroidDependencies InstallDeps -p:AndroidSdkDirectory=/path/to/empty/sdk -p:AcceptAndroidSDKLicenses=true
+    cp bin/Debug/lib/packs/Microsoft.Android.Sdk.Darwin/*/tools/net/*.dll bin/Debug/workload/packs/Microsoft.Android.Sdk.Darwin/PACK_VERSION/tools/net/
+    ```
+
+* Create and build a test project with the extracted workload:
+    ```
+    ./dotnet-local.sh new android -o InstallDepsTest
+    ./dotnet-local.sh build --configfile NuGet.config -v:n -tl:off -t:InstallAndroidDependencies InstallDepsTest -p:AndroidSdkDirectory=/path/to/empty/sdk -p:AcceptAndroidSDKLicenses=true
     ```
 
 

@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # Category: Move an MSBuild Task to Modern .NET
 
+if [ -n "${OPEN_PR_FILES:-}" ] && [ ! -r "$OPEN_PR_FILES" ]; then
+    echo "Cannot read open PR file list: $OPEN_PR_FILES" >&2
+    exit 1
+fi
+
+# Drop lines for files that open PRs already change. Each input line starts
+# with a repository path, optionally followed by ":". The workflow supplies
+# OPEN_PR_FILES; when it is unset, nothing is dropped.
+skip_open_pr_files () {
+    awk -F: 'FILENAME == ARGV[1] { open [$0] = 1; next } !($1 in open)' "${OPEN_PR_FILES:-/dev/null}" -
+}
+
 set -eo pipefail
 
 cat << 'GUIDANCE'
@@ -121,6 +133,7 @@ matches=$(git grep -n -E 'new[[:space:]]+Regex[[:space:]]*\(|throw[[:space:]]+ne
         exit "$status"
     fi
 }
+matches=$(printf '%s\n' "$matches" | skip_open_pr_files)
 
 if [ -z "$matches" ]; then
     echo "None found"

@@ -43,7 +43,6 @@ namespace Java.InteropTests
 		}
 
 		[TestMethod]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Test exercises non-AOT-compatible JniType.RegisterNativeMethods API.")]
 		public void Dispose_Exceptions ()
 		{
 			var t = new JniType ("java/lang/Object");
@@ -60,12 +59,14 @@ namespace Java.InteropTests
 			Assert.ThrowsExactly<ObjectDisposedException> (() => t.IsAssignableFrom (null));
 			Assert.ThrowsExactly<ObjectDisposedException> (() => t.IsInstanceOfType (new JniObjectReference ()));
 			Assert.ThrowsExactly<ObjectDisposedException> (() => t.RegisterWithRuntime ());
+#if !NATIVEAOT
 			Assert.ThrowsExactly<ObjectDisposedException> (() => {
 				// SAFETY: The disposed-type check rejects the call before inspecting registrations or invoking JNI.
 				unsafe {
 					t.RegisterNativeMethods (null);
 				}
 			});
+#endif
 			Assert.ThrowsExactly<ObjectDisposedException> (() => t.UnregisterNativeMethods ());
 
 			JniFieldInfo    jif = null;
@@ -184,8 +185,9 @@ namespace Java.InteropTests
 			}
 		}
 
+#if !NATIVEAOT
 		[TestMethod]
-		[UnconditionalSuppressMessage ("AOT", "IL3050", Justification = "Test exercises non-AOT-compatible JniType.RegisterNativeMethods API.")]
+		[RequiresDynamicCode ("Exercises delegate-based JniType.RegisterNativeMethods.")]
 		public void RegisterNativeMethods ()
 		{
 			using (var TestType_class = new JniType ("net/dot/jni/test/CallNonvirtualBase")) {
@@ -197,6 +199,7 @@ namespace Java.InteropTests
 				Assert.AreEqual (JniObjectReferenceType.Global, TestType_class.PeerReference.Type);
 			}
 		}
+#endif
 
 		[TestMethod]
 		public void RegisterNativeMethods_JniNativeMethod ()

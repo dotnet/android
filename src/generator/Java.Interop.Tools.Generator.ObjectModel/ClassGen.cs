@@ -44,6 +44,7 @@ namespace MonoDroid.Generation
 			(base_symbol is GenericSymbol ? (base_symbol as GenericSymbol).Gen : base_symbol) as ClassGen;
 
 		public string BaseType { get; set; }
+		internal string GenericBaseType { get; set; }
 		internal bool HasDeferredThrowableConstructor { get; set; }
 
 		public bool ContainsCtor (string jni_sig) => Ctors.Any (c => c.JniSignature == jni_sig);
@@ -607,10 +608,10 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
 				if (m.Asyncify)
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
-				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
-					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
-					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 			}
 
 			void AddPropertyWrappers (Property property)
@@ -618,10 +619,10 @@ namespace MonoDroid.Generation
 				var target = Target (property.Getter.Visibility);
 				if (target == null)
 					return;
-				if (generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
-					target.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
+				if (generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
+					target.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (property.Getter, opt));
 				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (property.Getter, this, opt, property))
-					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (property.Getter, opt));
+					target.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (property.Getter, property), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (property.Getter, opt));
 			}
 
 			foreach (var m in GetMethodsToDeclare (opt)) {

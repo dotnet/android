@@ -33,11 +33,12 @@ This item group in `AndroidPlatformPackages.props` is the list of Android platfo
 against; adding an entry is a deliberate, separate decision (usually tied to a new Android OS
 release and API surface changes elsewhere in the repo), not something to do as a side effect of a
 routine package refresh. If Google has published a newer *revision* of a platform API level that's
-already in the catalog (e.g. `platform-37.0_r01` → `platform-37.0_r02`, or a new extension level
-like `_ext19`), update that existing entry's `Include`, `Hash`, and any `IsLatestStable`/extension
-revision in place. But if Google has published an entirely new API level not yet in the catalog
+already in the catalog (e.g. `platform-37.0_r01` → `platform-37.0_r02`), update that existing
+entry's `Include`, `Hash`, and any `IsLatestStable` in place. Only the base package for that API
+level counts; never switch an entry to a `platforms;android-<N>-ext<M>` extension package (see
+workflow step 4). But if Google has published an entirely new API level not yet in the catalog
 (e.g. the catalog tops out at `37.0` but the manifest also lists a stable `37.1`), do not add it —
-that decision is out of scope here. **Every time this happens, you must still surface it**: always
+that decision is out of scope here (for a new preview level, see the `bind-android-api` skill). **Every time this happens, you must still surface it**: always
 check the manifest for any stable platform level newer than the highest one already in
 `_PlatformPackage` (not just when the user happens to ask), and call it out explicitly in your
 final summary (step 6 below) — even if the user didn't ask about platform levels at all and even if
@@ -121,15 +122,17 @@ It does not list every package in the catalog. Query Android Support Repository 
 Use the bundled helper with the correct manifest for each family:
 
 ```bash
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path build-tools
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-37" --archives
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path emulator --archives
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "extras;android;m2repository" --archives --manifest https://dl.google.com/android/repository/addon2-3.xml
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path docs --archives --manifest https://dl.google.com/android/repository/repository-12.xml
-dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "system-images;android-29;default;" --archives --manifest https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path build-tools
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "platforms;android-37" --archives
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path emulator --archives
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "extras;android;m2repository" --archives --manifest https://dl.google.com/android/repository/addon2-3.xml
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path docs --archives --manifest https://dl.google.com/android/repository/repository-12.xml
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/fetch_repo_package.cs -- --path "system-images;android-29;default;" --archives --manifest https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml
 ```
 
 (These are C# file-based apps, matching the `ci_failures.cs` convention used by the `ci-status` skill — first run restores/builds, so allow a few extra seconds.)
+
+Use dotnetup to select the shared SDK pinned in `global.json`; installing that SDK does not change which installation bare `dotnet` uses.
 
 Run helper queries sequentially. Concurrent runs of the same file-based app can contend for
 its build output.
@@ -166,7 +169,7 @@ guess a SHA-256** — either:
 - Compute it yourself by downloading the exact archive URL and hashing it:
 
 ```bash
-dotnet run .github/skills/update-androidsdk-packages/scripts/sha256_of_url.cs -- https://dl.google.com/android/repository/build-tools_r37.0.0_linux.zip --sha1 <manifest-sha1> --size <manifest-size>
+dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/sha256_of_url.cs -- https://dl.google.com/android/repository/build-tools_r37.0.0_linux.zip --sha1 <manifest-sha1> --size <manifest-size>
 ```
 
 This script downloads into a scratch temp file (not `$(AndroidToolchainCacheDirectory)`,
@@ -193,15 +196,20 @@ one shared macOS zip still covers both).
   `emulator`/system-image entries in `androidsdk.targets` as the pattern for per-arch conditions —
   `_IsArm64Apple` is computed in `src/androidsdk/androidsdk.targets`.
 - For platform packages already in `_PlatformPackage` in `AndroidPlatformPackages.props`, update the `Include` (new package/revision
-  string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Update the
-  extension-level suffix too when Google has published one for an API level that already uses it
-  (e.g. `platform-34-ext7_r02` → `platform-34-ext12_r01`) — do not introduce an extension suffix for
-  an API level that never had one, or vice versa, without a clear reason from the manifest.
+  string, e.g. `platform-37.0_r01` → `platform-37.0_r02`) and `Hash` in place. Pin only the base
+  package: the manifest entry whose path is exactly `platforms;android-<ApiLevel>`
+  (`base-extension` is `true`). Its archive name can still have an extension suffix
+  (`platforms;android-34` is `platform-34-ext7_r03.zip`). Never pin a
+  `platforms;android-<ApiLevel>-ext<N>` package, even when its extension level is higher: we
+  extract every platform into `platforms/android-<ApiLevel>`, where the SDK tools report an
+  extension package as being in an inconsistent location (`avdmanager` warns on every emulator
+  start). `fetch_repo_package.cs --path "platforms;android-36"` also lists the extension
+  packages, highest first; skip them.
 - For every platform revision bump (hard rule 8), diff the API. The script also prints the new
   SHA-256 for `Hash`. It needs `javap` (`JAVA_HOME` or `PATH`):
 
   ```bash
-  dotnet run .github/skills/update-androidsdk-packages/scripts/diff_platform_api.cs -- \
+  dotnetup dotnet run .github/skills/update-androidsdk-packages/scripts/diff_platform_api.cs -- \
     <old-zip-url> <old Hash from AndroidPlatformPackages.props> <new-zip-url> <manifest-sha1> <manifest-size>
   ```
 
@@ -223,9 +231,9 @@ Run these in order — do not skip the BootstrapTasks build; `androidsdk.csproj`
 `UnzipDirectoryChildren`, a task defined in that assembly, and fails at evaluation time without it:
 
 ```bash
-dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
-dotnet restore src/androidsdk/androidsdk.csproj
-dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal
+dotnetup dotnet build build-tools/Xamarin.Android.Tools.BootstrapTasks/Xamarin.Android.Tools.BootstrapTasks.csproj -v:minimal
+dotnetup dotnet restore src/androidsdk/androidsdk.csproj
+dotnetup dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal
 ```
 
 The second build downloads and extracts the whole SDK for the current host — expect it to take a
@@ -233,11 +241,11 @@ few minutes and use real disk space/network. If that's not acceptable in your en
 least confirm MSBuild evaluation succeeds without downloading anything:
 
 ```bash
-dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal -t:_AddPlatformPackagesToInstall
+dotnetup dotnet build src/androidsdk/androidsdk.csproj --no-restore -v:minimal -t:_AddPlatformPackagesToInstall
 ```
 
 Also check:
-- **XML validity** — all edited XML files still parse (`dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets); [xml](Get-Content src/androidsdk/AndroidPlatformPackages.props)"` catches issues faster).
+- **XML validity** — all edited XML files still parse (`dotnetup dotnet build` will fail loudly on malformed XML, but a quick sanity check like `powershell -Command "[xml](Get-Content src/androidsdk/androidsdk.targets); [xml](Get-Content src/androidsdk/AndroidPlatformPackages.props)"` catches issues faster).
 - **Diff cleanliness** — no unrelated files or stray temp downloads. Routine families remain scoped to `Configuration.props`, `src/androidsdk/androidsdk.targets`, and `src/androidsdk/AndroidPlatformPackages.props`; `cmdline-tools`, `build-tools`, `platform-tools`, and `emulator` updates additionally require the shipped-product files in hard rule 5. Never edit `package.xml.in` during a routine refresh.
 - **The eight hard rules above** — diff the NDK properties and the `_PlatformPackage` item count/API-level set, verify every `IsLatestStable` platform has its own sources package, verify selected releases are stable, verify extraction outputs remain archive/hash-specific, and verify each platform revision bump has an API diff.
 - **Command-line tools compatibility** — test with `licenses/android-sdk-license` and `.licenses-accepted` absent, with a pre-existing unrelated valid fingerprint, and with malformed content. Confirm the expected pinned fingerprint is created, the unrelated fingerprint is preserved, malformed content fails, writes are atomic/locked, and Gradle recognizes the Build Tools and platform licenses. No license-acceptance path may execute a network-capable Android CLI.

@@ -45,6 +45,12 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public void DeprecatedJvmNameDoesNotHideReplacement ()
+		{
+			Assert.AreEqual (3, Annotations.ReplacementSum (1, 2));
+		}
+
+		[TestMethod]
 		public void OptIn ()
 		{
 #pragma warning disable ExperimentalSumApi

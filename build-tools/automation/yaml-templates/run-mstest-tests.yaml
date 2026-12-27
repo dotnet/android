@@ -4,6 +4,7 @@ parameters:
   testFilter: ''          # MSTest filter expression, e.g. 'TestCategory=SmokeTests'
   sliceTests: false       # Run only this job's share of the tests, based on $(System.JobPositionInPhase) and $(System.TotalJobsInPhase)
   retryFailedTests: 0     # Number of times to retry failed tests
+  disableParallelization: false # Run tests one at a time, overriding [assembly: Parallelize]
   xaSourcePath: $(System.DefaultWorkingDirectory)
   condition: succeeded()
   timeoutInMinutes: 180
@@ -24,7 +25,7 @@ steps:
     if ([System.Convert]::ToBoolean("${{ parameters.sliceTests }}")) {
       $slice = [int] "$(System.JobPositionInPhase)" - 1
       $totalSlices = [int] "$(System.TotalJobsInPhase)"
-      $listOutput = @(& dotnet $assembly --list-tests json @testArgs)
+      $listOutput = @(& dotnetup dotnet $assembly --list-tests json @testArgs)
       if ($LASTEXITCODE -ne 0) {
         Write-Host "##vso[task.logissue type=error]Listing tests failed with exit code $LASTEXITCODE."
         exit $LASTEXITCODE
@@ -41,11 +42,16 @@ steps:
       Set-Content -Path $responseFile -Value (@("--filter-uid") + $uids)
       $testArgs = @("@$responseFile")
     }
+    if ([System.Convert]::ToBoolean("${{ parameters.disableParallelization }}")) {
+      $runSettings = Join-Path "$(Agent.TempDirectory)" "serial-$([guid]::NewGuid()).runsettings"
+      Set-Content -Path $runSettings -Value '<RunSettings><RunConfiguration><DisableParallelization>true</DisableParallelization></RunConfiguration></RunSettings>'
+      $testArgs += "--settings", $runSettings
+    }
     if (${{ parameters.retryFailedTests }} -gt 0) {
       $testArgs += "--retry-failed-tests", "${{ parameters.retryFailedTests }}"
     }
 
-    & dotnet $assembly @testArgs --report-trx --results-directory $resultsDirectory --progress off
+    & dotnetup dotnet $assembly @testArgs --report-trx --results-directory $resultsDirectory --progress off
     $testExitCode = $LASTEXITCODE
 
     # The TRX in the results directory is the final attempt. When tests were retried, the Retry extension also keeps

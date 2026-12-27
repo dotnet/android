@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,16 +12,16 @@ namespace generator.SourceWriters
 	public class RegisterAttr : AttributeWriter
 	{
 		public string Name { get; set; }
-		public string Signature { get; set; }
-		public string Connector { get; set; }
+		public string? Signature { get; set; }
+		public string? Connector { get; set; }
 		public bool DoNotGenerateAcw { get; set; }
-		public string AdditionalProperties { get; set; }
+		public string? AdditionalProperties { get; set; }
 		// Preserve attribute spelling and argument ordering in existing generated source.
 		public bool UseGlobal { get; set; }
 		public bool UseShortForm { get; set; }
 		public bool AcwLast { get; set; }
 
-		public RegisterAttr (string name, string signature = null, string connector = null, bool noAcw = false, string additionalProperties = null)
+		public RegisterAttr (string name, string? signature = null, string? connector = null, bool noAcw = false, string? additionalProperties = null)
 		{
 			Name = name;
 			Signature = signature;

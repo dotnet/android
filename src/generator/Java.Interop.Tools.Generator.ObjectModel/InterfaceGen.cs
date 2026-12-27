@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,7 +46,7 @@ namespace MonoDroid.Generation
 
 		public override string FromNative (CodeGenerationOptions opt, string varname, bool owned)
 		{
-			return string.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
+			return string.Format (CultureInfo.InvariantCulture, "global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
 			/*
 			if (String.IsNullOrEmpty (Marshaler))
 				return String.Format ("global::Java.Lang.Object.GetObject<{0}> ({1}, {2})", opt.GetOutputName (FullName), varname, owned ? "JniHandleOwnership.TransferLocalRef" : "JniHandleOwnership.DoNotTransfer");
@@ -252,25 +253,6 @@ namespace MonoDroid.Generation
 			base.ResetValidation ();
 		}
 
-		internal IEnumerable<InterfaceGen> GetEmittedBaseInterfaces (CodeGenerationOptions opt)
-		{
-			var visited = new HashSet<string> (StringComparer.Ordinal);
-			var queue = new Queue<InterfaceGen> ();
-			queue.Enqueue (this);
-			while (queue.Count > 0) {
-				var cur = queue.Dequeue ();
-				foreach (var isym in cur.Interfaces) {
-					var igen = (isym is GenericSymbol gs ? gs.Gen : isym) as InterfaceGen;
-					if (igen is null || (opt != null && igen.IsConstSugar (opt)) || igen.RawVisibility != "public")
-						continue;
-					if (visited.Add (igen.FullName)) {
-						yield return igen;
-						queue.Enqueue (igen);
-					}
-				}
-			}
-		}
-
 		private protected override bool HidesInheritedMember (string memberName, string [] paramTypes, CodeGenerationOptions opt)
 		{
 			if ((opt == null || !IsConstSugar (opt)) && JavaInterfaceMembers.Matches (memberName, paramTypes))
@@ -305,10 +287,10 @@ namespace MonoDroid.Generation
 				accessible.AddNonMethod (p.AdjustedName);
 				if (isDimOrStatic && p.Type.StartsWith ("Java.Lang.ICharSequence", StringComparison.Ordinal))
 					accessible.AddNonMethod (p.Name);
-				if (p.Getter.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
-					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
+				if (p.Getter.IsStatic && generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
+					accessible.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (p.Getter, opt));
 				if (p.Getter.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (p.Getter, this, opt, p))
-					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (p.Getter, opt));
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (p.Getter, p), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (p.Getter, opt));
 			}
 
 			foreach (var nt in NestedTypes) {
@@ -332,16 +314,16 @@ namespace MonoDroid.Generation
 					if (m.Asyncify)
 						accessible.AddMethod (m.AdjustedName + "Async", paramTypes);
 				}
-				if (m.IsStatic && generator.SourceWriters.KotlinFlowMethodWrapper.ShouldGenerate (m, this, opt))
-					accessible.AddMethod (generator.SourceWriters.KotlinFlowMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+				if (m.IsStatic && generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (m, this, opt))
+					accessible.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (m.IsStatic && generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))
-					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.KotlinFlowMethodWrapper.GetParameterTypes (m, opt));
+					accessible.AddMethod (generator.SourceWriters.JavaFutureMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 			}
 		}
 
 		public override string ToNative (CodeGenerationOptions opt, string varname, Dictionary<string, string> mappings = null)
 		{
-			return string.Format ("JNIEnv.ToLocalJniHandle ({0})", varname);
+			return string.Format (CultureInfo.InvariantCulture, "JNIEnv.ToLocalJniHandle ({0})", varname);
 			/*
 			if (String.IsNullOrEmpty (Marshaler))
 				return String.Format ("JNIEnv.ToLocalJniHandle ({0})", varname);

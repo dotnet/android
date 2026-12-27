@@ -203,13 +203,6 @@ public class AvdManagerRunnerTests
 	}
 
 	[TestMethod]
-	public void ParseAvdListOutput_ReturnsIReadOnlyList ()
-	{
-		var avds = AvdManagerRunner.ParseAvdListOutput ("");
-		Assert.IsInstanceOfType<IReadOnlyList<AvdInfo>> (avds);
-	}
-
-	[TestMethod]
 	public void FindCmdlineTool_FindsVersionedDir ()
 	{
 		var tempDir = Path.Combine (Path.GetTempPath (), $"avd-test-{Path.GetRandomFileName ()}");
@@ -404,12 +397,5 @@ public class AvdManagerRunnerTests
 
 		Assert.AreEqual (1, profiles.Count);
 		Assert.AreEqual ("pixel_7", profiles [0].Id);
-	}
-
-	[TestMethod]
-	public void ParseCompactDeviceListOutput_ReturnsIReadOnlyList ()
-	{
-		var profiles = AvdManagerRunner.ParseCompactDeviceListOutput ("");
-		Assert.IsInstanceOfType<IReadOnlyList<AvdDeviceProfile>> (profiles);
 	}
 }

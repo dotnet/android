@@ -21,7 +21,7 @@ namespace Java.Interop.Tools.Generator.Enumification
 		{
 			// Handle fields first
 			if (element.Name == "field") {
-				yield return FromElement (element, element.XGetAttribute ("name")!);
+				yield return FromElement (element, element.XGetAttribute ("name"));
 				yield break;
 			}
 
@@ -32,10 +32,10 @@ namespace Java.Interop.Tools.Generator.Enumification
 
 			foreach (var p in element.Elements ("parameter"))
 				if (p.XGetAttribute ("type") == "int")
-					yield return FromElement (element, p.XGetAttribute ("name")!);
+					yield return FromElement (element, p.XGetAttribute ("name"));
 		}
 
-		static MethodMapEntry FromElement (XElement element, string parameterName)
+		static MethodMapEntry FromElement (XElement element, string? parameterName)
 		{
 			var entry = new MethodMapEntry {
 				JavaPackage = element.Parent?.Parent?.XGetAttribute ("name")?.Replace ('.', '/'),

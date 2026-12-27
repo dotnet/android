@@ -54,6 +54,28 @@ public class EnvironmentBuilderTests : BaseTest
 	}
 
 	[TestMethod]
+	public void MergesDotNetStartupHooksFromAllFiles ()
+	{
+		string userEnvironmentFile = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+		string generatedEnvironmentFile = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+		try {
+			File.WriteAllText (userEnvironmentFile, "DOTNET_STARTUP_HOOKS=MyStartupHook:SharedHook:SharedHook");
+			File.WriteAllText (generatedEnvironmentFile, "DOTNET_STARTUP_HOOKS=Microsoft.Extensions.DotNetDeltaApplier:SharedHook");
+
+			var builder = new EnvironmentBuilder ();
+			builder.Read ([
+				new TaskItem (userEnvironmentFile),
+				new TaskItem (generatedEnvironmentFile),
+			]);
+
+			Assert.AreEqual ("MyStartupHook:SharedHook:Microsoft.Extensions.DotNetDeltaApplier", builder.EnvironmentVariables ["DOTNET_STARTUP_HOOKS"]);
+		} finally {
+			File.Delete (userEnvironmentFile);
+			File.Delete (generatedEnvironmentFile);
+		}
+	}
+
+	[TestMethod]
 	public void PreservesDotNetDiagnosticsSettings ()
 	{
 		string environmentFile = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());

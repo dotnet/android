@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -143,7 +144,7 @@ namespace {{libraryName}} {
 """;
 				solution.Projects.Add (library);
 				app.References.Add (new BuildItem.ProjectReference ($"..\\{libraryName}\\{libraryName}.csproj", libraryName, library.ProjectGuid));
-				code.AppendLine ($"\t\t\t{libraryName}.{libraryName}.Foo ();");
+				code.AppendLine (CultureInfo.InvariantCulture, $"\t\t\t{libraryName}.{libraryName}.Foo ();");
 			}
 			code.AppendLine ("\t\t}");
 			code.AppendLine ("\t}");

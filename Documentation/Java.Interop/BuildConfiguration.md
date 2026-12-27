@@ -14,10 +14,9 @@ MSBuild properties may be placed in the repository-root
 `Configuration.Override.props` or passed with `-p:Name=Value`.
 
 The repository defaults to C# preview and `MemorySafetyRulesVersion=2` in
-`Directory.Build.props`, including test projects. Use the compiler in the
-private .NET SDK that `eng/install-dotnet.sh` (Windows: `eng/install-dotnet.ps1`)
-installs in `bin/<Configuration>/dotnet`; older language modes do not support
-these rules.
+`Directory.Build.props`, including test projects. Install the pinned SDK with
+`dotnetup sdk install` and run builds with `dotnetup dotnet`; older language
+modes do not support these rules.
 The isolated workload-dependency tool opts in separately because it does not
 import the root props. The shared Arcade package-restore bootstrap keeps its own
 defaults. The template packaging project also uses the repository defaults, but
@@ -28,7 +27,7 @@ Overridable MSBuild properties include:
 * `$(Configuration)`: Build configuration, normally `Debug` or `Release`.
 * `$(JavaSdkDirectory)`, `$(JavaCPath)`, and `$(JarPath)`: JDK directory and paths
     to `javac` and `jar`, supplied by the shared `Configuration.props`.
-    `dotnet build Microsoft.Android.slnx` provisions the configured Microsoft OpenJDK. For standalone
+    `dotnetup dotnet build Microsoft.Android.slnx` provisions the configured Microsoft OpenJDK. For standalone
     tooling builds, pass `-p:JavaSdkDirectory=/path/to/jdk` to use an installed JDK.
     These are used for Java tooling and test fixtures, not a desktop JNI test host.
 * `$(MicrosoftAndroidSdkOutDir)`: Output directory for tools such as
@@ -66,7 +65,7 @@ proxy implementation or `java-interop.jar`.
 ## Tests
 
 Tooling tests remain under `tests/` and run with
-`dotnet test` on the individual test `.csproj` files. They do not require a
+`dotnetup dotnet test` on the individual test `.csproj` files. They do not require a
 locally built Android SDK; Java/Gradle fixtures still require the configured JDK.
 
 Core JNI interop sources and Java fixtures live in

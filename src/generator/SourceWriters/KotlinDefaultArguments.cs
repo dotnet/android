@@ -207,7 +207,7 @@ namespace generator.SourceWriters
 			this.AddMethodParameters (overload.Parameters, opt);
 
 			// For example, `toString (indent: Int = 0)` makes `ToString ()`, which hides `object.ToString ()`.
-			IsShadow = type.RequiresNew (Name, overload);
+			IsShadow = type.RequiresNew (Name, overload, opt);
 
 			KotlinDefaultArguments.AddLocals (Body, method, count, !method.IsStatic, opt);
 			SourceWriterExtensions.AddMethodBody (Body, helper, opt);

@@ -1,5 +1,6 @@
 using System;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace SystemTests {
@@ -8,11 +9,14 @@ namespace SystemTests {
 	public class AppDomainTest {
 
 		[TestMethod]
+		[UnconditionalSuppressMessage ("Trimming", "IL2026", Justification = "The test intentionally checks that CreateDomain throws on Android.")]
 		public void AppDomain_CreateDomain_Throws ()
 		{
-#pragma warning disable SYSLIB0024 // Verify that the unsupported AppDomain API throws.
-			Assert.ThrowsExactly<PlatformNotSupportedException> (() => AppDomain.CreateDomain ("other domain"));
-#pragma warning restore SYSLIB0024
+			// Call by reflection so the Android linker does not flag the intentional use of this unsupported API.
+			var method = typeof (AppDomain).GetMethod (nameof (AppDomain.CreateDomain), [typeof (string)]);
+			Assert.IsNotNull (method);
+			Assert.ThrowsExactly<PlatformNotSupportedException> (() =>
+				method.Invoke (null, BindingFlags.DoNotWrapExceptions, null, ["other domain"], null));
 		}
 	}
 }

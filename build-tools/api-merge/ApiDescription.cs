@@ -118,12 +118,10 @@ namespace Xamarin.Android.ApiMerge {
 							// Yes, "constant" values can change between API levels.
 							smember.SetAttributeValue ("value", nmember.Attribute ("value")?.Value);
 
+							// Must run before "deprecated" is updated below.
 							UpdateDeprecatedSince (smember, nmember, platform);
 
-							var isDeprecatedS = smember.Attribute ("deprecated");
-							var isDeprecatedN = nmember.Attribute ("deprecated");
-							if (isDeprecatedS != null && isDeprecatedN != null)
-								isDeprecatedS.Value = isDeprecatedN.Value;
+							UpdateFieldAttributes (smember, nmember);
 							continue;
 						}
 						if (nmember.Name.LocalName == "method" || nmember.Name.LocalName == "constructor") {
@@ -290,6 +288,47 @@ namespace Xamarin.Android.ApiMerge {
 			// Don't replace an earlier removal, as we want to keep the earliest one.
 			if (!element.Attributes ("removed-since").Any ())
 				element.Add (new XAttribute ("removed-since", platform));
+		}
+
+		static void UpdateFieldAttributes (XElement oldField, XElement newField)
+		{
+			// These attributes are present only when the field has the corresponding metadata.
+			oldField.SetAttributeValue ("not-null", (string) newField.Attribute ("not-null"));
+			oldField.SetAttributeValue ("annotated-visibility", (string) newField.Attribute ("annotated-visibility"));
+			foreach (var a in oldField.Attributes ().Where (a => a.Name.LocalName.StartsWith ("kotlin-opt-in", StringComparison.Ordinal)).ToArray ())
+				a.Remove ();
+
+			foreach (var a in newField.Attributes ()) {
+				switch (a.Name.LocalName) {
+				case "value":
+				case "deprecated-since":
+				case "removed-since":
+				case "merge.SourceFile":
+					// Preserve the existing value or the value calculated by the merge.
+					break;
+				case "not-null":
+				case "annotated-visibility":
+					// Synchronized above because these attributes are optional.
+					break;
+				case "final":
+				case "static":
+				case "type":
+				case "type-generic-aware":
+				case "jni-signature":
+					// These attributes define the shape of the binding (constant or property,
+					// setter, static or instance, JNI lookup). Keep the earliest shape so that
+					// existing bindings stay compatible.
+					break;
+				case "visibility":
+					// Only make a field more visible. Less visibility would remove existing API.
+					if (a.Value == "public" || (a.Value == "protected" && (string) oldField.Attribute ("visibility") != "public"))
+						oldField.SetAttributeValue (a.Name, a.Value);
+					break;
+				default:
+					oldField.SetAttributeValue (a.Name, a.Value);
+					break;
+				}
+			}
 		}
 
 		XElement AddWithLocation (XElement old, XElement child, string location)

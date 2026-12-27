@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -121,8 +122,8 @@ namespace Java.Interop
 				if (o.LogGlobalReferenceMessages) {
 					o.WriteGlobalReferenceLine ("Disposing PeerReference={0} IdentityHashCode=0x{1} Instance=0x{2} Instance.Type={3} Java.Type={4}",
 							h.ToString (),
-							value.JniIdentityHashCode.ToString ("x"),
-							RuntimeHelpers.GetHashCode (value).ToString ("x"),
+							value.JniIdentityHashCode.ToString ("x", CultureInfo.InvariantCulture),
+							RuntimeHelpers.GetHashCode (value).ToString ("x", CultureInfo.InvariantCulture),
 							value.GetType ().ToString (),
 							JniEnvironment.Types.GetJniTypeNameFromInstance (h));
 				}
@@ -184,7 +185,7 @@ namespace Java.Interop
 				var peeked  = PeekPeer (reference);
 				if (peeked != null &&
 						(targetType == null ||
-							targetType.IsAssignableFrom (peeked.GetType ()))) {
+							targetType.IsInstanceOfType (peeked))) {
 					return peeked;
 				}
 				var peer = CreatePeer (ref reference, JniObjectReferenceOptions.Copy, targetType);
@@ -197,7 +198,7 @@ namespace Java.Interop
 				if (peeked != null &&
 						!object.ReferenceEquals (peer, peeked) &&
 						(targetType == null ||
-							targetType.IsAssignableFrom (peeked.GetType ()))) {
+							targetType.IsInstanceOfType (peeked))) {
 					peer.DisposeUnlessReferenced ();
 					return peeked;
 				}

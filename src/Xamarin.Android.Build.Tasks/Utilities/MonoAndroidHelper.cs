@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.IO;
 using System.IO.Compression;
@@ -47,6 +48,7 @@ namespace Xamarin.Android.Tasks
 			}
 		}
 
+#nullable enable
 		public static int RunProcess (string command, string arguments, TaskLoggingHelper log, DataReceivedEventHandler? onOutput = null, DataReceivedEventHandler? onError = null, CancellationToken? cancellationToken = null, Action? cancelTask = null, bool logWarningOnFailure = true)
 		{
 			return RunProcess ("Running process", command, arguments, log, onOutput, onError, cancellationToken, cancelTask, logWarningOnFailure);
@@ -118,6 +120,7 @@ namespace Xamarin.Android.Tasks
 				proc.Close ();
 			}
 		}
+#nullable disable
 
 		// Path which contains OS-specific binaries; formerly known as $prefix/bin
 		internal static string GetOSBinPath ()
@@ -153,7 +156,7 @@ namespace Xamarin.Android.Tasks
 			}
 			var action = log as Action<string>;
 			if (action != null) {
-				action (string.Format (msg, args));
+				action (string.Format (CultureInfo.CurrentCulture, msg, args));
 				return;
 			}
 		}
@@ -352,9 +355,9 @@ namespace Xamarin.Android.Tasks
 			if (platformPath == null) {
 				var expectedPath = Path.Combine (androidSdkDirectory, "platforms", "android-" + platform, "android.jar");
 				var sdkManagerMenuPath = buildingInsideVisualStudio ? Properties.Resources.XA5207_SDK_Manager_Windows : Properties.Resources.XA5207_SDK_Manager_CLI;
-				var details = string.Format (sdkManagerMenuPath, targetFramework, androidSdkDirectory);
+				var details = string.Format (CultureInfo.CurrentCulture, sdkManagerMenuPath, targetFramework, androidSdkDirectory);
 				if (designTimeBuild) {
-					log.LogDebugMessage (string.Format(Properties.Resources.XA5207, platform, expectedPath, details));
+					log.LogDebugMessage (string.Format (CultureInfo.CurrentCulture, Properties.Resources.XA5207, platform, expectedPath, details));
 				} else {
 					log.LogCodedError ("XA5207", Properties.Resources.XA5207, platform, expectedPath, details);
 				}
@@ -394,15 +397,17 @@ namespace Xamarin.Android.Tasks
 			return apiLevel;
 		}
 
+#nullable enable
 		public static string GetAssemblyRid (ITaskItem asmItem)
 		{
 			string? abi = asmItem.GetMetadata ("RuntimeIdentifier");
-			if (String.IsNullOrEmpty (abi)) {
+			if (abi.IsNullOrEmpty ()) {
 				throw new InvalidOperationException ($"Internal error: assembly '{asmItem}' lacks RuntimeIdentifier metadata");
 			}
 
 			return abi;
 		}
+#nullable disable
 
 		public static AndroidTargetArch GetRequiredValidArchitecture (ITaskItem item)
 		{
@@ -431,12 +436,14 @@ namespace Xamarin.Android.Tasks
 			};
 		}
 
+#nullable enable
 		public static string QuoteFileNameArgument (string? fileName)
 		{
 			var builder = new CommandLineBuilder ();
 			builder.AppendFileNameIfNotNull (fileName);
 			return builder.ToString ();
 		}
+#nullable disable
 
 		public static object GetProjectBuildSpecificTaskObjectKey (object key, string workingDirectory, string intermediateOutputPath) => (key, workingDirectory, intermediateOutputPath);
 

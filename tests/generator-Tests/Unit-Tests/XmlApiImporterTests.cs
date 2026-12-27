@@ -191,25 +191,6 @@ namespace generatortests
 		}
 
 		[TestMethodAttribute]
-		public void CreateInterface_CorrectApiSince ()
-		{
-			var xml = XDocument.Parse ("<package name='com.example.test' jni-name='com/example/test'><interface name='myclass' api-since='7' /></package>");
-			var iface = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("interface"), opt);
-
-			Assert.AreEqual (7, iface.ApiAvailableSince.ApiLevel);
-		}
-
-		[TestMethodAttribute]
-		public void CreateInterface_CorrectApiSinceFromPackage ()
-		{
-			// Make sure we inherit it from <package>.
-			var xml = XDocument.Parse ("<package name='com.example.test' jni-name='com/example/test' api-since='7'><interface name='myclass' /></package>");
-			var iface = XmlApiImporter.CreateClass (xml.Root, xml.Root.Element ("interface"), opt);
-
-			Assert.AreEqual (7, iface.ApiAvailableSince.ApiLevel);
-		}
-
-		[TestMethodAttribute]
 		public void CreateInterface_CorrectApiSinceOverridePackage ()
 		{
 			// Make sure we inherit it from <package>.

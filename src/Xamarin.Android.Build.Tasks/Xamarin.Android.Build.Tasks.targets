@@ -268,16 +268,19 @@
         File="$(MicrosoftAndroidSdkOutDir)Version"
         Lines="$(ProductVersion)"
         Overwrite="True"
+        WriteOnlyWhenDifferent="True"
     />
     <WriteLinesToFile
         File="$(MicrosoftAndroidSdkOutDir)Version.commit"
         Lines="$(XARepositoryName)/$(XAVersionBranch)/$(XAVersionHash)"
         Overwrite="True"
+        WriteOnlyWhenDifferent="True"
     />
     <WriteLinesToFile
         File="$(MicrosoftAndroidSdkOutDir)Version.rev"
         Lines="$(XAVersionCommitCount)"
         Overwrite="True"
+        WriteOnlyWhenDifferent="True"
     />
   </Target>
 </Project>

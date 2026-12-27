@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -146,7 +147,7 @@ namespace Xamarin.Android.Tools.Bytecode
 		{
 			value = value.Replace ("Integer", "").Trim ('(', ')', ' ');
 
-			return int.Parse (value);
+			return int.Parse (value, CultureInfo.InvariantCulture);
 		}
 	}
 

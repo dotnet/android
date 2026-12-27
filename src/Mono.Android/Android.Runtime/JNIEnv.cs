@@ -113,11 +113,12 @@ namespace Android.Runtime {
 				if (!JNIEnvInit.PropagateExceptions)
 					return;
 
-				var javaException = JavaObject.GetObject<Java.Lang.Throwable> (env, javaExceptionPtr, JniHandleOwnership.DoNotTransfer)!;
-
-				Debugger.BreakForUserUnhandledException (javaException);
-
 				try {
+					var javaException = JavaObject.GetObject<Java.Lang.Throwable> (env, javaExceptionPtr, JniHandleOwnership.DoNotTransfer)
+						?? throw new InvalidOperationException ("The uncaught Java exception has no managed peer.");
+
+					Debugger.BreakForUserUnhandledException (javaException);
+
 					var jltp = javaException as JavaProxyThrowable;
 					Exception? innerException = jltp?.InnerException;
 
@@ -126,7 +127,10 @@ namespace Android.Runtime {
 
 					ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent (innerException ?? javaException);
 				} catch (Exception e) {
-					Logger.Log (LogLevel.Error, "DOTNET", "Exception thrown while raising AppDomain.UnhandledException event: " + e.ToString ());
+					// A pending Java exception would stop the Java uncaught-exception handler from running.
+					if (JniEnvironment.Exceptions.ExceptionCheck ())
+						JniEnvironment.Exceptions.ExceptionClear ();
+					Logger.Log (LogLevel.Error, "DOTNET", "Exception thrown while reporting an uncaught Java exception: " + e.ToString ());
 				}
 			}
 		}
@@ -842,7 +846,7 @@ namespace Android.Runtime {
 
 		static void AssertCompatibleArrayTypes (Type srcElementType, IntPtr destArray)
 		{
-			JniObjectReference sourceClass = FindArrayClassByElementType (srcElementType);
+			JniObjectReference sourceClass = GetArrayClassByElementType (srcElementType);
 			JniObjectReference destClass   = JniEnvironment.Types.GetObjectClass (new JniObjectReference (destArray));
 			try {
 				if (!JniEnvironment.Types.IsAssignableFrom (sourceClass, destClass)) {
@@ -850,28 +854,23 @@ namespace Android.Runtime {
 						$"Unable to cast from '{JniEnvironment.Types.GetJniTypeNameFromClass (sourceClass)}' to '{JniEnvironment.Types.GetJniTypeNameFromClass (destClass)}'."));
 				}
 			} finally {
-				JniObjectReference.Dispose (ref sourceClass);
 				JniObjectReference.Dispose (ref destClass);
 			}
 		}
 
 		static void AssertCompatibleArrayTypes (IntPtr sourceArray, Type destElementType)
 		{
-			JniObjectReference destClass = FindArrayClassByElementType (destElementType);
-			try {
-				var sourceReference = new JniObjectReference (sourceArray);
-				if (JniEnvironment.Types.IsInstanceOf (sourceReference, destClass))
-					return;
+			JniObjectReference destClass = GetArrayClassByElementType (destElementType);
+			var sourceReference = new JniObjectReference (sourceArray);
+			if (JniEnvironment.Types.IsInstanceOf (sourceReference, destClass))
+				return;
 
-				JniObjectReference sourceClass = JniEnvironment.Types.GetObjectClass (sourceReference);
-				try {
-					throw new InvalidCastException (FormattableString.Invariant (
-						$"Unable to cast from '{JniEnvironment.Types.GetJniTypeNameFromClass (sourceClass)}' to '{JniEnvironment.Types.GetJniTypeNameFromClass (destClass)}'."));
-				} finally {
-					JniObjectReference.Dispose (ref sourceClass);
-				}
+			JniObjectReference sourceClass = JniEnvironment.Types.GetObjectClass (sourceReference);
+			try {
+				throw new InvalidCastException (FormattableString.Invariant (
+					$"Unable to cast from '{JniEnvironment.Types.GetJniTypeNameFromClass (sourceClass)}' to '{JniEnvironment.Types.GetJniTypeNameFromClass (destClass)}'."));
 			} finally {
-				JniObjectReference.Dispose (ref destClass);
+				JniObjectReference.Dispose (ref sourceClass);
 			}
 		}
 
@@ -890,6 +889,33 @@ namespace Android.Runtime {
 			if (sourceType == null || sourceType.Length < 2 || sourceType [0] != '[')
 				throw new InvalidCastException (FormattableString.Invariant (
 					$"Java object of type '{sourceType}' is not an array."));
+		}
+
+		static readonly ConcurrentDictionary<Type, IntPtr> arrayClassesByElementType = new ();
+
+		// Returns a cached global reference that callers must not dispose.
+		static JniObjectReference GetArrayClassByElementType (Type elementType)
+		{
+			if (!arrayClassesByElementType.TryGetValue (elementType, out IntPtr grefClass)) {
+				unsafe {
+					// SAFETY: FindArrayClassByElementType returns an owned local that stays live while it is promoted and
+					// is disposed in finally; the new global is deleted if it is not cached, never the cached one.
+					JniObjectReference localClass = FindArrayClassByElementType (elementType);
+					IntPtr newClass = IntPtr.Zero;
+					try {
+						newClass = NewGlobalRef (localClass.Handle);
+						grefClass = arrayClassesByElementType.GetOrAdd (elementType, newClass);
+					} catch {
+						DeleteGlobalRef (newClass);
+						throw;
+					} finally {
+						JniObjectReference.Dispose (ref localClass);
+					}
+					if (grefClass != newClass)
+						DeleteGlobalRef (newClass);
+				}
+			}
+			return new JniObjectReference (grefClass, JniObjectReferenceType.Global);
 		}
 
 		static JniObjectReference FindArrayClassByElementType (Type elementType)
@@ -1486,11 +1512,8 @@ namespace Android.Runtime {
 
 			for (int i = 0; i < src.Length; i++) {
 				IJavaObject o = src [i];
-				try {
-					JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
-				} finally {
-					GC.KeepAlive (o);
-				}
+				JniEnvironment.Arrays.SetObjectArrayElement (new JniObjectReference (dest), i, new JniObjectReference (o == null ? IntPtr.Zero : o.Handle));
+				GC.KeepAlive (o);
 			}
 		}
 
@@ -1661,7 +1684,7 @@ namespace Android.Runtime {
 		{
 			unsafe {
 				// SAFETY: dest is the retained object array supplied by its creation/copy path; each local converted value is borrowed for the set and released in finally.
-				// Inlined equivalent of JavaConvert.WithLocalJniHandle to avoid allocating a capturing
+				// Converts each element inline to avoid allocating a capturing
 				// closure per element (this runs once per array element for both NewObjectArray and the
 				// nullable-primitive CopyManagedToNativeArray entries).
 				for (int i = 0; i < source.Length; i++) {
@@ -2098,52 +2121,80 @@ namespace Android.Runtime {
 		public static IntPtr NewObjectArray<T>(params T[]? values)
 		{
 			unsafe {
-				// SAFETY: the new object array has values.Length slots; the class global survives until finally and WithLocalJniHandle borrows each value only for its synchronous set.
+				// SAFETY: the new object array has values.Length slots; the cached class global is never deleted and each local converted value is borrowed for its synchronous set and released in finally.
 				if (values == null)
 					return IntPtr.Zero;
 
-				IntPtr grefArrayElementClass = GetArrayElementClass (values);
+				IntPtr lrefArray = NewObjectArray (values.Length, ArrayElementClass<T>.GetGlobalRef (), IntPtr.Zero);
 				try {
-					if (JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (grefArrayElementClass)) == "mono/android/runtime/JavaObject") {
-						IntPtr objectClass = NewGlobalRef (Java.Lang.Class.Object);
-						DeleteGlobalRef (grefArrayElementClass);
-						grefArrayElementClass = objectClass;
-					}
-
-					IntPtr lrefArray = NewObjectArray (values.Length, grefArrayElementClass, IntPtr.Zero);
-					try {
-						for (int i = 0; i < values.Length; ++i) {
-							JavaConvert.WithLocalJniHandle (values [i], lref => {
-									SetObjectArrayElement (lrefArray, i, lref);
-									return IntPtr.Zero;
-							});
+					for (int i = 0; i < values.Length; ++i) {
+						T value = values [i];
+						IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+						try {
+							SetObjectArrayElement (lrefArray, i, lref);
+						} finally {
+							DeleteLocalRef (lref);
+							GC.KeepAlive (value);
 						}
-
-						return lrefArray;
-					} catch {
-						DeleteLocalRef (lrefArray);
-						throw;
 					}
-				} finally {
-					DeleteGlobalRef (grefArrayElementClass);
+
+					return lrefArray;
+				} catch {
+					DeleteLocalRef (lrefArray);
+					throw;
 				}
 			}
 		}
 
-		static IntPtr GetArrayElementClass<T>(T[] values)
+		// Caches the element class used by NewObjectArray<T> so that each call does not repeat the class lookup.
+		static class ArrayElementClass<T>
 		{
-			unsafe {
-				// SAFETY: FindClass returns an owned global for the selected managed element type; the java/lang/Object fallback duplicates the runtime's retained class.
-				Type    elementType = typeof (T);
-				var jniClass    = JavaConvert.GetJniClassForType (elementType);
-				if (jniClass != null) {
-					return FindClass (jniClass);
+			static IntPtr grefClass;
+
+			public static IntPtr GetGlobalRef ()
+			{
+				IntPtr cached = Volatile.Read (ref grefClass);
+				if (cached != IntPtr.Zero)
+					return cached;
+
+				unsafe {
+					// SAFETY: FindElementClass returns an owned global; only a losing global is deleted after CompareExchange, never the cached winning reference.
+					IntPtr h = FindElementClass ();
+					IntPtr winner = Interlocked.CompareExchange (ref grefClass, h, IntPtr.Zero);
+					if (winner != IntPtr.Zero) {
+						DeleteGlobalRef (h);
+						return winner;
+					}
+					return h;
 				}
+			}
 
-				if (elementType.IsValueType)
-					return NewGlobalRef (Java.Lang.Class.Object);
+			static IntPtr FindElementClass ()
+			{
+				unsafe {
+					// SAFETY: FindClass returns an owned global for the selected managed element type; the java/lang/Object fallback duplicates the runtime's retained class.
+					Type elementType = typeof (T);
+					var jniClass = JavaConvert.GetJniClassForType (elementType);
+					if (jniClass != null)
+						return FindClass (jniClass);
 
-				return FindClass (elementType);
+					if (elementType.IsValueType)
+						return NewGlobalRef (Java.Lang.Class.Object);
+
+					IntPtr elementClass = FindClass (elementType);
+					bool isJavaObject;
+					try {
+						isJavaObject = JniEnvironment.Types.GetJniTypeNameFromClass (new JniObjectReference (elementClass)) == "mono/android/runtime/JavaObject";
+					} catch {
+						DeleteGlobalRef (elementClass);
+						throw;
+					}
+					if (isJavaObject) {
+						DeleteGlobalRef (elementClass);
+						return NewGlobalRef (Java.Lang.Class.Object);
+					}
+					return elementClass;
+				}
 			}
 		}
 
@@ -2180,16 +2231,20 @@ namespace Android.Runtime {
 			if (source == null)
 				return;
 			unsafe {
-				// SAFETY: the caller retains destination as a compatible object array; Math.Min bounds writes, and WithLocalJniHandle retains each value through the set.
+				// SAFETY: the caller retains destination as a compatible object array; Math.Min bounds writes, and each local converted value is borrowed for its set and released in finally.
 				if (destination == IntPtr.Zero)
 					throw new ArgumentException ("Destination is a null JNI handle!", "destination");
 
 				int len = Math.Min (source.Length, GetArrayLength (destination));
 				for (int i = 0; i < len; ++i) {
-					JavaConvert.WithLocalJniHandle (source [i], lref => {
-							SetObjectArrayElement (destination, i, lref);
-							return IntPtr.Zero;
-					});
+					T value = source [i];
+					IntPtr lref = JavaConvert.ToLocalJniHandle (value);
+					try {
+						SetObjectArrayElement (destination, i, lref);
+					} finally {
+						DeleteLocalRef (lref);
+						GC.KeepAlive (value);
+					}
 				}
 			}
 		}
@@ -2500,7 +2555,7 @@ namespace Android.Runtime {
 		{
 			unsafe {
 				// SAFETY: dest/index come from the checked object-array setter; ToLocalJniHandle creates the borrowed value reference, released in finally with value kept alive.
-				// Inlined equivalent of JavaConvert.WithLocalJniHandle to avoid allocating a capturing
+				// Converts each element inline to avoid allocating a capturing
 				// closure on every element set (this runs once per element on the SetArrayItem path).
 				IntPtr lref = JavaConvert.ToLocalJniHandle (value);
 				try {

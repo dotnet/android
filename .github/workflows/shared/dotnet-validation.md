@@ -6,6 +6,7 @@ env:
   DOTNET_VALIDATION_TMP: /tmp/gh-aw/agent/dotnet-validation/tmp
   CONFIGURATION: Debug
   DOTNET_CLI_HOME: /tmp/gh-aw/agent/dotnet-validation/dotnet-cli-home
+  DOTNET_DOTNETUP_DATA_DIR: /tmp/gh-aw/agent/dotnet-validation/dotnetup
   NUGET_PACKAGES: /tmp/gh-aw/agent/dotnet-validation/nuget-packages
   NUGET_HTTP_CACHE_PATH: /tmp/gh-aw/agent/dotnet-validation/nuget-http-cache
   NUGET_PLUGINS_CACHE_PATH: /tmp/gh-aw/agent/dotnet-validation/nuget-plugins-cache

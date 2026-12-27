@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using Irony.Parsing;
 using Irony.Ast;
@@ -67,7 +68,7 @@ namespace Xamarin.Android.Tools.Aidl
 
 			NumberLiteral transaction_id = new NumberLiteral ("TransactionId", NumberOptions.IntOnly);
 			transaction_id.AstConfig.NodeCreator = delegate (AstContext ctx, ParseTreeNode node) {
-				node.AstNode = (int?) Convert.ToInt32 (node.Token.Value);
+				node.AstNode = (int?) Convert.ToInt32 (node.Token.Value, CultureInfo.InvariantCulture);
 			};
 
 			KeyTerm keyword_package = Keyword ("package");

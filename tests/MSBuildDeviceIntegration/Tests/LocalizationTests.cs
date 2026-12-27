@@ -10,9 +10,102 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Xamarin.ProjectTools;
 using Humanizer;
 using Xamarin.Android.Tasks;
+using Xamarin.Android.Tools;
 
 namespace Xamarin.Android.Build.Tests
 {
+#nullable enable
+	[TestClass]
+	[TestCategory ("UsesDevice")]
+	[NoClassCleanup]
+	public class NativeAotSatelliteAssemblyTests : DeviceTest
+	{
+		[TestMethod]
+		public void LoadsReferencedProjectSatelliteAssembly ()
+		{
+			const AndroidRuntime runtime = AndroidRuntime.NativeAOT;
+			var path = Path.Combine ("temp", TestName);
+			var library = new DotNetStandard {
+				ProjectName = "Localization",
+				Sdk = "Microsoft.NET.Sdk",
+				TargetFramework = XABuildConfig.LatestDotNetTargetFramework,
+				IsRelease = true,
+				Sources = {
+					new BuildItem.Source ("Texts.cs") {
+						TextContent = () => """
+							#nullable enable
+							using System.Globalization;
+							using System.Resources;
+
+							namespace Localization;
+
+							public static class Texts
+							{
+								public static string? Hello (string culture) =>
+									new ResourceManager ("Localization.Strings", typeof (Texts).Assembly)
+										.GetString ("Hello", CultureInfo.GetCultureInfo (culture));
+							}
+							""",
+					},
+				},
+				OtherBuildItems = {
+					new BuildItem ("EmbeddedResource", "Strings.resx") {
+						TextContent = () => InlineData.ResxWithContents ("""<data name="Hello"><value>Hello</value></data>"""),
+					},
+					new BuildItem ("EmbeddedResource", "Strings.nl.resx") {
+						TextContent = () => InlineData.ResxWithContents ("""<data name="Hello"><value>Hallo</value></data>"""),
+					},
+				},
+			};
+			using var libraryBuilder = CreateDllBuilder (Path.Combine (path, library.ProjectName));
+			Assert.IsTrue (libraryBuilder.Build (library), "The localization library should build.");
+
+			var app = new XamarinAndroidApplicationProject (packageName: PackageUtils.MakePackageName (runtime, "satelliteresources")) {
+				ProjectName = "SatelliteApp",
+				RootNamespace = "SatelliteApp",
+				IsRelease = true,
+				OtherBuildItems = {
+					new BuildItem ("EmbeddedResource", "Strings.resx") {
+						TextContent = () => InlineData.ResxWithContents ("""<data name="Hello"><value>App hello</value></data>"""),
+					},
+					new BuildItem ("EmbeddedResource", "Strings.nl.resx") {
+						TextContent = () => InlineData.ResxWithContents ("""<data name="Hello"><value>App hallo</value></data>"""),
+					},
+				},
+			};
+			app.SetRuntime (runtime);
+			app.SetRuntimeIdentifiers ([DeviceAbi]);
+			app.SetDefaultTargetDevice ();
+			app.AddReference (library);
+			string marker = $"satellites-{Guid.NewGuid ():N}: ";
+			app.MainActivity = app.DefaultMainActivity.Replace ("//${AFTER_ONCREATE}", $$"""
+				var culture = new global::System.Globalization.CultureInfo ("nl-NL");
+				var appHello = new global::System.Resources.ResourceManager ("SatelliteApp.Strings", typeof (MainActivity).Assembly).GetString ("Hello", culture);
+				Android.Util.Log.Info ("SatelliteResources", "{{marker}}" + appHello + "|" + Localization.Texts.Hello (culture.Name));
+				""");
+
+			using var appBuilder = CreateApkBuilder (Path.Combine (path, app.ProjectName));
+			Assert.IsTrue (appBuilder.Install (app), "The NativeAOT app should install.");
+			try {
+				string actual = "";
+				Assert.IsTrue (MonitorAdbLogcat (line => {
+					int index = line.IndexOf (marker, StringComparison.Ordinal);
+					if (index < 0) {
+						return false;
+					}
+					actual = line [(index + marker.Length)..];
+					return true;
+				}, Path.Combine (Root, appBuilder.ProjectDirectory, "logcat.log"), ActivityStartTimeoutInSeconds,
+					onMonitoringStarted: () => StartActivityAndAssert (app)), "The app did not log the localized resource.");
+				Assert.AreEqual ("App hallo|Hallo", actual, "The app and referenced-project lookups should both use their nl satellites.");
+			} finally {
+				appBuilder.BuildLogFile = "uninstall.log";
+				Assert.IsTrue (appBuilder.Uninstall (app), "The NativeAOT app should uninstall.");
+			}
+		}
+	}
+#nullable restore
+
 	[TestClass]
 	[NoClassCleanup]
 	public class LocalizationCoreCLRTests : LocalizationTests

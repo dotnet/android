@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Text;
@@ -83,7 +84,7 @@ namespace generator.SourceWriters
 			var indirect = field.IsStatic ? "StaticFields" : "InstanceFields";
 			var invoke = "Get{0}Value";
 
-			invoke = string.Format (invoke, invokeType);
+			invoke = string.Format (CultureInfo.InvariantCulture, invoke, invokeType);
 
 			writer.WriteLine ($"var __v = {field.Symbol.ReturnCast}{membersField}.{indirect}.{invoke} (__id{(field.IsStatic ? "" : ", this")});");
 

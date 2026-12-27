@@ -197,7 +197,7 @@ namespace MonoDroid.Tuner
 						// The 'key' in this case will be something like Layout::Toolbar.
 						// We want format this into @layout/Toolbar so its easier to understand
 						// for the user.
-						var index = key.IndexOf ("::");
+						var index = key.IndexOf ("::", StringComparison.Ordinal);
 						var typeName = GetNativeTypeNameFromManagedTypeName (key.Substring (0, index));
 						var identifier = key.Substring (index + 2);
 						var msg = string.Format (CultureInfo.CurrentCulture, Resources.XA8000, $"@{typeName}/{identifier}");

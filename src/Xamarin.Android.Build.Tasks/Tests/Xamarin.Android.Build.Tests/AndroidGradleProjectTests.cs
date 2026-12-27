@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text.Json;
 
 using Microsoft.Build.Framework;
 
@@ -18,6 +20,293 @@ namespace Xamarin.Android.Build.Tests
 	public class AndroidGradleProjectTests : BaseTest
 	{
 		string GradleTestProjectDir = string.Empty;
+
+		[TestMethod]
+		[DataRow (false, false)]
+		[DataRow (true, false)]
+		[DataRow (true, true)]
+		public void ExportDependenciesForSelectedLibraryVariants (bool aggregate, bool divergent)
+		{
+			var core = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "core"));
+			core.BuildGradleFileContent = $$"""
+				plugins { id("com.android.library") }
+				android {
+				    namespace = "example.core"
+				    compileSdk = {{core.CompileSdk}}
+				}
+				dependencies {
+				    api("example:core-dep:1.0")
+				}
+				""";
+			var module = new AndroidGradleModule (Path.Combine (GradleTestProjectDir, "services", "lib"));
+			module.JavaSources.Add (new AndroidItem.AndroidJavaSource ("Greeting.kt") {
+				TextContent = () => """
+					package example.lib
+					fun greeting() = listOf("Hello").first()
+					""",
+			});
+			module.BuildGradleFileContent = $$"""
+				plugins { id("com.android.library") }
+				android {
+				    namespace = "example.lib"
+				    compileSdk = {{module.CompileSdk}}
+				    flavorDimensions += "edition"
+				    productFlavors {
+				        create("demo") { dimension = "edition" }
+				        create("paid") { dimension = "edition" }
+				    }
+				}
+				val sharedDependencies = configurations.create("sharedDependencies")
+				configurations.getByName("releaseApi").extendsFrom(sharedDependencies)
+				val internalApi = configurations.create("internalApi")
+				configurations.getByName("implementation").extendsFrom(internalApi)
+				dependencies {
+				    add("releaseApi", "example:dependency:1.0")
+				    add("releaseApi", "example:multiplatform:1.0")
+				    implementation("example:impl:1.0:extra")
+				    implementation(project(":core"))
+				    add("internalApi", "example:internal-api:1.0")
+				    add("sharedDependencies", "example:shared:1.0")
+				    {{(!aggregate || divergent ? """add("paidImplementation", "example:dependency:2.0")""" : "")}}
+				}
+				afterEvaluate {
+				    dependencies.add("releaseApi", "example:late:1.0")
+				    {{(aggregate && !divergent ? """dependencies.add("sharedDependencies", "org.jetbrains.kotlin:kotlin-stdlib")""" : "")}}
+				}
+				""";
+			var gradle = new AndroidGradleProject (GradleTestProjectDir) {
+				AgpVersion = "9.5.1",
+				GradleVersion = null,
+				Modules = { core, module },
+			};
+			gradle.Create ();
+			string buildSrc = Path.Combine (GradleTestProjectDir, "buildSrc");
+			Directory.CreateDirectory (buildSrc);
+			File.WriteAllText (Path.Combine (buildSrc, "build.gradle.kts"), "");
+			string settings = Path.Combine (GradleTestProjectDir, "settings.gradle.kts");
+			File.WriteAllText (settings, File.ReadAllText (settings)
+				.Replace ("include(\":lib\")", "include(\":services:lib\")", StringComparison.Ordinal)
+				.Replace (
+				"dependencyResolutionManagement {", """
+				dependencyResolutionManagement {
+				    repositories {
+				        maven {
+				            url = uri("repo")
+				            content { includeGroup("example") }
+				            metadataSources { gradleMetadata(); mavenPom() }
+				        }
+				    }
+				""", StringComparison.Ordinal));
+			void CreateMavenModule (string name, string version, params string[] artifacts)
+			{
+				string repository = Path.Combine (GradleTestProjectDir, "repo", "example", name, version);
+				Directory.CreateDirectory (repository);
+				File.WriteAllText (Path.Combine (repository, $"{name}-{version}.pom"),
+					$"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>{name}</artifactId><version>{version}</version></project>");
+				foreach (string artifact in artifacts) {
+					using var jar = ZipFile.Open (Path.Combine (repository, artifact), ZipArchiveMode.Create);
+				}
+			}
+			CreateMavenModule ("dependency", "1.0", "dependency-1.0.jar");
+			CreateMavenModule ("dependency", "2.0", "dependency-2.0.jar");
+			CreateMavenModule ("impl", "1.0", "impl-1.0-extra.jar");
+			CreateMavenModule ("internal-api", "1.0", "internal-api-1.0.jar");
+			CreateMavenModule ("core-dep", "1.0", "core-dep-1.0.jar");
+			string multiplatformRepository = Path.Combine (GradleTestProjectDir, "repo", "example", "multiplatform", "1.0");
+			CreateMavenModule ("multiplatform", "1.0");
+			CreateMavenModule ("multiplatform-android", "1.0", "multiplatform-android-1.0.jar");
+			File.WriteAllText (Path.Combine (multiplatformRepository, "multiplatform-1.0.pom"), """
+				<!-- do_not_remove: published-with-gradle-metadata -->
+				<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>multiplatform</artifactId><version>1.0</version></project>
+				""");
+			File.WriteAllText (Path.Combine (multiplatformRepository, "multiplatform-1.0.module"), """
+				{
+				  "formatVersion": "1.1",
+				  "component": { "group": "example", "module": "multiplatform", "version": "1.0" },
+				  "variants": [
+				    {
+				      "name": "androidRuntimeElements-published",
+				      "attributes": { "org.gradle.category": "library", "org.gradle.usage": "java-runtime" },
+				      "available-at": { "url": "../../multiplatform-android/1.0/multiplatform-android-1.0.module", "group": "example", "module": "multiplatform-android", "version": "1.0" }
+				    }
+				  ]
+				}
+				""");
+			CreateMavenModule ("shared", "1.0", "shared-1.0.jar");
+			CreateMavenModule ("late", "1.0", "late-1.0.jar");
+
+			string jdk = AndroidSdkResolver.GetJavaSdkPath ();
+			string wrapper = Path.Combine (GradleTestProjectDir, "gradle", "wrapper", "gradle-wrapper.jar");
+			string init = Path.Combine (XABuildPaths.TopDirectory, "src", "Xamarin.Android.Build.Tasks", "Resources", "net.android.init.gradle.kts");
+			string manifest = Path.Combine (GradleTestProjectDir, "dependencies.json");
+			string projectDir = aggregate && !divergent ? Path.Combine (GradleTestProjectDir, "services") : GradleTestProjectDir;
+			string assemble = !aggregate ? "assembleDemoRelease" : divergent ? ":services:lib:assembleRelease" : "lib:assembleRelease";
+			string task = !aggregate ? ":netAndroidBuild" : divergent ? ":services:lib:netAndroidBuild" : "lib:netAndroidBuild";
+			(int code, string stdOutput, string stdError) RunGradle (string gradleProjectDir, string gradleTask, string assembleTask) =>
+				RunProcessWithExitCode (Path.Combine (jdk, "bin", "java"),
+					$"-cp \"{wrapper}\" org.gradle.wrapper.GradleWrapperMain -p \"{gradleProjectDir}\" {gradleTask} --no-daemon --init-script \"{init}\" -PnetAndroidAssembleTask={assembleTask} \"-PnetAndroidDependencyManifest={manifest}\"",
+					timeoutInSeconds: 600, environment: new Dictionary<string, string> {
+						["ANDROID_HOME"] = AndroidSdkPath,
+						["JAVA_HOME"] = jdk,
+						["RUNNINGONCI"] = "true",
+					});
+			var result = RunGradle (projectDir, task, assemble);
+			if (divergent) {
+				Assert.AreNotEqual (0, result.code, result.stdOutput + result.stdError);
+				Assert.Contains ("Select a single Android variant", result.stdOutput + result.stdError);
+				Assert.IsFalse (File.Exists (manifest));
+				var ambiguous = RunGradle (GradleTestProjectDir, ":netAndroidBuild", "assembleRelease");
+				Assert.AreNotEqual (0, ambiguous.code, ambiguous.stdOutput + ambiguous.stdError);
+				Assert.Contains ("selects multiple Android modules", ambiguous.stdOutput + ambiguous.stdError);
+				Assert.IsFalse (File.Exists (manifest));
+				return;
+			}
+			Assert.AreEqual (0, result.code, result.stdOutput + result.stdError);
+			Assert.IsTrue (File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-demo-release.aar")));
+			Assert.AreEqual (aggregate, File.Exists (Path.Combine (module.ModuleDirectory, "build", "outputs", "aar", "lib-paid-release.aar")));
+
+			using var json = JsonDocument.Parse (File.ReadAllText (manifest));
+			var stdlib = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("org.jetbrains.kotlin:kotlin-stdlib:", StringComparison.Ordinal) == true);
+			Assert.AreEqual (aggregate, stdlib.GetProperty ("bind").GetBoolean (),
+				"Bind the Kotlin standard library only if the project explicitly exposes it through API.");
+			var annotations = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Single (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("org.jetbrains:annotations:", StringComparison.Ordinal) == true);
+			Assert.IsFalse (annotations.GetProperty ("bind").GetBoolean (), "Transitive dependencies of API dependencies must not be bound.");
+			var dependencies = json.RootElement.GetProperty ("outputs").EnumerateArray ()
+				.Where (item => item.GetProperty ("javaArtifact").GetString ()?.StartsWith ("example:", StringComparison.Ordinal) == true)
+				.ToDictionary (item => item.GetProperty ("javaArtifact").GetString () ?? "", item => item.GetProperty ("bind").GetBoolean ());
+			Assert.HasCount (7, dependencies);
+			Assert.IsTrue (dependencies ["example:dependency:1.0"], "The flavored variant must include releaseApi.");
+			Assert.IsTrue (dependencies ["example:multiplatform-android:1.0"], "Bind the platform artifact of a Kotlin Multiplatform API dependency.");
+			Assert.IsFalse (dependencies ["example:impl:1.0:extra"], "Implementation dependencies must not be bound, and classifiers must be preserved.");
+			Assert.IsFalse (dependencies ["example:internal-api:1.0"], "Custom configurations extended by implementation must not be bound even if named *Api.");
+			Assert.IsFalse (dependencies ["example:core-dep:1.0"], "Transitive Maven dependencies of an implementation project dependency must not be bound.");
+			Assert.IsFalse (dependencies.ContainsKey ("example:dependency:2.0"), "The paid-only dependency must not leak into demoRelease.");
+			Assert.IsTrue (dependencies ["example:shared:1.0"], "Dependencies inherited by releaseApi must be bound.");
+			Assert.IsTrue (dependencies ["example:late:1.0"], "API dependencies added from afterEvaluate must be bound.");
+		}
+
+		[TestMethod]
+		public void GradleDependencyResolutionIsRejectedForLibraryProjects ()
+		{
+			var proj = new XamarinAndroidLibraryProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => "",
+					},
+				},
+			};
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var builder = CreateApkBuilder ();
+
+			try {
+				builder.Build (proj);
+				Assert.Fail ("Expected a library project with Gradle dependency resolution enabled to fail.");
+			} catch (FailedBuildException) {
+			}
+			Assert.IsTrue (builder.LastBuildOutput.ContainsText ("error XAGRDL1005"),
+				"Gradle Java dependencies cannot be packaged transitively from a library project.");
+		}
+
+		[TestMethod]
+		public void ConsumeGradleDependencies ()
+		{
+			string repository = Path.Combine (GradleTestProjectDir, "repo");
+			AddArtifact ("api", "Api");
+			AddArtifact ("runtime", "Runtime");
+			bool includeRuntime = true;
+			var proj = new XamarinAndroidApplicationProject {
+				OtherBuildItems = {
+					new BuildItem.NoActionResource ("build.gradle.kts") {
+						TextContent = () => $$"""
+							plugins { id("com.android.library") version "9.5.1" }
+							android { namespace = "example.gradle" }
+							dependencies {
+							    api("example:api:1.0")
+							    {{(includeRuntime ? """implementation("example:runtime:1.0")""" : "")}}
+							}
+							""",
+					},
+					new BuildItem.NoActionResource ("settings.gradle.kts") {
+						TextContent = () => $$"""
+							pluginManagement { repositories { maven { url = uri("{{TestEnvironment.DotNetPublicMaven}}") } } }
+							dependencyResolutionManagement {
+							    repositories {
+							        maven { url = uri("{{new Uri (repository).AbsoluteUri}}"); content { includeGroup("example") } }
+							        maven { url = uri("{{TestEnvironment.DotNetPublicMaven}}") }
+							    }
+							}
+							rootProject.name = "dependencies"
+							""",
+					},
+					new AndroidItem.AndroidJavaSource ("UseApi.java") {
+						TextContent = () => "public class UseApi { public static String greet () { return example.Api.greet (); } }",
+						Encoding = new System.Text.UTF8Encoding (false),
+						MetadataValues = "Bind=False",
+					},
+				},
+				Sources = {
+					new BuildItem.Source ("UseGradle.cs") {
+						TextContent = () => "public class UseGradle { public string Greet () => Example.Api.Greet (); }",
+					},
+				},
+			};
+			proj.SetProperty ("EnableDefaultAndroidGradleItems", "true");
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
+			using var builder = CreateApkBuilder ();
+			builder.Verbosity = LoggerVerbosity.Detailed;
+			Assert.IsTrue (builder.Build (proj));
+			string intermediate = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath);
+			string dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Api;", dex, AndroidSdkPath));
+			Assert.IsTrue (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
+			Assert.IsFalse (Directory.EnumerateFiles (intermediate, "Example.Runtime.cs", SearchOption.AllDirectories).Any (),
+				"An implementation dependency must not generate a binding.");
+
+			string resultsList = Path.Combine (intermediate, "gradle", "gradle.results.files");
+			var lastWrite = File.GetLastWriteTimeUtc (resultsList);
+			Assert.IsTrue (builder.DesignTimeBuild (proj, "_BuildAndroidGradleProjects", doNotCleanupOnUpdate: true,
+				parameters: ["_AndroidGradleResolveDependencies=false"]));
+			Assert.AreEqual (lastWrite, File.GetLastWriteTimeUtc (resultsList), "Design-time builds must not change the build's Gradle inventory.");
+
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileJava"));
+			Assert.IsTrue (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
+
+			string manifest = Directory.EnumerateFiles (intermediate, "net-android-gradle.dependencies.json", SearchOption.AllDirectories).Single ();
+			File.Delete (manifest);
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"));
+			Assert.IsTrue (File.Exists (manifest));
+
+			includeRuntime = false;
+			proj.Touch ("build.gradle.kts");
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true));
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileJava"), "javac must see the new Gradle classpath.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_CompileToDalvik"));
+			dex = builder.Output.GetIntermediaryPath (Path.Combine ("android", "bin", "classes.dex"));
+			Assert.IsFalse (DexUtils.ContainsClass ("Lexample/Runtime;", dex, AndroidSdkPath));
+
+			void AddArtifact (string name, string className)
+			{
+				string path = Path.Combine (repository, "example", name, "1.0");
+				string sources = Path.Combine (GradleTestProjectDir, "sources", name);
+				Directory.CreateDirectory (path);
+				Directory.CreateDirectory (Path.Combine (sources, "example"));
+				byte [] jar = new JarContentBuilder {
+					BaseDirectory = sources,
+					JavaSourceFileName = $"example/{className}.java",
+					JavaSourceText = $"package example; public class {className} {{ public static String greet() {{ return \"hello\"; }} }}",
+					JarFileName = $"{name}-1.0.jar",
+				}.Build ();
+				File.WriteAllBytes (Path.Combine (path, $"{name}-1.0.jar"), jar);
+				File.WriteAllText (Path.Combine (path, $"{name}-1.0.pom"),
+					$"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>{name}</artifactId><version>1.0</version></project>");
+			}
+		}
 
 		[TestMethod]
 		public void SdkWrapperWithStandaloneBuildFiles ()
@@ -135,11 +424,15 @@ namespace Xamarin.Android.Build.Tests
 					}
 					""",
 			};
+			var responseFile = new BuildItem.NoActionResource ("gradle.rsp") {
+				TextContent = () => "first",
+			};
 			var proj = new XamarinAndroidApplicationProject {
 				OtherBuildItems = {
 					new BuildItem.NoActionResource ("build.gradle.kts") {
 						TextContent = () => """plugins { id("com.android.library") }""",
 					},
+					responseFile,
 					kotlin,
 				},
 			};
@@ -184,6 +477,12 @@ namespace Xamarin.Android.Build.Tests
 			builder.BuildLogFile = "build3.log";
 			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Third build should have succeeded.");
 			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A Kotlin change must run Gradle.");
+
+			responseFile.TextContent = () => "second";
+			proj.Touch ("gradle.rsp");
+			builder.BuildLogFile = "response-file-changed.log";
+			Assert.IsTrue (builder.Build (proj, doNotCleanupOnUpdate: true), "Changing a root response file should succeed.");
+			Assert.IsFalse (builder.Output.IsTargetSkipped ("_RunAndroidGradleProjects"), "A user response file is a Gradle input.");
 		}
 
 		[TestMethod]
@@ -254,10 +553,14 @@ namespace Xamarin.Android.Build.Tests
 				},
 			};
 			proj.SetRuntime (runtime);
+			proj.SetProperty ("_AndroidGradleResolveDependencies", "true");
 
 			using var builder = CreateApkBuilder ();
 			Assert.IsTrue (builder.Build (proj), "Build should have succeeded.");
 			Assert.IsTrue (File.Exists (Path.Combine (Root, builder.ProjectDirectory, proj.OutputPath, $"{moduleName}-release-unsigned.apk")));
+			string referenceJars = Path.Combine (Root, builder.ProjectDirectory, proj.IntermediateOutputPath, "reference_library_project_jars");
+			Assert.IsTrue (Directory.Exists (referenceJars) && Directory.GetFiles (referenceJars, "*.jar", SearchOption.AllDirectories).Length > 0,
+				"Unbound application dependencies must be extracted as class-parse reference JARs.");
 		}
 
 		static IEnumerable<object[]> Get_AGPMetadataTestSources ()

@@ -269,7 +269,7 @@
   <element path="instrumentation.logo" visible="false" />
 
   <!-- <intent-filter> - https://developer.android.com/guide/topics/manifest/intent-filter-element -->
-  <!-- XABT uses a fully custom map for IntentFilterAttribute, you will need to add any new visible fields there yourself -->
+  <!-- The trimmable manifest generator maps IntentFilterAttribute by hand (ComponentElementBuilder.CreateIntentFilterElement); add any new visible fields there yourself. TrimmableTypeMapManifestAttributeParityTests fails until you do. -->
   <element path="intent-filter.icon" visible="true" />
   <element path="intent-filter.label" visible="true" />
   <element path="intent-filter.autoVerify" type="bool" />

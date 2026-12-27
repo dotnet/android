@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -109,7 +110,7 @@ namespace Xamarin.Android.Tools
 		{
 			return installedVersions.FirstOrDefault (v => v.ApiLevel == apiLevel)?.Id ??
 				KnownVersions.FirstOrDefault (v => v.ApiLevel == apiLevel)?.Id ??
-				apiLevel.ToString ();
+				apiLevel.ToString (CultureInfo.InvariantCulture);
 		}
 
 		public string? GetIdFromVersionCodeFull (Version versionCodeFull)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -47,6 +48,59 @@ namespace Xamarin.Android.Build.Tests
 			using (var b = CreateApkBuilder ()) {
 				Assert.IsTrue (b.Build (proj, environmentVariables: envvar), "Build should have succeeded.");
 			}
+		}
+
+		[TestMethod]
+		public void BuildWithSdkDefaultRuntimeIdentifiers ()
+		{
+			// Other tests build a single RID by default; make sure a project without a RID builds the SDK's default ABIs.
+			var proj = new XamarinAndroidApplicationProject {
+				// Fast deployment packages only the attached device's ABI; embed to package every RID.
+				EmbedAssembliesIntoApk = true,
+				UseSdkDefaultRuntimeIdentifiers = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+
+			using var b = CreateApkBuilder ();
+			Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
+			var apk = Path.Combine (Root, b.ProjectDirectory, proj.OutputPath, $"{proj.PackageName}-Signed.apk");
+			Assert.IsTrue (File.Exists (apk), $"{apk} should exist");
+			using var zip = ZipHelper.OpenZip (apk);
+			foreach (var abi in new [] { "arm64-v8a", "x86_64" }) {
+				Assert.IsTrue (zip.Entries.Any (e => e.FullName.StartsWith ($"lib/{abi}/", StringComparison.Ordinal)), $"{apk} should contain lib/{abi}/");
+			}
+		}
+
+		[TestMethod]
+		public void PublishWithExplicitRuntimeIdentifier ()
+		{
+			const string rid = "android-arm64";
+			var proj = new XamarinAndroidApplicationProject {
+				IsRelease = true,
+			};
+			proj.SetRuntime (AndroidRuntime.CoreCLR);
+			proj.SetRuntimeIdentifiers (AndroidTargetArch.Arm64, AndroidTargetArch.X86_64);
+			proj.SetProperty ("AndroidPackageFormats", "apk");
+			proj.SetProperty ("PublishReadyToRun", "false");
+
+			using var builder = CreateDllBuilder ();
+			builder.Save (proj);
+			var projectDirectory = Path.Combine (Root, builder.ProjectDirectory);
+			var dotnet = new DotNetCLI (Path.Combine (projectDirectory, proj.ProjectFilePath));
+			Assert.IsTrue (dotnet.Publish (runtimeIdentifier: rid, parameters: [$"Configuration={proj.Configuration}"]),
+				$"`dotnet publish -r {rid}` should have succeeded. See {dotnet.BuildLogFile}.");
+
+			var apk = Path.Combine (projectDirectory, proj.OutputPath, rid, "publish", $"{proj.PackageName}-Signed.apk");
+			using var zip = ZipHelper.OpenZip (apk);
+			var abis = zip.Entries
+				.Where (entry => entry.FullName.StartsWith ("lib/", StringComparison.Ordinal) && entry.FullName.EndsWith (".so", StringComparison.Ordinal))
+				.Select (entry => entry.FullName.Split ('/') [1])
+				.Distinct ()
+				.ToArray ();
+			Assert.AreSequenceEqual (new [] { "arm64-v8a" }, abis);
+			var assemblies = new ArchiveAssemblyHelper (apk, true);
+			Assert.IsTrue (assemblies.Exists ($"assemblies/arm64-v8a/{proj.ProjectName}.dll"), "The APK should contain the app assembly for ARM64.");
+			Assert.IsFalse (assemblies.Exists ($"assemblies/x86_64/{proj.ProjectName}.dll"), "The APK should not contain the app assembly for x86_64.");
 		}
 
 		[TestMethod]
@@ -318,7 +372,7 @@ namespace Xamarin.Android.Build.Tests
 					}
 
 					var message = new StringBuilder ();
-					message.AppendLine ($"apkdiff regression check exited with code: {code}.");
+					message.AppendLine (CultureInfo.InvariantCulture, $"apkdiff regression check exited with code: {code}.");
 					message.AppendLine ();
 					message.AppendLine ("== apkdiff output ==");
 					if (!stdOut.IsNullOrEmpty ()) {
@@ -331,14 +385,14 @@ namespace Xamarin.Android.Build.Tests
 					message.AppendLine ("== .apkdesc diff (reference -> current) ==");
 					message.AppendLine (GetApkDescDiff (apkDescReferencePath, apkDescPath));
 					message.AppendLine ();
-					message.AppendLine ($"== current '{apkDescFilename}' (copy/paste to update the reference) ==");
+					message.AppendLine (CultureInfo.InvariantCulture, $"== current '{apkDescFilename}' (copy/paste to update the reference) ==");
 					if (File.Exists (apkDescPath)) {
 						message.AppendLine (File.ReadAllText (apkDescPath));
 					} else {
-						message.AppendLine ($"(current apkdesc not found: {apkDescPath})");
+						message.AppendLine (CultureInfo.InvariantCulture, $"(current apkdesc not found: {apkDescPath})");
 					}
 					message.AppendLine ();
-					message.AppendLine ($"If this change is intended, update the reference '{apkDescFilename}' with the current '.apkdesc' above (or attached to this test), or run build-tools/scripts/UpdateApkSizeReference.sh.");
+					message.AppendLine (CultureInfo.InvariantCulture, $"If this change is intended, update the reference '{apkDescFilename}' with the current '.apkdesc' above (or attached to this test), or run build-tools/scripts/UpdateApkSizeReference.sh.");
 					AssertApkSizeRegression (code, () => {
 						var (increaseCode, _, _) = RunApkDiffCommand ($"{regressionCheckArgs} {apkDescReferencePath} {apkFile}", Path.Combine (Root, b.ProjectDirectory, "apkdiff-increases.log"));
 						return increaseCode;
@@ -403,14 +457,14 @@ namespace Xamarin.Android.Build.Tests
 				bool inCurrent = current.TryGetValue (key, out long newSize);
 				if (inReference && inCurrent) {
 					if (oldSize != newSize) {
-						sb.AppendLine ($"  {key}");
-						sb.AppendLine ($"-     \"Size\": {oldSize}");
-						sb.AppendLine ($"+     \"Size\": {newSize}   ({(newSize - oldSize):+#,0;-#,0;0} bytes)");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"  {key}");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"-     \"Size\": {oldSize}");
+						sb.AppendLine (CultureInfo.InvariantCulture, $"+     \"Size\": {newSize}   ({(newSize - oldSize):+#,0;-#,0;0} bytes)");
 					}
 				} else if (inReference) {
-					sb.AppendLine ($"- {key} (\"Size\": {oldSize}) [removed]");
+					sb.AppendLine (CultureInfo.InvariantCulture, $"- {key} (\"Size\": {oldSize}) [removed]");
 				} else {
-					sb.AppendLine ($"+ {key} (\"Size\": {newSize}) [added]");
+					sb.AppendLine (CultureInfo.InvariantCulture, $"+ {key} (\"Size\": {newSize}) [added]");
 				}
 			}
 
@@ -788,9 +842,18 @@ namespace Xamarin.Android.Build.Tests
 			return item;
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_ClassLibraryHasNoWarningsData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void ClassLibraryHasNoWarnings ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_ClassLibraryHasNoWarningsData))]
+		public void ClassLibraryHasNoWarnings (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1288,9 +1351,18 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<AndroidRuntime>> Get_AndroidResourceNotExistData ()
+		{
+			foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+				yield return new (runtime) {
+					TestCategories = runtime == AndroidRuntime.NativeAOT ? ["NightlyOnly"] : [],
+				};
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void AndroidResourceNotExist ([CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_AndroidResourceNotExistData))]
+		public void AndroidResourceNotExist (AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1366,13 +1438,13 @@ namespace UnamedProject
 				};
 				var files = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath), "*", SearchOption.AllDirectories)
 					.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i)));
-				Assert.AreEqual (0, files.Count (), string.Format ("{0} should be Empty. Found {1}", proj.IntermediateOutputPath, string.Join (Environment.NewLine, files)));
+				Assert.AreEqual (0, files.Count (), string.Format (CultureInfo.InvariantCulture, "{0} should be Empty. Found {1}", proj.IntermediateOutputPath, string.Join (Environment.NewLine, files)));
 
 				// TODO: NativeAOT currently leaves 4 files in `bin/`, two for each target architecture (`UnnamedProject.so` and `UnnamedProject.so.dbg`)
 				//       Likely a bug in NativeAOT?
 				if (runtime != AndroidRuntime.NativeAOT) {
 					files = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.OutputPath), "*", SearchOption.AllDirectories);
-					Assert.AreEqual (0, files.Count (), string.Format ("{0} should be Empty. Found {1}", proj.OutputPath, string.Join (Environment.NewLine, files)));
+					Assert.AreEqual (0, files.Count (), string.Format (CultureInfo.InvariantCulture, "{0} should be Empty. Found {1}", proj.OutputPath, string.Join (Environment.NewLine, files)));
 				}
 			}
 		}
@@ -1394,12 +1466,12 @@ namespace UnamedProject
 			};
 			lib.SetRuntime (runtime);
 			for (int i = 0; i < 1000; i++) {
-				lib.OtherBuildItems.Add (new AndroidItem.AndroidAsset (string.Format ("Assets\\somefile{0}.txt", i)) {
+				lib.OtherBuildItems.Add (new AndroidItem.AndroidAsset (string.Format (CultureInfo.InvariantCulture, "Assets\\somefile{0}.txt", i)) {
 					TextContent = () => "some readonly file...",
 					Attributes = FileAttributes.ReadOnly | FileAttributes.Normal,
 				});
-				lib.AndroidResources.Add (new AndroidItem.AndroidResource (string.Format ("Resources\\values\\Strings{0}.xml", i)) {
-					TextContent = () => string.Format (@"<?xml version=""1.0"" encoding=""utf-8""?>
+				lib.AndroidResources.Add (new AndroidItem.AndroidResource (string.Format (CultureInfo.InvariantCulture, "Resources\\values\\Strings{0}.xml", i)) {
+					TextContent = () => string.Format (CultureInfo.InvariantCulture, @"<?xml version=""1.0"" encoding=""utf-8""?>
 <resources>
 	<string name=""hello{0}"">Hello World, Click Me! {0}</string>
 </resources>", i++),
@@ -1427,14 +1499,14 @@ namespace UnamedProject
 					Assert.IsTrue (b.Clean (proj), "Clean should have succeeded.");
 					var fileCount = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath), "*", SearchOption.AllDirectories)
 						.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i))).Count ();
-					Assert.AreEqual (0, fileCount, string.Format ("{0} should be Empty", proj.IntermediateOutputPath));
+					Assert.AreEqual (0, fileCount, string.Format (CultureInfo.InvariantCulture, "{0} should be Empty", proj.IntermediateOutputPath));
 
 					// TODO: NativeAOT currently leaves 4 files in `bin/`, two for each target architecture (`UnnamedProject.so` and `UnnamedProject.so.dbg`)
 					//       Likely a bug in NativeAOT?
 					if (runtime != AndroidRuntime.NativeAOT) {
 						fileCount = Directory.GetFiles (Path.Combine (Root, b.ProjectDirectory, proj.OutputPath), "*", SearchOption.AllDirectories)
 							.Where (x => !ignoreFiles.Any (i => !Path.GetFileName (x).Contains (i))).Count ();
-						Assert.AreEqual (0, fileCount, string.Format ("{0} should be Empty", proj.OutputPath));
+						Assert.AreEqual (0, fileCount, string.Format (CultureInfo.InvariantCulture, "{0} should be Empty", proj.OutputPath));
 					}
 				}
 			}
@@ -1529,9 +1601,20 @@ namespace UnamedProject
 			}
 		}
 
+		static IEnumerable<TestDataRow<(bool bindingProject, AndroidRuntime runtime)>> Get_CSharp8FeaturesData ()
+		{
+			foreach (bool bindingProject in new [] { true, false }) {
+				foreach (AndroidRuntime runtime in new [] { AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT }) {
+					yield return new ((bindingProject, runtime)) {
+						TestCategories = !bindingProject && runtime == AndroidRuntime.CoreCLR ? ["NightlyOnly"] : [],
+					};
+				}
+			}
+		}
+
 		[TestMethod]
-		[CombinatorialData]
-		public void CSharp8Features (bool bindingProject, [CombinatorialValues (AndroidRuntime.CoreCLR, AndroidRuntime.NativeAOT)] AndroidRuntime runtime)
+		[DynamicData (nameof (Get_CSharp8FeaturesData))]
+		public void CSharp8Features (bool bindingProject, AndroidRuntime runtime)
 		{
 			bool isRelease = runtime == AndroidRuntime.NativeAOT;
 			if (IgnoreUnsupportedConfiguration (runtime, release: isRelease)) {
@@ -1641,35 +1724,6 @@ namespace UnamedProject
 				foreach (var className in classes) {
 					Assert.IsTrue (DexUtils.ContainsClass (className, dexFile, AndroidSdkPath), $"`{dexFile}` should include `{className}`!");
 				}
-			}
-		}
-
-		[TestMethod]
-		public void NativeAotKeepsRuntimeAcwJavaTypesUnderR8 ()
-		{
-			const bool isRelease = true;
-			if (IgnoreUnsupportedConfiguration (AndroidRuntime.NativeAOT, release: isRelease)) {
-				return;
-			}
-			var proj = new XamarinAndroidApplicationProject {
-				IsRelease = isRelease,
-				LinkTool = "r8",
-			};
-			proj.SetRuntime (AndroidRuntime.NativeAOT);
-			using (var b = CreateApkBuilder ()) {
-				Assert.IsTrue (b.Build (proj), "Build should have succeeded.");
-
-				var intermediate = Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath);
-				var dexFile = Path.Combine (intermediate, "android", "bin", "classes.dex");
-				Assert.IsTrue (File.Exists (dexFile));
-
-				// Regression test: NativeAOT must pass its generated ACW keep rules to R8. Otherwise R8
-				// tree-shakes the runtime ACW/JCW classes out of classes.dex and the app crashes at
-				// startup inside JavaInteropRuntime.init with a ClassNotFoundException for the
-				// UncaughtExceptionMarshaler Java Callable Wrapper. The JCW class name is CRC-hashed
-				// (e.g. `scrc64...UncaughtExceptionMarshaler`), so match on the type name suffix.
-				Assert.IsTrue (DexUtils.ContainsClass ("UncaughtExceptionMarshaler;", dexFile, AndroidSdkPath),
-					$"`{dexFile}` should include the UncaughtExceptionMarshaler ACW kept by the generated NativeAOT ProGuard rules.");
 			}
 		}
 

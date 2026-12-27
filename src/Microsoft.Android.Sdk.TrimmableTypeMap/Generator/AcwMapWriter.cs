@@ -31,11 +31,14 @@ public static class AcwMapWriter
 		foreach (var peer in peers.OrderBy (p => p.ManagedTypeName, StringComparer.Ordinal)) {
 			string javaKey = JniSignatureHelper.JniNameToJavaBinaryName (peer.JavaName);
 			string managedKey = peer.ManagedTypeName;
-			string partialAsmQualifiedName = $"{managedKey}, {peer.AssemblyName}";
-			string compatJniName = JniSignatureHelper.JniNameToJavaBinaryName (peer.CompatJniName);
+			string compatJniName = peer.CompatJniName == peer.JavaName
+				? javaKey
+				: JniSignatureHelper.JniNameToJavaBinaryName (peer.CompatJniName);
 
 			// Line 1: PartialAssemblyQualifiedName;JavaKey
-			writer.Write (partialAsmQualifiedName);
+			writer.Write (managedKey);
+			writer.Write (", ");
+			writer.Write (peer.AssemblyName);
 			writer.Write (';');
 			writer.WriteLine (javaKey);
 

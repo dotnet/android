@@ -109,6 +109,38 @@ namespace Com.Mypackage
 		void Accept (int value);
 	}
 
+	[Register ("com/mypackage/EnumerableActionWithoutDefaults", "", "")]
+	public interface IExecutableActionWithoutDefaults : IEnumerable<int> {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	[Register ("com/mypackage/EnumerableActionWithDefaults", "", "")]
+	public partial interface IExecutableActionWithDefaults {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	public partial interface IExecutableActionWithDefaults : IEnumerable<int> {
+		IEnumerator<int> IEnumerable<int>.GetEnumerator () =>
+			((IEnumerable<int>) System.Array.Empty<int> ()).GetEnumerator ();
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator () =>
+			((IEnumerable<int>) this).GetEnumerator ();
+	}
+
+	[Register ("com/mypackage/EnumerableActionWithPartialDefaults", "", "")]
+	public partial interface IExecutableActionWithPartialDefaults : IEnumerable<int>, IEnumerable<string> {
+		[Register ("accept", "(I)V", "")]
+		void Accept (int value);
+	}
+
+	public partial interface IExecutableActionWithPartialDefaults {
+		IEnumerator<int> IEnumerable<int>.GetEnumerator () =>
+			((IEnumerable<int>) System.Array.Empty<int> ()).GetEnumerator ();
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator () =>
+			((IEnumerable<int>) this).GetEnumerator ();
+	}
+
 	[Register ("com/mypackage/ActionUser")]
 	public class ActionUser : Java.Lang.Object {
 		[Register ("runDp", "(Lcom/mypackage/DpAction;)V", "")]
@@ -269,6 +301,22 @@ namespace generatortests
 
 			var ok = @class.Methods.Single (m => m.Name == "RunInt").Parameters [0];
 			Assert.IsNotNull (generator.SourceWriters.FunctionalInterfaceAdapter.Create (ok, options));
+		}
+
+		[TestMethodAttribute]
+		public void ReferencedEnumerableInterfaceNeedsDefaultEnumeratorMethodsForAdapter ()
+		{
+			var withoutDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithoutDefaults"), options);
+			Assert.IsFalse (withoutDefaults.IsFunctionalInterface,
+				"An interface that inherits abstract IEnumerable<T> methods cannot use the generated delegate adapter.");
+
+			var withDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithDefaults"), options);
+			Assert.IsTrue (withDefaults.IsFunctionalInterface,
+				"An interface that provides both default enumerator methods can use the generated delegate adapter.");
+
+			var withPartialDefaults = CecilApiImporter.CreateInterface (module.GetType ("Com.Mypackage.IExecutableActionWithPartialDefaults"), options);
+			Assert.IsFalse (withPartialDefaults.IsFunctionalInterface,
+				"Defaults for one closed IEnumerable<T> cannot implement another closed IEnumerable<T>.");
 		}
 
 		[TestMethodAttribute]

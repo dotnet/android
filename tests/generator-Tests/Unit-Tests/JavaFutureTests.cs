@@ -34,7 +34,7 @@ namespace generatortests
 			""";
 
 		// In a real build, these types come from the Guava `listenablefuture` binding and Mono.Android.
-		static void AddFutures (CodeGenerationOptions opt)
+		internal static void AddFutures (CodeGenerationOptions opt)
 		{
 			opt.SymbolTable.AddType (new InterfaceGen (new GenBaseSupport {
 				FullName = "Google.Common.Util.Concurrent.IListenableFuture",
