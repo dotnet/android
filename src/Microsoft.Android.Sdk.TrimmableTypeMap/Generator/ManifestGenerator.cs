@@ -203,8 +203,9 @@ class ManifestGenerator
 	//
 	// Ours isn't added when the manifest merger's result wouldn't name it, and the merger then handles the
 	// factory as it would without ours: a manifest overlay declares a factory (overlays take precedence
-	// over the generated manifest), several libraries declare different factories (a merge conflict), or
-	// a factory name still has an unresolved placeholder.
+	// over the generated manifest), several libraries declare different factories (a merge conflict), a
+	// `tools:selector` limits the app's `tools:replace` to a package other than a factory-declaring
+	// library's, or a factory name still has an unresolved placeholder.
 	void AddAppComponentFactory (XElement manifest, XElement app)
 	{
 		DelegateAppComponentFactoryJavaName = null;
@@ -217,15 +218,21 @@ class ManifestGenerator
 			return;
 		}
 
+		var libraryFactories = GetLibraryAppComponentFactories (replacements);
+		string? selector = app.Attribute (ToolsNs + "selector")?.Value;
+		if (!selector.IsNullOrEmpty () && libraryFactories.Any (f => f.Package != selector)) {
+			return;
+		}
+
 		string? existing = (string?) app.Attribute (AndroidNs + "appComponentFactory");
 		if (existing is not null) {
 			existing = ResolveClassName (ReplacePlaceholders (existing, replacements), PackageName);
 		} else {
-			var libraryFactories = GetLibraryAppComponentFactories (replacements);
-			if (libraryFactories.Count > 1) {
+			var factoryNames = libraryFactories.Select (f => f.Factory).Distinct ().ToList ();
+			if (factoryNames.Count > 1) {
 				return;
 			}
-			existing = libraryFactories.FirstOrDefault ();
+			existing = factoryNames.FirstOrDefault ();
 		}
 		if (existing is not null && existing.Contains ("${", StringComparison.Ordinal)) {
 			return;
@@ -249,16 +256,13 @@ class ManifestGenerator
 		}
 	}
 
-	List<string> GetLibraryAppComponentFactories (Dictionary<string, string> replacements)
+	List<(string Package, string Factory)> GetLibraryAppComponentFactories (Dictionary<string, string> replacements)
 	{
-		var factories = new List<string> ();
+		var factories = new List<(string Package, string Factory)> ();
 		foreach (var path in LibraryManifestPaths) {
 			var (package, factory) = ReadApplicationAttribute (path, "appComponentFactory", replacements);
 			if (factory is not null) {
-				factory = ResolveClassName (factory, package);
-				if (!factories.Contains (factory)) {
-					factories.Add (factory);
-				}
+				factories.Add ((package, ResolveClassName (factory, package)));
 			}
 		}
 		return factories;

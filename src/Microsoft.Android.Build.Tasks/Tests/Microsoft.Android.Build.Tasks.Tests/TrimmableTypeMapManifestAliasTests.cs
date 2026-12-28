@@ -186,6 +186,8 @@ public class TrimmableTypeMapManifestAliasTests
 	[DataRow ("", "${applicationId}.Factory", "net.dot.android.CoreClrAppComponentFactory", "android:appComponentFactory", "my.app.Factory")]
 	[DataRow ("", "${undefined}.Factory", null, null, null)]
 	[DataRow ("", "overlay:.Factory", null, null, null)]
+	[DataRow ("tools:replace=\"android:label\" tools:selector=\"androidx.core\"", ".app.CoreComponentFactory", "net.dot.android.CoreClrAppComponentFactory", "android:label,android:appComponentFactory", "androidx.core.app.CoreComponentFactory")]
+	[DataRow ("tools:replace=\"android:label\" tools:selector=\"com.lib.one\"", ".app.CoreComponentFactory", null, "android:label", null)]
 	public void AppComponentFactoryDelegatesToDeclaredFactory (string applicationAttributes, string libraryFactories, string? expectedFactory, string? expectedReplace, string? expectedDelegate)
 	{
 		var manifest = XDocument.Parse ($$"""
