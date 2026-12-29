@@ -162,7 +162,7 @@ namespace Java.Lang {
 		/// <paramref name="handle"/> must be null or a live object reference usable by that environment
 		/// for the call; <paramref name="transfer"/> must match reference ownership the caller holds.
 		/// </safety>
-		public static T? GetObject<[DynamicallyAccessedMembers (Constructors)] T> (
+		public static T? GetObject<T> (
 			IntPtr jnienv, IntPtr handle, JniHandleOwnership transfer)
 			where T : class, IJavaObject
 		{
@@ -173,14 +173,14 @@ namespace Java.Lang {
 			return GetObject<T> (handle, transfer);
 		}
 
-		public static T? GetObject<[DynamicallyAccessedMembers (Constructors)] T> (
+		public static T? GetObject<T> (
 			IntPtr handle, JniHandleOwnership transfer)
 			where T : class, IJavaObject
 		{
 			return _GetObject<T>(handle, transfer);
 		}
 
-		internal static T? _GetObject<[DynamicallyAccessedMembers (Constructors)] T> (
+		internal static T? _GetObject<T> (
 			IntPtr handle, JniHandleOwnership transfer)
 		{
 			if (handle == IntPtr.Zero)

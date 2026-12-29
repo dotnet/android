@@ -74,7 +74,6 @@ public class BindingTrimmingTests : TrimmingTestBase
 	// Reading Context.CacheDir keeps only the activation constructor of Java.IO.File, not all of its constructors.
 	[TestMethod]
 	[CombinatorialData]
-	[Ignore ("https://github.com/dotnet/android/issues/13649: GetObject<T> keeps every constructor of every bound return type.")]
 	public void BoundReturnTypesKeepOnlyTheActivationConstructorWithoutWarnings ([TrimmingConfigurations] TrimmingConfiguration configuration)
 	{
 		var app = BuildAndRun ("Cases/BoundReturnTypeConstructors.cs", configuration);
