@@ -28,8 +28,9 @@ public class AdbRunner
 	// Pattern to match device lines: <serial> <state> [key:value ...]
 	// Uses \s+ to match one or more whitespace characters (spaces or tabs) between fields.
 	// Explicit state list prevents false positives from non-device lines.
+	// A wireless serial contains a space when mDNS renames a duplicate service, e.g. "adb-<id> (2)._adb-tls-connect._tcp".
 	static readonly Regex AdbDevicesRegex = new Regex (
-		@"^([^\s]+)\s+(device|offline|unauthorized|authorizing|no permissions|recovery|sideload|bootloader|connecting|host)\s*(.*)$",
+		@"^([^\s]+(?:\s+\(\d+\)[^\s]*)?)\s+(device|offline|unauthorized|authorizing|no permissions|recovery|sideload|bootloader|connecting|host)\s*(.*)$",
 		RegexOptions.Compiled | RegexOptions.IgnoreCase);
 	static readonly Regex ApiRegex = new Regex (@"\bApi\b", RegexOptions.Compiled);
 

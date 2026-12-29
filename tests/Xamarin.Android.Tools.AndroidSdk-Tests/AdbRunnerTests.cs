@@ -252,6 +252,25 @@ public class AdbRunnerTests
 	}
 
 	[TestMethod]
+	public void ParseAdbDevicesOutput_WirelessDeviceWithMdnsConflictSuffix ()
+	{
+		var output =
+			"List of devices attached\n" +
+			"adb-0A041FDD400327-Z3uXXq (2)._adb-tls-connect._tcp device product:redfin model:Pixel_5 device:redfin transport_id:2\n" +
+			"adb-0B123456789ABC-nb8XWr (3)._adb-tls-connect._tcp offline transport_id:3\n";
+
+		var devices = AdbRunner.ParseAdbDevicesOutput (output.Split ('\n'));
+
+		Assert.AreEqual (2, devices.Count);
+		Assert.AreEqual ("adb-0A041FDD400327-Z3uXXq (2)._adb-tls-connect._tcp", devices [0].Serial);
+		Assert.AreEqual (AdbDeviceStatus.Online, devices [0].Status);
+		Assert.AreEqual ("Pixel 5", devices [0].Description);
+		Assert.AreEqual ("2", devices [0].TransportId);
+		Assert.AreEqual ("adb-0B123456789ABC-nb8XWr (3)._adb-tls-connect._tcp", devices [1].Serial);
+		Assert.AreEqual (AdbDeviceStatus.Offline, devices [1].Status);
+	}
+
+	[TestMethod]
 	public void ParseAdbDevicesOutput_AdbDaemonStarting ()
 	{
 		var output =
