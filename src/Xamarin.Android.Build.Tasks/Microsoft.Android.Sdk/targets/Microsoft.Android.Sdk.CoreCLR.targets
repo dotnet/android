@@ -12,6 +12,7 @@ This file contains the CoreCLR-specific MSBuild logic for .NET for Android.
 
   <!-- Properties for $(OutputType)=Exe (Android Applications) -->
   <PropertyGroup Condition=" '$(AndroidApplication)' == 'true' ">
+    <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and '$(OptimizationPreference)' == 'Size' ">false</PublishReadyToRun>
     <!-- Default PublishReadyToRun to true for optimized CoreCLR builds and publishes without debug symbols -->
     <PublishReadyToRun Condition=" '$(PublishReadyToRun)' == '' and ('$(Optimize)' == 'true' or ('$(_IsPublishing)' == 'true' and '$(DebugSymbols)' != 'true')) ">true</PublishReadyToRun>
     <_AndroidReadyToRunWithoutTrimming Condition=" '$(PublishReadyToRun)' == 'true' and '$(PublishTrimmed)' != 'true' ">true</_AndroidReadyToRunWithoutTrimming>

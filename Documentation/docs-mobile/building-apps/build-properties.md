@@ -955,7 +955,10 @@ projects.
 An enum-style property with valid
 values of `proguard` or `r8`. Indicates which code shrinker is
 used for Java code. The default value is an empty string, or
-`proguard` if `$(AndroidEnableProguard)` is `True`. See our documentation on
+`proguard` if `$(AndroidEnableProguard)` is `True`. In optimized builds,
+it defaults to `r8` when
+[`$(OptimizationPreference)`](#optimizationpreference) is set and
+`$(AndroidEnableProguard)` is not. See our documentation on
 [D8 and R8][d8-r8].
 
 [d8-r8]: https://github.com/dotnet/android/blob/main/Documentation/guides/D8andR8.md
@@ -2210,6 +2213,39 @@ Removed in .NET 6. This legacy Xamarin.Android property controlled
 whether `.mSYM` artifacts were created for use with `mono-symbolicate`
 to extract source file and line information from Release stack traces.
 
+## OptimizationPreference
+
+An enum-style property that chooses whether optimized builds favor app
+size or speed. Valid values are `Size` and `Speed`. When it isn't set,
+the defaults balance size and speed.
+
+When `$(OptimizationPreference)` is `Size`, .NET for Android changes
+these defaults:
+
+- [`$(PublishReadyToRun)`](#publishreadytorun) defaults to `false`.
+  This makes the app smaller, but it starts much more slowly because
+  all managed code must be compiled by the JIT at run time.
+- [`$(AndroidLinkTool)`](#androidlinktool) defaults to `r8` in
+  optimized builds, unless `$(AndroidEnableProguard)` is set.
+
+When `$(OptimizationPreference)` is `Speed`, .NET for Android changes
+these defaults:
+
+- Assemblies in the assembly store aren't compressed. This avoids
+  decompression at startup, but makes the installed app larger.
+- `$(UseSizeOptimizedLinq)` defaults to `false`.
+- [`$(AndroidLinkTool)`](#androidlinktool) defaults to `r8` in
+  optimized builds, unless `$(AndroidEnableProguard)` is set.
+
+A property set explicitly in the project file takes precedence over
+these defaults. When using NativeAOT, `$(OptimizationPreference)` also
+selects the NativeAOT compiler's size or speed optimizations.
+
+R8 removes Java code and resources that it can't find references to.
+Code that's only used through Java reflection, and resources found by
+computed names, need keep rules. See
+[`$(AndroidR8ShrinkResources)`](#androidr8shrinkresources).
+
 ## PublishReadyToRun
 
 A boolean property that controls whether assemblies are compiled to
@@ -2220,7 +2256,8 @@ increases application and download size.
 
 For Android applications that use CoreCLR, this property defaults to
 `true` when `$(Optimize)` is `true`, or when publishing without debug
-symbols. ReadyToRun does not apply when using Mono or NativeAOT.
+symbols, unless [`$(OptimizationPreference)`](#optimizationpreference)
+is `Size`. ReadyToRun does not apply when using Mono or NativeAOT.
 
 ReadyToRun requires trimming. If `$(PublishTrimmed)` is not `true`,
 .NET for Android disables `PublishReadyToRun` and
