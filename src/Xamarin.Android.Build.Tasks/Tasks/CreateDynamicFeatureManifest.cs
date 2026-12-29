@@ -8,7 +8,8 @@ using Microsoft.Android.Build.Tasks;
 
 namespace Xamarin.Android.Tasks
 {
-	public class CreateDynamicFeatureManifest : AndroidTask
+	[MSBuildMultiThreadableTask]
+	public class CreateDynamicFeatureManifest : MultithreadedAndroidTask
 	{
 		readonly XNamespace androidNS = "http://schemas.android.com/apk/res/android";
 		readonly XNamespace distNS = "http://schemas.android.com/apk/distribution";
@@ -52,7 +53,7 @@ namespace Xamarin.Android.Tasks
 					GenerateFeatureManifest (doc);
 					break;
 			}
-			doc.SaveIfChanged (OutputFile.ItemSpec);
+			doc.SaveIfChanged (OutputFile.ItemSpec, TaskEnvironment);
 			return !Log.HasLoggedErrors;
 		}
 

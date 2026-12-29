@@ -19,6 +19,39 @@ namespace Xamarin.Android.Build.Tests
 	public class MultiThreadedMigrationTests
 	{
 		[TestMethod]
+		[DataRow ("feature", "AndroidManifest.xml")]
+		[DataRow ("assetpack", "generated/AndroidManifest.xml")]
+		public void CreateDynamicFeatureManifestUsesProjectDirectory (string featureType, string outputFile)
+		{
+			var directory = Path.Combine (Path.GetTempPath (), Path.GetRandomFileName ());
+			Directory.CreateDirectory (directory);
+			try {
+				var task = new CreateDynamicFeatureManifest {
+					BuildEngine = new MockBuildEngine (TextWriter.Null),
+					TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment (directory, new Dictionary<string, string> ()),
+					FeatureSplitName = "example",
+					FeatureDeliveryType = "ondemand",
+					FeatureType = featureType,
+					PackageName = "com.example",
+					OutputFile = new TaskItem (outputFile),
+				};
+				Assert.IsTrue (task.Execute ());
+				var output = Path.Combine (directory, outputFile);
+				var manifest = XDocument.Load (output).Root;
+				Assert.IsNotNull (manifest);
+				Assert.AreEqual ("com.example", manifest.Attribute ("package")?.Value);
+				Assert.AreEqual ("example", manifest.Attribute (featureType == "assetpack" ? "split" : "featureSplit")?.Value);
+				Assert.AreEqual (outputFile, task.OutputFile.ItemSpec);
+				File.SetLastWriteTimeUtc (output, new DateTime (2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+				var timestamp = File.GetLastWriteTimeUtc (output);
+				Assert.IsTrue (task.Execute ());
+				Assert.AreEqual (timestamp, File.GetLastWriteTimeUtc (output));
+			} finally {
+				Directory.Delete (directory, recursive: true);
+			}
+		}
+
+		[TestMethod]
 		[DataRow ("")]
 		[DataRow ("generated")]
 		public void GenerateProguardConfigurationUsesProjectDirectory (string outputDirectory)
