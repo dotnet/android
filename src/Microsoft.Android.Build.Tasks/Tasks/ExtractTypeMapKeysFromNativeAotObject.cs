@@ -61,7 +61,10 @@ public class ExtractTypeMapKeysFromNativeAotObject : MultithreadedAndroidTask
 			var temporaryOutputFile = TaskEnvironment.GetAbsolutePath (OutputFile + "." + Guid.NewGuid ().ToString ("N") + ".tmp");
 			try {
 				WriteOutputFile (temporaryOutputFile, keys);
-				File.Move (temporaryOutputFile, TaskEnvironment.GetAbsolutePath (OutputFile), overwrite: true);
+				var outputFile = TaskEnvironment.GetAbsolutePath (OutputFile);
+				if (Files.HasFileChanged (temporaryOutputFile, outputFile)) {
+					File.Move (temporaryOutputFile, outputFile, overwrite: true);
+				}
 			} finally {
 				File.Delete (temporaryOutputFile);
 			}

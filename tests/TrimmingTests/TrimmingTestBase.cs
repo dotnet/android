@@ -140,8 +140,8 @@ public abstract class TrimmingTestBase : DeviceTest
 		});
 
 		var dotnet = new DotNetCLI (source) { ProjectDirectory = directory };
-		bool built = dotnet.Build ("SignAndroidPackage", runtimeIdentifier, new [] { "Configuration=Release" },
-			new [] { "--artifacts-path", $"\"{artifacts}\"" });
+		bool built = dotnet.Build ("SignAndroidPackage", runtimeIdentifier,
+			msbuildArguments: new [] { "-c", "Release", "--artifacts-path", $"\"{artifacts}\"" });
 		var binlog = Path.Combine (directory, "SignAndroidPackage.binlog");
 		var build = BinaryLog.ReadBuild (binlog);
 		Assert.IsTrue (built, $"{caseFile} should build. See {dotnet.ProcessLogFile}{Environment.NewLine}" +

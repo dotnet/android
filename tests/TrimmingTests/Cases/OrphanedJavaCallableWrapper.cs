@@ -1,7 +1,8 @@
 #:property TargetFramework=net12.0-android
 #:property OutputType=Exe
-#:property ApplicationId=net.dot.android.trimmingtests.orphanedjavacallablewrapper
+#:property ApplicationId=net.dot.android.orphan
 #:property SupportedOSPlatformVersion=24
+#:property PublishTrimmed=true
 #:project TrimmingTests.Expectations/TrimmingTests.Expectations.csproj
 
 // Regression test for https://github.com/dotnet/android/issues/13650: a Java peer that survives trimming without being

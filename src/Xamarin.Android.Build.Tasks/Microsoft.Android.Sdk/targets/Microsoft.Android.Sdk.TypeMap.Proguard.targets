@@ -13,8 +13,7 @@
     <_CompileToDalvikDependsOnTargets>$(_CompileToDalvikDependsOnTargets);_AndroidGenerateCoreClrProguardConfigurationInputs;_AndroidGenerateTypeMapProguardConfiguration;_AndroidGenerateTypeMapMemberProguardConfiguration</_CompileToDalvikDependsOnTargets>
   </PropertyGroup>
 
-  <!-- Retained-key extraction remains opt-in for NativeAOT and uses its resolved NDK.
-       CoreCLR extraction reads linked managed assemblies without native tools. -->
+  <!-- NativeAOT reads retained keys with the resolved NDK. CoreCLR reads linked assemblies. -->
   <Target Name="_AndroidConfigureTypeMapProguard"
       BeforeTargets="_CalculateProguardConfigurationFiles"
       Condition=" '$(ProguardConfigFiles)' == '' and '$(_AndroidEnableTypemapR8Trimming)' != 'false' and '$(PublishTrimmed)' == 'true' and '$(AndroidLinkTool)' == 'r8' and '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true' and (('$(_AndroidRuntime)' == 'CoreCLR' and '$(RunILLink)' != 'false') or ('$(_AndroidRuntime)' == 'NativeAOT' and '$(_AndroidEnableTypemapR8Trimming)' == 'true')) ">
@@ -86,6 +85,7 @@
     <PropertyGroup>
       <_AndroidTypeMapKeysFile>$(IntermediateOutputPath)typemap.keys.txt</_AndroidTypeMapKeysFile>
       <_AndroidTypeMapKeysInputsFile>$(IntermediateOutputPath)typemap.keys.inputs</_AndroidTypeMapKeysInputsFile>
+      <_AndroidTypeMapKeysStampFile>$(IntermediateOutputPath)typemap.keys.stamp</_AndroidTypeMapKeysStampFile>
       <_AndroidTypeMapTasksAssemblyFile>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '$(_MicrosoftAndroidBuildTasksAssembly)'))</_AndroidTypeMapTasksAssemblyFile>
       <_AndroidTypeMapKeysKind Condition=" '$(_AndroidRuntime)' == 'NativeAOT' ">native-object</_AndroidTypeMapKeysKind>
       <_AndroidTypeMapKeysKind Condition=" '$(_AndroidRuntime)' == 'CoreCLR' ">assemblies</_AndroidTypeMapKeysKind>
@@ -107,6 +107,8 @@
       <_AndroidTypeMapKeysState Include="Runtime=$(_AndroidRuntime);Representation=$(_AndroidTypeMapKeysKind);Optimize=$(Optimize);RuntimeIdentifier=$(RuntimeIdentifier);RuntimeIdentifiers=$(RuntimeIdentifiers);TypemapPolicy=$(_AndroidUseTypeMapProguardConfiguration);Enabled=$(_AndroidEnableTypemapR8Trimming);ReadObj=$(_AndroidTypeMapLlvmReadObjPath);ObjDump=$(_AndroidTypeMapLlvmObjDumpPath)" />
       <_AndroidTypeMapKeysState Include="@(_AndroidTypeMapKeySource->'%(FullPath)')" />
     </ItemGroup>
+    <Delete Files="$(_AndroidTypeMapKeysStampFile)"
+        Condition="Exists('$(_AndroidTypeMapKeysStampFile)') and !Exists('$(_AndroidTypeMapKeysFile)')" />
     <!-- Unlike the generated outputs, this input manifest must preserve its timestamp when
          unchanged. File timestamps alone cannot detect a removed source or a property switch. -->
     <WriteLinesToFile File="$(_AndroidTypeMapKeysInputsFile)" Lines="@(_AndroidTypeMapKeysState)"
@@ -119,7 +121,7 @@
   <Target Name="_AndroidExtractTypeMapKeys"
       DependsOnTargets="_AndroidExtractTypeMapKeysInputs"
       Inputs="@(_AndroidTypeMapKeySource);$(_AndroidTypeMapLlvmReadObjPath);$(_AndroidTypeMapLlvmObjDumpPath);$(_AndroidTypeMapKeysInputsFile);$(_AndroidTypeMapTasksAssemblyFile)"
-      Outputs="$(_AndroidTypeMapKeysFile)">
+      Outputs="$(_AndroidTypeMapKeysStampFile)">
     <ExtractTypeMapKeysFromNativeAotObject
         Condition=" '$(_AndroidTypeMapKeysKind)' == 'native-object' "
         NativeObjectFiles="@(_AndroidTypeMapKeySource)"
@@ -129,8 +131,10 @@
         Condition=" '$(_AndroidTypeMapKeysKind)' == 'assemblies' "
         LinkedAssemblies="@(_AndroidTypeMapKeySource)"
         OutputFile="$(_AndroidTypeMapKeysFile)" />
+    <!-- The key file is an R8 input; only content changes should invalidate DEX compilation. -->
+    <Touch Files="$(_AndroidTypeMapKeysStampFile)" AlwaysCreate="true" />
     <ItemGroup>
-      <FileWrites Include="$(_AndroidTypeMapKeysFile)" />
+      <FileWrites Include="$(_AndroidTypeMapKeysFile);$(_AndroidTypeMapKeysStampFile)" />
     </ItemGroup>
   </Target>
 

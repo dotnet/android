@@ -1683,7 +1683,7 @@ namespace UnamedProject
 				var toolbar_class = "androidx.appcompat.widget.Toolbar";
 				var proguardProjectConfigurations = Directory.GetFiles (
 					Path.Combine (Root, b.ProjectDirectory, proj.IntermediateOutputPath),
-					runtime == AndroidRuntime.NativeAOT ? "proguard_project_primary.cfg" : "proguard_project_references.cfg",
+					"proguard_project_references.cfg",
 					SearchOption.AllDirectories);
 				Assert.IsNotEmpty (proguardProjectConfigurations);
 				foreach (var proguardProjectConfiguration in proguardProjectConfigurations) {
