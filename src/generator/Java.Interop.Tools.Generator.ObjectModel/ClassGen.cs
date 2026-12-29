@@ -608,6 +608,8 @@ namespace MonoDroid.Generation
 					target.AddMethod (m.Name, GetParameterTypes (m.Parameters, opt, stringOverload: true));
 				if (m.Asyncify)
 					target.AddMethod (m.AdjustedName + "Async", paramTypes);
+				if (opt != null && generator.SourceWriters.KotlinSuspendMethodWrapper.ShouldGenerate (m, this, opt))
+					target.AddMethod (m.AdjustedName + "Async", generator.SourceWriters.KotlinSuspendMethodWrapper.GetParameterTypes (m, opt));
 				if (generator.SourceWriters.AsyncEnumerableMethodWrapper.ShouldGenerate (m, this, opt))
 					target.AddMethod (generator.SourceWriters.AsyncEnumerableMethodWrapper.GetName (m, null), generator.SourceWriters.AsyncEnumerableMethodWrapper.GetParameterTypes (m, opt));
 				if (generator.SourceWriters.JavaFutureMethodWrapper.ShouldGenerate (m, this, opt))

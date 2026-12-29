@@ -535,6 +535,8 @@ namespace Xamarin.Android.Tools.Bytecode {
 				method.KotlinReturnTypeNullable ? new XAttribute ("kotlin-return-type-nullable", "true") : null,
 				method.KotlinExtension ? new XAttribute ("kotlin-extension", "true") : null,
 				method.KotlinExtensionReceiverType is not null ? new XAttribute ("kotlin-extension-receiver-type", method.KotlinExtensionReceiverType) : null,
+				method.KotlinExtensionProperty is not null ? new XAttribute ("kotlin-extension-property", method.KotlinExtensionProperty) : null,
+				method.KotlinExtensionPropertyId is not null ? new XAttribute ("kotlin-extension-property-id", method.KotlinExtensionPropertyId) : null,
 				method.KotlinOperator is not null ? new XAttribute ("kotlin-operator", method.KotlinOperator) : null,
 				new XAttribute ("static",       (method.AccessFlags & MethodAccessFlags.Static) != 0),
 				GetSynchronized (method),

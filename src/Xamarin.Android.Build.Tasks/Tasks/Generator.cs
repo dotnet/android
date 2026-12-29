@@ -2,6 +2,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -239,6 +240,9 @@ namespace Xamarin.Android.Tasks
 					if (string.Equals (Nullable, "enable", StringComparison.OrdinalIgnoreCase))
 						features.Add ("nullable-reference-types");
 
+					if (SupportsCSharp14)
+						features.Add ("extension-members");
+
 					if (EnableUnmanagedCallersOnlyCallbacks)
 						features.Add ("unmanaged-callers-only-callbacks");
 
@@ -289,6 +293,20 @@ namespace Xamarin.Android.Tasks
 						return false;
 				}
 
+				return true;
+			}
+		}
+
+		// C# 14 adds `extension` blocks. The .NET SDK sets `$(LangVersion)` to a number
+		// when the project does not, so keywords such as `latest` and `preview` are newer.
+		bool SupportsCSharp14 {
+			get {
+				if (!SupportsCSharp8)
+					return false;
+				var version = LangVersion ?? "";
+				var dot = version.IndexOf ('.');
+				if (int.TryParse (dot < 0 ? version : version.Substring (0, dot), NumberStyles.None, CultureInfo.InvariantCulture, out int major))
+					return major >= 14;
 				return true;
 			}
 		}

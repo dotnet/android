@@ -23,6 +23,9 @@ namespace Xamarin.Android.Tools.BytecodeTests
 			}
 
 			Assert.IsTrue (Get ("getLabel").KotlinReturnNotNull);
+			Assert.AreEqual ("label", Get ("getLabel").KotlinExtensionProperty);
+			Assert.AreEqual ("label", Get ("setLabel").KotlinExtensionProperty);
+			Assert.IsNull (Get ("bar").KotlinExtensionProperty);
 			Assert.IsTrue (Get ("setLabel").GetParameters () [1].KotlinNotNull);
 			// A type parameter receiver cannot be a C# extension method on a non-generic class.
 			Assert.IsFalse (Get ("generic").KotlinExtension);

@@ -12,6 +12,20 @@ namespace generator.SourceWriters
 	public class KotlinSuspendMethodWrapper : MethodWriter
 	{
 		readonly bool suppress_obsolete_warning;
+		const string CancellationTokenType = "System.Threading.CancellationToken";
+
+		static ParameterList GetParameters (Method method)
+		{
+			var parameters = new ParameterList ();
+			foreach (var p in method.Parameters.Take (method.Parameters.Count - 1))
+				parameters.Add (p);
+			return parameters;
+		}
+
+		internal static string [] GetParameterTypes (Method method, CodeGenerationOptions opt) =>
+			GenBase.GetParameterTypes (GetParameters (method), opt, stringOverload: false)
+				.Append (CancellationTokenType)
+				.ToArray ();
 
 		public static bool ShouldGenerate (Method method, GenBase type, CodeGenerationOptions opt) =>
 			method.KotlinSuspendReturnType != null &&
@@ -43,9 +57,7 @@ namespace generator.SourceWriters
 			SourceWriterExtensions.AddExperimental (Attributes, method);
 			SourceWriterExtensions.AddRestrictToWarning (Attributes, method.AnnotatedVisibility, false, opt);
 
-			var parameters = new ParameterList ();
-			foreach (var p in method.Parameters.Take (method.Parameters.Count - 1))
-				parameters.Add (p);
+			var parameters = GetParameters (method);
 
 			// The generated names must not collide with Kotlin parameter names.
 			var names = GetNameAllocator (parameters, opt);
@@ -59,7 +71,7 @@ namespace generator.SourceWriters
 			this.AddMethodParameters (parameters, opt);
 			if (staticOwner != null)
 				Parameters [0].IsExtension = true;
-			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::System.Threading.CancellationToken")) { DefaultValue = "default" });
+			Parameters.Add (new MethodParameterWriter (token, new TypeReferenceWriter ("global::" + CancellationTokenType)) { DefaultValue = "default" });
 
 			var args = parameters.GetCall (opt);
 			if (args.Length > 0)

@@ -49,6 +49,9 @@ namespace MonoDroid.Generation
 		// A static Kotlin extension function, whose first parameter is the receiver.
 		public bool IsKotlinExtension { get; set; }
 		internal string KotlinExtensionReceiverType { get; set; }
+		// Kotlin name of the extension property that this accessor belongs to (for example `label`), or null.
+		public string KotlinExtensionProperty { get; set; }
+		public string KotlinExtensionPropertyId { get; set; }
 		// Kotlin name of an `operator fun` member (for example `plus`), or null.
 		public string KotlinOperator { get; set; }
 		public string PropertyNameOverride { get; set; }
@@ -198,6 +201,8 @@ namespace MonoDroid.Generation
 			clone.KotlinReturnTypeNullable = KotlinReturnTypeNullable;
 			clone.IsKotlinExtension = IsKotlinExtension;
 			clone.KotlinExtensionReceiverType = KotlinExtensionReceiverType;
+			clone.KotlinExtensionProperty = KotlinExtensionProperty;
+			clone.KotlinExtensionPropertyId = KotlinExtensionPropertyId;
 			clone.KotlinOperator = KotlinOperator;
 			clone.PropertyNameOverride = PropertyNameOverride;
 			clone.IsRecordAccessor = IsRecordAccessor;

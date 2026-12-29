@@ -441,6 +441,8 @@ namespace MonoDroid.Generation
 				KotlinReturnTypeNullable = elem.XGetAttribute ("kotlin-return-type-nullable") == "true",
 				IsKotlinExtension = elem.XGetAttribute ("kotlin-extension") == "true",
 				KotlinExtensionReceiverType = elem.XGetAttribute ("kotlin-extension-receiver-type"),
+				KotlinExtensionProperty = elem.Attribute ("kotlin-extension-property")?.Value,
+				KotlinExtensionPropertyId = elem.Attribute ("kotlin-extension-property-id")?.Value,
 				KotlinOperator = elem.Attribute ("kotlin-operator")?.Value,
 				PropertyNameOverride = elem.XGetAttribute ("propertyName"),
 				Return = elem.XGetAttribute ("return"),

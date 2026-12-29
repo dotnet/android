@@ -649,6 +649,7 @@ namespace Xamarin.Android.Tools.Bytecode
 				setter.AccessFlags = SetVisibility (setter.AccessFlags, MethodAccessFlags.Internal);
 
 			var receiver = metadata.ReceiverType;
+			var extensionPropertyId = $"{metadata.Name}|{metadata.GetterJvmName}|{metadata.GetterJvmSignature}|{metadata.SetterJvmName}|{metadata.SetterJvmSignature}";
 			if (receiver != null) {
 				foreach (var method in new [] { getter, setter }) {
 					if (method is null)
@@ -660,6 +661,8 @@ namespace Xamarin.Android.Tools.Bytecode
 					method.KotlinExtension = !IsInlineClassMember (method) && IsStaticExtension (method, receiver);
 					if (method.KotlinExtension) {
 						method.KotlinExtensionReceiverType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
+						method.KotlinExtensionProperty = metadata.Name;
+						method.KotlinExtensionPropertyId = extensionPropertyId;
 					} else {
 						receiver_parameter.KotlinType = GetKotlinType (receiver_parameter.Type.TypeSignature, receiver.ClassName);
 					}
