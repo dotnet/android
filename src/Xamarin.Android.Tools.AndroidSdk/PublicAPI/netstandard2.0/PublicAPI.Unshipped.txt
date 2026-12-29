@@ -227,6 +227,34 @@ virtual Xamarin.Android.Tools.AdbRunner.ForwardPortAsync(string! serial, Xamarin
 virtual Xamarin.Android.Tools.AdbRunner.ListForwardPortsAsync(string! serial, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AdbPortRule!>!>!
 virtual Xamarin.Android.Tools.AdbRunner.RemoveAllForwardPortsAsync(string! serial, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 virtual Xamarin.Android.Tools.AdbRunner.RemoveForwardPortAsync(string! serial, Xamarin.Android.Tools.AdbPortSpec! local, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Xamarin.Android.Tools.AdbCommandException
+Xamarin.Android.Tools.AdbCommandException.AdbCommandException(string! command, int exitCode, string! stdOut, string! stdErr) -> void
+Xamarin.Android.Tools.AdbCommandException.Command.get -> string!
+Xamarin.Android.Tools.AdbCommandException.ExitCode.get -> int
+Xamarin.Android.Tools.AdbCommandException.StdErr.get -> string!
+Xamarin.Android.Tools.AdbCommandException.StdOut.get -> string!
+Xamarin.Android.Tools.AdbProtocol.Jdwp = 1 -> Xamarin.Android.Tools.AdbProtocol
+Xamarin.Android.Tools.AdbShellResult
+Xamarin.Android.Tools.AdbShellResult.AdbShellResult(int ExitCode, string! StdOut, string! StdErr) -> void
+Xamarin.Android.Tools.AdbShellResult.AdbShellResult(Xamarin.Android.Tools.AdbShellResult! original) -> void
+Xamarin.Android.Tools.AdbShellResult.Deconstruct(out int ExitCode, out string! StdOut, out string! StdErr) -> void
+Xamarin.Android.Tools.AdbShellResult.ExitCode.get -> int
+Xamarin.Android.Tools.AdbShellResult.ExitCode.init -> void
+Xamarin.Android.Tools.AdbShellResult.StdErr.get -> string!
+Xamarin.Android.Tools.AdbShellResult.StdErr.init -> void
+Xamarin.Android.Tools.AdbShellResult.StdOut.get -> string!
+Xamarin.Android.Tools.AdbShellResult.StdOut.init -> void
+override Xamarin.Android.Tools.AdbShellResult.Equals(object? obj) -> bool
+override Xamarin.Android.Tools.AdbShellResult.GetHashCode() -> int
+override Xamarin.Android.Tools.AdbShellResult.ToString() -> string!
+static Xamarin.Android.Tools.AdbShellResult.operator !=(Xamarin.Android.Tools.AdbShellResult? left, Xamarin.Android.Tools.AdbShellResult? right) -> bool
+static Xamarin.Android.Tools.AdbShellResult.operator ==(Xamarin.Android.Tools.AdbShellResult? left, Xamarin.Android.Tools.AdbShellResult? right) -> bool
+virtual Xamarin.Android.Tools.AdbRunner.ReversePortAsync(string! serial, Xamarin.Android.Tools.AdbPortSpec! remote, Xamarin.Android.Tools.AdbPortSpec! local, bool noRebind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+virtual Xamarin.Android.Tools.AdbRunner.RunShellAsync(string! serial, string! command, System.Action<string!>? onOutputLine = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Xamarin.Android.Tools.AdbShellResult!>!
+virtual Xamarin.Android.Tools.AdbShellResult.<Clone>$() -> Xamarin.Android.Tools.AdbShellResult!
+virtual Xamarin.Android.Tools.AdbShellResult.EqualityContract.get -> System.Type!
+virtual Xamarin.Android.Tools.AdbShellResult.Equals(Xamarin.Android.Tools.AdbShellResult? other) -> bool
+virtual Xamarin.Android.Tools.AdbShellResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
 Xamarin.Android.Tools.AdbDeviceTracker
 Xamarin.Android.Tools.AdbDeviceTracker.AdbDeviceTracker(int port = 5037, System.Action<System.Diagnostics.TraceLevel, string!>? logger = null) -> void
 Xamarin.Android.Tools.AdbDeviceTracker.CurrentDevices.get -> System.Collections.Generic.IReadOnlyList<Xamarin.Android.Tools.AdbDeviceInfo!>!
