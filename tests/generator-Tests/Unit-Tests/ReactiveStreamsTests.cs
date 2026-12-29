@@ -152,7 +152,7 @@ namespace generatortests
 			Assert.Contains (" HiddenImplementation ()", output);
 			Assert.Contains (" HiddenInterface ()", output);
 			Assert.DoesNotContain ("HiddenImplementationAsAsyncEnumerable", output);
-			Assert.DoesNotContain ("HiddenInterfaceAsAsyncEnumerable", output);
+			Assert.Contains ("HiddenInterfaceAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableAsAsyncEnumerable", output);
 			Assert.DoesNotContain ("NullableNamesAsAsyncEnumerable", output);
 			foreach (var (name, _) in hiddenResults) {

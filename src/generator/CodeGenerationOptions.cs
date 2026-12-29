@@ -45,6 +45,7 @@ namespace MonoDroid.Generation
 		// Set when a Kotlin `suspend` function gets a `*Async` wrapper; see KotlinCoroutinesHelper.
 		internal bool UsesKotlinCoroutines { get; set; }
 		internal bool UsesKotlinSuspendLambdas { get; set; }
+		internal bool UsesKotlinSuspendInterfaces { get; set; }
 
 		// Adapters used by generated `*AsAsyncEnumerable` wrappers.
 		internal HashSet<generator.SourceWriters.AsyncEnumerableAdapter> AsyncEnumerableAdapters { get; } = [];

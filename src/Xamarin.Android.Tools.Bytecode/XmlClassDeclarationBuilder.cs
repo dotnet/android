@@ -96,6 +96,7 @@ namespace Xamarin.Android.Tools.Bytecode {
 					GetKotlinInlineClassAttributes (),
 					classFile.IsKotlinCompanion ? new XAttribute ("kotlin-companion", "true") : null,
 					IsFunctionalInterface () ? new XAttribute ("functional-interface", "true") : null,
+					IsSealedInterface () ? new XAttribute ("sealed", "true") : null,
 					GetKotlinDataClassAttributes (),
 					GetRecordComponents (),
 					GetKotlinOptIn (classFile.Attributes, packageInfo?.Attributes),
@@ -137,6 +138,9 @@ namespace Xamarin.Android.Tools.Bytecode {
 				return false;
 			return classFile.Methods.Count (m => (m.AccessFlags & MethodAccessFlags.Abstract) != 0 && !IsObjectMethod (m)) == 1;
 		}
+
+		bool IsSealedInterface () =>
+			IsInterface && classFile.Attributes.Any (a => a.Name == "PermittedSubclasses");
 
 		// An interface can declare the public `java.lang.Object` methods; they do not count as abstract.
 		static bool IsObjectMethod (MethodInfo method) =>

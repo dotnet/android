@@ -60,5 +60,7 @@ namespace Android.Runtime {
 		public bool DoNotGenerateAcw {get; set;}
 
 		public int ApiSince {get; set;}
+
+		public string[]? JavaGenericInterfaces { get; set; }
 	}
 }

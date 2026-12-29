@@ -325,8 +325,9 @@ namespace Java.Interop.Tools.JavaTypeSystem
 			return parameter;
 		}
 
-		// Keep every class-parse "kotlin-*" and "functional-interface" attribute so the generator can read it after adjustment.
-		internal static bool IsClassParseAttribute (string name) => name.StartsWith ("kotlin-", StringComparison.Ordinal) || name == "functional-interface";
+		// Keep class-parse metadata so the generator can read it after adjustment.
+		internal static bool IsClassParseAttribute (string name) =>
+			name.StartsWith ("kotlin-", StringComparison.Ordinal) || name == "functional-interface" || name == "sealed";
 
 		static void CopyKotlinAttributes (XElement element, Dictionary<string, string> bag)
 		{

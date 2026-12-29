@@ -104,9 +104,6 @@
     <Compile Include="Android.Graphics\PathIterator.cs" />
     <Compile Include="Android.Hardware\HardwareBuffer.cs" />
     <Compile Include="Android.Hardware\HardwareBufferUsage.cs" />
-    <Compile Include="Android.Icu\ListFormatter.cs" />
-    <Compile Include="Android.Icu\RelativeDateTimeFormatter.cs" />
-    <Compile Include="Android.Icu\DateIntervalFormat.cs" />
     <Compile Include="Android.Net.Wifi.P2p\WifiP2pManager.cs" />
     <Compile Include="Android.Runtime\ExtraDelegates.cs" />
     <Compile Include="Android.Telecom\InCallService.cs" />

@@ -2906,5 +2906,707 @@ namespace generatortests
 			// Ignore nullable operator so this test works on all generators  ;)
 			Assert.AreEqual (expected.NormalizeLineEndings (), writer.ToString ().NormalizeLineEndings ().Replace ("?", ""));
 		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerMergesPropertiesFromHiddenAndPublicAncestors ()
+		{
+			var xml = """
+				<api>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='setValue' jni-signature='(I)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var leaf = gens.Single (g => g.Name == "ILeaf");
+			var output = GetGeneratedTypeOutput (leaf);
+			var invoker = output.Substring (output.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+
+			Assert.Contains ("Com.Example.IParent", output);
+			Assert.Contains ("public int Value {", invoker);
+			Assert.Contains ("set {", invoker);
+			Assert.Contains ("((Com.Example.IParent) __this).Value = value;", invoker);
+			KotlinInlineClassEndToEndTests.AssertCompiles (output + """
+				delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PPI_V (IntPtr jnienv, IntPtr native__this, int value);
+				""");
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerExplicitlyImplementsCovariantAncestorPropertyAndSetter ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Payload' static='false' visibility='public' jni-signature='Lcom/example/Payload;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Base' static='false' visibility='public' jni-signature='Lcom/example/Base;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Name' static='false' visibility='public' jni-signature='Lcom/example/Name;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='setValue' jni-signature='(Ljava/lang/Object;)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='java.lang.Object' jni-type='Ljava/lang/Object;' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent2' static='false' visibility='public' jni-signature='Lcom/example/Parent2;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='setValue' jni-signature='(Ljava/lang/Object;)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='java.lang.Object' jni-type='Ljava/lang/Object;' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <implements name='com.example.Parent2' name-generic-aware='com.example.Parent2' jni-type='Lcom/example/Parent2;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <implements name='com.example.Parent2' name-generic-aware='com.example.Parent2' jni-type='Lcom/example/Parent2;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='TextContract' static='false' visibility='public' jni-signature='Lcom/example/TextContract;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getText' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='ItemsContract' static='false' visibility='public' jni-signature='Lcom/example/ItemsContract;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getItems' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='NameContract' static='false' visibility='public' jni-signature='Lcom/example/NameContract;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getName' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <implements name='com.example.TextContract' name-generic-aware='com.example.TextContract' jni-type='Lcom/example/TextContract;' />
+				      <implements name='com.example.ItemsContract' name-generic-aware='com.example.ItemsContract' jni-type='Lcom/example/ItemsContract;' />
+				      <implements name='com.example.NameContract' name-generic-aware='com.example.NameContract' jni-type='Lcom/example/NameContract;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getText' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getItems' jni-signature='()[Ljava/lang/String;' return='java.lang.String[]' jni-return='[Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getName' jni-signature='()Lcom/example/Name;' return='com.example.Name' jni-return='Lcom/example/Name;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='setValue' jni-signature='(Ljava/lang/Object;)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='java.lang.Object' jni-type='Ljava/lang/Object;' />
+				      </method>
+				    </class>
+				    <class abstract='true' deprecated='not deprecated' extends='java.lang.Object' final='false' name='AbstractConcrete' static='false' visibility='public' jni-signature='Lcom/example/AbstractConcrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='com.example.Base' extends-generic-aware='com.example.Base' jni-extends='Lcom/example/Base;' final='false' name='InheritedConcrete' static='false' visibility='public' jni-signature='Lcom/example/InheritedConcrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "Payload"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IName"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent2"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "ITextContract"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IItemsContract"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "INameContract"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var abstractConcreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "AbstractConcrete"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "Base"));
+			var inheritedConcreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "InheritedConcrete"));
+			var invoker = leafOutput.Substring (leafOutput.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+			var abstractConcreteClass = abstractConcreteOutput.Substring (abstractConcreteOutput.IndexOf ("public abstract partial class AbstractConcrete", StringComparison.Ordinal));
+			var inheritedConcreteClass = inheritedConcreteOutput.Substring (inheritedConcreteOutput.IndexOf ("public partial class InheritedConcrete", StringComparison.Ordinal));
+
+			Assert.Contains ("public Com.Example.Payload", invoker);
+			Assert.Contains ("Value {", invoker);
+			Assert.Contains ("Com.Example.IParent.Value {", invoker);
+			Assert.Contains ("Com.Example.IParent2.Value {", invoker);
+			Assert.Contains ("((Com.Example.IParent) __this).Value = value;", invoker);
+			Assert.AreEqual (1, invoker.Split ("static unsafe void n_SetValue_Ljava_lang_Object_", StringSplitOptions.None).Length - 1, invoker);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent\.Value", concreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent2\.Value", concreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.ITextContract\.Text", concreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IItemsContract\.Items", concreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.INameContract\.Name", concreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent\.Value", abstractConcreteClass);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent\.Value", inheritedConcreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles ("#nullable disable\n" + concreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PPL_V (IntPtr jnienv, IntPtr native__this, IntPtr value);
+				""");
+			KotlinInlineClassEndToEndTests.AssertCompiles (abstractConcreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PPL_V (IntPtr jnienv, IntPtr native__this, IntPtr value);
+				""");
+			KotlinInlineClassEndToEndTests.AssertCompiles ("#nullable disable\n" + inheritedConcreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PPL_V (IntPtr jnienv, IntPtr native__this, IntPtr value);
+				""");
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerKeepsDifferentJavaPropertyGettersSeparate ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='isEnabled' jni-signature='()Z' return='boolean' jni-return='Z' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getIsEnabled' jni-signature='()Z' return='boolean' jni-return='Z' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				  </package>
+				</api>
+				""";
+
+			var output = KotlinInlineClassEndToEndTests.GenerateCSharp (xml).Output;
+			var invoker = output.Substring (output.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+
+			Assert.Contains ("getIsEnabled.()Z", invoker);
+			Assert.Contains ("isEnabled.()Z", invoker);
+			Assert.Contains ("IParent.IsEnabled", invoker);
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerExplicitlyImplementsCovariantAncestorMethod ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='clone' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='protected' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='transform' jni-signature='(I)Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='transform' jni-signature='(I)Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='transform' jni-signature='(I)Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var invoker = leafOutput.Substring (leafOutput.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.Contains ("Com.Example.IParent.Transform (int value)", invoker);
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent\.Transform \(int value\)", concreteClass);
+			Assert.Contains ("transform.(I)Ljava/lang/Object;", concreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles (leafOutput + "\ndelegate IntPtr _JniMarshal_PPI_L (IntPtr jnienv, IntPtr native__this, int value);");
+			KotlinInlineClassEndToEndTests.AssertCompiles (concreteOutput + "\ndelegate IntPtr _JniMarshal_PPI_L (IntPtr jnienv, IntPtr native__this, int value);");
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassEmitsCovariantBridgeForErasedGenericInterface ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <typeParameters><typeParameter name='T' classBound='java.lang.Object' interfaceBounds='' /></typeParameters>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='transform' jni-signature='(I)Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='transform' jni-signature='(I)Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var parent = (InterfaceGen) gens.Single (g => g.Name == "IParent");
+			Assert.IsFalse (parent.MayHaveManagedGenericArguments);
+			GetGeneratedTypeOutput (parent);
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.Contains ("IParent.Transform", concreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles (concreteOutput + """
+				delegate IntPtr _JniMarshal_PPI_L (IntPtr jnienv, IntPtr native__this, int value);
+				""");
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassDoesNotExplicitlyImplementStaticOrHiddenInterfaceProperties ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Payload' static='false' visibility='public' jni-signature='Lcom/example/Payload;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='true' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='HiddenConcrete' static='false' visibility='public' jni-signature='Lcom/example/HiddenConcrete;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var hiddenConcreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "HiddenConcrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+			var hiddenConcreteClass = hiddenConcreteOutput.Substring (hiddenConcreteOutput.IndexOf ("public partial class HiddenConcrete", StringComparison.Ordinal));
+
+			Assert.DoesNotContain ("Com.Example.IParent.Value", concreteClass);
+			Assert.DoesNotContain ("Com.Example.IParent.Value", hiddenConcreteClass);
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerExplicitCovariantObjectMethodHasNoNewModifier ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='clone' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='protected' />
+				    </class>
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Payload' static='false' visibility='public' jni-signature='Lcom/example/Payload;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='clone' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='clone' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='clone' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "Object"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IPayload"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var invoker = leafOutput.Substring (leafOutput.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+
+			Assert.MatchesRegex (@"Java\.Lang\.Object\?? Com\.Example\.IParent\.Clone \(\)", invoker);
+			Assert.DoesNotContain ("new Java.Lang.Object Com.Example.IParent.Clone ()", invoker);
+			Assert.DoesNotContain ("new Java.Lang.Object? Com.Example.IParent.Clone ()", invoker);
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassImplementsCovariantCharSequenceAndArrayMethods ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='CharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;'>
+				      <implements name='java.lang.CharSequence' name-generic-aware='java.lang.CharSequence' jni-type='Ljava/lang/CharSequence;' />
+				    </class>
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='format' jni-signature='()Ljava/lang/CharSequence;' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='echo' jni-signature='()[Ljava/lang/Object;' return='java.lang.Object[]' jni-return='[Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='format' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='echo' jni-signature='()[Ljava/lang/String;' return='java.lang.String[]' jni-return='[Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='format' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='echo' jni-signature='()[Ljava/lang/String;' return='java.lang.String[]' jni-return='[Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			builder.Clear ();
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.Contains ("IParent.FormatFormatted", concreteClass);
+			Assert.Contains ("IParent.Echo", concreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles (leafOutput + concreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				""");
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassEmitsBridgeForErasedGenericAncestorThroughHiddenInterface ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <typeParameters><typeParameter name='T' classBound='java.lang.Object' interfaceBounds='' /></typeParameters>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='read' jni-signature='()Ljava/lang/Object;' return='T' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='reset' jni-signature='()V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='read' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='reset' jni-signature='()V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var parentOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			builder.Clear ();
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			builder.Clear ();
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("partial class Concrete", StringComparison.Ordinal));
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (parentOutput + leafOutput + concreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PP_V (IntPtr jnienv, IntPtr native__this);
+				""");
+			Assert.Contains ("IParent.Read ()", concreteClass);
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassEmitsExplicitInterfacePropertyWhenGetterNameCollidesWithClass ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='reset' jni-signature='()V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='Value' static='false' visibility='public' jni-signature='Lcom/example/Value;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='reset' jni-signature='()V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			var parentOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			builder.Clear ();
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			builder.Clear ();
+			var valueOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Value"));
+			var valueClass = valueOutput.Substring (valueOutput.IndexOf ("partial class Value", StringComparison.Ordinal));
+
+			KotlinInlineClassEndToEndTests.AssertCompiles (parentOutput + leafOutput + valueOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				delegate void _JniMarshal_PP_V (IntPtr jnienv, IntPtr native__this);
+				""");
+			Assert.Contains ("GetValue ()", valueClass);
+			Assert.Contains ("Com.Example.IParent.Value", valueClass);
+		}
+
+		[TestMethodAttribute]
+		public void BoundInterfaceDoesNotPromoteGenericContractsThroughHiddenInterfaces ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' final='true' name='String' static='false' visibility='public' jni-signature='Ljava/lang/String;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Root' static='false' visibility='public' jni-signature='Lcom/example/Root;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <typeParameters><typeParameter name='T' classBound='java.lang.Object' interfaceBounds='' /></typeParameters>
+				      <implements name='com.example.Root' name-generic-aware='com.example.Root' jni-type='Lcom/example/Root;' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='T' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/String;' return='java.lang.String' jni-return='Ljava/lang/String;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			// Parsed XML fixtures do not set the metadata flag that keeps managed generic arguments.
+			((InterfaceGen) gens.Single (g => g.Name == "IParent")).MayHaveManagedGenericArguments = true;
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IRoot"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var leafDeclaration = leafOutput.Substring (0, leafOutput.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+
+			Assert.DoesNotContain ("IParent<string>", leafDeclaration);
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+			Assert.DoesNotContain ("IRoot.Value", concreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles (concreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				""");
+		}
+
+		[TestMethodAttribute]
+		public void InterfaceInvokerKeepsGenericAncestorReachedThroughVisiblePathAfterHiddenPath ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <typeParameters><typeParameter name='T' classBound='java.lang.Object' interfaceBounds='' /></typeParameters>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='accept' jni-signature='(Ljava/lang/Object;)V' return='void' jni-return='V' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='value' type='T' jni-type='Ljava/lang/Object;' />
+				      </method>
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Visible' static='false' visibility='public' jni-signature='Lcom/example/Visible;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='PublicMid' static='false' visibility='public' jni-signature='Lcom/example/PublicMid;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent&lt;java.lang.String&gt;' jni-type='Lcom/example/Parent&lt;Ljava/lang/String;&gt;;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='HiddenMid' static='false' visibility='package' jni-signature='Lcom/example/HiddenMid;'>
+				      <implements name='com.example.PublicMid' name-generic-aware='com.example.PublicMid' jni-type='Lcom/example/PublicMid;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='MidLeaf' static='false' visibility='public' jni-signature='Lcom/example/MidLeaf;'>
+				      <implements name='com.example.HiddenMid' name-generic-aware='com.example.HiddenMid' jni-type='Lcom/example/HiddenMid;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				      <implements name='com.example.Visible' name-generic-aware='com.example.Visible' jni-type='Lcom/example/Visible;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='ReversedLeaf' static='false' visibility='public' jni-signature='Lcom/example/ReversedLeaf;'>
+				      <implements name='com.example.Visible' name-generic-aware='com.example.Visible' jni-type='Lcom/example/Visible;' />
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			((InterfaceGen) gens.Single (g => g.Name == "IParent")).MayHaveManagedGenericArguments = true;
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IHidden"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IVisible"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			var midLeafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "IMidLeaf"));
+			var output = GetGeneratedTypeOutput (gens.Single (g => g.Name == "IReversedLeaf"));
+			var leafInvoker = output.Substring (output.IndexOf ("internal partial class ILeafInvoker", StringComparison.Ordinal));
+			var reversedLeafInvoker = output.Substring (output.IndexOf ("internal partial class IReversedLeafInvoker", StringComparison.Ordinal));
+			var midLeafInvoker = midLeafOutput.Substring (midLeafOutput.IndexOf ("internal partial class IMidLeafInvoker", StringComparison.Ordinal));
+
+			Assert.Contains ("public void Accept (Java.Lang.Object", leafInvoker);
+			Assert.Contains ("public void Accept (Java.Lang.Object", reversedLeafInvoker);
+			Assert.Contains ("public void Accept (Java.Lang.Object", midLeafInvoker);
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassImplementsCharSequenceEnumeratorsInheritedThroughHiddenInterface ()
+		{
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='CharSequence' managedName='ICharSequence' static='false' visibility='public' jni-signature='Ljava/lang/CharSequence;'>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='length' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='true' deprecated='not deprecated' final='false' name='charAt' jni-signature='(I)C' return='char' jni-return='C' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='true' deprecated='not deprecated' final='false' name='subSequence' jni-signature='(II)Ljava/lang/CharSequence;' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='start' type='int' jni-type='I' />
+				        <parameter name='end' type='int' jni-type='I' />
+				      </method>
+				    </interface>
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Hidden' static='false' visibility='package' jni-signature='Lcom/example/Hidden;'>
+				      <implements name='java.lang.CharSequence' name-generic-aware='Java.Lang.ICharSequence' jni-type='Ljava/lang/CharSequence;' />
+				    </interface>
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Leaf' static='false' visibility='public' jni-signature='Lcom/example/Leaf;'>
+				      <implements name='com.example.Hidden' name-generic-aware='com.example.Hidden' jni-type='Lcom/example/Hidden;' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Leaf' name-generic-aware='com.example.Leaf' jni-type='Lcom/example/Leaf;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='length' jni-signature='()I' return='int' jni-return='I' static='false' synchronized='false' synthetic='false' visibility='public' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='charAt' jni-signature='(I)C' return='char' jni-return='C' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='index' type='int' jni-type='I' />
+				      </method>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='subSequence' jni-signature='(II)Ljava/lang/CharSequence;' return='java.lang.CharSequence' jni-return='Ljava/lang/CharSequence;' static='false' synchronized='false' synthetic='false' visibility='public'>
+				        <parameter name='start' type='int' jni-type='I' />
+				        <parameter name='end' type='int' jni-type='I' />
+				      </method>
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "Object"));
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IHidden"));
+			var leafOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "ILeaf"));
+			builder.Clear ();
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.Contains ("System.Collections.IEnumerable.GetEnumerator", concreteClass);
+			Assert.Contains ("IEnumerator<char> GetEnumerator ()", concreteClass);
+			var source = """
+				#nullable enable
+				using System;
+				using Android.Runtime;
+				using Java.Interop;
+				namespace Java.Lang {
+					public partial interface ICharSequence : System.Collections.Generic.IEnumerable<char> {}
+				}
+				namespace Com.Example {
+				""" + leafOutput + concreteOutput + """
+				delegate int _JniMarshal_PP_I (IntPtr jnienv, IntPtr native__this);
+				delegate ushort _JniMarshal_PPI_s (IntPtr jnienv, IntPtr native__this, int index);
+				delegate IntPtr _JniMarshal_PPII_L (IntPtr jnienv, IntPtr native__this, int start, int end);
+				}
+				""";
+			Compiler.CompileSources ([source], out var hasErrors, out var compilerOutput);
+			Assert.IsFalse (hasErrors, compilerOutput);
+		}
+
+		[TestMethodAttribute]
+		public void BoundClassDoesNotImplementOmittedDefaultInterfaceProperties ()
+		{
+			options.SupportDefaultInterfaceMethods = false;
+			var xml = """
+				<api>
+				  <package name='java.lang' jni-name='java/lang'>
+				    <class abstract='false' deprecated='not deprecated' final='false' name='Object' static='false' visibility='public' jni-signature='Ljava/lang/Object;' />
+				  </package>
+				  <package name='com.example' jni-name='com/example'>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Payload' static='false' visibility='public' jni-signature='Lcom/example/Payload;' />
+				    <interface abstract='true' deprecated='not deprecated' final='false' name='Parent' static='false' visibility='public' jni-signature='Lcom/example/Parent;'>
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Ljava/lang/Object;' return='java.lang.Object' jni-return='Ljava/lang/Object;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </interface>
+				    <class abstract='false' deprecated='not deprecated' extends='java.lang.Object' extends-generic-aware='java.lang.Object' jni-extends='Ljava/lang/Object;' final='false' name='Concrete' static='false' visibility='public' jni-signature='Lcom/example/Concrete;'>
+				      <implements name='com.example.Parent' name-generic-aware='com.example.Parent' jni-type='Lcom/example/Parent;' />
+				      <method abstract='false' deprecated='not deprecated' final='false' name='getValue' jni-signature='()Lcom/example/Payload;' return='com.example.Payload' jni-return='Lcom/example/Payload;' static='false' synchronized='false' synthetic='false' visibility='public' />
+				    </class>
+				  </package>
+				</api>
+				""";
+
+			var gens = ParseApiDefinition (xml);
+			GetGeneratedTypeOutput (gens.Single (g => g.Name == "IParent"));
+			var payloadOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Payload"));
+			builder.Clear ();
+			var concreteOutput = GetGeneratedTypeOutput (gens.Single (g => g.Name == "Concrete"));
+			var concreteClass = concreteOutput.Substring (concreteOutput.IndexOf ("public partial class Concrete", StringComparison.Ordinal));
+
+			Assert.DoesNotContain ("IParent.Value", concreteClass);
+			KotlinInlineClassEndToEndTests.AssertCompiles (payloadOutput + concreteOutput + """
+				delegate IntPtr _JniMarshal_PP_L (IntPtr jnienv, IntPtr native__this);
+				""");
+		}
 	}
 }

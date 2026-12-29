@@ -51,6 +51,9 @@ namespace MonoDroid.Generation {
 			return symbols.Values.SelectMany (v => v);
 		}
 
+		internal IEnumerable<GenBase> GetNonShallowTypes () =>
+			symbols.Values.SelectMany (v => v).OfType<GenBase> ().Where (gen => !gen.IsShallow);
+
 		[Obsolete ("The code generation target is no longer used. Use SymbolTable () instead.")]
 		public SymbolTable (CodeGenerationTarget target)
 			: this ()

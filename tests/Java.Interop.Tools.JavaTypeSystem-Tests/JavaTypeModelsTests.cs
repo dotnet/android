@@ -57,5 +57,23 @@ namespace Java.Interop.Tools.JavaTypeSystem.Tests
 			var annotated_field = annotated_interface ["field"];
 			Assert.AreEqual ("TESTS", annotated_field.Attributes ["annotated-visibility"].InnerText);
 		}
+
+		[TestMethod]
+		public void SealedInterfaceAttribute ()
+		{
+			var xml = "<api api-source='class-parse'><package name='test' jni-name='test'>" +
+				"<interface abstract='true' deprecated='not deprecated' final='false' name='Sealed' static='false' visibility='public' sealed='true' />" +
+				"</package></api>";
+			var types = JavaXmlApiImporter.ParseString (xml);
+			using var sw = new StringWriter ();
+			using (var writer = XmlWriter.Create (sw))
+				JavaXmlApiExporter.Save (types, writer);
+
+			var doc = new XmlDocument { XmlResolver = null };
+			doc.LoadXml (sw.ToString ());
+			var iface = doc.SelectSingleNode ("/api/package/interface[@name='Sealed']");
+
+			Assert.AreEqual ("true", iface.Attributes ["sealed"].InnerText);
+		}
 	}
 }

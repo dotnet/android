@@ -180,10 +180,18 @@ namespace MonoDroid.Generation
 		{
 			var iface = new InterfaceGen (CreateGenBaseSupport (t, opt)) {
 				IsShallow = opt.UseShallowReferencedTypes,
+				HasJavaTypeParameters = t.CustomAttributes.Any (a => a.AttributeType.FullName == "Java.Interop.JavaTypeParametersAttribute"),
 			};
 
 			foreach (var ifaceImpl in t.Interfaces.Where (i => !IsEnumerableInterface (i.InterfaceType)))
 				iface.AddImplementedInterface (ifaceImpl.InterfaceType.FullNameCorrected ());
+
+			var register = GetRegisterAttribute (t.CustomAttributes, opt);
+			var javaGenericInterfaces = register?.Properties.FirstOrDefault (p => p.Name == "JavaGenericInterfaces");
+			if (javaGenericInterfaces?.Name != null && javaGenericInterfaces.Value.Argument.Value is CustomAttributeArgument [] genericInterfaces)
+				foreach (var genericInterface in genericInterfaces)
+					if (genericInterface.Value is string name)
+						iface.JavaGenericInterfaces.Add (name);
 
 			Action populate = () => {
 				foreach (var m in t.Methods) {
