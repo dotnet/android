@@ -132,7 +132,7 @@ sealed class CoreClrBootstrapBuilder
 			bool isJniLibrary = IsJniLibrary (log, taskEnvironment.GetAbsolutePath (dso.item.ItemSpec));
 			bool ignoreForPreload = ShouldIgnoreForJniPreload (log, ignorePreload, dso.item);
 			nameMutations.Clear ();
-			AddNameMutations (dso.name);
+			AddNameMutations (dso.name, nameMutations);
 			var preloadGroup = new List<DsoCacheEntry> ();
 
 			foreach (string entryName in nameMutations) {
@@ -152,21 +152,21 @@ sealed class CoreClrBootstrapBuilder
 			}
 		}
 		return state;
+	}
 
-		void AddNameMutations (string name)
-		{
-			nameMutations.Add (name);
-			if (name.EndsWith (".dll.so", StringComparison.OrdinalIgnoreCase)) {
-				string nameNoExt = Path.GetFileNameWithoutExtension (Path.GetFileNameWithoutExtension (name));
-				nameMutations.Add (nameNoExt);
-				nameMutations.Add ($"{nameNoExt}.so");
-			} else {
-				nameMutations.Add (Path.GetFileNameWithoutExtension (name));
-			}
-			const string libPrefix = "lib";
-			if (name.StartsWith (libPrefix, StringComparison.OrdinalIgnoreCase)) {
-				AddNameMutations (name.Substring (libPrefix.Length));
-			}
+	internal static void AddNameMutations (string name, ICollection<string> nameMutations)
+	{
+		nameMutations.Add (name);
+		if (name.EndsWith (".dll.so", StringComparison.OrdinalIgnoreCase)) {
+			string nameNoExt = Path.GetFileNameWithoutExtension (Path.GetFileNameWithoutExtension (name));
+			nameMutations.Add (nameNoExt);
+			nameMutations.Add ($"{nameNoExt}.so");
+		} else {
+			nameMutations.Add (Path.GetFileNameWithoutExtension (name));
+		}
+		const string libPrefix = "lib";
+		if (name.StartsWith (libPrefix, StringComparison.OrdinalIgnoreCase)) {
+			AddNameMutations (name.Substring (libPrefix.Length), nameMutations);
 		}
 	}
 

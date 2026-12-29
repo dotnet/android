@@ -2051,9 +2051,10 @@ because xbuild doesn't support framework reference assemblies.
     </ItemGroup>
 </Target>
 
+<!-- The CoreCLR bootstrap input list records native library additions and removals. -->
 <Target Name="_BuildApkEmbed"
   DependsOnTargets="_ProcessAssemblyCompressionFailures;_AndroidGenerateBinaryBlobs"
-  Inputs="$(_BuildApkEmbedInputs);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
+  Inputs="$(_BuildApkEmbedInputs);$(_AndroidCoreClrBootstrapInputsFile);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
   Outputs="$(_BuildApkEmbedOutputs)"
   Condition="'$(EmbedAssembliesIntoApk)' == 'True'">
 
@@ -2216,7 +2217,7 @@ because xbuild doesn't support framework reference assemblies.
 <Target Name="_BuildApkFastDev"
 		Condition=" '$(EmbedAssembliesIntoApk)' != 'True' "
 		DependsOnTargets="_PrepareBuildApk;_AndroidGenerateBinaryBlobs"
-		Inputs="$(_BuildApkFastDevStaticInputs);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
+		Inputs="$(_BuildApkFastDevStaticInputs);$(_AndroidCoreClrBootstrapInputsFile);$(_AndroidPackagedResourcesForArchive);@(_AndroidBinaryBlobLibrary);@(_AndroidBinaryBlobGenerationStamp);@(_AndroidBundleConfigurationFileInput)"
 		Outputs="$(_BuildApkEmbedOutputs)">
 
   <PropertyGroup Condition=" '$(AndroidPackageFormat)' != 'aab' ">

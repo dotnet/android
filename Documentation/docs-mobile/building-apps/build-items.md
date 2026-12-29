@@ -453,6 +453,27 @@ be affected if included in this item group.
 
 See also [`$(AndroidIgnoreAllJniPreload)`](build-properties.md#androidignorealljnipreload)
 
+## AndroidOptionalNativeLibrary
+
+This experimental item lets a trimmed CoreCLR app omit an unused native library
+resolved from a NuGet package. Specify the exact file name and package ID:
+
+```xml
+<ItemGroup>
+  <AndroidOptionalNativeLibrary Include="libSystem.Security.Cryptography.Native.Android.so"
+      PackageId="Microsoft.NETCore.App.Runtime.android-arm64" />
+</ItemGroup>
+```
+
+Declare each package separately if you build for multiple Android ABIs. The
+build keeps the library when ILLink reports a managed P/Invoke to it, an ELF
+library in the same ABI links to it, or the build cannot read the report or ELF
+dependencies. Untrimmed builds do not use this item.
+
+Do not declare libraries needed through `NativeLibrary.Load`, `dlopen`, Java
+loading, or other runtime name resolution. The build cannot detect those uses.
+To keep such a library, leave it out of this item group.
+
 ## AndroidPackagingOptionsExclude
 
 A set of file glob compatible items which will allow for items to be
