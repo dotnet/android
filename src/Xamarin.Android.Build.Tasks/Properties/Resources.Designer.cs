@@ -1809,6 +1809,15 @@ namespace Xamarin.Android.Tasks.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Gradle payload &apos;{0}&apos; requires conflicting binding ownership. Local binding is required for &apos;{1}&apos;, but &apos;{2}&apos; supplies an external binding for the same file..
+        /// </summary>
+        public static string XAGRDL1006 {
+            get {
+                return ResourceManager.GetString("XAGRDL1006", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Android library &apos;{0}&apos; provides Java artifact &apos;{1}&apos;, which &apos;{2}&apos; already binds, and Gradle API dependency &apos;{3}&apos;, which needs a binding. Use a separate AndroidLibrary item for each artifact..
         /// </summary>
         public static string XAGRDL1007 {

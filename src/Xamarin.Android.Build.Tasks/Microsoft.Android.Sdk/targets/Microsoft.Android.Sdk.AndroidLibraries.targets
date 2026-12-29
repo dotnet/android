@@ -16,6 +16,8 @@ projects.
   <PropertyGroup>
     <_AarCacheFile>$(IntermediateOutputPath)$(TargetName).aar.cache</_AarCacheFile>
     <_AarOutputPath>$(OutputPath)$(TargetName).aar</_AarOutputPath>
+    <_AndroidGradleAarPathMatchOnMetadataOptions Condition=" '$(OS)' == 'Windows_NT' ">CaseInsensitive</_AndroidGradleAarPathMatchOnMetadataOptions>
+    <_AndroidGradleAarPathMatchOnMetadataOptions Condition=" '$(OS)' != 'Windows_NT' ">CaseSensitive</_AndroidGradleAarPathMatchOnMetadataOptions>
   </PropertyGroup>
 
   <Target Name="_ResolveAars" AfterTargets="ResolveReferences">
@@ -24,6 +26,10 @@ projects.
       <_AarSearchDirectory   Include="@(_ReferenceDependencyPaths->'%(RootDir)%(Directory)')" />
       <_AarDistinctDirectory Include="@(_AarSearchDirectory->Distinct())" />
       <_AarFromLibraries     Include="%(_AarDistinctDirectory.Identity)*.aar" NuGetPackageId="%(_AarDistinctDirectory.NuGetPackageId)" NuGetPackageVersion="%(_AarDistinctDirectory.NuGetPackageVersion)"/>
+      <_AarFromLibraries Remove="@(_AndroidGradleProjectReferenceOutputs)"
+          MatchOnMetadata="FullPath"
+          MatchOnMetadataOptions="$(_AndroidGradleAarPathMatchOnMetadataOptions)"
+          Condition=" '@(_AndroidGradleProjectReferenceOutputs->WithMetadataValue('Extension', '.aar')->Count())' != '0' " />
     </ItemGroup>
     <ItemGroup Condition=" '@(_AarFromLibraries->Count())' != '0' ">
       <!--
