@@ -236,10 +236,10 @@ static class JniSignatureHelper
 	/// e.g., "android/drm/DrmManagerClient$OnEventListener" → "android.drm.DrmManagerClient.OnEventListener"
 	/// Names in <paramref name="generatedPeerNames"/> instead preserve '$' in their top-level class identifiers.
 	/// </summary>
-	internal static string JniNameToJavaName (string jniName, IReadOnlySet<string>? generatedPeerNames = null)
+	internal static string JniNameToJavaName (string jniName, bool isGeneratedPeer)
 	{
 		// Generated wrappers are top-level classes, even when their identifiers contain '$'.
-		if (generatedPeerNames?.Contains (jniName) == true) {
+		if (isGeneratedPeer) {
 			return JniNameToJavaBinaryName (jniName);
 		}
 		if (jniName.AsSpan ().IndexOfAny (JavaSourceNameSeparators) < 0) {
@@ -248,6 +248,9 @@ static class JniSignatureHelper
 		return string.Create (jniName.Length, jniName, static (destination, name) =>
 			name.AsSpan ().ReplaceAny (destination, JavaSourceNameSeparators, '.'));
 	}
+
+	internal static string JniNameToJavaName (string jniName, IReadOnlySet<string>? generatedPeerNames = null)
+		=> JniNameToJavaName (jniName, isGeneratedPeer: generatedPeerNames?.Contains (jniName) == true);
 
 	/// <summary>
 	/// Converts a JNI type name to a Java binary type name.
@@ -293,6 +296,23 @@ static class JniSignatureHelper
 	/// </summary>
 	internal static string JniTypeToJava (string jniType, IReadOnlySet<string>? generatedPeerNames = null)
 	{
+		if (generatedPeerNames is null || generatedPeerNames.Count == 0) {
+			return JniTypeToJava (jniType, isGeneratedPeer: false);
+		}
+
+		int rank = 0;
+		while (rank < jniType.Length && jniType [rank] == '[') {
+			rank++;
+		}
+		bool isGeneratedPeer = jniType.Length - rank >= 3 &&
+			jniType [rank] == 'L' &&
+			jniType [^1] == ';' &&
+			generatedPeerNames.Contains (jniType.Substring (rank + 1, jniType.Length - rank - 2));
+		return JniTypeToJava (jniType, isGeneratedPeer);
+	}
+
+	internal static string JniTypeToJava (string jniType, bool isGeneratedPeer)
+	{
 		if (jniType.Length == 1) {
 			return jniType [0] switch {
 				'V' => "void",
@@ -310,12 +330,12 @@ static class JniSignatureHelper
 
 		// Array types: "[I" \u2192 "int[]", "[Ljava/lang/String;" \u2192 "java.lang.String[]"
 		if (jniType [0] == '[') {
-			return JniTypeToJava (jniType.Substring (1), generatedPeerNames) + "[]";
+			return JniTypeToJava (jniType.Substring (1), isGeneratedPeer) + "[]";
 		}
 
 		// Object types: "Landroid/os/Bundle;" \u2192 "android.os.Bundle"
 		if (jniType [0] == 'L' && jniType [jniType.Length - 1] == ';') {
-			return JniNameToJavaName (jniType.Substring (1, jniType.Length - 2), generatedPeerNames);
+			return JniNameToJavaName (jniType.Substring (1, jniType.Length - 2), isGeneratedPeer);
 		}
 
 		throw new ArgumentException ($"Unknown JNI type descriptor: {jniType}");

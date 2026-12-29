@@ -1091,6 +1091,14 @@ sealed class AssemblyIndex : IDisposable
 	public void Dispose ()
 	{
 	}
+
+	internal MethodBodyBlock? TryGetMethodBody (MethodDefinition methodDef)
+	{
+		int rva = methodDef.RelativeVirtualAddress;
+		return rva != 0 && !IsReferenceAssembly && (methodDef.ImplAttributes & System.Reflection.MethodImplAttributes.CodeTypeMask) == System.Reflection.MethodImplAttributes.IL
+			? peReader.GetMethodBody (rva)
+			: null;
+	}
 }
 
 /// <summary>
