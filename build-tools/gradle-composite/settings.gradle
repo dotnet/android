@@ -7,6 +7,7 @@ includeBuild '../../src/manifestmerger'
 includeBuild '../../src/r8'
 includeBuild '../../src/proguard-android'
 includeBuild '../../src/bundletool'
+includeBuild '../../src/kotlin-metadata-extractor'
 
 if (providers.gradleProperty('includeKotlinTestFixtures').orNull == 'true') {
     includeBuild('../../tests/Xamarin.Android.Tools.Bytecode-Tests/kotlin-gradle') {

@@ -14,13 +14,19 @@ implication, estoppel or otherwise.
 3.  dotnet/java-interop (https://github.com/dotnet/java-interop/)
 4.  google/aapt2 (https://mvnrepository.com/artifact/com.android.tools.build/aapt2)
 5.  google/bundletool (https://github.com/google/bundletool)
-6.  google/r8 (https://r8.googlesource.com/r8/)
-7.  gradle/gradle (https://github.com/gradle/gradle)
-8.  IronyProject/Irony (https://github.com/IronyProject/Irony)
-9.  KonradKuczynski/ELFSharp (https://elfsharp.it/)
-10.  mono/cecil (https://github.com/mono/cecil/)
-11.  mono/linker (https://github.com/mono/linker/)
-12.  NuGet/NuGet.Client (https://github.com/NuGet/NuGet.Client)
+6.  google/error-prone (https://github.com/google/error-prone)
+7.  google/gson (https://github.com/google/gson)
+8.  google/r8 (https://r8.googlesource.com/r8/)
+9.  gradle/gradle (https://github.com/gradle/gradle)
+10.  IronyProject/Irony (https://github.com/IronyProject/Irony)
+11.  JetBrains/java-annotations (https://github.com/JetBrains/java-annotations)
+12.  JetBrains/kotlin (https://github.com/JetBrains/kotlin)
+13.  KonradKuczynski/ELFSharp (https://elfsharp.it/)
+14.  mono/cecil (https://github.com/mono/cecil/)
+15.  mono/linker (https://github.com/mono/linker/)
+16.  NuGet/NuGet.Client (https://github.com/NuGet/NuGet.Client)
+17.  OW2 ASM (https://asm.ow2.io/)
+18.  Protocol Buffers (https://github.com/protocolbuffers/protobuf)
 
 %% Android API documentation NOTICES AND INFORMATION BEGIN HERE
 ================================================================
@@ -1072,6 +1078,28 @@ END OF google/aapt2 NOTICES AND INFORMATION
 END OF google/bundletool NOTICES AND INFORMATION
 
 
+%% google/error-prone NOTICES AND INFORMATION BEGIN HERE
+========================================================
+Error Prone annotations
+Copyright 2014-2023 The Error Prone Authors.
+
+Licensed under the Apache License, Version 2.0, reproduced in the
+android/platform/tools/base notice above.
+========================================================
+END OF google/error-prone NOTICES AND INFORMATION
+
+%% google/gson NOTICES AND INFORMATION BEGIN HERE
+========================================================
+Gson
+Copyright (C) 2008-2024 Google Inc.
+Copyright (C) 2010 The Android Open Source Project
+Copyright (C) 2017-2018 The Gson authors
+
+Licensed under the Apache License, Version 2.0, reproduced in the
+android/platform/tools/base notice above.
+========================================================
+END OF google/gson NOTICES AND INFORMATION
+
 %% google/r8 NOTICES AND INFORMATION BEGIN HERE
 ===============================================
 https://opensource.org/licenses/BSD-3-Clause
@@ -1163,6 +1191,30 @@ Copyright (c) 20012 Roman Ivantsov
 ========================================================
 END OF IronyProject/Irony NOTICES AND INFORMATION
 
+
+%% JetBrains/java-annotations NOTICES AND INFORMATION BEGIN HERE
+========================================================
+JetBrains Java Annotations
+Copyright 2000-2013 JetBrains s.r.o.
+Copyright 2006 Sascha Weinreuter
+
+Licensed under the Apache License, Version 2.0, reproduced in the
+android/platform/tools/base notice above.
+========================================================
+END OF JetBrains/java-annotations NOTICES AND INFORMATION
+
+%% JetBrains/kotlin NOTICES AND INFORMATION BEGIN HERE
+========================================================
+Kotlin JVM metadata reader and standard library
+
+Kotlin Compiler
+Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
+
+Licensed under the Apache License, Version 2.0, reproduced in the
+android/platform/tools/base notice above.
+The metadata reader includes Protocol Buffers code; see the notice below.
+========================================================
+END OF JetBrains/kotlin NOTICES AND INFORMATION
 
 %% KonradKuczynski/ELFSharp NOTICES AND INFORMATION BEGIN HERE
 ==============================================================
@@ -1319,3 +1371,73 @@ Copyright (c) .NET Foundation and Contributors.
 
 ========================================================
 END OF NuGet/NuGet.Client NOTICES AND INFORMATION
+
+%% OW2 ASM NOTICES AND INFORMATION BEGIN HERE
+========================================================
+ASM: a very small and fast Java bytecode manipulation framework
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holders nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+========================================================
+END OF OW2 ASM NOTICES AND INFORMATION
+
+%% Protocol Buffers NOTICES AND INFORMATION BEGIN HERE
+========================================================
+Copyright 2008, Google Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Code generated by the Protocol Buffer compiler is owned by the owner
+of the input file used when generating it.  This code is not
+standalone and requires a support library to be linked with it.  This
+support library is itself covered by the above license.
+========================================================
+END OF Protocol Buffers NOTICES AND INFORMATION
