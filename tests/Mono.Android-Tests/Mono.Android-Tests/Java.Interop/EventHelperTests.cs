@@ -156,6 +156,39 @@ namespace Java.InteropTests {
 		}
 
 		[TestMethod]
+		public void ReentrantSubscriptionUsesTheInstalledImplementor ()
+		{
+			var owner = new EventOwner ();
+			CapturingImplementor? installed = null;
+			int installs = 0;
+			int outer = 0;
+			int inner = 0;
+
+			void SetListener (ITestEvent value)
+			{
+				installed = (CapturingImplementor) value;
+				if (++installs == 1)
+					Subscribe (() => inner++);
+			}
+
+			void Subscribe (Action handler)
+			{
+				EventHelper.AddEventHandler<ITestEvent, CapturingImplementor> (
+					ref owner.Implementor,
+					() => new CapturingImplementor (),
+					SetListener,
+					impl => impl.Handler += handler);
+			}
+
+			Subscribe (() => outer++);
+			installed!.Handler!.Invoke ();
+			Assert.AreEqual (1, outer);
+			Assert.AreEqual (1, inner);
+			Assert.AreEqual (1, installs);
+			Assert.AreSame (installed, owner.Implementor!.Target);
+		}
+
+		[TestMethod]
 		public void AddEventHandlerSetterFailureLeavesImplementorUnregistered ()
 		{
 			var owner = new EventOwner ();

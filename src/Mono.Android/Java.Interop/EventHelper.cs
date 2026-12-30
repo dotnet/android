@@ -29,9 +29,18 @@ namespace Java.Interop {
 			if (implementor == null || (impl = (TImplementor?) implementor.Target) == null) {
 				impl = creator ();
 				var reference = new WeakReference (impl, true);
-				setListener (impl);
+				var previous = implementor;
 				implementors.Add (reference, impl);
 				implementor = reference;
+				try {
+					setListener (impl);
+				} catch {
+					if (ReferenceEquals (implementor, reference)) {
+						implementor = previous;
+						implementors.Remove (reference);
+					}
+					throw;
+				}
 			}
 			add (impl);
 		}
