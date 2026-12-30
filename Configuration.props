@@ -87,7 +87,7 @@
     <AndroidSdkDirectory Condition=" '$(AndroidSdkDirectory)' == '' ">$(AndroidToolchainDirectory)\sdk</AndroidSdkDirectory>
     <AndroidNdkDirectory Condition=" '$(AndroidNdkDirectory)' == '' And Exists($(ANDROID_NDK_LATEST_HOME)) ">$(ANDROID_NDK_LATEST_HOME)</AndroidNdkDirectory>
     <AndroidNdkDirectory Condition=" '$(AndroidNdkDirectory)' == '' ">$(AndroidToolchainDirectory)\ndk</AndroidNdkDirectory>
-    <AndroidCmakeVersion Condition=" '$(AndroidCmakeVersion)' == '' ">4.1.2</AndroidCmakeVersion>
+    <AndroidCmakeVersion Condition=" '$(AndroidCmakeVersion)' == '' ">4.4.5</AndroidCmakeVersion>
     <AndroidCmakeUrlPrefix Condition=" '$(HostOS)' == 'Windows' And '$(AndroidCmakeUrlPrefix)' == '' "></AndroidCmakeUrlPrefix>
     <AndroidCmakeUrlPrefix Condition=" '$(HostOS)' == 'Darwin' And '$(AndroidCmakeUrlPrefix)' == '' "></AndroidCmakeUrlPrefix>
     <AndroidCmakeUrlPrefix Condition=" '$(HostOS)' == 'Linux' And '$(AndroidCmakeUrlPrefix)' == '' "></AndroidCmakeUrlPrefix>
@@ -121,9 +121,9 @@
     <XACmdlineToolsHashMacOSArm64>AD8B5EB52D4C3138CAA7CC23533D6AC2FB2768276C4C2CCF903965E89A39BB9A</XACmdlineToolsHashMacOSArm64>
     <XACmdlineToolsHashLinux>C71A5AD028F8CD0ED744B0876BEB0007F93D082A7BA3E215685BB2B6420DA9D3</XACmdlineToolsHashLinux>
     <XACmdlineToolsHashWindows>38B020BC7228564CED7CA5657410569F2528E1A64D4987D9A3EB5CA19C2FDF4A</XACmdlineToolsHashWindows>
-    <XACmakeHashMacOS>130B80221ABDA282B96E3669CEF5DCCF0D916E988E08051F5DACCDD03360A1AC</XACmakeHashMacOS>
-    <XACmakeHashLinux>46BDA18F0F3C28A55F88DA4BA05FEC21ABE3D9BCA0A78A8B18D444987B3DC817</XACmakeHashLinux>
-    <XACmakeHashWindows>3A78AD82A3F3E9E613E255618D2ACF1B3C4BDB24EF6E1F9341227CF6FC492A89</XACmakeHashWindows>
+    <XACmakeHashMacOS>4268CA688047EDE4FFB3A169F33079403F6E0E6869941F0A2FC9F5B3C3E0218D</XACmakeHashMacOS>
+    <XACmakeHashLinux>C18FDE67BF408FE2C2E8F83F12D00C6936D4319D5A3BDDE27F3C72152E3D0C90</XACmakeHashLinux>
+    <XACmakeHashWindows>1816B64DFE986C1AEE8112F6A78767587589CF4457DA98BEF5EC05F160E4486A</XACmakeHashWindows>
     <!-- Android emulator: per-host zips (and per-arch on macOS). -->
     <XAEmulatorHashMacOSx64>FD9BCC7B35946E86F85D6B989DB71D05830E0B97692C89A29DA426225CC97395</XAEmulatorHashMacOSx64>
     <XAEmulatorHashMacOSArm64>9824EF77C4319FE123E6446D9A8B88E49C51EEA458EF85986F7FC309499EE3AC</XAEmulatorHashMacOSArm64>
