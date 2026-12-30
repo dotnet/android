@@ -12,6 +12,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Task = System.Threading.Tasks.Task;
@@ -23,6 +24,66 @@ namespace Xamarin.Android.Build.Tests;
 [TestClass]
 public class InstallAndroidDependenciesTests : BaseTest
 {
+	[TestMethod]
+	[DataRow ("explicit")]
+	[DataRow ("home")]
+	[DataRow ("root")]
+	[DataRow ("default")]
+	public void InstallAndroidDependenciesResolvesSdkPath (string source)
+	{
+		var root = Directory.CreateTempSubdirectory ("android-sdk-path-").FullName;
+		try {
+			var cli = CreateCatalogCli (root, "");
+			var project = Path.Combine (root, "install.proj");
+			var explicitPath = Path.Combine (root, "explicit");
+			var androidHome = Path.Combine (root, "android-home");
+			var sdkRoot = Path.Combine (root, "sdk-root");
+			var defaultPath = OperatingSystem.IsMacOS () ? Path.Combine (root, "Library", "Android", "sdk") : Path.Combine (root, "Android", "Sdk");
+			var expected = source switch {
+				"explicit" => explicitPath,
+				"home" => androidHome,
+				"root" => sdkRoot,
+				_ => defaultPath,
+			};
+			new XDocument (
+				new XElement ("Project",
+					new XElement ("UsingTask",
+						new XAttribute ("TaskName", "Xamarin.Installer.Build.Tasks.InstallAndroidDependencies"),
+						new XAttribute ("AssemblyFile", typeof (InstallAndroidDependencies).Assembly.Location)),
+					new XElement ("PropertyGroup",
+						new XElement ("AndroidSdkDirectory", source == "explicit" ? explicitPath : "")),
+					new XElement ("ItemGroup",
+						new XElement ("AndroidDependency", new XAttribute ("Include", "platforms/android-37.0")),
+						new XElement ("JavaDependency", new XAttribute ("Include", "jdk"))),
+					new XElement ("Target", new XAttribute ("Name", "InstallAndroidDependencies"),
+						new XElement ("InstallAndroidDependencies",
+							new XAttribute ("Dependencies", "@(AndroidDependency)"),
+							new XAttribute ("JavaDependencies", "@(JavaDependency)"),
+							new XAttribute ("AndroidSdkPath", "$(AndroidSdkDirectory)"),
+							new XAttribute ("InstallJavaDependencies", "false"),
+							new XAttribute ("AcceptAndroidSDKLicenses", "true"),
+							new XAttribute ("AndroidCliPath", cli)))))
+				.Save (project);
+
+			var start = new ProcessStartInfo (Environment.GetEnvironmentVariable ("DOTNET_HOST_PATH") ?? "dotnet") {
+				UseShellExecute = false,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+			};
+			foreach (var argument in new [] { "msbuild", project, "-t:InstallAndroidDependencies", "-v:minimal", "-m", "-mt", "-nr:false", "-warnaserror:MSB4286,MSB4287,MSB4288" })
+				start.ArgumentList.Add (argument);
+			start.Environment ["HOME"] = root;
+			start.Environment ["LOCALAPPDATA"] = root;
+			start.Environment ["ANDROID_HOME"] = source is "explicit" or "home" ? androidHome : "";
+			start.Environment ["ANDROID_SDK_ROOT"] = source is "explicit" or "home" or "root" ? sdkRoot : "";
+			var result = NativeToolTestHelper.Capture (start, TimeSpan.FromMinutes (2));
+			Assert.AreEqual (0, result.ExitCode, result.StandardOutput + result.StandardError);
+			Assert.Contains ($"--sdk={expected}", File.ReadAllText (Path.Combine (root, "args.txt")));
+		} finally {
+			Directory.Delete (root, recursive: true);
+		}
+	}
+
 	[TestMethod]
 	public void InstallAndroidDependenciesPassesPackagesToAndroidCli ()
 	{
