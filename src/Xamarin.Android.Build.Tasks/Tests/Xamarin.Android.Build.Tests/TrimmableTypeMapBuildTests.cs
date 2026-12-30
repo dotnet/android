@@ -3659,6 +3659,7 @@ namespace Xamarin.Android.Build.Tests {
 				"mono/android/app/XamarinAndroidEnvironmentVariables.class",
 				"mono/MonoPackageManager_Resources.class",
 				"net/dot/android/ApplicationRegistration.class",
+				"net/dot/android/AppComponentFactoryDelegate.class",
 				"classes.dex",
 			}) {
 				Assert.IsNull (runtimeJar.GetEntry (entry), $"{entry} must not be packaged in the runtime JAR.");

@@ -42,7 +42,10 @@ public record GeneratedJavaSource (string RelativePath, string Content);
 /// The in-memory result of manifest generation: the application document and
 /// any additional runtime provider class names to generate.
 /// </summary>
-public record GeneratedManifest (XDocument Document, string[] AdditionalProviderSources);
+/// <param name="DelegateAppComponentFactoryJavaName">
+/// The factory that our <c>AppComponentFactory</c> replaced in the manifest and delegates to, if any.
+/// </param>
+public record GeneratedManifest (XDocument Document, string[] AdditionalProviderSources, string? DelegateAppComponentFactoryJavaName = null);
 
 /// <summary>
 /// Configuration values for manifest generation. Passed from MSBuild properties.
@@ -55,6 +58,7 @@ public record ManifestConfig (
 	string? AndroidApiLevel = null,
 	string? SupportedOSPlatformVersion = null,
 	string? RuntimeProviderJavaName = null,
+	string? AppComponentFactoryJavaName = null,
 	bool Debug = false,
 	bool NeedsInternet = false,
 	bool EmbedAssemblies = false,

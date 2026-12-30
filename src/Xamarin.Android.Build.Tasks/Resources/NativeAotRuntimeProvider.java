@@ -1,10 +1,6 @@
 package net.dot.jni.nativeaot;
 
-import java.time.OffsetDateTime;
-import java.util.Calendar;
-import java.util.Locale;
 import android.util.Log;
-import net.dot.android.ApplicationRegistration;
 
 public class NativeAotRuntimeProvider
     extends android.content.ContentProvider
@@ -24,32 +20,12 @@ public class NativeAotRuntimeProvider
     @Override
     public void attachInfo(android.content.Context context, android.content.pm.ProviderInfo info) {
         Log.d(TAG, "NativeAotRuntimeProvider.attachInfo(): calling JavaInteropRuntime.init()…");
-        if (context instanceof android.app.Application) {
-            ApplicationRegistration.Context = context;
-        }
-
         // The runtime is not initialized yet, so avoid virtual calls on a .NET Application subclass.
-        android.content.Context baseContext = context instanceof mono.android.IApplicationBaseContext
-            ? ((mono.android.IApplicationBaseContext) context).getStartupBaseContext()
-            : context;
-        ClassLoader loader = baseContext.getClassLoader ();
-        Locale locale = Locale.getDefault ();
-        String language = locale.getLanguage () + "-" + locale.getCountry ();
-        String filesDir = baseContext.getFilesDir().getAbsolutePath();
-        String cacheDir = baseContext.getCacheDir().getAbsolutePath();
-        int localDateTimeOffset;
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            localDateTimeOffset = OffsetDateTime.now().getOffset().getTotalSeconds();
-        } else {
-            Calendar calendar = Calendar.getInstance();
-            localDateTimeOffset = (calendar.get(Calendar.ZONE_OFFSET) + calendar.get(Calendar.DST_OFFSET)) / 1000;
-        }
-
-        // Initialize .NET runtime
-        JavaInteropRuntime.loadLibrary(baseContext);
-        JavaInteropRuntime.init(loader, language, filesDir, cacheDir, localDateTimeOffset);
-        // NOTE: only required for custom applications
-        ApplicationRegistration.registerApplications();
+        android.content.Context baseContext = net.dot.android.RuntimeDirectories.getStartupContext(context);
+        JavaInteropRuntime.initialize(
+            baseContext.getApplicationInfo(),
+            baseContext.getClassLoader(),
+            context);
         super.attachInfo (context, info);
     }
 
