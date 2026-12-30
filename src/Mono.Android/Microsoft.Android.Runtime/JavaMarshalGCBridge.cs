@@ -44,6 +44,8 @@ static class JavaMarshalGCBridge
 	// Components without peers already visited by RetainReachableComponents in the current round. Components with
 	// peers are marked by their promoted references instead.
 	static readonly HashSet<nuint> visitedEmptyComponents = new ();
+	// Only the native bridge thread uses this buffer, and it finishes one round before starting the next.
+	static readonly List<GCHandle> collectedHandles = new ();
 	// Native flag set by the GC bridge callback while the world is stopped.
 	static int* processingActive;
 
@@ -246,9 +248,8 @@ static class JavaMarshalGCBridge
 				bool gcBridgeEventEnabled = RuntimeFeature.EventSourceSupport && RuntimeEventSource.GCBridgeStart ();
 				HandleContext.EnsureAllContextsAreOurs (args);
 				Process (args);
-				ReadOnlySpan<GCHandle> handlesToFree;
 				lock (BridgeLock) {
-					handlesToFree = ProcessCollectedContexts (args);
+					ProcessCollectedContexts (args);
 					preparedArgs = null;
 					visitedEmptyComponents.Clear ();
 					// From here on peer references are no longer switched to weak ones or reported dead in this round, so lookups
@@ -256,7 +257,8 @@ static class JavaMarshalGCBridge
 					Volatile.Write (ref *processingActive, 0);
 				}
 
-				JavaMarshal.FinishCrossReferenceProcessing (args, handlesToFree);
+				JavaMarshal.FinishCrossReferenceProcessing (args, CollectionsMarshal.AsSpan (collectedHandles));
+				collectedHandles.Clear ();
 
 				Interlocked.Increment (ref bridgeProcessingGeneration);
 				// Keep the switch here so ILLink removes the EventSource when it is disabled.
@@ -271,12 +273,10 @@ static class JavaMarshalGCBridge
 		}
 	}
 
-	static ReadOnlySpan<GCHandle> ProcessCollectedContexts (MarkCrossReferencesArgs* mcr)
+	static void ProcessCollectedContexts (MarkCrossReferencesArgs* mcr)
 	{
 		unsafe {
 			// SAFETY: the CLR retains mcr's counted components and contexts for this callback; collected contexts are queued for later free, after their associated handles are passed back to the CLR.
-			List<GCHandle> handlesToFree = [];
-
 			for (int i = 0; (nuint)i < mcr->ComponentCount; i++) {
 				StronglyConnectedComponent component = mcr->Components [i];
 				for (int j = 0; (nuint)j < component.Count; j++) {
@@ -303,10 +303,8 @@ static class JavaMarshalGCBridge
 				JavaMarshalRegisteredPeers.QueueCollectedContext ((IntPtr)context);
 
 				// important: we must not free the handle before passing it to JavaMarshal.FinishCrossReferenceProcessing
-				handlesToFree.Add (handle);
+				collectedHandles.Add (handle);
 			}
-
-			return CollectionsMarshal.AsSpan (handlesToFree);
 		}
 	}
 
