@@ -1,4 +1,4 @@
-#nullable disable
+#nullable enable
 
 using System.Diagnostics;
 using Mono.Cecil;
@@ -8,9 +8,9 @@ namespace Mono.Linker {
 	public class OverrideInformation {
 		public readonly MethodDefinition Base;
 		public readonly MethodDefinition Override;
-		public readonly InterfaceImplementation MatchingInterfaceImplementation;
+		public readonly InterfaceImplementation? MatchingInterfaceImplementation;
 
-		public OverrideInformation (MethodDefinition @base, MethodDefinition @override, InterfaceImplementation matchingInterfaceImplementation = null)
+		public OverrideInformation (MethodDefinition @base, MethodDefinition @override, InterfaceImplementation? matchingInterfaceImplementation = null)
 		{
 			Base = @base;
 			Override = @override;
