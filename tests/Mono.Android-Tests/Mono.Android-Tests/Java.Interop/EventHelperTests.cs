@@ -12,8 +12,21 @@ namespace Java.InteropTests {
 	[TestClass]
 	public class EventHelperTests {
 
+		interface ITestEvent {
+		}
+
 		sealed class EventOwner {
 			public WeakReference? Implementor;
+		}
+
+		sealed class CapturingImplementor : Java.Lang.Object, ITestEvent {
+			public Action? Handler;
+
+			public bool IsEmpty => Handler == null;
+
+			public CapturingImplementor ()
+			{
+			}
 		}
 
 		static void ForceGC ()
@@ -34,6 +47,79 @@ namespace Java.InteropTests {
 			return new WeakReference (owner.Implementor!.Target);
 		}
 
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static WeakReference AddImplementorAndDropOwner ()
+		{
+			var owner = new EventOwner ();
+			return AddImplementor (owner);
+		}
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static WeakReference AddImplementorWithCapturingHandler (EventOwner owner)
+		{
+			EventHelper.AddEventHandler<ITestEvent, CapturingImplementor> (
+				ref owner.Implementor,
+				() => new CapturingImplementor (),
+				_ => { },
+				impl => impl.Handler += () => GC.KeepAlive (owner));
+			return new WeakReference (owner.Implementor!.Target);
+		}
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static WeakReference AddImplementorWithCapturingHandlerAndDropOwner ()
+		{
+			var owner = new EventOwner ();
+			return AddImplementorWithCapturingHandler (owner);
+		}
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static (WeakReference Weak, EventOwner Owner) AddAndRemoveAllHandlers ()
+		{
+			var owner = new EventOwner ();
+			var first = new Action (() => GC.KeepAlive (owner));
+			var second = new Action (() => GC.KeepAlive (owner));
+			EventHelper.AddEventHandler<ITestEvent, CapturingImplementor> (
+				ref owner.Implementor,
+				() => new CapturingImplementor (),
+				_ => { },
+				impl => impl.Handler += first);
+			EventHelper.AddEventHandler<ITestEvent, CapturingImplementor> (
+				ref owner.Implementor,
+				() => new CapturingImplementor (),
+				_ => { },
+				impl => impl.Handler += second);
+			var weak = new WeakReference (owner.Implementor!.Target);
+
+			int unsetCalls = 0;
+			EventHelper.RemoveEventHandler<ITestEvent, CapturingImplementor> (
+				ref owner.Implementor,
+				impl => impl.IsEmpty,
+				_ => unsetCalls++,
+				impl => impl.Handler -= first);
+			Assert.AreEqual (0, unsetCalls);
+			Assert.IsNotNull (owner.Implementor);
+			ForceGC ();
+			Assert.IsTrue (weak.IsAlive, "The implementor must stay alive until the last handler is removed.");
+			GC.KeepAlive (owner);
+
+			EventHelper.RemoveEventHandler<ITestEvent, CapturingImplementor> (
+				ref owner.Implementor,
+				impl => impl.IsEmpty,
+				_ => unsetCalls++,
+				impl => impl.Handler -= second);
+			Assert.AreEqual (1, unsetCalls);
+			Assert.IsNull (owner.Implementor);
+			return (weak, owner);
+		}
+
+		[MethodImpl (MethodImplOptions.NoInlining)]
+		static void ForceGCAndAssertCollected (WeakReference weak, EventOwner owner)
+		{
+			ForceGC ();
+			Assert.IsFalse (weak.IsAlive, "The implementor must be collectible after the last handler is removed while the owner is still alive.");
+			GC.KeepAlive (owner);
+		}
+
 		[TestMethod]
 		public void ImplementorStaysAliveWhileOwnerIsReachable ()
 		{
@@ -43,9 +129,30 @@ namespace Java.InteropTests {
 			Assert.IsTrue (weak.IsAlive, "The implementor must not be collected while the owner is reachable.");
 			GC.KeepAlive (owner);
 
-			owner = null!;
+			weak = AddImplementorAndDropOwner ();
 			ForceGC ();
 			Assert.IsFalse (weak.IsAlive, "The implementor must be collectible after the owner is gone.");
+		}
+
+		[TestMethod]
+		public void ImplementorWithOwnerCapturingHandlerStaysAliveWhileOwnerIsReachable ()
+		{
+			var owner = new EventOwner ();
+			var weak = AddImplementorWithCapturingHandler (owner);
+			ForceGC ();
+			Assert.IsTrue (weak.IsAlive, "The implementor must not be collected while the owner is reachable, even when the handler captures the owner.");
+			GC.KeepAlive (owner);
+
+			var dropped = AddImplementorWithCapturingHandlerAndDropOwner ();
+			ForceGC ();
+			Assert.IsFalse (dropped.IsAlive, "The implementor must be collectible after the owner is gone, even when the handler captures the owner.");
+		}
+
+		[TestMethod]
+		public void RemoveLastEventHandlerReleasesImplementorWhileOwnerIsAlive ()
+		{
+			var (weak, owner) = AddAndRemoveAllHandlers ();
+			ForceGCAndAssertCollected (weak, owner);
 		}
 
 		[TestMethod]
