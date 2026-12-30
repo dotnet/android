@@ -36,6 +36,9 @@ namespace Android.OS {
 			return PostDelayed (Java.Lang.Thread.RunnableImplementor.GetOrCreate (this, action), delayMillis);
 		}
 
+		/// <summary>Removes all pending posts of the specified action from this handler's message queue.</summary>
+		/// <param name="action">The action whose pending posts should be removed.</param>
+		/// <remarks>This does not stop an action that is already executing.</remarks>
 		public void RemoveCallbacks (Action action)
 		{
 			var runnable = Java.Lang.Thread.RunnableImplementor.Find (this, action);
