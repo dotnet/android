@@ -229,9 +229,9 @@ namespace xamarin::android::internal {
 		static MonoAssembly* open_from_bundles (MonoAssemblyName* aname, TLoaderData loader_data, MonoError *error, bool ref_only) noexcept;
 
 		template<bool LogMapping>
-		static void map_runtime_file (XamarinAndroidBundledAssembly& file) noexcept;
-		static void map_assembly (XamarinAndroidBundledAssembly& file) noexcept;
-		static void map_debug_data (XamarinAndroidBundledAssembly& file) noexcept;
+		static bool map_runtime_file (XamarinAndroidBundledAssembly& file) noexcept;
+		static bool map_assembly (XamarinAndroidBundledAssembly& file) noexcept;
+		static bool map_debug_data (XamarinAndroidBundledAssembly& file) noexcept;
 
 		template<LoaderData TLoaderData>
 		static MonoAssembly* load_bundled_assembly (
@@ -462,6 +462,7 @@ namespace xamarin::android::internal {
 		static inline bool          need_to_scan_more_apks = true;
 
 		static inline AssemblyStoreIndexEntry *assembly_store_hashes = nullptr;
+		static inline xamarin::android::mutex  assembly_map_mutex {};
 		static inline xamarin::android::mutex  assembly_decompress_mutex {};
 	};
 }
