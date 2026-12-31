@@ -194,7 +194,9 @@ EmbeddedAssemblies::get_assembly_data (uint8_t *data, uint32_t data_size, [[mayb
 [[gnu::always_inline]] void
 EmbeddedAssemblies::get_assembly_data (XamarinAndroidBundledAssembly const& e, uint8_t*& assembly_data, uint32_t& assembly_data_size) noexcept
 {
-	get_assembly_data (e.data, e.data_size, e.name, assembly_data, assembly_data_size);
+	uint8_t *data = __atomic_load_n (&e.data, __ATOMIC_ACQUIRE);
+	uint32_t size = __atomic_load_n (&e.data_size, __ATOMIC_RELAXED);
+	get_assembly_data (data, size, e.name, assembly_data, assembly_data_size);
 }
 
 [[gnu::always_inline]] void
@@ -204,9 +206,19 @@ EmbeddedAssemblies::get_assembly_data (AssemblyStoreSingleAssemblyRuntimeData co
 }
 
 template<bool LogMapping>
-[[gnu::always_inline]] void
+[[gnu::always_inline]] bool
 EmbeddedAssemblies::map_runtime_file (XamarinAndroidBundledAssembly& file) noexcept
 {
+	// Mapping is a cold, first-load-only path. Mapping is serialized so that a second thread cannot read
+	// the shared data_size after it was changed to payload size, and so that each file is mapped only once.
+	// Do not use StartupAwareLock here: it does nothing while startup is in progress, and concurrent loads
+	// happen during startup too.
+	xamarin::android::lock_guard<xamarin::android::mutex> map_lock (assembly_map_mutex);
+
+	if (__atomic_load_n (&file.data, __ATOMIC_ACQUIRE) != nullptr) {
+		return true;
+	}
+
 	int fd;
 	bool close_fd;
 	if (!AndroidSystem::is_embedded_dso_mode_enabled ()) {
@@ -216,7 +228,7 @@ EmbeddedAssemblies::map_runtime_file (XamarinAndroidBundledAssembly& file) noexc
 		// file.file_fd refers to the directory where our files live
 		auto temp_fd = Util::open_file_ro_at (file.file_fd, file.file_name);
 		if (!temp_fd) {
-			return;
+			return false;
 		}
 		fd = temp_fd.value ();
 	} else {
@@ -230,33 +242,16 @@ EmbeddedAssemblies::map_runtime_file (XamarinAndroidBundledAssembly& file) noexc
 	}
 
 	auto [payload_data, payload_size] = get_wrapper_dso_payload_pointer_and_size (map_info, file.name);
+	uint8_t *mapped_data = static_cast<uint8_t*>(payload_data);
+	uint32_t mapped_size = static_cast<uint32_t>(payload_size);
 
 	// `data_size` might have been ELF wrapper file size, we must store payload size here (the actual DLL size)
-	file.data_size = static_cast<uint32_t>(payload_size);
-
-	if (MonodroidState::is_startup_in_progress ()) {
-		file.data = static_cast<uint8_t*>(payload_data);
-	} else {
-		uint8_t *expected_null = nullptr;
-		bool already_mapped = !__atomic_compare_exchange (
-			/* ptr */              &file.data,
-			/* expected */         &expected_null,
-			/* desired */           reinterpret_cast<uint8_t**>(&payload_data),
-			/* weak */              false,
-			/* success_memorder */  __ATOMIC_ACQUIRE,
-			/* failure_memorder */  __ATOMIC_RELAXED
-		);
-
-		if (already_mapped) {
-			log_debug (LOG_ASSEMBLY, "Assembly {} already mmapped by another thread, unmapping our copy", optional_string (file.name));
-			munmap (map_info.area, file.data_size);
-			map_info.area = nullptr;
-		}
-	}
+	__atomic_store_n (&file.data_size, mapped_size, __ATOMIC_RELAXED);
+	__atomic_store_n (&file.data, mapped_data, __ATOMIC_RELEASE);
 
 	if constexpr (LogMapping) {
-		if (Util::should_log (LOG_ASSEMBLY) && map_info.area != nullptr) [[unlikely]] {
-			const char *p = (const char*) file.data;
+		if (Util::should_log (LOG_ASSEMBLY)) [[unlikely]] {
+			const char *p = (const char*) mapped_data;
 
 			std::array<char, 9uz> header;
 			for (size_t j = 0uz; j < header.size () - 1uz; ++j)
@@ -267,27 +262,29 @@ EmbeddedAssemblies::map_runtime_file (XamarinAndroidBundledAssembly& file) noexc
 				LOG_ASSEMBLY,
 				"file-offset: {:<8x}  start: {:<8p}  end: {:<8p}  len: {:<12}  zip-entry: {} name: {} [{}]",
 				file.data_offset,
-				static_cast<void*>(file.data),
-				pointer_add (file.data, file.data_size),
-				file.data_size,
+				static_cast<void*>(mapped_data),
+				pointer_add (mapped_data, mapped_size),
+				mapped_size,
 				optional_string (file.name),
 				optional_string (file.name),
 				header.data ()
 			);
 		}
 	}
+
+	return true;
 }
 
-[[gnu::always_inline]] void
+[[gnu::always_inline]] bool
 EmbeddedAssemblies::map_assembly (XamarinAndroidBundledAssembly& file) noexcept
 {
-	map_runtime_file<true> (file);
+	return map_runtime_file<true> (file);
 }
 
-[[gnu::always_inline]] void
+[[gnu::always_inline]] bool
 EmbeddedAssemblies::map_debug_data (XamarinAndroidBundledAssembly& file) noexcept
 {
-	map_runtime_file<false> (file);
+	return map_runtime_file<false> (file);
 }
 
 template<LoaderData TLoaderData>
@@ -311,14 +308,25 @@ EmbeddedAssemblies::load_bundled_assembly (
 		}
 	}
 
-	if (assembly.data == nullptr) {
-		map_assembly (assembly);
+	uint8_t *raw_assembly_data = __atomic_load_n (&assembly.data, __ATOMIC_ACQUIRE);
+	if (raw_assembly_data == nullptr) {
+		if (!map_assembly (assembly)) {
+			return nullptr;
+		}
+		raw_assembly_data = __atomic_load_n (&assembly.data, __ATOMIC_ACQUIRE);
+	}
+	if (raw_assembly_data == nullptr) {
+		return nullptr;
 	}
 
 	uint8_t *assembly_data;
 	uint32_t assembly_data_size;
+	uint32_t raw_assembly_data_size = __atomic_load_n (&assembly.data_size, __ATOMIC_RELAXED);
+	get_assembly_data (raw_assembly_data, raw_assembly_data_size, assembly.name, assembly_data, assembly_data_size);
+	if (assembly_data == nullptr) {
+		return nullptr;
+	}
 
-	get_assembly_data (assembly, assembly_data, assembly_data_size);
 	MonoImage *image = MonoImageLoader::load (name, loader_data, assembly_data, assembly_data_size);
 	if (image == nullptr) {
 		return nullptr;
@@ -335,15 +343,20 @@ EmbeddedAssemblies::load_bundled_assembly (
 				continue;
 			}
 
-			if (debug_file.data == nullptr) {
-				map_debug_data (debug_file);
+			uint8_t *debug_data = __atomic_load_n (&debug_file.data, __ATOMIC_ACQUIRE);
+			if (debug_data == nullptr) {
+				if (!map_debug_data (debug_file)) {
+					break;
+				}
+				debug_data = __atomic_load_n (&debug_file.data, __ATOMIC_ACQUIRE);
 			}
 
-			if (debug_file.data != nullptr) {
-				if (debug_file.data_size > std::numeric_limits<int>::max ()) {
+			if (debug_data != nullptr) {
+				uint32_t debug_data_size = __atomic_load_n (&debug_file.data_size, __ATOMIC_RELAXED);
+				if (debug_data_size > std::numeric_limits<int>::max ()) {
 					log_warn (LOG_ASSEMBLY, "Debug info file '{}' is too big for Mono to consume", optional_string (debug_file.name));
 				} else {
-					mono_debug_open_image_from_memory (image, reinterpret_cast<const mono_byte*>(debug_file.data), static_cast<int>(debug_file.data_size));
+					mono_debug_open_image_from_memory (image, reinterpret_cast<const mono_byte*>(debug_data), static_cast<int>(debug_data_size));
 				}
 			}
 			break;
