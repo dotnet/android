@@ -204,7 +204,7 @@ Either change the value in the AndroidManifest.xml to match the $(SupportedOSPla
 + [XA4218](xa4218.md): Unable to find //manifest/application/uses-library at path: {path}
 + XA4219: Cannot find binding generator for language {language} or {defaultLanguage}.
 + XA4220: Partial class item '{file}' does not have an associated binding for layout '{layout}'.
-+ XA4221: No layout binding source files were generated.
++ [XA4221](xa4221.md): No layout binding source files were generated.
 + [XA4222](xa4222.md): No widgets found for layout ({layoutFiles}).
 + [XA4223](xa4223.md): Malformed full class name '{name}'. Missing namespace.
 + XA4224: Malformed full class name '{name}'. Missing class name.
