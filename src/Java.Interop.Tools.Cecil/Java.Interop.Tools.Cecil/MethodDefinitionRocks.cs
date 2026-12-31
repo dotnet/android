@@ -45,7 +45,7 @@ namespace Java.Interop.Tools.Cecil {
 			if (inherit) {
 				MethodDefinition baseMethod = method;
 				while ((baseMethod = method.GetBaseDefinition (resolver)) != null && baseMethod != method) {
-					yield return method;
+					yield return baseMethod;
 					method = baseMethod;
 				}
 			}
