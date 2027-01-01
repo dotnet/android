@@ -285,14 +285,28 @@ public class StreamingTests
 		Assert.AreSequenceEqual (new Dictionary<string, string?> { ["One"] = "Passed", ["Two"] = "Failed" }, results, SequenceOrder.InAnyOrder);
 	}
 
+	[TestMethod]
+	[DataRow (0, 0)]
+	[DataRow (1, 1)]
+	public async Task DotNetRunFailsOnlyWhenTestsFailed (int failedTests, int expectedExitCode)
+	{
+		// A complete run finishes with Activity.RESULT_OK (-1), with or without failed tests.
+		var (exitCode, output) = await RunAndroidTestsAsync ($"""
+			INSTRUMENTATION_RESULT: passed=1
+			INSTRUMENTATION_RESULT: failed={failedTests}
+			INSTRUMENTATION_CODE: -1
+			""", dotnetRun: true);
+		Assert.AreEqual (expectedExitCode, exitCode, output);
+	}
+
 	static readonly string MicrosoftAndroidRunPath = typeof (StreamingTests).Assembly
 		.GetCustomAttributes<AssemblyMetadataAttribute> ()
 		.Single (a => a.Key == "MicrosoftAndroidRunPath").Value ?? throw new InvalidOperationException ("Missing MicrosoftAndroidRunPath metadata.");
 
-	// Runs the built Microsoft.Android.Run under 'dotnet test', the same way Android test projects run, with a fake adb
-	// that replays an 'am instrument -w -r' transcript.
+	// Runs the built Microsoft.Android.Run under 'dotnet test' or as 'dotnet run' starts it, the same way Android test
+	// projects run, with a fake adb that replays an 'am instrument -w -r' transcript.
 	async Task<(int ExitCode, string Output)> RunAndroidTestsAsync (string transcript, int adbExitCode = 0, bool executableAdb = true, bool interruptAfterTranscript = false,
-		bool listTests = false, string? deviceTrx = null, string stderr = "", bool failPull = false, bool omitPullOutput = false)
+		bool listTests = false, string? deviceTrx = null, string stderr = "", bool failPull = false, bool omitPullOutput = false, bool dotnetRun = false)
 	{
 		if (OperatingSystem.IsWindows ())
 			Assert.Inconclusive ("The fake adb is a Unix shell executable.");
@@ -322,13 +336,18 @@ public class StreamingTests
 			psi.Environment ["PULLED_TRX_PATH"] = Path.Combine (directory, "pulled-path");
 			psi.Environment ["OMIT_PULL_OUTPUT"] = omitPullOutput ? "1" : "0";
 		}
-		foreach (var arg in new [] { "test", "--no-ansi", "--no-progress", "--test-modules", MicrosoftAndroidRunPath, "--root-directory", "/" })
+		if (dotnetRun) {
+			psi.ArgumentList.Add (MicrosoftAndroidRunPath);
+		} else {
+			foreach (var arg in new [] { "test", "--no-ansi", "--no-progress", "--test-modules", MicrosoftAndroidRunPath, "--root-directory", "/" })
+				psi.ArgumentList.Add (arg);
+			if (listTests)
+				psi.ArgumentList.Add ("--list-tests");
+			psi.ArgumentList.Add ("--");
+		}
+		foreach (var arg in new [] { "--adb", adb, "--package", "tests", "--instrument", "runner" })
 			psi.ArgumentList.Add (arg);
-		if (listTests)
-			psi.ArgumentList.Add ("--list-tests");
-		foreach (var arg in new [] { "--", "--adb", adb, "--package", "tests", "--instrument", "runner" })
-			psi.ArgumentList.Add (arg);
-		if (!listTests) {
+		if (!listTests && !dotnetRun) {
 			foreach (var arg in new [] { "--report-trx", "--report-trx-filename", "results.trx", "--results-directory", directory })
 				psi.ArgumentList.Add (arg);
 		}
