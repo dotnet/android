@@ -248,6 +248,11 @@ namespace Android.Graphics
 				$"'{value}' is not a valid  value for '{color}'. '{color}' should be greater or equal to 0 and less than or equal to 255."));
 		}
 
+		/// <summary>Parses a hexadecimal color string or a supported color name.</summary>
+		/// <param name="colorString">A color in <c>#RRGGBB</c> or <c>#AARRGGBB</c> format, or a name supported by Android's color parser.</param>
+		/// <returns>The color represented by <paramref name="colorString"/>.</returns>
+		/// <exception cref="Java.Lang.IllegalArgumentException">The string is not a supported color representation.</exception>
+		/// <seealso href="https://developer.android.com/reference/android/graphics/Color#parseColor(java.lang.String)">Android parseColor documentation</seealso>
 		public static Color ParseColor (string colorString)
 		{
 			return new Color (ColorObject.ParseColor (colorString));
