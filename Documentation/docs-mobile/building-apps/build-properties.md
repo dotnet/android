@@ -840,8 +840,10 @@ the app declares no `<instrumentation/>`, the build fails with
 
 When an instrumentation is launched, `dotnet run` runs
 `adb shell am instrument -w -r` and exits with a non-zero exit code if the
-instrumentation crashes or calls `Instrumentation.Finish()` with
-`Result.Canceled`. Setting [`$(WaitForExit)`](#waitforexit) to `false` drops the
+instrumentation crashes, calls `Instrumentation.Finish()` with
+`Result.Canceled`, or reports failed tests in a `failed` result, as the
+`androidtest` template does. Setting
+[`$(WaitForExit)`](#waitforexit) to `false` drops the
 `-w`, so `dotnet run` returns as soon as the instrumentation is started and no
 results are reported.
 

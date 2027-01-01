@@ -486,14 +486,18 @@ static string? GetInstrumentationFailure (string output)
 	if (output.Contains ("INSTRUMENTATION_FAILED", StringComparison.Ordinal))
 		return "The instrumentation failed to start. See the output above for details.";
 
+	const string FailedCountPrefix = $"INSTRUMENTATION_RESULT: {InstrumentationProtocol.KeyFailedCount}=";
 	string? shortMsg = null, longMsg = null;
 	int? code = null;
+	int failed = 0;
 	foreach (var rawLine in output.Split ('\n')) {
 		var line = rawLine.TrimEnd ('\r');
 		if (line.StartsWith ("INSTRUMENTATION_RESULT: shortMsg=", StringComparison.Ordinal))
 			shortMsg = line.Substring ("INSTRUMENTATION_RESULT: shortMsg=".Length).Trim ();
 		else if (line.StartsWith ("INSTRUMENTATION_RESULT: longMsg=", StringComparison.Ordinal))
 			longMsg = line.Substring ("INSTRUMENTATION_RESULT: longMsg=".Length).Trim ();
+		else if (line.StartsWith (FailedCountPrefix, StringComparison.Ordinal))
+			_ = int.TryParse (line.AsSpan (FailedCountPrefix.Length).Trim (), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out failed);
 		else if (line.StartsWith ("INSTRUMENTATION_CODE: ", StringComparison.Ordinal)) {
 			if (int.TryParse (line.Substring ("INSTRUMENTATION_CODE: ".Length).Trim (), out int parsed))
 				code = parsed;
@@ -509,6 +513,10 @@ static string? GetInstrumentationFailure (string output)
 
 	if (code == null)
 		return "The instrumentation did not complete. It may have crashed before calling Finish().";
+
+	// A test runner finishes with Activity.RESULT_OK after a complete run, even when tests failed.
+	if (failed > 0)
+		return $"Failed tests: {failed}.";
 
 	return null;
 }
