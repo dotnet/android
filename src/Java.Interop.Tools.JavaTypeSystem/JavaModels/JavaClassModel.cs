@@ -101,20 +101,19 @@ namespace Java.Interop.Tools.JavaTypeSystem.Models
 				return;
 			}
 
-			if (BaseTypeReference.ReferencedType is null || BaseTypeReference.ReferencedType?.TypeParameters.Count == 0) {
+			if (bt.TypeParameters.Count == 0) {
 				// FIXME: I guess this should not happen. But this still happens.
 				//Log.LogWarning ("Warning: '{0}' is referenced as base type of '{1}' and expected to have generic type parameters, but it does not.", cls.ExtendsGeneric, cls.FullName);
 				generic_inheritance_mapping = new Dictionary<JavaTypeReference, JavaTypeReference> ();
 				return;
 			}
 
-			// NRT - This is checked above but compiler can't figure it out
-			if (BaseTypeReference.ReferencedType!.TypeParameters.Count != BaseTypeReference.TypeParameters.Count)
+			if (bt.TypeParameters.Count != BaseTypeReference.TypeParameters.Count)
 				throw new Exception (string.Format (CultureInfo.InvariantCulture, "On {0}.{1}, referenced generic arguments count do not match the base type parameters definition",
 					DeclaringType?.Name, Name));
 
 			generic_inheritance_mapping = new Dictionary<JavaTypeReference, JavaTypeReference> ();
-			foreach (var kvp in BaseTypeReference.ReferencedType.TypeParameters.Zip (
+			foreach (var kvp in bt.TypeParameters.Zip (
 					BaseTypeReference.TypeParameters,
 					(def, use) => new KeyValuePair<JavaTypeParameter, JavaTypeReference> (def, use))
 					.Where (p => p.Value.ReferencedTypeParameter == null || p.Key.Name != p.Value.ReferencedTypeParameter.Name))
