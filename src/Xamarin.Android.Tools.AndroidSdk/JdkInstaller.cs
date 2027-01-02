@@ -101,9 +101,9 @@ namespace Xamarin.Android.Tools
 				throw new ArgumentNullException (nameof (targetPath));
 
 			// When elevated and a platform installer is available, use it and let the installer handle paths
-			if (ProcessUtils.IsElevated () && FileUtil.GetInstallerExtension () is not null) {
+			if (ProcessUtils.IsElevated () && FileUtil.GetInstallerExtension () is string installerExt) {
 				logger (TraceLevel.Info, "Running elevated — using platform installer (.msi/.pkg).");
-				await InstallWithPlatformInstallerAsync (majorVersion, progress, cancellationToken).ConfigureAwait (false);
+				await InstallWithPlatformInstallerAsync (majorVersion, installerExt, progress, cancellationToken).ConfigureAwait (false);
 				return;
 			}
 
@@ -176,9 +176,8 @@ namespace Xamarin.Android.Tools
 			}
 		}
 
-		async Task InstallWithPlatformInstallerAsync (int majorVersion, IProgress<JdkInstallProgress> progress, CancellationToken cancellationToken)
+		async Task InstallWithPlatformInstallerAsync (int majorVersion, string installerExt, IProgress<JdkInstallProgress> progress, CancellationToken cancellationToken)
 		{
-			var installerExt = FileUtil.GetInstallerExtension ()!;
 			var info = BuildVersionInfo (majorVersion, installerExt);
 
 			// Fetch checksum before download for supply-chain integrity
